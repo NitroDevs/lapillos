@@ -126,42 +126,54 @@ allowing a future `Storage/Sqlite/` implementation to be swapped at startup.
 
 ### Decision
 Use the **AG-UI protocol** (https://docs.ag-ui.com) with the **Microsoft Agent Framework .NET**
-integration (https://dojo.ag-ui.com/microsoft-agent-framework-dotnet) for streaming AI agent
-events to the Blazor UI.
+(https://dojo.ag-ui.com/microsoft-agent-framework-dotnet) for the server-side agent runtime.
+Blazor components consume streaming output via `IAsyncEnumerable<string>` — no CopilotKit
+or JavaScript framework involved.
 
 ### Rationale
-- AG-UI provides a standardized event-driven protocol for AI agent → UI communication:
+- AG-UI is a transport-agnostic open standard for AI agent → UI event communication:
   `RunStarted`, `TextMessageChunk`, `ToolCallStart`, `ToolCallEnd`, `RunFinished`, etc.
-- Enables real-time streaming of concept content to the Blazor components as it is generated —
-  users see text appear progressively rather than waiting for the full response.
-- The "Loading" ExplorationStatus maps naturally to the period between `RunStarted` and
-  `RunFinished` AG-UI events.
-- The Microsoft Agent Framework .NET integration connects MEAI providers to the AG-UI event
-  protocol, avoiding custom SSE/streaming wiring.
-- Blazor Server's SignalR connection is used to push AG-UI events to the component, making the
-  integration natural.
+- MAF .NET connects MEAI providers to the AG-UI event protocol server-side, producing a stream
+  of typed events without custom SSE wiring.
+- In Blazor Server, the component subscribes to an `IAsyncEnumerable<string>` exposed by
+  `ConceptService`; each chunk triggers `StateHasChanged()` to update the panel in real time.
+  SignalR (already present for Blazor Server) carries the diffs to the browser automatically.
+- The "Loading" ExplorationStatus spans the period from `RunStarted` to `RunFinished`.
+
+### CopilotKit — Not Used
+CopilotKit (https://docs.copilotkit.ai) is a **React/JavaScript** framework that consumes AG-UI
+events on the frontend. It does not apply to a Blazor Server application. Its documentation is
+useful for understanding the AG-UI protocol and MAF wiring patterns, but none of its packages
+are added to this project.
 
 ### Architecture Impact
-Content generation flow becomes event-driven:
-1. User selects a concept → Concept transitions to `Loading`
-2. Agent run starts → AG-UI `RunStarted` event
-3. Text chunks stream in → Blazor component updates progressively
-4. AG-UI `RunFinished` → Concept transitions to `Reading`, content saved to file
+Content generation flow in Blazor Server:
 
-### Package Names (verify from docs before implementation)
-- AG-UI .NET SDK: verify current NuGet package name from https://docs.ag-ui.com
-- Microsoft Agent Framework .NET: verify from https://dojo.ag-ui.com/microsoft-agent-framework-dotnet
+```
+User selects concept
+  → ConceptService.ExploreConceptAsync()
+      → MAF agent run starts (AG-UI RunStarted)
+      → IAsyncEnumerable<string> yielded per TextMessageChunk
+          → ConceptPanel awaits each chunk, appends to display, calls StateHasChanged()
+      → AG-UI RunFinished
+  → Concept transitions to Reading, content saved to file
+```
+
+### Package Names (verify exact names before T002)
+- MAF .NET + AG-UI: verify current NuGet package name from https://dojo.ag-ui.com/microsoft-agent-framework-dotnet
+- MEAI packages: `Microsoft.Extensions.AI`, `Microsoft.Extensions.AI.OpenAI` (these are confirmed)
 
 ### Alternatives Considered
-- **Simple async/await without streaming**: Easier to implement but UX is poor — concept stays
-  "Loading" with no visible progress for potentially 10-30 seconds.
-- **Custom SSE endpoint**: Could stream without AG-UI, but AG-UI gives a standard protocol
-  with structured event types that map cleanly onto the domain (run lifecycle = concept lifecycle).
+- **Simple async/await, no streaming**: UX is poor — concept stays "Loading" with no visible
+  progress for 10–30 seconds.
+- **CopilotKit + React frontend**: Would require replacing Blazor with a React SPA. Rejected —
+  user explicitly chose to keep Blazor Server.
+- **Custom SSE endpoint**: Equivalent complexity without the standard protocol structure.
 
 ### Build-vs-Buy Note (Constitution IV)
-AG-UI + Microsoft Agent Framework are non-duplicative with MEAI — they handle different concerns.
-MEAI provides provider abstraction; AG-UI provides the streaming event protocol. Together they
-replace what would otherwise be custom streaming infrastructure.
+MAF .NET + AG-UI are non-duplicative with MEAI: MEAI abstracts the provider call; AG-UI/MAF
+provides the streaming event lifecycle. The `IAsyncEnumerable<string>` bridge to Blazor is
+~10 lines in `ConceptService` — no additional library needed for the Blazor side.
 
 ---
 
