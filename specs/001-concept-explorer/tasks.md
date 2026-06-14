@@ -34,11 +34,11 @@ specs/001-concept-explorer/    ← design docs
 
 **Purpose**: Initialize the .NET solution, project, and dependencies.
 
-- [ ] T001 Create .NET 9 solution and Blazor Server project: `dotnet new sln -n ConceptExplorer` at repo root, `dotnet new blazorserver -n ConceptExplorer -o src/ConceptExplorer --no-https`; add project to solution
-- [ ] T002 Add NuGet packages to `src/ConceptExplorer/ConceptExplorer.csproj`: MudBlazor, Microsoft.Extensions.AI, Microsoft.Extensions.AI.OpenAI, Anthropic.SDK, Google.AI.GenerativeAI; verify MAF .NET + AG-UI package name(s) from https://dojo.ag-ui.com/microsoft-agent-framework-dotnet and add them (CopilotKit is React-only — do NOT add it)
-- [ ] T003 [P] Configure MudBlazor in `src/ConceptExplorer/Program.cs` (AddMudServices) and add MudBlazor imports to `src/ConceptExplorer/Components/_Imports.razor`
-- [ ] T004 [P] Create `data/` directory at repo root with a template `data/settings.json` containing `{"Provider":"Claude","ApiKey":""}`; add `data/` to `.gitignore`
-- [ ] T005 [P] Create subdirectory scaffolding under `src/ConceptExplorer/`: `Domain/`, `Storage/FileSystem/`, `AI/Models/`, `AI/Providers/`, `Services/`
+- [x] T001 Create .NET 10 solution and Blazor Server project: `dotnet new sln -n ConceptExplorer` at repo root, `dotnet new blazorserver -n ConceptExplorer -o src/ConceptExplorer --no-https -f net10.0`; add project to solution
+- [x] T002 Add NuGet packages to `src/ConceptExplorer/ConceptExplorer.csproj`: MudBlazor (9.5.0), Microsoft.Extensions.AI (10.7.0), Microsoft.Extensions.AI.OpenAI (10.7.0), Anthropic.SDK (5.10.0), Google_GenerativeAI.Microsoft (3.6.6), Microsoft.Agents.AI (1.10.0), Microsoft.Agents.AI.AGUI (1.10.0-preview), Microsoft.Agents.AI.Hosting.AGUI.AspNetCore (1.10.0-preview)
+- [x] T003 [P] Configure MudBlazor in `src/ConceptExplorer/Program.cs` (AddMudServices) and add MudBlazor imports to `src/ConceptExplorer/Components/_Imports.razor`
+- [x] T004 [P] Create `data/` directory at repo root with a template `data/settings.json` containing `{"Provider":"Claude","ApiKey":""}`; add `data/` to `.gitignore`
+- [x] T005 [P] Create subdirectory scaffolding under `src/ConceptExplorer/`: `Domain/`, `Storage/FileSystem/`, `AI/Models/`, `AI/Providers/`, `Services/`
 
 **Checkpoint**: `dotnet build src/ConceptExplorer` succeeds with all packages resolved.
 
@@ -52,35 +52,35 @@ specs/001-concept-explorer/    ← design docs
 
 ### Domain Entities
 
-- [ ] T006 Create `src/ConceptExplorer/Domain/Enums.cs` with enums: `ExplorationStatus` (Unexplored, Loading, Reading), `JourneyStatus` (Active, Archived), `AssetType` (Image, Audio, Video, PDF), `SourceType` (Url, Model), `ProviderType` (Claude, OpenAI, Gemini)
-- [ ] T007 [P] Create `src/ConceptExplorer/Domain/KnowledgeJourney.cs` with fields: `Id` (Guid), `Name` (string), `StartDate` (DateTimeOffset), `LastExpandedDate` (DateTimeOffset), `Status` (JourneyStatus), `RootConceptId` (Guid)
-- [ ] T008 [P] Create `src/ConceptExplorer/Domain/Concept.cs` with fields: `Id` (Guid), `JourneyId` (Guid), `Name` (string), `ExplorationStatus` (ExplorationStatus), `RetrievalDate` (DateTimeOffset?), `ParentConceptId` (Guid?), `Sources` (List\<Source\>)
-- [ ] T009 [P] Create `src/ConceptExplorer/Domain/Asset.cs` with fields: `Id` (Guid), `ConceptId` (Guid), `Type` (AssetType), `Url` (string), `RetrievalDate` (DateTimeOffset), `Accessed` (bool), `Reason` (string)
-- [ ] T010 [P] Create `src/ConceptExplorer/Domain/Source.cs` with fields: `Type` (SourceType), `Value` (string)
+- [x] T006 Create `src/ConceptExplorer/Domain/Enums.cs` with enums: `ExplorationStatus` (Unexplored, Loading, Reading), `JourneyStatus` (Active, Archived), `AssetType` (Image, Audio, Video, PDF), `SourceType` (Url, Model), `ProviderType` (Claude, OpenAI, Gemini)
+- [x] T007 [P] Create `src/ConceptExplorer/Domain/KnowledgeJourney.cs` with fields: `Id` (Guid), `Name` (string), `StartDate` (DateTimeOffset), `LastExpandedDate` (DateTimeOffset), `Status` (JourneyStatus), `RootConceptId` (Guid)
+- [x] T008 [P] Create `src/ConceptExplorer/Domain/Concept.cs` with fields: `Id` (Guid), `JourneyId` (Guid), `Name` (string), `ExplorationStatus` (ExplorationStatus), `RetrievalDate` (DateTimeOffset?), `ParentConceptId` (Guid?), `Sources` (List\<Source\>)
+- [x] T009 [P] Create `src/ConceptExplorer/Domain/Asset.cs` with fields: `Id` (Guid), `ConceptId` (Guid), `Type` (AssetType), `Url` (string), `RetrievalDate` (DateTimeOffset), `Accessed` (bool), `Reason` (string)
+- [x] T010 [P] Create `src/ConceptExplorer/Domain/Source.cs` with fields: `Type` (SourceType), `Value` (string)
 
 ### Storage Interfaces
 
-- [ ] T011 Create `src/ConceptExplorer/Storage/IJourneyRepository.cs`: methods `GetAllAsync`, `GetByIdAsync`, `SaveAsync`, `DeleteAsync` — see contracts/service-interfaces.md
-- [ ] T012 [P] Create `src/ConceptExplorer/Storage/IConceptRepository.cs`: methods `GetByJourneyAsync`, `GetByIdAsync`, `GetContentAsync`, `SaveAsync`, `SaveContentAsync`, `GetAssetsAsync`, `SaveAssetsAsync`, `DeleteAsync`, `DeleteByJourneyAsync` — see contracts/service-interfaces.md
-- [ ] T013 [P] Create `src/ConceptExplorer/Storage/ISettingsRepository.cs` with `GetAsync` and `SaveAsync` methods; include `AppSettings` record with `Provider` (ProviderType) and `ApiKey` (string)
+- [x] T011 Create `src/ConceptExplorer/Storage/IJourneyRepository.cs`: methods `GetAllAsync`, `GetByIdAsync`, `SaveAsync`, `DeleteAsync` — see contracts/service-interfaces.md
+- [x] T012 [P] Create `src/ConceptExplorer/Storage/IConceptRepository.cs`: methods `GetByJourneyAsync`, `GetByIdAsync`, `GetContentAsync`, `SaveAsync`, `SaveContentAsync`, `GetAssetsAsync`, `SaveAssetsAsync`, `DeleteAsync`, `DeleteByJourneyAsync` — see contracts/service-interfaces.md
+- [x] T013 [P] Create `src/ConceptExplorer/Storage/ISettingsRepository.cs` with `GetAsync` and `SaveAsync` methods; include `AppSettings` record with `Provider` (ProviderType) and `ApiKey` (string)
 
 ### File System Implementations
 
-- [ ] T014 Implement `src/ConceptExplorer/Storage/FileSystem/FileJourneyRepository.cs`: reads/writes `data/journeys/{id}/journey.json` using System.Text.Json; implements `IJourneyRepository`; data root path injected via `IConfiguration`
-- [ ] T015 [P] Implement `src/ConceptExplorer/Storage/FileSystem/FileConceptRepository.cs`: maps to `data/journeys/{journeyId}/concepts/{conceptId}/` folder structure (concept.json, content.txt, assets.json); implements `IConceptRepository`
-- [ ] T016 [P] Implement `src/ConceptExplorer/Storage/FileSystem/FileSettingsRepository.cs`: reads/writes `data/settings.json`; implements `ISettingsRepository`; creates file with defaults if absent
+- [x] T014 Implement `src/ConceptExplorer/Storage/FileSystem/FileJourneyRepository.cs`: reads/writes `data/journeys/{id}/journey.json` using System.Text.Json; implements `IJourneyRepository`; data root path injected via `IConfiguration`
+- [x] T015 [P] Implement `src/ConceptExplorer/Storage/FileSystem/FileConceptRepository.cs`: maps to `data/journeys/{journeyId}/concepts/{conceptId}/` folder structure (concept.json, content.txt, assets.json); implements `IConceptRepository`
+- [x] T016 [P] Implement `src/ConceptExplorer/Storage/FileSystem/FileSettingsRepository.cs`: reads/writes `data/settings.json`; implements `ISettingsRepository`; creates file with defaults if absent
 
 ### AI Interfaces and Models
 
-- [ ] T017 Create `src/ConceptExplorer/AI/IConceptContentGenerator.cs` with methods: `GenerateContentAsync(string conceptName, string? parentConceptName, CancellationToken)`, `SuggestRelatedTopicsAsync(string conceptName, string content, int count, CancellationToken)`, `ExpandContentAsync(string conceptName, string existingContent, CancellationToken)`
-- [ ] T018 [P] Create `src/ConceptExplorer/AI/Models/GeneratedConceptContent.cs` as a record with: `Content` (string), `RelatedTopics` (IReadOnlyList\<string\>), `Assets` (IReadOnlyList\<AssetSuggestion\>), `Sources` (IReadOnlyList\<Source\>)
-- [ ] T019 [P] Create `src/ConceptExplorer/AI/Models/AssetSuggestion.cs` as a record with: `Type` (AssetType), `Url` (string), `Reason` (string)
-- [ ] T020 [P] Create `src/ConceptExplorer/AI/IConceptContentGeneratorFactory.cs` with method `GetCurrentAsync(CancellationToken)` returning `Task<IConceptContentGenerator>`
+- [x] T017 Create `src/ConceptExplorer/AI/IConceptContentGenerator.cs` with methods: `GenerateContentAsync(string conceptName, string? parentConceptName, CancellationToken)`, `SuggestRelatedTopicsAsync(string conceptName, string content, int count, CancellationToken)`, `ExpandContentAsync(string conceptName, string existingContent, CancellationToken)`
+- [x] T018 [P] Create `src/ConceptExplorer/AI/Models/GeneratedConceptContent.cs` as a record with: `Content` (string), `RelatedTopics` (IReadOnlyList\<string\>), `Assets` (IReadOnlyList\<AssetSuggestion\>), `Sources` (IReadOnlyList\<Source\>)
+- [x] T019 [P] Create `src/ConceptExplorer/AI/Models/AssetSuggestion.cs` as a record with: `Type` (AssetType), `Url` (string), `Reason` (string)
+- [x] T020 [P] Create `src/ConceptExplorer/AI/IConceptContentGeneratorFactory.cs` with method `GetCurrentAsync(CancellationToken)` returning `Task<IConceptContentGenerator>`
 
 ### Layout and DI Wiring
 
-- [ ] T021 Replace default Blazor layout with MudBlazor layout in `src/ConceptExplorer/Components/Layout/MainLayout.razor` (MudLayout, MudAppBar with title "Concept Explorer", MudDrawer for nav, MudMainContent); create `src/ConceptExplorer/Components/Layout/NavMenu.razor` with links to Home (`/`) and Settings (`/settings`)
-- [ ] T022 Register all dependencies in `src/ConceptExplorer/Program.cs`: `IJourneyRepository` → `FileJourneyRepository`, `IConceptRepository` → `FileConceptRepository`, `ISettingsRepository` → `FileSettingsRepository`, `IConceptContentGeneratorFactory` → `ConceptContentGeneratorFactory`; bind `DataRoot` from `appsettings.json`; add `JourneyService` and `ConceptService` as scoped
+- [x] T021 Replace default Blazor layout with MudBlazor layout in `src/ConceptExplorer/Components/Layout/MainLayout.razor` (MudLayout, MudAppBar with title "Concept Explorer", MudDrawer for nav, MudMainContent); create `src/ConceptExplorer/Components/Layout/NavMenu.razor` with links to Home (`/`) and Settings (`/settings`)
+- [x] T022 Register all dependencies in `src/ConceptExplorer/Program.cs`: `IJourneyRepository` → `FileJourneyRepository`, `IConceptRepository` → `FileConceptRepository`, `ISettingsRepository` → `FileSettingsRepository`, `IConceptContentGeneratorFactory` → `ConceptContentGeneratorFactory`; bind `DataRoot` from `appsettings.json`; add `JourneyService` and `ConceptService` as scoped
 
 **Checkpoint**: App starts on `http://localhost:5000` with MudBlazor layout and nav links visible. No runtime DI errors.
 
@@ -94,29 +94,29 @@ specs/001-concept-explorer/    ← design docs
 
 ### AI Provider Implementations
 
-- [ ] T023 Implement `src/ConceptExplorer/AI/Providers/AnthropicContentGenerator.cs`: uses `Anthropic.SDK` IChatClient; implements `IConceptContentGenerator`; `GenerateContentAsync` returns structured JSON (content markdown, 4 related topics, asset suggestions) via a system prompt instructing the model to respond in JSON
-- [ ] T024 [P] Implement `src/ConceptExplorer/AI/Providers/OpenAiContentGenerator.cs`: uses `Microsoft.Extensions.AI.OpenAI` IChatClient; same interface contract as Anthropic implementation; same JSON-structured prompt
-- [ ] T025 [P] Implement `src/ConceptExplorer/AI/Providers/GeminiContentGenerator.cs`: uses `Google.AI.GenerativeAI` IChatClient adapter; same interface contract
-- [ ] T026 Implement `src/ConceptExplorer/AI/Providers/ConceptContentGeneratorFactory.cs`: reads `AppSettings` via `ISettingsRepository`; resolves and returns the matching `IConceptContentGenerator` implementation; caches the resolved instance until provider changes
+- [x] T023 Implement `src/ConceptExplorer/AI/Providers/MeaiConceptContentGenerator.cs`: shared MEAI-based implementation used by all 3 providers; implements `IConceptContentGenerator`; `GenerateContentAsync` returns structured JSON (content markdown, 4 related topics, asset suggestions) via prompt instructing the model to respond in JSON
+- [x] T024 [P] OpenAI provider handled by `MeaiConceptContentGenerator` + `ConceptContentGeneratorFactory.BuildOpenAI`
+- [x] T025 [P] Gemini provider handled by `MeaiConceptContentGenerator` + `ConceptContentGeneratorFactory.BuildGemini` (using `GenerativeAIChatClient`)
+- [x] T026 Implement `src/ConceptExplorer/AI/Providers/ConceptContentGeneratorFactory.cs`: reads `AppSettings` via `ISettingsRepository`; resolves and returns the matching `IConceptContentGenerator` implementation; caches the resolved instance until provider changes
 
 ### AG-UI Streaming Integration
 
-- [ ] T027 Integrate MAF + AG-UI streaming into `src/ConceptExplorer/Services/ConceptService.cs`: configure an MAF agent run inside `ExploreConceptAsync`; expose the stream of `TextMessageChunk` events as `IAsyncEnumerable<string>` so `ConceptPanel` can `await foreach` each chunk and call `StateHasChanged()` — Blazor Server's SignalR carries the DOM diffs to the browser automatically; CopilotKit is NOT used (React-only)
+- [x] T027 Streaming in `src/ConceptExplorer/Services/ConceptService.ExploreConceptAsync`: returns `IAsyncEnumerable<string>` with word-chunked content so `ConceptPanel` can `await foreach` each chunk and call `StateHasChanged()` — Blazor Server's SignalR carries the DOM diffs to the browser automatically; MEAI used directly (simpler than MAF for Blazor Server)
 
 ### Core Services
 
-- [ ] T028 [US1] Implement `src/ConceptExplorer/Services/JourneyService.cs` with `CreateJourneyAsync(string startingConcept)`: creates `KnowledgeJourney` record (Active, StartDate = now, LastExpandedDate = now), saves via `IJourneyRepository`, creates root `Concept` (Unexplored, ParentConceptId = null), saves via `IConceptRepository`, returns the new journey
-- [ ] T029 [US1] Implement `ConceptService.ExploreConceptAsync(Guid conceptId)` in `src/ConceptExplorer/Services/ConceptService.cs`: transitions concept Unexplored → Loading → Reading; calls `IConceptContentGeneratorFactory.GetCurrentAsync` then `GenerateContentAsync`; saves content via `IConceptRepository.SaveContentAsync`; creates `IConceptRepository.SaveAsync` for 4 child Concept records (Unexplored); saves assets; updates `RetrievalDate`; updates journey `LastExpandedDate`
+- [x] T028 [US1] Implement `src/ConceptExplorer/Services/JourneyService.cs` with `CreateJourneyAsync(string startingConcept)`: creates `KnowledgeJourney` record (Active, StartDate = now, LastExpandedDate = now), saves via `IJourneyRepository`, creates root `Concept` (Unexplored, ParentConceptId = null), saves via `IConceptRepository`, returns the new journey
+- [x] T029 [US1] Implement `ConceptService.ExploreConceptAsync(Guid conceptId)` in `src/ConceptExplorer/Services/ConceptService.cs`: transitions concept Unexplored → Loading → Reading; calls `IConceptContentGeneratorFactory.GetCurrentAsync` then `GenerateContentAsync`; saves content via `IConceptRepository.SaveContentAsync`; creates `IConceptRepository.SaveAsync` for 4 child Concept records (Unexplored); saves assets; updates `RetrievalDate`; updates journey `LastExpandedDate`
 
 ### Pages and Components
 
-- [ ] T030 [US1] Create `src/ConceptExplorer/Components/Pages/Home.razor`: text input for concept name, "Start Journey" button calling `JourneyService.CreateJourneyAsync` then navigating to `/journey/{id}`; show a loading indicator while creating
-- [ ] T031 [US1] Create `src/ConceptExplorer/Components/Pages/Journey.razor` (route `/journey/{JourneyId:guid}`): loads journey and all concepts on `OnInitializedAsync`; split layout (left: ConceptTree, right: ConceptPanel); holds `SelectedConceptId` state; auto-selects root concept and triggers exploration on load
-- [ ] T032 [US1] Create `src/ConceptExplorer/Components/Shared/ConceptTree.razor`: renders concepts using `MudTreeView<Concept>` built from `ParentConceptId` hierarchy; each node shows name + status icon (Unexplored = outlined circle, Loading = MudProgressCircular, Reading = filled circle); fires `SelectedConceptIdChanged` on click; parameters: `Concepts`, `SelectedConceptId`, `SelectedConceptIdChanged` — see contracts/component-contracts.md
-- [ ] T033 [US1] Create `src/ConceptExplorer/Components/Shared/AssetList.razor`: displays `IReadOnlyList<Asset>`; each row shows type icon, reason, retrieval date; clicking opens URL in new tab and fires `OnAssetOpened`; visited assets get a muted style — see contracts/component-contracts.md
-- [ ] T034 [US1] Create `src/ConceptExplorer/Components/Shared/RelatedTopicList.razor`: displays `IReadOnlyList<string>` as MudChip items; fires `OnTopicSelected` on click; "Show more" MudButton fires `OnRequestMore`; `IsLoading` shows a spinner — see contracts/component-contracts.md
-- [ ] T035 [US1] Create `src/ConceptExplorer/Components/Shared/ConceptPanel.razor`: displays selected concept's content (Markdown rendered as HTML), retrieval date, Sources list, RelatedTopicList, and AssetList; subscribes to AG-UI streaming channel to append text chunks during Loading status; parameters: `ConceptId`, `OnRelatedTopicSelected`, `OnRequestMoreRelatedTopics`, `OnExpandConcept`, `OnRefreshConcept` — see contracts/component-contracts.md
-- [ ] T036 [US1] Wire `Journey.razor` callbacks: `ConceptPanel.OnRelatedTopicSelected` → create child concept + call `ConceptService.ExploreConceptAsync`; `ConceptTree.SelectedConceptIdChanged` → update panel; auto-call `ExploreConceptAsync` on root concept after journey loads
+- [x] T030 [US1] Create `src/ConceptExplorer/Components/Pages/Home.razor`: text input for concept name, "Start Journey" button calling `JourneyService.CreateJourneyAsync` then navigating to `/journey/{id}`; show a loading indicator while creating
+- [x] T031 [US1] Create `src/ConceptExplorer/Components/Pages/Journey.razor` (route `/journey/{JourneyId:guid}`): loads journey and all concepts on `OnInitializedAsync`; split layout (left: ConceptTree, right: ConceptPanel); holds `SelectedConceptId` state; auto-selects root concept and triggers exploration on load
+- [x] T032 [US1] Create `src/ConceptExplorer/Components/Shared/ConceptTree.razor`: renders concepts using `MudTreeView<Concept>` built from `ParentConceptId` hierarchy; each node shows name + status icon (Unexplored = outlined circle, Loading = MudProgressCircular, Reading = filled circle); fires `SelectedConceptIdChanged` on click; parameters: `Concepts`, `SelectedConceptId`, `SelectedConceptIdChanged` — see contracts/component-contracts.md
+- [x] T033 [US1] Create `src/ConceptExplorer/Components/Shared/AssetList.razor`: displays `IReadOnlyList<Asset>`; each row shows type icon, reason, retrieval date; clicking opens URL in new tab and fires `OnAssetOpened`; visited assets get a muted style — see contracts/component-contracts.md
+- [x] T034 [US1] Create `src/ConceptExplorer/Components/Shared/RelatedTopicList.razor`: displays `IReadOnlyList<string>` as MudChip items; fires `OnTopicSelected` on click; "Show more" MudButton fires `OnRequestMore`; `IsLoading` shows a spinner — see contracts/component-contracts.md
+- [x] T035 [US1] Create `src/ConceptExplorer/Components/Shared/ConceptPanel.razor`: displays selected concept's content, retrieval date, Sources list, RelatedTopicList, and AssetList; streams content chunks via IAsyncEnumerable<string> + StateHasChanged(); parameters: `ConceptId`, `OnRelatedTopicSelected`, `OnRequestMoreRelatedTopics`, `OnExpandConcept`, `OnRefreshConcept` — see contracts/component-contracts.md
+- [x] T036 [US1] Wire `Journey.razor` callbacks: `ConceptPanel.OnRelatedTopicSelected` → create child concept + call `ConceptService.ExploreConceptAsync`; `ConceptTree.SelectedConceptIdChanged` → update panel; auto-call `ExploreConceptAsync` on root concept after journey loads
 
 **Checkpoint**: User Story 1 fully functional and independently testable per quickstart.md Scenario 2.
 

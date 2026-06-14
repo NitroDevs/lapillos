@@ -20,10 +20,10 @@ are supported (Claude, OpenAI, Gemini) via user-configured API keys.
 
 ## Technical Context
 
-**Language/Version**: C# 13 / .NET 9
+**Language/Version**: C# 14 / .NET 10
 
 **Primary Dependencies**:
-- ASP.NET Core + Blazor Server (built-in to .NET 9)
+- ASP.NET Core + Blazor Server (built-in to .NET 10)
 - MudBlazor (TreeView, forms, dialogs, layout)
 - Microsoft.Extensions.AI (IChatClient abstraction)
 - AG-UI .NET SDK + Microsoft Agent Framework .NET (streaming events)

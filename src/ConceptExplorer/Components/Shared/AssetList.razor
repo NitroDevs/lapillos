@@ -1,0 +1,41 @@
+@using ConceptExplorer.Domain
+
+@if (Assets.Count > 0)
+{
+    <MudText Typo="Typo.subtitle2" GutterBottom="true" Class="mt-3">Assets</MudText>
+    <MudList T="Asset" Dense="true">
+        @foreach (var asset in Assets)
+        {
+            var a = asset;
+            <MudListItem>
+                <div class="d-flex align-center gap-2" style="@(a.Accessed ? "opacity:0.6" : "")">
+                    <MudIcon Icon="@AssetIcon(a.Type)" Size="Size.Small" />
+                    <div>
+                        <MudLink Href="@a.Url" Target="_blank"
+                                 OnClick="@(() => OnAssetOpened.InvokeAsync(a))">
+                            @a.Url
+                        </MudLink>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                            @a.Reason · Retrieved @a.RetrievalDate.LocalDateTime.ToShortDateString()
+                            @if (a.Accessed) { <span> · Visited</span> }
+                        </MudText>
+                    </div>
+                </div>
+            </MudListItem>
+        }
+    </MudList>
+}
+
+@code {
+    [Parameter] public new IReadOnlyList<Asset> Assets { get; set; } = [];
+    [Parameter] public EventCallback<Asset> OnAssetOpened { get; set; }
+
+    private static string AssetIcon(AssetType type) => type switch
+    {
+        AssetType.Image => Icons.Material.Filled.Image,
+        AssetType.Audio => Icons.Material.Filled.AudioFile,
+        AssetType.Video => Icons.Material.Filled.VideoFile,
+        AssetType.PDF => Icons.Material.Filled.PictureAsPdf,
+        _ => Icons.Material.Filled.AttachFile
+    };
+}

@@ -1,0 +1,26 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+packages/
+*.nupkg
+*.snupkg
+
+# Rider
+.idea/
+
+# VS Code
+.vscode/
+
+# Runtime data (contains API keys - never commit)
+data/
+
+# OS
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp

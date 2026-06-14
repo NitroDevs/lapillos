@@ -1,0 +1,44 @@
+@page "/settings"
+@using ConceptExplorer.Domain
+@using ConceptExplorer.Storage
+@inject ISettingsRepository SettingsRepo
+@inject ISnackbar Snackbar
+
+<PageTitle>Settings — Concept Explorer</PageTitle>
+
+<MudText Typo="Typo.h4" GutterBottom="true">Settings</MudText>
+
+<MudPaper Class="pa-4" MaxWidth="500px" Elevation="2">
+    <MudText Typo="Typo.h6" GutterBottom="true">AI Provider</MudText>
+
+    <MudSelect @bind-Value="_provider" Label="Provider" Variant="Variant.Outlined" FullWidth="true" Class="mb-3">
+        <MudSelectItem Value="ProviderType.Claude">Claude (Anthropic)</MudSelectItem>
+        <MudSelectItem Value="ProviderType.OpenAI">GPT-4o (OpenAI)</MudSelectItem>
+        <MudSelectItem Value="ProviderType.Gemini">Gemini (Google)</MudSelectItem>
+    </MudSelect>
+
+    <MudTextField @bind-Value="_apiKey" Label="API Key" Variant="Variant.Outlined" FullWidth="true"
+                  InputType="InputType.Password" Class="mb-4" />
+
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" FullWidth="true">
+        Save Settings
+    </MudButton>
+</MudPaper>
+
+@code {
+    private ProviderType _provider = ProviderType.Claude;
+    private string _apiKey = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var settings = await SettingsRepo.GetAsync();
+        _provider = settings.Provider;
+        _apiKey = settings.ApiKey;
+    }
+
+    private async Task Save()
+    {
+        await SettingsRepo.SaveAsync(new AppSettings(_provider, _apiKey));
+        Snackbar.Add("Settings saved.", Severity.Success);
+    }
+}

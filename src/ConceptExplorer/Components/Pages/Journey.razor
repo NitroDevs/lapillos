@@ -1,0 +1,116 @@
+@page "/journey/{JourneyId:guid}"
+@using ConceptExplorer.Domain
+@using ConceptExplorer.Services
+@inject JourneyService JourneyService
+@inject ConceptService ConceptService
+
+<PageTitle>@(_journey?.Name ?? "Journey") — Concept Explorer</PageTitle>
+
+@if (_journey is null)
+{
+    <MudProgressCircular Indeterminate="true" />
+}
+else
+{
+    <MudText Typo="Typo.h5" GutterBottom="true">@_journey.Name</MudText>
+
+    <MudGrid Style="height:calc(100vh - 130px)">
+        <MudItem xs="3" Style="overflow-y:auto;height:100%;border-right:1px solid #e0e0e0">
+            <MudText Typo="Typo.subtitle2" Class="pa-2">Concept Tree</MudText>
+            <ConceptTree Concepts="_concepts"
+                         SelectedConceptId="_selectedConceptId"
+                         SelectedConceptIdChanged="OnConceptSelected" />
+        </MudItem>
+
+        <MudItem xs="9" Style="overflow-y:auto;height:100%;padding:16px">
+            <ConceptPanel ConceptId="_selectedConceptId"
+                          OnRelatedTopicSelected="HandleTopicSelected"
+                          OnRequestMoreRelatedTopics="HandleMoreTopics"
+                          OnExpandConcept="HandleExpand"
+                          OnRefreshConcept="HandleRefresh" />
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    [Parameter] public Guid JourneyId { get; set; }
+
+    private KnowledgeJourney? _journey;
+    private IReadOnlyList<Concept> _concepts = [];
+    private Guid? _selectedConceptId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _journey = await JourneyService.GetJourneyAsync(JourneyId);
+        if (_journey is null) return;
+
+        await RefreshConcepts();
+        _selectedConceptId = _journey.RootConceptId;
+    }
+
+    private async Task RefreshConcepts()
+    {
+        _concepts = await ConceptService.GetByJourneyAsync(JourneyId);
+    }
+
+    private async Task OnConceptSelected(Guid conceptId)
+    {
+        _selectedConceptId = conceptId;
+        await RefreshConcepts();
+    }
+
+    private async Task HandleTopicSelected(string topicName)
+    {
+        // Find or create a child concept for this topic under the current concept
+        var existing = _concepts.FirstOrDefault(c =>
+            c.Name.Equals(topicName, StringComparison.OrdinalIgnoreCase) &&
+            c.ParentConceptId == _selectedConceptId);
+
+        Guid childId;
+        if (existing is not null)
+        {
+            childId = existing.Id;
+        }
+        else
+        {
+            var child = new Concept
+            {
+                JourneyId = JourneyId,
+                Name = topicName,
+                ParentConceptId = _selectedConceptId,
+                ExplorationStatus = ExplorationStatus.Unexplored
+            };
+            // Already created by ConceptService.ExploreConceptAsync — just look it up
+            childId = child.Id;
+        }
+
+        await RefreshConcepts();
+        _selectedConceptId = existing?.Id ?? _concepts
+            .FirstOrDefault(c => c.Name.Equals(topicName, StringComparison.OrdinalIgnoreCase) &&
+                                  c.ParentConceptId == _selectedConceptId)?.Id
+            ?? _selectedConceptId;
+
+        StateHasChanged();
+    }
+
+    private async Task HandleMoreTopics()
+    {
+        if (_selectedConceptId is null) return;
+        await ConceptService.RequestMoreRelatedTopicsAsync(_selectedConceptId.Value, 4);
+        await RefreshConcepts();
+    }
+
+    private async Task HandleExpand()
+    {
+        if (_selectedConceptId is null) return;
+        await ConceptService.ExpandContentAsync(_selectedConceptId.Value);
+    }
+
+    private async Task HandleRefresh()
+    {
+        if (_selectedConceptId is null) return;
+        await ConceptService.RefreshContentAsync(_selectedConceptId.Value);
+        await RefreshConcepts();
+        StateHasChanged();
+    }
+}

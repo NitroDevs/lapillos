@@ -13,7 +13,7 @@ the need for custom per-provider wiring.
 ### Rationale
 - Single interface (`IChatClient`) across Claude, OpenAI, and Gemini — swap providers by changing
   DI registration, zero application code changes.
-- Official Microsoft project (.NET 9+), aligns with the ASP.NET Core + Blazor Server stack.
+- Official Microsoft project (.NET 9+), aligns with the ASP.NET Core + Blazor Server stack on .NET 10.
 - Lighter than Semantic Kernel: no orchestration overhead, no prompt pipeline abstraction needed
   for this use case (we write prompts directly).
 - All three providers have MEAI-compatible packages.
@@ -25,7 +25,7 @@ the need for custom per-provider wiring.
 | Abstraction | `Microsoft.Extensions.AI` | Core `IChatClient` interface |
 | OpenAI | `Microsoft.Extensions.AI.OpenAI` | Official Microsoft/OpenAI adapter |
 | Anthropic (Claude) | `Anthropic.SDK` | Community-maintained; most mature .NET Claude client; exposes `IChatClient` via `.AsIChatClient()` |
-| Google (Gemini) | `Microsoft.Extensions.AI.Google.AI.Generative` | Official Google adapter for MEAI |
+| Google (Gemini) | `Google_GenerativeAI.Microsoft` | Wraps Google's official GenerativeAI SDK; provides `IChatClient` for MEAI |
 
 ### Alternatives Considered
 - **Semantic Kernel**: More capable orchestration framework but adds significant abstraction
@@ -159,9 +159,18 @@ User selects concept
   → Concept transitions to Reading, content saved to file
 ```
 
-### Package Names (verify exact names before T002)
-- MAF .NET + AG-UI: verify current NuGet package name from https://dojo.ag-ui.com/microsoft-agent-framework-dotnet
-- MEAI packages: `Microsoft.Extensions.AI`, `Microsoft.Extensions.AI.OpenAI` (these are confirmed)
+### Package Names (confirmed)
+
+| Package | Version | Purpose |
+|---------|---------|---------|
+| `Microsoft.Agents.AI` | 1.10.0 | MAF core — agent building and orchestration |
+| `Microsoft.Agents.AI.AGUI` | 1.10.0-preview.260610.1 | AG-UI protocol client |
+| `Microsoft.Agents.AI.Hosting.AGUI.AspNetCore` | 1.10.0-preview.260610.1 | ASP.NET Core / Blazor Server AG-UI hosting |
+| `Microsoft.Extensions.AI` | 10.7.0 | `IChatClient` abstraction |
+| `Microsoft.Extensions.AI.OpenAI` | 10.7.0 | OpenAI adapter |
+| `Anthropic.SDK` | 5.10.0 | Claude adapter |
+| `Google_GenerativeAI.Microsoft` | 3.6.6 | Gemini adapter (wraps Google's official SDK) |
+| `MudBlazor` | 9.5.0 | UI components including TreeView |
 
 ### Alternatives Considered
 - **Simple async/await, no streaming**: UX is poor — concept stays "Loading" with no visible

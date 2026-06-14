@@ -11,7 +11,7 @@ for data shapes see [data-model.md](data-model.md).
 
 ## Prerequisites
 
-- .NET 9 SDK installed (`dotnet --version` shows `9.x`)
+- .NET 10 SDK installed (`dotnet --version` shows `10.x`)
 - A valid API key for at least one supported provider (Claude, OpenAI, or Gemini)
 - A modern desktop browser (Chrome, Edge, or Firefox)
 
