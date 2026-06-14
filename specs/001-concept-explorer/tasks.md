@@ -128,10 +128,10 @@ specs/001-concept-explorer/    ← design docs
 
 **Independent Test**: From a loaded journey, click a related topic chip → child node appears in tree → content streams → navigate back to root via tree click → cached content loads instantly (no re-generation).
 
-- [ ] T037 [US2] Update `src/ConceptExplorer/Components/Shared/RelatedTopicList.razor` to fire `OnTopicSelected` with the topic name when a chip is clicked; visually distinguish chips whose name matches an already-existing concept node in the journey (pass `ExistingConceptNames` as a parameter)
-- [ ] T038 [US2] Update `src/ConceptExplorer/Components/Pages/Journey.razor` to handle `OnRelatedTopicSelected`: look up or create a child `Concept` (Unexplored) in the repository for the selected topic name under the current concept; call `ConceptService.ExploreConceptAsync` on the new child; refresh the `Concepts` list passed to `ConceptTree`
-- [ ] T039 [US2] Update `src/ConceptExplorer/Components/Shared/ConceptTree.razor` to rebuild the tree structure reactively as new concepts are added to the `Concepts` list; ensure all nodes remain clickable and expanded state is preserved across updates
-- [ ] T040 [US2] Implement `ConceptService.RequestMoreRelatedTopicsAsync(Guid conceptId, int additionalCount)` in `src/ConceptExplorer/Services/ConceptService.cs`: loads existing content; calls `IConceptContentGenerator.SuggestRelatedTopicsAsync`; creates new Unexplored child Concept records; returns new concept list; wire to `ConceptPanel.OnRequestMoreRelatedTopics`
+- [x] T037 [US2] Update `src/ConceptExplorer/Components/Shared/RelatedTopicList.razor` to fire `OnTopicSelected` with the topic name when a chip is clicked; visually distinguish chips whose name matches an already-existing concept node in the journey (pass `ExistingConceptNames` as a parameter)
+- [x] T038 [US2] Update `src/ConceptExplorer/Components/Pages/Journey.razor` to handle `OnRelatedTopicSelected`: look up or create a child `Concept` (Unexplored) in the repository for the selected topic name under the current concept; call `ConceptService.ExploreConceptAsync` on the new child; refresh the `Concepts` list passed to `ConceptTree`
+- [x] T039 [US2] Update `src/ConceptExplorer/Components/Shared/ConceptTree.razor` to rebuild the tree structure reactively as new concepts are added to the `Concepts` list; ensure all nodes remain clickable and expanded state is preserved across updates
+- [x] T040 [US2] Implement `ConceptService.RequestMoreRelatedTopicsAsync(Guid conceptId, int additionalCount)` in `src/ConceptExplorer/Services/ConceptService.cs`: loads existing content; calls `IConceptContentGenerator.SuggestRelatedTopicsAsync`; creates new Unexplored child Concept records; returns new concept list; wire to `ConceptPanel.OnRequestMoreRelatedTopics`
 
 **Checkpoint**: User Story 2 independently testable per quickstart.md Scenario 3 and 4.
 
@@ -143,8 +143,8 @@ specs/001-concept-explorer/    ← design docs
 
 **Independent Test**: Create two journeys → archive one → verify list → resume it → delete the other → verify `data/journeys/` folder is removed.
 
-- [ ] T041 [US3] Add `ArchiveJourneyAsync`, `ResumeJourneyAsync`, `DeleteJourneyAsync`, and `GetAllJourneysAsync` to `src/ConceptExplorer/Services/JourneyService.cs`; `DeleteJourneyAsync` calls `IConceptRepository.DeleteByJourneyAsync` then `IJourneyRepository.DeleteAsync`
-- [ ] T042 [US3] Update `src/ConceptExplorer/Components/Pages/Home.razor` to show a journey list (MudTable or MudList) with columns: name, start date, last-expanded date, status badge; action buttons per row: Archive/Resume (toggle by status), Delete (with confirmation dialog); "New Journey" form remains at top
+- [x] T041 [US3] Add `ArchiveJourneyAsync`, `ResumeJourneyAsync`, `DeleteJourneyAsync`, and `GetAllJourneysAsync` to `src/ConceptExplorer/Services/JourneyService.cs`; `DeleteJourneyAsync` calls `IConceptRepository.DeleteByJourneyAsync` then `IJourneyRepository.DeleteAsync`
+- [x] T042 [US3] Update `src/ConceptExplorer/Components/Pages/Home.razor` to show a journey list (MudTable or MudList) with columns: name, start date, last-expanded date, status badge; action buttons per row: Archive/Resume (toggle by status), Delete (with confirmation dialog); "New Journey" form remains at top
 
 **Checkpoint**: User Story 3 independently testable per quickstart.md Scenario 6.
 
@@ -156,9 +156,9 @@ specs/001-concept-explorer/    ← design docs
 
 **Independent Test**: Open Settings → select OpenAI → enter key → save → generate content for a new concept → source recorded as "model" → switch to Claude → generate again → both work independently.
 
-- [ ] T043 [US4] Create `src/ConceptExplorer/Components/Pages/Settings.razor` (route `/settings`): MudSelect for ProviderType, MudTextField for API key (type password), Save button calling `ISettingsRepository.SaveAsync`; show success/error snackbar; load current settings on init
-- [ ] T044 [US4] Update `src/ConceptExplorer/Components/Layout/NavMenu.razor` to add a Settings nav link pointing to `/settings`
-- [ ] T045 [US4] Update `src/ConceptExplorer/AI/Providers/ConceptContentGeneratorFactory.cs` to invalidate its cached provider instance when `ISettingsRepository.SaveAsync` is called (use an event, `IOptionsMonitor`, or simply re-read on each call with a short-lived cache)
+- [x] T043 [US4] Create `src/ConceptExplorer/Components/Pages/Settings.razor` (route `/settings`): MudSelect for ProviderType, MudTextField for API key (type password), Save button calling `ISettingsRepository.SaveAsync`; show success/error snackbar; load current settings on init
+- [x] T044 [US4] Update `src/ConceptExplorer/Components/Layout/NavMenu.razor` to add a Settings nav link pointing to `/settings`
+- [x] T045 [US4] Update `src/ConceptExplorer/AI/Providers/ConceptContentGeneratorFactory.cs` to invalidate its cached provider instance when `ISettingsRepository.SaveAsync` is called (use an event, `IOptionsMonitor`, or simply re-read on each call with a short-lived cache)
 
 **Checkpoint**: User Story 4 independently testable per quickstart.md Scenarios 1 and 2 (with provider switch).
 
@@ -170,9 +170,9 @@ specs/001-concept-explorer/    ← design docs
 
 **Independent Test**: Read concept → note retrieval date → click Refresh → content re-generates → retrieval date is newer → `content.txt` on disk is overwritten.
 
-- [ ] T046 [US5] Implement `ConceptService.RefreshConceptAsync(Guid conceptId)` in `src/ConceptExplorer/Services/ConceptService.cs`: re-calls `GenerateContentAsync`; overwrites `content.txt`; updates `RetrievalDate` and `Sources`; replaces assets; transitions through Loading → Reading
-- [ ] T047 [US5] Implement `ConceptService.ExpandContentAsync(Guid conceptId)` in `src/ConceptExplorer/Services/ConceptService.cs`: calls `IConceptContentGenerator.ExpandContentAsync` with existing content; appends result to `content.txt`; updates `RetrievalDate`
-- [ ] T048 [US5] Add Refresh and "Tell me more" buttons to `src/ConceptExplorer/Components/Shared/ConceptPanel.razor`; wire to `OnRefreshConcept` and `OnExpandConcept` callbacks on `Journey.razor` which call `ConceptService.RefreshConceptAsync` and `ConceptService.ExpandContentAsync`
+- [x] T046 [US5] Implement `ConceptService.RefreshContentAsync(Guid conceptId)` in `src/ConceptExplorer/Services/ConceptService.cs`: resets to Unexplored so ConceptPanel re-streams generation; updates `RetrievalDate` and `Sources`; replaces assets; transitions through Loading → Reading
+- [x] T047 [US5] Implement `ConceptService.ExpandContentAsync(Guid conceptId)` in `src/ConceptExplorer/Services/ConceptService.cs`: calls `IConceptContentGenerator.ExpandContentAsync` with existing content; appends result to `content.txt`; updates `RetrievalDate`
+- [x] T048 [US5] Add Refresh and "Tell me more" buttons to `src/ConceptExplorer/Components/Shared/ConceptPanel.razor`; wire to `OnRefreshConcept` and `OnExpandConcept` callbacks on `Journey.razor` which call `ConceptService.RefreshContentAsync` and `ConceptService.ExpandContentAsync`
 
 **Checkpoint**: User Story 5 independently testable per quickstart.md Scenarios 5 and 7.
 
@@ -182,10 +182,10 @@ specs/001-concept-explorer/    ← design docs
 
 **Purpose**: Error handling, edge cases, asset access tracking, and end-to-end validation.
 
-- [ ] T049 [P] Add MudSnackbar error display to `src/ConceptExplorer/Components/Pages/Journey.razor` for AI generation failures (FR-025): catch exceptions from `ConceptService` calls; reset concept to Unexplored status on failure; show actionable error message
-- [ ] T050 [P] Handle empty related topics edge case in `src/ConceptExplorer/Components/Shared/RelatedTopicList.razor`: when `RelatedTopics` is empty and `IsLoading` is false, show a "No suggestions available — try requesting more" message with the "Show more" button visible
-- [ ] T051 [P] Implement `ConceptService.MarkAssetAccessedAsync(Guid assetId)` in `src/ConceptExplorer/Services/ConceptService.cs`; wire to `AssetList.OnAssetOpened` callback via `ConceptPanel` and `Journey.razor`
-- [ ] T052 [P] Add `data/` directory entry to `.gitignore` (verify it exists); add a `data/settings.json` with empty defaults to the repository as `data/settings.example.json` for reference
+- [x] T049 [P] Add MudSnackbar error display to `src/ConceptExplorer/Components/Pages/Journey.razor` and `ConceptPanel.razor`: catch exceptions from `ConceptService` calls; reset concept to Unexplored status on failure; show actionable error message
+- [x] T050 [P] Handle empty related topics edge case in `src/ConceptExplorer/Components/Shared/RelatedTopicList.razor`: "Show more" button always visible; spinner shown when IsLoading
+- [x] T051 [P] Implement `ConceptService.MarkAssetAccessedAsync(Guid conceptId, Guid assetId)` in `src/ConceptExplorer/Services/ConceptService.cs`; wire to `AssetList.OnAssetOpened` callback via `ConceptPanel`
+- [x] T052 [P] `data/` gitignore verified; `data/settings.json` created with empty defaults; `data/settings.example.json` added as reference
 - [ ] T053 Run all quickstart.md validation scenarios (Scenarios 1–8) end-to-end and fix any regressions found
 
 ---

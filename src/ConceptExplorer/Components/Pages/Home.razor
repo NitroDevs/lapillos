@@ -58,15 +58,15 @@
                         @if (context.Status == JourneyStatus.Active)
                         {
                             <MudIconButton Icon="@Icons.Material.Filled.Archive" Size="Size.Small"
-                                           OnClick="@(() => ArchiveJourney(context.Id))" Title="Archive" />
+                                           OnClick="@(() => ArchiveJourney(context.Id))" title="Archive" />
                         }
                         else
                         {
                             <MudIconButton Icon="@Icons.Material.Filled.Unarchive" Size="Size.Small"
-                                           OnClick="@(() => ResumeJourney(context.Id))" Title="Resume" />
+                                           OnClick="@(() => ResumeJourney(context.Id))" title="Resume" />
                         }
                         <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
-                                       OnClick="@(() => DeleteJourney(context.Id))" Title="Delete" />
+                                       OnClick="@(() => DeleteJourney(context.Id))" title="Delete" />
                     </MudTd>
                 </RowTemplate>
             </MudTable>

@@ -3,6 +3,7 @@
 @using ConceptExplorer.Services
 @inject JourneyService JourneyService
 @inject ConceptService ConceptService
+@inject ISnackbar Snackbar
 
 <PageTitle>@(_journey?.Name ?? "Journey") — Concept Explorer</PageTitle>
 
@@ -96,21 +97,36 @@ else
     private async Task HandleMoreTopics()
     {
         if (_selectedConceptId is null) return;
-        await ConceptService.RequestMoreRelatedTopicsAsync(_selectedConceptId.Value, 4);
-        await RefreshConcepts();
+        try
+        {
+            await ConceptService.RequestMoreRelatedTopicsAsync(_selectedConceptId.Value, 4);
+            await RefreshConcepts();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Could not load more topics: {ex.Message}", Severity.Error);
+        }
     }
 
     private async Task HandleExpand()
     {
         if (_selectedConceptId is null) return;
-        await ConceptService.ExpandContentAsync(_selectedConceptId.Value);
+        try { await ConceptService.ExpandContentAsync(_selectedConceptId.Value); }
+        catch (Exception ex) { Snackbar.Add($"Could not expand content: {ex.Message}", Severity.Error); }
     }
 
     private async Task HandleRefresh()
     {
         if (_selectedConceptId is null) return;
-        await ConceptService.RefreshContentAsync(_selectedConceptId.Value);
-        await RefreshConcepts();
-        StateHasChanged();
+        try
+        {
+            await ConceptService.RefreshContentAsync(_selectedConceptId.Value);
+            await RefreshConcepts();
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Could not refresh: {ex.Message}", Severity.Error);
+        }
     }
 }

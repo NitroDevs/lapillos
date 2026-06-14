@@ -2,6 +2,7 @@
 @using ConceptExplorer.Services
 @using Microsoft.AspNetCore.Components
 @inject ConceptService ConceptService
+@inject ISnackbar Snackbar
 
 @if (_concept is null)
 {
@@ -12,9 +13,9 @@ else
     <div class="d-flex align-center justify-space-between mb-2">
         <MudText Typo="Typo.h5">@_concept.Name</MudText>
         <div class="d-flex gap-1">
-            <MudIconButton Icon="@Icons.Material.Filled.Refresh" Title="Refresh"
+            <MudIconButton Icon="@Icons.Material.Filled.Refresh" title="Refresh"
                            OnClick="RequestRefresh" Disabled="_streaming" />
-            <MudIconButton Icon="@Icons.Material.Filled.ExpandMore" Title="Tell me more"
+            <MudIconButton Icon="@Icons.Material.Filled.ExpandMore" title="Tell me more"
                            OnClick="RequestExpand" Disabled="_streaming" />
         </div>
     </div>
@@ -112,6 +113,16 @@ else
             _concept = await ConceptService.GetByIdAsync(ConceptId!.Value, ct);
             _assets = await ConceptService.GetAssetsAsync(ConceptId!.Value, ct);
             await LoadRelatedTopics();
+        }
+        catch (OperationCanceledException) { /* navigation away — ignore */ }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Content generation failed: {ex.Message}", Severity.Error);
+            if (_concept is not null)
+            {
+                _concept.ExplorationStatus = ExplorationStatus.Unexplored;
+                await ConceptService.RefreshContentAsync(_concept.Id);
+            }
         }
         finally
         {
