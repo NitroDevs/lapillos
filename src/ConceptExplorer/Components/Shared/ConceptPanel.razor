@@ -66,6 +66,7 @@ else
     [Parameter] public EventCallback OnRequestMoreRelatedTopics { get; set; }
     [Parameter] public EventCallback OnExpandConcept { get; set; }
     [Parameter] public EventCallback OnRefreshConcept { get; set; }
+    [Parameter] public EventCallback OnContentReady { get; set; }
 
     private Concept? _concept;
     private string _displayedContent = string.Empty;
@@ -113,6 +114,7 @@ else
             _concept = await ConceptService.GetByIdAsync(ConceptId!.Value, ct);
             _assets = await ConceptService.GetAssetsAsync(ConceptId!.Value, ct);
             await LoadRelatedTopics();
+            await OnContentReady.InvokeAsync();
         }
         catch (OperationCanceledException) { /* navigation away — ignore */ }
         catch (Exception ex)

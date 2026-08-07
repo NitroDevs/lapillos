@@ -3,21 +3,25 @@
 <MudTreeView T="Concept" Items="_roots" Dense="true" Hover="true"
              SelectedValueChanged="OnNodeSelected">
     <ItemTemplate Context="item">
-        <div class="d-flex align-center gap-2">
-            @switch (item.Value?.ExplorationStatus)
-            {
-                case ExplorationStatus.Loading:
-                    <MudProgressCircular Size="Size.Small" Indeterminate="true" />
-                    break;
-                case ExplorationStatus.Reading:
-                    <MudIcon Icon="@Icons.Material.Filled.Circle" Size="Size.Small" Color="Color.Primary" />
-                    break;
-                default:
-                    <MudIcon Icon="@Icons.Material.Outlined.Circle" Size="Size.Small" Color="Color.Default" />
-                    break;
-            }
-            <MudText>@item.Value?.Name</MudText>
-        </div>
+        <MudTreeViewItem T="Concept" Value="@item.Value" Items="@item.Children" @bind-Expanded="@item.Expanded">
+            <Content>
+                <div class="d-flex align-center gap-2">
+                    @switch (item.Value?.ExplorationStatus)
+                    {
+                        case ExplorationStatus.Loading:
+                            <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                            break;
+                        case ExplorationStatus.Reading:
+                            <MudIcon Icon="@Icons.Material.Filled.Circle" Size="Size.Small" Color="Color.Primary" />
+                            break;
+                        default:
+                            <MudIcon Icon="@Icons.Material.Outlined.Circle" Size="Size.Small" Color="Color.Default" />
+                            break;
+                    }
+                    <MudText>@item.Value?.Name</MudText>
+                </div>
+            </Content>
+        </MudTreeViewItem>
     </ItemTemplate>
 </MudTreeView>
 
