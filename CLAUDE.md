@@ -20,3 +20,14 @@ This project previously used spec-kit (upfront spec/plan/data-model documents be
 code). That's been retired in favor of iterative Q&A-style collaboration directly against the
 running app — see `specs/001-concept-explorer/` for the historical v1 spec-kit artifacts, kept
 as a snapshot of the original intent but no longer maintained or authoritative.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues for NitroDevs/lapillos, using the `gh` CLI. See
+`docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context layout — `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
