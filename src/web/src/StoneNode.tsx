@@ -1,0 +1,251 @@
+import { memo, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useViewportStore, type Node, type NodeProps } from '@xyflow/react';
+import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { StoneActionsContext } from './actions';
+import { pick } from './layout';
+import type { Concept } from './journey';
+import { prefersReducedMotion } from './motion';
+
+export interface CardLink {
+  id: string;
+  otherId: string;
+  otherName: string;
+  label: string;
+  outgoing: boolean;
+}
+
+export interface StoneData extends Record<string, unknown> {
+  concept: Concept;
+  isOpen: boolean;
+  isCursor: boolean;
+  folded: boolean;
+  /** Related Topics not yet explored. */
+  unexplored: number;
+  /** For a Related Topic whose name is already a Concept elsewhere. */
+  alreadyOnMap: boolean;
+  links: CardLink[];
+}
+export type StoneNodeType = Node<StoneData, 'stone'>;
+
+/** Below this zoom a card is too small to read, so it shows its title instead. */
+const READABLE_ZOOM = 0.62;
+
+export const StoneNode = ({ data }: NodeProps<StoneNodeType>) => <StoneFace {...data} />;
+
+const StoneFace = memo(function StoneFace(data: StoneData) {
+  const { concept, isOpen, isCursor, folded } = data;
+  // An open Concept can be Unexplored when writing it failed. It still looks like a card.
+  const isTopic = concept.status === 'Unexplored' && !isOpen;
+  const card = useLingering(isOpen, 260);
+  const { setHover } = useContext(StoneActionsContext);
+  return (
+    <div
+      className="stone"
+      data-status={concept.status === 'Unexplored' && isOpen ? 'Failed' : concept.status}
+      data-tone={concept.tone}
+      data-shape={pick(concept.id, 5)}
+      data-open={isOpen || undefined}
+      data-cursor={isCursor || undefined}
+      data-folded={folded || undefined}
+      onPointerEnter={() => setHover(concept.id)}
+      onPointerLeave={() => setHover(null)}
+    >
+      {isTopic ? <TopicFace {...data} /> : <PebbleFace {...data} />}
+      {card && <CardFace {...data} />}
+    </div>
+  );
+});
+
+/** Stays true for a moment after `on` ends, so the content can fade out. */
+function useLingering(on: boolean, ms: number) {
+  const [lingering, setLingering] = useState(on);
+  useEffect(() => {
+    if (on) return setLingering(true);
+    const timer = setTimeout(() => setLingering(false), ms);
+    return () => clearTimeout(timer);
+  }, [on, ms]);
+  return on || lingering;
+}
+
+function TopicFace({ concept, folded, alreadyOnMap }: StoneData) {
+  const actions = useContext(StoneActionsContext);
+  return (
+    <button
+      className="face topic"
+      data-failed={!!concept.error || undefined}
+      data-stone={concept.id}
+      tabIndex={folded ? -1 : 0}
+      title="Click to explore. Ctrl-click to explore it without leaving this one."
+      onFocus={() => actions.setCursor(concept.id)}
+      onClick={(e) =>
+        e.ctrlKey || e.metaKey ? actions.exploreInBackground(concept.id) : actions.open(concept.id)
+      }
+    >
+      <span className="name">{concept.name}</span>
+      <span className="why">{concept.error ? "Couldn't be written. Click to try again." : alreadyOnMap ? 'Already on your map' : concept.why}</span>
+    </button>
+  );
+}
+
+function PebbleFace({ concept, isOpen, unexplored }: StoneData) {
+  const actions = useContext(StoneActionsContext);
+  const isNew = concept.status === 'Reading' && !concept.opened;
+  return (
+    <button
+      className="face pebble"
+      data-stone={isOpen ? undefined : concept.id}
+      tabIndex={isOpen ? -1 : 0}
+      aria-hidden={isOpen}
+      onFocus={() => actions.setCursor(concept.id)}
+      onClick={() => actions.open(concept.id)}
+    >
+      <span className="name">{concept.name}</span>
+      <span className="summary">{concept.status === 'Loading' ? 'Loading…' : concept.summary}</span>
+      {isNew && <span className="new">Ready to read</span>}
+      {!isNew && unexplored > 0 && (
+        <span className="grit" aria-label={`${unexplored} Related Topics not explored yet`}>
+          {Array.from({ length: Math.min(unexplored, 8) }, (_, i) => (
+            <i key={i} />
+          ))}
+        </span>
+      )}
+    </button>
+  );
+}
+
+const scrollMemory = new Map<string, number>();
+
+function CardFace({ concept, isOpen, links }: StoneData) {
+  const actions = useContext(StoneActionsContext);
+  const body = useRef<HTMLDivElement>(null);
+  const follow = useRef(false);
+  const tooFar = useViewportStore((s) => s.transform[2] < READABLE_ZOOM);
+  const loading = concept.status === 'Loading';
+  const reading = concept.status === 'Reading';
+  const extraText = concept.sections.slice(1).join('');
+
+  useLayoutEffect(() => {
+    body.current!.scrollTop = scrollMemory.get(concept.id) ?? 0;
+  }, [concept.id]);
+
+  useEffect(() => {
+    if (isOpen) body.current?.focus({ preventScroll: true });
+  }, [isOpen]);
+
+  // "Tell me more" brings its new text into view, until the reader scrolls somewhere else.
+  useEffect(() => {
+    if (concept.busy !== 'tellMeMore') follow.current = false;
+    else if (follow.current && body.current) {
+      body.current.scrollTo({
+        top: body.current.scrollHeight,
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      });
+    }
+  }, [concept.busy, extraText]);
+
+  return (
+    <article className={`face card ${tooFar ? 'far' : 'nowheel nopan'}`} aria-label={concept.name} aria-hidden={!isOpen}>
+      <header>
+        <h1>{concept.name}</h1>
+        <span className="status" role="status">
+          {concept.status}
+        </span>
+        <button className="close" onClick={actions.showWholeMap} aria-label="Close and show the whole map">
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M3.5 3.5l9 9m0-9l-9 9" />
+          </svg>
+        </button>
+      </header>
+
+      <div
+        className="text"
+        ref={body}
+        tabIndex={0}
+        data-stone={isOpen ? concept.id : undefined}
+        onFocus={() => actions.setCursor(concept.id)}
+        onScroll={(e) => scrollMemory.set(concept.id, e.currentTarget.scrollTop)}
+        onWheel={() => (follow.current = false)}
+        onPointerDown={() => (follow.current = false)}
+      >
+        {loading && !concept.sections.length && (
+          <div className="gathering" aria-hidden="true">
+            <i /> <i /> <i />
+          </div>
+        )}
+        {concept.sections.map((text, i) => {
+          const last = i === concept.sections.length - 1;
+          return <Section key={i} text={text} arriving={last && (loading || concept.busy === 'tellMeMore')} />;
+        })}
+        {concept.error && (
+          <div className="failure" role="alert">
+            <p>
+              <strong>{reading ? "That didn't work." : "This couldn't be written."}</strong> {concept.error}
+            </p>
+            {!reading && <button onClick={() => actions.open(concept.id)}>Try again</button>}
+          </div>
+        )}
+        {reading && (
+          <footer>
+            {links.length > 0 && (
+              <div className="links">
+                <h2>Also connected to</h2>
+                <ul>
+                  {links.map((l) => (
+                    <li key={l.id}>
+                      {l.outgoing ? <span>{concept.name} {l.label} </span> : null}
+                      <button onClick={() => actions.open(l.otherId)}>{l.otherName}</button>
+                      {l.outgoing ? null : <span> {l.label} {concept.name}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <p className="source">Source: Model. Written by AI and not checked against references.</p>
+          </footer>
+        )}
+      </div>
+
+      <div className="asks">
+        <button
+          disabled={!reading || !!concept.busy}
+          onClick={() => {
+            follow.current = true;
+            actions.ask(concept.id, 'tellMeMore');
+          }}
+        >
+          {concept.busy === 'tellMeMore' ? 'Adding more…' : 'Tell me more'}
+        </button>
+        <button disabled={!reading || !!concept.busy} onClick={() => actions.ask(concept.id, 'moreTopics')}>
+          {concept.busy === 'moreTopics' ? 'Finding topics…' : 'More topics'}
+        </button>
+      </div>
+
+      <div className="title-from-afar" aria-hidden="true">
+        {concept.name}
+      </div>
+    </article>
+  );
+}
+
+const Section = memo(function Section({ text, arriving }: { text: string; arriving: boolean }) {
+  return (
+    <section className={arriving ? 'arriving' : undefined}>
+      <Markdown remarkPlugins={[remarkGfm]} disallowedElements={['img']}>
+        {arriving ? closeOpenMarkup(text) : text}
+      </Markdown>
+    </section>
+  );
+});
+
+/** Keeps half-arrived markdown from flashing raw symbols. */
+function closeOpenMarkup(text: string): string {
+  const start = text.lastIndexOf('\n\n') + 1;
+  let block = text.slice(start);
+  if (block.trimStart().startsWith('|') && block.trim().split('\n').length < 3) return text.slice(0, start);
+  block = block.replace(/\n?(#{1,4}|-|>|\d+\.)\s*$/, '').replace(/\*+$/, '');
+  const line = block.slice(block.lastIndexOf('\n') + 1);
+  const strong = (line.match(/\*\*/g) ?? []).length % 2;
+  const emphasis = (line.replace(/\*\*/g, '').match(/\*/g) ?? []).length % 2;
+  return text.slice(0, start) + block + '*'.repeat(emphasis + strong * 2);
+}

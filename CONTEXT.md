@@ -1,41 +1,45 @@
-# Concept Explorer
+# Lapillos
 
-A local, single-user app for exploring topics by generating AI content for a concept and
-branching into related topics, building a navigable tree of everything explored.
+A local, single-user app for exploring topics: the AI writes about a Concept, suggests where it leads,
+and the reader branches outward, building a map of everything explored.
 
 ## Language
 
 **Knowledge Journey**:
-An independent exploration session, named after its starting concept. Contains exactly one
-Concept Tree and is either Active or Archived.
+An independent exploration session that begins at one starting Concept and grows into a map of Concepts
+joined by Connections and Cross-links.
 _Avoid_: Session, project, exploration (as a noun)
 
 **Concept**:
-A topic node within a Knowledge Journey's tree. The same topic name explored from two different
-parents is always two independent Concepts — no sharing or deduplication.
-_Avoid_: Node (unless specifically talking about tree rendering), topic (use Concept unless
-specifically referring to a Related Topic before it's explored)
+A topic on a Knowledge Journey's map. A name appears as an explored Concept at most once per journey:
+following a Related Topic whose name is already explored leads to the existing Concept and adds a
+Cross-link.
+_Avoid_: Node (unless specifically talking about rendering), topic (use Concept unless specifically
+referring to a Related Topic before it's explored)
 
 **Exploration Status**:
-A Concept's place in its content lifecycle: Unexplored (no content yet) → Loading (generation in
-progress) → Reading (content generated and displayed). A Concept only reaches Reading once its
-content has fully generated; a failed generation resets it to Unexplored.
+A Concept's place in its content lifecycle: Unexplored (no text yet) → Loading (text being written) →
+Reading (text complete). Its Related Topics arrive shortly after it reaches Reading. A Concept whose
+text fails to generate goes back to Unexplored.
 _Avoid_: State (use Status)
 
 **Related Topic**:
-A Concept name suggested by the AI from a parent Concept's content, appearing as an Unexplored
-child node until selected. Becomes an ordinary Concept once the user explores it.
+An Unexplored Concept suggested by the AI from its parent's text. Becomes an ordinary Concept once the
+user explores it.
 
 **Connection**:
-The parent → child link between two Concepts in a Journey's tree, representing the path taken to
-explore from one to the other. A Journey's Concepts always form a pure tree — no DAGs, no shared
-nodes.
+The parent → child link between two Concepts, recording the path taken to get from one to the other.
+Connections always form a tree, which determines the layout of the map.
 
-**Asset**:
-An AI-suggested public URL (image, audio, video, or PDF) associated with a Concept, displayed
-inline. The app never downloads or stores the underlying file — only the URL and metadata
-(type, retrieval date, accessed status, reason it was included).
+**Cross-link**:
+A labelled relationship between two explored Concepts that are not parent and child. Reads as a
+sentence: "from, label, to". Never affects the layout.
+_Avoid_: Connection (that is the path taken)
 
 **Source**:
-The origin of a Concept's content or an Asset: either a URL (web-retrieved) or the literal value
-`Model` (AI-generated, no external URL).
+The origin of a Concept's text: either a URL (web-retrieved) or the literal value `Model` (written by
+the AI, no external URL). Everything is `Model` today.
+
+**Asset**:
+A public image, audio, video or PDF URL associated with a Concept. The app stores only the URL and
+metadata, never the file. Not built yet.

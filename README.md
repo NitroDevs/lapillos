@@ -1,68 +1,65 @@
-# Concept Explorer
+# Lapillos
 
-A local, single-user app for exploring topics by generating AI content for a concept and
-branching into related topics, building a navigable tree of everything explored.
+A local, single-user app for exploring topics on a map. Name a Concept, read about it, then follow what
+it touches: the map grows as you go.
 
-See [CONTEXT.md](CONTEXT.md) for the domain vocabulary (Knowledge Journey, Concept, Exploration
-Status, Related Topic, Connection, Asset, Source) used throughout the code and this doc.
-
-## Stack
-
-- .NET 10 / ASP.NET Core, Blazor (server-rendered, MudBlazor components)
-- [Microsoft.Extensions.AI](https://github.com/dotnet/extensions) as the chat-client abstraction,
-  backed by Anthropic Claude, OpenAI, or Google Gemini (pick one, see Configuration)
-- File-based storage — no database. Knowledge Journeys and settings are persisted as JSON under
-  `data/`
+See [CONTEXT.md](CONTEXT.md) for the vocabulary used in the code and this document.
 
 ## Getting started
 
-### Prerequisites
+You need the .NET 11 SDK, Node 24 or later, and an OpenAI API key.
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/download)
-- An API key for at least one supported AI provider: Anthropic Claude, OpenAI, or Google Gemini
-
-### Configure
-
-The app reads its provider and API key from `data/settings.json`, which is gitignored (it holds
-your API key — never commit it). Copy the example and fill in your key:
+Save the key once. It is stored in .NET user secrets, outside this repo:
 
 ```powershell
-Copy-Item data/settings.example.json data/settings.json
+dotnet user-secrets set "OpenAI:ApiKey" (Read-Host "OpenAI key" -MaskInput) --id lapillos
 ```
 
-Then edit `data/settings.json`:
-
-```json
-{
-  "Provider": "Claude",
-  "ApiKey": "your-api-key-here"
-}
-```
-
-`Provider` is one of `Claude`, `OpenAI`, or `Gemini`.
-
-### Run
+Install the web packages once:
 
 ```powershell
-dotnet run --project src/ConceptExplorer
+npm --prefix src/web install
 ```
 
-The app launches at `http://localhost:5140`.
+Then run the server and the web app, each in its own terminal, and open http://localhost:5183:
 
-## Project layout
-
-```
-src/ConceptExplorer/
-├── AI/            # IConceptContentGenerator abstraction + per-provider implementations
-├── Components/    # Blazor pages, layout, shared components
-├── Domain/        # KnowledgeJourney, Concept, Asset, Source, Enums
-├── Services/      # ConceptService, JourneyService
-└── Storage/       # Repository interfaces + file-system-backed implementations
-data/              # Runtime data (journeys, settings) — gitignored
+```powershell
+dotnet run --project src/Lapillos
 ```
 
-## Development
+```powershell
+npm --prefix src/web run dev
+```
 
-This project is in an exploration/prototype phase — see [CLAUDE.md](CLAUDE.md) for the
-project's working principles (prototype velocity, commit discipline, ubiquitous language) and
-how AI-assisted development is set up for this repo.
+The model is set by `OpenAI:Model` in `src/Lapillos/appsettings.json`. Each explored Concept makes two
+paid API calls. Nothing is saved yet: reloading the page clears the map.
+
+## Getting around
+
+- Click a Related Topic to explore it. Ctrl-click explores it while you keep reading.
+- Wheel over the text scrolls it. Wheel over the ground zooms, and dragging pans.
+- Arrow keys point, Enter opens, Esc steps back to the text and then to the whole map.
+- Backspace returns to the previous Concept, F shows the whole map, C toggles Cross-links.
+
+## Layout
+
+```
+src/Lapillos/         ASP.NET Core server. One endpoint streams a Concept as one JSON event per line.
+  ConceptGenerator    Prompts, and the rules for what reaches the map
+  ILanguageModel      The seam to the AI provider, implemented for OpenAI
+src/web/              React and React Flow
+  src/ai.ts           Client for the endpoint
+  src/journey.ts      The Knowledge Journey and its changes
+  src/layout.ts       Where every Concept goes
+tests/Lapillos.Tests  Server tests, using a fake model
+```
+
+## Tests
+
+```powershell
+dotnet test
+```
+
+```powershell
+npm --prefix src/web test
+```
