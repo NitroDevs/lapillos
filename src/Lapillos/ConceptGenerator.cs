@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Lapillos;
 
@@ -55,6 +56,25 @@ public class ConceptGenerator(ILanguageModel model, IWikipedia wikipedia, TimeSp
         as a true sentence. other must be copied exactly from the linkable list.
         """;
 
+    private const string NamingRules = """
+        You help build a map of Concepts for Lapillos, an app where one curious adult explores by branching from
+        topic to topic. The reader wants to turn part of a text into a Concept of its own, to read more about it.
+
+        name: the specific, real topic this part is about, in 1 to 4 words, in sentence case, as an encyclopedia
+        title. It must stand on its own, and be narrower than or different from the Concept the text belongs to,
+        never that Concept itself. If a name already offered or on the map is that topic, copy it exactly.
+        why: at most 7 words on what makes it worth a look.
+        """;
+
+    private const string NameSchema = """
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "why"],
+          "properties": { "name": { "type": "string" }, "why": { "type": "string" } }
+        }
+        """;
+
     private static readonly string ConnectionsSchema = $$"""
         {
           "type": "object",
@@ -97,8 +117,18 @@ public class ConceptGenerator(ILanguageModel model, IWikipedia wikipedia, TimeSp
     {
         var text = CitationFilter.Strip(request.Text);
 
+        if (request.Kind == RequestKind.OwnTopic)
+        {
+            yield return new RelatedTopicsEvent([await NameAsync(request, ct)]);
+            yield return new DoneEvent();
+            yield break;
+        }
+
         if (request.Kind != RequestKind.MoreTopics)
         {
+            // The question heads its answer, so that the text still makes sense when read again later.
+            if (request.Question is { } question) yield return new TextEvent($"### {AsPlainText(question)}\n\n");
+
             var finding = request.UseWikipedia ? await ReadWikipediaAsync(request, ct) : null;
             var passages = finding?.Passages ?? [];
             var citations = new CitationFilter([.. passages.Select(p => p.Number)]);
@@ -128,7 +158,7 @@ public class ConceptGenerator(ILanguageModel model, IWikipedia wikipedia, TimeSp
                 [.. passages.Where(p => citations.Cited.Contains(p.Number))]);
         }
 
-        if (request.Kind != RequestKind.TellMeMore)
+        if (request.Kind is RequestKind.Explore or RequestKind.MoreTopics)
         {
             var count = request.Kind == RequestKind.Explore ? FirstTopics : MoreTopics;
             var json = await model.GetJsonAsync(ConnectingRules, ConnectingTask(request, text, count), ConnectionsSchema, ct);
@@ -142,12 +172,37 @@ public class ConceptGenerator(ILanguageModel model, IWikipedia wikipedia, TimeSp
         yield return new DoneEvent();
     }
 
+    private async Task<RelatedTopic> NameAsync(ConceptRequest request, CancellationToken ct)
+    {
+        var json = await model.GetJsonAsync(NamingRules, $"""
+            Concept: {request.Concept}
+            {Route(request)}
+
+            This part of its text:
+            {CitationFilter.Strip(request.Text)}
+
+            Already on the map: {List(request.OnMap)}
+            Already offered: {List(request.Offered)}
+
+            Name the one topic this part would be on its own.
+            """, NameSchema, ct);
+        var topic = JsonSerializer.Deserialize<RelatedTopic>(json, JsonSerializerOptions.Web)!;
+        topic = topic with { Name = topic.Name.Trim() };
+        if (topic.Name.Length == 0 || Same(topic.Name, request.Concept))
+            throw new LanguageModelException($"The AI found no topic here apart from {request.Concept} itself.");
+        return topic;
+    }
+
+    /// <summary>Keeps what the reader typed from turning into markdown, or into a citation.</summary>
+    private static string AsPlainText(string question) =>
+        Regex.Replace(Regex.Replace(CitationFilter.Strip(question).Trim(), " {2,}", " "), @"[\\`*_\[\]<>~|#]", @"\$0");
+
     /// <summary>Waits a short while at most, so that a slow Wikipedia never holds up the text for long.</summary>
     private async Task<WikipediaFinding> ReadWikipediaAsync(ConceptRequest request, CancellationToken ct)
     {
         using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
         wait.CancelAfter(waitForWikipedia ?? WikipediaWait);
-        var finding = await wikipedia.FindAsync(request.Concept, request.Path.FirstOrDefault(), wait.Token);
+        var finding = await wikipedia.FindAsync(request.Concept, request.Path.FirstOrDefault(), request.Question, wait.Token);
         // Only the reader leaving ends this. Wikipedia being slow means writing without it.
         ct.ThrowIfCancellationRequested();
         return finding;
@@ -167,15 +222,30 @@ public class ConceptGenerator(ILanguageModel model, IWikipedia wikipedia, TimeSp
             </passages>
             """);
 
-    private static string WritingTask(ConceptRequest request) => request.Kind == RequestKind.Explore
-        ? $"""
+    private static string WritingTask(ConceptRequest request) => request.Kind switch
+    {
+        RequestKind.Explore => $"""
            Concept: {request.Concept}
            {Route(request)}
 
            Explain this Concept in 2 to 4 paragraphs, about 180 to 280 words in all. Begin with what it is. Do not
            use headings. If the name is ambiguous, take the meaning that fits the route.
-           """
-        : $"""
+           """,
+        RequestKind.Question => $"""
+           Concept: {request.Concept}
+           {Route(request)}
+
+           Already written:
+           {CitationFilter.Strip(request.Text)}
+
+           The reader asks: {request.Question}
+
+           Answer in 1 or 2 paragraphs, about 60 to 160 words. Start with the answer itself, not with background. Take
+           the question as one about this Concept where that makes sense. If it rests on a mistake, say what is really
+           the case. If the answer is unknown or disputed, say so. Do not repeat the question, do not use a heading,
+           and do not go over what is already written more than the answer needs.
+           """,
+        _ => $"""
            Concept: {request.Concept}
            {Route(request)}
 
@@ -184,7 +254,8 @@ public class ConceptGenerator(ILanguageModel model, IWikipedia wikipedia, TimeSp
 
            Continue with 2 more paragraphs, about 120 to 200 words, under one short level-3 heading. Add depth on
            something the text leaves out or only touches on. Do not repeat what is already there.
-           """;
+           """,
+    };
 
     private static string ConnectingTask(ConceptRequest request, string text, int count) => $"""
         Concept: {request.Concept}

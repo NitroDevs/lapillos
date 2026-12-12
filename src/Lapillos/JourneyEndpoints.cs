@@ -6,6 +6,8 @@ namespace Lapillos;
 
 public record StartRequest(string? Concept, bool UseWikipedia = false);
 public record LastReadRequest(string ConceptId);
+public record QuestionRequest(string? Question);
+public record OwnTopicRequest(int Section);
 
 /// <summary>The map, without its text: that can be long, and is read one Concept at a time.</summary>
 public record JourneyView(
@@ -15,7 +17,9 @@ public record JourneyView(
 public record ConceptView(
     string Id, string Name, string Why, string? ParentId, int Side, int Tone, ExplorationStatus Status, string Summary, bool Opened, bool Writing);
 public record CrossLinkView(string Id, string From, string To, string Label);
-public record SectionView(string Text, WikipediaUse Wikipedia, IReadOnlyList<PassageView> Passages);
+/// <param name="Topic">The Concept it was made into, if it was.</param>
+public record SectionView(string Text, WikipediaUse Wikipedia, IReadOnlyList<PassageView> Passages, TopicView? Topic);
+public record TopicView(string Id, string Name);
 /// <summary>
 /// A cited Passage. Its links are built here from the article's title and revision, never taken from text, so that
 /// the browser shows only links the server stands behind.
@@ -58,7 +62,8 @@ public static class View
 
     public static CrossLinkView Of(CrossLink l) => new($"l{l.Id}", Id(l.From), Id(l.To), l.Label);
 
-    public static SectionView Of(Section s) => new(s.Text, s.Wikipedia, [.. s.Passages.OrderBy(p => p.Number).Select(Of)]);
+    public static SectionView Of(Section s) => new(
+        s.Text, s.Wikipedia, [.. s.Passages.OrderBy(p => p.Number).Select(Of)], s.Topic is { } t ? new(Id(t), t.Name) : null);
 
     public static PassageView Of(Passage p) => new(
         p.Number, p.Title, p.Heading, p.Text, WikipediaClient.ArticleUrl(p.Title), WikipediaClient.RevisionUrl(p.RevisionId),
@@ -69,6 +74,8 @@ public static class JourneyEndpoints
 {
     /// <summary>Everything belongs to one person until there is sign-in.</summary>
     private const string Me = "me";
+
+    private const int MaxQuestion = 300;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerOptions.Web)
     {
@@ -109,21 +116,41 @@ public static class JourneyEndpoints
                 .SelectMany(j => j.Concepts).Where(c => c.Id == IdOf(conceptId))
                 .SelectMany(c => c.Sections).OrderBy(s => s.Position)
                 .Include(s => s.Passages)
+                .Include(s => s.Topic)
                 .AsNoTracking()
                 .ToListAsync(ct)).Select(View.Of), Json));
 
         journeys.MapPut("{id:guid}/last-read", async (Guid id, LastReadRequest request, JourneyWriter writer) =>
             await writer.OpenAsync(id, Me, IdOf(request.ConceptId)) ? Results.NoContent() : Results.NotFound());
 
+        // The requests that ask the model to write, and cost money. Each counts against the writing limit.
         MapAsk("explore", RequestKind.Explore);
         MapAsk("tellMeMore", RequestKind.TellMeMore);
         MapAsk("moreTopics", RequestKind.MoreTopics);
 
-        // Streams one JSON event per line. These are the requests that ask the model to write, and cost money.
+        journeys.MapPost("{id:guid}/concepts/{conceptId}/question", async (
+            Guid id, string conceptId, QuestionRequest request, JourneyWriter writer, HttpResponse response, CancellationToken ct) =>
+        {
+            // One line, as it becomes a heading.
+            var question = string.Join(' ', (request.Question ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            if (question.Length is 0 or > MaxQuestion) response.StatusCode = StatusCodes.Status400BadRequest;
+            else await StreamAsync(await writer.AskAsync(id, Me, IdOf(conceptId), RequestKind.Question, question), response, ct);
+        }).LimitWriting();
+
+        journeys.MapPost("{id:guid}/concepts/{conceptId}/ownTopic", async (
+            Guid id, string conceptId, OwnTopicRequest request, JourneyWriter writer, HttpResponse response, CancellationToken ct) =>
+            await StreamAsync(await writer.AskAsync(id, Me, IdOf(conceptId), RequestKind.OwnTopic, section: request.Section), response, ct))
+            // A Section already made into a topic is answered with that topic, and the model is not asked.
+            .LimitWriting(c => c.GetArgument<JourneyWriter>(3).HasTopicAsync(
+                c.GetArgument<Guid>(0), Me, IdOf(c.GetArgument<string>(1)), c.GetArgument<OwnTopicRequest>(2).Section));
+
         void MapAsk(string path, RequestKind kind) => journeys.MapPost($"{{id:guid}}/concepts/{{conceptId}}/{path}", async (
             Guid id, string conceptId, JourneyWriter writer, HttpResponse response, CancellationToken ct) =>
+            await StreamAsync(await writer.AskAsync(id, Me, IdOf(conceptId), kind), response, ct)).LimitWriting();
+
+        // Streams one JSON event per line.
+        static async Task StreamAsync(JourneyWriter.Answer answer, HttpResponse response, CancellationToken ct)
         {
-            var answer = await writer.AskAsync(id, Me, IdOf(conceptId), kind);
             if (answer.Events is null)
             {
                 response.StatusCode = answer.Found ? StatusCodes.Status409Conflict : StatusCodes.Status404NotFound;
@@ -142,7 +169,7 @@ public static class JourneyEndpoints
             {
                 // The reader left. The writer carries on.
             }
-        }).RequireRateLimiting(WritingLimit.Policy);
+        }
     }
 
     /// <summary>0, which no Concept has, when it is not an id.</summary>

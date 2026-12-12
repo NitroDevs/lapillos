@@ -18,7 +18,7 @@ public record JourneyExport(
     IReadOnlyList<JourneyExport.ConceptPart> Concepts, IReadOnlyList<JourneyExport.CrossLinkPart> CrossLinks)
 {
     public const string FormatName = "lapillos-journey";
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 2;
 
     /// <summary>
     /// Meant to be read by people too, so it is indented, and keeps characters such as &amp;, ' and č as they are. The
@@ -47,8 +47,10 @@ public record JourneyExport(
 
     /// <param name="Model">The AI model that wrote it.</param>
     /// <param name="Wikipedia">What Wikipedia gave it.</param>
+    /// <param name="TopicId">The Concept it was made into, if it was.</param>
     public record SectionPart(
-        int Position, string Text, string Model, DateTime WrittenAt, WikipediaUse Wikipedia, IReadOnlyList<PassagePart> Passages);
+        int Position, string Text, string Model, DateTime WrittenAt, WikipediaUse Wikipedia, string? TopicId,
+        IReadOnlyList<PassagePart> Passages);
 
     /// <param name="Number">The number the Section's text cites it by.</param>
     public record PassagePart(
@@ -81,7 +83,7 @@ public record JourneyExport(
             c.ExploredAt is null ? ExplorationStatus.Unexplored : ExplorationStatus.Reading, c.Summary,
             c.SuggestedAt, c.ExploredAt, c.OpenedAt,
             [.. c.Sections.OrderBy(s => s.Position).Select(s => new SectionPart(
-                s.Position, s.Text, s.Model, s.WrittenAt, s.Wikipedia,
+                s.Position, s.Text, s.Model, s.WrittenAt, s.Wikipedia, s.Topic is null ? null : View.Id(s.Topic),
                 [.. s.Passages.OrderBy(p => p.Number).Select(p => new PassagePart(
                     p.Number, p.Title, p.Heading, p.Text, p.RevisionId, p.RetrievedAt,
                     WikipediaClient.ArticleUrl(p.Title), WikipediaClient.RevisionUrl(p.RevisionId), WikipediaClient.Licence))]))]))],

@@ -67,6 +67,49 @@ public class ConceptGeneratorTests
     }
 
     [Fact]
+    public async Task A_question_heads_its_answer_as_plain_text()
+    {
+        var wikipedia = new FakeWikipedia();
+        var model = new FakeModel { Chunks = ["Because."] };
+
+        var events = await Run(model, Explore with
+        {
+            Kind = RequestKind.Question, Text = "Earlier text.", Question = "Why is *it* green? [1]", UseWikipedia = true,
+        }, wikipedia);
+
+        Assert.Equal(
+            "### Why is \\*it\\* green?\n\nBecause.",
+            string.Concat(events.OfType<TextEvent>().Select(e => e.Chunk)));
+        Assert.Contains("Earlier text.", model.TextInput);
+        Assert.Contains("The reader asks: Why is *it* green?", model.TextInput);
+        Assert.Equal("Why is *it* green? [1]", wikipedia.Question);
+        Assert.Null(model.JsonInput);
+    }
+
+    [Fact]
+    public async Task A_question_without_an_answer_is_a_failure() =>
+        await Assert.ThrowsAsync<LanguageModelException>(() => Run(
+            new FakeModel { Chunks = [" "] }, Explore with { Kind = RequestKind.Question, Question = "Why?" }));
+
+    [Fact]
+    public async Task A_section_gets_one_name_of_its_own()
+    {
+        var model = new FakeModel { Json = """{ "name": " Leaf colour ", "why": "w" }""" };
+
+        var events = await Run(model, Explore with { Kind = RequestKind.OwnTopic, Text = "Leaves turn red.[2]" });
+
+        Assert.Equal([new("Leaf colour", "w")], events.OfType<RelatedTopicsEvent>().Single().Topics);
+        Assert.Contains("Leaves turn red.", model.JsonInput);
+        Assert.Null(model.TextInput);
+    }
+
+    [Fact]
+    public async Task A_section_is_never_named_after_its_own_concept() =>
+        await Assert.ThrowsAsync<LanguageModelException>(() => Run(
+            new FakeModel { Json = """{ "name": "chlorophyll", "why": "w" }""" },
+            Explore with { Kind = RequestKind.OwnTopic, Text = "Green." }));
+
+    [Fact]
     public async Task More_topics_uses_the_existing_text()
     {
         var model = new FakeModel { Json = Connections(topics: ["One", "Two", "Three", "Four"]) };
@@ -184,12 +227,14 @@ public class ConceptGeneratorTests
     internal class FakeWikipedia(Passage[]? passages = null) : IWikipedia
     {
         public int Asked { get; private set; }
+        public string? Question { get; private set; }
         /// <summary>Answers only once given up on, as the real client does.</summary>
         public bool Slow { get; init; }
 
-        public async Task<WikipediaFinding> FindAsync(string concept, string? start, CancellationToken ct)
+        public async Task<WikipediaFinding> FindAsync(string concept, string? start, string? question, CancellationToken ct)
         {
             Asked++;
+            Question = question;
             if (!Slow) return new(true, passages ?? []);
             try
             {

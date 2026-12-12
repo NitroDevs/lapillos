@@ -1,12 +1,23 @@
 namespace Lapillos;
 
-public enum RequestKind { Explore, TellMeMore, MoreTopics }
+public enum RequestKind
+{
+    Explore, TellMeMore, MoreTopics,
+    /// <summary>Answers the reader's own question, as a Section.</summary>
+    Question,
+    /// <summary>Finds the one Related Topic that a Section would be on its own.</summary>
+    OwnTopic,
+}
 
 /// <param name="Path">Names of the Concepts leading here, starting at the root. Excludes this one.</param>
 /// <param name="OnMap">Names of every other explored Concept in the Knowledge Journey.</param>
 /// <param name="Offered">Related Topics this Concept already offers.</param>
-/// <param name="Text">What has been written about this Concept so far. Empty when exploring.</param>
+/// <param name="Text">
+/// What has been written about this Concept so far. Empty when exploring. For <see cref="RequestKind.OwnTopic"/>, only
+/// the Section in question.
+/// </param>
 /// <param name="UseWikipedia">Write from Wikipedia's passages, and cite them.</param>
+/// <param name="Question">What the reader asks, when they ask something.</param>
 public record ConceptRequest(
     RequestKind Kind,
     string Concept,
@@ -14,7 +25,8 @@ public record ConceptRequest(
     string[] OnMap,
     string[] Offered,
     string Text,
-    bool UseWikipedia = false);
+    bool UseWikipedia = false,
+    string? Question = null);
 
 public record RelatedTopic(string Name, string Why);
 

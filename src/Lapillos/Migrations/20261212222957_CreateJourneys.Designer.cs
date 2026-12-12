@@ -11,8 +11,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Lapillos.Migrations;
 
 [DbContext(typeof(LapillosDb))]
-[Migration("20261212204946_CreateJourneys")]
-partial class _20261212204946_CreateJourneys
+[Migration("20261212222957_CreateJourneys")]
+partial class _20261212222957_CreateJourneys
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -203,6 +203,9 @@ partial class _20261212204946_CreateJourneys
                     .IsRequired()
                     .HasColumnType("TEXT");
 
+                b.Property<int?>("TopicId")
+                    .HasColumnType("INTEGER");
+
                 b.Property<string>("Wikipedia")
                     .IsRequired()
                     .HasColumnType("TEXT");
@@ -211,6 +214,8 @@ partial class _20261212204946_CreateJourneys
                     .HasColumnType("TEXT");
 
                 b.HasKey("Id");
+
+                b.HasIndex("TopicId");
 
                 b.HasIndex("ConceptId", "Position")
                     .IsUnique();
@@ -275,6 +280,13 @@ partial class _20261212204946_CreateJourneys
                     .HasForeignKey("ConceptId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+
+                b.HasOne("Lapillos.Concept", "Topic")
+                    .WithMany()
+                    .HasForeignKey("TopicId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                b.Navigation("Topic");
             });
 
         modelBuilder.Entity("Lapillos.Concept", b =>
