@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MiniMap, ReactFlow, ReactFlowProvider, useReactFlow, useViewportStore, type MiniMapNodeProps } from '@xyflow/react';
 import { StoneActionsContext, type StoneActions } from './actions';
-import { sameName, type JourneyView } from './ai';
+import { exportUrl, sameName, type JourneyView } from './ai';
 import { Connections } from './Connections';
 import { DeleteJourney } from './DeleteJourney';
 import { foregroundOf, hasCrossLinks, useHover } from './focus';
@@ -383,6 +383,9 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
         <div className="masthead">
           <strong>Lapillos</strong>
           <button onClick={onLeave}>All journeys</button>
+          <a href={exportUrl(journey.id)} download title="Download it all, text and sources included, as one JSON file">
+            Export journey
+          </a>
           <button onClick={() => setConfirmingDelete(true)}>Delete journey</button>
         </div>
         {confirmingDelete && (

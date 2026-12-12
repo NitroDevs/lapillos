@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 
 // The server runs with the scripted model (see playwright.config.ts): every Concept gets the same few sentences,
@@ -138,4 +139,57 @@ test('a journey that uses Wikipedia cites its passages, and shows the one chosen
   await expect(card(page)).toContainText(`More about ${root}`);
   await expect(card(page).getByRole('button', { name: 'Wikipedia passage 1' })).toHaveCount(2);
   await expect(card(page).locator('.source')).toContainText('Sources: Wikipedia (1 article) and Model.');
+});
+
+test('a journey is exported as one JSON file, with its text and the passages it cites', async ({ page }) => {
+  const root = `Tephra ${unique()}`;
+  await startJourney(page, root, { useWikipedia: true });
+  const journeyId = journeyIdIn(page.url());
+  await page.getByRole('button', { name: /^Obsidian/ }).click();
+  await expectReading(page, 'Obsidian');
+
+  const downloading = page.waitForEvent('download');
+  await page.locator('.masthead').getByRole('link', { name: 'Export journey' }).click();
+  const download = await downloading;
+
+  expect(download.suggestedFilename()).toMatch(
+    new RegExp(`^lapillos-${root.toLowerCase().replace(' ', '-')}-\\d{4}-\\d{2}-\\d{2}\\.json$`),
+  );
+  const file = JSON.parse(await readFile(await download.path(), 'utf8'));
+  expect(file).toMatchObject({
+    format: 'lapillos-journey',
+    version: 1,
+    journey: { id: journeyId, name: root, useWikipedia: true },
+    crossLinks: [],
+  });
+
+  type Exported = { id: string; name: string; parentId: string | null; status: string; sections: any[] };
+  const concept = (name: string): Exported => file.concepts.find((c: Exported) => c.name === name);
+  const tephra = concept(root);
+  expect(tephra).toMatchObject({ parentId: null, status: 'Reading', summary: `A scripted summary of ${root}.` });
+  expect(tephra.sections).toHaveLength(1);
+  expect(tephra.sections[0].text).toContain(`${root} is explained here by the scripted model`);
+  expect(tephra.sections[0].text).toContain('This sentence stands in for one drawn from Wikipedia.[1]');
+  expect(tephra.sections[0]).toMatchObject({
+    model: 'scripted',
+    wikipedia: 'Cited',
+    passages: [
+      {
+        number: 1,
+        title: root,
+        heading: null,
+        text: expect.stringContaining(`A scripted passage that introduces ${root}.`),
+        revisionUrl: 'https://en.wikipedia.org/w/index.php?oldid=1',
+        licence: 'CC BY-SA 4.0',
+      },
+    ],
+  });
+  expect(concept('Obsidian')).toMatchObject({ parentId: tephra.id, status: 'Reading' });
+  expect(concept('Obsidian').sections[0].text).toContain('Obsidian is explained here by the scripted model');
+  // Related Topics nobody explored are in it too, without text.
+  expect(concept('Pumice')).toMatchObject({ parentId: tephra.id, status: 'Unexplored', sections: [] });
+
+  // Exporting leaves the journey open where it was.
+  await expectReading(page, 'Obsidian');
+  await expect(page).toHaveURL(`/journeys/${journeyId}`);
 });

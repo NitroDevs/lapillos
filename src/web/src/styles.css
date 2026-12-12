@@ -985,7 +985,8 @@ button:disabled {
 .masthead strong {
   font: 600 19px var(--serif);
 }
-.masthead button {
+.masthead button,
+.masthead a {
   padding: 2px 0;
   color: var(--ink-soft);
   text-decoration: underline;

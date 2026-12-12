@@ -133,6 +133,9 @@ export const fetchJourney = async (id: string): Promise<JourneyView> => (await c
 export const searchConcepts = async (text: string, signal?: AbortSignal): Promise<SearchResult[]> =>
   (await request(`/api/search?q=${encodeURIComponent(text)}`, { signal })).json();
 
+/** Where to download a journey with everything in it, as one JSON file. */
+export const exportUrl = (id: string) => `/api/journeys/${encodeURIComponent(id)}/export`;
+
 /** Deletes a journey with everything in it, for good. */
 export const deleteJourney = async (id: string) => {
   await call(`/${id}`, { method: 'DELETE' });
