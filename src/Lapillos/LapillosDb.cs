@@ -28,7 +28,7 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
     {
         await Database.ExecuteSqlAsync($"DELETE FROM ConceptSearch WHERE rowid = {concept.Id}");
         if (concept.ExploredAt is null) return;
-        var body = string.Join("\n\n", concept.Sections.OrderBy(s => s.Position).Select(s => s.Text));
+        var body = CitationFilter.Strip(string.Join("\n\n", concept.Sections.OrderBy(s => s.Position).Select(s => s.Text)));
         await Database.ExecuteSqlAsync(
             $"INSERT INTO ConceptSearch (rowid, Name, Summary, Body) VALUES ({concept.Id}, {concept.Name}, {concept.Summary}, {body})");
     }
@@ -62,6 +62,13 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
         {
             section.ToTable("Sections");
             section.HasIndex("ConceptId", nameof(Section.Position)).IsUnique();
+            section.Property(s => s.Wikipedia).HasConversion<string>();
+            section.HasMany(s => s.Passages).WithOne().HasForeignKey("SectionId").IsRequired();
+        });
+        model.Entity<Passage>(passage =>
+        {
+            passage.ToTable("Passages");
+            passage.HasIndex("SectionId", nameof(Passage.Number)).IsUnique();
         });
         model.Entity<CrossLink>(link =>
         {

@@ -6,13 +6,15 @@ public enum RequestKind { Explore, TellMeMore, MoreTopics }
 /// <param name="OnMap">Names of every other explored Concept in the Knowledge Journey.</param>
 /// <param name="Offered">Related Topics this Concept already offers.</param>
 /// <param name="Text">What has been written about this Concept so far. Empty when exploring.</param>
+/// <param name="UseWikipedia">Write from Wikipedia's passages, and cite them.</param>
 public record ConceptRequest(
     RequestKind Kind,
     string Concept,
     string[] Path,
     string[] OnMap,
     string[] Offered,
-    string Text);
+    string Text,
+    bool UseWikipedia = false);
 
 public record RelatedTopic(string Name, string Why);
 
@@ -23,7 +25,8 @@ public record SuggestedCrossLink(string From, string Label, string To);
 public abstract record ConceptEvent;
 
 public record TextEvent(string Chunk) : ConceptEvent;
-public record TextCompleteEvent : ConceptEvent;
+/// <param name="Cited">The Passages the text cites, with the numbers it cites them by.</param>
+public record TextCompleteEvent(WikipediaUse Wikipedia, IReadOnlyList<Passage> Cited) : ConceptEvent;
 public record SummaryEvent(string Text) : ConceptEvent;
 public record CrossLinksEvent(IReadOnlyList<SuggestedCrossLink> Links) : ConceptEvent;
 public record RelatedTopicsEvent(IReadOnlyList<RelatedTopic> Topics) : ConceptEvent;

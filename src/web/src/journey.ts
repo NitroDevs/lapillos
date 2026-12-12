@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   askAbout, ConceptError, fetchJourney, fetchSections, LostTouchError, sameName, saveLastRead,
-  type ConceptView, type CrossLink, type JourneyView, type RequestKind,
+  type ConceptView, type CrossLink, type JourneyView, type RequestKind, type SectionView,
 } from './ai';
 
 export type { CrossLink, ExplorationStatus } from './ai';
@@ -9,7 +9,7 @@ export type { CrossLink, ExplorationStatus } from './ai';
 /** An Unexplored Concept is a Related Topic: it has a name and a reason, but no text. */
 export interface Concept extends ConceptView {
   /** The first is the original text; each "Tell me more" adds one. Null when saved text is not loaded yet. */
-  sections: string[] | null;
+  sections: SectionView[] | null;
   busy: 'tellMeMore' | 'moreTopics' | null;
   /** Why the last request for this Concept failed. */
   error: string | null;
@@ -112,10 +112,15 @@ export function useJourney(saved: JourneyView) {
           if (event.type === 'text') {
             patch(id, (c) => {
               const sections = [...c.sections!];
-              sections[section] = (sections[section] ?? '') + event.chunk;
+              const written = sections[section] ?? { text: '', wikipedia: null, passages: [] };
+              sections[section] = { ...written, text: written.text + event.chunk };
               return { sections };
             });
           } else if (event.type === 'textComplete') {
+            const { wikipedia, passages } = event;
+            patch(id, (c) => ({
+              sections: c.sections!.map((s, i) => (i === section ? { ...s, wikipedia, passages } : s)),
+            }));
             // The text can be read while its Related Topics are still being worked out.
             if (kind === 'explore') patch(id, () => ({ status: 'Reading', busy: 'moreTopics' }));
           } else if (event.type === 'connected') {

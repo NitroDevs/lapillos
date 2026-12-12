@@ -28,11 +28,36 @@ export interface CrossLink {
   label: string;
 }
 
+/** What Wikipedia gave a Section. */
+export type WikipediaUse = 'Off' | 'Cited' | 'NothingSuitable' | 'Unreachable';
+
+/** A numbered piece of a Wikipedia article that a Section cites. Its links are built by the server. */
+export interface PassageView {
+  number: number;
+  title: string;
+  /** The article's section it comes from. Null for the introduction. */
+  heading: string | null;
+  text: string;
+  articleUrl: string;
+  revisionUrl: string;
+  licence: string;
+}
+
+/** One piece of a Concept's text, with the Passages it cites. */
+export interface SectionView {
+  text: string;
+  /** Null while it is being written. */
+  wikipedia: WikipediaUse | null;
+  passages: PassageView[];
+}
+
 /** A saved Knowledge Journey, without its text. */
 export interface JourneyView {
   id: string;
   rootId: string;
   lastReadId: string | null;
+  /** Each Section is written from Wikipedia's passages. Chosen when the journey starts. */
+  useWikipedia: boolean;
   concepts: ConceptView[];
   crossLinks: CrossLink[];
 }
@@ -60,7 +85,7 @@ export interface RecentJourney {
 
 export type ConceptEvent =
   | { type: 'text'; chunk: string }
-  | { type: 'textComplete' }
+  | { type: 'textComplete'; wikipedia: WikipediaUse; passages: PassageView[] }
   | { type: 'connected'; summary: string; concepts: ConceptView[]; crossLinks: CrossLink[] }
   | { type: 'alreadyOnMap'; conceptId: string; crossLink: CrossLink | null };
 
@@ -97,8 +122,8 @@ async function request(url: string, init?: CallOptions): Promise<Response> {
   return response;
 }
 
-export const startJourney = async (concept: string): Promise<JourneyView> =>
-  (await call('', { method: 'POST', json: { concept } })).json();
+export const startJourney = async (concept: string, useWikipedia = false): Promise<JourneyView> =>
+  (await call('', { method: 'POST', json: { concept, useWikipedia } })).json();
 
 export const recentJourneys = async (): Promise<RecentJourney[]> => (await call('')).json();
 
@@ -113,7 +138,7 @@ export const deleteJourney = async (id: string) => {
   await call(`/${id}`, { method: 'DELETE' });
 };
 
-export const fetchSections = async (journeyId: string, conceptId: string): Promise<string[]> =>
+export const fetchSections = async (journeyId: string, conceptId: string): Promise<SectionView[]> =>
   (await call(`/${journeyId}/concepts/${conceptId}/sections`)).json();
 
 export const saveLastRead = async (journeyId: string, conceptId: string) => {

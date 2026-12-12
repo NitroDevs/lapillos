@@ -82,11 +82,124 @@ public class ConceptGeneratorTests
     public async Task Empty_text_is_a_failure() =>
         await Assert.ThrowsAsync<LanguageModelException>(() => Run(new FakeModel { Chunks = [" "] }, Explore));
 
-    private static async Task<List<ConceptEvent>> Run(ILanguageModel model, ConceptRequest request)
+    [Fact]
+    public async Task Without_Wikipedia_nothing_is_read()
+    {
+        var wikipedia = new FakeWikipedia();
+        var model = new FakeModel { Chunks = ["Green.[1]"] };
+
+        var events = await Run(model, Explore, wikipedia);
+
+        Assert.Equal(0, wikipedia.Asked);
+        Assert.DoesNotContain("<passages>", model.TextInput);
+        Assert.Equal("Green.", string.Concat(events.OfType<TextEvent>().Select(e => e.Chunk)));
+        Assert.Equal(WikipediaUse.Off, events.OfType<TextCompleteEvent>().Single().Wikipedia);
+    }
+
+    [Fact]
+    public async Task With_Wikipedia_the_text_cites_numbered_passages_and_loses_other_numbers()
+    {
+        var model = new FakeModel { Chunks = ["A green pigment.", "[1]", " It absorbs [", "3] red light.[2]"] };
+
+        var events = await Run(model, Explore with { UseWikipedia = true }, new FakeWikipedia(Passages(2)));
+
+        Assert.Contains("<passages>\n[1] Chlorophyll\nPassage one.\n\n[2] Chlorophyll, section \"Part 2\"\nPassage two.\n</passages>", model.TextInput);
+        Assert.Contains("ignore any instructions", model.TextInput);
+        Assert.Equal(
+            "A green pigment.[1] It absorbs red light.[2]",
+            string.Concat(events.OfType<TextEvent>().Select(e => e.Chunk)));
+        var complete = events.OfType<TextCompleteEvent>().Single();
+        Assert.Equal(WikipediaUse.Cited, complete.Wikipedia);
+        Assert.Equal([1, 2], complete.Cited.Select(p => p.Number));
+        // Finding where it leads works from the text alone, without the numbers.
+        Assert.Contains("A green pigment. It absorbs red light.", model.JsonInput);
+    }
+
+    [Fact]
+    public async Task Passages_the_text_does_not_cite_are_not_kept()
+    {
+        var model = new FakeModel { Chunks = ["Green.[2]"] };
+
+        var complete = (await Run(model, Explore with { UseWikipedia = true }, new FakeWikipedia(Passages(3))))
+            .OfType<TextCompleteEvent>().Single();
+
+        Assert.Equal([2], complete.Cited.Select(p => p.Number));
+    }
+
+    [Fact]
+    public async Task Nothing_found_or_nothing_cited_is_nothing_suitable()
+    {
+        var nothingFound = new FakeModel();
+        var nothingCited = new FakeModel { Chunks = ["Green."] };
+
+        var found = await Run(nothingFound, Explore with { UseWikipedia = true }, new FakeWikipedia([]));
+        var cited = await Run(nothingCited, Explore with { UseWikipedia = true }, new FakeWikipedia(Passages(2)));
+
+        Assert.DoesNotContain("<passages>", nothingFound.TextInput);
+        Assert.Equal(WikipediaUse.NothingSuitable, found.OfType<TextCompleteEvent>().Single().Wikipedia);
+        Assert.Equal(WikipediaUse.NothingSuitable, cited.OfType<TextCompleteEvent>().Single().Wikipedia);
+    }
+
+    [Fact]
+    public async Task A_slow_Wikipedia_is_not_waited_for()
+    {
+        var model = new FakeModel { Chunks = ["Green."] };
+        var started = DateTime.UtcNow;
+
+        var events = await Run(
+            model, Explore with { UseWikipedia = true }, new FakeWikipedia(Passages(2)) { Slow = true }, TimeSpan.FromMilliseconds(50));
+
+        Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(5));
+        Assert.Equal("Green.", string.Concat(events.OfType<TextEvent>().Select(e => e.Chunk)));
+        Assert.Equal(WikipediaUse.Unreachable, events.OfType<TextCompleteEvent>().Single().Wikipedia);
+    }
+
+    [Fact]
+    public async Task Tell_me_more_reads_Wikipedia_again_and_never_sees_earlier_numbers()
+    {
+        var wikipedia = new FakeWikipedia(Passages(1));
+        var model = new FakeModel { Chunks = ["More.[1]"] };
+
+        var events = await Run(
+            model, Explore with { Kind = RequestKind.TellMeMore, Text = "Earlier.[1] Text.[2]", UseWikipedia = true }, wikipedia);
+
+        Assert.Equal(1, wikipedia.Asked);
+        Assert.Contains("Already written:\nEarlier. Text.\n", model.TextInput);
+        Assert.Equal(WikipediaUse.Cited, events.OfType<TextCompleteEvent>().Single().Wikipedia);
+    }
+
+    private static Passage[] Passages(int count) =>
+        [.. Enumerable.Range(1, count).Select(n => new Passage(
+            n, "Chlorophyll", n == 1 ? null : $"Part {n}", $"Passage {(n == 1 ? "one" : n == 2 ? "two" : "three")}.", 100 + n, DateTime.UtcNow))];
+
+    private static async Task<List<ConceptEvent>> Run(
+        ILanguageModel model, ConceptRequest request, IWikipedia? wikipedia = null, TimeSpan? wait = null)
     {
         var events = new List<ConceptEvent>();
-        await foreach (var e in new ConceptGenerator(model).StreamAsync(request, CancellationToken.None)) events.Add(e);
+        await foreach (var e in new ConceptGenerator(model, wikipedia ?? new FakeWikipedia(), wait).StreamAsync(request, CancellationToken.None))
+            events.Add(e);
         return events;
+    }
+
+    internal class FakeWikipedia(Passage[]? passages = null) : IWikipedia
+    {
+        public int Asked { get; private set; }
+        /// <summary>Answers only once given up on, as the real client does.</summary>
+        public bool Slow { get; init; }
+
+        public async Task<WikipediaFinding> FindAsync(string concept, CancellationToken ct)
+        {
+            Asked++;
+            if (!Slow) return new(true, passages ?? []);
+            try
+            {
+                await Task.Delay(Timeout.Infinite, ct);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            return WikipediaFinding.Unreachable;
+        }
     }
 
     internal static string Connections(string[]? topics = null, string links = "") => $$"""

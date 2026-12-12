@@ -15,7 +15,7 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261212175005_CreateJourneys";
+    public override string LastMigrationId => "20261212191713_CreateJourneys";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -135,11 +135,51 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                 b.Property<DateTime>("UpdatedAt")
                     .HasColumnType("TEXT");
 
+                b.Property<bool>("UseWikipedia")
+                    .HasColumnType("INTEGER");
+
                 b.HasKey("Id");
 
                 b.HasIndex("OwnerId", "UpdatedAt");
 
                 b.ToTable("Journeys");
+            });
+
+        modelBuilder.Entity("Lapillos.Passage", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Heading")
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("Number")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("RetrievedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("RevisionId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("SectionId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Text")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("SectionId", "Number")
+                    .IsUnique();
+
+                b.ToTable("Passages");
             });
 
         modelBuilder.Entity("Lapillos.Section", b =>
@@ -159,6 +199,10 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .HasColumnType("INTEGER");
 
                 b.Property<string>("Text")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Wikipedia")
                     .IsRequired()
                     .HasColumnType("TEXT");
 
@@ -214,6 +258,15 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                 b.Navigation("To");
             });
 
+        modelBuilder.Entity("Lapillos.Passage", b =>
+            {
+                b.HasOne("Lapillos.Section", null)
+                    .WithMany("Passages")
+                    .HasForeignKey("SectionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Lapillos.Section", b =>
             {
                 b.HasOne("Lapillos.Concept", null)
@@ -233,6 +286,11 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                 b.Navigation("Concepts");
 
                 b.Navigation("CrossLinks");
+            });
+
+        modelBuilder.Entity("Lapillos.Section", b =>
+            {
+                b.Navigation("Passages");
             });
 #pragma warning restore 612, 618
     }

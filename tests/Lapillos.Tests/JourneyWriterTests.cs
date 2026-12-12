@@ -189,8 +189,37 @@ public sealed class JourneyWriterTests : IDisposable
         Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT COUNT(*) AS Value FROM Concepts").SingleAsync());
     }
 
+    [Fact]
+    public async Task A_journey_that_uses_Wikipedia_saves_the_passages_its_text_cites()
+    {
+        var writer = Writer(new() { Chunks = ["Green.[2]", " Wet.[5]"] });
+        var journey = await writer.StartAsync("Leaf", "me", useWikipedia: true);
+
+        var events = await Finish(await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.Explore));
+
+        var written = events.OfType<WrittenEvent>().Single();
+        Assert.Equal(WikipediaUse.Cited, written.Wikipedia);
+        var passage = Assert.Single(written.Passages);
+        Assert.Equal(
+            new PassageView(2, "Leaf", "History", "A second scripted passage, as if from the History section of the article on Leaf.",
+                "https://en.wikipedia.org/wiki/Leaf", "https://en.wikipedia.org/w/index.php?oldid=1", "CC BY-SA 4.0"),
+            passage);
+        Assert.True((await writer.FindAsync(journey.Id, "me"))!.UseWikipedia);
+        await using var scope = services.CreateAsyncScope();
+        var section = await scope.ServiceProvider.GetRequiredService<LapillosDb>().Journeys
+            .Where(j => j.Id == journey.Id).SelectMany(j => j.Concepts).SelectMany(c => c.Sections)
+            .Include(s => s.Passages).SingleAsync();
+        var saved = View.Of(section);
+        Assert.Equal(("Green.[2] Wet.", WikipediaUse.Cited), (saved.Text, saved.Wikipedia));
+        Assert.Equal([passage], saved.Passages);
+
+        Assert.True(await writer.DeleteAsync(journey.Id, "me"));
+        Assert.Equal(0, await scope.ServiceProvider.GetRequiredService<LapillosDb>().Database
+            .SqlQuery<int>($"SELECT COUNT(*) AS Value FROM Passages").SingleAsync());
+    }
+
     private JourneyWriter Writer(FakeModel model) => new(
-        services.GetRequiredService<IServiceScopeFactory>(), new ConceptGenerator(model), model, NullLogger<JourneyWriter>.Instance);
+        services.GetRequiredService<IServiceScopeFactory>(), new ConceptGenerator(model, new ScriptedWikipedia()), model, NullLogger<JourneyWriter>.Instance);
 
     private static async Task<List<JourneyEvent>> Finish(JourneyWriter.Answer answer)
     {

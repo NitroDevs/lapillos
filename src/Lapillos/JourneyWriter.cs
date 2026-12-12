@@ -22,9 +22,9 @@ public class JourneyWriter(
     /// <param name="Events">Empty when the Concept is busy, or the request makes no sense for its status.</param>
     public record Answer(bool Found, ChannelReader<JourneyEvent>? Events);
 
-    public async Task<KnowledgeJourney> StartAsync(string startingConcept, string ownerId)
+    public async Task<KnowledgeJourney> StartAsync(string startingConcept, string ownerId, bool useWikipedia = false)
     {
-        var journey = KnowledgeJourney.Start(startingConcept, ownerId, DateTime.UtcNow);
+        var journey = KnowledgeJourney.Start(startingConcept, ownerId, DateTime.UtcNow, useWikipedia);
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
         db.Add(journey);
@@ -128,10 +128,10 @@ public class JourneyWriter(
                         text.Append(chunk.Chunk);
                         events.TryWrite(new WritingEvent(chunk.Chunk));
                         break;
-                    case TextCompleteEvent:
-                        await ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) =>
-                            journey.AddSection(concept, text.ToString(), model.Name, DateTime.UtcNow));
-                        events.TryWrite(new WrittenEvent());
+                    case TextCompleteEvent complete:
+                        await ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) => journey.AddSection(
+                            concept, text.ToString(), model.Name, DateTime.UtcNow, complete.Wikipedia, complete.Cited));
+                        events.TryWrite(new WrittenEvent(complete.Wikipedia, [.. complete.Cited.Select(View.Of)]));
                         break;
                     case SummaryEvent s: summary = s.Text; break;
                     case CrossLinksEvent l: links = l.Links; break;

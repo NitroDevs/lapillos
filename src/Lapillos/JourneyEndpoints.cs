@@ -4,18 +4,26 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Lapillos;
 
-public record StartRequest(string? Concept);
+public record StartRequest(string? Concept, bool UseWikipedia = false);
 public record LastReadRequest(string ConceptId);
 
 public record RecentJourney(Guid Id, string Name, DateTime StartedAt, DateTime UpdatedAt, int Explored);
 
 /// <summary>The map, without its text: that can be long, and is read one Concept at a time.</summary>
 public record JourneyView(
-    Guid Id, string RootId, string? LastReadId, IEnumerable<ConceptView> Concepts, IEnumerable<CrossLinkView> CrossLinks);
+    Guid Id, string RootId, string? LastReadId, bool UseWikipedia,
+    IEnumerable<ConceptView> Concepts, IEnumerable<CrossLinkView> CrossLinks);
 /// <param name="Writing">True until everything asked for has been written and saved, Related Topics included.</param>
 public record ConceptView(
     string Id, string Name, string Why, string? ParentId, int Side, int Tone, ExplorationStatus Status, string Summary, bool Opened, bool Writing);
 public record CrossLinkView(string Id, string From, string To, string Label);
+public record SectionView(string Text, WikipediaUse Wikipedia, IReadOnlyList<PassageView> Passages);
+/// <summary>
+/// A cited Passage. Its links are built here from the article's title and revision, never taken from text, so that
+/// the browser shows only links the server stands behind.
+/// </summary>
+public record PassageView(
+    int Number, string Title, string? Heading, string Text, string ArticleUrl, string RevisionUrl, string Licence);
 
 /// <summary>What the browser hears while a Concept is being written.</summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
@@ -28,8 +36,8 @@ public record CrossLinkView(string Id, string From, string To, string Label);
 public abstract record JourneyEvent;
 
 public record WritingEvent(string Chunk) : JourneyEvent;
-/// <summary>The text is whole and saved.</summary>
-public record WrittenEvent : JourneyEvent;
+/// <summary>The text is whole and saved, with the Passages it cites.</summary>
+public record WrittenEvent(WikipediaUse Wikipedia, IReadOnlyList<PassageView> Passages) : JourneyEvent;
 public record ConnectedEvent(
     string Summary, IReadOnlyList<ConceptView> Concepts, IReadOnlyList<CrossLinkView> CrossLinks) : JourneyEvent;
 /// <summary>The Related Topic was removed, because this Concept already has its name.</summary>
@@ -44,13 +52,19 @@ public static class View
     public static string Id(int conceptId) => $"c{conceptId}";
 
     public static JourneyView Of(KnowledgeJourney journey) => new(
-        journey.Id, Id(journey.Root), journey.LastReadConceptId is { } id ? $"c{id}" : null,
+        journey.Id, Id(journey.Root), journey.LastReadConceptId is { } id ? $"c{id}" : null, journey.UseWikipedia,
         journey.Concepts.Select(Of), journey.CrossLinks.Select(Of));
 
     public static ConceptView Of(Concept c) => new(
         Id(c), c.Name, c.Why, c.Parent is null ? null : Id(c.Parent), c.Side, c.Tone, c.Status, c.Summary, c.OpenedAt is not null, c.IsWriting);
 
     public static CrossLinkView Of(CrossLink l) => new($"l{l.Id}", Id(l.From), Id(l.To), l.Label);
+
+    public static SectionView Of(Section s) => new(s.Text, s.Wikipedia, [.. s.Passages.OrderBy(p => p.Number).Select(Of)]);
+
+    public static PassageView Of(Passage p) => new(
+        p.Number, p.Title, p.Heading, p.Text, WikipediaClient.ArticleUrl(p.Title), WikipediaClient.RevisionUrl(p.RevisionId),
+        WikipediaClient.Licence);
 }
 
 public static class JourneyEndpoints
@@ -74,7 +88,7 @@ public static class JourneyEndpoints
         journeys.MapPost("", async (StartRequest request, JourneyWriter writer) =>
             string.IsNullOrWhiteSpace(request.Concept) || request.Concept.Length > 200
                 ? Results.BadRequest()
-                : Results.Json(View.Of(await writer.StartAsync(request.Concept, Me)), Json));
+                : Results.Json(View.Of(await writer.StartAsync(request.Concept, Me, request.UseWikipedia)), Json));
 
         journeys.MapGet("", (LapillosDb db, CancellationToken ct) => db.Journeys
             .Where(j => j.OwnerId == Me)
@@ -91,12 +105,14 @@ public static class JourneyEndpoints
         journeys.MapDelete("{id:guid}", async (Guid id, JourneyWriter writer) =>
             await writer.DeleteAsync(id, Me) ? Results.NoContent() : Results.NotFound());
 
-        journeys.MapGet("{id:guid}/concepts/{conceptId}/sections", (Guid id, string conceptId, LapillosDb db, CancellationToken ct) =>
-            db.Journeys
+        journeys.MapGet("{id:guid}/concepts/{conceptId}/sections", async (Guid id, string conceptId, LapillosDb db, CancellationToken ct) =>
+            Results.Json((await db.Journeys
                 .Where(j => j.Id == id && j.OwnerId == Me)
                 .SelectMany(j => j.Concepts).Where(c => c.Id == IdOf(conceptId))
-                .SelectMany(c => c.Sections).OrderBy(s => s.Position).Select(s => s.Text)
-                .ToListAsync(ct));
+                .SelectMany(c => c.Sections).OrderBy(s => s.Position)
+                .Include(s => s.Passages)
+                .AsNoTracking()
+                .ToListAsync(ct)).Select(View.Of), Json));
 
         journeys.MapPut("{id:guid}/last-read", async (Guid id, LastReadRequest request, JourneyWriter writer) =>
             await writer.OpenAsync(id, Me, IdOf(request.ConceptId)) ? Results.NoContent() : Results.NotFound());

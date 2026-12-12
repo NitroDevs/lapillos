@@ -44,8 +44,14 @@ sentence: "from, label, to". Never affects the layout.
 _Avoid_: Connection (that is the path taken)
 
 **Source**:
-The origin of a Concept's text: either a URL (web-retrieved) or the literal value `Model` (written by
-the AI, no external URL). Everything is `Model` today.
+Where a Section's text came from. Every Section is written by the `Model`. In a Knowledge Journey that uses
+Wikipedia, a Section can also draw on Wikipedia articles, through the Passages it cites.
+
+**Passage**:
+A numbered piece of a Source, such as part of a Wikipedia article, that the server fetches and gives the model
+before it writes. The model cites it by its number, and the server keeps only numbers it handed out. A Section
+keeps the Passages it cites, numbered from 1 in each Section.
+_Avoid_: Snippet, reference (a reference is the whole article)
 
 **Asset**:
 A public image, audio, video or PDF URL associated with a Concept. The app stores only the URL and

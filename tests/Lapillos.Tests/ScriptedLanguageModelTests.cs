@@ -39,10 +39,25 @@ public class ScriptedLanguageModelTests
         Assert.Contains("### More about Volcano", text);
     }
 
+    [Fact]
+    public async Task With_Wikipedia_it_cites_the_first_passage_and_loses_a_made_up_number()
+    {
+        var request = new ConceptRequest(RequestKind.Explore, "Volcano", [], [], [], "", UseWikipedia: true);
+
+        var events = await Run(request);
+
+        var text = string.Concat(events.OfType<TextEvent>().Select(e => e.Chunk));
+        Assert.Contains("drawn from Wikipedia.[1] This one cites a passage that was never given.", text);
+        Assert.DoesNotContain("[99]", text);
+        var complete = events.OfType<TextCompleteEvent>().Single();
+        Assert.Equal(WikipediaUse.Cited, complete.Wikipedia);
+        Assert.Equal([1], complete.Cited.Select(p => p.Number));
+    }
+
     private static async Task<List<ConceptEvent>> Run(ConceptRequest request)
     {
         var events = new List<ConceptEvent>();
-        await foreach (var e in new ConceptGenerator(new ScriptedLanguageModel()).StreamAsync(request, CancellationToken.None))
+        await foreach (var e in new ConceptGenerator(new ScriptedLanguageModel(), new ScriptedWikipedia()).StreamAsync(request, CancellationToken.None))
             events.Add(e);
         return events;
     }

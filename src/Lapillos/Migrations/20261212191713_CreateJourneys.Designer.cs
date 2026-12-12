@@ -11,8 +11,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Lapillos.Migrations;
 
 [DbContext(typeof(LapillosDb))]
-[Migration("20261212175005_CreateJourneys")]
-partial class _20261212175005_CreateJourneys
+[Migration("20261212191713_CreateJourneys")]
+partial class _20261212191713_CreateJourneys
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -133,11 +133,51 @@ partial class _20261212175005_CreateJourneys
                 b.Property<DateTime>("UpdatedAt")
                     .HasColumnType("TEXT");
 
+                b.Property<bool>("UseWikipedia")
+                    .HasColumnType("INTEGER");
+
                 b.HasKey("Id");
 
                 b.HasIndex("OwnerId", "UpdatedAt");
 
                 b.ToTable("Journeys");
+            });
+
+        modelBuilder.Entity("Lapillos.Passage", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Heading")
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("Number")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("RetrievedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("RevisionId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("SectionId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Text")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("SectionId", "Number")
+                    .IsUnique();
+
+                b.ToTable("Passages");
             });
 
         modelBuilder.Entity("Lapillos.Section", b =>
@@ -157,6 +197,10 @@ partial class _20261212175005_CreateJourneys
                     .HasColumnType("INTEGER");
 
                 b.Property<string>("Text")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Wikipedia")
                     .IsRequired()
                     .HasColumnType("TEXT");
 
@@ -212,6 +256,15 @@ partial class _20261212175005_CreateJourneys
                 b.Navigation("To");
             });
 
+        modelBuilder.Entity("Lapillos.Passage", b =>
+            {
+                b.HasOne("Lapillos.Section", null)
+                    .WithMany("Passages")
+                    .HasForeignKey("SectionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Lapillos.Section", b =>
             {
                 b.HasOne("Lapillos.Concept", null)
@@ -231,6 +284,11 @@ partial class _20261212175005_CreateJourneys
                 b.Navigation("Concepts");
 
                 b.Navigation("CrossLinks");
+            });
+
+        modelBuilder.Entity("Lapillos.Section", b =>
+            {
+                b.Navigation("Passages");
             });
 #pragma warning restore 612, 618
     }

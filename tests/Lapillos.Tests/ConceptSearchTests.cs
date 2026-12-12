@@ -160,7 +160,7 @@ public sealed class ConceptSearchTests : IDisposable
     private JourneyWriter Writer(string text, params string[] topics)
     {
         var model = new FakeModel { Chunks = [text], Json = ConceptGeneratorTests.Connections(topics: topics) };
-        return new(services.GetRequiredService<IServiceScopeFactory>(), new ConceptGenerator(model), model, NullLogger<JourneyWriter>.Instance);
+        return new(services.GetRequiredService<IServiceScopeFactory>(), new ConceptGenerator(model, new ScriptedWikipedia()), model, NullLogger<JourneyWriter>.Instance);
     }
 
     private static async Task Finish(JourneyWriter.Answer answer)

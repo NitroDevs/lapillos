@@ -4,6 +4,19 @@ namespace Lapillos;
 
 public enum ExplorationStatus { Unexplored, Loading, Reading }
 
+/// <summary>What Wikipedia gave a Section.</summary>
+public enum WikipediaUse
+{
+    /// <summary>The journey does not use Wikipedia.</summary>
+    Off,
+    /// <summary>The text cites at least one Passage.</summary>
+    Cited,
+    /// <summary>Wikipedia was read, but had nothing on this Concept, or nothing the text could use.</summary>
+    NothingSuitable,
+    /// <summary>Wikipedia did not answer in time, so the text was written without it.</summary>
+    Unreachable,
+}
+
 /// <summary>
 /// The map grown from one starting Concept, and the rules for growing it. Load it with
 /// <see cref="LapillosDb.FindJourneyAsync"/>, including the text of any Concept that is about to gain a Section.
@@ -17,6 +30,8 @@ public class KnowledgeJourney
     public DateTime StartedAt { get; private set; }
     /// <summary>When the content last changed. Opening a Concept does not count.</summary>
     public DateTime UpdatedAt { get; private set; }
+    /// <summary>Write each Section from Wikipedia's passages. Chosen when the journey starts.</summary>
+    public bool UseWikipedia { get; private set; }
     /// <summary>Where to pick up again. Empty until a Concept has been opened.</summary>
     public int? LastReadConceptId { get; private set; }
     /// <summary>In the order they were added, which sets their order on the map.</summary>
@@ -25,11 +40,11 @@ public class KnowledgeJourney
 
     public Concept Root => Concepts.Single(c => c.Parent is null);
 
-    public static KnowledgeJourney Start(string startingConcept, string ownerId, DateTime now)
+    public static KnowledgeJourney Start(string startingConcept, string ownerId, DateTime now, bool useWikipedia = false)
     {
         var journey = new KnowledgeJourney
         {
-            Id = Guid.CreateVersion7(), OwnerId = ownerId, StartedAt = now, UpdatedAt = now,
+            Id = Guid.CreateVersion7(), OwnerId = ownerId, StartedAt = now, UpdatedAt = now, UseWikipedia = useWikipedia,
         };
         journey.Add(Tidy(startingConcept), "", null, now);
         return journey;
@@ -58,12 +73,18 @@ public class KnowledgeJourney
         [.. PathTo(concept)],
         [.. Concepts.Where(c => c != concept && c.Status != ExplorationStatus.Unexplored).Select(c => c.Name)],
         [.. ChildrenOf(concept).Select(c => c.Name)],
-        string.Join("\n\n", concept.Sections.Select(s => s.Text)));
+        string.Join("\n\n", concept.Sections.Select(s => s.Text)),
+        UseWikipedia);
 
-    /// <summary>Adds finished text. The first Section makes the Concept an explored one.</summary>
-    public void AddSection(Concept concept, string text, string model, DateTime now)
+    /// <summary>Adds finished text, with the Passages it cites. The first Section makes the Concept an explored one.</summary>
+    public void AddSection(
+        Concept concept, string text, string model, DateTime now,
+        WikipediaUse wikipedia = WikipediaUse.Off, IEnumerable<Passage>? cited = null)
     {
-        concept.Sections.Add(new Section(concept.Sections.Count, text, model, now));
+        concept.Sections.Add(new Section(concept.Sections.Count, text, model, now)
+        {
+            Wikipedia = wikipedia, Passages = [.. cited ?? []],
+        });
         concept.ExploredAt ??= now;
         UpdatedAt = now;
     }
@@ -169,6 +190,9 @@ public class Section(int position, string text, string model, DateTime writtenAt
     /// <summary>Which AI model wrote it.</summary>
     public string Model { get; private set; } = model;
     public DateTime WrittenAt { get; private set; } = writtenAt;
+    public WikipediaUse Wikipedia { get; init; }
+    /// <summary>The Passages the text cites, by their numbers in it. Only these are kept.</summary>
+    public List<Passage> Passages { get; init; } = [];
 }
 
 /// <summary>Joins two explored Concepts that are not parent and child. Reads as "From label To".</summary>

@@ -144,7 +144,7 @@ function CardFace({ concept, isOpen, links }: StoneData) {
   const loading = concept.status === 'Loading';
   const reading = concept.status === 'Reading';
   const sections = concept.sections ?? [];
-  const extraText = sections.slice(1).join('');
+  const extraText = sections.slice(1).map((s) => s.text).join('');
 
   useLayoutEffect(() => {
     body.current!.scrollTop = scrollMemory.get(concept.id) ?? 0;
@@ -194,9 +194,9 @@ function CardFace({ concept, isOpen, links }: StoneData) {
             <i /> <i /> <i />
           </div>
         )}
-        {sections.map((text, i) => {
+        {sections.map((section, i) => {
           const last = i === sections.length - 1;
-          return <Section key={i} text={text} arriving={last && (loading || concept.busy === 'tellMeMore')} />;
+          return <Section key={i} text={section.text} arriving={last && (loading || concept.busy === 'tellMeMore')} />;
         })}
         {concept.error && (
           <div className="failure" role="alert">

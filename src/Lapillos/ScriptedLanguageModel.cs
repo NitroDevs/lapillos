@@ -6,7 +6,8 @@ namespace Lapillos;
 
 /// <summary>
 /// Writes the same plain text for any Concept, with no AI provider and no cost, so that the app can be tried and
-/// tested end to end. Chosen with the setting <c>LanguageModel</c> set to <c>Scripted</c>.
+/// tested end to end. Chosen with the setting <c>LanguageModel</c> set to <c>Scripted</c>. Given Wikipedia's passages,
+/// it cites the first.
 /// </summary>
 public partial class ScriptedLanguageModel : ILanguageModel
 {
@@ -36,6 +37,15 @@ public partial class ScriptedLanguageModel : ILanguageModel
 
                Nothing in this text is true. The Related Topics below come from a fixed list of words about volcanoes.
                """;
+        if (input.Contains("<passages>"))
+        {
+            // Cites the first passage, and a number nobody issued, which the server takes out.
+            text += """
+
+
+                    This sentence stands in for one drawn from Wikipedia.[1] This one cites a passage that was never given.[99]
+                    """;
+        }
 
         foreach (var word in WordsAndSpaces().Matches(text).Select(m => m.Value))
         {
