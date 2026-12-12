@@ -76,13 +76,20 @@ _Avoid_: Connection (that is the path taken)
 
 **Source**:
 Where a Section's text came from. Every Section is written by the `Model`. In a Knowledge Journey that uses
-Wikipedia, a Section can also draw on Wikipedia articles, through the Passages it cites.
+Wikipedia, or the reader's Zotero library, a Section can also draw on Wikipedia articles or on the library's
+references, through the Passages it cites. Each Section records what each Source gave it (its `SourceUse`): off,
+cited, nothing suitable, or why it gave nothing (unreachable, too slow, limited).
 
 **Passage**:
-A numbered piece of a Source, such as part of a Wikipedia article, that the server fetches and gives the model
-before it writes. The model cites it by its number, and the server keeps only numbers it handed out. A Section
-keeps the Passages it cites, numbered from 1 in each Section.
-_Avoid_: Snippet, reference (a reference is the whole article)
+A numbered piece of a Source, such as part of a Wikipedia article or a reference's abstract in Zotero, that the
+server fetches and gives the model before it writes. The model cites it by its number, and the server keeps only
+numbers it handed out. A Section keeps the Passages it cites, numbered from 1 in each Section, Wikipedia's first.
+_Avoid_: Snippet
+
+**Reference**:
+A paper, book or other item in the reader's Zotero library, known by its citation key, such as smith2024concrete.
+Its abstract, and with full text on, parts of its PDF, are Passages. The reader's notes and annotations are never read.
+_Avoid_: Item (Zotero's word, which also covers notes and attachments)
 
 **Asset**:
 A public image, audio, video or PDF URL associated with a Concept. The app stores only the URL and

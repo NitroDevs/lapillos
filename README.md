@@ -69,7 +69,8 @@ dotnet run --project src/Lapillos -- --LanguageModel Scripted
 ```
 
 Add `--Wikipedia:Scripted true` as well to try Use Wikipedia without going online: it gives the same two passages for
-every Concept, and the scripted model cites the first.
+every Concept, and the scripted model cites the first. `--Zotero:Scripted true` does the same for
+[Use my Zotero library](#zotero), with one made-up paper.
 
 Each explored Concept makes two paid API calls. Journeys are saved as they grow. A Concept that is being written is
 finished and saved even if you close the page.
@@ -103,7 +104,7 @@ which setting to fix. Keys stay on the server: no page shows them, and error mes
 Give Lapillos a key of its own, so its use is easy to see and to stop.
 
 **Gemini's free tier.** A Google AI Studio key can be on the free tier or the paid tier. On the free tier, Google may
-use what is sent to it, here the Concepts, your questions and any Wikipedia passages, to improve its products. On the
+use what is sent to it, here the Concepts, your questions and any Wikipedia or Zotero passages, to improve its products. On the
 paid tier it doesn't. Which to use is your choice. See [Google's pricing page](https://aistudio.google.com/docs/pricing)
 for the terms of each.
 
@@ -174,6 +175,7 @@ on a home network instead, see [Hosting at home](#hosting-at-home).
 | `Access__AllowedEmails` | Optional. Email addresses, separated by semicolons. If set, the server lets in only these, whatever Access allows |
 | `Access__Enabled` | `true` in the image. Only a setup without Access, such as the one at home, sets it to `false` |
 | `WritingLimit__PerHour`, `WritingLimit__AtOnce` | The limits on writing, if not 60 and 4 |
+| `Zotero__Library`, `Zotero__ApiKey`, `Zotero__FullText` | Optional. The Zotero library to write from, as in [Zotero](#zotero). The key is a secret |
 
 ### Access, checked by the server too
 
@@ -344,6 +346,52 @@ the project page by default. Clients that don't identify themselves are allowed 
 Passages are Wikipedia's text, under CC BY-SA 4.0. The model is asked to put them in its own words, and each passage
 shown links to its article.
 
+## Zotero
+
+A journey can also be written from your own Zotero library: the papers and books you have collected, read through
+[Zotero's Web API](https://www.zotero.org/support/dev/web_api/v3/start). It is off until you set a library and a key.
+Then the start page offers **Use my Zotero library**, beside Use Wikipedia, and a journey keeps the choice it started
+with.
+
+Before each piece of text, the server searches the library for the Concept, as Zotero's own search box does in
+"Everything" mode, takes the three best references, and gives the model each one's abstract as a numbered passage.
+With both sources on, Wikipedia's passages come first and the library's follow, in one set of numbers. A citation of a
+reference shows its title, its authors and year, such as "Smith and Jones, 2024", and its citation key, so that you can
+find it in Zotero or cite it in LaTeX. References have no links. Notes and annotations are never read, and nothing is
+ever written to the library.
+
+**Setting it up.** The library is read online, so it has to be synced to zotero.org (Zotero's Sync settings, with
+"Sync full-text content" on if you want full text):
+
+1. Create a key at https://www.zotero.org/settings/keys/new. Give it **Allow library access** only. Leave notes access
+   and write access off. For a group library, give it read access to that group.
+2. That page shows **Your user ID for use in API calls**. It is a number, not your user name. For a group, the number is
+   in the group's address on zotero.org.
+3. Save both:
+
+```powershell
+dotnet user-secrets set "Zotero:Library" "users/1234567" --id lapillos
+dotnet user-secrets set "Zotero:ApiKey" (Read-Host "Zotero key" -MaskInput) --id lapillos
+```
+
+For a group, the library is `groups/<group ID>`. In Docker, set `Zotero__Library` and `Zotero__ApiKey` in `.env`. The
+server won't start if only one of them is set, or if the library isn't `users/<number>` or `groups/<number>`. The key
+stays on the server: no page shows it, and it is never sent to the model.
+
+**Citation keys.** Zotero 8 keeps a citation key in a field of its own, and Better BibTeX fills it in. With an older
+Zotero, pin keys in Better BibTeX, which writes them in Extra as `Citation Key: smith2024concrete`, and Lapillos reads
+them from there. A reference without a key is still used, and shown without one.
+
+**Full text.** `Zotero:FullText` set to `true` also sends the model up to three short parts of each reference's PDF, as
+Zotero indexed it, picked by the words they share with the Concept and your question. It is off by default, because a
+paper's text is rarely openly licensed and goes to the AI provider. Turn it on only for papers you may share that way.
+
+As with Wikipedia, if the library has not answered within 3 seconds the text is written without it, and the last line
+says why. Zotero is asked at most four questions at once, and when it says to wait, the server waits.
+
+This change adds to what a journey stores, so **delete the local database** after pulling it, as in
+[Database](#database).
+
 ## Getting around
 
 - Click a Related Topic to explore it. Ctrl-click explores it while you keep reading. On a touch screen, and
@@ -367,11 +415,11 @@ shown links to its article.
 - To find something you read, search in the library. Each result is a Concept, and opens its journey there. Search
   matches whole words and the start of the last word typed, with English word endings.
 - Export journey, under All journeys, downloads the open journey as one JSON file, `lapillos-<name>-<date>.json`: every
-  Concept with all its text, the Wikipedia passages each Section cites, and the Cross-links. Related Topics not yet
+  Concept with all its text, the passages each Section cites, and the Cross-links. Related Topics not yet
   explored are in it too, without text. It is meant to be kept and read, and cannot be imported.
 - Delete journey, under All journeys, deletes the open journey and everything in it for good, after asking.
-- A small number after a sentence is a citation, in a journey that uses Wikipedia. Select it for a look at what
-  the sentence draws on. Sources, below the text, lists every article and passage cited.
+- A small number after a sentence is a citation, in a journey that uses Wikipedia or your Zotero library. Select it
+  for a look at what the sentence draws on. Sources, below the text, lists every article, reference and passage cited.
 - On a phone the open Concept fills the screen, with its Related Topics listed below the text. Map shows the stones
   around it.
 
@@ -395,6 +443,9 @@ src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept
   ScriptedLanguageModel  Writes the same text for every Concept, for trying and testing the app without a key
   Wikipedia           Searches Wikipedia and numbers the passages the model writes from
   ScriptedWikipedia   Gives the same passages for every Concept, for trying and testing without going online
+  Zotero              Searches the reader's Zotero library and numbers the passages the model writes from
+  ScriptedZotero      Gives one made-up paper for every Concept, for trying and testing without a library
+  Sources             Which Sources the server can read, for the start page to offer
 src/web/              React and React Flow
   src/ai.ts           Client for the endpoint
   src/citations.ts    Citations in the text, what they cite, and the line saying what was used
@@ -446,10 +497,10 @@ dotnet test
 npm --prefix src/web test
 ```
 
-The server tests never go online: Wikipedia's answers are written by hand, in the shape of its API. Gemini's tests
+The server tests never go online: Wikipedia's and Zotero's answers are written by hand, in the shape of their APIs. Gemini's tests
 replace its connection with one that records each request and gives a saved answer, so they need no key.
 
-The end-to-end tests click through the app in a headless Chromium, with the scripted model and scripted Wikipedia. They start their own
+The end-to-end tests click through the app in a headless Chromium, with the scripted model, scripted Wikipedia and a scripted Zotero library. They start their own
 server and web app on ports 5180 and 5183, so stop any you have running first, and use a new database each run, in the
 temp folder. Install Chromium once, then run them:
 
