@@ -194,12 +194,11 @@ public sealed class AccessCheck
 
 public static class CloudflareAccessServices
 {
-    public static IServiceCollection AddCloudflareAccess(this IServiceCollection services, IConfiguration config)
-    {
-        var access = config.GetSection("Access").Get<CloudflareAccess>() ?? new();
-        if (access.Problems().ToList() is { Count: > 0 } problems)
-            throw new SettingsException(problems);
+    public static CloudflareAccess AccessSettings(this IConfiguration config) =>
+        config.GetSection("Access").Get<CloudflareAccess>() ?? new();
 
+    public static IServiceCollection AddCloudflareAccess(this IServiceCollection services, CloudflareAccess access)
+    {
         services.AddSingleton(access);
         services.AddKeyedSingleton<IDocumentRetriever>(CloudflareAccess.Certs, (_, _) => new HttpDocumentRetriever { RequireHttps = true });
         services.TryAddSingleton(TimeProvider.System);

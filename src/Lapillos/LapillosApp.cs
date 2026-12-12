@@ -10,6 +10,9 @@ public static class LapillosApp
     public static async Task<WebApplication> BuildAsync(string[] args, Action<IServiceCollection>? services = null)
     {
         var builder = WebApplication.CreateBuilder(args);
+        var access = builder.Configuration.AccessSettings();
+        StartupChecks.Check(builder.Configuration, builder.Environment, access);
+
         if (builder.Configuration["LanguageModel"] == "Scripted")
             builder.Services.AddSingleton<ILanguageModel, ScriptedLanguageModel>();
         else
@@ -21,7 +24,7 @@ public static class LapillosApp
         builder.Services.AddSingleton<ConceptGenerator>();
         builder.Services.AddSingleton<JourneyWriter>();
         builder.Services.AddWritingLimit(builder.Configuration);
-        builder.Services.AddCloudflareAccess(builder.Configuration);
+        builder.Services.AddCloudflareAccess(access);
 
         var databasePath = Path.Combine(builder.Environment.ContentRootPath, builder.Configuration["Database:Path"]!);
         Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);

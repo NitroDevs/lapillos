@@ -130,7 +130,7 @@ docker run --rm -p 8080:8080 -e ASPNETCORE_URLS=http://+:8080 -e LanguageModel=S
 | --- | --- |
 | `OpenAI__ApiKey` | The OpenAI key. A secret |
 | `TUNNEL_TOKEN` | The Cloudflare Tunnel's token. A secret. Without it, `cloudflared` doesn't start |
-| `AllowedHosts` | The address people use, such as `lapillos.example.com`. Until it is set, every request through the tunnel is refused |
+| `AllowedHosts` | The address people use, such as `lapillos.example.com`. Until it is set, every request through the tunnel is refused. The server won't start if it is empty or `*` |
 | `Access__TeamDomain` | Your Cloudflare Zero Trust team domain, such as `myteam.cloudflareaccess.com` |
 | `Access__Audience` | The Access application's Application Audience (AUD) tag |
 | `Access__AllowedEmails` | Optional. Email addresses, separated by semicolons. If set, the server lets in only these, whatever Access allows |
@@ -147,8 +147,12 @@ key that Cloudflare publishes at `https://<team domain>/cdn-cgi/access/certs`. I
 then each hour, and again when a token is signed with a key it hasn't seen, as Cloudflare changes keys every 6 weeks.
 If it has never been able to read them, it answers 503.
 
-The image won't start until `Access__TeamDomain` and `Access__Audience` are set, and says which is missing. To try the
-image on your own computer as below, turn Access off with `-e Access__Enabled=false`.
+### Refusing to start
+
+So that a forgotten setting stops a deploy rather than runs it open, the server won't start, and says which settings
+to fix, when `AllowedHosts` is empty or includes `*` (outside development, unless `AllowAnyHost` is `true`), or when
+Access is on without its settings. So the image won't start until `Access__TeamDomain` and `Access__Audience` are set,
+or Access is turned off with `Access__Enabled=false`, as the example of trying it on your own computer does.
 
 ### First deploy
 
