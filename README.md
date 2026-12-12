@@ -32,7 +32,8 @@ npm --prefix src/web run dev
 ```
 
 The model is set by `OpenAI:Model` in `src/Lapillos/appsettings.json`. Each explored Concept makes two
-paid API calls. Nothing is saved yet: reloading the page clears the map.
+paid API calls. Journeys are saved as they grow. A Concept
+that is being written is finished and saved even if you close the page.
 
 ## Getting around
 
@@ -47,7 +48,7 @@ paid API calls. Nothing is saved yet: reloading the page clears the map.
 ## Layout
 
 ```
-src/Lapillos/         ASP.NET Core server. One endpoint streams a Concept as one JSON event per line.
+src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept as one JSON event per line.
   ConceptGenerator    Prompts, and the rules for what reaches the map
   ILanguageModel      The seam to the AI provider, implemented for OpenAI
 src/web/              React and React Flow
@@ -60,8 +61,8 @@ tests/Lapillos.Tests  Server tests, using a fake model
 ## Database
 
 The server creates `src/Lapillos/data/lapillos.db` (SQLite, ignored by git) when it starts, and brings it up to
-date with the migrations in `src/Lapillos/Migrations`. The browser does not use it yet. The next step is saving
-and reopening journeys; see `docs/research/persistence.md`.
+date with the migrations in `src/Lapillos/Migrations`. That file holds every
+journey, and nothing backs it up yet. To copy it, stop the server first.
 
 After changing a stored class, add a migration:
 
