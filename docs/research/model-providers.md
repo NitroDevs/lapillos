@@ -300,8 +300,11 @@ because a person may have different quotas with different providers.
 "Gemini":    { "Model": "gemini-3.8-flash" }
 ```
 
-`LanguageModel` names the provider used when nothing else has been chosen. Every provider whose key is set is
-available. `Scripted` stays as it is today.
+`LanguageModel` names the provider used when nothing else has been chosen. A provider is configured when its key is
+set, and can be used once its key has been checked (see below). `Scripted` stays as it is today.
+
+**Default models, decided 12 December 2026:** `gemini-3.8-flash` for Gemini and `claude-sonnet-5-5` for Anthropic.
+OpenAI keeps `gpt-6.2-sol`. Each can be changed with its `Model` setting.
 
 Keys follow the pattern the app already uses:
 
@@ -318,25 +321,43 @@ Set `LanguageModel` the same way (`LanguageModel=Gemini` in `.env` or as a Fly s
 What it needs, in the order I'd build it:
 
 1. **Several keys at once.** Already covered by the configuration above. The app builds one `IChatClient` per
-   available provider at startup and keeps them by name.
-2. **Choosing.** One app-wide choice, "Write with", among the available providers, changed from the Library and saved
+   configured provider at startup and keeps them by name.
+2. **Enabling only with a working key.** Decided 12 December 2026: a provider can be switched on only when its key is
+   in settings or the environment, and only after a cheap test call shows the key works. A provider with no key is
+   not offered at all. One with a key shows as "checking", then "ready" or "key not accepted", and only "ready" can
+   be chosen. The check runs at startup, again when someone picks that provider, and before the app switches to it
+   for any other reason. The result is kept for a few minutes, not saved. Each provider has a free way to do this:
+   ask it for the configured model.
+
+   | Provider | Test call | SDK method |
+   | --- | --- | --- |
+   | OpenAI | [`GET /v1/models/{model}`](https://developers.openai.com/api/reference/resources/models/methods/retrieve) | `OpenAIModelClient.GetModelAsync` |
+   | Anthropic | [`GET /v1/models/{model_id}`](https://platform.claude.com/docs/en/api/models/retrieve) | `client.Models.Retrieve` |
+   | Gemini | [`GET /v1beta/models/{model}`](https://ai.google.dev/api/models#v1beta.models.get) | `client.Models.GetAsync` |
+
+   This checks the key and the model name together, writes nothing and, as far as I can tell, costs nothing. It does
+   not show that the account has credit or quota left. A one-word generation would, but it costs a little each time
+   and counts against quota, so I'd leave that out: an empty account shows up on the first real request, with the
+   quota message below. The check uses the same client as real requests, so it can't pass with a different key.
+   A failed check names the provider and "key not accepted" or "model not found", never the key.
+3. **Choosing.** One app-wide choice, "Write with", among the available providers, changed from the Library and saved
    in the database, so it survives a restart. It starts as `LanguageModel`. This meets the quota case: when one
    account runs low, switch everything to another. **Judgement:** per journey or per request adds little for one
    person, and each Section already records the model that wrote it, so journeys can mix providers without harm.
    Add a per-journey choice later only if it is asked for.
-3. **Running out of quota.** Tell apart "out of credit or quota" (OpenAI's quota error, Anthropic's spend-limit error,
+4. **Running out of quota.** Tell apart "out of credit or quota" (OpenAI's quota error, Anthropic's spend-limit error,
    Gemini's resource-exhausted error) from a passing rate limit. On a passing limit, keep today's message. On quota:
    - **Without fallback** (the default): say which provider is out of quota and offer the switch.
-   - **With fallback** (a setting listing providers in order): retry the same request once with the next available
-     provider, but only if no text has reached the reader yet. A Section is never written by two models. The Section
+   - **With fallback** (a setting listing providers in order): retry the same request once with the next ready
+     provider (key set and checked), but only if no text has reached the reader yet. A Section is never written by two models. The Section
      records the model that wrote it, and the reader is told it was written by the fallback.
 
    Fallback is opt-in, because it quietly spends from a second account. `Microsoft.Extensions.AI` has an experimental
    `FailoverChatClient`; ours needs the "no text yet" and "quota, not a passing limit" rules, so a small rule of our
    own is safer.
-4. **The writing limit** stays app-wide and counts reader requests, not providers or retries. It protects the server
+5. **The writing limit** stays app-wide and counts reader requests, not providers or retries. It protects the server
    and total spend, whichever provider answers. A fallback retry is not counted twice.
-5. **Cost tracking** is new. `IChatClient` reports token counts for every provider. Record input and output tokens
+6. **Cost tracking** is new. `IChatClient` reports token counts for every provider. Record input and output tokens
    per Section, with the model, and estimate cost from a price table in settings. The provider's console stays the
    source of truth for billing. Gemini's count currently leaves out thinking tokens, so its estimate will run low
    until that is fixed.
@@ -409,12 +430,11 @@ tier it does not; which to use is the person's choice.
 ## Decisions for you
 
 1. **Which provider first?** Decided 12 December 2026: Gemini, then OpenAI on the shared class, then Anthropic.
-2. **Default model for each provider?** Still open. I suggest `claude-sonnet-5-5` (same price as today) and
-   `gemini-3.8-flash`.
+2. **Default model for each provider?** Decided 12 December 2026: `gemini-3.8-flash` and `claude-sonnet-5-5`.
 3. **Provider SDKs or `Microsoft.Extensions.AI`?** Decided by your rule on 12 December 2026:
    `Microsoft.Extensions.AI`, for the reasons above.
-4. **Where is the provider chosen?** Decided 12 December 2026: in configuration, and switchable while the app runs.
-   Still open: should running out of quota fall back to another provider automatically, or only tell the reader and
+4. **Where is the provider chosen?** Decided 12 December 2026: in configuration, and switchable while the app runs,
+   among providers whose key is set and has passed a test call. Still open: should running out of quota fall back to another provider automatically, or only tell the reader and
    offer the switch? I suggest telling and offering, with fallback as an opt-in setting.
 5. **Gemini free-tier keys?** Decided 12 December 2026: allowed, with a short note on data use.
 
@@ -444,4 +464,6 @@ tier it does not; which to use is the person's choice.
 - How spend limits work: whether Anthropic's console limits and Google Cloud budgets stop spending or only warn.
 - Real token use and reasoning per provider. The costs are estimates.
 - The exact error each provider returns when credit or quota runs out.
+- That the model lookups used to check a key are free and don't count against quota at each provider, and what each
+  returns for a key that is valid but has no credit.
 - Nothing here was compiled or run, and no provider was called.
