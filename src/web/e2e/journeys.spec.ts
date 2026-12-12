@@ -2,6 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 // The server runs with the scripted model (see playwright.config.ts): every Concept gets the same few sentences,
 // which start with its name, and its Related Topics come from a fixed list that starts Obsidian, Pumice, Tephra.
+// Wikipedia is scripted too: it gives two passages for any Concept, and the scripted model cites the first, along
+// with a number nobody issued, which the server takes out.
 
 /** A word no other test uses, so that names and searches stay apart within one database. */
 const unique = () => `x${Date.now().toString(36)}`;
@@ -16,12 +18,16 @@ async function expectReading(page: Page, concept: string) {
 }
 
 /** Starts a Knowledge Journey from the start page and waits until its first Concept is written. */
-async function startJourney(page: Page, concept: string) {
+async function startJourney(page: Page, concept: string, { useWikipedia = false } = {}) {
   await page.goto('/');
   await page.getByLabel('What are you curious about?').fill(concept);
+  await expect(page.getByLabel(/^Use Wikipedia/)).not.toBeChecked();
+  if (useWikipedia) await page.getByLabel(/^Use Wikipedia/).check();
   await page.getByRole('button', { name: 'Explore', exact: true }).click();
   await expectReading(page, concept);
 }
+
+const MODEL_ONLY = 'Source: Model. Written by AI and not checked against references.';
 
 const journeyIdIn = (url: string) => /\/journeys\/([\w-]+)/.exec(url)![1];
 
@@ -50,6 +56,8 @@ test('a search result opens its journey at the Concept found', async ({ page }) 
 
 test('searching for a word nobody explored says so', async ({ page }) => {
   await startJourney(page, `Volcano ${unique()}`);
+  await expect(card(page).locator('.source')).toHaveText(MODEL_ONLY);
+  await expect(card(page).getByRole('button', { name: /^Wikipedia passage/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'All journeys' }).click();
 
   await page.getByLabel('Search your journeys').fill('zeolite');
@@ -91,4 +99,43 @@ test('a journey is deleted for good only after confirming', async ({ page, reque
   // Back does not return to the journey that is gone.
   await page.goBack();
   await expect(card(page)).toHaveCount(0);
+});
+
+test('a journey that uses Wikipedia cites its passages, and shows the one chosen', async ({ page }) => {
+  const root = `Tephra ${unique()}`;
+  await startJourney(page, root, { useWikipedia: true });
+
+  await expect(card(page)).toContainText('This sentence stands in for one drawn from Wikipedia.');
+  // The number the model made up never reaches the reader.
+  await expect(card(page)).toContainText('This one cites a passage that was never given.');
+  await expect(card(page)).not.toContainText('given.99');
+  await expect(card(page).locator('.source')).toHaveText(
+    'Sources: Wikipedia (1 article) and Model. Numbered sentences draw on Wikipedia. The rest is AI knowledge, not checked.',
+  );
+
+  const citation = card(page).getByRole('button', { name: 'Wikipedia passage 1' });
+  const passage = card(page).getByRole('complementary', { name: 'Wikipedia passage 1' });
+  await citation.click();
+  await expect(citation).toHaveAttribute('aria-expanded', 'true');
+  await expect(passage).toContainText(`From Wikipedia’s article ${root}, introduction`);
+  await expect(passage).toContainText(`A scripted passage that introduces ${root}.`);
+  await expect(passage.getByRole('link', { name: 'Open the article as it was read' })).toHaveAttribute(
+    'href',
+    'https://en.wikipedia.org/w/index.php?oldid=1',
+  );
+  await page.screenshot({ path: test.info().outputPath('wikipedia-passage.png') });
+  await passage.getByRole('button', { name: 'Close the passage' }).click();
+  await expect(passage).toHaveCount(0);
+
+  // What was cited is saved with the text.
+  await page.reload();
+  await expectReading(page, root);
+  await citation.click();
+  await expect(passage).toContainText(`A scripted passage that introduces ${root}.`);
+
+  // More text reads Wikipedia again, and numbers its own citations.
+  await card(page).getByRole('button', { name: 'Tell me more' }).click();
+  await expect(card(page)).toContainText(`More about ${root}`);
+  await expect(card(page).getByRole('button', { name: 'Wikipedia passage 1' })).toHaveCount(2);
+  await expect(card(page).locator('.source')).toContainText('Sources: Wikipedia (1 article) and Model.');
 });

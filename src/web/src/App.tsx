@@ -62,12 +62,12 @@ export function App() {
     void followAddress();
   };
 
-  const start = async (concept: string) => {
+  const start = async (concept: string, useWikipedia: boolean) => {
     if (!concept.trim() || opening) return;
     setError(null);
     setOpening(true);
     try {
-      const started = await startJourney(concept);
+      const started = await startJourney(concept, useWikipedia);
       history.pushState(null, '', addressOf(started.id));
       show(started);
     } catch (e) {
@@ -106,7 +106,7 @@ export function App() {
 }
 
 interface StartProps {
-  onStart: (concept: string) => void;
+  onStart: (concept: string, useWikipedia: boolean) => void;
   onOpen: (journeyId: string, conceptId?: string) => void;
   leaving: boolean;
   opening: boolean;
@@ -115,6 +115,7 @@ interface StartProps {
 
 function Start({ onStart, onOpen, leaving, opening, error }: StartProps) {
   const [concept, setConcept] = useState('');
+  const [useWikipedia, setUseWikipedia] = useState(false);
   const [recent, setRecent] = useState<RecentJourney[]>([]);
   const [recentError, setRecentError] = useState<string | null>(null);
   useEffect(() => {
@@ -130,7 +131,7 @@ function Start({ onStart, onOpen, leaving, opening, error }: StartProps) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          onStart(concept);
+          onStart(concept, useWikipedia);
         }}
       >
         <h1>
@@ -148,6 +149,12 @@ function Start({ onStart, onOpen, leaving, opening, error }: StartProps) {
           />
           <button disabled={!concept.trim() || opening}>Explore</button>
         </div>
+        <label className="use-wikipedia">
+          <input type="checkbox" checked={useWikipedia} onChange={(e) => setUseWikipedia(e.target.checked)} />
+          <span>
+            <strong>Use Wikipedia</strong>: write from its articles, and cite them
+          </span>
+        </label>
         {problem && <p role="alert">{problem}</p>}
         {recent.length > 0 ? (
           <section className="recent" aria-labelledby="recent">
@@ -189,7 +196,7 @@ function Start({ onStart, onOpen, leaving, opening, error }: StartProps) {
             <p>Read about it, then follow what it touches. Your map grows as you go.</p>
             <div className="examples">
               {EXAMPLES.map((name, i) => (
-                <button type="button" key={name} data-tone={i + 1} data-shape={i} onClick={() => onStart(name)}>
+                <button type="button" key={name} data-tone={i + 1} data-shape={i} onClick={() => onStart(name, useWikipedia)}>
                   {name}
                 </button>
               ))}

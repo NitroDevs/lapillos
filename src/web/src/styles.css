@@ -156,6 +156,25 @@ button:disabled {
 .examples button:hover {
   translate: 0 -3px;
 }
+.use-wikipedia {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+  font-size: 16px;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.use-wikipedia input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--basalt);
+}
+.use-wikipedia strong {
+  color: var(--ink);
+  font-weight: 650;
+}
 .start [role='alert'] {
   margin: 20px 0 0;
   color: var(--ink);
@@ -644,10 +663,19 @@ button:disabled {
   border-radius: 50%;
   background: var(--ember);
 }
-.gathering {
+.gathering,
+.gathering > span:first-child {
   display: flex;
+  align-items: center;
   gap: 10px;
+}
+.gathering {
+  gap: 16px;
   padding-top: 14px;
+}
+.reading-sources {
+  font: 500 15px var(--sans);
+  color: var(--ink-soft);
 }
 .gathering i {
   width: 17px;
@@ -693,6 +721,87 @@ button:disabled {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* A citation: quiet until wanted. */
+.cite {
+  font: 600 11px var(--sans);
+  line-height: 0;
+  color: var(--ink-soft);
+}
+.cite button {
+  min-width: 18px;
+  margin-left: 1px;
+  padding: 2px 4px;
+  border-radius: 7px;
+  background: #e6e9e2;
+  color: var(--ink-soft);
+  font: inherit;
+}
+.cite button:hover,
+.cite button[aria-expanded='true'] {
+  background: var(--basalt);
+  color: var(--paper);
+}
+.passage {
+  margin: 6px 0 20px;
+  padding: 14px 20px 16px;
+  border-radius: 20px 24px 18px 22px;
+  background: #ecefe7;
+  font: 400 15px / 1.5 var(--sans);
+  animation: appear 300ms;
+}
+.passage header {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--ink-soft);
+}
+.passage header > span:nth-child(2) {
+  flex: 1;
+  padding-top: 3px;
+}
+.passage .number {
+  padding: 3px 7px;
+  border-radius: 7px;
+  background: var(--basalt);
+  color: var(--paper);
+  font-weight: 650;
+  font-size: 12px;
+}
+.passage cite {
+  font-style: normal;
+  font-weight: 650;
+  color: var(--ink);
+}
+.passage .close {
+  width: 30px;
+  height: 30px;
+  padding: 8px;
+  border-radius: 50%;
+}
+.passage .close:hover {
+  background: #dde1d8;
+}
+.text .passage blockquote {
+  margin: 8px 0 10px;
+  padding: 0 0 0 14px;
+  border-left: 3px solid var(--line);
+  border-radius: 0;
+  background: none;
+  font: 400 16px / 1.55 var(--serif);
+  text-align: left;
+}
+.text .passage blockquote p + p {
+  margin-top: 0.6em;
+}
+.passage footer a {
+  font-weight: 650;
+  color: var(--link);
+  text-underline-offset: 3px;
+}
+.passage footer small {
+  color: #626b66;
+}
+
 .source {
   margin: 18px 0 0 !important;
   font-size: 13px;

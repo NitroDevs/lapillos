@@ -1,8 +1,10 @@
-import { memo, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useViewportStore, type Node, type NodeProps } from '@xyflow/react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { StoneActionsContext } from './actions';
+import type { SectionView } from './ai';
+import { remarkCitations, safeLink, sourceLabel } from './citations';
 import { pick } from './layout';
 import type { Concept } from './journey';
 import { prefersReducedMotion } from './motion';
@@ -29,6 +31,8 @@ export interface StoneData extends Record<string, unknown> {
   crossLinks: number;
   /** Dropped back, because another Concept is in focus. */
   dimmed: boolean;
+  /** The journey writes from Wikipedia's passages. */
+  usesWikipedia: boolean;
 }
 export type StoneNodeType = Node<StoneData, 'stone'>;
 
@@ -136,7 +140,7 @@ function PebbleFace({ concept, isOpen, unexplored, crossLinks }: StoneData) {
 
 const scrollMemory = new Map<string, number>();
 
-function CardFace({ concept, isOpen, links }: StoneData) {
+function CardFace({ concept, isOpen, links, usesWikipedia }: StoneData) {
   const actions = useContext(StoneActionsContext);
   const body = useRef<HTMLDivElement>(null);
   const follow = useRef(false);
@@ -190,13 +194,16 @@ function CardFace({ concept, isOpen, links }: StoneData) {
         onPointerDown={() => (follow.current = false)}
       >
         {!sections.length && !concept.error && (
-          <div className="gathering" aria-hidden="true">
-            <i /> <i /> <i />
+          <div className="gathering">
+            <span aria-hidden="true">
+              <i /> <i /> <i />
+            </span>
+            {usesWikipedia && loading && <span className="reading-sources">Reading Wikipedia…</span>}
           </div>
         )}
         {sections.map((section, i) => {
           const last = i === sections.length - 1;
-          return <Section key={i} text={section.text} arriving={last && (loading || concept.busy === 'tellMeMore')} />;
+          return <Section key={i} section={section} arriving={last && (loading || concept.busy === 'tellMeMore')} />;
         })}
         {concept.error && (
           <div className="failure" role="alert">
@@ -230,7 +237,7 @@ function CardFace({ concept, isOpen, links }: StoneData) {
                 </ul>
               </div>
             )}
-            <p className="source">Source: Model. Written by AI and not checked against references.</p>
+            <p className="source">{sourceLabel(sections)}</p>
           </footer>
         )}
       </div>
@@ -257,15 +264,85 @@ function CardFace({ concept, isOpen, links }: StoneData) {
   );
 }
 
-const Section = memo(function Section({ text, arriving }: { text: string; arriving: boolean }) {
+const Section = memo(function Section({ section, arriving }: { section: SectionView; arriving: boolean }) {
+  const [shown, setShown] = useState<number | null>(null);
+  const passageId = useId();
+  const passage = section.passages.find((p) => p.number === shown);
+  // Links and images never render from the text, whoever wrote it: only from the server's Passages, below.
+  const components = useMemo(
+    () => ({
+      sup: ({ children, ...props }: React.ComponentProps<'sup'> & { 'data-cite'?: string }) => {
+        const number = Number(props['data-cite']);
+        if (!number) return <sup {...props}>{children}</sup>;
+        const known = section.passages.some((p) => p.number === number);
+        return (
+          <sup className="cite">
+            {known ? (
+              <button
+                aria-label={`Wikipedia passage ${number}`}
+                aria-expanded={shown === number}
+                aria-controls={shown === number ? passageId : undefined}
+                onClick={() => setShown((n) => (n === number ? null : number))}
+              >
+                {number}
+              </button>
+            ) : (
+              number
+            )}
+          </sup>
+        );
+      },
+    }),
+    [section.passages, shown, passageId],
+  );
   return (
     <section className={arriving ? 'arriving' : undefined}>
-      <Markdown remarkPlugins={[remarkGfm]} disallowedElements={['img', 'a']} unwrapDisallowed>
-        {arriving ? closeOpenMarkup(text) : text}
+      <Markdown
+        remarkPlugins={[remarkGfm, remarkCitations]}
+        disallowedElements={['img', 'a']}
+        unwrapDisallowed
+        skipHtml
+        components={components}
+      >
+        {arriving ? closeOpenMarkup(section.text) : section.text}
       </Markdown>
+      {passage && <Passage id={passageId} passage={passage} onClose={() => setShown(null)} />}
     </section>
   );
 });
+
+function Passage({ id, passage, onClose }: { id: string; passage: SectionView['passages'][number]; onClose: () => void }) {
+  const link = safeLink(passage.revisionUrl) ?? safeLink(passage.articleUrl);
+  return (
+    <aside className="passage" id={id} aria-label={`Wikipedia passage ${passage.number}`}>
+      <header>
+        <span className="number">{passage.number}</span>
+        <span>
+          From Wikipedia’s article <cite>{passage.title}</cite>
+          {passage.heading ? `, section “${passage.heading}”` : ', introduction'}
+        </span>
+        <button className="close" onClick={onClose} aria-label="Close the passage">
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M3.5 3.5l9 9m0-9l-9 9" />
+          </svg>
+        </button>
+      </header>
+      <blockquote>
+        {passage.text.split(/\n{2,}/).map((paragraph, i) => (
+          <p key={i}>{paragraph}</p>
+        ))}
+      </blockquote>
+      <footer>
+        {link && (
+          <a href={link} target="_blank" rel="noopener noreferrer">
+            Open the article as it was read
+          </a>
+        )}{' '}
+        <small>Text from Wikipedia, {passage.licence}. The card puts it in other words.</small>
+      </footer>
+    </aside>
+  );
+}
 
 /** Keeps half-arrived markdown from flashing raw symbols. */
 function closeOpenMarkup(text: string): string {

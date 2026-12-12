@@ -315,6 +315,7 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
           links: id === activeId ? activeLinks : NO_LINKS,
           crossLinks: showCrossLinks ? crossLinks.filter((l) => l.from === id || l.to === id).length : 0,
           dimmed: !!foreground && !foreground.concepts.has(id),
+          usesWikipedia: saved.useWikipedia,
         },
       },
     ];

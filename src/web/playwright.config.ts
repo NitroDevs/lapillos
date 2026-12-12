@@ -27,6 +27,8 @@ export default defineConfig({
       env: {
         ASPNETCORE_URLS: 'http://localhost:5180',
         LanguageModel: 'Scripted',
+        // Fixed passages, so that journeys using Wikipedia never go online.
+        Wikipedia__Scripted: 'true',
         Database__Path: process.env.LAPILLOS_E2E_DB,
       },
       reuseExistingServer: false,

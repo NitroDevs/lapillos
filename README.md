@@ -38,9 +38,29 @@ sentences for every Concept, and offers Related Topics from a fixed list, at no 
 dotnet run --project src/Lapillos -- --LanguageModel Scripted
 ```
 
+Add `--Wikipedia:Scripted true` as well to try Use Wikipedia without going online: it gives the same two passages for
+every Concept, and the scripted model cites the first.
+
 The model is set by `OpenAI:Model` in `src/Lapillos/appsettings.json`. Each explored Concept makes two
 paid API calls. Journeys are saved as they grow. A Concept
 that is being written is finished and saved even if you close the page.
+
+## Wikipedia
+
+Tick **Use Wikipedia** when starting a journey to have its text written from Wikipedia. It is off by default, and a
+journey keeps the choice it started with. Before each piece of text, the server searches English Wikipedia for the
+Concept, leaves out disambiguation pages, and gives the model the best match's article in short numbered passages,
+with the next two matches' introductions, about 12,000 characters at most. The model cites a passage by its number,
+and the server removes any number it did not hand out. Select a number to read the passage, with a link to the article
+as it was read. The line under the text says what was really used.
+
+If Wikipedia has not answered within 1.5 seconds, the text is written from the model alone, and says so. Wikipedia is
+asked one question at a time, at en.wikipedia.org only, as Wikimedia asks. It also asks clients to say who they are:
+the app sends `Lapillos/0.1 (+contact)`, with the contact from `Wikipedia:Contact` in `src/Lapillos/appsettings.json`,
+the project page by default. Clients that don't identify themselves are allowed far fewer requests.
+
+Passages are Wikipedia's text, under CC BY-SA 4.0. The model is asked to put them in its own words, and each passage
+shown links to its article.
 
 ## Getting around
 
@@ -54,17 +74,23 @@ that is being written is finished and saved even if you close the page.
 - To find something you read, search your journeys on the start page. Each result is a Concept, and opens its
   journey there. Search matches whole words and the start of the last word typed, with English word endings.
 - Delete journey, under All journeys, deletes the open journey and everything in it for good, after asking.
+- A small number after a sentence is a citation, in a journey that uses Wikipedia. Select it to read the passage the
+  sentence draws on.
 
 ## Layout
 
 ```
 src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept as one JSON event per line.
   ConceptGenerator    Prompts, and the rules for what reaches the map
+  Citations           Keeps only citations of passages the server handed out, even as the text streams
   ConceptSearch       Keyword search across journeys, with SQLite FTS5
   ILanguageModel      The seam to the AI provider, implemented for OpenAI
   ScriptedLanguageModel  Writes the same text for every Concept, for trying and testing the app without a key
+  Wikipedia           Searches Wikipedia and numbers the passages the model writes from
+  ScriptedWikipedia   Gives the same passages for every Concept, for trying and testing without going online
 src/web/              React and React Flow
   src/ai.ts           Client for the endpoint
+  src/citations.ts    Citations in the text, and the line saying what was used
   src/journey.ts      The Knowledge Journey and its changes
   src/layout.ts       Where every Concept goes
   e2e/                End-to-end tests in a browser, with Playwright
@@ -107,7 +133,9 @@ dotnet test
 npm --prefix src/web test
 ```
 
-The end-to-end tests click through the app in a headless Chromium, with the scripted model. They start their own
+The server tests never go online: Wikipedia's answers are written by hand, in the shape of its API.
+
+The end-to-end tests click through the app in a headless Chromium, with the scripted model and scripted Wikipedia. They start their own
 server and web app on ports 5180 and 5183, so stop any you have running first, and use a new database each run, in the
 temp folder. Install Chromium once, then run them:
 
@@ -116,5 +144,6 @@ npm --prefix src/web exec -- playwright install chromium
 npm --prefix src/web run e2e
 ```
 
-GitHub Actions runs every check, these included, on each push to `main` and `find-and-keep-safe` and on pull requests.
+GitHub Actions runs every check, these included, on each push to `main`, `find-and-keep-safe` and `wikipedia-sources`,
+and on pull requests.
 Each run keeps the Playwright report and screenshots as an artifact named `playwright`.
