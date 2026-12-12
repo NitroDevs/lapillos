@@ -9,6 +9,7 @@ import { Ground } from './Ground';
 import { childrenOf, useJourney, type Concept, type CrossLink } from './journey';
 import { boundsOf, layOut, type Stone } from './layout';
 import { prefersReducedMotion, useSettling } from './motion';
+import { ReplayBar, useReplay } from './Replay';
 import { StoneNode, type CardLink, type StoneNodeType } from './StoneNode';
 
 const nodeTypes = { stone: StoneNode };
@@ -21,6 +22,8 @@ const isSmall = () => innerWidth < 720 || innerHeight < 500;
 const margins = () => (isSmall() ? { top: 48, bottom: 70 } : { top: 70, bottom: 74 });
 /** The furthest out the map still reads on a small screen, which shows a part of it rather than all of it. */
 const SMALL_MAP_ZOOM = 0.5;
+/** How much more room the Replay's controls take than the toolbar they stand in for. */
+const REPLAY_ROOM = 56;
 
 const cardSize = () => {
   const { top, bottom } = margins();
@@ -29,11 +32,11 @@ const cardSize = () => {
     ? { small: true, w: Math.min(700, innerWidth - 16), h: room }
     : { small: false, w: innerWidth < 1400 ? 620 : 700, h: Math.round(Math.max(380, Math.min(800, room))) };
 };
-const viewportOn = (s: { x: number; y: number }, zoom = 1) => {
+const viewportOn = (s: { x: number; y: number }, zoom = 1, below = 0) => {
   const { top, bottom } = margins();
   return {
     x: Math.round(innerWidth / 2 - s.x * zoom),
-    y: Math.round(top + (innerHeight - top - bottom) / 2 - s.y * zoom),
+    y: Math.round(top + (innerHeight - top - bottom - below) / 2 - s.y * zoom),
     zoom,
   };
 };
@@ -85,23 +88,36 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
   // ---- Layout -------------------------------------------------------------------------------------
 
   const { concepts, crossLinks } = journey;
+  const replay = useReplay(journey, (id) => bringIntoView(stones.get(id)!));
+  const isReplaying = !!replay.then;
   const active = concepts[activeId];
   const openId = isOpen ? activeId : null;
   const previous = useRef(new Map<string, Stone>());
   // Streaming text changes the journey many times a second, but only these changes affect the layout.
   const shape = Object.values(concepts).map((c) => `${c.id}${c.status === 'Unexplored' ? '?' : ''}`).join();
   const stones = useMemo(() => {
-    const unfolded = new Set([activeId, concepts[activeId].parentId].filter((id) => id !== null));
+    // A Replay has every stone in its final place from the start, so that the map fills in and nothing moves aside.
+    const unfolded = new Set(isReplaying ? [] : [activeId, concepts[activeId].parentId].filter((id) => id !== null));
     previous.current = layOut(journey, { openId, card, unfolded, anchorId: activeId, previous: previous.current });
     return previous.current;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shape, openId, activeId, card]);
-  const frame = useSettling(stones);
+  }, [shape, openId, activeId, card, isReplaying]);
+  /** What the map shows: all of the journey, or what there was of it at one step of a Replay. */
+  const shown = replay.then ?? journey;
+  const shownStones = useMemo(
+    () => (isReplaying ? new Map([...stones].filter(([id]) => shown.concepts[id])) : stones),
+    // The text of a Concept can change without any change to the map.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [stones, isReplaying, replay.step],
+  );
+  const frame = useSettling(shownStones);
+  /** The Concept the reader is at, or was at that step. */
+  const placeId = replay.moment?.placeId ?? activeId;
 
   // ---- Focus --------------------------------------------------------------------------------------
 
   // Pointing at a Concept without Cross-links leaves the focus where it was, as there is nothing to show.
-  const focusId =
+  const focusId = isReplaying ? null :
     [hoverId, atRest ? null : cursorId, openId].find((id) => id && showCrossLinks && hasCrossLinks(journey, id)) ?? null;
   const foreground = useMemo(
     () => (focusId ? foregroundOf(journey, focusId, openId, pointedLinkId) : null),
@@ -120,12 +136,14 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
     } else {
       const b = boundsOf(stones.values());
       const { top, bottom } = margins();
-      const fit = Math.min(1, (innerWidth - 120) / (b.x1 - b.x0), (innerHeight - top - bottom - 60) / (b.y1 - b.y0));
+      const below = isReplaying ? REPLAY_ROOM : 0;
+      const height = innerHeight - top - bottom - below - 60;
+      const fit = Math.min(1, (innerWidth - 120) / (b.x1 - b.x0), height / (b.y1 - b.y0));
       const middle = { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 };
       const view =
         isSmall() && fit < SMALL_MAP_ZOOM
-          ? viewportOn(stones.get(activeId)!, SMALL_MAP_ZOOM)
-          : viewportOn(middle, Math.max(0.2, fit));
+          ? viewportOn(stones.get(placeId)!, SMALL_MAP_ZOOM, below)
+          : viewportOn(middle, Math.max(0.2, fit), below);
       void flow.setViewport(view, { duration: still ? 0 : 850, ease: glide });
     }
     setStrayed(false);
@@ -147,7 +165,7 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
 
   const bringIntoView = (s: Stone) => {
     const { x, y, zoom: z } = flow.getViewport();
-    const lowest = innerHeight - margins().bottom;
+    const lowest = innerHeight - margins().bottom - (isReplaying ? REPLAY_ROOM : 0);
     const [left, right] = [(s.x - s.w / 2) * z + x, (s.x + s.w / 2) * z + x];
     const [top, bottom] = [(s.y - s.h / 2) * z + y, (s.y + s.h / 2) * z + y];
     const dx = left < 30 ? 30 - left : right > innerWidth - 30 ? innerWidth - 30 - right : 0;
@@ -186,6 +204,7 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
   const open = (id: string) => {
     const target = explore(id); // May be an existing Concept with the same name.
     markOpened(target);
+    replay.stop();
     setTrail((t) => (t.at(-1) === target ? t : [...t, target]));
     show(target);
   };
@@ -200,6 +219,14 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
     setIsOpen(false);
     setPointedLink(null);
     forgetHover();
+    moveCamera('map');
+  };
+
+  const startReplay = async () => {
+    if (await replay.start()) moveCamera('map');
+  };
+  const stopReplay = () => {
+    replay.stop();
     moveCamera('map');
   };
 
@@ -247,6 +274,15 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
       if (e.key === 'Escape') focusStone(activeId);
       return;
     }
+    if (isReplaying) {
+      const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+      const isOnButton = !!(e.target as HTMLElement).closest?.('button');
+      if (e.key === 'Escape') stopReplay();
+      else if (step) replay.moveTo(replay.step + step);
+      else if (e.key === ' ' && !isOnButton) replay.togglePlaying();
+      else return;
+      return e.preventDefault();
+    }
     const inText = (document.activeElement as HTMLElement | null)?.classList.contains('text');
     const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if (arrow) {
@@ -288,8 +324,8 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
 
   // Closing the card removes the focused element, so hand focus to its pebble.
   useEffect(() => {
-    if (!isOpen) focusStone(activeId);
-  }, [isOpen, activeId]);
+    if (!isOpen && !isReplaying) focusStone(activeId);
+  }, [isOpen, activeId, isReplaying]);
 
   // ---- Rendering ----------------------------------------------------------------------------------
 
@@ -330,9 +366,9 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
     () => (card.small ? childrenOf(journey, activeId) : NO_TOPICS),
     [card.small, journey, activeId],
   );
-  const all = Object.values(concepts);
+  const all = Object.values(shown.concepts);
   const nodes: StoneNodeType[] = [...frame.entries()].flatMap(([id, s]) => {
-    const concept = concepts[id];
+    const concept = shown.concepts[id];
     if (!concept) return [];
     const isTopic = concept.status === 'Unexplored';
     return [
@@ -347,7 +383,7 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
         data: {
           concept,
           isOpen: id === openId,
-          isCursor: id === cursorId,
+          isCursor: id === (isReplaying ? placeId : cursorId),
           folded: s.folded,
           unexplored: isTopic
             ? 0
@@ -355,7 +391,7 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
           alreadyOnMap: isTopic && all.some((c) => c.status !== 'Unexplored' && sameName(c.name, concept.name)),
           links: id === activeId ? activeLinks : NO_LINKS,
           topics: id === activeId ? cardTopics : NO_TOPICS,
-          crossLinks: showCrossLinks ? crossLinks.filter((l) => l.from === id || l.to === id).length : 0,
+          crossLinks: showCrossLinks ? shown.crossLinks.filter((l) => l.from === id || l.to === id).length : 0,
           dimmed: !!foreground && !foreground.concepts.has(id),
           usesWikipedia: saved.useWikipedia,
         },
@@ -363,6 +399,7 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
     ];
   });
 
+  const canReplay = all.filter((c) => c.status === 'Reading').length > 1;
   const previousConcept = isOpen ? concepts[trail.at(-2) ?? ''] : active;
 
   return (
@@ -398,13 +435,13 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
         >
           <Ground />
           <Connections
-            journey={journey}
+            journey={shown}
             stones={frame}
-            settled={stones}
+            settled={shownStones}
             foreground={foreground}
             focusId={focusId}
             openId={openId}
-            activeId={activeId}
+            activeId={placeId}
             showCrossLinks={showCrossLinks}
             zoom={zoom}
           />
@@ -435,30 +472,40 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
           <DeleteJourney
             journeyId={journey.id}
             name={concepts[journey.rootId].name}
-            explored={all.filter((c) => c.status !== 'Unexplored').length}
+            explored={Object.values(concepts).filter((c) => c.status !== 'Unexplored').length}
             onDeleted={onDeleted}
             onCancel={() => setConfirmingDelete(false)}
           />
         )}
 
-        <nav className="toolbar" aria-label="Map">
+        {isReplaying && <ReplayBar replay={replay} onDone={stopReplay} />}
+        <nav className="toolbar" aria-label="Map" hidden={isReplaying}>
           <button onClick={back} disabled={!previousConcept} title="Backspace">
             <span>{previousConcept ? `Back to ${previousConcept.name}` : 'Back'}</span>
           </button>
           {strayed ? (
             <button onClick={() => moveCamera('card')}>Return to the text</button>
           ) : (
-            <button onClick={showWholeMap} title="F or Escape">
-              {card.small ? 'Map' : 'Whole map'}
+            // A small screen's toolbar has no room for it once the map is showing.
+            (isOpen || !card.small) && (
+              <button onClick={showWholeMap} title="F or Escape">
+                {card.small ? 'Map' : 'Whole map'}
+              </button>
+            )
+          )}
+          {!isOpen && canReplay && (
+            <button onClick={() => void startReplay()} title="See how this map grew">
+              Replay
             </button>
           )}
           <label title="C">
             <input type="checkbox" checked={showCrossLinks} onChange={(e) => setShowCrossLinks(e.target.checked)} />
             Cross-links{crossLinks.length > 0 && ` (${crossLinks.length})`}
           </label>
+          {replay.error && <p role="alert">{replay.error}</p>}
         </nav>
 
-        <p className="keys">
+        <p className="keys" hidden={isReplaying}>
           <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> point, <kbd>Enter</kbd> opens, <kbd>Esc</kbd> steps back
         </p>
       </div>

@@ -104,6 +104,9 @@ shown links to its article.
 - Backspace returns to the previous Concept, F shows the whole map, C toggles Cross-links.
 - The small arc and number on a Concept count its Cross-links. Point at it, by pointer or arrow keys, to
   bring them forward while the rest of the map dims.
+- Replay, on the whole map, shows how the map grew and where you were at each step. It plays by itself, unless your system
+  asks for less motion. Drag the slider or use the left and right arrows to step, Space to play or pause, and Esc to
+  leave. Click a stone to open it.
 - On the whole map, Esc or a click on the ground lets go, so that the map shows evenly again.
 - All journeys opens the library: every journey, by subject and by when you last added to it. The AI picks the subject
   from the starting Concept. The order "Longest untouched first" brings back what you may have forgotten.
@@ -124,6 +127,7 @@ shown links to its article.
 src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept as one JSON event per line.
   ConceptGenerator    Prompts, and the rules for what reaches the map
   Citations           Keeps only citations of passages the server handed out, even as the text streams
+  JourneyHistory      When everything came to the map, for a replay
   ConceptSearch       Keyword search across journeys, with SQLite FTS5
   JourneyExport       A whole journey as one readable JSON file
   ILanguageModel      The seam to the AI provider, implemented for OpenAI
@@ -136,6 +140,7 @@ src/web/              React and React Flow
   src/Sources.tsx     The note a citation opens, and the list of Sources
   src/journey.ts      The Knowledge Journey and its changes
   src/layout.ts       Where every Concept goes
+  src/history.ts      The steps of a replay, and the journey as it was at each
   e2e/                End-to-end tests in a browser, with Playwright
 tests/Lapillos.Tests  Server tests, using a fake model
 ```

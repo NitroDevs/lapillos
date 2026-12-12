@@ -45,6 +45,13 @@ Highlight. It never changes. The map marks the reader's own as Yours.
 **Visit**:
 One time the reader opened a Concept. Opening the same one again within the hour is the same Visit.
 
+**Replay**:
+The map shown again as it grew, one Moment at a time, with where the reader was. It shows explored Concepts only, each in
+its final place, and changes nothing.
+
+**Moment**:
+One step of a Replay: a Concept came to the map, the reader made a Visit, or both at once.
+
 **Owner**:
 The person a Knowledge Journey belongs to. Always `me` until there is sign-in.
 

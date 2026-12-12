@@ -118,6 +118,9 @@ public static class JourneyEndpoints
                 ? Results.File(export.ToJson(), "application/json", JourneyExport.FileName(export.Journey.Name, export.ExportedAt))
                 : Results.NotFound());
 
+        journeys.MapGet("{id:guid}/history", async (Guid id, LapillosDb db, CancellationToken ct) =>
+            await JourneyHistory.FindAsync(db, id, Me, ct) is { } history ? Results.Json(history, Json) : Results.NotFound());
+
         journeys.MapGet("{id:guid}/concepts/{conceptId}/sections", async (Guid id, string conceptId, LapillosDb db, CancellationToken ct) =>
             Results.Json((await db.Journeys
                 .Where(j => j.Id == id && j.OwnerId == Me)

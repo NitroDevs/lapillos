@@ -260,6 +260,44 @@ test('highlighted words become a topic, and Escape lets go of them', async ({ pa
   expect(file.concepts.filter((c: { origin: string }) => c.origin === 'Highlight')).toHaveLength(2);
 });
 
+test('a replay shows how the map grew, and any stone in it can be opened', async ({ page }) => {
+  const root = `Fumarole ${unique()}`;
+  await startJourney(page, root);
+  const pebble = (name: string) => page.locator('button.pebble', { hasText: name });
+  // One in the background, one to read, and back again.
+  await page.getByRole('button', { name: /^Pumice/ }).click({ modifiers: ['Control'] });
+  await expect(pebble('Pumice')).toContainText('Ready to read');
+  await page.getByRole('button', { name: /^Obsidian/ }).first().click();
+  await expectReading(page, 'Obsidian');
+  await page.getByRole('button', { name: `Back to ${root}` }).click();
+  await expectReading(page, root);
+  await page.getByRole('button', { name: 'Whole map', exact: true }).click();
+
+  await page.getByRole('button', { name: 'Replay' }).click();
+  const replay = page.getByRole('region', { name: 'Replay' });
+  const slider = replay.getByRole('slider', { name: 'Step' });
+  await expect(replay).toContainText(`You started with ${root}`);
+  await expect(page.locator('.stone')).toHaveCount(1);
+  // It plays by itself to the end, and can then be moved by hand.
+  await expect(replay).toContainText(`You went back to ${root}`, { timeout: 15_000 });
+  await expect(replay).toContainText('step 4 of 4');
+  await expect(replay.getByRole('button', { name: 'Play' })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('replay.png') });
+  await slider.fill('1');
+  await expect(replay).toContainText(`Pumice joined in the background, suggested in ${root}`);
+  await expect(page.locator('.stone')).toHaveCount(2);
+  await page.keyboard.press('ArrowRight');
+  await expect(replay).toContainText(`You explored Obsidian, suggested in ${root}`);
+  await expect(page.locator('.stone')).toHaveCount(3);
+
+  await page.keyboard.press('Escape');
+  await expect(replay).toHaveCount(0);
+  await page.getByRole('button', { name: 'Replay' }).click();
+  await pebble(root).click();
+  await expectReading(page, root);
+  await expect(replay).toHaveCount(0);
+});
+
 test('the library narrows by subject, keeps its place, and deletes', async ({ page }) => {
   const root = `Maar ${unique()}`;
   await startJourney(page, root);

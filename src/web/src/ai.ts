@@ -97,6 +97,13 @@ export interface JourneyView {
   crossLinks: CrossLink[];
 }
 
+/** When each part of a journey came to the map, and where the reader went. Times are ISO 8601. */
+export interface JourneyHistory {
+  explored: { conceptId: string; at: string; /** The highlighted words that first led to it. */ words: string | null }[];
+  visits: { conceptId: string; at: string }[];
+  crossLinks: { id: string; at: string }[];
+}
+
 /** An explored Concept that matches a search. */
 export interface SearchResult {
   journeyId: string;
@@ -195,6 +202,8 @@ export const findJourneys = async (
 ): Promise<LibraryPage> => (await call(query(asked), { signal })).json();
 
 export const fetchJourney = async (id: string): Promise<JourneyView> => (await call(`/${id}`)).json();
+
+export const fetchHistory = async (id: string): Promise<JourneyHistory> => (await call(`/${id}/history`)).json();
 
 /** Finds explored Concepts in the journeys that fit, best matches first. */
 export const searchConcepts = async (text: string, filter: LibraryFilter, signal?: AbortSignal): Promise<SearchResult[]> =>
