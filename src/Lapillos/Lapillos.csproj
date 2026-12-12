@@ -15,6 +15,13 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.1" />
+    <!-- Checking Cloudflare Access's token. -->
+    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.25.0" />
+    <PackageReference Include="Microsoft.IdentityModel.Protocols" Version="8.25.0" />
+    <!-- IdentityModel asks for Microsoft.Bcl.Cryptography 10.0.2, which has a known
+         vulnerability, so the version matching .NET 11 is asked for here instead. Remove once IdentityModel asks for a
+         fixed one. ASP.NET Core's own JWT package has the same dependency. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
     <PackageReference Include="OpenAI" Version="2.15.0" />
   </ItemGroup>
 
