@@ -170,7 +170,7 @@ public class JourneyWriter(
     private async Task<KnowledgeJourney?> LoadAsync(LapillosDb db, Guid journeyId, string ownerId, int? withTextOf)
     {
         var journey = await db.FindJourneyAsync(journeyId, ownerId, withTextOf);
-        foreach (var concept in journey?.Concepts ?? []) concept.IsLoading = _writing.ContainsKey(concept.Id);
+        foreach (var concept in journey?.Concepts ?? []) concept.IsWriting = _writing.ContainsKey(concept.Id);
         return journey;
     }
 }

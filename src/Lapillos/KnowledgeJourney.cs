@@ -65,7 +65,6 @@ public class KnowledgeJourney
     {
         concept.Sections.Add(new Section(concept.Sections.Count, text, model, now));
         concept.ExploredAt ??= now;
-        concept.IsLoading = false;
         UpdatedAt = now;
     }
 
@@ -149,13 +148,13 @@ public class Concept(string name, string why, DateTime suggestedAt)
     /// <summary>Empty until the reader has opened it, for Concepts explored in the background.</summary>
     public DateTime? OpenedAt { get; set; }
 
-    /// <summary>True while its first text is being written. Never saved, so a restart makes it Unexplored again.</summary>
+    /// <summary>True while a request for it is running. Never saved, so a restart ends it.</summary>
     [NotMapped]
-    public bool IsLoading { get; set; }
+    public bool IsWriting { get; set; }
 
     public ExplorationStatus Status =>
         ExploredAt is not null ? ExplorationStatus.Reading
-        : IsLoading ? ExplorationStatus.Loading
+        : IsWriting ? ExplorationStatus.Loading
         : ExplorationStatus.Unexplored;
 
     public static string KeyOf(string name) => name.Trim().ToLowerInvariant();

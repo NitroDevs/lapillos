@@ -62,7 +62,10 @@ public sealed class JourneyWriterTests : IDisposable
         gate.SetResult();
         for (var i = 0; i < 100 && await Status() != ExplorationStatus.Reading; i++) await Task.Delay(50);
         Assert.Equal(ExplorationStatus.Reading, await Status());
+        for (var i = 0; i < 100 && await IsWriting(); i++) await Task.Delay(50);
+        Assert.False(await IsWriting());
 
+        async Task<bool> IsWriting() => (await writer.FindAsync(journey.Id, "me"))!.Root.IsWriting;
         async Task<ExplorationStatus> Status() => (await writer.FindAsync(journey.Id, "me"))!.Root.Status;
     }
 

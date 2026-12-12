@@ -143,7 +143,8 @@ function CardFace({ concept, isOpen, links }: StoneData) {
   const tooFar = useViewportStore((s) => s.transform[2] < READABLE_ZOOM);
   const loading = concept.status === 'Loading';
   const reading = concept.status === 'Reading';
-  const extraText = concept.sections.slice(1).join('');
+  const sections = concept.sections ?? [];
+  const extraText = sections.slice(1).join('');
 
   useLayoutEffect(() => {
     body.current!.scrollTop = scrollMemory.get(concept.id) ?? 0;
@@ -188,13 +189,13 @@ function CardFace({ concept, isOpen, links }: StoneData) {
         onWheel={() => (follow.current = false)}
         onPointerDown={() => (follow.current = false)}
       >
-        {loading && !concept.sections.length && (
+        {!sections.length && !concept.error && (
           <div className="gathering" aria-hidden="true">
             <i /> <i /> <i />
           </div>
         )}
-        {concept.sections.map((text, i) => {
-          const last = i === concept.sections.length - 1;
+        {sections.map((text, i) => {
+          const last = i === sections.length - 1;
           return <Section key={i} text={text} arriving={last && (loading || concept.busy === 'tellMeMore')} />;
         })}
         {concept.error && (

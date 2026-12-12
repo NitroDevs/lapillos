@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
-import { ConceptError, readLines, streamConcept, tidyName } from './ai.ts';
+import { askAbout, ConceptError, LostTouchError, readLines } from './ai.ts';
 
 const bytes = (text) => new TextEncoder().encode(text);
 const bodyOf = (...parts) => new ReadableStream({
@@ -14,7 +14,7 @@ const collect = async (items) => {
   for await (const item of items) all.push(item);
   return all;
 };
-const request = { kind: 'explore', concept: 'Leaf', path: [], onMap: [], offered: [], text: '' };
+const ask = () => collect(askAbout('j', 'c1', 'explore', new AbortController().signal));
 const answerWith = (body, status = 200) => (globalThis.fetch = async () => new Response(body, { status }));
 
 const realFetch = globalThis.fetch;
@@ -29,18 +29,18 @@ test('lines survive being split anywhere, even inside a character', async () => 
 
 test('a finished stream yields its events without the end marker', async () => {
   answerWith('{"type":"text","chunk":"Hi"}\n{"type":"textComplete"}\n{"type":"done"}\n');
-  const events = await collect(streamConcept(request, new AbortController().signal));
+  const events = await ask();
   assert.deepEqual(events, [{ type: 'text', chunk: 'Hi' }, { type: 'textComplete' }]);
 });
 
 test('an error event, a dropped stream and a bad status all fail with a readable message', async () => {
-  const run = () => collect(streamConcept(request, new AbortController().signal));
   answerWith('{"type":"error","message":"Out of credit."}\n');
-  await assert.rejects(run, (e) => e instanceof ConceptError && e.message === 'Out of credit.');
+  await assert.rejects(ask, (e) => e instanceof ConceptError && e.message === 'Out of credit.');
   answerWith('{"type":"text","chunk":"Hi"}\n');
-  await assert.rejects(run, /dropped/);
+  await assert.rejects(ask, (e) => e instanceof LostTouchError && /dropped/.test(e.message));
+  answerWith('', 409);
+  await assert.rejects(ask, LostTouchError);
   answerWith('', 500);
-  await assert.rejects(run, /500/);
+  await assert.rejects(ask, /500/);
 });
 
-test('names are tidied', () => assert.equal(tidyName('  black   holes '), 'Black holes'));

@@ -1,80 +1,70 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ConceptError, sameName, streamConcept, tidyName, type ConceptRequest } from './ai';
+import {
+  askAbout, ConceptError, fetchJourney, fetchSections, LostTouchError, sameName, saveLastRead,
+  type ConceptView, type CrossLink, type JourneyView, type RequestKind,
+} from './ai';
 
-export type ExplorationStatus = 'Unexplored' | 'Loading' | 'Reading';
+export type { CrossLink, ExplorationStatus } from './ai';
 
-/** An Unexplored Concept is a Related Topic: it has a name and a reason, but no content. */
-export interface Concept {
-  id: string;
-  name: string;
-  why: string;
-  parentId: string | null;
-  /** Which side of the root this branch grows on. */
-  side: -1 | 1;
-  /** Stone colour, shared by everything on one main branch. 0 is the root. */
-  tone: number;
-  status: ExplorationStatus;
-  /** The first section is the original text; each "Tell me more" adds one. */
-  sections: string[];
-  summary: string;
+/** An Unexplored Concept is a Related Topic: it has a name and a reason, but no text. */
+export interface Concept extends ConceptView {
+  /** The first is the original text; each "Tell me more" adds one. Null when saved text is not loaded yet. */
+  sections: string[] | null;
   busy: 'tellMeMore' | 'moreTopics' | null;
-  /** False until the user has opened it, for Concepts explored in the background. */
-  opened: boolean;
   /** Why the last request for this Concept failed. */
   error: string | null;
 }
 
-/** A Connection that is not part of the path taken. Reads as "from label to". */
-export interface CrossLink {
-  id: string;
-  from: string;
-  to: string;
-  label: string;
-}
-
 export interface KnowledgeJourney {
+  id: string;
   rootId: string;
   concepts: Record<string, Concept>;
   crossLinks: CrossLink[];
 }
 
-let nextId = 1;
+/** How often to ask after text that is being written without us listening, after a reload for example. */
+const FOLLOW_EVERY = 2000;
 
-function newConcept(name: string, why: string, parent: Concept | null, siblings: Concept[]): Concept {
-  const isBranch = parent?.parentId === null;
-  const onRight = siblings.filter((c) => c.side === 1).length;
-  return {
-    id: `c${nextId++}`,
-    name,
-    why,
-    parentId: parent?.id ?? null,
-    side: isBranch ? (onRight <= siblings.length - onRight ? 1 : -1) : (parent?.side ?? 1),
-    tone: !parent ? 0 : isBranch ? (siblings.length % 5) + 1 : parent.tone,
-    status: 'Unexplored',
-    sections: [],
-    summary: '',
-    busy: null,
-    opened: false,
-    error: null,
-  };
-}
+const conceptFrom = (view: ConceptView): Concept => ({
+  ...view,
+  sections: view.status === 'Reading' ? null : [],
+  busy: view.writing && view.status === 'Reading' ? 'moreTopics' : null,
+  error: null,
+});
+
+const withCrossLinks = (known: CrossLink[], found: CrossLink[]) => [
+  ...known,
+  ...found.filter((l) => !known.some((k) => k.id === l.id)),
+];
 
 export const childrenOf = (journey: KnowledgeJourney, id: string) =>
   Object.values(journey.concepts).filter((c) => c.parentId === id);
 
-/** Names from the root down to the parent. */
-const pathTo = (journey: KnowledgeJourney, concept: Concept) => {
-  const names: string[] = [];
-  for (let id = concept.parentId; id; id = journey.concepts[id].parentId) names.unshift(journey.concepts[id].name);
-  return names;
-};
+/** The journey as the server has it, except for Concepts we are hearing about right now. */
+function caughtUp(journey: KnowledgeJourney, view: JourneyView, listening: Set<string>): KnowledgeJourney {
+  const concepts = { ...journey.concepts };
+  for (const found of view.concepts) {
+    const known = concepts[found.id];
+    if (known && (listening.has(found.id) || (known.status === found.status && known.writing === found.writing))) continue;
+    const next = conceptFrom(found);
+    // Text already on screen stays there until the saved text replaces it.
+    const sections = known?.status === 'Reading' ? known.sections : next.sections;
+    concepts[found.id] = { ...next, sections, opened: found.opened || !!known?.opened };
+  }
+  return { ...journey, concepts, crossLinks: withCrossLinks(journey.crossLinks, view.crossLinks) };
+}
 
-export function useJourney(startingConcept: string) {
+export function useJourney(saved: JourneyView) {
   const abort = useMemo(() => new AbortController(), []);
+  const listening = useRef(new Set<string>()).current;
   const ref = useRef<KnowledgeJourney>(null!);
   if (!ref.current) {
-    const root = newConcept(tidyName(startingConcept), '', null, []);
-    ref.current = { rootId: root.id, concepts: { [root.id]: root }, crossLinks: [] };
+    ref.current = {
+      id: saved.id,
+      rootId: saved.rootId,
+      concepts: Object.fromEntries(saved.concepts.map((c) => [c.id, conceptFrom(c)])),
+      crossLinks: saved.crossLinks,
+    };
   }
   const [journey, setJourney] = useState(ref.current);
 
@@ -89,121 +79,130 @@ export function useJourney(startingConcept: string) {
     [update],
   );
 
-  const addCrossLink = useCallback(
-    (from: string, label: string, to: string) =>
-      update((j) => {
-        const joined = j.crossLinks.some((l) => (l.from === from && l.to === to) || (l.from === to && l.to === from));
-        const onPath = j.concepts[from].parentId === to || j.concepts[to].parentId === from;
-        if (joined || onPath || from === to) return j;
-        return { ...j, crossLinks: [...j.crossLinks, { id: `${from}-${to}`, from, to, label }] };
-      }),
-    [update],
+  const loadText = useCallback(
+    async (id: string) => {
+      try {
+        const sections = await fetchSections(ref.current.id, id);
+        if (!listening.has(id)) patch(id, () => ({ sections, error: null }));
+      } catch (error) {
+        patch(id, () => ({ error: error instanceof ConceptError ? error.message : 'Something went wrong.' }));
+      }
+    },
+    [listening, patch],
   );
 
+  const catchUp = useCallback(async () => {
+    const view = await fetchJourney(ref.current.id);
+    if (abort.signal.aborted) return;
+    const before = ref.current.concepts;
+    update((j) => caughtUp(j, view, listening));
+    for (const c of Object.values(ref.current.concepts)) {
+      if (before[c.id]?.writing && !c.writing && c.sections?.length) void loadText(c.id);
+    }
+  }, [abort, listening, loadText, update]);
+
   const run = useCallback(
-    async (id: string, kind: ConceptRequest['kind']) => {
+    async (id: string, kind: RequestKind) => {
       const concept = ref.current.concepts[id];
-      const others = Object.values(ref.current.concepts).filter((c) => c.id !== id && c.status !== 'Unexplored');
-      const section = kind === 'tellMeMore' ? concept.sections.length : 0;
-      const findOnMap = (name: string) =>
-        Object.values(ref.current.concepts).find((c) => c.status !== 'Unexplored' && sameName(c.name, name));
+      const section = kind === 'tellMeMore' ? concept.sections!.length : 0;
+      let lostTouch = false;
+      listening.add(id);
       try {
-        const request = {
-          kind,
-          concept: concept.name,
-          path: pathTo(ref.current, concept),
-          onMap: others.map((c) => c.name),
-          offered: childrenOf(ref.current, id).map((c) => c.name),
-          text: concept.sections.join('\n\n'),
-        };
-        const events = streamConcept(request, abort.signal);
-        for await (const event of events) {
+        for await (const event of askAbout(ref.current.id, id, kind, abort.signal)) {
           if (event.type === 'text') {
             patch(id, (c) => {
-              const sections = [...c.sections];
+              const sections = [...c.sections!];
               sections[section] = (sections[section] ?? '') + event.chunk;
               return { sections };
             });
           } else if (event.type === 'textComplete') {
             // The text can be read while its Related Topics are still being worked out.
             if (kind === 'explore') patch(id, () => ({ status: 'Reading', busy: 'moreTopics' }));
-          } else if (event.type === 'summary') {
-            patch(id, (c) => ({ summary: c.summary || event.text }));
-          } else if (event.type === 'crossLinks') {
-            for (const link of event.links) {
-              const [from, to] = [findOnMap(link.from), findOnMap(link.to)];
-              if (from && to) addCrossLink(from.id, link.label, to.id);
-            }
+          } else if (event.type === 'connected') {
+            patch(id, (c) => ({ summary: c.summary || event.summary }));
+            update((j) => ({
+              ...j,
+              concepts: { ...j.concepts, ...Object.fromEntries(event.concepts.map((c) => [c.id, conceptFrom(c)])) },
+              crossLinks: withCrossLinks(j.crossLinks, event.crossLinks),
+            }));
           } else {
+            // Another device explored this name first, so this map is out of date.
+            if (ref.current.concepts[id].status === 'Loading') return location.reload();
             update((j) => {
-              const concepts = { ...j.concepts };
-              for (const topic of event.topics) {
-                const siblings = Object.values(concepts).filter((c) => c.parentId === id);
-                const added = newConcept(topic.name, topic.why, concepts[id], siblings);
-                concepts[added.id] = added;
-              }
-              return { ...j, concepts };
+              const { [id]: _merged, ...concepts } = j.concepts;
+              return { ...j, concepts, crossLinks: withCrossLinks(j.crossLinks, event.crossLink ? [event.crossLink] : []) };
             });
+            return;
           }
         }
       } catch (error) {
         if (abort.signal.aborted) return;
+        if (error instanceof LostTouchError) {
+          // The server carries on without us. Following it takes over from here.
+          lostTouch = true;
+          patch(id, () => ({ writing: true }));
+          return;
+        }
         console.error(error);
         patch(id, (c) => ({
           error: error instanceof ConceptError ? error.message : 'Something went wrong.',
           // Text that never finished is dropped, and a Concept left without any goes back to Unexplored.
           ...(c.status === 'Loading' && { status: 'Unexplored', sections: [] }),
-          ...(kind === 'tellMeMore' && { sections: c.sections.slice(0, section) }),
+          ...(kind === 'tellMeMore' && { sections: c.sections!.slice(0, section) }),
         }));
+      } finally {
+        listening.delete(id);
+        if (ref.current.concepts[id] && !lostTouch && !abort.signal.aborted) patch(id, () => ({ busy: null }));
       }
-      patch(id, () => ({ busy: null }));
     },
-    [abort, addCrossLink, patch, update],
+    [abort, listening, patch, update],
   );
 
   /**
    * Explores a Related Topic and returns the id of the Concept to show. If that name is already on the
-   * map, the topic becomes a Connection to the existing Concept instead of a second copy.
+   * map, the server turns the topic into a Cross-link to the existing Concept instead of a second copy.
    */
   const explore = useCallback(
     (id: string): string => {
       const concept = ref.current.concepts[id];
-      if (concept.status !== 'Unexplored') return id;
+      if (concept.status !== 'Unexplored' || listening.has(id)) return id;
       const existing = Object.values(ref.current.concepts).find(
         (c) => c.status !== 'Unexplored' && sameName(c.name, concept.name),
       );
-      if (existing && concept.parentId) {
-        update((j) => {
-          const { [id]: _merged, ...concepts } = j.concepts;
-          return { ...j, concepts };
-        });
-        addCrossLink(concept.parentId, 'also leads to', existing.id);
-        return existing.id;
-      }
-      patch(id, () => ({ status: 'Loading', error: null }));
+      if (!existing) patch(id, () => ({ status: 'Loading', error: null }));
       void run(id, 'explore');
-      return id;
+      return existing?.id ?? id;
     },
-    [addCrossLink, patch, run, update],
+    [listening, patch, run],
   );
 
   const ask = useCallback(
     (id: string, kind: 'tellMeMore' | 'moreTopics') => {
       const concept = ref.current.concepts[id];
-      if (concept.status !== 'Reading' || concept.busy) return;
+      if (concept.status !== 'Reading' || concept.busy || !concept.sections) return;
       patch(id, () => ({ busy: kind, error: null }));
       void run(id, kind);
     },
     [patch, run],
   );
 
-  const markOpened = useCallback((id: string) => patch(id, () => ({ opened: true })), [patch]);
+  const markOpened = useCallback(
+    (id: string) => {
+      patch(id, () => ({ opened: true }));
+      // Losing the reader's place is not worth interrupting them for.
+      saveLastRead(ref.current.id, id).catch(console.warn);
+    },
+    [patch],
+  );
 
+  const isBehind = Object.values(journey.concepts).some((c) => c.writing && !listening.has(c.id));
   useEffect(() => {
-    explore(ref.current.rootId);
-    markOpened(ref.current.rootId);
-    return () => abort.abort();
-  }, [abort, explore, markOpened]);
+    if (!isBehind) return;
+    const timer = setInterval(() => catchUp().catch(console.warn), FOLLOW_EVERY);
+    return () => clearInterval(timer);
+  }, [isBehind, catchUp]);
 
-  return { journey, explore, ask, markOpened };
+  useEffect(() => () => abort.abort(), [abort]);
+
+  return { journey, explore, ask, markOpened, loadText };
 }

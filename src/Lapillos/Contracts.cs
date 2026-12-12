@@ -1,5 +1,3 @@
-using System.Text.Json.Serialization;
-
 namespace Lapillos;
 
 public enum RequestKind { Explore, TellMeMore, MoreTopics }
@@ -21,14 +19,7 @@ public record RelatedTopic(string Name, string Why);
 /// <summary>Reads as a sentence: From, Label, To.</summary>
 public record SuggestedCrossLink(string From, string Label, string To);
 
-[JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
-[JsonDerivedType(typeof(TextEvent), "text")]
-[JsonDerivedType(typeof(TextCompleteEvent), "textComplete")]
-[JsonDerivedType(typeof(SummaryEvent), "summary")]
-[JsonDerivedType(typeof(CrossLinksEvent), "crossLinks")]
-[JsonDerivedType(typeof(RelatedTopicsEvent), "relatedTopics")]
-[JsonDerivedType(typeof(DoneEvent), "done")]
-[JsonDerivedType(typeof(ErrorEvent), "error")]
+/// <summary>What the generator reports as it works.</summary>
 public abstract record ConceptEvent;
 
 public record TextEvent(string Chunk) : ConceptEvent;
@@ -36,6 +27,4 @@ public record TextCompleteEvent : ConceptEvent;
 public record SummaryEvent(string Text) : ConceptEvent;
 public record CrossLinksEvent(IReadOnlyList<SuggestedCrossLink> Links) : ConceptEvent;
 public record RelatedTopicsEvent(IReadOnlyList<RelatedTopic> Topics) : ConceptEvent;
-/// <summary>Always last when nothing failed, so the client can tell a finished stream from a dropped one.</summary>
 public record DoneEvent : ConceptEvent;
-public record ErrorEvent(string Message) : ConceptEvent;

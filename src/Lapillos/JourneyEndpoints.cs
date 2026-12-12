@@ -12,8 +12,9 @@ public record RecentJourney(Guid Id, string Name, DateTime StartedAt, DateTime U
 /// <summary>The map, without its text: that can be long, and is read one Concept at a time.</summary>
 public record JourneyView(
     Guid Id, string RootId, string? LastReadId, IEnumerable<ConceptView> Concepts, IEnumerable<CrossLinkView> CrossLinks);
+/// <param name="Writing">True until everything asked for has been written and saved, Related Topics included.</param>
 public record ConceptView(
-    string Id, string Name, string Why, string? ParentId, int Side, int Tone, ExplorationStatus Status, string Summary, bool Opened);
+    string Id, string Name, string Why, string? ParentId, int Side, int Tone, ExplorationStatus Status, string Summary, bool Opened, bool Writing);
 public record CrossLinkView(string Id, string From, string To, string Label);
 
 /// <summary>What the browser hears while a Concept is being written.</summary>
@@ -46,7 +47,7 @@ public static class View
         journey.Concepts.Select(Of), journey.CrossLinks.Select(Of));
 
     public static ConceptView Of(Concept c) => new(
-        Id(c), c.Name, c.Why, c.Parent is null ? null : Id(c.Parent), c.Side, c.Tone, c.Status, c.Summary, c.OpenedAt is not null);
+        Id(c), c.Name, c.Why, c.Parent is null ? null : Id(c.Parent), c.Side, c.Tone, c.Status, c.Summary, c.OpenedAt is not null, c.IsWriting);
 
     public static CrossLinkView Of(CrossLink l) => new($"l{l.Id}", Id(l.From), Id(l.To), l.Label);
 }

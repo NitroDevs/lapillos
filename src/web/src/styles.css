@@ -156,6 +156,53 @@ button:disabled {
 .examples button:hover {
   translate: 0 -3px;
 }
+.start [role='alert'] {
+  margin: 20px 0 0;
+  color: var(--ink);
+  font-weight: 600;
+}
+.recent {
+  margin-top: 44px;
+  text-align: left;
+}
+.recent h2 {
+  margin: 0 0 12px 12px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+.recent ul {
+  max-height: 34vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.recent a {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2px 20px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  color: inherit;
+  text-decoration: none;
+}
+.recent a:hover {
+  background: var(--paper);
+}
+.recent a:focus-visible {
+  outline: 3px solid var(--basalt);
+  outline-offset: -3px;
+}
+.recent strong {
+  font: 500 20px var(--serif);
+}
+.recent span {
+  font-size: 15px;
+  color: var(--ink-soft);
+}
 .start small {
   display: block;
   margin-top: 40px;

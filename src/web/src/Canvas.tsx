@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MiniMap, ReactFlow, ReactFlowProvider, useReactFlow, useViewportStore, type MiniMapNodeProps } from '@xyflow/react';
 import { StoneActionsContext, type StoneActions } from './actions';
-import { sameName } from './ai';
+import { sameName, type JourneyView } from './ai';
 import { Connections } from './Connections';
 import { foregroundOf, hasCrossLinks, useHover } from './focus';
 import { Ground } from './Ground';
@@ -27,7 +27,7 @@ const viewportOn = (s: { x: number; y: number }) => ({
 });
 const glide = (t: number) => 1 - (1 - t) ** 3;
 
-export function Canvas(props: { startingConcept: string; onLeave: () => void }) {
+export function Canvas(props: { saved: JourneyView; onLeave: () => void }) {
   return (
     <ReactFlowProvider>
       <Map_ {...props} />
@@ -35,20 +35,24 @@ export function Canvas(props: { startingConcept: string; onLeave: () => void }) 
   );
 }
 
-function Map_({ startingConcept, onLeave }: { startingConcept: string; onLeave: () => void }) {
-  const { journey, explore, ask, markOpened } = useJourney(startingConcept);
+function Map_({ saved, onLeave }: { saved: JourneyView; onLeave: () => void }) {
+  const { journey, explore, ask, markOpened, loadText } = useJourney(saved);
   const flow = useReactFlow();
   const zoom = useViewportStore((s) => s.transform[2]);
 
+  /** Where the reader left off, unless its text never got written. */
+  const [startId] = useState(() =>
+    saved.concepts.some((c) => c.id === saved.lastReadId && c.status !== 'Unexplored') ? saved.lastReadId! : saved.rootId,
+  );
   /** The Concept last opened. It is either being read, or marks the reader's place on the whole map. */
-  const [activeId, setActiveId] = useState(journey.rootId);
+  const [activeId, setActiveId] = useState(startId);
   const [isOpen, setIsOpen] = useState(true);
-  const [cursorId, setCursorId] = useState(journey.rootId);
+  const [cursorId, setCursorId] = useState(startId);
   const { hoverId, setHover, forgetHover } = useHover();
   const [pointedLinkId, setPointedLink] = useState<string | null>(null);
   /** True once the reader lets go of the focus on the whole map, to see all of it evenly. */
   const [atRest, setAtRest] = useState(false);
-  const [trail, setTrail] = useState([journey.rootId]);
+  const [trail, setTrail] = useState([startId]);
   const [showCrossLinks, setShowCrossLinks] = useState(true);
   const [card, setCard] = useState(cardSize);
   const [cameraMove, setCameraMove] = useState({ to: 'card' as 'card' | 'map', count: 0 });
@@ -134,6 +138,16 @@ function Map_({ startingConcept, onLeave }: { startingConcept: string; onLeave: 
   };
 
   // ---- Moving between Concepts --------------------------------------------------------------------
+
+  useEffect(() => {
+    explore(startId);
+    markOpened(startId);
+  }, [explore, markOpened, startId]);
+
+  const needsText = active.status === 'Reading' && active.sections === null;
+  useEffect(() => {
+    if (needsText) void loadText(activeId);
+  }, [needsText, activeId, loadText]);
 
   const setCursor = useCallback((id: string) => {
     setCursorId(id);
@@ -354,7 +368,7 @@ function Map_({ startingConcept, onLeave }: { startingConcept: string; onLeave: 
 
         <div className="masthead">
           <strong>Lapillos</strong>
-          <LeaveButton onLeave={onLeave} />
+          <button onClick={onLeave}>All journeys</button>
         </div>
 
         <nav className="toolbar" aria-label="Map">
@@ -399,15 +413,4 @@ function useCardLinks(crossLinks: CrossLink[], id: string, nameOf: (id: string) 
 
 function MiniStone({ x, y, width, height, className }: MiniMapNodeProps) {
   return <rect className={className} x={x} y={y} width={width} height={height} rx={Math.min(width, height) * 0.45} />;
-}
-
-/** Leaving discards the map, so it takes two clicks. */
-function LeaveButton({ onLeave }: { onLeave: () => void }) {
-  const [sure, setSure] = useState(false);
-  useEffect(() => {
-    if (!sure) return;
-    const timer = setTimeout(() => setSure(false), 4000);
-    return () => clearTimeout(timer);
-  }, [sure]);
-  return <button onClick={() => (sure ? onLeave() : setSure(true))}>{sure ? 'Discard this map?' : 'New journey'}</button>;
 }

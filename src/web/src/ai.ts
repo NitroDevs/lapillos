@@ -1,66 +1,122 @@
-// The client side of POST /api/concepts/stream, which answers with one JSON event per line.
+// The client side of /api/journeys. Asking about a Concept answers with one JSON event per line.
 
-export interface RelatedTopic {
+export type ExplorationStatus = 'Unexplored' | 'Loading' | 'Reading';
+export type RequestKind = 'explore' | 'tellMeMore' | 'moreTopics';
+
+export interface ConceptView {
+  id: string;
   name: string;
   why: string;
+  parentId: string | null;
+  /** Which side of the root this branch grows on. */
+  side: -1 | 1;
+  /** Stone colour, shared by everything on one main branch. 0 is the root. */
+  tone: number;
+  status: ExplorationStatus;
+  summary: string;
+  /** False until the user has opened it, for Concepts explored in the background. */
+  opened: boolean;
+  /** True until everything asked for has been written and saved, Related Topics included. */
+  writing: boolean;
+}
+
+/** Joins two Concepts that are not parent and child. Reads as "from label to". */
+export interface CrossLink {
+  id: string;
+  from: string;
+  to: string;
+  label: string;
+}
+
+/** A saved Knowledge Journey, without its text. */
+export interface JourneyView {
+  id: string;
+  rootId: string;
+  lastReadId: string | null;
+  concepts: ConceptView[];
+  crossLinks: CrossLink[];
+}
+
+export interface RecentJourney {
+  id: string;
+  name: string;
+  startedAt: string;
+  updatedAt: string;
+  explored: number;
 }
 
 export type ConceptEvent =
   | { type: 'text'; chunk: string }
   | { type: 'textComplete' }
-  | { type: 'summary'; text: string }
-  | { type: 'relatedTopics'; topics: RelatedTopic[] }
-  | { type: 'crossLinks'; links: { from: string; label: string; to: string }[] };
+  | { type: 'connected'; summary: string; concepts: ConceptView[]; crossLinks: CrossLink[] }
+  | { type: 'alreadyOnMap'; conceptId: string; crossLink: CrossLink | null };
 
 type WireEvent = ConceptEvent | { type: 'done' } | { type: 'error'; message: string };
-
-export interface ConceptRequest {
-  kind: 'explore' | 'tellMeMore' | 'moreTopics';
-  concept: string;
-  /** Names of the Concepts leading here, starting at the root. Excludes this one. */
-  path: string[];
-  /** Names of every other Concept already on the map. */
-  onMap: string[];
-  /** Related Topics this Concept already offers. */
-  offered: string[];
-  /** What has been written about this Concept so far. */
-  text: string;
-}
 
 /** A failure whose message can be shown as it is. */
 export class ConceptError extends Error {}
 
+/** We stopped hearing about a Concept, but the server may still be writing and will save it. */
+export class LostTouchError extends ConceptError {}
+
 export const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-export const tidyName = (name: string) => {
-  const clean = name.trim().replace(/\s+/g, ' ');
-  return clean.charAt(0).toUpperCase() + clean.slice(1);
-};
-
-/** Throws a ConceptError if generation fails or the stream ends early. */
-export async function* streamConcept(request: ConceptRequest, signal: AbortSignal): AsyncGenerator<ConceptEvent> {
+async function call(path: string, init?: RequestInit & { json?: unknown }): Promise<Response> {
+  const { json, ...rest } = init ?? {};
   let response: Response;
   try {
-    response = await fetch('/api/concepts/stream', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(request),
-      signal,
+    response = await fetch(`/api/journeys${path}`, {
+      ...rest,
+      ...(json !== undefined && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(json) }),
     });
   } catch (error) {
-    if (signal.aborted) throw error;
+    if (init?.signal?.aborted) throw error;
     throw new ConceptError("Couldn't reach the Lapillos server. Is it running?");
   }
-  if (!response.ok || !response.body) {
-    throw new ConceptError(`The Lapillos server didn't answer properly (${response.status}). Is it running?`);
-  }
-  for await (const line of readLines(response.body)) {
-    const event = JSON.parse(line) as WireEvent;
+  if (response.status === 409) throw new LostTouchError('This is already being written.');
+  if (response.status === 404) throw new ConceptError("This journey couldn't be found.");
+  if (!response.ok) throw new ConceptError(`The Lapillos server didn't answer properly (${response.status}). Is it running?`);
+  return response;
+}
+
+export const startJourney = async (concept: string): Promise<JourneyView> =>
+  (await call('', { method: 'POST', json: { concept } })).json();
+
+export const recentJourneys = async (): Promise<RecentJourney[]> => (await call('')).json();
+
+export const fetchJourney = async (id: string): Promise<JourneyView> => (await call(`/${id}`)).json();
+
+export const fetchSections = async (journeyId: string, conceptId: string): Promise<string[]> =>
+  (await call(`/${journeyId}/concepts/${conceptId}/sections`)).json();
+
+export const saveLastRead = async (journeyId: string, conceptId: string) => {
+  await call(`/${journeyId}/last-read`, { method: 'PUT', json: { conceptId } });
+};
+
+/** Throws a ConceptError if generation fails, and a LostTouchError if the stream ends early. */
+export async function* askAbout(
+  journeyId: string,
+  conceptId: string,
+  kind: RequestKind,
+  signal: AbortSignal,
+): AsyncGenerator<ConceptEvent> {
+  const response = await call(`/${journeyId}/concepts/${conceptId}/${kind}`, { method: 'POST', signal });
+  const lines = readLines(response.body!);
+  for (;;) {
+    let line: IteratorResult<string>;
+    try {
+      line = await lines.next();
+    } catch (error) {
+      if (signal.aborted) throw error;
+      break;
+    }
+    if (line.done) break;
+    const event = JSON.parse(line.value) as WireEvent;
     if (event.type === 'done') return;
     if (event.type === 'error') throw new ConceptError(event.message);
     yield event;
   }
-  throw new ConceptError('The connection dropped before this was finished.');
+  throw new LostTouchError('The connection dropped before this was finished.');
 }
 
 export async function* readLines(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {

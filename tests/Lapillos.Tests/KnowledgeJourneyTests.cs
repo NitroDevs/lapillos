@@ -54,7 +54,7 @@ public sealed class KnowledgeJourneyTests : IDisposable
     public void A_concept_still_being_written_counts_as_on_the_map()
     {
         var journey = Started("History", "Costs");
-        Get(journey, "Costs").IsLoading = true;
+        Get(journey, "Costs").IsWriting = true;
         Explore(journey, "History", topics: ["Costs"]);
 
         var shown = journey.Resolve(journey.ChildrenOf(Get(journey, "History")).Single(), Later);
@@ -149,7 +149,7 @@ public sealed class KnowledgeJourneyTests : IDisposable
     public async Task Text_that_never_finished_leaves_the_concept_unexplored()
     {
         var journey = Started("History");
-        Get(journey, "History").IsLoading = true;
+        Get(journey, "History").IsWriting = true;
         var id = await Save(journey);
 
         await using var db = Db();
