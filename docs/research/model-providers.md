@@ -1,7 +1,7 @@
 # Swappable model providers
 
 Research, 12 December 2026. No application code was written and no paid model calls were made. Code findings come
-from `main` at commit `ddd7c86` and the unmerged `hosting` and `self-hosting` branches. SDK details come from the
+from `main` at commit `67f2475` and the unmerged `hosting` and `self-hosting` branches. SDK details come from the
 linked docs and from the published NuGet packages, which I downloaded and read but did not compile against. Prices
 were checked on 12 December 2026, in US dollars. Anything marked **Estimate** or **Judgement** is mine.
 
@@ -70,7 +70,7 @@ public interface ILanguageModel
 
 - **Two calls per explored Concept.** `ConceptGenerator` streams the text with `StreamTextAsync`, then asks
   `GetJsonAsync` for the summary, Subject, Related Topics and Cross-links. "Tell me more" and Questions only stream
-  text. Making part of a Section a Concept of its own only asks for JSON.
+  text. Making part of a Section, or highlighted words, a Concept of its own only asks for JSON.
 - **Single turn, no tools.** Each call is one instruction string plus one input string. There is no chat history, no
   function calling, no images. That keeps every provider's job small.
 - **Streaming is plain text.** The model's text arrives as deltas. The JSON call is not streamed, so partial JSON
@@ -89,8 +89,9 @@ public interface ILanguageModel
 - **Settings and secrets.** `LanguageModel` (`OpenAI` or `Scripted`), `OpenAI:Model` (now `gpt-6.2-sol`) in
   `appsettings.json`, and `OpenAI:ApiKey` from user secrets. On the unmerged branches: `OpenAI__ApiKey` in `.env`
   for Docker Compose (`self-hosting`) and in `fly secrets` (`hosting`).
-- **The writing limit** on the `hosting` branch (4 at once, 60 an hour, app-wide, on all five writing endpoints)
-  counts requests, not providers, so it needs no change.
+- **The writing limit** on the `hosting` branch (4 at once, 60 an hour, app-wide) counts requests, not providers, so
+  it needs no change for this work. Separately, `main` has since gained a sixth writing endpoint, `highlight`, which
+  the limit will need to cover when `hosting` merges.
 
 Two small things in `ConceptGenerator` would break quietly with another provider:
 
@@ -334,7 +335,7 @@ not. Journeys and Wikipedia passages would be sent under those terms.
 - `.env.example`, the README's "Deploying" and "Hosting at home" sections, and the `fly secrets` line on the
   `hosting` and `self-hosting` branches name only OpenAI. They need the other keys and `LanguageModel`, best done
   after those branches merge.
-- The writing limit is unchanged.
+- The writing limit is unchanged by this work, but must cover the new `highlight` endpoint when `hosting` merges.
 
 ## Not verified
 
