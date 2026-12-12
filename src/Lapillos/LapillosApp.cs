@@ -6,7 +6,8 @@ namespace Lapillos;
 /// <summary>The whole server, built from configuration, so that tests can run the real thing.</summary>
 public static class LapillosApp
 {
-    public static async Task<WebApplication> BuildAsync(string[] args)
+    /// <param name="services">Changes to the services, made last, such as tests replacing what reaches outside.</param>
+    public static async Task<WebApplication> BuildAsync(string[] args, Action<IServiceCollection>? services = null)
     {
         var builder = WebApplication.CreateBuilder(args);
         if (builder.Configuration["LanguageModel"] == "Scripted")
@@ -20,17 +21,21 @@ public static class LapillosApp
         builder.Services.AddSingleton<ConceptGenerator>();
         builder.Services.AddSingleton<JourneyWriter>();
         builder.Services.AddWritingLimit(builder.Configuration);
+        builder.Services.AddCloudflareAccess(builder.Configuration);
 
         var databasePath = Path.Combine(builder.Environment.ContentRootPath, builder.Configuration["Database:Path"]!);
         Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
         builder.Services.AddDbContext<LapillosDb>(o =>
             o.UseSqlite(new SqliteConnectionStringBuilder { DataSource = databasePath }.ToString()));
 
+        services?.Invoke(builder.Services);
+
         var app = builder.Build();
 
         await using (var scope = app.Services.CreateAsyncScope())
             await scope.ServiceProvider.GetRequiredService<LapillosDb>().Database.MigrateAsync();
 
+        app.UseCloudflareAccess();
         app.UseSameSiteApi();
         app.MapJourneys();
         app.MapWebApp();
