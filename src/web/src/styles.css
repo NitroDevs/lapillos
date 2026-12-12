@@ -386,6 +386,9 @@ button:disabled {
   align-items: center;
   gap: 8px;
 }
+.sorting .subject {
+  display: none;
+}
 .sorting select {
   height: 40px;
   padding: 0 10px;
@@ -523,7 +526,7 @@ button:disabled {
 
 @media (max-width: 900px) {
   .library {
-    grid-template: max-content max-content 1fr / minmax(0, 1fr);
+    grid-template: max-content 1fr / minmax(0, 1fr);
     padding: 0 18px;
   }
   .library header {
@@ -546,22 +549,22 @@ button:disabled {
     flex: 1 0 100%;
   }
   .library nav {
-    position: static;
-    display: flex;
-    margin: 0 -18px 12px;
-    padding: 4px 18px;
-    overflow-x: auto;
-  }
-  .library nav button {
-    flex: none;
-    gap: 8px;
-    background: #dde0d9;
+    display: none;
   }
   .shelves {
     padding-top: 4px;
   }
-  .sorting p {
-    flex-basis: 100%;
+  .sorting {
+    display: grid;
+    max-width: 440px;
+  }
+  .sorting label,
+  .sorting .subject {
+    display: grid;
+    grid-template-columns: 100px minmax(0, 1fr);
+  }
+  .sorting select {
+    height: 44px;
   }
   .shelves h2 {
     top: 0;

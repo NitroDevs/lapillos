@@ -32,6 +32,10 @@ export function Library({ view, onView, onOpen, onNew, leaving, error }: Props) 
   const change = (part: Partial<LibraryView>) => onView({ ...view, ...part });
   const all = page?.subjects.reduce((sum, s) => sum + s.count, 0) ?? 0;
   const narrowed = view.subject !== null || view.age !== null;
+  const counts = (Object.keys(SUBJECTS) as Subject[])
+    .map((subject) => ({ subject, count: page?.subjects.find((s) => s.subject === subject)?.count ?? 0 }))
+    .filter(({ subject, count }) => count > 0 || view.subject === subject);
+  const withCount = (name: string, count: number) => (searching || !page ? name : `${name} (${count})`);
   const problem = error ?? pageError ?? searchError;
 
   return (
@@ -56,17 +60,13 @@ export function Library({ view, onView, onOpen, onNew, leaving, error }: Props) 
           All subjects
           {!searching && page && <span>{all}</span>}
         </button>
-        {(Object.keys(SUBJECTS) as Subject[]).map((subject) => {
-          const count = page?.subjects.find((s) => s.subject === subject)?.count ?? 0;
-          if (count === 0 && view.subject !== subject) return null;
-          return (
-            <button key={subject} aria-pressed={view.subject === subject} onClick={() => change({ subject })}>
-              <i data-subject={subject} />
-              {SUBJECTS[subject]}
-              {!searching && page && <span>{count}</span>}
-            </button>
-          );
-        })}
+        {counts.map(({ subject, count }) => (
+          <button key={subject} aria-pressed={view.subject === subject} onClick={() => change({ subject })}>
+            <i data-subject={subject} />
+            {SUBJECTS[subject]}
+            {!searching && page && <span>{count}</span>}
+          </button>
+        ))}
       </nav>
 
       <div className="shelves">
@@ -76,6 +76,15 @@ export function Library({ view, onView, onOpen, onNew, leaving, error }: Props) 
               ? found && (found.length >= MOST_FOUND ? `The ${MOST_FOUND} best matches` : `${conceptCount(found.length)} found`)
               : page && `${page.total} ${page.total === 1 ? 'journey' : 'journeys'}`}
           </p>
+          {/* Stands in for the list of Subjects where there is no room for it. */}
+          <Choice<Subject>
+            className="subject"
+            label="Subject"
+            none={withCount('All subjects', all)}
+            options={Object.fromEntries(counts.map((c) => [c.subject, withCount(SUBJECTS[c.subject], c.count)]))}
+            value={view.subject}
+            onChange={(subject) => change({ subject })}
+          />
           <Choice label="Last added to" none="Any time" options={AGES} value={view.age} onChange={(age) => change({ age })} />
           {!searching && (
             <Choice label="Order" options={SORTS} value={view.sort} onChange={(sort) => change({ sort: sort ?? 'Latest' })} />
@@ -112,17 +121,18 @@ export function Library({ view, onView, onOpen, onNew, leaving, error }: Props) 
 }
 
 interface ChoiceProps<K extends string> {
+  className?: string;
   label: string;
   /** What choosing nothing is called, where that is possible. */
   none?: string;
-  options: Record<K, string>;
+  options: Partial<Record<K, string>>;
   value: K | null;
   onChange: (value: K | null) => void;
 }
 
-function Choice<K extends string>({ label, none, options, value, onChange }: ChoiceProps<K>) {
+function Choice<K extends string>({ className, label, none, options, value, onChange }: ChoiceProps<K>) {
   return (
-    <label>
+    <label className={className}>
       {label}
       <select value={value ?? ''} onChange={(e) => onChange((e.target.value || null) as K | null)}>
         {none && <option value="">{none}</option>}

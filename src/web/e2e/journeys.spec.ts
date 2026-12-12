@@ -228,6 +228,21 @@ test('a journey is exported as one JSON file, with its text and the passages it 
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
+  test('the library narrows by subject', async ({ page }) => {
+    const root = `Geyser ${unique()}`;
+    await startJourney(page, root);
+    await page.getByRole('button', { name: 'All journeys' }).tap();
+
+    const subject = page.getByRole('combobox', { name: /^Subject/ });
+    await expect(subject.getByRole('option', { name: /^Earth and space \(\d+\)$/ })).toBeAttached();
+    await subject.selectOption('EarthAndSpace');
+    await expect(page).toHaveURL('/journeys?subject=EarthAndSpace');
+    await expect(page.getByRole('link', { name: root })).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath('phone-library.png') });
+    await subject.selectOption('');
+    await expect(page).toHaveURL('/journeys');
+  });
+
   test('a journey is read, followed and seen as a map', async ({ page }) => {
     const root = `Caldera ${unique()}`;
     await startJourney(page, root, { useWikipedia: true });
