@@ -6,26 +6,37 @@ import { Connections } from './Connections';
 import { DeleteJourney } from './DeleteJourney';
 import { foregroundOf, hasCrossLinks, useHover } from './focus';
 import { Ground } from './Ground';
-import { useJourney, type CrossLink } from './journey';
+import { childrenOf, useJourney, type Concept, type CrossLink } from './journey';
 import { boundsOf, layOut, type Stone } from './layout';
 import { prefersReducedMotion, useSettling } from './motion';
 import { StoneNode, type CardLink, type StoneNodeType } from './StoneNode';
 
 const nodeTypes = { stone: StoneNode };
 const NO_LINKS: CardLink[] = [];
-// Space left above and below the card, so that the topics beside the open one stay in sight.
-const TOP = 70;
-const BOTTOM = 74;
+const NO_TOPICS: Concept[] = [];
 
-const cardSize = () => ({
-  w: innerWidth < 1400 ? 620 : 700,
-  h: Math.round(Math.max(380, Math.min(800, innerHeight - TOP - BOTTOM))),
-});
-const viewportOn = (s: { x: number; y: number }) => ({
-  x: Math.round(innerWidth / 2 - s.x),
-  y: Math.round(TOP + (innerHeight - TOP - BOTTOM) / 2 - s.y),
-  zoom: 1,
-});
+/** A screen with no room for anything beside the card, such as a phone's: the card fills it. */
+const isSmall = () => innerWidth < 720 || innerHeight < 500;
+/** Space left above and below the card, so that the topics beside the open one stay in sight. */
+const margins = () => (isSmall() ? { top: 48, bottom: 70 } : { top: 70, bottom: 74 });
+/** The furthest out the map still reads on a small screen, which shows a part of it rather than all of it. */
+const SMALL_MAP_ZOOM = 0.5;
+
+const cardSize = () => {
+  const { top, bottom } = margins();
+  const room = innerHeight - top - bottom;
+  return isSmall()
+    ? { small: true, w: Math.min(700, innerWidth - 16), h: room }
+    : { small: false, w: innerWidth < 1400 ? 620 : 700, h: Math.round(Math.max(380, Math.min(800, room))) };
+};
+const viewportOn = (s: { x: number; y: number }, zoom = 1) => {
+  const { top, bottom } = margins();
+  return {
+    x: Math.round(innerWidth / 2 - s.x * zoom),
+    y: Math.round(top + (innerHeight - top - bottom) / 2 - s.y * zoom),
+    zoom,
+  };
+};
 const glide = (t: number) => 1 - (1 - t) ** 3;
 
 interface CanvasProps {
@@ -108,16 +119,14 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
       void flow.setViewport(viewportOn(stones.get(activeId)!), { duration: still ? 0 : 850, ease: glide });
     } else {
       const b = boundsOf(stones.values());
-      const fit = Math.min(1, (innerWidth - 120) / (b.x1 - b.x0), (innerHeight - TOP - BOTTOM - 60) / (b.y1 - b.y0));
-      const z = Math.max(0.2, fit);
-      void flow.setViewport(
-        {
-          x: innerWidth / 2 - ((b.x0 + b.x1) / 2) * z,
-          y: TOP + (innerHeight - TOP - BOTTOM) / 2 - ((b.y0 + b.y1) / 2) * z,
-          zoom: z,
-        },
-        { duration: still ? 0 : 850, ease: glide },
-      );
+      const { top, bottom } = margins();
+      const fit = Math.min(1, (innerWidth - 120) / (b.x1 - b.x0), (innerHeight - top - bottom - 60) / (b.y1 - b.y0));
+      const middle = { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 };
+      const view =
+        isSmall() && fit < SMALL_MAP_ZOOM
+          ? viewportOn(stones.get(activeId)!, SMALL_MAP_ZOOM)
+          : viewportOn(middle, Math.max(0.2, fit));
+      void flow.setViewport(view, { duration: still ? 0 : 850, ease: glide });
     }
     setStrayed(false);
     // Runs once per request, with the layout that request produced.
@@ -138,10 +147,11 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
 
   const bringIntoView = (s: Stone) => {
     const { x, y, zoom: z } = flow.getViewport();
+    const lowest = innerHeight - margins().bottom;
     const [left, right] = [(s.x - s.w / 2) * z + x, (s.x + s.w / 2) * z + x];
     const [top, bottom] = [(s.y - s.h / 2) * z + y, (s.y + s.h / 2) * z + y];
     const dx = left < 30 ? 30 - left : right > innerWidth - 30 ? innerWidth - 30 - right : 0;
-    const dy = top < 20 ? 20 - top : bottom > innerHeight - BOTTOM ? innerHeight - BOTTOM - bottom : 0;
+    const dy = top < 20 ? 20 - top : bottom > lowest ? lowest - bottom : 0;
     if (dx || dy) {
       void flow.setViewport(
         { x: Math.round(x + dx), y: Math.round(y + dy), zoom: z },
@@ -289,6 +299,11 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
   );
 
   const activeLinks = useCardLinks(crossLinks, activeId, (id) => concepts[id].name);
+  // The topics beside the card are out of sight on a small screen, so the card lists them.
+  const cardTopics = useMemo(
+    () => (card.small ? childrenOf(journey, activeId) : NO_TOPICS),
+    [card.small, journey, activeId],
+  );
   const all = Object.values(concepts);
   const nodes: StoneNodeType[] = [...frame.entries()].flatMap(([id, s]) => {
     const concept = concepts[id];
@@ -313,6 +328,7 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
             : all.filter((c) => c.parentId === id && c.status === 'Unexplored' && stones.get(c.id)?.folded).length,
           alreadyOnMap: isTopic && all.some((c) => c.status !== 'Unexplored' && sameName(c.name, concept.name)),
           links: id === activeId ? activeLinks : NO_LINKS,
+          topics: id === activeId ? cardTopics : NO_TOPICS,
           crossLinks: showCrossLinks ? crossLinks.filter((l) => l.from === id || l.to === id).length : 0,
           dimmed: !!foreground && !foreground.concepts.has(id),
           usesWikipedia: saved.useWikipedia,
@@ -328,6 +344,7 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
       <div
         className="canvas"
         data-reading={isOpen || undefined}
+        data-small={card.small || undefined}
         style={{ '--zoom': zoom, '--card-w': `${card.w}px`, '--card-h': `${card.h}px` } as React.CSSProperties}
       >
         <ReactFlow
@@ -365,7 +382,7 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
             showCrossLinks={showCrossLinks}
             zoom={zoom}
           />
-          {isOpen && all.length > 5 && (
+          {isOpen && !card.small && all.length > 5 && (
             <MiniMap
               pannable
               zoomable
@@ -406,7 +423,7 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
             <button onClick={() => moveCamera('card')}>Return to the text</button>
           ) : (
             <button onClick={showWholeMap} title="F or Escape">
-              Whole map
+              {card.small ? 'Map' : 'Whole map'}
             </button>
           )}
           <label title="C">

@@ -224,3 +224,52 @@ test('a journey is exported as one JSON file, with its text and the passages it 
   await expectReading(page, 'Obsidian');
   await expect(page).toHaveURL(`/journeys/${journeyId}`);
 });
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('a journey is read, followed and seen as a map', async ({ page }) => {
+    const root = `Caldera ${unique()}`;
+    await startJourney(page, root, { useWikipedia: true });
+
+    const expectOnScreen = async (what: ReturnType<typeof card>) =>
+      expect.poll(async () => {
+        const box = (await what.boundingBox())!;
+        return box.x >= 0 && box.y >= 0 && box.x + box.width <= 390 && box.y + box.height <= 844;
+      }).toBe(true);
+    await expectOnScreen(card(page));
+    await expectOnScreen(page.getByRole('navigation', { name: 'Map' }));
+
+    await card(page).getByRole('button', { name: 'Wikipedia passage 1' }).tap();
+    const note = card(page).getByRole('complementary', { name: 'Wikipedia passage 1' });
+    await expectOnScreen(note);
+    await page.screenshot({ path: test.info().outputPath('phone-note.png') });
+    await note.getByRole('button', { name: 'Close the note' }).tap();
+
+    // A finger scrolls the text, not the map.
+    const text = card(page).locator('.text');
+    const before = (await card(page).boundingBox())!;
+    const touch = await page.context().newCDPSession(page);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 195, y: 600 }] });
+    for (let y = 580; y >= 300; y -= 20) {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 195, y }] });
+    }
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect.poll(() => text.evaluate((e) => e.scrollTop)).toBeGreaterThan(50);
+    expect(await card(page).boundingBox()).toEqual(before);
+
+    // There is no room for the Related Topics beside the card, so it lists them.
+    await card(page).getByRole('navigation', { name: 'Related topics' }).getByRole('button', { name: /^Obsidian/ }).tap();
+    await expectReading(page, 'Obsidian');
+    await expectOnScreen(card(page));
+    await page.screenshot({ path: test.info().outputPath('phone-topic.png') });
+
+    await page.getByRole('button', { name: 'Map', exact: true }).tap();
+    await expect(card(page)).toHaveCount(0);
+    const pebble = page.locator('button.pebble', { hasText: 'Obsidian' });
+    await expectOnScreen(pebble);
+    await page.screenshot({ path: test.info().outputPath('phone-map.png') });
+    await pebble.tap();
+    await expectReading(page, 'Obsidian');
+  });
+});

@@ -82,6 +82,8 @@ shown links to its article.
 - Delete journey, under All journeys, deletes the open journey and everything in it for good, after asking.
 - A small number after a sentence is a citation, in a journey that uses Wikipedia. Select it for a look at what
   the sentence draws on. Sources, below the text, lists every article and passage cited.
+- On a phone the open Concept fills the screen, with its Related Topics listed below the text. Map shows the stones
+  around it.
 
 ## Layout
 

@@ -28,6 +28,8 @@ export interface StoneData extends Record<string, unknown> {
   /** For a Related Topic whose name is already a Concept elsewhere. */
   alreadyOnMap: boolean;
   links: CardLink[];
+  /** Its Related Topics, when there is no room to see them beside the card. */
+  topics: Concept[];
   /** How many Cross-links the pebble is marked with. */
   crossLinks: number;
   /** Dropped back, because another Concept is in focus. */
@@ -141,7 +143,7 @@ function PebbleFace({ concept, isOpen, unexplored, crossLinks }: StoneData) {
 
 const scrollMemory = new Map<string, number>();
 
-function CardFace({ concept, isOpen, links, usesWikipedia }: StoneData) {
+function CardFace({ concept, isOpen, links, topics, usesWikipedia }: StoneData) {
   const actions = useContext(StoneActionsContext);
   const body = useRef<HTMLDivElement>(null);
   const follow = useRef(false);
@@ -227,6 +229,17 @@ function CardFace({ concept, isOpen, links, usesWikipedia }: StoneData) {
         )}
         {reading && (
           <footer>
+            {topics.length > 0 && (
+              <nav className="topics" aria-label="Related topics">
+                <h2>Related topics</h2>
+                {topics.map((t) => (
+                  <button key={t.id} onClick={() => actions.open(t.id)}>
+                    <strong>{t.name}</strong>
+                    <span>{t.status === 'Unexplored' ? t.why : t.summary}</span>
+                  </button>
+                ))}
+              </nav>
+            )}
             {links.length > 0 && (
               <div className="links">
                 <h2>Also connected to</h2>

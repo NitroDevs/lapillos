@@ -1538,3 +1538,125 @@ button:disabled {
   --xy-background-color: transparent;
   background: transparent;
 }
+
+/* ---- Small screens --------------------------------------------------------------------------- */
+
+/* Set by the map, which sizes the card to fill the screen. */
+[data-small] {
+  .card > header {
+    gap: 10px;
+    padding: 20px 10px 10px 22px;
+  }
+  .card h1 {
+    font-size: 27px;
+  }
+  /* Only worth its room while something is happening. */
+  .stone[data-status='Reading'] .status {
+    position: absolute;
+    opacity: 0;
+  }
+  .card .close {
+    width: 44px;
+    height: 44px;
+    margin-top: -8px;
+    padding: 13px;
+  }
+  .text {
+    padding-inline: 22px;
+    scrollbar-gutter: auto;
+  }
+  .text table {
+    display: block;
+    overflow-x: auto;
+  }
+  .asks {
+    padding: 10px 22px 18px;
+  }
+  .asks button {
+    flex: 1;
+    padding: 0 10px;
+  }
+  .title-from-afar {
+    font-size: 40px;
+  }
+
+  .masthead {
+    inset: 2px 8px auto;
+    flex-direction: row;
+    justify-content: space-between;
+    padding: 0 12px;
+    background: none;
+  }
+  .masthead strong {
+    display: none;
+  }
+  .masthead :is(button, a) {
+    padding: 12px 0;
+  }
+  .toolbar {
+    inset: auto 8px 10px;
+    width: fit-content;
+    max-width: calc(100% - 16px);
+  }
+  .toolbar button {
+    min-width: 0;
+  }
+  .toolbar :is(button, label) {
+    flex: 0 1 auto;
+    padding: 0 12px;
+  }
+  .toolbar label {
+    flex-shrink: 0;
+  }
+  .keys {
+    display: none;
+  }
+}
+/* The card covers the map, so leave out what would only peep from behind it, and the switch for it. */
+[data-small][data-reading] {
+  .toolbar label {
+    display: none;
+  }
+  .stone:not([data-open]),
+  .connections,
+  .link-label {
+    visibility: hidden;
+  }
+}
+.topics {
+  margin-bottom: 22px;
+}
+.topics h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+  font-weight: 680;
+}
+.topics button {
+  display: block;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 10px 18px 12px;
+  border-radius: 20px 24px 18px 22px;
+  background: #e6e9e2;
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: left;
+}
+.topics strong {
+  display: block;
+  font-size: 16px;
+}
+.topics span {
+  color: var(--ink-soft);
+}
+/* A fingertip is wider than a number. */
+@media (pointer: coarse) {
+  .cite button {
+    position: relative;
+  }
+  .cite button::after {
+    content: '';
+    position: absolute;
+    inset: -12px -3px;
+  }
+}
