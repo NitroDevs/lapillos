@@ -2,7 +2,7 @@ name: Checks
 
 on:
   push:
-    branches: [main, find-and-keep-safe, wikipedia-sources, export]
+    branches: [main, find-and-keep-safe, wikipedia-sources, export, gemini-provider]
   pull_request:
   workflow_dispatch:
 
