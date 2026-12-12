@@ -30,7 +30,7 @@ app, because `ILanguageModel` stays.
 | OpenAI moved onto the shared class | Small, half a day |
 | Anthropic | Small, half a day |
 | Switching provider while the app runs, among configured ones | Small to medium, 1 to 2 days |
-| Falling back to another provider when one is out of quota | Small, about a day, after switching |
+| Out-of-quota dialog: server side (quota error, model list, re-test) | Small, about a day, after switching; the dialog itself is UI work for Claude Code |
 | Recording tokens and estimated cost per provider | Small to medium, 1 to 2 days |
 | Settings and README for local, home and Fly installs | Small, about half a day, after `hosting` and `self-hosting` merge |
 | A key per person, entered in the app | Medium to large, needs sign-in first |
@@ -338,32 +338,49 @@ What it needs, in the order I'd build it:
    This checks the key and the model name together, writes nothing and, as far as I can tell, costs nothing. It does
    not show that the account has credit or quota left. A one-word generation would, but it costs a little each time
    and counts against quota, so I'd leave that out: an empty account shows up on the first real request, with the
-   quota message below. The check uses the same client as real requests, so it can't pass with a different key.
+   quota dialog below. The check uses the same client as real requests, so it can't pass with a different key.
    A failed check names the provider and "key not accepted" or "model not found", never the key.
 3. **Choosing.** One app-wide choice, "Write with", among the available providers, changed from the Library and saved
    in the database, so it survives a restart. It starts as `LanguageModel`. This meets the quota case: when one
    account runs low, switch everything to another. **Judgement:** per journey or per request adds little for one
    person, and each Section already records the model that wrote it, so journeys can mix providers without harm.
    Add a per-journey choice later only if it is asked for.
-4. **Running out of quota.** Tell apart "out of credit or quota" (OpenAI's quota error, Anthropic's spend-limit error,
-   Gemini's resource-exhausted error) from a passing rate limit. On a passing limit, keep today's message. On quota:
-   - **Without fallback** (the default): say which provider is out of quota and offer the switch.
-   - **With fallback** (a setting listing providers in order): retry the same request once with the next ready
-     provider (key set and checked), but only if no text has reached the reader yet. A Section is never written by two models. The Section
-     records the model that wrote it, and the reader is told it was written by the fallback.
+4. **Running out of quota.** Decided 12 December 2026: no automatic fallback; the reader chooses. The server tells
+   "out of credit or quota" (OpenAI's quota error, Anthropic's spend-limit error, Gemini's resource-exhausted error)
+   apart from a passing rate limit, which keeps today's message. On quota, the web app opens a dialog the reader can
+   dismiss:
+   - **Another model is ready:** it names the provider that ran out and lists the other enabled models to switch to.
+     Picking one switches the app-wide choice and sends the reader's request again.
+   - **No other model is ready:** it says to change the API keys in settings or the environment and restart the app,
+     or to add credit to the configured keys.
+   - **Either way, a Retry button** tests the provider that ran out again. If it now works, the dialog closes, that
+     provider is ready again, and the reader's request is sent again.
 
-   Fallback is opt-in, because it quietly spends from a second account. `Microsoft.Extensions.AI` has an experimental
-   `FailoverChatClient`; ours needs the "no text yet" and "quota, not a passing limit" rules, so a small rule of our
-   own is safer.
+   The dialog is UI work, which Claude Code does locally. What the server has to give it:
+   - **A distinct quota error.** A request that fails for quota ends with its own code and the provider's name, in the
+     NDJSON stream for streamed calls and in the JSON body otherwise, so the web app can tell it from "too many at
+     once" and other errors. The provider is then marked "out of quota" until a re-test passes.
+   - **The list of models.** `GET /api/models` returns each configured provider's name, model and state ("ready",
+     "checking", "key not accepted", "out of quota") and which one is in use. It never returns keys.
+   - **Switching.** `PUT /api/models/current` with a provider name, refused unless that provider is ready.
+   - **A re-test.** `POST /api/models/{provider}/test` runs the provider's test again and returns its new state.
+
+   The re-test needs one more step than the key check at startup. Asking for the model shows that the key works, not
+   that credit is back. So for a provider marked "out of quota", the re-test also makes a tiny generation (a few
+   tokens in and out, a small fraction of a cent) and clears the mark only if that succeeds. It runs only when the
+   reader presses Retry, at most once every few seconds per provider.
+
+   Restarting with new keys needs nothing extra: the startup check runs again.
 5. **The writing limit** stays app-wide and counts reader requests, not providers or retries. It protects the server
-   and total spend, whichever provider answers. A fallback retry is not counted twice.
+   and total spend, whichever provider answers. Sending a request again after a switch or Retry counts as a new
+   request. Key tests and re-tests are not counted.
 6. **Cost tracking** is new. `IChatClient` reports token counts for every provider. Record input and output tokens
    per Section, with the model, and estimate cost from a price table in settings. The provider's console stays the
    source of truth for billing. Gemini's count currently leaves out thinking tokens, so its estimate will run low
    until that is fixed.
 
 **First slice vs later:** the first slice reads the configuration for several providers but only uses `LanguageModel`.
-Switching, fallback and cost tracking come after OpenAI and Anthropic are on the shared class.
+Switching, the quota dialog and cost tracking come after OpenAI and Anthropic are on the shared class.
 
 **Keys stay in configuration.** The switch chooses among providers whose keys are already configured; it never
 accepts a key. Entering keys in the app is the "key per person" step, which needs sign-in and keys stored encrypted,
@@ -434,9 +451,11 @@ tier it does not; which to use is the person's choice.
 3. **Provider SDKs or `Microsoft.Extensions.AI`?** Decided by your rule on 12 December 2026:
    `Microsoft.Extensions.AI`, for the reasons above.
 4. **Where is the provider chosen?** Decided 12 December 2026: in configuration, and switchable while the app runs,
-   among providers whose key is set and has passed a test call. Still open: should running out of quota fall back to another provider automatically, or only tell the reader and
-   offer the switch? I suggest telling and offering, with fallback as an opt-in setting.
+   among providers whose key is set and has passed a test call.
 5. **Gemini free-tier keys?** Decided 12 December 2026: allowed, with a short note on data use.
+6. **What happens when a provider runs out?** Decided 12 December 2026: a dialog the reader can dismiss offers the
+   other enabled models, or says to change keys or add credit, with a Retry that tests the provider again. No
+   automatic fallback.
 
 ## What this asks of storage and hosting
 
@@ -456,7 +475,7 @@ tier it does not; which to use is the person's choice.
   Anthropic's is reported to send `output_config.format`; I could not run either. I also could not read two of the
   Gemini adapter issues in full, only their titles.
 - How the OpenAI adapter sends a strict schema and "don't store", and whether `RawRepresentationFactory` is needed.
-- What `FailoverChatClient` does in detail.
+- That a few-token generation reliably shows whether credit is back at each provider, and what it costs.
 - That `Google.GenAI` has no Interactions client: I looked at the public types of 2.5.0 only.
 - Gemini's SDK retry behaviour, and whether its client accepts an `HttpClient` for recorded tests.
 - Whether `ShouldAutoResolveCredentials` can be set from app code.
