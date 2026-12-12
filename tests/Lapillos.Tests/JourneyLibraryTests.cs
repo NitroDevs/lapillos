@@ -1,0 +1,147 @@
+using Lapillos;
+using Microsoft.EntityFrameworkCore;
+
+namespace Lapillos.Tests;
+
+public sealed class JourneyLibraryTests : IDisposable
+{
+    private static readonly DateTime Now = new(2026, 12, 12, 12, 0, 0, DateTimeKind.Utc);
+
+    private readonly string path = Path.Combine(Path.GetTempPath(), $"lapillos-{Guid.NewGuid()}.db");
+    private readonly LapillosDb db;
+
+    public JourneyLibraryTests()
+    {
+        db = new(new DbContextOptionsBuilder<LapillosDb>().UseSqlite($"Data Source={path};Pooling=False").Options);
+        db.Database.Migrate();
+    }
+
+    public void Dispose()
+    {
+        db.Dispose();
+        foreach (var file in new[] { path, path + "-wal", path + "-shm" }) File.Delete(file);
+    }
+
+    [Fact]
+    public async Task A_journey_is_summed_up_by_its_start_and_what_else_was_explored()
+    {
+        await Save("leaf", Subject.LivingThings, daysAgo: 0, "Stomata", "Cuticle");
+
+        var leaf = Assert.Single((await Find()).Journeys);
+
+        Assert.Equal(("Leaf", "About leaf.", Subject.LivingThings, 3), (leaf.Name, leaf.Summary, leaf.Subject, leaf.Explored));
+        Assert.Equal(["Stomata", "Cuticle"], leaf.Includes);
+    }
+
+    [Theory]
+    [InlineData(JourneySort.Latest, "Jazz,Basalt,Algebra")]
+    [InlineData(JourneySort.Oldest, "Algebra,Basalt,Jazz")]
+    [InlineData(JourneySort.Largest, "Basalt,Jazz,Algebra")]
+    [InlineData(JourneySort.Name, "Algebra,Basalt,Jazz")]
+    public async Task Journeys_come_in_the_order_asked_for(JourneySort sort, string names)
+    {
+        await SaveThree();
+
+        Assert.Equal(names, string.Join(',', (await Find(sort: sort)).Journeys.Select(j => j.Name)));
+    }
+
+    [Theory]
+    [InlineData(JourneyAge.PastWeek, "Jazz")]
+    [InlineData(JourneyAge.PastMonth, "Jazz,Basalt")]
+    [InlineData(JourneyAge.PastYear, "Jazz,Basalt")]
+    [InlineData(JourneyAge.Older, "Algebra")]
+    public async Task Age_is_counted_from_the_last_change(JourneyAge age, string names)
+    {
+        await SaveThree();
+
+        Assert.Equal(names, string.Join(',', (await Find(age: age)).Journeys.Select(j => j.Name)));
+    }
+
+    [Fact]
+    public async Task Choosing_a_subject_narrows_the_journeys_but_not_the_counts_to_choose_from()
+    {
+        await SaveThree();
+        await Save("Not written yet", null, daysAgo: 1);
+
+        var page = await Find(Subject.Arts);
+
+        Assert.Equal("Jazz", Assert.Single(page.Journeys).Name);
+        Assert.Equal(1, page.Total);
+        Assert.Equal(4, page.Subjects.Sum(s => s.Count));
+        Assert.Contains(new SubjectCount(null, 1), page.Subjects);
+    }
+
+    [Fact]
+    public async Task Pages_follow_each_other_without_gaps()
+    {
+        await SaveThree();
+
+        var first = await JourneyLibrary.FindAsync(db, "me", Now, take: 2);
+        var second = await JourneyLibrary.FindAsync(db, "me", Now, skip: 2, take: 2);
+
+        Assert.Equal(3, first.Total);
+        Assert.Equal(["Jazz", "Basalt", "Algebra"], first.Journeys.Concat(second.Journeys).Select(j => j.Name));
+    }
+
+    [Fact]
+    public async Task Only_the_owners_journeys_are_found()
+    {
+        await SaveThree();
+
+        var page = await JourneyLibrary.FindAsync(db, "you", Now);
+
+        Assert.Equal((0, 0, 0), (page.Total, page.Subjects.Count, page.Journeys.Count));
+    }
+
+    [Fact]
+    public async Task Search_can_be_narrowed_by_subject_and_age()
+    {
+        await SaveThree();
+
+        Assert.Equal(3, (await ConceptSearch.FindAsync(db, "me", "about")).Count);
+        Assert.Equal("Jazz", Assert.Single(await ConceptSearch.FindAsync(db, "me", "about", Subject.Arts)).Name);
+        // Measured from today rather than from Now, so only the order of magnitude matters.
+        Assert.Empty(await ConceptSearch.FindAsync(db, "me", "about", Subject.MathsAndComputing, JourneyAge.PastWeek));
+    }
+
+    [Fact]
+    public void The_subject_comes_from_the_start_and_is_kept()
+    {
+        var journey = KnowledgeJourney.Start("Leaf", "me", Now);
+        journey.AddSection(journey.Root, "Text.", "fake", Now);
+        journey.Connect(journey.Root, "Green.", [], [new("Paper", "w")], Now, Subject.LivingThings);
+        var paper = journey.Concepts[1];
+        journey.AddSection(paper, "Text.", "fake", Now);
+        journey.Connect(paper, "Flat.", [], [], Now, Subject.Technology);
+        journey.Connect(journey.Root, "Green.", [], [], Now, Subject.Arts);
+
+        Assert.Equal(Subject.LivingThings, journey.Subject);
+    }
+
+    private async Task SaveThree()
+    {
+        await Save("Algebra", Subject.MathsAndComputing, daysAgo: 500);
+        await Save("Basalt", Subject.EarthAndSpace, daysAgo: 20, "Olivine", "Columnar jointing");
+        await Save("Jazz", Subject.Arts, daysAgo: 2, "Blue note");
+    }
+
+    private async Task Save(string name, Subject? subject, int daysAgo, params string[] others)
+    {
+        var at = Now.AddDays(-daysAgo);
+        var journey = KnowledgeJourney.Start(name, "me", at);
+        if (subject is not null)
+        {
+            Write(journey.Root);
+            journey.Connect(journey.Root, $"About {name}.", [], others.Append("Never explored").Select(o => new RelatedTopic(o, "w")), at, subject);
+            foreach (var other in others) Write(journey.Concepts.Single(c => c.Name == other));
+        }
+        db.Add(journey);
+        await db.SaveChangesAsync();
+        await db.IndexAsync(journey.Root);
+
+        void Write(Concept concept) => journey.AddSection(concept, "Text.", "fake", at);
+    }
+
+    private Task<LibraryPage> Find(Subject? subject = null, JourneyAge? age = null, JourneySort sort = JourneySort.Latest) =>
+        JourneyLibrary.FindAsync(db, "me", Now, subject, age, sort);
+}

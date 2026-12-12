@@ -1,0 +1,70 @@
+using Microsoft.EntityFrameworkCore;
+
+namespace Lapillos;
+
+public enum JourneySort { Latest, Oldest, Largest, Name }
+
+/// <summary>How long ago a Knowledge Journey last changed.</summary>
+public enum JourneyAge { PastWeek, PastMonth, PastYear, Older }
+
+/// <summary>A Knowledge Journey as the Library shows it, to be recognised without opening it.</summary>
+/// <param name="Includes">A few of the other Concepts explored in it, in the order they were suggested.</param>
+public record JourneySummary(
+    Guid Id, string Name, string Summary, Subject? Subject, DateTime UpdatedAt, int Explored, IReadOnlyList<string> Includes);
+
+/// <param name="Subject">Null for journeys that have none yet.</param>
+public record SubjectCount(Subject? Subject, int Count);
+
+/// <param name="Total">How many there are in all, beyond this page.</param>
+/// <param name="Subjects">How many each Subject has, whichever one was asked for.</param>
+public record LibraryPage(int Total, IReadOnlyList<SubjectCount> Subjects, IReadOnlyList<JourneySummary> Journeys);
+
+/// <summary>Finds an Owner's Knowledge Journeys among many, a page at a time.</summary>
+public static class JourneyLibrary
+{
+    public const int MaxTake = 60;
+    private const int MaxIncludes = 4;
+
+    public static async Task<LibraryPage> FindAsync(
+        LapillosDb db, string ownerId, DateTime now, Subject? subject = null, JourneyAge? age = null,
+        JourneySort sort = JourneySort.Latest, int skip = 0, int take = MaxTake, CancellationToken ct = default)
+    {
+        var (from, to) = SpanOf(age, now);
+        var ofAge = db.Journeys.Where(j => j.OwnerId == ownerId && j.UpdatedAt >= from && j.UpdatedAt < to);
+        var subjects = await ofAge.GroupBy(j => j.Subject)
+            .Select(g => new SubjectCount(g.Key, g.Count()))
+            .ToListAsync(ct);
+
+        var found = subject is null ? ofAge : ofAge.Where(j => j.Subject == subject);
+        var sorted = sort switch
+        {
+            JourneySort.Oldest => found.OrderBy(j => j.UpdatedAt),
+            JourneySort.Largest => found.OrderByDescending(j => j.Concepts.Count(c => c.ExploredAt != null)).ThenByDescending(j => j.UpdatedAt),
+            JourneySort.Name => found.OrderBy(j => j.Concepts.First(c => c.Parent == null).NameKey),
+            _ => found.OrderByDescending(j => j.UpdatedAt),
+        };
+        var journeys = await sorted.ThenBy(j => j.Id)
+            .Skip(Math.Max(skip, 0)).Take(Math.Clamp(take, 1, MaxTake))
+            .Select(j => new JourneySummary(
+                j.Id,
+                j.Concepts.First(c => c.Parent == null).Name,
+                j.Concepts.First(c => c.Parent == null).Summary,
+                j.Subject,
+                j.UpdatedAt,
+                j.Concepts.Count(c => c.ExploredAt != null),
+                j.Concepts.Where(c => c.Parent != null && c.ExploredAt != null).OrderBy(c => c.Id).Take(MaxIncludes).Select(c => c.Name).ToList()))
+            .ToListAsync(ct);
+
+        return new(subjects.Where(s => subject is null || s.Subject == subject).Sum(s => s.Count), subjects, journeys);
+    }
+
+    /// <summary>When a journey of this age last changed: from the first date, up to but not including the second.</summary>
+    public static (DateTime From, DateTime To) SpanOf(JourneyAge? age, DateTime now) => age switch
+    {
+        JourneyAge.PastWeek => (now.AddDays(-7), DateTime.MaxValue),
+        JourneyAge.PastMonth => (now.AddMonths(-1), DateTime.MaxValue),
+        JourneyAge.PastYear => (now.AddYears(-1), DateTime.MaxValue),
+        JourneyAge.Older => (DateTime.MinValue, now.AddYears(-1)),
+        _ => (DateTime.MinValue, DateTime.MaxValue),
+    };
+}

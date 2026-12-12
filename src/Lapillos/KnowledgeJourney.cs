@@ -4,6 +4,13 @@ namespace Lapillos;
 
 public enum ExplorationStatus { Unexplored, Loading, Reading }
 
+/// <summary>The broad field a Knowledge Journey belongs to, for finding it again among many.</summary>
+public enum Subject
+{
+    EarthAndSpace, LivingThings, PhysicsAndChemistry, MathsAndComputing, Technology, MindAndBody,
+    History, Society, Arts, IdeasAndBeliefs, EverydayLife,
+}
+
 /// <summary>What Wikipedia gave a Section.</summary>
 public enum WikipediaUse
 {
@@ -32,6 +39,8 @@ public class KnowledgeJourney
     public DateTime UpdatedAt { get; private set; }
     /// <summary>Write each Section from Wikipedia's passages. Chosen when the journey starts.</summary>
     public bool UseWikipedia { get; private set; }
+    /// <summary>Judged by the AI from the starting Concept. Empty until that has been written.</summary>
+    public Subject? Subject { get; private set; }
     /// <summary>Where to pick up again. Empty until a Concept has been opened.</summary>
     public int? LastReadConceptId { get; private set; }
     /// <summary>In the order they were added, which sets their order on the map.</summary>
@@ -91,8 +100,10 @@ public class KnowledgeJourney
 
     /// <summary>Adds what was worked out from a Concept's text.</summary>
     public void Connect(
-        Concept concept, string summary, IEnumerable<SuggestedCrossLink> links, IEnumerable<RelatedTopic> topics, DateTime now)
+        Concept concept, string summary, IEnumerable<SuggestedCrossLink> links, IEnumerable<RelatedTopic> topics, DateTime now,
+        Subject? subject = null)
     {
+        if (concept.Parent is null) Subject ??= subject;
         if (concept.Summary.Length == 0) concept.Summary = summary;
         foreach (var link in links)
         {

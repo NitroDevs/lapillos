@@ -118,7 +118,7 @@ public class JourneyWriter(
         {
             using var limit = new CancellationTokenSource(TimeLimit);
             var text = new StringBuilder();
-            var summary = "";
+            var about = new SummaryEvent("", null);
             IReadOnlyList<SuggestedCrossLink> links = [];
             await foreach (var e in generator.StreamAsync(request, limit.Token))
             {
@@ -133,10 +133,10 @@ public class JourneyWriter(
                             concept, text.ToString(), model.Name, DateTime.UtcNow, complete.Wikipedia, complete.Cited));
                         events.TryWrite(new WrittenEvent(complete.Wikipedia, [.. complete.Cited.Select(View.Of)]));
                         break;
-                    case SummaryEvent s: summary = s.Text; break;
+                    case SummaryEvent s: about = s; break;
                     case CrossLinksEvent l: links = l.Links; break;
                     case RelatedTopicsEvent topics:
-                        events.TryWrite(await ConnectAsync(journeyId, ownerId, conceptId, summary, links, topics.Topics));
+                        events.TryWrite(await ConnectAsync(journeyId, ownerId, conceptId, about, links, topics.Topics));
                         break;
                 }
             }
@@ -158,7 +158,7 @@ public class JourneyWriter(
     }
 
     private async Task<JourneyEvent> ConnectAsync(
-        Guid journeyId, string ownerId, int conceptId, string summary,
+        Guid journeyId, string ownerId, int conceptId, SummaryEvent about,
         IReadOnlyList<SuggestedCrossLink> links, IReadOnlyList<RelatedTopic> topics)
     {
         List<Concept> newConcepts = [];
@@ -166,12 +166,12 @@ public class JourneyWriter(
         await ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) =>
         {
             var (concepts, crossLinks) = (journey.Concepts.Count, journey.CrossLinks.Count);
-            journey.Connect(concept, summary, links, topics, DateTime.UtcNow);
+            journey.Connect(concept, about.Text, links, topics, DateTime.UtcNow, about.Subject);
             newConcepts = [.. journey.Concepts.Skip(concepts)];
             newLinks = [.. journey.CrossLinks.Skip(crossLinks)];
         });
         // Their ids exist only now that they are saved.
-        return new ConnectedEvent(summary, [.. newConcepts.Select(View.Of)], [.. newLinks.Select(View.Of)]);
+        return new ConnectedEvent(about.Text, [.. newConcepts.Select(View.Of)], [.. newLinks.Select(View.Of)]);
     }
 
     private async Task<bool> ChangeAsync(

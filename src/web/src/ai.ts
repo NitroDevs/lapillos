@@ -75,12 +75,40 @@ export interface SearchResult {
   exploredAt: string;
 }
 
-export interface RecentJourney {
+/** The broad field a journey belongs to, judged by the AI from its starting Concept. */
+export type Subject =
+  | 'EarthAndSpace' | 'LivingThings' | 'PhysicsAndChemistry' | 'MathsAndComputing' | 'Technology' | 'MindAndBody'
+  | 'History' | 'Society' | 'Arts' | 'IdeasAndBeliefs' | 'EverydayLife';
+
+export type JourneySort = 'Latest' | 'Oldest' | 'Largest' | 'Name';
+
+/** How long ago a journey last changed. */
+export type JourneyAge = 'PastWeek' | 'PastMonth' | 'PastYear' | 'Older';
+
+/** A journey as the Library shows it. */
+export interface JourneySummary {
   id: string;
   name: string;
-  startedAt: string;
+  /** Empty until its first Concept is written. */
+  summary: string;
+  subject: Subject | null;
   updatedAt: string;
   explored: number;
+  /** A few of the other Concepts explored in it. */
+  includes: string[];
+}
+
+export interface LibraryPage {
+  /** How many there are in all, beyond this page. */
+  total: number;
+  /** How many each Subject has, whichever one was asked for. */
+  subjects: { subject: Subject | null; count: number }[];
+  journeys: JourneySummary[];
+}
+
+export interface LibraryFilter {
+  subject: Subject | null;
+  age: JourneyAge | null;
 }
 
 export type ConceptEvent =
@@ -125,13 +153,20 @@ async function request(url: string, init?: CallOptions): Promise<Response> {
 export const startJourney = async (concept: string, useWikipedia = false): Promise<JourneyView> =>
   (await call('', { method: 'POST', json: { concept, useWikipedia } })).json();
 
-export const recentJourneys = async (): Promise<RecentJourney[]> => (await call('')).json();
+/** The journeys that fit, a page at a time. */
+export const findJourneys = async (
+  asked: Partial<LibraryFilter> & { sort?: JourneySort; skip?: number; take?: number },
+  signal?: AbortSignal,
+): Promise<LibraryPage> => (await call(query(asked), { signal })).json();
 
 export const fetchJourney = async (id: string): Promise<JourneyView> => (await call(`/${id}`)).json();
 
-/** Finds explored Concepts across all journeys, best matches first. */
-export const searchConcepts = async (text: string, signal?: AbortSignal): Promise<SearchResult[]> =>
-  (await request(`/api/search?q=${encodeURIComponent(text)}`, { signal })).json();
+/** Finds explored Concepts in the journeys that fit, best matches first. */
+export const searchConcepts = async (text: string, filter: LibraryFilter, signal?: AbortSignal): Promise<SearchResult[]> =>
+  (await request(`/api/search${query({ q: text, ...filter })}`, { signal })).json();
+
+const query = (values: Record<string, string | number | null | undefined>) =>
+  `?${new URLSearchParams(Object.entries(values).flatMap(([k, v]) => (v == null ? [] : [[k, String(v)]])))}`;
 
 /** Deletes a journey with everything in it, for good. */
 export const deleteJourney = async (id: string) => {

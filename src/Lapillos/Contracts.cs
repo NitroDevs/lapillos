@@ -27,7 +27,8 @@ public abstract record ConceptEvent;
 public record TextEvent(string Chunk) : ConceptEvent;
 /// <param name="Cited">The Passages the text cites, with the numbers it cites them by.</param>
 public record TextCompleteEvent(WikipediaUse Wikipedia, IReadOnlyList<Passage> Cited) : ConceptEvent;
-public record SummaryEvent(string Text) : ConceptEvent;
+/// <param name="Subject">Null when the AI named none the app knows.</param>
+public record SummaryEvent(string Text, Subject? Subject) : ConceptEvent;
 public record CrossLinksEvent(IReadOnlyList<SuggestedCrossLink> Links) : ConceptEvent;
 public record RelatedTopicsEvent(IReadOnlyList<RelatedTopic> Topics) : ConceptEvent;
 public record DoneEvent : ConceptEvent;

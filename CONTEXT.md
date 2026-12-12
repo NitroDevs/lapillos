@@ -10,6 +10,15 @@ An independent exploration session that begins at one starting Concept and grows
 joined by Connections and Cross-links.
 _Avoid_: Session, project, exploration (as a noun)
 
+**Library**:
+All of an Owner's Knowledge Journeys, at `/journeys`: browsed by Subject and age, searched, and deleted.
+_Avoid_: Dashboard
+
+**Subject**:
+The broad field a Knowledge Journey belongs to, one of a fixed list. The AI judges it once, from the starting
+Concept. Branching into other fields does not change it.
+_Avoid_: Topic, category, tag
+
 **Concept**:
 A topic on a Knowledge Journey's map. A name appears as an explored Concept at most once per journey:
 following a Related Topic whose name is already explored leads to the existing Concept and adds a

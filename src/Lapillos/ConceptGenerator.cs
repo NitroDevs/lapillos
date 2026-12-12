@@ -41,6 +41,8 @@ public class ConceptGenerator(ILanguageModel model, IWikipedia wikipedia, TimeSp
 
         summary: what the Concept is, in one plain sentence of at most 14 words, without repeating its name.
 
+        subject: the one broad field this Concept, as the text explains it, fits best.
+
         relatedTopics: places to go next. Each must be a real, specific topic that stands on its own and grows out
         of this text. Make them differ from each other: mix going deeper, sideways and somewhere surprising.
         name: 1 to 4 words, in sentence case, as an encyclopedia title. why: at most 7 words on what makes it
@@ -52,13 +54,14 @@ public class ConceptGenerator(ILanguageModel model, IWikipedia wikipedia, TimeSp
         as a true sentence. other must be copied exactly from the linkable list.
         """;
 
-    private const string ConnectionsSchema = """
+    private static readonly string ConnectionsSchema = $$"""
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["summary", "relatedTopics", "crossLinks"],
+          "required": ["summary", "subject", "relatedTopics", "crossLinks"],
           "properties": {
             "summary": { "type": "string" },
+            "subject": { "type": "string", "enum": {{JsonSerializer.Serialize(Enum.GetNames<Subject>())}} },
             "relatedTopics": {
               "type": "array",
               "items": {
@@ -85,7 +88,7 @@ public class ConceptGenerator(ILanguageModel model, IWikipedia wikipedia, TimeSp
         }
         """;
 
-    private record Connections(string Summary, RelatedTopic[] RelatedTopics, ConnectionsLink[] CrossLinks);
+    private record Connections(string Summary, string? Subject, RelatedTopic[] RelatedTopics, ConnectionsLink[] CrossLinks);
     private record ConnectionsLink(string Other, string Subject, string Label);
 
     public async IAsyncEnumerable<ConceptEvent> StreamAsync(
@@ -130,7 +133,7 @@ public class ConceptGenerator(ILanguageModel model, IWikipedia wikipedia, TimeSp
             var json = await model.GetJsonAsync(ConnectingRules, ConnectingTask(request, text, count), ConnectionsSchema, ct);
             var found = JsonSerializer.Deserialize<Connections>(json, JsonSerializerOptions.Web)!;
 
-            yield return new SummaryEvent(found.Summary);
+            yield return new SummaryEvent(found.Summary, Enum.TryParse<Subject>(found.Subject, out var subject) ? subject : null);
             yield return new CrossLinksEvent(UsableLinks(request, found.CrossLinks));
             yield return new RelatedTopicsEvent(NewTopics(request, found.RelatedTopics, count));
         }

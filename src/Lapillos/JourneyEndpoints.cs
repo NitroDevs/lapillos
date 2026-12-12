@@ -7,8 +7,6 @@ namespace Lapillos;
 public record StartRequest(string? Concept, bool UseWikipedia = false);
 public record LastReadRequest(string ConceptId);
 
-public record RecentJourney(Guid Id, string Name, DateTime StartedAt, DateTime UpdatedAt, int Explored);
-
 /// <summary>The map, without its text: that can be long, and is read one Concept at a time.</summary>
 public record JourneyView(
     Guid Id, string RootId, string? LastReadId, bool UseWikipedia,
@@ -71,7 +69,6 @@ public static class JourneyEndpoints
 {
     /// <summary>Everything belongs to one person until there is sign-in.</summary>
     private const string Me = "me";
-    private const int RecentCount = 30;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerOptions.Web)
     {
@@ -80,8 +77,8 @@ public static class JourneyEndpoints
 
     public static void MapJourneys(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/search", async (string? q, LapillosDb db, CancellationToken ct) =>
-            Results.Json(await ConceptSearch.FindAsync(db, Me, q, ct), Json));
+        app.MapGet("/api/search", async (string? q, Subject? subject, JourneyAge? age, LapillosDb db, CancellationToken ct) =>
+            Results.Json(await ConceptSearch.FindAsync(db, Me, q, subject, age, ct), Json));
 
         var journeys = app.MapGroup("/api/journeys");
 
@@ -90,14 +87,10 @@ public static class JourneyEndpoints
                 ? Results.BadRequest()
                 : Results.Json(View.Of(await writer.StartAsync(request.Concept, Me, request.UseWikipedia)), Json));
 
-        journeys.MapGet("", (LapillosDb db, CancellationToken ct) => db.Journeys
-            .Where(j => j.OwnerId == Me)
-            .OrderByDescending(j => j.UpdatedAt)
-            .Take(RecentCount)
-            .Select(j => new RecentJourney(
-                j.Id, j.Concepts.First(c => c.Parent == null).Name, j.StartedAt, j.UpdatedAt,
-                j.Concepts.Count(c => c.ExploredAt != null)))
-            .ToListAsync(ct));
+        journeys.MapGet("", async (
+            Subject? subject, JourneyAge? age, JourneySort? sort, int? skip, int? take, LapillosDb db, CancellationToken ct) =>
+            Results.Json(await JourneyLibrary.FindAsync(
+                db, Me, DateTime.UtcNow, subject, age, sort ?? JourneySort.Latest, skip ?? 0, take ?? JourneyLibrary.MaxTake, ct), Json));
 
         journeys.MapGet("{id:guid}", async (Guid id, JourneyWriter writer) =>
             await writer.FindAsync(id, Me) is { } journey ? Results.Json(View.Of(journey), Json) : Results.NotFound());

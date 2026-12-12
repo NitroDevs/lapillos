@@ -45,6 +45,7 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             journey.HasIndex(j => new { j.OwnerId, j.UpdatedAt });
             journey.HasMany(j => j.Concepts).WithOne().HasForeignKey("JourneyId").IsRequired();
             journey.HasMany(j => j.CrossLinks).WithOne().HasForeignKey("JourneyId").IsRequired();
+            journey.Property(j => j.Subject).HasConversion<string>();
             journey.Ignore(j => j.Root);
         });
         model.Entity<Concept>(concept =>

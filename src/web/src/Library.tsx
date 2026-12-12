@@ -1,0 +1,318 @@
+import { useEffect, useRef, useState } from 'react';
+import { addressOf } from './address';
+import {
+  ConceptError, findJourneys, searchConcepts,
+  type JourneySummary, type LibraryPage, type SearchResult, type Subject,
+} from './ai';
+import { DeleteJourney } from './DeleteJourney';
+import { AGES, ago, byPeriod, conceptCount, SORTS, SUBJECTS, WHOLE_LIBRARY, type LibraryView } from './shelf';
+import { excerptParts } from './search';
+
+/** The server gives no more results than this for one search. */
+const MOST_FOUND = 30;
+
+const messageOf = (error: unknown) => (error instanceof ConceptError ? error.message : 'Something went wrong.');
+
+interface Props {
+  view: LibraryView;
+  onView: (view: LibraryView) => void;
+  onOpen: (journeyId: string, conceptId?: string) => void;
+  onNew: () => void;
+  leaving: boolean;
+  /** Why a journey could not be opened. */
+  error: string | null;
+}
+
+/** Every Knowledge Journey: to browse by Subject and age, to search, and to clear out. */
+export function Library({ view, onView, onOpen, onNew, leaving, error }: Props) {
+  const searching = view.search.trim() !== '';
+  const { page, pageError, loadingMore, more, remove } = useJourneys(view);
+  const { found, searchError } = useSearch(view);
+  const [deleting, setDeleting] = useState<JourneySummary | null>(null);
+  const change = (part: Partial<LibraryView>) => onView({ ...view, ...part });
+  const all = page?.subjects.reduce((sum, s) => sum + s.count, 0) ?? 0;
+  const narrowed = view.subject !== null || view.age !== null;
+  const problem = error ?? pageError ?? searchError;
+
+  return (
+    <main className="library" data-leaving={leaving || undefined} inert={leaving}>
+      <header>
+        <h1>Your journeys</h1>
+        <input
+          type="search"
+          value={view.search}
+          onChange={(e) => change({ search: e.target.value })}
+          onKeyDown={(e) => e.key === 'Enter' && found?.[0] && onOpen(found[0].journeyId, found[0].conceptId)}
+          placeholder="Search everything you’ve explored"
+          aria-label="Search your journeys"
+          autoComplete="off"
+        />
+        <button className="new" onClick={onNew}>New journey</button>
+      </header>
+
+      <nav aria-label="Subjects">
+        <button aria-pressed={view.subject === null} onClick={() => change({ subject: null })}>
+          <i />
+          All subjects
+          {!searching && page && <span>{all}</span>}
+        </button>
+        {(Object.keys(SUBJECTS) as Subject[]).map((subject) => {
+          const count = page?.subjects.find((s) => s.subject === subject)?.count ?? 0;
+          if (count === 0 && view.subject !== subject) return null;
+          return (
+            <button key={subject} aria-pressed={view.subject === subject} onClick={() => change({ subject })}>
+              <i data-subject={subject} />
+              {SUBJECTS[subject]}
+              {!searching && page && <span>{count}</span>}
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="shelves">
+        <div className="sorting">
+          <p role="status">
+            {searching
+              ? found && (found.length >= MOST_FOUND ? `The ${MOST_FOUND} best matches` : `${conceptCount(found.length)} found`)
+              : page && `${page.total} ${page.total === 1 ? 'journey' : 'journeys'}`}
+          </p>
+          <Choice label="Last added to" none="Any time" options={AGES} value={view.age} onChange={(age) => change({ age })} />
+          {!searching && (
+            <Choice label="Order" options={SORTS} value={view.sort} onChange={(sort) => change({ sort: sort ?? 'Latest' })} />
+          )}
+        </div>
+        {problem && <p role="alert">{problem}</p>}
+
+        {searching
+          ? found && <Found text={view.search} narrowed={narrowed} results={found} onOpen={onOpen} />
+          : page && <Shelves view={view} journeys={page.journeys} onOpen={onOpen} onDelete={setDeleting} />}
+
+        {narrowed && (searching ? found?.length === 0 : page?.total === 0) && (
+          <button className="widen" onClick={() => onView({ ...WHOLE_LIBRARY, search: view.search, sort: view.sort })}>
+            Look in all subjects and times
+          </button>
+        )}
+        {!searching && page && page.journeys.length < page.total && <More onMore={more} loading={loadingMore} failed={pageError !== null} />}
+      </div>
+
+      {deleting && (
+        <DeleteJourney
+          journeyId={deleting.id}
+          name={deleting.name}
+          explored={deleting.explored}
+          onDeleted={() => {
+            remove(deleting);
+            setDeleting(null);
+          }}
+          onCancel={() => setDeleting(null)}
+        />
+      )}
+    </main>
+  );
+}
+
+interface ChoiceProps<K extends string> {
+  label: string;
+  /** What choosing nothing is called, where that is possible. */
+  none?: string;
+  options: Record<K, string>;
+  value: K | null;
+  onChange: (value: K | null) => void;
+}
+
+function Choice<K extends string>({ label, none, options, value, onChange }: ChoiceProps<K>) {
+  return (
+    <label>
+      {label}
+      <select value={value ?? ''} onChange={(e) => onChange((e.target.value || null) as K | null)}>
+        {none && <option value="">{none}</option>}
+        {(Object.keys(options) as K[]).map((key) => (
+          <option key={key} value={key}>{options[key]}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+interface ShelvesProps {
+  view: LibraryView;
+  journeys: JourneySummary[];
+  onOpen: (journeyId: string) => void;
+  onDelete: (journey: JourneySummary) => void;
+}
+
+/** Journeys in order, under the stretch of time they belong to when the order is by date. */
+function Shelves({ view, journeys, onOpen, onDelete }: ShelvesProps) {
+  if (journeys.length === 0) {
+    return <p>{view.subject || view.age ? 'No journeys here.' : 'No journeys yet. Start one, and it is kept here.'}</p>;
+  }
+  const dated = view.sort === 'Latest' || view.sort === 'Oldest';
+  const groups = dated ? byPeriod(journeys, new Date()) : [{ period: null, journeys }];
+  return groups.map((group) => (
+    <section key={group.period} aria-label={group.period ?? SORTS[view.sort]}>
+      {group.period && <h2>{group.period}</h2>}
+      <ul>
+        {group.journeys.map((j) => (
+          <li key={j.id}>
+            <a href={addressOf(j.id)} onClick={(e) => follow(e, () => onOpen(j.id))}>
+              <Pebble journey={j} />
+              <strong>{j.name}</strong>
+              {j.summary && <p>{j.summary}</p>}
+              {j.includes.length > 0 && <p className="includes">{includes(j)}</p>}
+              <small>
+                {j.explored === 0 ? 'Not written yet' : conceptCount(j.explored)}, {ago(j.updatedAt)}
+                {j.subject && !view.subject && `, ${SUBJECTS[j.subject]}`}
+              </small>
+            </a>
+            <button className="delete" onClick={() => onDelete(j)} aria-label={`Delete ${j.name}`} title="Delete">
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5M6.8 7v3.8M9.2 7v3.8" />
+              </svg>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  ));
+}
+
+/** Coloured by Subject, and larger the more has been explored. */
+function Pebble({ journey }: { journey: JourneySummary }) {
+  const size = Math.min(44, 12 + 6 * Math.log2(journey.explored + 1));
+  return (
+    <span className="pebble" aria-hidden="true">
+      <i data-subject={journey.subject ?? undefined} style={{ width: size, height: size * 0.86 }} />
+    </span>
+  );
+}
+
+function includes({ includes: names, explored }: JourneySummary) {
+  const others = explored - 1 - names.length;
+  return `With ${names.join(', ')}${others > 0 ? ` and ${others} more` : ''}`;
+}
+
+/** Fetches the next page as it comes into view. After a failure it waits to be pressed. */
+function More({ onMore, loading, failed }: { onMore: () => void; loading: boolean; failed: boolean }) {
+  const button = useRef<HTMLButtonElement>(null);
+  const latest = useRef(onMore);
+  latest.current = onMore;
+  useEffect(() => {
+    if (loading || failed) return;
+    const watcher = new IntersectionObserver(([entry]) => entry.isIntersecting && latest.current(), { rootMargin: '600px' });
+    watcher.observe(button.current!);
+    return () => watcher.disconnect();
+  }, [loading, failed]);
+  return (
+    <button ref={button} className="widen" onClick={onMore} disabled={loading}>
+      {loading ? 'Loading…' : 'Show more'}
+    </button>
+  );
+}
+
+/** The journeys that fit the view so far. What was there stays until a new answer arrives. */
+function useJourneys({ subject, age, sort }: LibraryView) {
+  const [page, setPage] = useState<LibraryPage | null>(null);
+  const [pageError, setPageError] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const asked = useRef<AbortController>(null);
+
+  const load = (skip: number) => {
+    asked.current?.abort();
+    const abort = (asked.current = new AbortController());
+    setPageError(null);
+    setLoadingMore(skip > 0);
+    findJourneys({ subject, age, sort, skip }, abort.signal).then(
+      (next) => {
+        if (abort.signal.aborted) return;
+        setLoadingMore(false);
+        setPage((shown) => {
+          if (skip === 0 || !shown) return next;
+          // One that changed meanwhile may have moved onto this page.
+          const known = new Set(shown.journeys.map((j) => j.id));
+          return { ...next, journeys: [...shown.journeys, ...next.journeys.filter((j) => !known.has(j.id))] };
+        });
+      },
+      (e) => {
+        if (abort.signal.aborted) return;
+        setLoadingMore(false);
+        setPageError(messageOf(e));
+      },
+    );
+  };
+  useEffect(() => {
+    load(0);
+    return () => asked.current?.abort();
+  }, [subject, age, sort]);
+
+  const remove = (gone: JourneySummary) =>
+    setPage((shown) => shown && {
+      total: shown.total - 1,
+      subjects: shown.subjects.map((s) => (s.subject === gone.subject ? { ...s, count: s.count - 1 } : s)),
+      journeys: shown.journeys.filter((j) => j.id !== gone.id),
+    });
+
+  return { page, pageError, loadingMore, more: () => load(page?.journeys.length ?? 0), remove };
+}
+
+/** Results for the words typed so far, or null while the first are on their way. */
+function useSearch({ search, subject, age }: LibraryView) {
+  const [found, setFound] = useState<SearchResult[] | null>(null);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const text = search.trim();
+  useEffect(() => {
+    setSearchError(null);
+    if (!text) {
+      setFound(null);
+      return;
+    }
+    const abort = new AbortController();
+    // Waits for a pause in typing.
+    const timer = setTimeout(() => {
+      searchConcepts(text, { subject, age }, abort.signal).then(
+        (results) => abort.signal.aborted || setFound(results),
+        (e) => abort.signal.aborted || setSearchError(messageOf(e)),
+      );
+    }, 150);
+    return () => {
+      clearTimeout(timer);
+      abort.abort();
+    };
+  }, [text, subject, age]);
+  return { found, searchError };
+}
+
+interface FoundProps {
+  text: string;
+  narrowed: boolean;
+  results: SearchResult[];
+  onOpen: (journeyId: string, conceptId: string) => void;
+}
+
+/** Explored Concepts that match a search. Each opens its journey at that Concept. */
+function Found({ text, narrowed, results, onOpen }: FoundProps) {
+  if (results.length === 0) return <p>No explored concept {narrowed && 'here '}mentions “{text.trim()}”.</p>;
+  return (
+    <ul className="found" aria-label="Concepts found">
+      {results.map((r) => (
+        <li key={r.conceptId}>
+          <a href={addressOf(r.journeyId, r.conceptId)} onClick={(e) => follow(e, () => onOpen(r.journeyId, r.conceptId))}>
+            <strong>{r.name}</strong>
+            <small>
+              {r.route.length > 0 ? r.route.join(' › ') : 'Start of its journey'}, {ago(r.exploredAt)}
+            </small>
+            <q>
+              {excerptParts(r.excerpt).map((part, i) => (part.match ? <mark key={i}>{part.text}</mark> : part.text))}
+            </q>
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Follows a link within the app, unless it is being opened in a new tab or window. */
+export function follow(e: React.MouseEvent, open: () => void) {
+  if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault();
+  open();
+}

@@ -62,6 +62,6 @@ test('a search asks for the words as they were typed', async () => {
     asked = url;
     return Response.json([]);
   };
-  assert.deepEqual(await searchConcepts('C++ & more'), []);
-  assert.equal(asked, '/api/search?q=C%2B%2B%20%26%20more');
+  assert.deepEqual(await searchConcepts('C++ & more', { subject: 'History', age: null }), []);
+  assert.equal(asked, '/api/search?q=C%2B%2B+%26+more&subject=History');
 });

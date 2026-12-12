@@ -10,7 +10,7 @@ public record SearchResult(
     Guid JourneyId, string JourneyName, string ConceptId, string Name, string Excerpt, IReadOnlyList<string> Route,
     DateTime ExploredAt);
 
-/// <summary>Keyword search across all of an Owner's Knowledge Journeys, with SQLite's FTS5.</summary>
+/// <summary>Keyword search across an Owner's Knowledge Journeys, with SQLite's FTS5.</summary>
 public static class ConceptSearch
 {
     public const char MatchStart = '\u0002';
@@ -33,10 +33,13 @@ public static class ConceptSearch
     }
 
     /// <summary>The best matches first. A match in a name counts most, then the summary, then the text.</summary>
-    public static async Task<List<SearchResult>> FindAsync(LapillosDb db, string ownerId, string? text, CancellationToken ct = default)
+    public static async Task<List<SearchResult>> FindAsync(
+        LapillosDb db, string ownerId, string? text, Subject? subject = null, JourneyAge? age = null, CancellationToken ct = default)
     {
         if (QueryOf(text) is not { } query) return [];
 
+        var subjectName = subject?.ToString() ?? "";
+        var (from, to) = JourneyLibrary.SpanOf(age, DateTime.UtcNow);
         var hits = await db.Database.SqlQuery<Hit>($"""
             SELECT ConceptSearch.rowid AS ConceptId,
                    snippet(ConceptSearch, 2, char(2), char(3), '…', 24) AS Excerpt
@@ -44,6 +47,8 @@ public static class ConceptSearch
             JOIN Concepts ON Concepts.Id = ConceptSearch.rowid
             JOIN Journeys ON Journeys.Id = Concepts.JourneyId
             WHERE ConceptSearch MATCH {query} AND Journeys.OwnerId = {ownerId}
+              AND ({subjectName} = '' OR Journeys.Subject = {subjectName})
+              AND Journeys.UpdatedAt >= {from} AND Journeys.UpdatedAt < {to}
             ORDER BY bm25(ConceptSearch, 10.0, 5.0, 1.0)
             LIMIT {Limit}
             """).ToListAsync(ct);

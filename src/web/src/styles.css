@@ -77,7 +77,8 @@ button:disabled {
   place-items: center;
   background: var(--ash);
 }
-.start[data-leaving] {
+.start[data-leaving],
+.library[data-leaving] {
   pointer-events: none;
   animation: leave 500ms var(--settle) forwards;
 }
@@ -197,38 +198,13 @@ button:disabled {
   font-weight: 600;
   color: var(--ink-soft);
 }
-.recent input {
-  width: min(280px, 50%);
-  height: 38px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 20px 18px 21px 19px;
-  outline: 0;
-  background: var(--paper);
+.recent-head a {
+  padding: 6px 12px;
+  color: var(--link);
   font-size: 15px;
-}
-.recent input:focus-visible {
-  outline: 3px solid var(--basalt);
-  outline-offset: 2px;
-}
-.recent input::placeholder {
-  color: #6d7671;
-}
-.recent .none {
-  margin: 12px;
-  font-size: 16px;
-}
-.recent q {
-  flex-basis: 100%;
-  font: 400 15px / 1.45 var(--serif);
-  color: var(--ink-soft);
-  quotes: none;
-}
-.recent mark {
-  padding: 0 1px;
-  border-radius: 3px;
-  background: #e8d9a8;
-  color: var(--ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .recent ul {
   max-height: 34vh;
@@ -237,7 +213,7 @@ button:disabled {
   overflow-y: auto;
   list-style: none;
 }
-.recent a {
+.recent li a {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -248,10 +224,10 @@ button:disabled {
   color: inherit;
   text-decoration: none;
 }
-.recent a:hover {
+.recent li a:hover {
   background: var(--paper);
 }
-.recent a:focus-visible {
+.recent li a:focus-visible {
   outline: 3px solid var(--basalt);
   outline-offset: -3px;
 }
@@ -269,6 +245,324 @@ button:disabled {
   color: var(--ink-soft);
 }
 
+/* ---- Library --------------------------------------------------------------------------------- */
+
+.library {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  grid-template: auto 1fr / 250px 1fr;
+  align-items: start;
+  gap: 0 40px;
+  padding: 0 max(32px, calc((100vw - 1400px) / 2));
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  background: var(--ash);
+}
+.library header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 20px 40px;
+  padding: 26px 0 20px;
+  background: var(--ash);
+}
+.library h1 {
+  flex: 0 0 250px;
+  margin: 0;
+  font: 500 34px / 1.1 var(--serif);
+  letter-spacing: -0.015em;
+}
+.library input {
+  flex: 1;
+  min-width: 0;
+  height: 52px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 27px 24px 28px 25px;
+  background: var(--paper);
+  font-size: 17px;
+}
+.library input::placeholder {
+  color: #626b66;
+}
+.library :is(a, button, input, select):focus-visible {
+  outline: 3px solid var(--basalt);
+  outline-offset: 2px;
+}
+.library .new {
+  height: 52px;
+  padding: 0 26px;
+  border-radius: 27px 24px 28px 25px;
+  background: var(--basalt);
+  color: var(--paper);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.library nav {
+  position: sticky;
+  top: 110px;
+  display: grid;
+  gap: 2px;
+  margin-left: -12px;
+}
+.library nav button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 14px;
+  font-size: 16px;
+  text-align: left;
+}
+.library nav button:hover {
+  background: #dde0d9;
+}
+.library nav button[aria-pressed='true'] {
+  background: var(--paper);
+  font-weight: 650;
+}
+.library nav span {
+  margin-left: auto;
+  color: var(--ink-soft);
+  font-size: 15px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.library nav i {
+  flex: none;
+  width: 16px;
+  height: 14px;
+}
+
+/* A pebble. The Subject is always written next to it too. */
+.library i {
+  --stone: var(--line);
+  display: block;
+  border-radius: 54% 46% 48% 52% / 58% 50% 50% 42%;
+  background: var(--stone);
+}
+.library [data-subject='EarthAndSpace'] { --stone: #8a7358; }
+.library [data-subject='LivingThings'] { --stone: #7d9445; }
+.library [data-subject='PhysicsAndChemistry'] { --stone: #4f8f96; }
+.library [data-subject='MathsAndComputing'] { --stone: #5b76a8; }
+.library [data-subject='Technology'] { --stone: #5c6a70; }
+.library [data-subject='MindAndBody'] { --stone: #c27b78; }
+.library [data-subject='History'] { --stone: #b8763a; }
+.library [data-subject='Society'] { --stone: #9c5a4a; }
+.library [data-subject='Arts'] { --stone: #99699c; }
+.library [data-subject='IdeasAndBeliefs'] { --stone: #b59a3c; }
+.library [data-subject='EverydayLife'] { --stone: #579174; }
+
+.shelves {
+  min-width: 0;
+  padding-bottom: 60px;
+}
+.sorting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  min-height: 40px;
+  font-size: 15px;
+  color: var(--ink-soft);
+}
+.sorting p {
+  flex: 1;
+  margin: 0;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+}
+.sorting label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sorting select {
+  height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+}
+.shelves > p {
+  margin: 28px 0 12px;
+  font-size: 17px;
+}
+.shelves [role='alert'] {
+  font-weight: 600;
+}
+.shelves h2 {
+  /* Says when, all the way down a long stretch. */
+  position: sticky;
+  top: 94px;
+  z-index: 1;
+  margin: 18px 0 0;
+  padding: 12px 0 6px;
+  background: var(--ash);
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--ink-soft);
+}
+.shelves ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(310px, 100%), 1fr));
+  gap: 6px 12px;
+  margin: 0 0 0 -14px;
+  padding: 0;
+  list-style: none;
+}
+.shelves .found {
+  grid-template-columns: minmax(0, 760px);
+  margin-top: 16px;
+}
+.shelves li {
+  position: relative;
+}
+.shelves li a {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  align-content: start;
+  gap: 4px 14px;
+  height: 100%;
+  padding: 14px;
+  border-radius: 20px 24px 18px 22px;
+  color: inherit;
+  text-decoration: none;
+}
+.shelves .found a {
+  grid-template-columns: 1fr;
+}
+.shelves li:hover a,
+.shelves li a:focus-visible {
+  background: var(--paper);
+}
+.shelves .pebble {
+  grid-row: 1 / span 4;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  padding-top: 5px;
+}
+.shelves strong {
+  padding-right: 30px;
+  font: 500 20px / 1.25 var(--serif);
+  overflow-wrap: anywhere;
+}
+.shelves li p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.shelves li .includes,
+.shelves small {
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.shelves q {
+  font: 400 15px / 1.45 var(--serif);
+  color: var(--ink-soft);
+  quotes: none;
+}
+.shelves mark {
+  padding: 0 1px;
+  border-radius: 3px;
+  background: #e8d9a8;
+  color: var(--ink);
+}
+.shelves .delete {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 36px;
+  height: 36px;
+  padding: 9px;
+  border-radius: 50%;
+  opacity: 0;
+}
+.shelves li:hover .delete,
+.shelves .delete:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .shelves .delete {
+    opacity: 1;
+  }
+}
+.shelves .delete:hover {
+  background: #e3e6df;
+}
+.shelves .delete svg {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.widen {
+  display: block;
+  height: 44px;
+  margin-top: 20px;
+  padding: 0 22px;
+  border-radius: 23px 20px 24px 21px;
+  background: var(--paper);
+  font-weight: 600;
+}
+
+@media (max-width: 900px) {
+  .library {
+    grid-template: max-content max-content 1fr / minmax(0, 1fr);
+    padding: 0 18px;
+  }
+  .library header {
+    position: static;
+    flex-wrap: wrap;
+    gap: 16px;
+    padding: 18px 0 14px;
+  }
+  .library h1 {
+    flex: 1;
+    font-size: 26px;
+    white-space: nowrap;
+  }
+  .library .new {
+    height: 46px;
+    padding: 0 18px;
+  }
+  .library input {
+    order: 1;
+    flex: 1 0 100%;
+  }
+  .library nav {
+    position: static;
+    display: flex;
+    margin: 0 -18px 12px;
+    padding: 4px 18px;
+    overflow-x: auto;
+  }
+  .library nav button {
+    flex: none;
+    gap: 8px;
+    background: #dde0d9;
+  }
+  .sorting p {
+    flex-basis: 100%;
+  }
+  .shelves h2 {
+    top: 0;
+  }
+}
 /* ---- Stones ---------------------------------------------------------------------------------- */
 
 [data-tone='0'] { --stone: var(--basalt); --on-stone: #f1f3ee; --on-stone-soft: #c3cac4; }

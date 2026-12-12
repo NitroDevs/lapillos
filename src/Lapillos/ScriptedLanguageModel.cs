@@ -62,6 +62,7 @@ public partial class ScriptedLanguageModel : ILanguageModel
         return Task.FromResult(JsonSerializer.Serialize(new
         {
             summary = $"A scripted summary of {concept}.",
+            subject = nameof(Subject.EarthAndSpace),
             relatedTopics = Topics
                 .Where(t => !taken.Contains(t) && !t.Equals(concept, StringComparison.OrdinalIgnoreCase))
                 .Select(t => new { name = t, why = "From the scripted model's list" }),

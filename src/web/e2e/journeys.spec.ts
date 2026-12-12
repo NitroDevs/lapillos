@@ -89,8 +89,8 @@ test('a journey is deleted for good only after confirming', async ({ page, reque
   await deleteJourney.click();
   await dialog.getByRole('button', { name: 'Delete journey' }).click();
 
-  await expect(page).toHaveURL('/');
-  await expect(page.getByLabel('What are you curious about?')).toBeVisible();
+  await expect(page).toHaveURL('/journeys');
+  await expect(page.getByLabel('Search your journeys')).toBeVisible();
   await expect(page.getByRole('link', { name: root })).toHaveCount(0);
   expect((await request.get(`/api/journeys/${journeyId}`)).status()).toBe(404);
   expect(await (await request.get(`/api/search?q=${encodeURIComponent(root.split(' ').at(-1)!)}`)).json()).toEqual([]);
@@ -138,4 +138,29 @@ test('a journey that uses Wikipedia cites its passages, and shows the one chosen
   await expect(card(page)).toContainText(`More about ${root}`);
   await expect(card(page).getByRole('button', { name: 'Wikipedia passage 1' })).toHaveCount(2);
   await expect(card(page).locator('.source')).toContainText('Sources: Wikipedia (1 article) and Model.');
+});
+
+test('the library narrows by subject, keeps its place, and deletes', async ({ page }) => {
+  const root = `Maar ${unique()}`;
+  await startJourney(page, root);
+  await page.getByRole('button', { name: 'All journeys' }).click();
+
+  await page.getByRole('button', { name: /^Earth and space/ }).click();
+  await page.getByLabel('Order').selectOption('By name');
+  await expect(page).toHaveURL('/journeys?subject=EarthAndSpace&sort=Name');
+  await page.screenshot({ path: test.info().outputPath('library.png') });
+  await page.getByRole('link', { name: root }).click();
+  await expectReading(page, root);
+  await page.getByRole('button', { name: 'All journeys' }).click();
+  await expect(page).toHaveURL('/journeys?subject=EarthAndSpace&sort=Name');
+
+  await page.getByRole('button', { name: `Delete ${root}` }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete journey' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.getByRole('link', { name: root })).toHaveCount(0);
+
+  await page.getByLabel('Last added to').selectOption('Over a year ago');
+  await expect(page.getByText('No journeys here.')).toBeVisible();
+  await page.getByRole('button', { name: 'Look in all subjects and times' }).click();
+  await expect(page).toHaveURL('/journeys?sort=Name');
 });
