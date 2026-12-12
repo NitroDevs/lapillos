@@ -71,8 +71,9 @@ shown links to its article.
 - The small arc and number on a Concept count its Cross-links. Point at it, by pointer or arrow keys, to
   bring them forward while the rest of the map dims.
 - On the whole map, Esc or a click on the ground lets go, so that the map shows evenly again.
-- To find something you read, search your journeys on the start page. Each result is a Concept, and opens its
-  journey there. Search matches whole words and the start of the last word typed, with English word endings.
+- All journeys opens the library: every journey, by subject and by when you last added to it. The AI picks the subject
+  from the starting Concept. The order "Longest untouched first" brings back what you may have forgotten.
+- To find something you read, search in the library. Each result is a Concept, and opens its journey there. Search matches whole words and the start of the last word typed, with English word endings.
 - Delete journey, under All journeys, deletes the open journey and everything in it for good, after asking.
 - A small number after a sentence is a citation, in a journey that uses Wikipedia. Select it to read the passage the
   sentence draws on.

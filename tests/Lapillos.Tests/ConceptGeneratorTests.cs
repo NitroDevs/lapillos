@@ -187,7 +187,7 @@ public class ConceptGeneratorTests
         /// <summary>Answers only once given up on, as the real client does.</summary>
         public bool Slow { get; init; }
 
-        public async Task<WikipediaFinding> FindAsync(string concept, CancellationToken ct)
+        public async Task<WikipediaFinding> FindAsync(string concept, string? start, CancellationToken ct)
         {
             Asked++;
             if (!Slow) return new(true, passages ?? []);

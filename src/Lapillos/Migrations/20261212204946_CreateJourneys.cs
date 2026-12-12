@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Lapillos.Migrations;
 
 /// <inheritdoc />
-public partial class _20261212191713_CreateJourneys : Migration
+public partial class _20261212204946_CreateJourneys : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -20,6 +20,7 @@ public partial class _20261212191713_CreateJourneys : Migration
                 StartedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
                 UpdatedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
                 UseWikipedia = table.Column<bool>(type: "INTEGER", nullable: false),
+                Subject = table.Column<string>(type: "TEXT", nullable: true),
                 LastReadConceptId = table.Column<int>(type: "INTEGER", nullable: true)
             },
             constraints: table =>

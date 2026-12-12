@@ -17,8 +17,12 @@ public record WikipediaFinding(bool Reached, IReadOnlyList<Passage> Passages)
 /// <summary>The seam to Wikipedia.</summary>
 public interface IWikipedia
 {
-    /// <summary>Finds passages about a Concept. Never throws for Wikipedia's failures: those come back as not reached.</summary>
-    Task<WikipediaFinding> FindAsync(string concept, CancellationToken ct);
+    /// <summary>
+    /// Finds passages about a Concept. The journey's <paramref name="start"/>, where it is another Concept, tells
+    /// meanings of one name apart: Mercury reached from Roman religion is the god. Never throws for Wikipedia's
+    /// failures: those come back as not reached.
+    /// </summary>
+    Task<WikipediaFinding> FindAsync(string concept, string? start, CancellationToken ct);
 }
 
 /// <summary>
@@ -33,6 +37,8 @@ public partial class WikipediaClient : IWikipedia, IDisposable
     /// <summary>All the passages together stay under this many characters.</summary>
     public const int MaxCharacters = 12_000;
     private const int Candidates = 3;
+    /// <summary>With a start, so that both searches have room among them.</summary>
+    private const int CandidatesWithStart = 5;
     private const int MaxIntroduction = 1_500;
     private const int PassageLength = 1_000;
 
@@ -66,22 +72,20 @@ public partial class WikipediaClient : IWikipedia, IDisposable
 
     public static string RevisionUrl(long revisionId) => $"https://{Host}/w/index.php?oldid={revisionId}";
 
-    public async Task<WikipediaFinding> FindAsync(string concept, CancellationToken ct)
+    public async Task<WikipediaFinding> FindAsync(string concept, string? start, CancellationToken ct)
     {
         List<Page> pages;
+        List<Page> near = [];
         try
         {
             pages = await SearchAsync(concept, ct);
+            if (start is not null) near = await SearchAsync($"{concept} {start}", ct);
         }
         catch (Exception e) when (IsWikipediasFault(e))
         {
             return WikipediaFinding.Unreachable;
         }
-        var chosen = pages
-            .Where(p => !p.IsDisambiguation && !string.IsNullOrWhiteSpace(p.Extract))
-            .OrderBy(p => p.Index)
-            .Take(Candidates)
-            .ToList();
+        var chosen = start is null ? pages.Take(Candidates).ToList() : Merge(concept, pages, near);
         if (chosen.Count == 0) return new(true, []);
 
         var best = chosen[0];
@@ -94,6 +98,19 @@ public partial class WikipediaClient : IWikipedia, IDisposable
             // Its introduction will do.
         }
         return new(true, Number(best, chosen.Skip(1), DateTime.UtcNow));
+    }
+
+    /// <summary>
+    /// An article near the start that has the Concept's very name, such as "Mercury (mythology)", is the best match.
+    /// Otherwise the name alone decides. Either way, the model gets both searches' introductions to judge by.
+    /// </summary>
+    private static List<Page> Merge(string concept, List<Page> byName, List<Page> near)
+    {
+        var named = near.Where(p => string.Equals(Qualifier().Replace(p.Title, ""), concept.Trim(), StringComparison.OrdinalIgnoreCase));
+        return [.. named.Take(1)
+            .Concat(byName.Take(1)).Concat(near.Take(2)).Concat(byName.Skip(1).Take(1)).Concat(near.Skip(2)).Concat(byName.Skip(2))
+            .DistinctBy(p => p.Id)
+            .Take(CandidatesWithStart)];
     }
 
     /// <summary>The best match's article in passages, then the other candidates' introductions, under the cap.</summary>
@@ -175,12 +192,13 @@ public partial class WikipediaClient : IWikipedia, IDisposable
         return end < 0 ? text[..max] : text[..(end + 1)].TrimEnd();
     }
 
-    private async Task<List<Page>> SearchAsync(string concept, CancellationToken ct)
+    /// <summary>The articles that could be used, best match first.</summary>
+    private async Task<List<Page>> SearchAsync(string words, CancellationToken ct)
     {
         var json = await GetAsync(new()
         {
             ["generator"] = "search",
-            ["gsrsearch"] = concept,
+            ["gsrsearch"] = words,
             ["gsrnamespace"] = "0",
             ["gsrlimit"] = "6",
             ["prop"] = "extracts|pageprops|info",
@@ -190,7 +208,7 @@ public partial class WikipediaClient : IWikipedia, IDisposable
             ["ppprop"] = "disambiguation",
             ["redirects"] = "1",
         }, ct);
-        return PagesIn(json);
+        return [.. PagesIn(json).Where(p => !p.IsDisambiguation && !string.IsNullOrWhiteSpace(p.Extract)).OrderBy(p => p.Index)];
     }
 
     private async Task<Page> ArticleAsync(Page page, CancellationToken ct)
@@ -258,4 +276,8 @@ public partial class WikipediaClient : IWikipedia, IDisposable
 
     [GeneratedRegex(@"^(={2,6})\s*(.*?)\s*=+$")]
     private static partial Regex SectionHeading();
+
+    /// <summary>What Wikipedia adds to a title to tell meanings apart.</summary>
+    [GeneratedRegex(@"\s\([^()]*\)$")]
+    private static partial Regex Qualifier();
 }

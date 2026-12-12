@@ -29,8 +29,9 @@ public class ConceptGenerator(ILanguageModel model, IWikipedia wikipedia, TimeSp
         Draw on the numbered passages where they are about the meaning of the Concept that the route suggests.
         After each sentence that relies on a passage, put the passage's number in square brackets straight after
         the sentence's closing punctuation, with no space, like this.[2] Cite more than one like this.[1][3] Cite
-        only the numbers given, and only for what that passage says. Write in your own words: do not copy the
-        passages' phrasing. You may add what you know, without a number. Where a passage and what you know
+        only the numbers given, and only for what that passage says. Give what you add yourself, such as a cause, a
+        comparison or a detail, a sentence of its own without a number. Write in your own words: do not copy the
+        passages' phrasing. Where a passage and what you know
         disagree, give both and cite the passage; prefer the passage for dates, figures and recent events. If the
         passages are about something else, ignore them and cite nothing.
         """;
@@ -98,7 +99,7 @@ public class ConceptGenerator(ILanguageModel model, IWikipedia wikipedia, TimeSp
 
         if (request.Kind != RequestKind.MoreTopics)
         {
-            var finding = request.UseWikipedia ? await ReadWikipediaAsync(request.Concept, ct) : null;
+            var finding = request.UseWikipedia ? await ReadWikipediaAsync(request, ct) : null;
             var passages = finding?.Passages ?? [];
             var citations = new CitationFilter([.. passages.Select(p => p.Number)]);
             var written = new System.Text.StringBuilder();
@@ -142,11 +143,11 @@ public class ConceptGenerator(ILanguageModel model, IWikipedia wikipedia, TimeSp
     }
 
     /// <summary>Waits a short while at most, so that a slow Wikipedia never holds up the text for long.</summary>
-    private async Task<WikipediaFinding> ReadWikipediaAsync(string concept, CancellationToken ct)
+    private async Task<WikipediaFinding> ReadWikipediaAsync(ConceptRequest request, CancellationToken ct)
     {
         using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
         wait.CancelAfter(waitForWikipedia ?? WikipediaWait);
-        var finding = await wikipedia.FindAsync(concept, wait.Token);
+        var finding = await wikipedia.FindAsync(request.Concept, request.Path.FirstOrDefault(), wait.Token);
         // Only the reader leaving ends this. Wikipedia being slow means writing without it.
         ct.ThrowIfCancellationRequested();
         return finding;

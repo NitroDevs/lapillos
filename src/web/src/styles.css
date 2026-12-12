@@ -362,7 +362,8 @@ button:disabled {
 
 .shelves {
   min-width: 0;
-  padding-bottom: 60px;
+  /* Level with the first Subject, and clear of the header, which would hide a focus ring. */
+  padding: 12px 0 60px;
 }
 .sorting {
   display: flex;
@@ -555,6 +556,9 @@ button:disabled {
     flex: none;
     gap: 8px;
     background: #dde0d9;
+  }
+  .shelves {
+    padding-top: 4px;
   }
   .sorting p {
     flex-basis: 100%;
