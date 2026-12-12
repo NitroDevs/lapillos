@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Lapillos;
 
-public record StartRequest(string? Concept, bool UseWikipedia = false);
+public record StartRequest(string? Concept, bool UseWikipedia = false, bool UseZotero = false);
 public record LastReadRequest(string ConceptId);
 public record QuestionRequest(string? Question);
 public record OwnTopicRequest(int Section);
@@ -15,7 +15,7 @@ public record HighlightRequest(string? Highlight, int Section, int Start);
 /// <summary>The map, without its text: that can be long, and is read one Concept at a time.</summary>
 public record JourneyView(
     Guid Id, string RootId, string? LastReadId, bool UseWikipedia,
-    IEnumerable<ConceptView> Concepts, IEnumerable<CrossLinkView> CrossLinks);
+    IEnumerable<ConceptView> Concepts, IEnumerable<CrossLinkView> CrossLinks, bool UseZotero = false);
 /// <param name="Writing">True until everything asked for has been written and saved, Related Topics included.</param>
 public record ConceptView(
     string Id, string Name, string Why, string? ParentId, ConceptOrigin Origin, int Side, int Tone, ExplorationStatus Status, string Summary, bool Opened, bool Writing,
@@ -23,16 +23,18 @@ public record ConceptView(
 public record CrossLinkView(string Id, string From, string To, string Label);
 /// <param name="Topic">The Concept it was made into, if it was.</param>
 public record SectionView(
-    string Text, DateTime WrittenAt, WikipediaUse Wikipedia, IReadOnlyList<PassageView> Passages, TopicView? Topic,
-    IReadOnlyList<HighlightView> Highlights);
+    string Text, DateTime WrittenAt, SourceUse Wikipedia, IReadOnlyList<PassageView> Passages, TopicView? Topic,
+    IReadOnlyList<HighlightView> Highlights, SourceUse Zotero = SourceUse.Off);
 public record HighlightView(string Words, int Start, TopicView Topic);
 public record TopicView(string Id, string Name);
 /// <summary>
 /// A cited Passage. Its links are built here from the article's title and revision, never taken from text, so that
-/// the browser shows only links the server stands behind.
+/// the browser shows only links the server stands behind. A Passage from Zotero has no links: it shows who wrote the
+/// item and when, and its citation key.
 /// </summary>
 public record PassageView(
-    int Number, string Title, string? Heading, string Text, string ArticleUrl, string RevisionUrl, string Licence);
+    int Number, string Title, string? Heading, string Text, string? ArticleUrl, string? RevisionUrl, string? Licence,
+    Source Source = Source.Wikipedia, string? Reference = null, string? CitationKey = null);
 
 /// <summary>What the browser hears while a Concept is being written.</summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
@@ -46,7 +48,8 @@ public abstract record JourneyEvent;
 
 public record WritingEvent(string Chunk) : JourneyEvent;
 /// <summary>The text is whole and saved, with the Passages it cites.</summary>
-public record WrittenEvent(DateTime WrittenAt, WikipediaUse Wikipedia, IReadOnlyList<PassageView> Passages) : JourneyEvent;
+public record WrittenEvent(
+    DateTime WrittenAt, SourceUse Wikipedia, IReadOnlyList<PassageView> Passages, SourceUse Zotero = SourceUse.Off) : JourneyEvent;
 public record ConnectedEvent(
     string Summary, IReadOnlyList<ConceptView> Concepts, IReadOnlyList<CrossLinkView> CrossLinks) : JourneyEvent;
 /// <summary>The Related Topic was removed, because this Concept already has its name.</summary>
@@ -62,7 +65,7 @@ public static class View
 
     public static JourneyView Of(KnowledgeJourney journey) => new(
         journey.Id, Id(journey.Root), journey.LastReadConceptId is { } id ? $"c{id}" : null, journey.UseWikipedia,
-        journey.Concepts.Select(Of), journey.CrossLinks.Select(Of));
+        journey.Concepts.Select(Of), journey.CrossLinks.Select(Of), journey.UseZotero);
 
     public static ConceptView Of(Concept c) => new(
         Id(c), c.Name, c.Why, c.Parent is null ? null : Id(c.Parent), c.Origin, c.Side, c.Tone, c.Status, c.Summary, c.OpenedAt is not null, c.IsWriting,
@@ -72,13 +75,14 @@ public static class View
 
     public static SectionView Of(Section s) => new(
         s.Text, s.WrittenAt, s.Wikipedia, [.. s.Passages.OrderBy(p => p.Number).Select(Of)], s.Topic is null ? null : Topic(s.Topic),
-        [.. s.Highlights.OrderBy(h => h.Id).Select(h => new HighlightView(h.Words, h.Start, Topic(h.Topic)))]);
+        [.. s.Highlights.OrderBy(h => h.Id).Select(h => new HighlightView(h.Words, h.Start, Topic(h.Topic)))], s.Zotero);
 
     private static TopicView Topic(Concept c) => new(Id(c), c.Name);
 
-    public static PassageView Of(Passage p) => new(
-        p.Number, p.Title, p.Heading, p.Text, WikipediaClient.ArticleUrl(p.Title), WikipediaClient.RevisionUrl(p.RevisionId),
-        WikipediaClient.Licence);
+    public static PassageView Of(Passage p) => p.Source == Source.Zotero
+        ? new(p.Number, p.Title, p.Heading, p.Text, null, null, null, p.Source, p.Reference, p.CitationKey)
+        : new(p.Number, p.Title, p.Heading, p.Text, WikipediaClient.ArticleUrl(p.Title), WikipediaClient.RevisionUrl(p.RevisionId),
+            WikipediaClient.Licence);
 }
 
 public static class JourneyEndpoints
@@ -101,10 +105,11 @@ public static class JourneyEndpoints
 
         var journeys = app.MapGroup("/api/journeys");
 
-        journeys.MapPost("", async (StartRequest request, JourneyWriter writer) =>
+        journeys.MapPost("", async (StartRequest request, JourneyWriter writer, AvailableSources sources) =>
             string.IsNullOrWhiteSpace(request.Concept) || request.Concept.Length > 200
                 ? Results.BadRequest()
-                : Results.Json(View.Of(await writer.StartAsync(request.Concept, Me, request.UseWikipedia)), Json));
+                : Results.Json(View.Of(await writer.StartAsync(
+                    request.Concept, Me, request.UseWikipedia, request.UseZotero && sources.Zotero)), Json));
 
         journeys.MapGet("", async (
             Subject? subject, JourneyAge? age, JourneySort? sort, int? skip, int? take, LapillosDb db, CancellationToken ct) =>

@@ -249,7 +249,7 @@ public class ConceptGeneratorTests
         Assert.Equal(0, wikipedia.Asked);
         Assert.DoesNotContain("<passages>", model.TextInput);
         Assert.Equal("Green.", string.Concat(events.OfType<TextEvent>().Select(e => e.Chunk)));
-        Assert.Equal(WikipediaUse.Off, events.OfType<TextCompleteEvent>().Single().Wikipedia);
+        Assert.Equal(SourceUse.Off, events.OfType<TextCompleteEvent>().Single().Wikipedia);
     }
 
     [Fact]
@@ -265,7 +265,7 @@ public class ConceptGeneratorTests
             "A green pigment.[1] It absorbs red light.[2]",
             string.Concat(events.OfType<TextEvent>().Select(e => e.Chunk)));
         var complete = events.OfType<TextCompleteEvent>().Single();
-        Assert.Equal(WikipediaUse.Cited, complete.Wikipedia);
+        Assert.Equal(SourceUse.Cited, complete.Wikipedia);
         Assert.Equal([1, 2], complete.Cited.Select(p => p.Number));
         // Finding where it leads works from the text alone, without the numbers.
         Assert.Contains("A green pigment. It absorbs red light.", model.JsonInput);
@@ -292,8 +292,8 @@ public class ConceptGeneratorTests
         var cited = await Run(nothingCited, Explore with { UseWikipedia = true }, new FakeWikipedia(Passages(2)));
 
         Assert.DoesNotContain("<passages>", nothingFound.TextInput);
-        Assert.Equal(WikipediaUse.NothingSuitable, found.OfType<TextCompleteEvent>().Single().Wikipedia);
-        Assert.Equal(WikipediaUse.NothingSuitable, cited.OfType<TextCompleteEvent>().Single().Wikipedia);
+        Assert.Equal(SourceUse.NothingSuitable, found.OfType<TextCompleteEvent>().Single().Wikipedia);
+        Assert.Equal(SourceUse.NothingSuitable, cited.OfType<TextCompleteEvent>().Single().Wikipedia);
     }
 
     [Fact]
@@ -307,7 +307,7 @@ public class ConceptGeneratorTests
 
         Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(5));
         Assert.Equal("Green.", string.Concat(events.OfType<TextEvent>().Select(e => e.Chunk)));
-        Assert.Equal(WikipediaUse.TooSlow, events.OfType<TextCompleteEvent>().Single().Wikipedia);
+        Assert.Equal(SourceUse.TooSlow, events.OfType<TextCompleteEvent>().Single().Wikipedia);
     }
 
     [Fact]
@@ -321,7 +321,96 @@ public class ConceptGeneratorTests
 
         Assert.Equal(1, wikipedia.Asked);
         Assert.Contains("Already written:\nEarlier. Text.\n", model.TextInput);
-        Assert.Equal(WikipediaUse.Cited, events.OfType<TextCompleteEvent>().Single().Wikipedia);
+        Assert.Equal(SourceUse.Cited, events.OfType<TextCompleteEvent>().Single().Wikipedia);
+    }
+
+    [Fact]
+    public async Task Both_sources_share_one_set_of_numbers_wikipedias_first()
+    {
+        var model = new FakeModel { Chunks = ["Green.[1] Studied.[3] Unknown.[4]"] };
+        var zotero = new FakeZotero(Library(2));
+
+        var events = await Run(model, Explore with { UseWikipedia = true, UseZotero = true }, new FakeWikipedia(Passages(1)), zotero: zotero);
+
+        Assert.Contains(
+            "[2] From the reader's library: Smith, 2024, \"Paper on chlorophyll\", abstract\nPaper one.\n\n" +
+            "[3] From the reader's library: Smith, 2024, \"Paper on chlorophyll\", full text\nPaper two.",
+            model.TextInput);
+        Assert.Contains("Wikipedia and the reader's own library", model.TextInput);
+        Assert.Equal("Green.[1] Studied.[3] Unknown.", string.Concat(events.OfType<TextEvent>().Select(e => e.Chunk)));
+        var complete = events.OfType<TextCompleteEvent>().Single();
+        Assert.Equal((SourceUse.Cited, SourceUse.Cited), (complete.Wikipedia, complete.Zotero));
+        Assert.Equal(
+            [(1, Source.Wikipedia, (string?)null), (3, Source.Zotero, "smith2024")],
+            complete.Cited.Select(p => (p.Number, p.Source, p.CitationKey)));
+        Assert.Equal(1, zotero.Asked);
+    }
+
+    [Fact]
+    public async Task Zotero_alone_numbers_from_one_and_wikipedia_is_not_asked()
+    {
+        var model = new FakeModel { Chunks = ["Studied.[1]"] };
+        var wikipedia = new FakeWikipedia(Passages(1));
+
+        var complete = (await Run(model, Explore with { UseZotero = true }, wikipedia, zotero: new FakeZotero(Library(1))))
+            .OfType<TextCompleteEvent>().Single();
+
+        Assert.Equal(0, wikipedia.Asked);
+        Assert.DoesNotContain("Wikipedia", model.TextInput);
+        Assert.Equal((SourceUse.Off, SourceUse.Cited), (complete.Wikipedia, complete.Zotero));
+        Assert.Equal(Source.Zotero, Assert.Single(complete.Cited).Source);
+    }
+
+    [Fact]
+    public async Task Each_source_has_its_own_outcome()
+    {
+        var model = new FakeModel { Chunks = ["Green.[1]"] };
+
+        var complete = (await Run(
+                model, Explore with { UseWikipedia = true, UseZotero = true }, new FakeWikipedia(Passages(1)),
+                zotero: new FakeZotero(Library(1), SourceUse.Limited)))
+            .OfType<TextCompleteEvent>().Single();
+
+        Assert.Equal((SourceUse.Cited, SourceUse.Limited), (complete.Wikipedia, complete.Zotero));
+    }
+
+    [Fact]
+    public async Task A_journey_that_chose_its_library_when_the_server_has_none_writes_without_it()
+    {
+        var model = new FakeModel { Chunks = ["Green."] };
+
+        var complete = (await Run(model, Explore with { UseZotero = true })).OfType<TextCompleteEvent>().Single();
+
+        Assert.Equal(SourceUse.Unreachable, complete.Zotero);
+        Assert.DoesNotContain("<passages>", model.TextInput);
+    }
+
+    [Fact]
+    public async Task Without_zotero_chosen_the_library_is_not_asked()
+    {
+        var zotero = new FakeZotero(Library(1));
+
+        var complete = (await Run(new FakeModel(), Explore, zotero: zotero)).OfType<TextCompleteEvent>().Single();
+
+        Assert.Equal((0, SourceUse.Off), (zotero.Asked, complete.Zotero));
+    }
+
+    private static Passage[] Library(int count) =>
+        [.. Enumerable.Range(1, count).Select(n => new Passage(
+            n, "Paper on chlorophyll", n == 1 ? "Abstract" : "Full text", n == 1 ? "Paper one." : "Paper two.", 7, DateTime.UtcNow)
+        {
+            Source = Source.Zotero, ItemKey = "ABCD1234", CitationKey = "smith2024", Reference = "Smith, 2024",
+        })];
+
+    internal class FakeZotero(Passage[] passages, SourceUse? failure = null) : IZotero
+    {
+        public int Asked { get; private set; }
+
+        public Task<ZoteroFinding> FindAsync(string concept, string? question, CancellationToken ct)
+        {
+            Asked++;
+            return Task.FromResult(failure is { } f ? ZoteroFinding.Failed(f) : new ZoteroFinding(passages));
+        }
     }
 
     private static Passage[] Passages(int count) =>
@@ -329,10 +418,10 @@ public class ConceptGeneratorTests
             n, "Chlorophyll", n == 1 ? null : $"Part {n}", $"Passage {(n == 1 ? "one" : n == 2 ? "two" : "three")}.", 100 + n, DateTime.UtcNow))];
 
     private static async Task<List<ConceptEvent>> Run(
-        ILanguageModel model, ConceptRequest request, IWikipedia? wikipedia = null, TimeSpan? wait = null)
+        ILanguageModel model, ConceptRequest request, IWikipedia? wikipedia = null, TimeSpan? wait = null, IZotero? zotero = null)
     {
         var events = new List<ConceptEvent>();
-        await foreach (var e in new ConceptGenerator(model, wikipedia ?? new FakeWikipedia(), wait).StreamAsync(request, CancellationToken.None))
+        await foreach (var e in new ConceptGenerator(model, wikipedia ?? new FakeWikipedia(), wait, zotero).StreamAsync(request, CancellationToken.None))
             events.Add(e);
         return events;
     }
@@ -356,7 +445,7 @@ public class ConceptGeneratorTests
             catch (OperationCanceledException)
             {
             }
-            return WikipediaFinding.Failed(WikipediaUse.TooSlow);
+            return WikipediaFinding.Failed(SourceUse.TooSlow);
         }
     }
 

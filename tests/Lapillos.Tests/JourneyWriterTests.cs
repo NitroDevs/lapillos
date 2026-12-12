@@ -308,7 +308,7 @@ public sealed class JourneyWriterTests : IDisposable
         var events = await Finish(await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.Explore));
 
         var written = events.OfType<WrittenEvent>().Single();
-        Assert.Equal(WikipediaUse.Cited, written.Wikipedia);
+        Assert.Equal(SourceUse.Cited, written.Wikipedia);
         var passage = Assert.Single(written.Passages);
         Assert.Equal(
             new PassageView(2, "Leaf", "History", "A second scripted passage, as if from the History section of the article on Leaf.",
@@ -320,7 +320,7 @@ public sealed class JourneyWriterTests : IDisposable
             .Where(j => j.Id == journey.Id).SelectMany(j => j.Concepts).SelectMany(c => c.Sections)
             .Include(s => s.Passages).SingleAsync();
         var saved = View.Of(section);
-        Assert.Equal(("Green.[2] Wet.", WikipediaUse.Cited), (saved.Text, saved.Wikipedia));
+        Assert.Equal(("Green.[2] Wet.", SourceUse.Cited), (saved.Text, saved.Wikipedia));
         Assert.Equal([passage], saved.Passages);
 
         Assert.True(await writer.DeleteAsync(journey.Id, "me"));

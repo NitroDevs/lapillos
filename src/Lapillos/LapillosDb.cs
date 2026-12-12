@@ -72,6 +72,7 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             section.ToTable("Sections");
             section.HasIndex("ConceptId", nameof(Section.Position)).IsUnique();
             section.Property(s => s.Wikipedia).HasConversion<string>();
+            section.Property(s => s.Zotero).HasConversion<string>();
             section.HasOne(s => s.Topic).WithMany().HasForeignKey("TopicId").OnDelete(DeleteBehavior.SetNull);
             section.HasMany(s => s.Highlights).WithOne().HasForeignKey("SectionId").IsRequired();
             section.HasMany(s => s.Passages).WithOne().HasForeignKey("SectionId").IsRequired();
@@ -90,6 +91,7 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
         {
             passage.ToTable("Passages");
             passage.HasIndex("SectionId", nameof(Passage.Number)).IsUnique();
+            passage.Property(p => p.Source).HasConversion<string>();
         });
         model.Entity<CrossLink>(link =>
         {

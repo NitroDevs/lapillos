@@ -50,7 +50,7 @@ public class ScriptedLanguageModelTests
         Assert.Contains("drawn from Wikipedia.[1] This one cites a passage that was never given.", text);
         Assert.DoesNotContain("[99]", text);
         var complete = events.OfType<TextCompleteEvent>().Single();
-        Assert.Equal(WikipediaUse.Cited, complete.Wikipedia);
+        Assert.Equal(SourceUse.Cited, complete.Wikipedia);
         Assert.Equal([1], complete.Cited.Select(p => p.Number));
     }
 

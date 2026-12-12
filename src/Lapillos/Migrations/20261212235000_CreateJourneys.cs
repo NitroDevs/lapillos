@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Lapillos.Migrations;
 
 /// <inheritdoc />
-public partial class _20261212225130_CreateJourneys : Migration
+public partial class _20261212235000_CreateJourneys : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -20,6 +20,7 @@ public partial class _20261212225130_CreateJourneys : Migration
                 StartedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
                 UpdatedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
                 UseWikipedia = table.Column<bool>(type: "INTEGER", nullable: false),
+                UseZotero = table.Column<bool>(type: "INTEGER", nullable: false),
                 Subject = table.Column<string>(type: "TEXT", nullable: true),
                 LastReadConceptId = table.Column<int>(type: "INTEGER", nullable: true)
             },
@@ -110,6 +111,7 @@ public partial class _20261212225130_CreateJourneys : Migration
                 Model = table.Column<string>(type: "TEXT", nullable: false),
                 WrittenAt = table.Column<DateTime>(type: "TEXT", nullable: false),
                 Wikipedia = table.Column<string>(type: "TEXT", nullable: false),
+                Zotero = table.Column<string>(type: "TEXT", nullable: false),
                 TopicId = table.Column<int>(type: "INTEGER", nullable: true),
                 ConceptId = table.Column<int>(type: "INTEGER", nullable: false)
             },
@@ -198,6 +200,10 @@ public partial class _20261212225130_CreateJourneys : Migration
                 Text = table.Column<string>(type: "TEXT", nullable: false),
                 RevisionId = table.Column<long>(type: "INTEGER", nullable: false),
                 RetrievedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
+                Source = table.Column<string>(type: "TEXT", nullable: false),
+                ItemKey = table.Column<string>(type: "TEXT", nullable: true),
+                CitationKey = table.Column<string>(type: "TEXT", nullable: true),
+                Reference = table.Column<string>(type: "TEXT", nullable: true),
                 SectionId = table.Column<int>(type: "INTEGER", nullable: false)
             },
             constraints: table =>

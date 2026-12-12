@@ -19,6 +19,7 @@ public enum RequestKind
 /// the Section in question.
 /// </param>
 /// <param name="UseWikipedia">Write from Wikipedia's passages, and cite them.</param>
+/// <param name="UseZotero">Write from the reader's Zotero library's passages too, and cite them.</param>
 /// <param name="Question">What the reader asks, when they ask something.</param>
 /// <param name="Highlight">The words the reader highlighted, when they did.</param>
 public record ConceptRequest(
@@ -30,7 +31,8 @@ public record ConceptRequest(
     string Text,
     bool UseWikipedia = false,
     string? Question = null,
-    string? Highlight = null);
+    string? Highlight = null,
+    bool UseZotero = false);
 
 public record RelatedTopic(string Name, string Why);
 
@@ -42,7 +44,7 @@ public abstract record ConceptEvent;
 
 public record TextEvent(string Chunk) : ConceptEvent;
 /// <param name="Cited">The Passages the text cites, with the numbers it cites them by.</param>
-public record TextCompleteEvent(WikipediaUse Wikipedia, IReadOnlyList<Passage> Cited) : ConceptEvent;
+public record TextCompleteEvent(SourceUse Wikipedia, IReadOnlyList<Passage> Cited, SourceUse Zotero = SourceUse.Off) : ConceptEvent;
 /// <param name="Subject">Null when the AI named none the app knows.</param>
 public record SummaryEvent(string Text, Subject? Subject) : ConceptEvent;
 public record CrossLinksEvent(IReadOnlyList<SuggestedCrossLink> Links) : ConceptEvent;

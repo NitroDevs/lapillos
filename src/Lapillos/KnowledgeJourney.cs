@@ -24,20 +24,23 @@ public enum Subject
     History, Society, Arts, IdeasAndBeliefs, EverydayLife,
 }
 
-/// <summary>What Wikipedia gave a Section.</summary>
-public enum WikipediaUse
+/// <summary>Where a Passage comes from.</summary>
+public enum Source { Wikipedia, Zotero }
+
+/// <summary>What one Source, Wikipedia or the reader's Zotero library, gave a Section.</summary>
+public enum SourceUse
 {
-    /// <summary>The journey does not use Wikipedia.</summary>
+    /// <summary>The journey does not use this Source.</summary>
     Off,
-    /// <summary>The text cites at least one Passage.</summary>
+    /// <summary>The text cites at least one of its Passages.</summary>
     Cited,
-    /// <summary>Wikipedia was read, but had nothing on this Concept, or nothing the text could use.</summary>
+    /// <summary>The Source was read, but had nothing on this Concept, or nothing the text could use.</summary>
     NothingSuitable,
-    /// <summary>Wikipedia could not be reached or answered with an error, so the text was written without it.</summary>
+    /// <summary>The Source could not be reached or answered with an error, so the text was written without it.</summary>
     Unreachable,
-    /// <summary>Wikipedia did not answer in time, so the text was written without it.</summary>
+    /// <summary>The Source did not answer in time, so the text was written without it.</summary>
     TooSlow,
-    /// <summary>Wikipedia had been asked too much lately and said so, so the text was written without it.</summary>
+    /// <summary>The Source had been asked too much lately and said so, so the text was written without it.</summary>
     Limited,
 }
 
@@ -58,6 +61,8 @@ public class KnowledgeJourney
     public DateTime UpdatedAt { get; private set; }
     /// <summary>Write each Section from Wikipedia's passages. Chosen when the journey starts.</summary>
     public bool UseWikipedia { get; private set; }
+    /// <summary>Write each Section from the reader's Zotero library too. Chosen when the journey starts.</summary>
+    public bool UseZotero { get; private set; }
     /// <summary>Judged by the AI from the starting Concept. Empty until that has been written.</summary>
     public Subject? Subject { get; private set; }
     /// <summary>Where to pick up again. Empty until a Concept has been opened.</summary>
@@ -70,11 +75,13 @@ public class KnowledgeJourney
 
     public Concept Root => Concepts.Single(c => c.Parent is null);
 
-    public static KnowledgeJourney Start(string startingConcept, string ownerId, DateTime now, bool useWikipedia = false)
+    public static KnowledgeJourney Start(
+        string startingConcept, string ownerId, DateTime now, bool useWikipedia = false, bool useZotero = false)
     {
         var journey = new KnowledgeJourney
         {
             Id = Guid.CreateVersion7(), OwnerId = ownerId, StartedAt = now, UpdatedAt = now, UseWikipedia = useWikipedia,
+            UseZotero = useZotero,
         };
         journey.Add(Tidy(startingConcept), "", null, ConceptOrigin.Start, now);
         return journey;
@@ -116,16 +123,17 @@ public class KnowledgeJourney
         section?.Text ?? string.Join("\n\n", concept.Sections.Select(s => s.Text)),
         UseWikipedia,
         question,
-        highlight);
+        highlight,
+        UseZotero);
 
     /// <summary>Adds finished text, with the Passages it cites. The first Section makes the Concept an explored one.</summary>
     public void AddSection(
         Concept concept, string text, string model, DateTime now,
-        WikipediaUse wikipedia = WikipediaUse.Off, IEnumerable<Passage>? cited = null)
+        SourceUse wikipedia = SourceUse.Off, IEnumerable<Passage>? cited = null, SourceUse zotero = SourceUse.Off)
     {
         concept.Sections.Add(new Section(concept.Sections.Count, text, model, now)
         {
-            Wikipedia = wikipedia, Passages = [.. cited ?? []],
+            Wikipedia = wikipedia, Zotero = zotero, Passages = [.. cited ?? []],
         });
         concept.ExploredAt ??= now;
         UpdatedAt = now;
@@ -275,7 +283,8 @@ public class Section(int position, string text, string model, DateTime writtenAt
     /// <summary>Which AI model wrote it.</summary>
     public string Model { get; private set; } = model;
     public DateTime WrittenAt { get; private set; } = writtenAt;
-    public WikipediaUse Wikipedia { get; init; }
+    public SourceUse Wikipedia { get; init; }
+    public SourceUse Zotero { get; init; }
     /// <summary>The Passages the text cites, by their numbers in it. Only these are kept.</summary>
     public List<Passage> Passages { get; init; } = [];
     /// <summary>In the order they were made.</summary>
@@ -323,12 +332,30 @@ public class Passage(int number, string title, string? heading, string text, lon
     public int Id { get; private set; }
     /// <summary>Counts from 1 within the Section that cites it.</summary>
     public int Number { get; private set; } = number;
-    /// <summary>The Wikipedia article it comes from.</summary>
+    public Source Source { get; init; }
+    /// <summary>The Wikipedia article it comes from, or the title of the Zotero item.</summary>
     public string Title { get; private set; } = title;
-    /// <summary>The article's section it comes from. Empty for the introduction.</summary>
+    /// <summary>
+    /// The article's section it comes from, empty for the introduction. For Zotero, "Abstract" or "Full text".
+    /// </summary>
     public string? Heading { get; private set; } = heading;
     public string Text { get; private set; } = text;
-    /// <summary>The revision of the article that was read, so that a citation can lead to exactly that text.</summary>
+    /// <summary>
+    /// The revision of the article that was read, so that a citation can lead to exactly that text. For Zotero, the
+    /// item's version.
+    /// </summary>
     public long RevisionId { get; private set; } = revisionId;
     public DateTime RetrievedAt { get; private set; } = retrievedAt;
+    /// <summary>The Zotero item's key, which leads to it in the reader's library.</summary>
+    public string? ItemKey { get; init; }
+    /// <summary>The Zotero item's citation key, as Better BibTeX gives it, such as <c>smith2024concrete</c>.</summary>
+    public string? CitationKey { get; init; }
+    /// <summary>Who wrote the Zotero item and when, such as "Smith and Jones, 2024".</summary>
+    public string? Reference { get; init; }
+
+    /// <summary>The same Passage under another number, for when two Sources' Passages are given to the model together.</summary>
+    public Passage Numbered(int number) => new(number, Title, Heading, Text, RevisionId, RetrievedAt)
+    {
+        Source = Source, ItemKey = ItemKey, CitationKey = CitationKey, Reference = Reference,
+    };
 }

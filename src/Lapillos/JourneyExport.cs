@@ -19,7 +19,7 @@ public record JourneyExport(
     IReadOnlyList<JourneyExport.VisitPart> Visits)
 {
     public const string FormatName = "lapillos-journey";
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
 
     /// <summary>
     /// Meant to be read by people too, so it is indented, and keeps characters such as &amp;, ' and č as they are. The
@@ -39,7 +39,8 @@ public record JourneyExport(
     /// <param name="Subject">The broad field it belongs to. Empty until its starting Concept has been written.</param>
     /// <param name="LastReadConceptId">Where reading last stopped. Empty until a Concept has been opened.</param>
     public record JourneyPart(
-        Guid Id, string Name, DateTime StartedAt, DateTime UpdatedAt, Subject? Subject, bool UseWikipedia, string? LastReadConceptId);
+        Guid Id, string Name, DateTime StartedAt, DateTime UpdatedAt, Subject? Subject, bool UseWikipedia, string? LastReadConceptId,
+        bool UseZotero);
 
     /// <param name="Origin">Whether the reader or the AI thought of it.</param>
     /// <param name="Status">Unexplored or Reading. Text still being written is not saved, so it is not here.</param>
@@ -49,18 +50,32 @@ public record JourneyExport(
 
     /// <param name="Model">The AI model that wrote it.</param>
     /// <param name="Wikipedia">What Wikipedia gave it.</param>
+    /// <param name="Zotero">What the reader's Zotero library gave it.</param>
     /// <param name="TopicId">The Concept it was made into, if it was.</param>
     public record SectionPart(
-        int Position, string Text, string Model, DateTime WrittenAt, WikipediaUse Wikipedia, string? TopicId,
-        IReadOnlyList<HighlightPart> Highlights, IReadOnlyList<PassagePart> Passages);
+        int Position, string Text, string Model, DateTime WrittenAt, SourceUse Wikipedia, string? TopicId,
+        IReadOnlyList<HighlightPart> Highlights, IReadOnlyList<PassagePart> Passages, SourceUse Zotero);
 
     /// <param name="Start">How many characters of the Section come before it, not counting spaces or citations.</param>
     public record HighlightPart(string Words, int Start, string TopicId, DateTime CreatedAt);
 
     /// <param name="Number">The number the Section's text cites it by.</param>
+    /// <param name="RevisionId">The Wikipedia article's revision, or the Zotero item's version.</param>
+    /// <param name="ArticleUrl">Wikipedia only, like <paramref name="RevisionUrl"/> and <paramref name="Licence"/>.</param>
+    /// <param name="ItemKey">Zotero only, like <paramref name="CitationKey"/> and <paramref name="Reference"/>.</param>
     public record PassagePart(
-        int Number, string Title, string? Heading, string Text, long RevisionId, DateTime RetrievedAt,
-        string ArticleUrl, string RevisionUrl, string Licence);
+        int Number, Source Source, string Title, string? Heading, string Text, long RevisionId, DateTime RetrievedAt,
+        string? ArticleUrl, string? RevisionUrl, string? Licence, string? ItemKey, string? CitationKey, string? Reference)
+    {
+        /// <summary>With the same links the browser is given.</summary>
+        public static PassagePart Of(Passage p)
+        {
+            var shown = View.Of(p);
+            return new(
+                p.Number, p.Source, p.Title, p.Heading, p.Text, p.RevisionId, p.RetrievedAt,
+                shown.ArticleUrl, shown.RevisionUrl, shown.Licence, p.ItemKey, p.CitationKey, p.Reference);
+        }
+    }
 
     /// <param name="Reads">The Cross-link as the sentence it stands for: from, label, to.</param>
     public record CrossLinkPart(string Id, string From, string To, string Label, string Reads, DateTime CreatedAt);
@@ -87,7 +102,7 @@ public record JourneyExport(
     public static JourneyExport Of(KnowledgeJourney journey, DateTime now) => new(
         FormatName, CurrentVersion, now,
         new(journey.Id, journey.Root.Name, journey.StartedAt, journey.UpdatedAt, journey.Subject, journey.UseWikipedia,
-            journey.LastReadConceptId is { } id ? View.Id(id) : null),
+            journey.LastReadConceptId is { } id ? View.Id(id) : null, journey.UseZotero),
         [.. journey.Concepts.Select(c => new ConceptPart(
             View.Id(c), c.Name, c.Why, c.Parent is null ? null : View.Id(c.Parent), c.Origin, c.Side, c.Tone,
             c.ExploredAt is null ? ExplorationStatus.Unexplored : ExplorationStatus.Reading, c.Summary,
@@ -95,9 +110,8 @@ public record JourneyExport(
             [.. c.Sections.OrderBy(s => s.Position).Select(s => new SectionPart(
                 s.Position, s.Text, s.Model, s.WrittenAt, s.Wikipedia, s.Topic is null ? null : View.Id(s.Topic),
                 [.. s.Highlights.OrderBy(h => h.Id).Select(h => new HighlightPart(h.Words, h.Start, View.Id(h.Topic), h.CreatedAt))],
-                [.. s.Passages.OrderBy(p => p.Number).Select(p => new PassagePart(
-                    p.Number, p.Title, p.Heading, p.Text, p.RevisionId, p.RetrievedAt,
-                    WikipediaClient.ArticleUrl(p.Title), WikipediaClient.RevisionUrl(p.RevisionId), WikipediaClient.Licence))]))]))],
+                [.. s.Passages.OrderBy(p => p.Number).Select(PassagePart.Of)],
+                s.Zotero))]))],
         [.. journey.CrossLinks.Select(l => new CrossLinkPart(
             $"l{l.Id}", View.Id(l.From), View.Id(l.To), l.Label, $"{l.From.Name} {l.Label} {l.To.Name}", l.CreatedAt))],
         [.. journey.Visits.OrderBy(v => v.Id).Select(v => new VisitPart(View.Id(v.Concept), v.At))]);

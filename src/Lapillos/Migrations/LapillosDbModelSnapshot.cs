@@ -15,7 +15,7 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261212225130_CreateJourneys";
+    public override string LastMigrationId => "20261212235000_CreateJourneys";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -176,6 +176,9 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                 b.Property<bool>("UseWikipedia")
                     .HasColumnType("INTEGER");
 
+                b.Property<bool>("UseZotero")
+                    .HasColumnType("INTEGER");
+
                 b.HasKey("Id");
 
                 b.HasIndex("OwnerId", "UpdatedAt");
@@ -189,11 +192,20 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("INTEGER");
 
+                b.Property<string>("CitationKey")
+                    .HasColumnType("TEXT");
+
                 b.Property<string>("Heading")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("ItemKey")
                     .HasColumnType("TEXT");
 
                 b.Property<int>("Number")
                     .HasColumnType("INTEGER");
+
+                b.Property<string>("Reference")
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("RetrievedAt")
                     .HasColumnType("TEXT");
@@ -203,6 +215,10 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
 
                 b.Property<int>("SectionId")
                     .HasColumnType("INTEGER");
+
+                b.Property<string>("Source")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Text")
                     .IsRequired()
@@ -248,6 +264,10 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT");
 
                 b.Property<DateTime>("WrittenAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Zotero")
+                    .IsRequired()
                     .HasColumnType("TEXT");
 
                 b.HasKey("Id");

@@ -183,12 +183,12 @@ public class WikipediaClientTests
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.InternalServerError, "{}", WikipediaUse.Unreachable)]
-    [InlineData(HttpStatusCode.TooManyRequests, "{}", WikipediaUse.Limited)]
-    [InlineData(HttpStatusCode.OK, """{ "error": { "code": "ratelimited" } }""", WikipediaUse.Limited)]
-    [InlineData(HttpStatusCode.OK, """{ "error": { "code": "internal_api_error" } }""", WikipediaUse.Unreachable)]
-    [InlineData(HttpStatusCode.OK, "<html>not json</html>", WikipediaUse.Unreachable)]
-    public async Task A_failed_search_says_why(HttpStatusCode status, string body, WikipediaUse failure)
+    [InlineData(HttpStatusCode.InternalServerError, "{}", SourceUse.Unreachable)]
+    [InlineData(HttpStatusCode.TooManyRequests, "{}", SourceUse.Limited)]
+    [InlineData(HttpStatusCode.OK, """{ "error": { "code": "ratelimited" } }""", SourceUse.Limited)]
+    [InlineData(HttpStatusCode.OK, """{ "error": { "code": "internal_api_error" } }""", SourceUse.Unreachable)]
+    [InlineData(HttpStatusCode.OK, "<html>not json</html>", SourceUse.Unreachable)]
+    public async Task A_failed_search_says_why(HttpStatusCode status, string body, SourceUse failure)
     {
         var found = await Client(new Answers((status, body))).FindAsync("Mercury", null, null, CancellationToken.None);
 
@@ -203,7 +203,7 @@ public class WikipediaClientTests
 
         var found = await Client(redirect).FindAsync("Mercury", null, null, CancellationToken.None);
 
-        Assert.Equal(WikipediaUse.Unreachable, found.Failure);
+        Assert.Equal(SourceUse.Unreachable, found.Failure);
         Assert.Single(redirect.Asked);
     }
 
@@ -214,7 +214,7 @@ public class WikipediaClientTests
 
         var found = await Client(new Answers(Search) { Delay = TimeSpan.FromSeconds(10) }).FindAsync("Mercury", null, null, limit.Token);
 
-        Assert.Equal(WikipediaUse.TooSlow, found.Failure);
+        Assert.Equal(SourceUse.TooSlow, found.Failure);
     }
 
     [Fact]

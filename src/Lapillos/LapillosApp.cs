@@ -19,6 +19,7 @@ public static class LapillosApp
         else
             builder.Services.AddSingleton<IWikipedia>(s => new WikipediaClient(
                 builder.Configuration["Wikipedia:Contact"]!, s.GetRequiredService<ILogger<WikipediaClient>>()));
+        builder.Services.AddSources(builder.Configuration);
         builder.Services.AddSingleton<ConceptGenerator>();
         builder.Services.AddSingleton<JourneyWriter>();
         builder.Services.AddWritingLimit(builder.Configuration);
@@ -39,6 +40,7 @@ public static class LapillosApp
         app.UseCloudflareAccess();
         app.UseSameSiteApi();
         app.MapJourneys();
+        app.MapSources();
         app.MapWebApp();
         return app;
     }

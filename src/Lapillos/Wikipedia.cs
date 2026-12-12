@@ -10,9 +10,9 @@ namespace Lapillos;
 /// <summary>What Wikipedia gave for a Concept.</summary>
 /// <param name="Passages">Numbered from 1, best match first. Empty when nothing suitable was found.</param>
 /// <param name="Failure">Why there was no answer: unreachable, too slow or limited. Empty when there was one.</param>
-public record WikipediaFinding(IReadOnlyList<Passage> Passages, WikipediaUse? Failure = null)
+public record WikipediaFinding(IReadOnlyList<Passage> Passages, SourceUse? Failure = null)
 {
-    public static WikipediaFinding Failed(WikipediaUse failure) => new([], failure);
+    public static WikipediaFinding Failed(SourceUse failure) => new([], failure);
 }
 
 /// <summary>The seam to Wikipedia.</summary>
@@ -170,7 +170,7 @@ public partial class WikipediaClient : IWikipedia, IDisposable
     }
 
     /// <summary>Words that carry meaning, cut short so that "temple" meets "temples".</summary>
-    private static HashSet<string> WordsOf(string text) =>
+    internal static HashSet<string> WordsOf(string text) =>
         [.. Word().Matches(text.ToLowerInvariant()).Select(m => m.Value.Length > 6 ? m.Value[..6] : m.Value)];
 
     /// <summary>
@@ -223,7 +223,7 @@ public partial class WikipediaClient : IWikipedia, IDisposable
     }
 
     /// <summary>Cuts text to at most <paramref name="max"/> characters, at the end of a sentence where there is one.</summary>
-    private static string Shorten(string text, int max)
+    internal static string Shorten(string text, int max)
     {
         if (text.Length <= max) return text;
         var end = text.LastIndexOfAny(['.', '!', '?'], max - 1);
@@ -308,11 +308,11 @@ public partial class WikipediaClient : IWikipedia, IDisposable
     private static bool IsWikipediasFault(Exception e) =>
         e is OperationCanceledException or HttpRequestException or JsonException or InvalidOperationException or KeyNotFoundException;
 
-    private static WikipediaUse FailureOf(Exception e) => e switch
+    private static SourceUse FailureOf(Exception e) => e switch
     {
-        OperationCanceledException => WikipediaUse.TooSlow,
-        HttpRequestException { StatusCode: HttpStatusCode.TooManyRequests } => WikipediaUse.Limited,
-        _ => WikipediaUse.Unreachable,
+        OperationCanceledException => SourceUse.TooSlow,
+        HttpRequestException { StatusCode: HttpStatusCode.TooManyRequests } => SourceUse.Limited,
+        _ => SourceUse.Unreachable,
     };
 
     public void Dispose()

@@ -11,8 +11,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Lapillos.Migrations;
 
 [DbContext(typeof(LapillosDb))]
-[Migration("20261212225130_CreateJourneys")]
-partial class _20261212225130_CreateJourneys
+[Migration("20261212235000_CreateJourneys")]
+partial class _20261212235000_CreateJourneys
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -174,6 +174,9 @@ partial class _20261212225130_CreateJourneys
                 b.Property<bool>("UseWikipedia")
                     .HasColumnType("INTEGER");
 
+                b.Property<bool>("UseZotero")
+                    .HasColumnType("INTEGER");
+
                 b.HasKey("Id");
 
                 b.HasIndex("OwnerId", "UpdatedAt");
@@ -187,11 +190,20 @@ partial class _20261212225130_CreateJourneys
                     .ValueGeneratedOnAdd()
                     .HasColumnType("INTEGER");
 
+                b.Property<string>("CitationKey")
+                    .HasColumnType("TEXT");
+
                 b.Property<string>("Heading")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("ItemKey")
                     .HasColumnType("TEXT");
 
                 b.Property<int>("Number")
                     .HasColumnType("INTEGER");
+
+                b.Property<string>("Reference")
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("RetrievedAt")
                     .HasColumnType("TEXT");
@@ -201,6 +213,10 @@ partial class _20261212225130_CreateJourneys
 
                 b.Property<int>("SectionId")
                     .HasColumnType("INTEGER");
+
+                b.Property<string>("Source")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Text")
                     .IsRequired()
@@ -246,6 +262,10 @@ partial class _20261212225130_CreateJourneys
                     .HasColumnType("TEXT");
 
                 b.Property<DateTime>("WrittenAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Zotero")
+                    .IsRequired()
                     .HasColumnType("TEXT");
 
                 b.HasKey("Id");

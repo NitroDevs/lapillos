@@ -1,7 +1,7 @@
 // Citations in a Section's text: a Passage's number in square brackets, such as [2], straight after punctuation or a
 // space. The server has already removed any number it did not issue. Only the Passages it sends can be opened.
 
-import type { PassageView, SectionView, WikipediaUse } from './ai';
+import type { PassageView, SectionView, SourceUse } from './ai';
 
 export type CitationPart = { text: string } | { number: number };
 
@@ -107,7 +107,7 @@ export function closestPart(passage: string, citing: string): { text: string; cu
 const MODEL_ONLY = 'Source: Model. Written by AI and not checked against references.';
 
 /** Why Wikipedia gave a Section nothing, when it should have. */
-const FAILURES: Partial<Record<WikipediaUse, string>> = {
+const FAILURES: Partial<Record<SourceUse, string>> = {
   Unreachable: "Wikipedia couldn't be reached",
   TooSlow: 'Wikipedia took too long to answer',
   Limited: 'Wikipedia asked the app to slow down',

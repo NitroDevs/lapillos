@@ -53,10 +53,10 @@ public sealed class JourneyExportTests : IDisposable
 
         var export = (await Export(journey.Id, "me"))!;
 
-        Assert.Equal(("lapillos-journey", 3, Now), (export.Format, export.Version, export.ExportedAt));
+        Assert.Equal(("lapillos-journey", 4, Now), (export.Format, export.Version, export.ExportedAt));
         var saved = (await writer.FindAsync(journey.Id, "me"))!;
         Assert.Equal(
-            new JourneyExport.JourneyPart(journey.Id, "Leaf", saved.StartedAt, saved.UpdatedAt, null, true, $"c{chlorophyll}"),
+            new JourneyExport.JourneyPart(journey.Id, "Leaf", saved.StartedAt, saved.UpdatedAt, null, true, $"c{chlorophyll}", false),
             export.Journey);
 
         // Every Concept, parents first, with the Related Topics nobody explored yet.
@@ -80,7 +80,7 @@ public sealed class JourneyExportTests : IDisposable
         // All the text, in order, with what each Section cited.
         Assert.Equal([0, 1], root.Sections.Select(s => s.Position));
         var first = root.Sections[0];
-        Assert.Equal(("Green.[2] Wet.", "fake", WikipediaUse.Cited), (first.Text, first.Model, first.Wikipedia));
+        Assert.Equal(("Green.[2] Wet.", "fake", SourceUse.Cited), (first.Text, first.Model, first.Wikipedia));
         var passage = Assert.Single(first.Passages);
         Assert.Equal(
             (2, "Leaf", "History", "A second scripted passage, as if from the History section of the article on Leaf.", 1L),
@@ -88,6 +88,8 @@ public sealed class JourneyExportTests : IDisposable
         Assert.Equal(
             ("https://en.wikipedia.org/wiki/Leaf", "https://en.wikipedia.org/w/index.php?oldid=1", "CC BY-SA 4.0"),
             (passage.ArticleUrl, passage.RevisionUrl, passage.Licence));
+        Assert.Equal((Source.Wikipedia, null, null), (passage.Source, passage.ItemKey, passage.CitationKey));
+        Assert.Equal(SourceUse.Off, first.Zotero);
         Assert.NotEqual(default, passage.RetrievedAt);
 
         var link = Assert.Single(export.CrossLinks);

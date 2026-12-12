@@ -63,7 +63,7 @@ export interface CrossLink {
 }
 
 /** What Wikipedia gave a Section. */
-export type WikipediaUse = 'Off' | 'Cited' | 'NothingSuitable' | 'Unreachable' | 'TooSlow' | 'Limited';
+export type SourceUse = 'Off' | 'Cited' | 'NothingSuitable' | 'Unreachable' | 'TooSlow' | 'Limited';
 
 /** A numbered piece of a Wikipedia article that a Section cites. Its links are built by the server. */
 export interface PassageView {
@@ -83,7 +83,7 @@ export interface SectionView {
   /** Null while it is being written. ISO 8601. */
   writtenAt: string | null;
   /** Null while it is being written. */
-  wikipedia: WikipediaUse | null;
+  wikipedia: SourceUse | null;
   passages: PassageView[];
   /** The Concept it was made into, if it was. */
   topic?: TopicView | null;
@@ -159,7 +159,7 @@ export interface LibraryFilter {
 
 export type ConceptEvent =
   | { type: 'text'; chunk: string }
-  | { type: 'textComplete'; writtenAt: string; wikipedia: WikipediaUse; passages: PassageView[] }
+  | { type: 'textComplete'; writtenAt: string; wikipedia: SourceUse; passages: PassageView[] }
   | { type: 'connected'; summary: string; concepts: ConceptView[]; crossLinks: CrossLink[] }
   | { type: 'alreadyOnMap'; conceptId: string; crossLink: CrossLink | null };
 
