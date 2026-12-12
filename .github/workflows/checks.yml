@@ -51,3 +51,16 @@ jobs:
             src/web/playwright-report/
             src/web/test-results/
           retention-days: 14
+
+  image:
+    # Builds the deployable image and checks that it runs. Nothing is pushed or deployed.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build the image
+        run: docker build --tag lapillos .
+
+      - name: Check the image
+        run: deploy/check-image.sh lapillos

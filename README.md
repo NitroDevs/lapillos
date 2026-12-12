@@ -99,6 +99,63 @@ dotnet run --project src/Lapillos -- --webroot ../web/dist
 Then open http://localhost:5180. The server serves the web app only when its web root holds an `index.html`: `wwwroot`
 next to the server, or the folder given by `--webroot`. Otherwise it answers only under `/api`, as in development.
 
+## Deploying
+
+The plan, from [the hosting report](docs/research/hosting.md): one container on Fly.io with a small disk, reached only
+through a Cloudflare Tunnel, with Cloudflare Access letting in one email address. Nothing here has been deployed yet.
+
+The `Dockerfile` builds the web app and the server into one image, with `cloudflared`, the tunnel program. Inside the
+container the server listens only on `localhost:8080`, so only the tunnel reaches it, and the database is
+`/data/lapillos.db`, on Fly's disk. `fly.toml` gives the app no public port. GitHub Actions builds the image and checks it
+with `deploy/check-image.sh` on every push, but never pushes or deploys it.
+
+To build the image and try it on your own computer, with the scripted model, at http://localhost:8080:
+
+```powershell
+docker build --tag lapillos .
+docker run --rm -p 8080:8080 -e ASPNETCORE_URLS=http://+:8080 -e LanguageModel=Scripted lapillos
+```
+
+### Settings the container reads
+
+| Setting | What it is |
+| --- | --- |
+| `OpenAI__ApiKey` | The OpenAI key. A secret |
+| `TUNNEL_TOKEN` | The Cloudflare Tunnel's token. A secret. Without it, `cloudflared` doesn't start |
+| `AllowedHosts` | The address people use, such as `lapillos.example.com`. Until it is set, every request through the tunnel is refused |
+| `WritingLimit__PerHour`, `WritingLimit__AtOnce` | The limits on writing, if not 60 and 4 |
+
+### First deploy
+
+These steps are yours: they need your accounts, your domain and your card.
+
+1. **OpenAI.** Make a project just for Lapillos, with its own key, and set the project's monthly budget. Test that the
+   budget stops requests, with a tiny amount, before going on.
+2. **Domain.** Have a domain on Cloudflare. Access needs one.
+3. **Tunnel.** In Cloudflare Zero Trust, under Networks, Tunnels, create a tunnel of type Cloudflared and copy its
+   token. Add a public hostname, such as `lapillos.example.com`, with the service `HTTP` and `localhost:8080`.
+4. **Access.** Under Access, Applications, add a self-hosted application for that hostname, with one policy: Allow,
+   Include, Emails, your address. Use the one-time PIN as the login method. In its cookie settings, turn on HttpOnly
+   and set SameSite to Lax. Turn on the tunnel's "Protect with Access" for the hostname too. Protect the email account
+   with two-factor sign-in, because it becomes the key.
+5. **Fly.** Install `flyctl` and sign in with `fly auth login`, adding a card for the monthly allowance. Choose an app
+   name, put it in `fly.toml` as `app`, then create the app, its disk and its secrets, and deploy one machine:
+
+   ```powershell
+   fly apps create <your-app-name>
+   fly volumes create lapillos_data --region ord --size 1
+   fly secrets set --stage OpenAI__ApiKey=<key> TUNNEL_TOKEN=<token> AllowedHosts=lapillos.example.com
+   fly deploy --ha=false
+   ```
+
+   `--ha=false` keeps it to one machine: only one may use the database.
+6. **Check it.** Open the address on your phone. You should get Cloudflare's login page first, then the app. `fly logs`
+   shows the server and the tunnel.
+
+Fly keeps a daily snapshot of the disk for 5 days, which is not a backup kept anywhere else. Copying the database off
+Fly comes later. Not yet tested anywhere: the whole path through Fly, the tunnel and Access, streaming through it, and
+whether 512 MB is enough for both programs.
+
 ## Wikipedia
 
 Tick **Use Wikipedia** when starting a journey to have its text written from Wikipedia. It is off by default, and a
@@ -162,11 +219,13 @@ src/web/              React and React Flow
   src/layout.ts       Where every Concept goes
   e2e/                End-to-end tests in a browser, with Playwright
 tests/Lapillos.Tests  Server tests, using a fake model
+deploy/               What runs inside the container, and the check of a built image
+Dockerfile, fly.toml  The deployable image, and how Fly runs it
 ```
 
 ## Database
 
-The server creates `src/Lapillos/data/lapillos.db` (SQLite, ignored by git) when it starts, from the migration in
+The server creates `src/Lapillos/data/lapillos.db` (SQLite, ignored by git), or `/data/lapillos.db` in the container, when it starts, from the migration in
 `src/Lapillos/Migrations`. That file holds every journey, and nothing backs it up yet. To copy it, stop the server
 first.
 

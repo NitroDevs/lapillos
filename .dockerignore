@@ -1,0 +1,13 @@
+.git/
+.github/
+.claude/
+docs/
+specs/
+tests/
+**/bin/
+**/obj/
+**/node_modules/
+src/Lapillos/data/
+src/web/dist/
+src/web/playwright-report/
+src/web/test-results/
