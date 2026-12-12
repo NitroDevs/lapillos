@@ -217,6 +217,7 @@ button:disabled {
     color 200ms 160ms,
     border-radius 420ms var(--settle),
     box-shadow 420ms,
+    scale 420ms var(--settle),
     opacity 260ms;
 }
 .stone[data-tone='0'] {
@@ -236,6 +237,14 @@ button:disabled {
 .stone:not([data-open]):has(:hover) {
   box-shadow: 0 16px 22px -13px rgb(37 43 41 / 0.75);
 }
+/* Another Concept is in focus. Colours sink towards the ground; names stay readable. */
+.stone[data-dimmed]:not(:has(:hover)) {
+  --on-stone-soft: #59625d;
+  scale: 0.97;
+  color: var(--ink-soft);
+  background: color-mix(in srgb, var(--stone) 38%, var(--ash));
+  box-shadow: 0 0 0 1px rgb(43 50 48 / 0.12);
+}
 .stone[data-cursor]:not([data-open]) {
   outline: 3px solid var(--basalt);
   outline-offset: 4px;
@@ -246,6 +255,12 @@ button:disabled {
   background: rgb(248 249 245 / 0.3);
   border: 1.5px dashed #7d8781;
   border-radius: 36px;
+  box-shadow: none;
+}
+/* Not see-through, or the ground's pebbles would show more as the topic recedes. */
+.stone[data-status='Unexplored'][data-dimmed]:not(:has(:hover)) {
+  background: none;
+  border-color: #a3aba5;
   box-shadow: none;
 }
 .stone[data-status='Unexplored']:has(:hover),
@@ -324,10 +339,37 @@ button:disabled {
   font-weight: 700;
   color: var(--ember);
 }
+.marks {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 12px;
+  margin-top: 3px;
+}
 .grit {
   display: flex;
   gap: 5px;
-  margin-top: 5px;
+}
+.link-mark {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: clamp(12px, calc(10px / var(--zoom)), 22px);
+  font-weight: 650;
+  line-height: 1;
+  color: var(--link);
+}
+.stone[data-tone='0'] .link-mark {
+  color: #a9c3e8;
+}
+.link-mark svg {
+  width: 1.5em;
+  fill: currentColor;
+}
+.link-mark path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
 }
 .grit i {
   width: 9px;
@@ -657,35 +699,57 @@ button:disabled {
   stroke-width: 1.5;
   stroke-dasharray: 2 7;
 }
+.branch[data-dimmed] {
+  stroke: #b3bab4;
+}
 .branch[data-folded] {
   opacity: 0;
 }
 .cross-link {
-  opacity: 0.6;
-  color: var(--link);
-  transition: opacity 250ms;
+  fill: none;
+  stroke: var(--link);
+  stroke-width: calc(1.8px / clamp(0.5, var(--zoom), 1));
+  stroke-dasharray: 9 7;
+  opacity: 0.38;
+  transition: opacity 320ms;
   animation: link-in 900ms 200ms backwards;
+}
+.cross-link[data-dimmed] {
+  opacity: 0.16;
 }
 @keyframes link-in {
   from { opacity: 0; }
 }
-.cross-link[data-touches] {
+/* Above every pebble, but below the card, so that nothing runs across the text. */
+.connections.in-front {
+  z-index: 10;
+}
+.in-front g {
+  opacity: 0;
+  transition: opacity 320ms;
+}
+.in-front g[data-in-front] {
   opacity: 1;
 }
-.cross-link path {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: calc(2.2px / clamp(0.5, var(--zoom), 1));
-  stroke-dasharray: 9 7;
+.in-front .cross-link {
+  stroke-width: calc(2.4px / clamp(0.4, var(--zoom), 1));
+  opacity: 1;
 }
-.cross-link circle {
-  fill: currentColor;
+/* A band of ground colour that keeps the line apart from whatever it crosses. */
+.in-front .casing {
+  fill: none;
+  stroke: var(--ash);
+  stroke-width: calc(6px / clamp(0.4, var(--zoom), 1));
+  opacity: 0.65;
+}
+.in-front circle {
+  fill: var(--link);
 }
 .link-label {
   position: absolute;
   left: 0;
   top: 0;
-  z-index: 10;
+  z-index: 12;
   padding: 4px 12px 5px;
   border-radius: 14px;
   background: var(--link);
@@ -695,7 +759,12 @@ button:disabled {
   line-height: 18px;
   white-space: nowrap;
   pointer-events: none;
-  animation: appear 500ms 300ms backwards;
+  box-shadow: 0 0 0 2px var(--ash);
+  opacity: 0;
+  transition: opacity 320ms;
+}
+.link-label[data-in-front] {
+  opacity: 1;
 }
 
 /* ---- Around the edges ------------------------------------------------------------------------ */

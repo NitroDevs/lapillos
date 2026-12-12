@@ -6,6 +6,8 @@ export interface StoneActions {
   exploreInBackground(id: string): void;
   setCursor(id: string): void;
   setHover(id: string | null): void;
+  /** Singles out one of the open Concept's Cross-links. */
+  pointAtLink(id: string | null): void;
   ask(id: string, kind: 'tellMeMore' | 'moreTopics'): void;
   showWholeMap(): void;
 }

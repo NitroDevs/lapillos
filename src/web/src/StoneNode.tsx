@@ -25,6 +25,10 @@ export interface StoneData extends Record<string, unknown> {
   /** For a Related Topic whose name is already a Concept elsewhere. */
   alreadyOnMap: boolean;
   links: CardLink[];
+  /** How many Cross-links the pebble is marked with. */
+  crossLinks: number;
+  /** Dropped back, because another Concept is in focus. */
+  dimmed: boolean;
 }
 export type StoneNodeType = Node<StoneData, 'stone'>;
 
@@ -34,7 +38,7 @@ const READABLE_ZOOM = 0.62;
 export const StoneNode = ({ data }: NodeProps<StoneNodeType>) => <StoneFace {...data} />;
 
 const StoneFace = memo(function StoneFace(data: StoneData) {
-  const { concept, isOpen, isCursor, folded } = data;
+  const { concept, isOpen, isCursor, folded, dimmed } = data;
   // An open Concept can be Unexplored when writing it failed. It still looks like a card.
   const isTopic = concept.status === 'Unexplored' && !isOpen;
   const card = useLingering(isOpen, 260);
@@ -48,7 +52,9 @@ const StoneFace = memo(function StoneFace(data: StoneData) {
       data-open={isOpen || undefined}
       data-cursor={isCursor || undefined}
       data-folded={folded || undefined}
-      onPointerEnter={() => setHover(concept.id)}
+      data-dimmed={dimmed || undefined}
+      // Not onPointerEnter, which also fires when the map moves a stone under a pointer lying still.
+      onPointerMove={() => setHover(concept.id)}
       onPointerLeave={() => setHover(null)}
     >
       {isTopic ? <TopicFace {...data} /> : <PebbleFace {...data} />}
@@ -88,7 +94,7 @@ function TopicFace({ concept, folded, alreadyOnMap }: StoneData) {
   );
 }
 
-function PebbleFace({ concept, isOpen, unexplored }: StoneData) {
+function PebbleFace({ concept, isOpen, unexplored, crossLinks }: StoneData) {
   const actions = useContext(StoneActionsContext);
   const isNew = concept.status === 'Reading' && !concept.opened;
   return (
@@ -102,12 +108,26 @@ function PebbleFace({ concept, isOpen, unexplored }: StoneData) {
     >
       <span className="name">{concept.name}</span>
       <span className="summary">{concept.status === 'Loading' ? 'Loading…' : concept.summary}</span>
-      {isNew && <span className="new">Ready to read</span>}
-      {!isNew && unexplored > 0 && (
-        <span className="grit" aria-label={`${unexplored} Related Topics not explored yet`}>
-          {Array.from({ length: Math.min(unexplored, 8) }, (_, i) => (
-            <i key={i} />
-          ))}
+      {(isNew || unexplored > 0 || crossLinks > 0) && (
+        <span className="marks">
+          {isNew && <span className="new">Ready to read</span>}
+          {!isNew && unexplored > 0 && (
+            <span className="grit" aria-label={`${unexplored} Related Topics not explored yet`}>
+              {Array.from({ length: Math.min(unexplored, 8) }, (_, i) => (
+                <i key={i} />
+              ))}
+            </span>
+          )}
+          {crossLinks > 0 && (
+            <span className="link-mark" role="img" aria-label={`${crossLinks} Cross-link${crossLinks > 1 ? 's' : ''}`}>
+              <svg viewBox="0 0 20 12" aria-hidden="true">
+                <path d="M3 9Q10 -3 17 9" />
+                <circle cx="3" cy="9" r="2.4" />
+                <circle cx="17" cy="9" r="2.4" />
+              </svg>
+              {crossLinks}
+            </span>
+          )}
         </span>
       )}
     </button>
@@ -194,7 +214,15 @@ function CardFace({ concept, isOpen, links }: StoneData) {
                   {links.map((l) => (
                     <li key={l.id}>
                       {l.outgoing ? <span>{concept.name} {l.label} </span> : null}
-                      <button onClick={() => actions.open(l.otherId)}>{l.otherName}</button>
+                      <button
+                        onClick={() => actions.open(l.otherId)}
+                        onPointerEnter={() => actions.pointAtLink(l.id)}
+                        onPointerLeave={() => actions.pointAtLink(null)}
+                        onFocus={() => actions.pointAtLink(l.id)}
+                        onBlur={() => actions.pointAtLink(null)}
+                      >
+                        {l.otherName}
+                      </button>
                       {l.outgoing ? null : <span> {l.label} {concept.name}</span>}
                     </li>
                   ))}
@@ -231,7 +259,7 @@ function CardFace({ concept, isOpen, links }: StoneData) {
 const Section = memo(function Section({ text, arriving }: { text: string; arriving: boolean }) {
   return (
     <section className={arriving ? 'arriving' : undefined}>
-      <Markdown remarkPlugins={[remarkGfm]} disallowedElements={['img']}>
+      <Markdown remarkPlugins={[remarkGfm]} disallowedElements={['img', 'a']} unwrapDisallowed>
         {arriving ? closeOpenMarkup(text) : text}
       </Markdown>
     </section>

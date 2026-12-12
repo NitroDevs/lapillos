@@ -40,6 +40,9 @@ paid API calls. Nothing is saved yet: reloading the page clears the map.
 - Wheel over the text scrolls it. Wheel over the ground zooms, and dragging pans.
 - Arrow keys point, Enter opens, Esc steps back to the text and then to the whole map.
 - Backspace returns to the previous Concept, F shows the whole map, C toggles Cross-links.
+- The small arc and number on a Concept count its Cross-links. Point at it, by pointer or arrow keys, to
+  bring them forward while the rest of the map dims.
+- On the whole map, Esc or a click on the ground lets go, so that the map shows evenly again.
 
 ## Layout
 

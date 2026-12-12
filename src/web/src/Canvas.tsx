@@ -3,6 +3,7 @@ import { MiniMap, ReactFlow, ReactFlowProvider, useReactFlow, useViewportStore, 
 import { StoneActionsContext, type StoneActions } from './actions';
 import { sameName } from './ai';
 import { Connections } from './Connections';
+import { foregroundOf, hasCrossLinks, useHover } from './focus';
 import { Ground } from './Ground';
 import { useJourney, type CrossLink } from './journey';
 import { boundsOf, layOut, type Stone } from './layout';
@@ -43,7 +44,10 @@ function Map_({ startingConcept, onLeave }: { startingConcept: string; onLeave: 
   const [activeId, setActiveId] = useState(journey.rootId);
   const [isOpen, setIsOpen] = useState(true);
   const [cursorId, setCursorId] = useState(journey.rootId);
-  const [hoverId, setHover] = useState<string | null>(null);
+  const { hoverId, setHover, forgetHover } = useHover();
+  const [pointedLinkId, setPointedLink] = useState<string | null>(null);
+  /** True once the reader lets go of the focus on the whole map, to see all of it evenly. */
+  const [atRest, setAtRest] = useState(false);
   const [trail, setTrail] = useState([journey.rootId]);
   const [showCrossLinks, setShowCrossLinks] = useState(true);
   const [card, setCard] = useState(cardSize);
@@ -65,6 +69,16 @@ function Map_({ startingConcept, onLeave }: { startingConcept: string; onLeave: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shape, openId, activeId, card]);
   const frame = useSettling(stones);
+
+  // ---- Focus --------------------------------------------------------------------------------------
+
+  // Pointing at a Concept without Cross-links leaves the focus where it was, as there is nothing to show.
+  const focusId =
+    [hoverId, atRest ? null : cursorId, openId].find((id) => id && showCrossLinks && hasCrossLinks(journey, id)) ?? null;
+  const foreground = useMemo(
+    () => (focusId ? foregroundOf(journey, focusId, openId, pointedLinkId) : null),
+    [journey, focusId, openId, pointedLinkId],
+  );
 
   // ---- Camera -------------------------------------------------------------------------------------
 
@@ -121,9 +135,14 @@ function Map_({ startingConcept, onLeave }: { startingConcept: string; onLeave: 
 
   // ---- Moving between Concepts --------------------------------------------------------------------
 
+  const setCursor = useCallback((id: string) => {
+    setCursorId(id);
+    setAtRest(false);
+  }, []);
   const show = (id: string) => {
     setActiveId(id);
-    setCursorId(id);
+    setCursor(id);
+    setPointedLink(null);
     setIsOpen(true);
     moveCamera('card');
   };
@@ -141,6 +160,8 @@ function Map_({ startingConcept, onLeave }: { startingConcept: string; onLeave: 
   };
   const showWholeMap = () => {
     setIsOpen(false);
+    setPointedLink(null);
+    forgetHover();
     moveCamera('map');
   };
 
@@ -148,7 +169,8 @@ function Map_({ startingConcept, onLeave }: { startingConcept: string; onLeave: 
     document.querySelector<HTMLElement>(`[data-stone="${id}"]`)?.focus({ preventScroll: true });
 
   const point = (id: string) => {
-    setCursorId(id);
+    setCursor(id);
+    forgetHover();
     focusStone(id);
     if (id === openId) moveCamera('card');
     else bringIntoView(stones.get(id)!);
@@ -195,7 +217,10 @@ function Map_({ startingConcept, onLeave }: { startingConcept: string; onLeave: 
       if (next) point(next);
     } else if (e.key === 'Escape') {
       if (openId && cursorId !== openId) point(openId);
-      else showWholeMap();
+      else {
+        if (!isOpen) setAtRest(true);
+        showWholeMap();
+      }
     } else if (e.key === 'Enter') {
       if (document.activeElement === document.body) open(cursorId);
     } else if (e.key === 'Backspace') {
@@ -227,12 +252,13 @@ function Map_({ startingConcept, onLeave }: { startingConcept: string; onLeave: 
     () => ({
       open: (id) => handlers.current.open(id),
       exploreInBackground: explore,
-      setCursor: setCursorId,
+      setCursor,
       setHover,
+      pointAtLink: setPointedLink,
       ask,
       showWholeMap: () => handlers.current.showWholeMap(),
     }),
-    [ask, explore],
+    [ask, explore, setCursor, setHover],
   );
 
   const activeLinks = useCardLinks(crossLinks, activeId, (id) => concepts[id].name);
@@ -260,6 +286,8 @@ function Map_({ startingConcept, onLeave }: { startingConcept: string; onLeave: 
             : all.filter((c) => c.parentId === id && c.status === 'Unexplored' && stones.get(c.id)?.folded).length,
           alreadyOnMap: isTopic && all.some((c) => c.status !== 'Unexplored' && sameName(c.name, concept.name)),
           links: id === activeId ? activeLinks : NO_LINKS,
+          crossLinks: showCrossLinks ? crossLinks.filter((l) => l.from === id || l.to === id).length : 0,
+          dimmed: !!foreground && !foreground.concepts.has(id),
         },
       },
     ];
@@ -289,6 +317,7 @@ function Map_({ startingConcept, onLeave }: { startingConcept: string; onLeave: 
           disableKeyboardA11y
           deleteKeyCode={null}
           selectionKeyCode={null}
+          onPaneClick={() => !isOpen && setAtRest(true)}
           onMoveEnd={(_, view) => {
             const s = stones.get(activeId);
             if (!s || !isOpen) return setStrayed(false);
@@ -300,7 +329,10 @@ function Map_({ startingConcept, onLeave }: { startingConcept: string; onLeave: 
           <Connections
             journey={journey}
             stones={frame}
-            focusId={hoverId ?? cursorId}
+            settled={stones}
+            foreground={foreground}
+            focusId={focusId}
+            openId={openId}
             activeId={activeId}
             showCrossLinks={showCrossLinks}
             zoom={zoom}

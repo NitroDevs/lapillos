@@ -1,24 +1,9 @@
+import { useMemo, useRef } from 'react';
 import { ViewportPortal } from '@xyflow/react';
+import { curveBetween, pathOf, placeLabels, pointAt, type LabelSpot } from './crossLinks';
+import { pathFrom, type Foreground } from './focus';
 import type { KnowledgeJourney } from './journey';
 import type { Stone } from './layout';
-
-interface Point {
-  x: number;
-  y: number;
-}
-
-/** Where the line from a stone's centre towards `to` leaves the stone. */
-function edgeOf(stone: Stone, to: Point, margin: number): Point {
-  const dx = to.x - stone.x;
-  const dy = to.y - stone.y;
-  const scale = Math.min((stone.w / 2 + margin) / (Math.abs(dx) || 1e-6), (stone.h / 2 + margin) / (Math.abs(dy) || 1e-6));
-  return { x: stone.x + dx * Math.min(1, scale), y: stone.y + dy * Math.min(1, scale) };
-}
-
-const along = (a: Point, c: Point, b: Point, t: number): Point => ({
-  x: (1 - t) ** 2 * a.x + 2 * (1 - t) * t * c.x + t * t * b.x,
-  y: (1 - t) ** 2 * a.y + 2 * (1 - t) * t * c.y + t * t * b.y,
-});
 
 /** The path taken: parent to child. */
 function branch(p: Stone, c: Stone) {
@@ -34,59 +19,61 @@ function branch(p: Stone, c: Stone) {
 export function Connections({
   journey,
   stones,
+  settled,
+  foreground,
   focusId,
+  openId,
   activeId,
   showCrossLinks,
   zoom,
 }: {
   journey: KnowledgeJourney;
+  /** Where the stones are in this frame. */
   stones: Map<string, Stone>;
-  /** The Concept whose cross-links are emphasised. */
-  focusId: string;
+  /** Where they are heading. Labels are placed by this, so they don't hop about on the way. */
+  settled: Map<string, Stone>;
+  foreground: Foreground | null;
+  focusId: string | null;
+  openId: string | null;
   activeId: string;
   showCrossLinks: boolean;
   zoom: number;
 }) {
-  const { concepts, crossLinks } = journey;
-  const onPath = new Set<string>();
-  for (let id: string | null = activeId; id; id = concepts[id]?.parentId ?? null) onPath.add(id);
+  const { concepts, crossLinks, rootId } = journey;
+  const onPath = pathFrom(journey, focusId ?? activeId);
 
-  const shown = [...stones.entries()].filter(([id, s]) => concepts[id] && !s.folded).map(([, s]) => s);
-  const scale = 1 / Math.max(0.5, Math.min(1, zoom));
-  const taken: { x: number; y: number; w: number; h: number }[] = [];
+  const scale = 1 / Math.max(0.4, Math.min(1, zoom));
+  const links = (showCrossLinks ? crossLinks : []).flatMap((link) => {
+    const from = stones.get(link.from);
+    const to = stones.get(link.to);
+    if (!from || !to) return [];
+    return [{ link, inFront: foreground?.crossLinks.has(link.id), curve: curveBetween(from, to, stones.get(rootId)!) }];
+  });
 
-  const links = (showCrossLinks ? crossLinks : [])
-    .map((link) => ({ link, touches: link.from === focusId || link.to === focusId }))
-    .sort((a, b) => Number(b.touches) - Number(a.touches))
-    .flatMap(({ link, touches }) => {
-      const from = stones.get(link.from);
-      const to = stones.get(link.to);
-      if (!from || !to) return [];
-      const dx = to.x - from.x;
-      const dy = to.y - from.y;
-      const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
-      // Bow away from the root, so that links arc around the map and not through its middle.
-      const root = stones.get(journey.rootId)!;
-      const outward = -dy * (mid.x - root.x) + dx * (mid.y - root.y) >= 0 ? 1 : -1;
-      const bow = { x: mid.x + outward * -dy * 0.28, y: mid.y + outward * dx * 0.28 };
-      const a = edgeOf(from, bow, 7);
-      const b = edgeOf(to, bow, 7);
-
-      const w = (link.label.length * 6.7 + 24) * scale;
-      const h = 28 * scale;
-      const wantsLabel = touches || crossLinks.length <= 8;
-      const spot = wantsLabel
-        ? [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.18, 0.82]
-            .map((t) => along(a, bow, b, t))
-            .find((p) =>
-              [...shown, ...taken].every(
-                (s) => Math.abs(s.x - p.x) > (s.w + w) / 2 + 4 || Math.abs(s.y - p.y) > (s.h + h) / 2 + 4,
-              ),
-            )
-        : undefined;
-      if (spot) taken.push({ ...spot, w, h });
-      return [{ link, touches, spot, a, b, d: `M${a.x} ${a.y} Q${bow.x} ${bow.y} ${b.x} ${b.y}` }];
+  // Labels keep their last spot after their link drops back, so that they can fade out in place.
+  const spots = useRef(new Map<string, LabelSpot>());
+  const room = Math.ceil(scale * 4) / 4; // In steps, so that zooming doesn't keep moving the labels.
+  const inFront = foreground ? [...foreground.crossLinks].join() : '';
+  const keptBright = foreground ? [...foreground.concepts].join() : '';
+  useMemo(() => {
+    if (!foreground) return;
+    const ends = new Set<string>();
+    const labels = crossLinks.flatMap((link) => {
+      const from = settled.get(link.from);
+      const to = settled.get(link.to);
+      if (!foreground.crossLinks.has(link.id) || !from || !to) return [];
+      ends.add(link.from).add(link.to);
+      // Next to the card while reading, because the other end is often out of sight.
+      const near = link.from === openId ? 0.14 : link.to === openId ? 0.86 : 0.5;
+      const curve = curveBetween(from, to, settled.get(rootId)!);
+      return [{ id: link.id, curve, near, w: (link.label.length * 6.7 + 24) * room, h: 28 * room }];
     });
+    const obstacles = [...settled].flatMap(([id, s]) =>
+      s.folded ? [] : [{ ...s, cost: id === openId ? 2000 : ends.has(id) ? 150 : foreground.concepts.has(id) ? 60 : 20 }],
+    );
+    for (const [id, spot] of placeLabels(labels, obstacles)) spots.current.set(id, spot);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settled, inFront, keptBright, openId, room]);
 
   return (
     <>
@@ -96,6 +83,7 @@ export function Connections({
             const concept = concepts[id];
             const parent = concept?.parentId ? stones.get(concept.parentId) : undefined;
             if (!concept || !parent) return null;
+            const bright = !foreground || [id, concept.parentId!].every((end) => foreground.concepts.has(end));
             return (
               <path
                 key={id}
@@ -104,31 +92,40 @@ export function Connections({
                 data-topic={concept.status === 'Unexplored' || undefined}
                 data-folded={stone.folded || undefined}
                 data-path={onPath.has(id) || undefined}
+                data-dimmed={!bright || undefined}
               />
             );
           })}
-          {links.map(({ link, touches, a, b, d }) => (
-            <g key={link.id} className="cross-link" data-touches={touches || undefined}>
-              <path d={d} />
-              <circle cx={a.x} cy={a.y} r={4 * scale} />
-              <circle cx={b.x} cy={b.y} r={4 * scale} />
+          {links.map(({ link, curve }) => (
+            <path key={link.id} className="cross-link" d={pathOf(curve)} data-dimmed={!!foreground || undefined} />
+          ))}
+        </svg>
+        {/* Every Cross-link is drawn again above the pebbles, where the ones in focus fade in. */}
+        <svg className="connections in-front" width="1" height="1" aria-hidden="true">
+          {links.map(({ link, inFront, curve }) => (
+            <g key={link.id} data-in-front={inFront || undefined}>
+              <path className="casing" d={pathOf(curve)} />
+              <path className="cross-link" d={pathOf(curve)} />
+              <circle cx={curve.a.x} cy={curve.a.y} r={4.5 * scale} />
+              <circle cx={curve.b.x} cy={curve.b.y} r={4.5 * scale} />
             </g>
           ))}
         </svg>
-      </ViewportPortal>
-      <ViewportPortal>
-        {links.map(
-          ({ link, spot }) =>
-            spot && (
-              <div
-                key={link.id}
-                className="link-label"
-                style={{ transform: `translate(${spot.x}px, ${spot.y}px) translate(-50%, -50%) scale(${scale})` }}
-              >
-                {link.label}
-              </div>
-            ),
-        )}
+        {links.map(({ link, inFront, curve }) => {
+          const spot = spots.current.get(link.id);
+          if (!spot) return null;
+          const { x, y } = pointAt(curve, spot);
+          return (
+            <div
+              key={link.id}
+              className="link-label"
+              data-in-front={inFront || undefined}
+              style={{ transform: `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${scale})` }}
+            >
+              {link.label}
+            </div>
+          );
+        })}
       </ViewportPortal>
     </>
   );
