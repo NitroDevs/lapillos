@@ -74,6 +74,224 @@ The model is set by `OpenAI:Model` in `src/Lapillos/appsettings.json`. Each expl
 paid API calls. Journeys are saved as they grow. A Concept
 that is being written is finished and saved even if you close the page.
 
+## Limiting what it costs
+
+The server limits how much it asks the model to write, for the whole app, whoever asks: at most 4 requests at once and
+60 in any hour. These are the requests to explore a Concept, tell more about it, suggest more Related Topics, answer a
+question about it, make part of an answer a topic of its own, or make highlighted words a topic, and each costs
+money. Asking again for an answer's topic, once it has one, is not counted, and neither is highlighting words that
+were highlighted in that Concept before, since the model isn't asked. Over the limit, the request is refused before
+anything is written, and the app says to try again in a few minutes. Starting, reading, searching, exporting and deleting journeys are not limited. Change the limits in
+`WritingLimit` in `src/Lapillos/appsettings.json`, or with `--WritingLimit:PerHour` and `--WritingLimit:AtOnce`.
+
+**Before the first deploy, also set a spend limit in OpenAI.** Give Lapillos its own OpenAI project and key, set the
+project's monthly budget, and test that it stops requests with a tiny amount first. The app's limit counts requests,
+not money, and cannot stop a key used somewhere else.
+
+## Requests from other sites
+
+The server refuses any request to `/api` that another site's page made, answering 403, so that a page open in the same
+browser can't start, change, delete or export a journey, or ask for writing, with your sign-in. It goes by the
+`Sec-Fetch-Site` header that browsers send, or by `Origin` where only that is sent. A request with neither, such as
+one from `curl`, didn't come from a page and is let in. Pages of the web app still open from a link anywhere.
+
+## One process, as when deployed
+
+Once the web app is built, the server serves it too, so no Vite dev server is needed. This is how the app runs once
+deployed:
+
+```powershell
+npm --prefix src/web run build
+dotnet run --project src/Lapillos -- --webroot ../web/dist
+```
+
+Then open http://localhost:5180. The server serves the web app only when its web root holds an `index.html`: `wwwroot`
+next to the server, or the folder given by `--webroot`. Otherwise it answers only under `/api`, as in development.
+
+## Deploying
+
+The plan, from [the hosting report](docs/research/hosting.md): one container on Fly.io with a small disk, reached only
+through a Cloudflare Tunnel, with Cloudflare Access letting in one email address. Nothing here has been deployed yet.
+
+The `Dockerfile` builds the web app and the server into one image, with `cloudflared`, the tunnel program. Inside the
+container the server listens only on `localhost:8080`, so only the tunnel reaches it, and the database is
+`/data/lapillos.db`, on Fly's disk. `fly.toml` gives the app no public port. GitHub Actions builds the image and checks it
+with `deploy/check-image.sh` on every push, but never pushes or deploys it.
+
+To build the image and try it on your own computer, with the scripted model, at http://localhost:8080:
+
+```powershell
+docker build --tag lapillos .
+docker run --rm -p 8080:8080 -e ASPNETCORE_URLS=http://+:8080 -e LanguageModel=Scripted -e Access__Enabled=false -v lapillos-try:/data lapillos
+```
+
+The journeys are kept in the Docker volume `lapillos-try`, so they are still there the next time you run it. Without
+`-v`, `--rm` deletes them when the container stops. `docker volume rm lapillos-try` throws them away. To keep it running
+on a home network instead, see [Hosting at home](#hosting-at-home).
+
+### Settings the container reads
+
+| Setting | What it is |
+| --- | --- |
+| `OpenAI__ApiKey` | The OpenAI key. A secret |
+| `TUNNEL_TOKEN` | The Cloudflare Tunnel's token. A secret. Without it, `cloudflared` doesn't start |
+| `AllowedHosts` | The address people use, such as `lapillos.example.com`. Until it is set, every request through the tunnel is refused. The server won't start if it is empty or `*` |
+| `Access__TeamDomain` | Your Cloudflare Zero Trust team domain, such as `myteam.cloudflareaccess.com` |
+| `Access__Audience` | The Access application's Application Audience (AUD) tag |
+| `Access__AllowedEmails` | Optional. Email addresses, separated by semicolons. If set, the server lets in only these, whatever Access allows |
+| `Access__Enabled` | `true` in the image. Only a setup without Access, such as the one at home, sets it to `false` |
+| `WritingLimit__PerHour`, `WritingLimit__AtOnce` | The limits on writing, if not 60 and 4 |
+
+### Access, checked by the server too
+
+Access stops strangers at Cloudflare. The server checks again on every request, so that a tunnel left without Access,
+or any other way in, still lets nobody through. Access adds a token to each request it lets through, in the
+`Cf-Access-Jwt-Assertion` header, signed with your team's keys and naming your Access application. The server refuses,
+with 403, any request whose token is missing, expired, for another application or another team, or not signed with a
+key that Cloudflare publishes at `https://<team domain>/cdn-cgi/access/certs`. It reads those keys when first needed,
+then each hour, and again when a token is signed with a key it hasn't seen, as Cloudflare changes keys every 6 weeks.
+If it has never been able to read them, it answers 503.
+
+### Refusing to start
+
+So that a forgotten setting stops a deploy rather than runs it open, the server won't start, and says which settings
+to fix, when `AllowedHosts` is empty or includes `*` (outside development, unless `AllowAnyHost` is `true`), or when
+Access is on without its settings. So the image won't start until `Access__TeamDomain` and `Access__Audience` are set,
+or Access is turned off with `Access__Enabled=false`, as the example of trying it on your own computer does.
+
+### First deploy
+
+These steps are yours: they need your accounts, your domain and your card.
+
+1. **OpenAI.** Make a project just for Lapillos, with its own key, and set the project's monthly budget. Test that the
+   budget stops requests, with a tiny amount, before going on.
+2. **Domain.** Have a domain on Cloudflare. Access needs one.
+3. **Tunnel.** In Cloudflare Zero Trust, under Networks, Tunnels, create a tunnel of type Cloudflared and copy its
+   token. Add a public hostname, such as `lapillos.example.com`, with the service `HTTP` and `localhost:8080`.
+4. **Access.** Under Access, Applications, add a self-hosted application for that hostname, with one policy: Allow,
+   Include, Emails, your address. Use the one-time PIN as the login method. In its cookie settings, turn on HttpOnly
+   and set SameSite to Lax. Turn on the tunnel's "Protect with Access" for the hostname too. Protect the email account
+   with two-factor sign-in, because it becomes the key.
+
+   Then note the two values the server needs. The **Application Audience (AUD) tag** is under Zero Trust, Access
+   controls, Applications: choose Edit on the application and copy it from Additional settings. The **team domain** is
+   your team name followed by `.cloudflareaccess.com`. It is the address of Access's login page, so you can also copy it
+   from there when you test the login.
+5. **Fly.** Install `flyctl` and sign in with `fly auth login`, adding a card for the monthly allowance. Choose an app
+   name, put it in `fly.toml` as `app`, then create the app, its disk and its secrets, and deploy one machine:
+
+   ```powershell
+   fly apps create <your-app-name>
+   fly volumes create lapillos_data --region ord --size 1
+   fly secrets set --stage OpenAI__ApiKey=<key> TUNNEL_TOKEN=<token> AllowedHosts=lapillos.example.com `
+     Access__TeamDomain=<team>.cloudflareaccess.com Access__Audience=<aud-tag>
+   fly deploy --ha=false
+   ```
+
+   `--ha=false` keeps it to one machine: only one may use the database.
+6. **Check it.** Open the address on your phone. You should get Cloudflare's login page first, then the app. `fly logs`
+   shows the server and the tunnel, including each request the server refused and why. If the app answers 403 after
+   you signed in, check the AUD tag and team domain against the dashboard.
+
+Fly keeps a daily snapshot of the disk for 5 days, which is not a backup kept anywhere else. Copying the database off
+Fly comes later. Not yet tested anywhere: the whole path through Fly, the tunnel and Access, the server's check of a
+real Access token, streaming through it, and whether 512 MB is enough for both programs.
+
+## Hosting at home
+
+Lapillos can run on a computer at home, such as a home lab server, for the people on the same network. `compose.yaml`
+builds the image from this repo, since none is published, keeps the database in a Docker volume, and makes the app
+reachable on port 8080 of that computer.
+
+**What this setup is.** There is no sign-in. `compose.yaml` turns off the server's check of Cloudflare Access, which
+the image otherwise turns on, as there is no Access at home. Everyone who can reach the port shares one set of journeys
+and one OpenAI key, and can read, export and delete any journey. The only limit on spending is the writing limit, 60
+requests an hour and 4 at once for everyone together, so give Lapillos its own OpenAI project with a monthly budget, as
+in [Limiting what it costs](#limiting-what-it-costs). It is plain HTTP, not HTTPS, so anyone on the network can read
+what passes between a browser and the server. **Keep it off the public internet**: don't forward the port on your
+router. To reach it from outside your home, use the Cloudflare Tunnel and Access setup in [Deploying](#deploying),
+never a tunnel alone, and turn the server's Access check back on with `Access__Enabled=true` and Access's settings in
+`.env`.
+
+You need Docker with Compose 2.24 or later (Docker Desktop, or Docker Engine with the compose plugin), git, and an
+OpenAI API key.
+
+1. Get the code and make your settings file:
+
+   ```bash
+   git clone https://github.com/NitroDevs/lapillos.git
+   cd lapillos
+   cp .env.example .env
+   ```
+
+2. In `.env`, set `OpenAI__ApiKey`, and set `AllowedHosts` to every name and address people will type to reach it,
+   separated by semicolons, without `http://` or the port: for example `localhost;homelab.local;192.168.1.20`. The server
+   refuses a request for any other name, with "Bad Request". This also guards against some attacks from other websites
+   open in the same browser, so the server won't start with `*`. It also refuses api requests that other websites' pages
+   make. Git ignores `.env`, and it is not copied into the image.
+3. Build and start it:
+
+   ```bash
+   docker compose up --detach --build
+   ```
+
+4. Open `http://<the computer's name or address>:8080` on a phone or another computer. If it doesn't load, check the
+   name is in `AllowedHosts`, and that the computer's firewall lets in port 8080. `docker compose logs` shows the server.
+
+It starts again by itself when Docker does, such as after the computer restarts, as long as Docker starts with the
+computer, and unless you stopped it with `docker compose stop` or `down`. To use another port, set `LAPILLOS_PORT` in
+`.env`. To try it first without a key, set `LanguageModel=Scripted` there instead.
+
+### Where the journeys are kept
+
+The database is in the Docker volume `lapillos_data`, mounted at `/data` in the container. It stays when the container
+is stopped, removed or rebuilt. `docker compose down --volumes` deletes it, and every journey with it.
+
+Nothing copies it anywhere else. To make a copy, stop the server first, so that the copy is complete, then copy the whole
+folder:
+
+```bash
+docker compose stop
+docker compose cp lapillos:/data ./lapillos-copy
+docker compose start
+```
+
+To put a copy back, replacing everything saved since:
+
+```bash
+docker compose down --volumes
+docker compose create
+docker compose cp ./lapillos-copy/. lapillos:/data
+docker compose start
+```
+
+### Getting a newer version
+
+Get the new code, and see whether it changes what is stored:
+
+```bash
+git pull
+git diff --stat ORIG_HEAD HEAD -- src/Lapillos/Migrations
+```
+
+If that lists nothing, build and start the new version:
+
+```bash
+docker compose up --detach --build
+```
+
+If it lists files, the saved journeys can't be kept. While Lapillos is a prototype, a change to what is stored replaces
+the database's single migration, with no way to upgrade a database made before it (see [Database](#database)). With the
+old database, the new server stops as it starts, and Docker keeps restarting it. The old version is still running, so
+export any journey you want to read later now, then delete the database and start the new version:
+
+```bash
+docker compose down --volumes
+docker compose up --detach --build
+```
+
+Instructions for upgrading without losing journeys come once migrations are kept from one version to the next.
+
 ## Wikipedia
 
 Tick **Use Wikipedia** when starting a journey to have its text written from Wikipedia. It is off by default, and a
@@ -133,6 +351,9 @@ src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept
   JourneyHistory      When everything came to the map, for a replay
   ConceptSearch       Keyword search across journeys, with SQLite FTS5
   JourneyExport       A whole journey as one readable JSON file
+  LapillosApp         The whole server, built from configuration, so that tests can run it
+  WritingLimit        How much the model may be asked to write, at once and in an hour
+  WebApp              Serves the built web app, when there is one
   ILanguageModel      The seam to the AI provider, implemented for OpenAI
   ScriptedLanguageModel  Writes the same text for every Concept, for trying and testing the app without a key
   Wikipedia           Searches Wikipedia and numbers the passages the model writes from
@@ -146,11 +367,15 @@ src/web/              React and React Flow
   src/history.ts      The steps of a replay, and the journey as it was at each
   e2e/                End-to-end tests in a browser, with Playwright
 tests/Lapillos.Tests  Server tests, using a fake model
+deploy/               What runs inside the container, and the check of a built image
+Dockerfile, fly.toml  The deployable image, and how Fly runs it
+compose.yaml          Running the image on a home network, with .env.example for its settings
 ```
 
 ## Database
 
-The server creates `src/Lapillos/data/lapillos.db` (SQLite, ignored by git) when it starts, from the migration in
+The server creates `src/Lapillos/data/lapillos.db` (SQLite, ignored by git), or `/data/lapillos.db` in the container
+(see [Where the journeys are kept](#where-the-journeys-are-kept)), when it starts, from the migration in
 `src/Lapillos/Migrations`. That file holds every journey, and nothing backs it up yet. To copy it, stop the server
 first.
 
@@ -195,6 +420,6 @@ npm --prefix src/web exec -- playwright install chromium
 npm --prefix src/web run e2e
 ```
 
-GitHub Actions runs every check, these included, on each push to `main`, `find-and-keep-safe`, `wikipedia-sources` and `export`,
+GitHub Actions runs every check, these included, on each push to `main`, `find-and-keep-safe`, `wikipedia-sources`, `export`, `hosting` and `self-hosting`,
 and on pull requests.
 Each run keeps the Playwright report and screenshots as an artifact named `playwright`.

@@ -65,3 +65,11 @@ test('a search asks for the words as they were typed', async () => {
   assert.deepEqual(await searchConcepts('C++ & more', { subject: 'History', age: null }), []);
   assert.equal(asked, '/api/search?q=C%2B%2B+%26+more&subject=History');
 });
+
+test('writing refused for being over the limit says so, rather than that the server is down', async () => {
+  answerWith('', 429);
+  await assert.rejects(
+    ask,
+    (e) => e instanceof ConceptError && !(e instanceof LostTouchError) && /as much writing as Lapillos allows/.test(e.message),
+  );
+});

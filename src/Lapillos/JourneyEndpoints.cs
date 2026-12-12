@@ -140,6 +140,7 @@ public static class JourneyEndpoints
         journeys.MapPut("{id:guid}/last-read", async (Guid id, LastReadRequest request, JourneyWriter writer) =>
             await writer.OpenAsync(id, Me, IdOf(request.ConceptId)) ? Results.NoContent() : Results.NotFound());
 
+        // The requests that ask the model to write, and cost money. Each counts against the writing limit.
         MapAsk("explore", RequestKind.Explore);
         MapAsk("tellMeMore", RequestKind.TellMeMore);
         MapAsk("moreTopics", RequestKind.MoreTopics);
@@ -150,11 +151,14 @@ public static class JourneyEndpoints
             var question = OnOneLine(request.Question);
             if (question.Length is 0 or > MaxQuestion) response.StatusCode = StatusCodes.Status400BadRequest;
             else await StreamAsync(await writer.AskAsync(id, Me, IdOf(conceptId), RequestKind.Question, question), response, ct);
-        });
+        }).LimitWriting();
 
         journeys.MapPost("{id:guid}/concepts/{conceptId}/ownTopic", async (
             Guid id, string conceptId, OwnTopicRequest request, JourneyWriter writer, HttpResponse response, CancellationToken ct) =>
-            await StreamAsync(await writer.AskAsync(id, Me, IdOf(conceptId), RequestKind.OwnTopic, section: request.Section), response, ct));
+            await StreamAsync(await writer.AskAsync(id, Me, IdOf(conceptId), RequestKind.OwnTopic, section: request.Section), response, ct))
+            // A Section already made into a topic is answered with that topic, and the model is not asked.
+            .LimitWriting(c => c.GetArgument<JourneyWriter>(3).HasTopicAsync(
+                c.GetArgument<Guid>(0), Me, IdOf(c.GetArgument<string>(1)), c.GetArgument<OwnTopicRequest>(2).Section));
 
         journeys.MapPost("{id:guid}/concepts/{conceptId}/highlight", async (
             Guid id, string conceptId, HighlightRequest request, JourneyWriter writer, HttpResponse response, CancellationToken ct) =>
@@ -162,14 +166,17 @@ public static class JourneyEndpoints
             var highlight = OnOneLine(request.Highlight);
             if (highlight.Length is 0 or > MaxHighlight || request.Start < 0) response.StatusCode = StatusCodes.Status400BadRequest;
             else await StreamAsync(await writer.AskAsync(id, Me, IdOf(conceptId), RequestKind.Highlight, section: request.Section, highlight: highlight, start: request.Start), response, ct);
-        });
+        })
+            // Words highlighted before lead to the topic they were given, and the model is not asked.
+            .LimitWriting(c => c.GetArgument<JourneyWriter>(3).HasHighlightTopicAsync(
+                c.GetArgument<Guid>(0), Me, IdOf(c.GetArgument<string>(1)), OnOneLine(c.GetArgument<HighlightRequest>(2).Highlight)));
 
         static string OnOneLine(string? text) =>
             string.Join(' ', (text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
         void MapAsk(string path, RequestKind kind) => journeys.MapPost($"{{id:guid}}/concepts/{{conceptId}}/{path}", async (
             Guid id, string conceptId, JourneyWriter writer, HttpResponse response, CancellationToken ct) =>
-            await StreamAsync(await writer.AskAsync(id, Me, IdOf(conceptId), kind), response, ct));
+            await StreamAsync(await writer.AskAsync(id, Me, IdOf(conceptId), kind), response, ct)).LimitWriting();
 
         // Streams one JSON event per line.
         static async Task StreamAsync(JourneyWriter.Answer answer, HttpResponse response, CancellationToken ct)

@@ -1,0 +1,27 @@
+# Lapillos on Fly.io: one machine with a disk, reached only through a Cloudflare Tunnel.
+#
+# There is no [http_service] or [[services]] section, on purpose: without one, Fly gives the app no public port, and
+# the tunnel is the only way in. The README's "Deploying" section has the steps, and the secrets this needs.
+
+# Fly app names are shared by everyone on Fly. Change this to the name you created.
+app = "lapillos"
+# Chicago. Any region near you will do.
+primary_region = "ord"
+
+# Time for the server to finish and save text it is writing before the machine stops.
+kill_signal = "SIGTERM"
+kill_timeout = 30
+
+[build]
+  dockerfile = "Dockerfile"
+
+# SQLite needs a local disk, and only one machine may use it.
+[mounts]
+  source = "lapillos_data"
+  destination = "/data"
+  initial_size = "1gb"
+
+[[vm]]
+  memory = "512mb"
+  cpu_kind = "shared"
+  cpus = 1

@@ -1,0 +1,301 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Protocols;
+using Microsoft.IdentityModel.Tokens;
+
+namespace Lapillos.Tests;
+
+/// <summary>
+/// The server with Access on, as deployed. Cloudflare can't be reached from tests, so keys made here stand in for the
+/// team's, published by a stand-in for its certs address.
+/// </summary>
+public sealed class CloudflareAccessTests : IAsyncDisposable
+{
+    private const string Team = "lapillos.cloudflareaccess.com";
+    private const string Issuer = $"https://{Team}";
+    private const string Audience = "4714c1358e65fe4b408ad6d432a5f878f08194bdb4752441fd56faefa9b2b6f2";
+    private const string Email = "reader@example.com";
+
+    private readonly RsaSecurityKey key = NewKey("key-1");
+    private readonly PublishedKeys published = new();
+    private readonly Clock clock = new();
+    private readonly string webRoot = Path.Combine(Path.GetTempPath(), $"lapillos-web-{Guid.NewGuid()}");
+    private RunningApp? app;
+
+    public CloudflareAccessTests() => published.Keys.Add(key);
+
+    public async ValueTask DisposeAsync()
+    {
+        if (app is not null) await app.DisposeAsync();
+        if (Directory.Exists(webRoot)) Directory.Delete(webRoot, recursive: true);
+    }
+
+    [Fact]
+    public async Task A_request_through_access_is_let_in()
+    {
+        var app = await StartAsync();
+
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync(app, "/api/journeys", Token(key))).StatusCode);
+        Assert.Equal([$"{Issuer}/cdn-cgi/access/certs"], published.Addresses.Distinct());
+    }
+
+    [Fact]
+    public async Task Every_request_needs_the_token_and_writes_nothing_without_it()
+    {
+        var app = await StartAsync();
+
+        foreach (var address in new[] { "/api/journeys", "/api/search?q=lava", "/", "/journeys", "/favicon.svg", "/nothing" })
+            Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync(app, address, token: null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await app.Client.PostAsJsonAsync("/api/journeys", new { concept = "Lava" })).StatusCode);
+
+        var library = await GetAsync(app, "/api/journeys", Token(key));
+        Assert.Equal(0, (await library.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("total").GetInt32());
+    }
+
+    public static TheoryData<string, Func<RsaSecurityKey, string>> RefusedTokens => new()
+    {
+        { "expired", k => Token(k, expires: DateTime.UtcNow.AddMinutes(-5)) },
+        { "for another Access application", k => Token(k, audience: "another-application") },
+        { "without an audience", k => Token(k, audience: null) },
+        { "from another team", k => Token(k, issuer: "https://someone-else.cloudflareaccess.com") },
+        { "not signed", k => Token(null) },
+        { "not a token", _ => "not.a.token" },
+        { "signed with a key that has the team key's name", _ => Token(NewKey("key-1")) },
+        { "signed with a key the team never published", _ => Token(NewKey("key-unknown")) },
+        { "signed with a shared secret", _ => HmacToken() },
+    };
+
+    [Theory]
+    [MemberData(nameof(RefusedTokens))]
+    public async Task A_token_that_access_didnt_issue_for_this_app_is_refused(string what, Func<RsaSecurityKey, string> token)
+    {
+        var app = await StartAsync();
+
+        var response = await GetAsync(app, "/api/journeys", token(key));
+
+        Assert.True(response.StatusCode == HttpStatusCode.Forbidden, $"A token {what} was let in.");
+    }
+
+    [Fact]
+    public async Task A_token_with_one_audience_rather_than_a_list_is_let_in()
+    {
+        var app = await StartAsync();
+
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync(app, "/api/journeys", Token(key, audienceList: false))).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_new_signing_key_is_read_when_a_token_is_signed_with_it()
+    {
+        var app = await StartAsync();
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync(app, "/api/journeys", Token(key))).StatusCode);
+        var rotated = NewKey("key-2");
+        published.Keys.Add(rotated);
+        clock.Now += TimeSpan.FromSeconds(31);
+
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync(app, "/api/journeys", Token(rotated))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync(app, "/api/journeys", Token(rotated))).StatusCode);
+        Assert.Equal(2, published.Addresses.Count);
+    }
+
+    [Fact]
+    public async Task Tokens_signed_with_unknown_keys_cant_have_the_keys_read_again_and_again()
+    {
+        var app = await StartAsync();
+
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync(app, "/api/journeys", Token(NewKey($"made-up-{i}")))).StatusCode);
+            clock.Now += TimeSpan.FromSeconds(5);
+        }
+
+        Assert.Single(published.Addresses);
+    }
+
+    [Fact]
+    public async Task Keys_are_read_again_each_hour()
+    {
+        var app = await StartAsync();
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync(app, "/api/journeys", Token(key))).StatusCode);
+
+        clock.Now += TimeSpan.FromMinutes(61);
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync(app, "/api/journeys", Token(key))).StatusCode);
+
+        Assert.Equal(2, published.Addresses.Count);
+    }
+
+    [Fact]
+    public async Task Keys_read_before_are_kept_while_cloudflare_cant_be_reached()
+    {
+        var app = await StartAsync();
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync(app, "/api/journeys", Token(key))).StatusCode);
+        published.Unreachable = true;
+        clock.Now += TimeSpan.FromMinutes(61);
+
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync(app, "/api/journeys", Token(key))).StatusCode);
+        Assert.Equal(2, published.Addresses.Count);
+    }
+
+    [Fact]
+    public async Task Keys_are_read_once_not_for_every_request()
+    {
+        var app = await StartAsync();
+
+        for (var i = 0; i < 5; i++)
+            Assert.Equal(HttpStatusCode.OK, (await GetAsync(app, "/api/journeys", Token(key))).StatusCode);
+
+        Assert.Single(published.Addresses);
+    }
+
+    [Fact]
+    public async Task When_the_keys_cant_be_read_nobody_is_let_in()
+    {
+        published.Unreachable = true;
+        var app = await StartAsync();
+
+        var response = await GetAsync(app, "/api/journeys", Token(key));
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(Email, HttpStatusCode.OK)]
+    [InlineData("Reader@Example.com", HttpStatusCode.OK)]
+    [InlineData("someone@example.com", HttpStatusCode.Forbidden)]
+    public async Task Allowed_emails_narrow_who_access_lets_in(string email, HttpStatusCode expected)
+    {
+        var app = await StartAsync("--Access:AllowedEmails", $" other@example.com ; {Email}");
+
+        Assert.Equal(expected, (await GetAsync(app, "/api/journeys", Token(key, email: email))).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_team_domain_may_be_copied_as_an_address()
+    {
+        var app = await StartAsync("--Access:TeamDomain", $"https://{Team}/");
+
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync(app, "/api/journeys", Token(key))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Requests_from_other_sites_are_still_refused_with_a_token()
+    {
+        var app = await StartAsync();
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/journeys") { Content = JsonContent.Create(new { concept = "Lava" }) };
+        request.Headers.Add(CloudflareAccess.TokenHeader, Token(key));
+        request.Headers.Add("Sec-Fetch-Site", "cross-site");
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await app.Client.SendAsync(request)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Without_access_no_token_is_needed()
+    {
+        await using var app = await RunningApp.StartAsync();
+
+        Assert.Equal(HttpStatusCode.OK, (await app.Client.GetAsync("/api/journeys")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("Access:TeamDomain", "", "Access:TeamDomain is not set")]
+    [InlineData("Access:TeamDomain", "http://lapillos.cloudflareaccess.com", "is not a domain")]
+    [InlineData("Access:TeamDomain", "lapillos", "is not a domain")]
+    [InlineData("Access:Audience", "", "Access:Audience is not set")]
+    [InlineData("Access:AllowedEmails", "reader@example.com;reader", "\"reader\", which is not an email address")]
+    public async Task Access_on_without_its_settings_stops_the_server_starting(string setting, string value, string message)
+    {
+        var refused = await Assert.ThrowsAsync<SettingsException>(() => StartAsync($"--{setting}={value}"));
+
+        Assert.Contains(message, refused.Message);
+    }
+
+    private async Task<RunningApp> StartAsync(params string[] settings)
+    {
+        Directory.CreateDirectory(webRoot);
+        File.WriteAllText(Path.Combine(webRoot, "index.html"), "<!doctype html><title>Lapillos</title>");
+        File.WriteAllText(Path.Combine(webRoot, "favicon.svg"), "<svg/>");
+        app = await RunningApp.StartAsync(
+            s => s.AddKeyedSingleton<IDocumentRetriever>(CloudflareAccess.Certs, published).AddSingleton<TimeProvider>(clock),
+            ["--webroot", webRoot, "--Access:Enabled", "true", "--Access:TeamDomain", Team, "--Access:Audience", Audience, .. settings]);
+        return app;
+    }
+
+    private static Task<HttpResponseMessage> GetAsync(RunningApp app, string address, string? token)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, address);
+        if (token is not null) request.Headers.Add(CloudflareAccess.TokenHeader, token);
+        return app.Client.SendAsync(request);
+    }
+
+    private static RsaSecurityKey NewKey(string id) => new(RSA.Create(2048)) { KeyId = id };
+
+    /// <summary>A token as Access makes it: RS256, its audience a list holding the application's AUD tag.</summary>
+    private static string Token(
+        RsaSecurityKey? key, string? audience = Audience, bool audienceList = true, string issuer = Issuer,
+        DateTime? expires = null, string email = Email)
+    {
+        var expiry = expires ?? DateTime.UtcNow.AddHours(1);
+        var claims = new Dictionary<string, object> { ["email"] = email, ["type"] = "app", ["sub"] = "6a1bc9f1-0e1c-4f59-a3c2-2f6c0b1f0b6e" };
+        if (audience is not null) claims["aud"] = audienceList ? new[] { audience } : audience;
+        return new JsonWebTokenHandler { SetDefaultTimesOnTokenCreation = false }.CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = issuer,
+            Claims = claims,
+            IssuedAt = expiry.AddHours(-2),
+            NotBefore = expiry.AddHours(-2),
+            Expires = expiry,
+            SigningCredentials = key is null ? null : new SigningCredentials(key, SecurityAlgorithms.RsaSha256),
+        });
+    }
+
+    private static string HmacToken() => new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+    {
+        Issuer = Issuer,
+        Audience = Audience,
+        Claims = new Dictionary<string, object> { ["email"] = Email },
+        Expires = DateTime.UtcNow.AddHours(1),
+        SigningCredentials = new SigningCredentials(
+            new SymmetricSecurityKey(RandomNumberGenerator.GetBytes(32)) { KeyId = "key-1" }, SecurityAlgorithms.HmacSha256),
+    });
+
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = DateTimeOffset.UtcNow;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    /// <summary>Stands in for the team's certs address, publishing keys as Cloudflare does.</summary>
+    private sealed class PublishedKeys : IDocumentRetriever
+    {
+        public List<RsaSecurityKey> Keys { get; } = [];
+        public List<string> Addresses { get; } = [];
+        public bool Unreachable { get; set; }
+
+        public Task<string> GetDocumentAsync(string address, CancellationToken cancel)
+        {
+            Addresses.Add(address);
+            if (Unreachable) throw new IOException("The certs address can't be reached.");
+
+            var keys = Keys.Select(k =>
+            {
+                var p = k.Rsa.ExportParameters(false);
+                return new
+                {
+                    kid = k.KeyId, kty = "RSA", alg = "RS256", use = "sig",
+                    e = Base64UrlEncoder.Encode(p.Exponent), n = Base64UrlEncoder.Encode(p.Modulus),
+                };
+            });
+            // Cloudflare also publishes each key as a certificate, which the server doesn't need.
+            return Task.FromResult(JsonSerializer.Serialize(new
+            {
+                keys,
+                public_cert = new { kid = Keys[0].KeyId, cert = "-----BEGIN CERTIFICATE-----\nnot needed\n-----END CERTIFICATE-----" },
+                public_certs = Keys.Select(k => new { kid = k.KeyId, cert = "not needed" }),
+            }));
+        }
+    }
+}

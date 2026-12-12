@@ -67,6 +67,34 @@ public class JourneyWriter(
     public Task<bool> OpenAsync(Guid journeyId, string ownerId, int conceptId) =>
         ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) => journey.Open(concept, DateTime.UtcNow));
 
+    /// <summary>Whether the Section at this position has already been made into a topic of its own.</summary>
+    public async Task<bool> HasTopicAsync(Guid journeyId, string ownerId, int conceptId, int section)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<LapillosDb>().Journeys
+            .Where(j => j.Id == journeyId && j.OwnerId == ownerId)
+            .SelectMany(j => j.Concepts).Where(c => c.Id == conceptId)
+            .SelectMany(c => c.Sections)
+            .AnyAsync(s => s.Position == section && s.Topic != null);
+    }
+
+    /// <summary>
+    /// True when these words were highlighted in this Concept before, so they already lead to a topic and the model
+    /// won't be asked to name one.
+    /// </summary>
+    public async Task<bool> HasHighlightTopicAsync(Guid journeyId, string ownerId, int conceptId, string words)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var highlighted = await scope.ServiceProvider.GetRequiredService<LapillosDb>().Journeys
+            .Where(j => j.Id == journeyId && j.OwnerId == ownerId)
+            .SelectMany(j => j.Concepts).Where(c => c.Id == conceptId)
+            .SelectMany(c => c.Sections).SelectMany(s => s.Highlights)
+            .Select(h => h.Words)
+            .ToListAsync();
+        // Compared as KnowledgeJourney.FindHighlighted compares them.
+        return highlighted.Any(h => Concept.KeyOf(h) == Concept.KeyOf(words));
+    }
+
     /// <param name="question">What the reader asks, for <see cref="RequestKind.Question"/>.</param>
     /// <param name="section">
     /// The position of the Section to name, for <see cref="RequestKind.OwnTopic"/>, or that holds the highlight.

@@ -192,6 +192,7 @@ async function request(url: string, init?: CallOptions): Promise<Response> {
   }
   if (response.status === 409) throw new LostTouchError('This is already being written.');
   if (response.status === 404) throw new ConceptError("This journey couldn't be found.");
+  if (response.status === 429) throw new ConceptError("That's as much writing as Lapillos allows for now. Try again in a few minutes.");
   if (!response.ok) throw new ConceptError(`The Lapillos server didn't answer properly (${response.status}). Is it running?`);
   return response;
 }
