@@ -1,0 +1,39 @@
+# Proposes updates once a week, as pull requests that the checks run on. Nothing merges by itself. A version must have
+# been out for 7 days, as in src/web/.npmrc and nuget.config, except one that fixes a known vulnerability: GitHub
+# proposes those at once, if security updates are on in the repo's settings.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /src/web
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      web: { patterns: ["*"], update-types: [minor, patch] }
+
+  - package-ecosystem: nuget
+    directories: ["/", "/src/Lapillos", "/tests/Lapillos.Tests"]
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      server: { patterns: ["*"], update-types: [minor, patch] }
+
+  - package-ecosystem: dotnet-sdk
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    ignore:
+      # Node stays on the long-term support release. Move to the next one by hand, with .node-version.
+      - dependency-name: node
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      actions: { patterns: ["*"] }

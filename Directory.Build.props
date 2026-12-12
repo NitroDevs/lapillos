@@ -1,0 +1,13 @@
+<Project>
+
+  <PropertyGroup>
+    <!-- packages.lock.json records every package, indirect ones included, with a hash of its content. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- A known vulnerability in any package, indirect ones included, fails the build. -->
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>low</NuGetAuditLevel>
+    <WarningsAsErrors>$(WarningsAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsAsErrors>
+  </PropertyGroup>
+
+</Project>

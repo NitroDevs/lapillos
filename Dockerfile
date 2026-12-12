@@ -3,26 +3,30 @@
 # it. compose.yaml changes that, to reach it on a home network instead.
 # The README's "Deploying" and "Hosting at home" sections say how to run it.
 
-# The web app, built to static files.
-FROM node:24-slim AS web
+# Each image is pinned by its digest, which names its exact content: a tag can be moved to something else. Dependabot
+# proposes new ones.
+
+# The web app, built to static files. .npmrc holds the rules for installing packages.
+FROM node:26.15.0-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS web
 WORKDIR /src/web
-COPY src/web/package.json src/web/package-lock.json ./
+COPY src/web/package.json src/web/package-lock.json src/web/.npmrc ./
 RUN npm ci
 COPY src/web/ ./
 RUN npm run build
 
 # The server.
-FROM mcr.microsoft.com/dotnet/sdk:11.0 AS server
+FROM mcr.microsoft.com/dotnet/sdk:11.0.101@sha256:6a14ece77c00a311b43289dd63ba7ae5aec70242374648fb9c32e629a1434f7d AS server
 WORKDIR /src
-COPY src/Lapillos/Lapillos.csproj src/Lapillos/
-RUN dotnet restore src/Lapillos/Lapillos.csproj
+COPY global.json nuget.config Directory.Build.props ./
+COPY src/Lapillos/Lapillos.csproj src/Lapillos/packages.lock.json src/Lapillos/
+RUN dotnet restore src/Lapillos/Lapillos.csproj --locked-mode
 COPY src/Lapillos/ src/Lapillos/
 RUN dotnet publish src/Lapillos/Lapillos.csproj --configuration Release --no-restore --output /app
 
 # The tunnel program, at a version chosen on purpose rather than whatever is newest.
-FROM cloudflare/cloudflared:2026.12.0 AS cloudflared
+FROM cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254 AS cloudflared
 
-FROM mcr.microsoft.com/dotnet/aspnet:11.0
+FROM mcr.microsoft.com/dotnet/aspnet:11.0.1@sha256:ec42ae2b180bd5ac1bb71d9aa746edacde13428a75ebc4d859917742a63edc30
 WORKDIR /app
 COPY --from=cloudflared /usr/local/bin/cloudflared /usr/local/bin/cloudflared
 COPY --from=server /app ./
