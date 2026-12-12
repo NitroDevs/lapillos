@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
@@ -18,6 +19,24 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             .Include(j => j.CrossLinks.OrderBy(l => l.Id))
             .AsSplitQuery()
             .SingleOrDefaultAsync(j => j.Id == id && j.OwnerId == ownerId);
+
+    /// <summary>
+    /// Brings a Concept's row in the ConceptSearch table up to date with its name, summary and text. Only explored
+    /// Concepts can be found. Needs the Concept's Sections loaded, and belongs in the transaction that changed it.
+    /// </summary>
+    public async Task IndexAsync(Concept concept)
+    {
+        await Database.ExecuteSqlAsync($"DELETE FROM ConceptSearch WHERE rowid = {concept.Id}");
+        if (concept.ExploredAt is null) return;
+        var body = string.Join("\n\n", concept.Sections.OrderBy(s => s.Position).Select(s => s.Text));
+        await Database.ExecuteSqlAsync(
+            $"INSERT INTO ConceptSearch (rowid, Name, Summary, Body) VALUES ({concept.Id}, {concept.Name}, {concept.Summary}, {body})");
+    }
+
+    /// <summary>Takes Concepts out of search. Deleting a Concept does not do this by itself.</summary>
+    public Task RemoveFromSearchAsync(IEnumerable<int> conceptIds) =>
+        Database.ExecuteSqlAsync(
+            $"DELETE FROM ConceptSearch WHERE rowid IN (SELECT value FROM json_each({JsonSerializer.Serialize(conceptIds)}))");
 
     protected override void OnModelCreating(ModelBuilder model)
     {

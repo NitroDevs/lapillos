@@ -1,22 +1,29 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ConceptError, fetchJourney, recentJourneys, startJourney, type JourneyView, type RecentJourney } from './ai';
+import { addressOf, placeIn } from './address';
+import {
+  ConceptError, fetchJourney, recentJourneys, searchConcepts, startJourney,
+  type JourneyView, type RecentJourney, type SearchResult,
+} from './ai';
 import { Canvas } from './Canvas';
 import { StillGround } from './Ground';
 import { prefersReducedMotion } from './motion';
+import { excerptParts } from './search';
 
 const EXAMPLES = ['Photosynthesis', 'Roman concrete', 'Jazz harmony', 'Coral reefs', 'Black holes'];
 
-const addressOf = (id: string) => `/journeys/${id}`;
-const idInAddress = () => /^\/journeys\/([\w-]+)$/.exec(location.pathname)?.[1] ?? null;
+const idInAddress = () => placeIn(location).journeyId;
 const messageOf = (error: unknown) => (error instanceof ConceptError ? error.message : 'Something went wrong.');
 
 export function App() {
   const [journey, setJourney] = useState<JourneyView | null>(null);
+  /** The Concept to open the journey at, instead of where the reader left off. */
+  const [startAt, setStartAt] = useState<string | null>(null);
   const [opening, setOpening] = useState(idInAddress() !== null);
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const show = useCallback((next: JourneyView) => {
+  const show = useCallback((next: JourneyView, at: string | null = null) => {
+    setStartAt(at);
     document.title = `${next.concepts.find((c) => c.id === next.rootId)!.name} · Lapillos`;
     setJourney(next);
     setLeaving(true);
@@ -25,7 +32,7 @@ export function App() {
 
   /** Shows whatever the address says: a journey, or the start page. */
   const followAddress = useCallback(async () => {
-    const id = idInAddress();
+    const { journeyId: id, conceptId } = placeIn(location);
     setError(null);
     setJourney(null);
     setOpening(id !== null);
@@ -33,7 +40,10 @@ export function App() {
     if (!id) return;
     try {
       const found = await fetchJourney(id);
-      if (idInAddress() === id) show(found);
+      if (idInAddress() !== id) return;
+      // Once opened there, the journey's own address is enough: reloading picks up where the reader is by then.
+      if (conceptId) history.replaceState(null, '', addressOf(id));
+      show(found, conceptId);
     } catch (e) {
       setError(messageOf(e));
     } finally {
@@ -73,6 +83,7 @@ export function App() {
         <Canvas
           key={journey.id}
           saved={journey}
+          startAt={startAt}
           onLeave={() => go('/')}
           onDeleted={() => {
             // Replaced, so that Back does not return to a journey that is gone.
@@ -82,7 +93,13 @@ export function App() {
         />
       )}
       {(!journey || leaving) && (
-        <Start onStart={start} onOpen={(id) => go(addressOf(id))} leaving={leaving} opening={opening} error={error} />
+        <Start
+          onStart={start}
+          onOpen={(id, conceptId) => go(addressOf(id, conceptId))}
+          leaving={leaving}
+          opening={opening}
+          error={error}
+        />
       )}
     </>
   );
@@ -90,7 +107,7 @@ export function App() {
 
 interface StartProps {
   onStart: (concept: string) => void;
-  onOpen: (id: string) => void;
+  onOpen: (journeyId: string, conceptId?: string) => void;
   leaving: boolean;
   opening: boolean;
   error: string | null;
@@ -103,7 +120,9 @@ function Start({ onStart, onOpen, leaving, opening, error }: StartProps) {
   useEffect(() => {
     recentJourneys().then(setRecent, (e) => setRecentError(messageOf(e)));
   }, []);
-  const problem = error ?? recentError;
+  const [search, setSearch] = useState('');
+  const { found, searchError } = useSearch(search);
+  const problem = error ?? recentError ?? searchError;
 
   return (
     <main className="start" data-leaving={leaving || undefined} inert={leaving}>
@@ -132,26 +151,38 @@ function Start({ onStart, onOpen, leaving, opening, error }: StartProps) {
         {problem && <p role="alert">{problem}</p>}
         {recent.length > 0 ? (
           <section className="recent" aria-labelledby="recent">
-            <h2 id="recent">Your journeys</h2>
-            <ul>
-              {recent.map((j) => (
-                <li key={j.id}>
-                  <a
-                    href={addressOf(j.id)}
-                    onClick={(e) => {
-                      if (e.ctrlKey || e.metaKey || e.shiftKey) return; // Opens in a new tab or window.
-                      e.preventDefault();
-                      onOpen(j.id);
-                    }}
-                  >
-                    <strong>{j.name}</strong>
-                    <span>
-                      {j.explored} {j.explored === 1 ? 'concept' : 'concepts'}, {ago(j.updatedAt)}
-                    </span>
-                  </a>
-                </li>
-              ))}
-            </ul>
+            <div className="recent-head">
+              <h2 id="recent">Your journeys</h2>
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter') return;
+                  e.preventDefault(); // The search is not the concept to explore.
+                  if (found?.[0]) onOpen(found[0].journeyId, found[0].conceptId);
+                }}
+                placeholder="Search them"
+                aria-label="Search your journeys"
+                autoComplete="off"
+              />
+            </div>
+            {search.trim() ? (
+              <Found text={search} results={found} onOpen={onOpen} />
+            ) : (
+              <ul>
+                {recent.map((j) => (
+                  <li key={j.id}>
+                    <a href={addressOf(j.id)} onClick={(e) => follow(e, () => onOpen(j.id))}>
+                      <strong>{j.name}</strong>
+                      <span>
+                        {j.explored} {j.explored === 1 ? 'concept' : 'concepts'}, {ago(j.updatedAt)}
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
         ) : (
           <>
@@ -169,6 +200,63 @@ function Start({ onStart, onOpen, leaving, opening, error }: StartProps) {
       </form>
     </main>
   );
+}
+
+/** Results for the words typed so far, or null while they are on their way. */
+function useSearch(text: string) {
+  const [found, setFound] = useState<SearchResult[] | null>(null);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  useEffect(() => {
+    setFound(null);
+    setSearchError(null);
+    if (!text.trim()) return;
+    const abort = new AbortController();
+    // Waits for a pause in typing.
+    const timer = setTimeout(() => {
+      searchConcepts(text, abort.signal).then(setFound, (e) => abort.signal.aborted || setSearchError(messageOf(e)));
+    }, 150);
+    return () => {
+      clearTimeout(timer);
+      abort.abort();
+    };
+  }, [text]);
+  return { found, searchError };
+}
+
+interface FoundProps {
+  text: string;
+  results: SearchResult[] | null;
+  onOpen: (journeyId: string, conceptId: string) => void;
+}
+
+/** Explored Concepts that match a search. Each opens its journey at that Concept. */
+function Found({ text, results, onOpen }: FoundProps) {
+  if (!results) return null;
+  if (results.length === 0) return <p className="none">No explored concept mentions “{text.trim()}”.</p>;
+  return (
+    <ul aria-label="Concepts found">
+      {results.map((r) => (
+        <li key={r.conceptId}>
+          <a href={addressOf(r.journeyId, r.conceptId)} onClick={(e) => follow(e, () => onOpen(r.journeyId, r.conceptId))}>
+            <strong>{r.name}</strong>
+            <span>
+              {r.route.length > 0 ? r.route.join(' › ') : 'Start of its journey'}, {ago(r.exploredAt)}
+            </span>
+            <q>
+              {excerptParts(r.excerpt).map((part, i) => (part.match ? <mark key={i}>{part.text}</mark> : part.text))}
+            </q>
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Follows a link within the app, unless it is being opened in a new tab or window. */
+function follow(e: React.MouseEvent, open: () => void) {
+  if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault();
+  open();
 }
 
 const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });

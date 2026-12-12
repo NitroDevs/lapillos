@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Lapillos.Migrations;
 
 /// <inheritdoc />
-public partial class _20261212171122_CreateJourneys : Migration
+public partial class _20261212175005_CreateJourneys : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -164,11 +164,21 @@ public partial class _20261212171122_CreateJourneys : Migration
             table: "Sections",
             columns: new[] { "ConceptId", "Position" },
             unique: true);
+
+        // Keyword search over explored Concepts, kept up to date by LapillosDb.IndexAsync rather than by triggers,
+        // which SQLite drops when a migration rebuilds a table. The rowid is the Concept's id. tokenchars keeps
+        // "C++" and "C#" whole words.
+        migrationBuilder.Sql("""
+            CREATE VIRTUAL TABLE ConceptSearch USING fts5(
+                Name, Summary, Body, tokenize = "porter unicode61 tokenchars '+#'");
+            """);
     }
 
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.Sql("DROP TABLE ConceptSearch;");
+
         migrationBuilder.DropTable(
             name: "CrossLinks");
 

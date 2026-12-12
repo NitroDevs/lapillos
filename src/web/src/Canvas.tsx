@@ -30,6 +30,8 @@ const glide = (t: number) => 1 - (1 - t) ** 3;
 
 interface CanvasProps {
   saved: JourneyView;
+  /** The Concept to open at. Otherwise the journey opens where the reader left off. */
+  startAt?: string | null;
   onLeave: () => void;
   /** Called once the journey has been deleted. */
   onDeleted: () => void;
@@ -43,14 +45,16 @@ export function Canvas(props: CanvasProps) {
   );
 }
 
-function Map_({ saved, onLeave, onDeleted }: CanvasProps) {
+function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
   const { journey, explore, ask, markOpened, loadText } = useJourney(saved);
   const flow = useReactFlow();
   const zoom = useViewportStore((s) => s.transform[2]);
 
-  /** Where the reader left off, unless its text never got written. */
-  const [startId] = useState(() =>
-    saved.concepts.some((c) => c.id === saved.lastReadId && c.status !== 'Unexplored') ? saved.lastReadId! : saved.rootId,
+  /** Where it was asked to open, or else where the reader left off, unless its text never got written. */
+  const [startId] = useState(
+    () =>
+      [startAt, saved.lastReadId].find((id) => saved.concepts.some((c) => c.id === id && c.status !== 'Unexplored')) ??
+      saved.rootId,
   );
   /** The Concept last opened. It is either being read, or marks the reader's place on the whole map. */
   const [activeId, setActiveId] = useState(startId);

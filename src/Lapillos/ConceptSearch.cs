@@ -1,0 +1,79 @@
+using Microsoft.EntityFrameworkCore;
+
+namespace Lapillos;
+
+/// <summary>An explored Concept that matches a search.</summary>
+/// <param name="Excerpt">A piece of its text, with each matching word between the characters
+/// <see cref="ConceptSearch.MatchStart"/> and <see cref="ConceptSearch.MatchEnd"/>.</param>
+/// <param name="Route">Names from the root of its journey down to its parent. Empty for a root.</param>
+public record SearchResult(
+    Guid JourneyId, string JourneyName, string ConceptId, string Name, string Excerpt, IReadOnlyList<string> Route,
+    DateTime ExploredAt);
+
+/// <summary>Keyword search across all of an Owner's Knowledge Journeys, with SQLite's FTS5.</summary>
+public static class ConceptSearch
+{
+    public const char MatchStart = '\u0002';
+    public const char MatchEnd = '\u0003';
+    private const int Limit = 30;
+
+    /// <summary>
+    /// Turns what someone typed into an FTS5 query. Every word is quoted, so that words such as C++, AND or NEAR are
+    /// only words, and the last one also matches the start of a word, so that results come while typing.
+    /// </summary>
+    /// <returns>Null when there is nothing to look for.</returns>
+    public static string? QueryOf(string? text)
+    {
+        var words = (text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .Select(w => $"\"{w.Replace("\"", "\"\"")}\"")
+            .ToList();
+        if (words.Count == 0) return null;
+        words[^1] += "*";
+        return string.Join(' ', words);
+    }
+
+    /// <summary>The best matches first. A match in a name counts most, then the summary, then the text.</summary>
+    public static async Task<List<SearchResult>> FindAsync(LapillosDb db, string ownerId, string? text, CancellationToken ct = default)
+    {
+        if (QueryOf(text) is not { } query) return [];
+
+        var hits = await db.Database.SqlQuery<Hit>($"""
+            SELECT ConceptSearch.rowid AS ConceptId,
+                   snippet(ConceptSearch, 2, char(2), char(3), '…', 24) AS Excerpt
+            FROM ConceptSearch
+            JOIN Concepts ON Concepts.Id = ConceptSearch.rowid
+            JOIN Journeys ON Journeys.Id = Concepts.JourneyId
+            WHERE ConceptSearch MATCH {query} AND Journeys.OwnerId = {ownerId}
+            ORDER BY bm25(ConceptSearch, 10.0, 5.0, 1.0)
+            LIMIT {Limit}
+            """).ToListAsync(ct);
+        if (hits.Count == 0) return [];
+
+        // The routes need every Concept above each match. Those are all explored, so they are what gets loaded.
+        var ids = hits.Select(h => h.ConceptId).ToList();
+        var concepts = db.Set<Concept>().AsNoTracking();
+        var journeyIds = await concepts.Where(c => ids.Contains(c.Id))
+            .Select(c => EF.Property<Guid>(c, "JourneyId")).Distinct().ToListAsync(ct);
+        var explored = await concepts
+            .Where(c => journeyIds.Contains(EF.Property<Guid>(c, "JourneyId")) && c.ExploredAt != null)
+            .Select(c => new
+            {
+                c.Id, c.Name, ExploredAt = c.ExploredAt!.Value,
+                JourneyId = EF.Property<Guid>(c, "JourneyId"), ParentId = EF.Property<int?>(c, "ParentId"),
+            })
+            .ToDictionaryAsync(c => c.Id, ct);
+
+        return [.. hits.Where(h => explored.ContainsKey(h.ConceptId)).Select(h =>
+        {
+            var concept = explored[h.ConceptId];
+            var route = new List<string>();
+            for (var id = concept.ParentId; id is { } parent && explored.TryGetValue(parent, out var above); id = above.ParentId)
+                route.Insert(0, above.Name);
+            return new SearchResult(
+                concept.JourneyId, route.FirstOrDefault() ?? concept.Name, View.Id(concept.Id), concept.Name, h.Excerpt,
+                route, concept.ExploredAt);
+        })];
+    }
+
+    private record Hit(int ConceptId, string Excerpt);
+}

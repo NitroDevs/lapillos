@@ -40,7 +40,8 @@ public record FailedEvent(string Message) : JourneyEvent;
 
 public static class View
 {
-    public static string Id(Concept concept) => $"c{concept.Id}";
+    public static string Id(Concept concept) => Id(concept.Id);
+    public static string Id(int conceptId) => $"c{conceptId}";
 
     public static JourneyView Of(KnowledgeJourney journey) => new(
         journey.Id, Id(journey.Root), journey.LastReadConceptId is { } id ? $"c{id}" : null,
@@ -65,6 +66,9 @@ public static class JourneyEndpoints
 
     public static void MapJourneys(this IEndpointRouteBuilder app)
     {
+        app.MapGet("/api/search", async (string? q, LapillosDb db, CancellationToken ct) =>
+            Results.Json(await ConceptSearch.FindAsync(db, Me, q, ct), Json));
+
         var journeys = app.MapGroup("/api/journeys");
 
         journeys.MapPost("", async (StartRequest request, JourneyWriter writer) =>

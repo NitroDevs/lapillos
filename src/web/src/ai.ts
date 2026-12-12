@@ -1,4 +1,4 @@
-// The client side of /api/journeys. Asking about a Concept answers with one JSON event per line.
+// The client side of /api. Asking about a Concept answers with one JSON event per line.
 
 export type ExplorationStatus = 'Unexplored' | 'Loading' | 'Reading';
 export type RequestKind = 'explore' | 'tellMeMore' | 'moreTopics';
@@ -37,6 +37,19 @@ export interface JourneyView {
   crossLinks: CrossLink[];
 }
 
+/** An explored Concept that matches a search. */
+export interface SearchResult {
+  journeyId: string;
+  journeyName: string;
+  conceptId: string;
+  name: string;
+  /** A piece of its text, with each matching word between \u0002 and \u0003. */
+  excerpt: string;
+  /** Names from the root of its journey down to its parent. Empty for a root. */
+  route: string[];
+  exploredAt: string;
+}
+
 export interface RecentJourney {
   id: string;
   name: string;
@@ -61,11 +74,16 @@ export class LostTouchError extends ConceptError {}
 
 export const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-async function call(path: string, init?: RequestInit & { json?: unknown }): Promise<Response> {
+type CallOptions = RequestInit & { json?: unknown };
+
+/** Calls the server at /api/journeys{path}. */
+const call = (path: string, init?: CallOptions) => request(`/api/journeys${path}`, init);
+
+async function request(url: string, init?: CallOptions): Promise<Response> {
   const { json, ...rest } = init ?? {};
   let response: Response;
   try {
-    response = await fetch(`/api/journeys${path}`, {
+    response = await fetch(url, {
       ...rest,
       ...(json !== undefined && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(json) }),
     });
@@ -85,6 +103,10 @@ export const startJourney = async (concept: string): Promise<JourneyView> =>
 export const recentJourneys = async (): Promise<RecentJourney[]> => (await call('')).json();
 
 export const fetchJourney = async (id: string): Promise<JourneyView> => (await call(`/${id}`)).json();
+
+/** Finds explored Concepts across all journeys, best matches first. */
+export const searchConcepts = async (text: string, signal?: AbortSignal): Promise<SearchResult[]> =>
+  (await request(`/api/search?q=${encodeURIComponent(text)}`, { signal })).json();
 
 /** Deletes a journey with everything in it, for good. */
 export const deleteJourney = async (id: string) => {

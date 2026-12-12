@@ -44,12 +44,16 @@ that is being written is finished and saved even if you close the page.
 - The small arc and number on a Concept count its Cross-links. Point at it, by pointer or arrow keys, to
   bring them forward while the rest of the map dims.
 - On the whole map, Esc or a click on the ground lets go, so that the map shows evenly again.
+- To find something you read, search your journeys on the start page. Each result is a Concept, and opens its
+  journey there. Search matches whole words and the start of the last word typed, with English word endings.
+- Delete journey, under All journeys, deletes the open journey and everything in it for good, after asking.
 
 ## Layout
 
 ```
 src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept as one JSON event per line.
   ConceptGenerator    Prompts, and the rules for what reaches the map
+  ConceptSearch       Keyword search across journeys, with SQLite FTS5
   ILanguageModel      The seam to the AI provider, implemented for OpenAI
 src/web/              React and React Flow
   src/ai.ts           Client for the endpoint
@@ -60,16 +64,29 @@ tests/Lapillos.Tests  Server tests, using a fake model
 
 ## Database
 
-The server creates `src/Lapillos/data/lapillos.db` (SQLite, ignored by git) when it starts, and brings it up to
-date with the migrations in `src/Lapillos/Migrations`. That file holds every
-journey, and nothing backs it up yet. To copy it, stop the server first.
+The server creates `src/Lapillos/data/lapillos.db` (SQLite, ignored by git) when it starts, from the migration in
+`src/Lapillos/Migrations`. That file holds every journey, and nothing backs it up yet. To copy it, stop the server
+first.
 
-After changing a stored class, add a migration:
+Until the app is deployed, saved journeys are disposable, and there is only ever one migration. A change to what is
+stored replaces it, with no way to upgrade an existing database. **After pulling a change to
+`src/Lapillos/Migrations`, stop the server and delete the database**, with its `-wal` and `-shm` files if they are
+there:
+
+```powershell
+Remove-Item src/Lapillos/data/lapillos.db*
+```
+
+To change what is stored, replace the migration:
 
 ```powershell
 dotnet tool restore
-dotnet ef migrations add NameOfTheChange --project src/Lapillos
+Remove-Item -Recurse src/Lapillos/Migrations
+dotnet ef migrations add CreateJourneys --project src/Lapillos
 ```
+
+The search table is not part of EF Core's model, so the generated migration leaves it out. Put the `ConceptSearch`
+statements back, at the end of `Up` and the start of `Down`: `git diff` shows them. The search tests fail without them.
 
 ## Tests
 

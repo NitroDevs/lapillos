@@ -165,11 +165,51 @@ button:disabled {
   margin-top: 44px;
   text-align: left;
 }
-.recent h2 {
+.recent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
   margin: 0 0 12px 12px;
+}
+.recent h2 {
+  margin: 0;
   font-size: 15px;
   font-weight: 600;
   color: var(--ink-soft);
+}
+.recent input {
+  width: min(280px, 50%);
+  height: 38px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 20px 18px 21px 19px;
+  outline: 0;
+  background: var(--paper);
+  font-size: 15px;
+}
+.recent input:focus-visible {
+  outline: 3px solid var(--basalt);
+  outline-offset: 2px;
+}
+.recent input::placeholder {
+  color: #6d7671;
+}
+.recent .none {
+  margin: 12px;
+  font-size: 16px;
+}
+.recent q {
+  flex-basis: 100%;
+  font: 400 15px / 1.45 var(--serif);
+  color: var(--ink-soft);
+  quotes: none;
+}
+.recent mark {
+  padding: 0 1px;
+  border-radius: 3px;
+  background: #e8d9a8;
+  color: var(--ink);
 }
 .recent ul {
   max-height: 34vh;

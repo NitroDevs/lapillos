@@ -50,8 +50,13 @@ public class JourneyWriter(
         {
             await using var scope = scopes.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            var journey = db.Journeys.Where(j => j.Id == journeyId && j.OwnerId == ownerId);
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            await db.RemoveFromSearchAsync(await journey.SelectMany(j => j.Concepts).Select(c => c.Id).ToListAsync());
             // Its Concepts, Sections and Cross-links go with it, by the database's cascading deletes.
-            return await db.Journeys.Where(j => j.Id == journeyId && j.OwnerId == ownerId).ExecuteDeleteAsync() > 0;
+            var deleted = await journey.ExecuteDeleteAsync() > 0;
+            await transaction.CommitAsync();
+            return deleted;
         }
         finally
         {
@@ -179,8 +184,11 @@ public class JourneyWriter(
             var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
             var journey = await LoadAsync(db, journeyId, ownerId, conceptId);
             if (journey?.Concepts.Find(c => c.Id == conceptId) is not { } concept) return false;
+            await using var transaction = await db.Database.BeginTransactionAsync();
             change(journey, concept);
             await db.SaveChangesAsync();
+            await db.IndexAsync(concept);
+            await transaction.CommitAsync();
             return true;
         }
         finally

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
-import { askAbout, ConceptError, deleteJourney, LostTouchError, readLines } from './ai.ts';
+import { askAbout, ConceptError, deleteJourney, LostTouchError, readLines, searchConcepts } from './ai.ts';
 
 const bytes = (text) => new TextEncoder().encode(text);
 const bodyOf = (...parts) => new ReadableStream({
@@ -54,4 +54,14 @@ test('deleting a journey asks the server once, and says so when it is already go
   await deleteJourney('j1');
   assert.deepEqual(asked, [['/api/journeys/j1', 'DELETE']]);
   await assert.rejects(() => deleteJourney('j1'), (e) => e instanceof ConceptError && /couldn't be found/.test(e.message));
+});
+
+test('a search asks for the words as they were typed', async () => {
+  let asked;
+  globalThis.fetch = async (url) => {
+    asked = url;
+    return Response.json([]);
+  };
+  assert.deepEqual(await searchConcepts('C++ & more'), []);
+  assert.equal(asked, '/api/search?q=C%2B%2B%20%26%20more');
 });

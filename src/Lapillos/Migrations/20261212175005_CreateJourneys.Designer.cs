@@ -11,8 +11,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Lapillos.Migrations;
 
 [DbContext(typeof(LapillosDb))]
-[Migration("20261212171122_CreateJourneys")]
-partial class _20261212171122_CreateJourneys
+[Migration("20261212175005_CreateJourneys")]
+partial class _20261212175005_CreateJourneys
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
