@@ -105,6 +105,11 @@ public static class JourneyEndpoints
         journeys.MapDelete("{id:guid}", async (Guid id, JourneyWriter writer) =>
             await writer.DeleteAsync(id, Me) ? Results.NoContent() : Results.NotFound());
 
+        journeys.MapGet("{id:guid}/export", async (Guid id, LapillosDb db, CancellationToken ct) =>
+            await JourneyExport.FindAsync(db, id, Me, DateTime.UtcNow, ct) is { } export
+                ? Results.File(export.ToJson(), "application/json", JourneyExport.FileName(export.Journey.Name, export.ExportedAt))
+                : Results.NotFound());
+
         journeys.MapGet("{id:guid}/concepts/{conceptId}/sections", async (Guid id, string conceptId, LapillosDb db, CancellationToken ct) =>
             Results.Json((await db.Journeys
                 .Where(j => j.Id == id && j.OwnerId == Me)
