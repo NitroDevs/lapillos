@@ -1,0 +1,76 @@
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Lapillos;
+
+/// <summary>
+/// Writes the same plain text for any Concept, with no AI provider and no cost, so that the app can be tried and
+/// tested end to end. Chosen with the setting <c>LanguageModel</c> set to <c>Scripted</c>.
+/// </summary>
+public partial class ScriptedLanguageModel : ILanguageModel
+{
+    /// <summary>Offered as Related Topics, in this order, leaving out any already on the map or offered.</summary>
+    public static readonly string[] Topics =
+    [
+        "Obsidian", "Pumice", "Tephra", "Scoria", "Caldera", "Fumarole", "Basalt", "Rhyolite",
+        "Andesite", "Lahar", "Geyser", "Tuff", "Lava tube", "Pillow lava", "Volcanic bomb", "Ignimbrite",
+    ];
+
+    public string Name => "scripted";
+
+    public async IAsyncEnumerable<string> StreamTextAsync(
+        string instructions, string input, [EnumeratorCancellation] CancellationToken ct)
+    {
+        var concept = ConceptIn(input);
+        var text = input.Contains("Already written:")
+            ? $"""
+
+               ### More about {concept}
+
+               This Section was added by the scripted model when more was asked for. It says nothing new about {concept}.
+               """
+            : $"""
+               {concept} is explained here by the scripted model, which writes the same few sentences for every Concept so
+               that the app can be tried without an AI provider.
+
+               Nothing in this text is true. The Related Topics below come from a fixed list of words about volcanoes.
+               """;
+
+        foreach (var word in WordsAndSpaces().Matches(text).Select(m => m.Value))
+        {
+            await Task.Delay(5, ct);
+            yield return word;
+        }
+    }
+
+    public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct)
+    {
+        var concept = ConceptIn(input);
+        var taken = Listed(input, "Already on the map").Concat(Listed(input, "Already offered"))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return Task.FromResult(JsonSerializer.Serialize(new
+        {
+            summary = $"A scripted summary of {concept}.",
+            relatedTopics = Topics
+                .Where(t => !taken.Contains(t) && !t.Equals(concept, StringComparison.OrdinalIgnoreCase))
+                .Select(t => new { name = t, why = "From the scripted model's list" }),
+            crossLinks = Array.Empty<object>(),
+        }, JsonSerializerOptions.Web));
+    }
+
+    private static string ConceptIn(string input) => ConceptLine().Match(input) is { Success: true } m
+        ? m.Groups[1].Value.Trim()
+        : "This Concept";
+
+    private static IEnumerable<string> Listed(string input, string label) =>
+        Regex.Match(input, $@"^\s*{label}: (.*)$", RegexOptions.Multiline) is { Success: true } m
+            ? m.Groups[1].Value.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            : [];
+
+    [GeneratedRegex(@"^\s*Concept: (.*)$", RegexOptions.Multiline)]
+    private static partial Regex ConceptLine();
+
+    [GeneratedRegex(@"\s*\S+")]
+    private static partial Regex WordsAndSpaces();
+}

@@ -3,7 +3,10 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddSingleton<ILanguageModel, OpenAiLanguageModel>();
+if (builder.Configuration["LanguageModel"] == "Scripted")
+    builder.Services.AddSingleton<ILanguageModel, ScriptedLanguageModel>();
+else
+    builder.Services.AddSingleton<ILanguageModel, OpenAiLanguageModel>();
 builder.Services.AddSingleton<ConceptGenerator>();
 builder.Services.AddSingleton<JourneyWriter>();
 

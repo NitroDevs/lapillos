@@ -1,0 +1,49 @@
+using Lapillos;
+
+namespace Lapillos.Tests;
+
+public class ScriptedLanguageModelTests
+{
+    [Fact]
+    public async Task Explores_any_Concept_by_name()
+    {
+        var request = new ConceptRequest(RequestKind.Explore, "Volcano", [], ["Volcano"], [], "");
+
+        var events = await Run(request);
+
+        Assert.StartsWith("Volcano is explained", string.Concat(events.OfType<TextEvent>().Select(e => e.Chunk)));
+        Assert.Equal("A scripted summary of Volcano.", events.OfType<SummaryEvent>().Single().Text);
+        Assert.Equal(["Obsidian", "Pumice", "Tephra", "Scoria"],
+            events.OfType<RelatedTopicsEvent>().Single().Topics.Select(t => t.Name));
+    }
+
+    [Fact]
+    public async Task Never_offers_a_Related_Topic_twice()
+    {
+        var request = new ConceptRequest(
+            RequestKind.MoreTopics, "Obsidian", ["Volcano"], ["Volcano", "Obsidian"], ["Pumice", "Tephra", "Scoria"],
+            "Earlier text.");
+
+        var topics = (await Run(request)).OfType<RelatedTopicsEvent>().Single().Topics;
+
+        Assert.Equal(["Caldera", "Fumarole", "Basalt"], topics.Select(t => t.Name));
+    }
+
+    [Fact]
+    public async Task Tell_me_more_adds_a_Section()
+    {
+        var request = new ConceptRequest(RequestKind.TellMeMore, "Volcano", [], ["Volcano"], [], "Earlier text.");
+
+        var text = string.Concat((await Run(request)).OfType<TextEvent>().Select(e => e.Chunk));
+
+        Assert.Contains("### More about Volcano", text);
+    }
+
+    private static async Task<List<ConceptEvent>> Run(ConceptRequest request)
+    {
+        var events = new List<ConceptEvent>();
+        await foreach (var e in new ConceptGenerator(new ScriptedLanguageModel()).StreamAsync(request, CancellationToken.None))
+            events.Add(e);
+        return events;
+    }
+}
