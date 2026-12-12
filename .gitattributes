@@ -1,0 +1,2 @@
+# The same line endings everywhere: some prompts and tests are multi-line strings in source files.
+* text=auto eol=lf
