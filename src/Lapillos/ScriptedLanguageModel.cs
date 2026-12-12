@@ -24,7 +24,9 @@ public partial class ScriptedLanguageModel : ILanguageModel
         string instructions, string input, [EnumeratorCancellation] CancellationToken ct)
     {
         var concept = ConceptIn(input);
-        var text = input.Contains("Already written:")
+        var text = input.Contains("The reader asks:")
+            ? "The scripted model answers every question with this sentence, whatever was asked."
+            : input.Contains("Already written:")
             ? $"""
 
                ### More about {concept}
@@ -59,6 +61,11 @@ public partial class ScriptedLanguageModel : ILanguageModel
         var concept = ConceptIn(input);
         var taken = Listed(input, "Already on the map").Concat(Listed(input, "Already offered"))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (input.Contains("Name the one topic"))
+        {
+            return Task.FromResult(JsonSerializer.Serialize(
+                new RelatedTopic(Topics.Last(t => !taken.Contains(t)), "Named by the scripted model"), JsonSerializerOptions.Web));
+        }
         return Task.FromResult(JsonSerializer.Serialize(new
         {
             summary = $"A scripted summary of {concept}.",

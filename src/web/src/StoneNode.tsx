@@ -3,10 +3,10 @@ import { useViewportStore, type Node, type NodeProps } from '@xyflow/react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { StoneActionsContext } from './actions';
-import type { SectionView } from './ai';
+import { LONGEST_QUESTION, type SectionView } from './ai';
 import { citedArticles, numberOffsets, remarkCitations, sourceLabel } from './citations';
 import { pick } from './layout';
-import type { Concept } from './journey';
+import { addsText, type Concept } from './journey';
 import { prefersReducedMotion } from './motion';
 import { CitationNote, noteAt, showInSources, SourceList, type Noted } from './Sources';
 
@@ -146,13 +146,15 @@ const scrollMemory = new Map<string, number>();
 function CardFace({ concept, isOpen, links, topics, usesWikipedia }: StoneData) {
   const actions = useContext(StoneActionsContext);
   const body = useRef<HTMLDivElement>(null);
-  const follow = useRef(false);
+  /** The position of the Section the reader asked for, while it should be brought into view. */
+  const follow = useRef<number | null>(null);
   const tooFar = useViewportStore((s) => s.transform[2] < READABLE_ZOOM);
   const loading = concept.status === 'Loading';
   const reading = concept.status === 'Reading';
   const sections = concept.sections ?? [];
   const offsets = numberOffsets(sections);
   const articles = citedArticles(sections);
+  const ownTopic = useCallback((section: number) => actions.openAsTopic(concept.id, section), [actions, concept.id]);
   const readWhole = useCallback((number: number) => showInSources(body.current!, number), []);
   const extraText = sections.slice(1).map((s) => s.text).join('');
 
@@ -164,15 +166,18 @@ function CardFace({ concept, isOpen, links, topics, usesWikipedia }: StoneData) 
     if (isOpen) body.current?.focus({ preventScroll: true });
   }, [isOpen]);
 
-  // "Tell me more" brings its new text into view, until the reader scrolls somewhere else.
+  // "Tell me more" or a question brings the start of its new text to the top, until the reader scrolls somewhere
+  // else. Following the end instead would carry a long answer's beginning out of sight.
   useEffect(() => {
-    if (concept.busy !== 'tellMeMore') follow.current = false;
-    else if (follow.current && body.current) {
-      body.current.scrollTo({
-        top: body.current.scrollHeight,
+    const added = follow.current === null ? null : body.current!.querySelectorAll(':scope > section')[follow.current];
+    if (added) {
+      const top = added.getBoundingClientRect().top - body.current!.getBoundingClientRect().top;
+      body.current!.scrollTo({
+        top: body.current!.scrollTop + top - 8,
         behavior: prefersReducedMotion() ? 'auto' : 'smooth',
       });
     }
+    if (!addsText(concept.busy)) follow.current = null;
   }, [concept.busy, extraText]);
 
   return (
@@ -196,8 +201,8 @@ function CardFace({ concept, isOpen, links, topics, usesWikipedia }: StoneData) 
         data-stone={isOpen ? concept.id : undefined}
         onFocus={() => actions.setCursor(concept.id)}
         onScroll={(e) => scrollMemory.set(concept.id, e.currentTarget.scrollTop)}
-        onWheel={() => (follow.current = false)}
-        onPointerDown={() => (follow.current = false)}
+        onWheel={() => (follow.current = null)}
+        onPointerDown={() => (follow.current = null)}
       >
         {!sections.length && !concept.error && (
           <div className="gathering">
@@ -214,8 +219,12 @@ function CardFace({ concept, isOpen, links, topics, usesWikipedia }: StoneData) 
               key={i}
               section={section}
               offset={offsets[i]}
-              arriving={last && (loading || concept.busy === 'tellMeMore')}
+              arriving={last && (loading || addsText(concept.busy))}
               onReadWhole={readWhole}
+              // The first is what the Concept itself is about.
+              onOwnTopic={i > 0 && reading ? ownTopic : undefined}
+              position={i}
+              busy={!!concept.busy}
             />
           );
         })}
@@ -269,10 +278,19 @@ function CardFace({ concept, isOpen, links, topics, usesWikipedia }: StoneData) 
       </div>
 
       <div className="asks">
+        <QuestionBox
+          asking={concept.busy === 'question'}
+          failed={concept.error !== null}
+          disabled={!reading || !!concept.busy}
+          onAsk={(question) => {
+            follow.current = sections.length;
+            actions.ask(concept.id, 'question', { question });
+          }}
+        />
         <button
           disabled={!reading || !!concept.busy}
           onClick={() => {
-            follow.current = true;
+            follow.current = sections.length;
             actions.ask(concept.id, 'tellMeMore');
           }}
         >
@@ -290,15 +308,70 @@ function CardFace({ concept, isOpen, links, topics, usesWikipedia }: StoneData) 
   );
 }
 
+interface QuestionBoxProps {
+  asking: boolean;
+  failed: boolean;
+  disabled: boolean;
+  onAsk: (question: string) => void;
+}
+
+/** Keeps the question until it is answered, so that a failure does not lose it. */
+function QuestionBox({ asking, failed, disabled, onAsk }: QuestionBoxProps) {
+  const [question, setQuestion] = useState('');
+  const wasAsking = useRef(false);
+  useEffect(() => {
+    if (wasAsking.current && !asking && !failed) setQuestion('');
+    wasAsking.current = asking;
+  }, [asking, failed]);
+  return (
+    <form
+      className="question"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (disabled || !question.trim()) return;
+        // Puts a phone's keyboard away, which would cover the answer.
+        if (matchMedia('(pointer: coarse)').matches) (document.activeElement as HTMLElement).blur();
+        onAsk(question);
+      }}
+    >
+      <input
+        type="text"
+        value={question}
+        onChange={(e) => setQuestion(e.target.value)}
+        readOnly={asking}
+        maxLength={LONGEST_QUESTION}
+        placeholder="Ask a question"
+        aria-label="Ask a question about this"
+        autoComplete="off"
+        enterKeyHint="send"
+      />
+      <button disabled={disabled || !question.trim()} aria-label="Ask">
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M8 13V3.5M3.8 7.5L8 3.2l4.2 4.3" />
+        </svg>
+      </button>
+    </form>
+  );
+}
+
 interface SectionProps {
   section: SectionView;
+  position: number;
+  /** Something about this Concept is being written already. */
+  busy: boolean;
+  /** Makes it a topic of its own. Left out where it cannot be one. */
+  onOwnTopic?: (position: number) => void;
   /** Added to its numbers, so that they run on from the Sections before it. */
   offset: number;
   arriving: boolean;
   onReadWhole: (number: number) => void;
 }
 
-const Section = memo(function Section({ section, offset, arriving, onReadWhole }: SectionProps) {
+const Section = memo(function Section({ section, position, busy, offset, arriving, onReadWhole, onOwnTopic }: SectionProps) {
+  const [naming, setNaming] = useState(false);
+  useEffect(() => {
+    if (!busy) setNaming(false);
+  }, [busy]);
   const [noted, setNoted] = useState<Noted | null>(null);
   const noteId = useId();
   const close = useCallback(() => setNoted(null), []);
@@ -328,6 +401,18 @@ const Section = memo(function Section({ section, offset, arriving, onReadWhole }
           {arriving ? closeOpenMarkup(section.text) : section.text}
         </Markdown>
       </NoteContext.Provider>
+      {onOwnTopic && !arriving && (
+        <button
+          className="own-topic"
+          disabled={busy}
+          onClick={() => {
+            setNaming(true);
+            onOwnTopic(position);
+          }}
+        >
+          {naming ? 'Finding its name…' : 'Explore this as its own topic'}
+        </button>
+      )}
       {noted && passage && (
         <CitationNote
           id={noteId}

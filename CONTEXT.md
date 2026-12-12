@@ -27,8 +27,12 @@ _Avoid_: Node (unless specifically talking about rendering), topic (use Concept 
 referring to a Related Topic before it's explored)
 
 **Section**:
-One piece of a Concept's text, written in one go. The first explains the Concept; each "Tell me more" adds
-another. Text that never finished is not a Section and is not kept.
+One piece of a Concept's text, written in one go. The first explains the Concept; each "Tell me more" and
+each Question adds another. Text that never finished is not a Section and is not kept. Any Section after the first can
+be made a Concept of its own, and stays in the text.
+
+**Question**:
+What the reader asks about the open Concept. It heads the Section that answers it.
 
 **Owner**:
 The person a Knowledge Journey belongs to. Always `me` until there is sign-in.

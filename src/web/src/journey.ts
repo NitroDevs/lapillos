@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   askAbout, ConceptError, fetchJourney, fetchSections, LostTouchError, sameName, saveLastRead,
-  type ConceptView, type CrossLink, type JourneyView, type RequestKind, type SectionView,
+  type ConceptView, type CrossLink, type Details, type JourneyView, type RequestKind, type SectionView,
 } from './ai';
 
 export type { CrossLink, ExplorationStatus } from './ai';
 
+/** What can be asked about a Concept that has been written. */
+export type Asking = Exclude<RequestKind, 'explore'>;
+export const addsText = (asking: Asking | null) => asking === 'tellMeMore' || asking === 'question';
+
 /** An Unexplored Concept is a Related Topic: it has a name and a reason, but no text. */
 export interface Concept extends ConceptView {
-  /** The first is the original text; each "Tell me more" adds one. Null when saved text is not loaded yet. */
+  /** The first is the original text; each "Tell me more" and each question adds one. Null when saved text is not loaded yet. */
   sections: SectionView[] | null;
-  busy: 'tellMeMore' | 'moreTopics' | null;
+  busy: Asking | null;
   /** Why the last request for this Concept failed. */
   error: string | null;
 }
@@ -102,13 +106,16 @@ export function useJourney(saved: JourneyView) {
   }, [abort, listening, loadText, update]);
 
   const run = useCallback(
-    async (id: string, kind: RequestKind) => {
+    /** Returns the Concepts it led to. */
+    async (id: string, kind: RequestKind, details?: Details): Promise<ConceptView[]> => {
       const concept = ref.current.concepts[id];
-      const section = kind === 'tellMeMore' ? concept.sections!.length : 0;
+      const adding = kind !== 'explore' && addsText(kind);
+      const section = adding ? concept.sections!.length : 0;
+      let ledTo: ConceptView[] = [];
       let lostTouch = false;
       listening.add(id);
       try {
-        for await (const event of askAbout(ref.current.id, id, kind, abort.signal)) {
+        for await (const event of askAbout(ref.current.id, id, kind, abort.signal, details)) {
           if (event.type === 'text') {
             patch(id, (c) => {
               const sections = [...c.sections!];
@@ -124,41 +131,50 @@ export function useJourney(saved: JourneyView) {
             // The text can be read while its Related Topics are still being worked out.
             if (kind === 'explore') patch(id, () => ({ status: 'Reading', busy: 'moreTopics' }));
           } else if (event.type === 'connected') {
+            ledTo = event.concepts;
             patch(id, (c) => ({ summary: c.summary || event.summary }));
             update((j) => ({
               ...j,
-              concepts: { ...j.concepts, ...Object.fromEntries(event.concepts.map((c) => [c.id, conceptFrom(c)])) },
+              // One that is known already may have text, or be gaining it.
+              concepts: {
+                ...j.concepts,
+                ...Object.fromEntries(event.concepts.filter((c) => !j.concepts[c.id]).map((c) => [c.id, conceptFrom(c)])),
+              },
               crossLinks: withCrossLinks(j.crossLinks, event.crossLinks),
             }));
           } else {
             // Another device explored this name first, so this map is out of date.
-            if (ref.current.concepts[id].status === 'Loading') return location.reload();
+            if (ref.current.concepts[id].status === 'Loading') {
+              location.reload();
+              return [];
+            }
             update((j) => {
               const { [id]: _merged, ...concepts } = j.concepts;
               return { ...j, concepts, crossLinks: withCrossLinks(j.crossLinks, event.crossLink ? [event.crossLink] : []) };
             });
-            return;
+            return [];
           }
         }
       } catch (error) {
-        if (abort.signal.aborted) return;
+        if (abort.signal.aborted) return [];
         if (error instanceof LostTouchError) {
           // The server carries on without us. Following it takes over from here.
           lostTouch = true;
           patch(id, () => ({ writing: true }));
-          return;
+          return [];
         }
         console.error(error);
         patch(id, (c) => ({
           error: error instanceof ConceptError ? error.message : 'Something went wrong.',
           // Text that never finished is dropped, and a Concept left without any goes back to Unexplored.
           ...(c.status === 'Loading' && { status: 'Unexplored', sections: [] }),
-          ...(kind === 'tellMeMore' && { sections: c.sections!.slice(0, section) }),
+          ...(adding && { sections: c.sections!.slice(0, section) }),
         }));
       } finally {
         listening.delete(id);
         if (ref.current.concepts[id] && !lostTouch && !abort.signal.aborted) patch(id, () => ({ busy: null }));
       }
+      return ledTo;
     },
     [abort, listening, patch, update],
   );
@@ -182,11 +198,11 @@ export function useJourney(saved: JourneyView) {
   );
 
   const ask = useCallback(
-    (id: string, kind: 'tellMeMore' | 'moreTopics') => {
+    async (id: string, kind: Asking, details?: Details): Promise<ConceptView[]> => {
       const concept = ref.current.concepts[id];
-      if (concept.status !== 'Reading' || concept.busy || !concept.sections) return;
+      if (concept.status !== 'Reading' || concept.busy || !concept.sections) return [];
       patch(id, () => ({ busy: kind, error: null }));
-      void run(id, kind);
+      return run(id, kind, details);
     },
     [patch, run],
   );

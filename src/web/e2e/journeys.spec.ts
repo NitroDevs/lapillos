@@ -147,6 +147,32 @@ test('a journey that uses Wikipedia cites its passages, and shows the one chosen
   await expect(card(page).locator('.source')).toContainText('Sources: Wikipedia (1 article) and Model.');
 });
 
+test('a question is answered in the text, and its answer becomes a topic', async ({ page }) => {
+  const root = `Fumarole ${unique()}`;
+  await startJourney(page, root);
+  const box = card(page).getByRole('textbox', { name: 'Ask a question about this' });
+
+  // These letters are shortcuts on the map, but not in the box.
+  await box.pressSequentially('if fcf?');
+  await expect(box).toHaveValue('if fcf?');
+  await page.keyboard.press('Escape');
+  await expectReading(page, root);
+
+  await box.fill('Why does it smell?');
+  await box.press('Enter');
+  const answer = card(page).locator('.text > section').last();
+  await expect(answer.getByRole('heading', { name: 'Why does it smell?' })).toBeInViewport();
+  await expect(answer).toContainText('The scripted model answers every question');
+  await expect(box).toHaveValue('');
+  await page.screenshot({ path: test.info().outputPath('answer.png') });
+
+  await answer.getByRole('button', { name: 'Explore this as its own topic' }).click();
+  await expect(card(page).getByRole('heading', { level: 1 })).not.toHaveText(root);
+  await expect(card(page).getByRole('status')).toHaveText('Reading');
+  await page.getByRole('button', { name: `Back to ${root}` }).click();
+  await expect(card(page)).toContainText('Why does it smell?');
+});
+
 test('the library narrows by subject, keeps its place, and deletes', async ({ page }) => {
   const root = `Maar ${unique()}`;
   await startJourney(page, root);

@@ -95,6 +95,8 @@ shown links to its article.
 ## Getting around
 
 - Click a Related Topic to explore it. Ctrl-click explores it while you keep reading.
+- Ask a question below the text, and the answer joins it under your question. "Explore this as its own topic", below
+  an answer or anything else you added, opens a new Concept about it.
 - Wheel over the text scrolls it. Wheel over the ground zooms, and dragging pans.
 - Arrow keys point, Enter opens, Esc steps back to the text and then to the whole map.
 - Backspace returns to the previous Concept, F shows the whole map, C toggles Cross-links.

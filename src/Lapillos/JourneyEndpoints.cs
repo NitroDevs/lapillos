@@ -6,6 +6,8 @@ namespace Lapillos;
 
 public record StartRequest(string? Concept, bool UseWikipedia = false);
 public record LastReadRequest(string ConceptId);
+public record QuestionRequest(string? Question);
+public record OwnTopicRequest(int Section);
 
 /// <summary>The map, without its text: that can be long, and is read one Concept at a time.</summary>
 public record JourneyView(
@@ -70,6 +72,8 @@ public static class JourneyEndpoints
     /// <summary>Everything belongs to one person until there is sign-in.</summary>
     private const string Me = "me";
 
+    private const int MaxQuestion = 300;
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerOptions.Web)
     {
         Converters = { new JsonStringEnumConverter() },
@@ -119,11 +123,26 @@ public static class JourneyEndpoints
         MapAsk("tellMeMore", RequestKind.TellMeMore);
         MapAsk("moreTopics", RequestKind.MoreTopics);
 
-        // Streams one JSON event per line.
+        journeys.MapPost("{id:guid}/concepts/{conceptId}/question", async (
+            Guid id, string conceptId, QuestionRequest request, JourneyWriter writer, HttpResponse response, CancellationToken ct) =>
+        {
+            // One line, as it becomes a heading.
+            var question = string.Join(' ', (request.Question ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            if (question.Length is 0 or > MaxQuestion) response.StatusCode = StatusCodes.Status400BadRequest;
+            else await StreamAsync(await writer.AskAsync(id, Me, IdOf(conceptId), RequestKind.Question, question), response, ct);
+        });
+
+        journeys.MapPost("{id:guid}/concepts/{conceptId}/ownTopic", async (
+            Guid id, string conceptId, OwnTopicRequest request, JourneyWriter writer, HttpResponse response, CancellationToken ct) =>
+            await StreamAsync(await writer.AskAsync(id, Me, IdOf(conceptId), RequestKind.OwnTopic, section: request.Section), response, ct));
+
         void MapAsk(string path, RequestKind kind) => journeys.MapPost($"{{id:guid}}/concepts/{{conceptId}}/{path}", async (
             Guid id, string conceptId, JourneyWriter writer, HttpResponse response, CancellationToken ct) =>
+            await StreamAsync(await writer.AskAsync(id, Me, IdOf(conceptId), kind), response, ct));
+
+        // Streams one JSON event per line.
+        static async Task StreamAsync(JourneyWriter.Answer answer, HttpResponse response, CancellationToken ct)
         {
-            var answer = await writer.AskAsync(id, Me, IdOf(conceptId), kind);
             if (answer.Events is null)
             {
                 response.StatusCode = answer.Found ? StatusCodes.Status409Conflict : StatusCodes.Status404NotFound;
@@ -142,7 +161,7 @@ public static class JourneyEndpoints
             {
                 // The reader left. The writer carries on.
             }
-        });
+        }
     }
 
     /// <summary>0, which no Concept has, when it is not an id.</summary>

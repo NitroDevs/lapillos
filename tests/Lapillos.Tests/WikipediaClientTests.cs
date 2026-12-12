@@ -65,7 +65,7 @@ public class WikipediaClientTests
     {
         var wikipedia = new Answers(Search, Article(PlanetArticle));
 
-        var found = await Client(wikipedia).FindAsync("Mercury", null, CancellationToken.None);
+        var found = await Client(wikipedia).FindAsync("Mercury", null, null, CancellationToken.None);
 
         Assert.True(found.Reached);
         Assert.Equal(
@@ -91,7 +91,7 @@ public class WikipediaClientTests
             """;
         var wikipedia = new Answers(Search, nearStart, Article("Mercury is the god of commerce.", id: 50));
 
-        var found = await Client(wikipedia).FindAsync("mercury", "Roman religion", CancellationToken.None);
+        var found = await Client(wikipedia).FindAsync("mercury", "Roman religion", null, CancellationToken.None);
 
         Assert.Contains("gsrsearch=mercury%20Roman%20religion", wikipedia.Asked[1].Query);
         Assert.Contains("pageids=50", wikipedia.Asked[2].Query);
@@ -109,7 +109,7 @@ public class WikipediaClientTests
             """;
         var wikipedia = new Answers(Search, nearStart, Article(PlanetArticle));
 
-        var found = await Client(wikipedia).FindAsync("Mercury", "Roman religion", CancellationToken.None);
+        var found = await Client(wikipedia).FindAsync("Mercury", "Roman religion", null, CancellationToken.None);
 
         Assert.Equal("Mercury (planet)", found.Passages[0].Title);
         Assert.Contains("Vulcan (mythology)", found.Passages.Select(p => p.Title));
@@ -120,7 +120,7 @@ public class WikipediaClientTests
     {
         var wikipedia = new Answers(Search, Article(PlanetArticle));
 
-        await Client(wikipedia).FindAsync("Rock & roll", null, CancellationToken.None);
+        await Client(wikipedia).FindAsync("Rock & roll", null, null, CancellationToken.None);
 
         Assert.All(wikipedia.Asked, uri => Assert.Equal("https://en.wikipedia.org/w/api.php", uri.GetLeftPart(UriPartial.Path)));
         Assert.Contains("gsrsearch=Rock%20%26%20roll", wikipedia.Asked[0].Query);
@@ -133,12 +133,28 @@ public class WikipediaClientTests
         var paragraph = string.Concat(Enumerable.Repeat("Mercury has a thin exosphere. ", 30)).Trim();
         var longArticle = string.Join("\n\n", Enumerable.Repeat(paragraph, 40));
 
-        var found = await Client(new Answers(Search, Article(longArticle))).FindAsync("Mercury", null, CancellationToken.None);
+        var found = await Client(new Answers(Search, Article(longArticle))).FindAsync("Mercury", null, null, CancellationToken.None);
 
         Assert.InRange(found.Passages.Sum(p => p.Text.Length), WikipediaClient.MaxCharacters - 1_000, WikipediaClient.MaxCharacters);
         Assert.All(found.Passages, p => Assert.InRange(p.Text.Length, 1, 1_000));
         Assert.All(found.Passages, p => Assert.EndsWith(".", p.Text));
         Assert.Equal(Enumerable.Range(1, found.Passages.Count), found.Passages.Select(p => p.Number));
+    }
+
+    [Fact]
+    public async Task A_question_brings_the_part_of_a_long_article_that_may_answer_it()
+    {
+        var filler = string.Concat(Enumerable.Repeat("Mercury has a thin exosphere. ", 30)).Trim();
+        var article = string.Join("\n\n", Enumerable.Repeat(filler, 40)) + "\n\n== Exploration ==\nTwo spacecraft have visited it.";
+
+        var plain = await Client(new Answers(Search, Article(article))).FindAsync("Mercury", null, null, CancellationToken.None);
+        var asked = await Client(new Answers(Search, Article(article)))
+            .FindAsync("Mercury", null, "Has any spacecraft been there?", CancellationToken.None);
+
+        Assert.DoesNotContain(plain.Passages, p => p.Heading == "Exploration");
+        Assert.Contains(asked.Passages, p => p.Text == "Two spacecraft have visited it.");
+        Assert.Null(asked.Passages[0].Heading);
+        Assert.InRange(asked.Passages.Sum(p => p.Text.Length), 1, WikipediaClient.MaxCharacters);
     }
 
     [Fact]
@@ -150,7 +166,7 @@ public class WikipediaClientTests
                 "extract": "Mercury may refer to:", "pageprops": { "disambiguation": "" } } ] } }
             """;
 
-        var found = await Client(new Answers(search)).FindAsync("Mercury", null, CancellationToken.None);
+        var found = await Client(new Answers(search)).FindAsync("Mercury", null, null, CancellationToken.None);
 
         Assert.True(found.Reached);
         Assert.Empty(found.Passages);
@@ -159,7 +175,7 @@ public class WikipediaClientTests
     [Fact]
     public async Task No_results_is_nothing_suitable()
     {
-        var found = await Client(new Answers("""{ "batchcomplete": true }""")).FindAsync("Zzxq", null, CancellationToken.None);
+        var found = await Client(new Answers("""{ "batchcomplete": true }""")).FindAsync("Zzxq", null, null, CancellationToken.None);
 
         Assert.True(found.Reached);
         Assert.Empty(found.Passages);
@@ -172,7 +188,7 @@ public class WikipediaClientTests
     [InlineData(HttpStatusCode.OK, "<html>not json</html>")]
     public async Task A_failed_search_is_unreachable(HttpStatusCode status, string body)
     {
-        var found = await Client(new Answers((status, body))).FindAsync("Mercury", null, CancellationToken.None);
+        var found = await Client(new Answers((status, body))).FindAsync("Mercury", null, null, CancellationToken.None);
 
         Assert.Same(WikipediaFinding.Unreachable, found);
     }
@@ -182,7 +198,7 @@ public class WikipediaClientTests
     {
         var redirect = new Answers((HttpStatusCode.Found, "")) { Location = new("https://example.com/w/api.php") };
 
-        var found = await Client(redirect).FindAsync("Mercury", null, CancellationToken.None);
+        var found = await Client(redirect).FindAsync("Mercury", null, null, CancellationToken.None);
 
         Assert.False(found.Reached);
         Assert.Single(redirect.Asked);
@@ -193,7 +209,7 @@ public class WikipediaClientTests
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
 
-        var found = await Client(new Answers(Search) { Delay = TimeSpan.FromSeconds(10) }).FindAsync("Mercury", null, limit.Token);
+        var found = await Client(new Answers(Search) { Delay = TimeSpan.FromSeconds(10) }).FindAsync("Mercury", null, null, limit.Token);
 
         Assert.False(found.Reached);
     }
@@ -202,7 +218,7 @@ public class WikipediaClientTests
     public async Task Without_the_article_the_introductions_are_used()
     {
         var found = await Client(new Answers((HttpStatusCode.OK, Search), (HttpStatusCode.ServiceUnavailable, "")))
-            .FindAsync("Mercury", null, CancellationToken.None);
+            .FindAsync("Mercury", null, null, CancellationToken.None);
 
         Assert.Equal(["Mercury (planet)", "Mercury (element)", "Freddie Mercury"], found.Passages.Select(p => p.Title));
         Assert.Equal(2002, found.Passages[0].RevisionId);
@@ -214,7 +230,7 @@ public class WikipediaClientTests
         var wikipedia = new Answers(Search, Article(PlanetArticle), Search, Article(PlanetArticle)) { Delay = TimeSpan.FromMilliseconds(30) };
         var client = Client(wikipedia);
 
-        await Task.WhenAll(client.FindAsync("Mercury", null, CancellationToken.None), client.FindAsync("Mercury", null, CancellationToken.None));
+        await Task.WhenAll(client.FindAsync("Mercury", null, null, CancellationToken.None), client.FindAsync("Mercury", null, null, CancellationToken.None));
 
         Assert.Equal(4, wikipedia.Asked.Count);
         Assert.Equal(1, wikipedia.MostAtOnce);

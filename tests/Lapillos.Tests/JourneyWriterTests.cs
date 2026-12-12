@@ -115,6 +115,26 @@ public sealed class JourneyWriterTests : IDisposable
     }
 
     [Fact]
+    public async Task An_answer_is_a_section_that_can_become_a_topic_once()
+    {
+        var writer = Writer(new() { Chunks = ["Words."], Json = ConceptGeneratorTests.Connections(topics: ["Stomata"]) });
+        var journey = await writer.StartAsync("Leaf", "me");
+        await Finish(await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.Explore));
+
+        await Finish(await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.Question, "Why green?"));
+
+        Assert.Equal(["Words.", "### Why green?\n\nWords."], await TextOf(journey.Id, journey.Root.Id));
+
+        // Stomata is there already, as a Related Topic. The answer leads to that one, not to a second.
+        var naming = Writer(new() { Json = """{ "name": "stomata", "why": "w" }""" });
+        var events = await Finish(await naming.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.OwnTopic, section: 1));
+
+        Assert.Equal("Stomata", Assert.Single(events.OfType<ConnectedEvent>().Single().Concepts).Name);
+        Assert.Equal(["Leaf", "Stomata"], (await writer.FindAsync(journey.Id, "me"))!.Concepts.Select(c => c.Name));
+        Assert.Null((await naming.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.OwnTopic, section: 9)).Events);
+    }
+
+    [Fact]
     public async Task Someone_elses_journey_is_not_found()
     {
         var writer = Writer(new());

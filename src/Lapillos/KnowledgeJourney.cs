@@ -76,14 +76,17 @@ public class KnowledgeJourney
         return existing;
     }
 
-    public ConceptRequest RequestFor(Concept concept, RequestKind kind) => new(
+    /// <param name="question">What the reader asks, for <see cref="RequestKind.Question"/>.</param>
+    /// <param name="section">The one Section that matters, for <see cref="RequestKind.OwnTopic"/>.</param>
+    public ConceptRequest RequestFor(Concept concept, RequestKind kind, string? question = null, Section? section = null) => new(
         kind,
         concept.Name,
         [.. PathTo(concept)],
         [.. Concepts.Where(c => c != concept && c.Status != ExplorationStatus.Unexplored).Select(c => c.Name)],
         [.. ChildrenOf(concept).Select(c => c.Name)],
-        string.Join("\n\n", concept.Sections.Select(s => s.Text)),
-        UseWikipedia);
+        section?.Text ?? string.Join("\n\n", concept.Sections.Select(s => s.Text)),
+        UseWikipedia,
+        question);
 
     /// <summary>Adds finished text, with the Passages it cites. The first Section makes the Concept an explored one.</summary>
     public void AddSection(
@@ -109,9 +112,13 @@ public class KnowledgeJourney
         {
             if (FindOnMap(link.From) is { } from && FindOnMap(link.To) is { } to) Link(from, link.Label, to, now);
         }
-        foreach (var topic in topics) Add(topic.Name, topic.Why, concept, now);
+        foreach (var topic in topics.Where(t => FindTopic(concept, t.Name) is null)) Add(topic.Name, topic.Why, concept, now);
         UpdatedAt = now;
     }
+
+    /// <summary>What a Concept already leads to by this name, explored or not.</summary>
+    public Concept? FindTopic(Concept concept, string name) =>
+        ChildrenOf(concept).FirstOrDefault(c => c.NameKey == Concept.KeyOf(name));
 
     public void Open(Concept concept, DateTime now)
     {
@@ -173,7 +180,7 @@ public class Concept(string name, string why, DateTime suggestedAt)
     /// <summary>Stone colour, shared by everything on one main branch. 0 is the root.</summary>
     public int Tone { get; init; }
     public string Summary { get; set; } = "";
-    /// <summary>The first is the original text; each "Tell me more" adds one.</summary>
+    /// <summary>The first is the original text; each "Tell me more" and each question adds one.</summary>
     public List<Section> Sections { get; private set; } = [];
     public DateTime SuggestedAt { get; private set; } = suggestedAt;
     public DateTime? ExploredAt { get; set; }

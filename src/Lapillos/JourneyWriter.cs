@@ -67,7 +67,10 @@ public class JourneyWriter(
     public Task<bool> OpenAsync(Guid journeyId, string ownerId, int conceptId) =>
         ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) => journey.Open(concept, DateTime.UtcNow));
 
-    public async Task<Answer> AskAsync(Guid journeyId, string ownerId, int conceptId, RequestKind kind)
+    /// <param name="question">What the reader asks, for <see cref="RequestKind.Question"/>.</param>
+    /// <param name="section">The position of the Section to name, for <see cref="RequestKind.OwnTopic"/>.</param>
+    public async Task<Answer> AskAsync(
+        Guid journeyId, string ownerId, int conceptId, RequestKind kind, string? question = null, int? section = null)
     {
         ConceptRequest? request = null;
         Concept? existing = null;
@@ -76,6 +79,9 @@ public class JourneyWriter(
         {
             var expected = kind == RequestKind.Explore ? ExplorationStatus.Unexplored : ExplorationStatus.Reading;
             if (concept.Status != expected || _writing.ContainsKey(concept.Id)) return;
+
+            var part = section is null ? null : concept.Sections.Find(s => s.Position == section);
+            if (kind == RequestKind.OwnTopic && part is null) return;
 
             if (kind == RequestKind.Explore)
             {
@@ -89,7 +95,7 @@ public class JourneyWriter(
                 }
             }
             _writing[concept.Id] = kind;
-            request = journey.RequestFor(concept, kind);
+            request = journey.RequestFor(concept, kind, question, part);
         });
 
         var events = Channel.CreateUnbounded<JourneyEvent>();
@@ -165,9 +171,10 @@ public class JourneyWriter(
         List<CrossLink> newLinks = [];
         await ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) =>
         {
-            var (concepts, crossLinks) = (journey.Concepts.Count, journey.CrossLinks.Count);
+            var crossLinks = journey.CrossLinks.Count;
             journey.Connect(concept, about.Text, links, topics, DateTime.UtcNow, about.Subject);
-            newConcepts = [.. journey.Concepts.Skip(concepts)];
+            // One that was already there is still the answer to where a topic leads.
+            newConcepts = [.. topics.Select(t => journey.FindTopic(concept, t.Name)).OfType<Concept>()];
             newLinks = [.. journey.CrossLinks.Skip(crossLinks)];
         });
         // Their ids exist only now that they are saved.

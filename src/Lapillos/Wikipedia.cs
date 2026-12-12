@@ -22,7 +22,8 @@ public interface IWikipedia
     /// meanings of one name apart: Mercury reached from Roman religion is the god. Never throws for Wikipedia's
     /// failures: those come back as not reached.
     /// </summary>
-    Task<WikipediaFinding> FindAsync(string concept, string? start, CancellationToken ct);
+    /// <param name="question">What the reader asks about the Concept, to choose the passages that may answer it.</param>
+    Task<WikipediaFinding> FindAsync(string concept, string? start, string? question, CancellationToken ct);
 }
 
 /// <summary>
@@ -72,7 +73,7 @@ public partial class WikipediaClient : IWikipedia, IDisposable
 
     public static string RevisionUrl(long revisionId) => $"https://{Host}/w/index.php?oldid={revisionId}";
 
-    public async Task<WikipediaFinding> FindAsync(string concept, string? start, CancellationToken ct)
+    public async Task<WikipediaFinding> FindAsync(string concept, string? start, string? question, CancellationToken ct)
     {
         List<Page> pages;
         List<Page> near = [];
@@ -97,7 +98,7 @@ public partial class WikipediaClient : IWikipedia, IDisposable
         {
             // Its introduction will do.
         }
-        return new(true, Number(best, chosen.Skip(1), DateTime.UtcNow));
+        return new(true, Number(best, chosen.Skip(1), $"{question}", DateTime.UtcNow));
     }
 
     /// <summary>
@@ -114,14 +115,14 @@ public partial class WikipediaClient : IWikipedia, IDisposable
     }
 
     /// <summary>The best match's article in passages, then the other candidates' introductions, under the cap.</summary>
-    private static List<Passage> Number(Page best, IEnumerable<Page> others, DateTime now)
+    private static List<Passage> Number(Page best, IEnumerable<Page> others, string question, DateTime now)
     {
         var introductions = others
             .Select(p => (Page: p, Text: Shorten(p.Extract!.Trim(), MaxIntroduction)))
             .ToList();
         var room = MaxCharacters - introductions.Sum(i => i.Text.Length);
         var passages = new List<Passage>();
-        foreach (var (heading, text) in Pieces(best.Extract!))
+        foreach (var (heading, text) in Closest(question, [.. Pieces(best.Extract!)], room))
         {
             if (room <= 0) break;
             var piece = Shorten(text, room);
@@ -133,6 +134,33 @@ public partial class WikipediaClient : IWikipedia, IDisposable
             passages.Add(new(passages.Count + 1, page.Title, null, text, page.RevisionId, now));
         return passages;
     }
+
+    /// <summary>
+    /// An article can be many times longer than what the model is given. For a question, that is the opening and
+    /// the pieces sharing most of its words, rare ones counting for more, in the order the article has them.
+    /// </summary>
+    private static IEnumerable<(string? Heading, string Text)> Closest(
+        string question, List<(string? Heading, string Text)> pieces, int room)
+    {
+        var wanted = WordsOf(question);
+        if (wanted.Count == 0) return pieces;
+        var words = pieces.Select(p => WordsOf($"{p.Heading} {p.Text}")).ToList();
+        var weights = wanted.ToDictionary(w => w, w => 1.0 / Math.Max(1, words.Count(found => found.Contains(w))));
+        var chosen = new SortedSet<int>();
+        foreach (var i in Enumerable.Range(0, pieces.Count)
+            .OrderByDescending(i => i == 0 ? double.MaxValue : words[i].Where(weights.ContainsKey).Sum(w => weights[w])))
+        {
+            // Never cut one short: it may be the very piece that answers.
+            if (i > 0 && pieces[i].Text.Length > room) break;
+            chosen.Add(i);
+            room -= pieces[i].Text.Length;
+        }
+        return chosen.Select(i => pieces[i]);
+    }
+
+    /// <summary>Words that carry meaning, cut short so that "temple" meets "temples".</summary>
+    private static HashSet<string> WordsOf(string text) =>
+        [.. Word().Matches(text.ToLowerInvariant()).Select(m => m.Value.Length > 6 ? m.Value[..6] : m.Value)];
 
     /// <summary>
     /// Splits an article into pieces of about <see cref="PassageLength"/> characters, each within one section, so
@@ -273,6 +301,9 @@ public partial class WikipediaClient : IWikipedia, IDisposable
     }
 
     private record Page(int Id, string Title, int Index, string? Extract, long RevisionId, bool IsDisambiguation);
+
+    [GeneratedRegex(@"[\p{L}\p{N}]{4,}")]
+    private static partial Regex Word();
 
     [GeneratedRegex(@"^(={2,6})\s*(.*?)\s*=+$")]
     private static partial Regex SectionHeading();
