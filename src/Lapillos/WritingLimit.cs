@@ -1,18 +1,18 @@
 using System.Globalization;
 using System.Threading.RateLimiting;
-using Microsoft.AspNetCore.RateLimiting;
 
 namespace Lapillos;
 
 /// <summary>
 /// How much the model may be asked to write, across the whole app: the requests that cost money, for exploring a
-/// Concept, telling more about it and suggesting more Related Topics. Set in the section <c>WritingLimit</c>.
+/// Concept, telling more about it, suggesting more Related Topics, answering a question and making part of an answer
+/// a topic of its own. Set in the section <c>WritingLimit</c>.
 /// A request over the limit is answered 429 and nothing is written.
 /// </summary>
 public class WritingLimit
 {
-    /// <summary>The name of the rate-limiting policy that the paid endpoints require.</summary>
-    public const string Policy = "writing";
+    /// <summary>The key of the app's one writing limiter among the services.</summary>
+    public const string Limiter = "writing";
 
     /// <summary>Requests in any hour, counted in ten-minute steps.</summary>
     public int PerHour { get; set; } = 60;
@@ -44,18 +44,33 @@ public static class WritingLimitServices
         if (limit.PerHour < 1 || limit.AtOnce < 1)
             throw new InvalidOperationException("WritingLimit:PerHour and WritingLimit:AtOnce must each be at least 1.");
 
-        return services.AddRateLimiter(o =>
-        {
-            o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            o.OnRejected = (context, _) =>
-            {
-                if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
-                    context.HttpContext.Response.Headers.RetryAfter =
-                        ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
-                return ValueTask.CompletedTask;
-            };
-            // One partition, so the limit is the app's, whoever asks.
-            o.AddPolicy(WritingLimit.Policy, _ => RateLimitPartition.Get(0, _ => limit.CreateLimiter()));
-        });
+        // One limiter, so the limit is the app's, whoever asks.
+        return services.AddKeyedSingleton(WritingLimit.Limiter, (_, _) => limit.CreateLimiter());
     }
+
+    /// <summary>
+    /// Counts each request against the writing limit before it is answered, and keeps its place among those in
+    /// progress until the answer has been sent. A request over the limit is answered 429, with Retry-After when the
+    /// hour's allowance is spent.
+    /// </summary>
+    /// <param name="writesNothing">
+    /// Says, before anything is counted, that this request will be answered without asking the model, so it is not
+    /// counted at all.
+    /// </param>
+    public static RouteHandlerBuilder LimitWriting(
+        this RouteHandlerBuilder endpoint, Func<EndpointFilterInvocationContext, Task<bool>>? writesNothing = null) =>
+        endpoint.AddEndpointFilter(async (context, next) =>
+        {
+            if (writesNothing is not null && await writesNothing(context)) return await next(context);
+
+            var http = context.HttpContext;
+            using var lease = http.RequestServices.GetRequiredKeyedService<RateLimiter>(WritingLimit.Limiter).AttemptAcquire();
+            if (!lease.IsAcquired)
+            {
+                if (lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+                    http.Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+                return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+            }
+            return await next(context);
+        });
 }

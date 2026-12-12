@@ -241,6 +241,11 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
 
   const onKey = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey || confirmingDelete) return;
+    // Letters and arrows belong to the question being typed. Escape goes back to the text.
+    if ((e.target as HTMLElement).matches?.('input[type=text]')) {
+      if (e.key === 'Escape') focusStone(activeId);
+      return;
+    }
     const inText = (document.activeElement as HTMLElement | null)?.classList.contains('text');
     const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if (arrow) {
@@ -283,8 +288,15 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
 
   // ---- Rendering ----------------------------------------------------------------------------------
 
-  const handlers = useRef({ open, showWholeMap });
-  handlers.current = { open, showWholeMap };
+  const openAsTopic = async (id: string, section: number) => {
+    const known = concepts[id].sections?.[section].topic;
+    if (known && concepts[known.id]) return open(known.id);
+    const [topic] = await ask(id, 'ownTopic', { section });
+    // Unless the reader has moved on meanwhile.
+    if (topic && latest.current.isOpen && latest.current.activeId === id) handlers.current.open(topic.id);
+  };
+  const handlers = useRef({ open, openAsTopic, showWholeMap });
+  handlers.current = { open, openAsTopic, showWholeMap };
   const actions = useMemo<StoneActions>(
     () => ({
       open: (id) => handlers.current.open(id),
@@ -292,7 +304,8 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
       setCursor,
       setHover,
       pointAtLink: setPointedLink,
-      ask,
+      ask: (id, kind, details) => void ask(id, kind, details),
+      openAsTopic: (id, section) => void handlers.current.openAsTopic(id, section),
       showWholeMap: () => handlers.current.showWholeMap(),
     }),
     [ask, explore, setCursor, setHover],

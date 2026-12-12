@@ -10,12 +10,12 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
 
     /// <summary>
     /// Loads the map of a Knowledge Journey, or nothing if it does not exist or belongs to someone else. Text can
-    /// be long, so only the Sections of the Concept <paramref name="withTextOf"/> are loaded.
+    /// be long, so only the Sections of the Concept <paramref name="withTextOf"/> are loaded, and those that became it.
     /// </summary>
     public async Task<KnowledgeJourney?> FindJourneyAsync(Guid id, string ownerId, int? withTextOf = null) =>
         await Journeys
             .Include(j => j.Concepts.OrderBy(c => c.Id))
-            .ThenInclude(c => c.Sections.Where(s => EF.Property<int>(s, "ConceptId") == withTextOf).OrderBy(s => s.Position))
+            .ThenInclude(c => c.Sections.Where(s => EF.Property<int>(s, "ConceptId") == withTextOf || EF.Property<int?>(s, "TopicId") == withTextOf).OrderBy(s => s.Position))
             .Include(j => j.CrossLinks.OrderBy(l => l.Id))
             .AsSplitQuery()
             .SingleOrDefaultAsync(j => j.Id == id && j.OwnerId == ownerId);
@@ -64,6 +64,7 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             section.ToTable("Sections");
             section.HasIndex("ConceptId", nameof(Section.Position)).IsUnique();
             section.Property(s => s.Wikipedia).HasConversion<string>();
+            section.HasOne(s => s.Topic).WithMany().HasForeignKey("TopicId").OnDelete(DeleteBehavior.SetNull);
             section.HasMany(s => s.Passages).WithOne().HasForeignKey("SectionId").IsRequired();
         });
         model.Entity<Passage>(passage =>

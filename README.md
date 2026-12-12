@@ -77,8 +77,9 @@ that is being written is finished and saved even if you close the page.
 ## Limiting what it costs
 
 The server limits how much it asks the model to write, for the whole app, whoever asks: at most 4 requests at once and
-60 in any hour. These are the requests to explore a Concept, tell more about it, or suggest more Related Topics, and
-each costs money. Over the limit, the request is refused before anything is written, and the app says to try again in a
+60 in any hour. These are the requests to explore a Concept, tell more about it, suggest more Related Topics, answer a
+question about it, or make part of an answer a topic of its own, and each costs money. Asking again for an answer's
+topic, once it has one, is not counted, since the model isn't asked. Over the limit, the request is refused before anything is written, and the app says to try again in a
 few minutes. Starting, reading, searching, exporting and deleting journeys are not limited. Change the limits in
 `WritingLimit` in `src/Lapillos/appsettings.json`, or with `--WritingLimit:PerHour` and `--WritingLimit:AtOnce`.
 
@@ -177,6 +178,8 @@ shown links to its article.
 ## Getting around
 
 - Click a Related Topic to explore it. Ctrl-click explores it while you keep reading.
+- Ask a question below the text, and the answer joins it under your question. "Explore this as its own topic", below
+  an answer or anything else you added, opens a Concept about it, and leads back to that one from then on.
 - Wheel over the text scrolls it. Wheel over the ground zooms, and dragging pans.
 - Arrow keys point, Enter opens, Esc steps back to the text and then to the whole map.
 - Backspace returns to the previous Concept, F shows the whole map, C toggles Cross-links.

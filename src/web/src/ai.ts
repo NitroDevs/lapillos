@@ -1,7 +1,18 @@
 // The client side of /api. Asking about a Concept answers with one JSON event per line.
 
 export type ExplorationStatus = 'Unexplored' | 'Loading' | 'Reading';
-export type RequestKind = 'explore' | 'tellMeMore' | 'moreTopics';
+export type RequestKind = 'explore' | 'tellMeMore' | 'moreTopics' | 'question' | 'ownTopic';
+
+/** What some kinds of request need to say. */
+export interface Details {
+  /** What the reader asks, for 'question'. */
+  question?: string;
+  /** Which Section would be a topic of its own, for 'ownTopic'. */
+  section?: number;
+}
+
+/** The server takes no longer question than this. */
+export const LONGEST_QUESTION = 300;
 
 export interface ConceptView {
   id: string;
@@ -49,6 +60,8 @@ export interface SectionView {
   /** Null while it is being written. */
   wikipedia: WikipediaUse | null;
   passages: PassageView[];
+  /** The Concept it was made into, if it was. */
+  topic?: { id: string; name: string } | null;
 }
 
 /** A saved Knowledge Journey, without its text. */
@@ -190,8 +203,9 @@ export async function* askAbout(
   conceptId: string,
   kind: RequestKind,
   signal: AbortSignal,
+  details?: Details,
 ): AsyncGenerator<ConceptEvent> {
-  const response = await call(`/${journeyId}/concepts/${conceptId}/${kind}`, { method: 'POST', signal });
+  const response = await call(`/${journeyId}/concepts/${conceptId}/${kind}`, { method: 'POST', signal, json: details });
   const lines = readLines(response.body!);
   for (;;) {
     let line: IteratorResult<string>;

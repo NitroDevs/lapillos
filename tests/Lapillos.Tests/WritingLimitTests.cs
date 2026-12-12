@@ -26,17 +26,38 @@ public class WritingLimitTests
     }
 
     [Theory]
-    [InlineData("explore")]
-    [InlineData("tellMeMore")]
-    [InlineData("moreTopics")]
-    public async Task Every_request_that_writes_counts(string ask)
+    [InlineData("explore", null)]
+    [InlineData("tellMeMore", null)]
+    [InlineData("moreTopics", null)]
+    [InlineData("question", """{ "question": "Why is it hot?" }""")]
+    [InlineData("ownTopic", """{ "section": 1 }""")]
+    public async Task Every_request_that_writes_counts(string ask, string? body)
     {
         await using var app = await RunningApp.StartAsync("--WritingLimit:PerHour", "1");
         var (id, _) = await StartAsync(app, "Lava");
         await app.Client.PostAsync($"/api/journeys/{id}/concepts/c999/explore", null);
 
-        var refused = await app.Client.PostAsync($"/api/journeys/{id}/concepts/c999/{ask}", null);
+        var refused = await app.Client.PostAsync($"/api/journeys/{id}/concepts/c999/{ask}", Json(body));
 
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+    }
+
+    [Fact]
+    public async Task Asking_again_for_an_answers_topic_is_not_counted_since_nothing_is_written()
+    {
+        await using var app = await RunningApp.StartAsync("--WritingLimit:PerHour", "4");
+        var (id, root) = await StartAsync(app, "Lava");
+        await AskAsync(app, id, root, "explore");
+        await AskAsync(app, id, root, "question", """{ "question": "Why is it hot?" }""");
+        var first = await AskAsync(app, id, root, "ownTopic", """{ "section": 1 }""");
+        Assert.NotNull(first);
+
+        for (var i = 0; i < 3; i++)
+            Assert.Equal(first, await AskAsync(app, id, root, "ownTopic", """{ "section": 1 }"""));
+
+        // Three paid requests so far, so one more is allowed, and no more.
+        await AskAsync(app, id, root, "tellMeMore");
+        var refused = await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/moreTopics", null);
         Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
     }
 
@@ -99,6 +120,22 @@ public class WritingLimitTests
         response.EnsureSuccessStatusCode();
         var journey = await response.Content.ReadFromJsonAsync<JsonElement>();
         return (journey.GetProperty("id").GetString()!, journey.GetProperty("rootId").GetString()!);
+    }
+
+    private static StringContent? Json(string? body) =>
+        body is null ? null : new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+
+    /// <summary>Asks, and reads the whole answer, so that the Concept is free again.</summary>
+    /// <returns>The Concept the answer connected, if any.</returns>
+    private static async Task<string?> AskAsync(RunningApp app, string id, string concept, string ask, string? body = null)
+    {
+        var response = await app.Client.PostAsync($"/api/journeys/{id}/concepts/{concept}/{ask}", Json(body));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var events = (await response.Content.ReadAsStringAsync())
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => JsonDocument.Parse(l).RootElement).ToList();
+        Assert.Equal("done", events[^1].GetProperty("type").GetString());
+        return events.Where(e => e.GetProperty("type").GetString() == "connected")
+            .Select(e => e.GetProperty("concepts")[0].GetProperty("id").GetString()).LastOrDefault();
     }
 
     private static async Task<int> SectionsAsync(RunningApp app, string id, string concept) =>

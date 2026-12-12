@@ -67,15 +67,36 @@ public class JourneyWriter(
     public Task<bool> OpenAsync(Guid journeyId, string ownerId, int conceptId) =>
         ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) => journey.Open(concept, DateTime.UtcNow));
 
-    public async Task<Answer> AskAsync(Guid journeyId, string ownerId, int conceptId, RequestKind kind)
+    /// <summary>Whether the Section at this position has already been made into a topic of its own.</summary>
+    public async Task<bool> HasTopicAsync(Guid journeyId, string ownerId, int conceptId, int section)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<LapillosDb>().Journeys
+            .Where(j => j.Id == journeyId && j.OwnerId == ownerId)
+            .SelectMany(j => j.Concepts).Where(c => c.Id == conceptId)
+            .SelectMany(c => c.Sections)
+            .AnyAsync(s => s.Position == section && s.Topic != null);
+    }
+
+    /// <param name="question">What the reader asks, for <see cref="RequestKind.Question"/>.</param>
+    /// <param name="section">The position of the Section to name, for <see cref="RequestKind.OwnTopic"/>.</param>
+    public async Task<Answer> AskAsync(
+        Guid journeyId, string ownerId, int conceptId, RequestKind kind, string? question = null, int? section = null)
     {
         ConceptRequest? request = null;
         Concept? existing = null;
+        Concept? topic = null;
         CrossLink? link = null;
         var found = await ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) =>
         {
             var expected = kind == RequestKind.Explore ? ExplorationStatus.Unexplored : ExplorationStatus.Reading;
             if (concept.Status != expected || _writing.ContainsKey(concept.Id)) return;
+
+            var part = section is null ? null : concept.Sections.Find(s => s.Position == section);
+            if (kind == RequestKind.OwnTopic && part is null) return;
+            // Named before, so it is never named again.
+            topic = part?.Topic;
+            if (topic is not null) return;
 
             if (kind == RequestKind.Explore)
             {
@@ -89,7 +110,7 @@ public class JourneyWriter(
                 }
             }
             _writing[concept.Id] = kind;
-            request = journey.RequestFor(concept, kind);
+            request = journey.RequestFor(concept, kind, question, part);
         });
 
         var events = Channel.CreateUnbounded<JourneyEvent>();
@@ -99,9 +120,15 @@ public class JourneyWriter(
             events.Writer.TryWrite(new FinishedEvent());
             events.Writer.Complete();
         }
+        else if (topic is not null)
+        {
+            events.Writer.TryWrite(new ConnectedEvent("", [View.Of(topic)], []));
+            events.Writer.TryWrite(new FinishedEvent());
+            events.Writer.Complete();
+        }
         else if (request is not null)
         {
-            _ = Task.Run(() => WriteAsync(journeyId, ownerId, conceptId, request, events.Writer));
+            _ = Task.Run(() => WriteAsync(journeyId, ownerId, conceptId, request, section, events.Writer));
         }
         else
         {
@@ -111,7 +138,7 @@ public class JourneyWriter(
     }
 
     private async Task WriteAsync(
-        Guid journeyId, string ownerId, int conceptId, ConceptRequest request, ChannelWriter<JourneyEvent> events)
+        Guid journeyId, string ownerId, int conceptId, ConceptRequest request, int? section, ChannelWriter<JourneyEvent> events)
     {
         JourneyEvent last = new FinishedEvent();
         try
@@ -135,6 +162,9 @@ public class JourneyWriter(
                         break;
                     case SummaryEvent s: about = s; break;
                     case CrossLinksEvent l: links = l.Links; break;
+                    case RelatedTopicsEvent named when section is { } position:
+                        events.TryWrite(await MakeTopicAsync(journeyId, ownerId, conceptId, position, named.Topics.Single()));
+                        break;
                     case RelatedTopicsEvent topics:
                         events.TryWrite(await ConnectAsync(journeyId, ownerId, conceptId, about, links, topics.Topics));
                         break;
@@ -172,6 +202,19 @@ public class JourneyWriter(
         });
         // Their ids exist only now that they are saved.
         return new ConnectedEvent(about.Text, [.. newConcepts.Select(View.Of)], [.. newLinks.Select(View.Of)]);
+    }
+
+    private async Task<JourneyEvent> MakeTopicAsync(Guid journeyId, string ownerId, int conceptId, int position, RelatedTopic named)
+    {
+        List<Concept> topics = [];
+        List<CrossLink> newLinks = [];
+        await ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) =>
+        {
+            var crossLinks = journey.CrossLinks.Count;
+            topics = [journey.MakeTopic(concept, concept.Sections.Single(s => s.Position == position), named, DateTime.UtcNow)];
+            newLinks = [.. journey.CrossLinks.Skip(crossLinks)];
+        });
+        return new ConnectedEvent("", [.. topics.Select(View.Of)], [.. newLinks.Select(View.Of)]);
     }
 
     private async Task<bool> ChangeAsync(

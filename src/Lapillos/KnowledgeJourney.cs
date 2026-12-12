@@ -70,20 +70,25 @@ public class KnowledgeJourney
         if (topic is not { Status: ExplorationStatus.Unexplored, Parent: { } parent }) return topic;
         if (FindOnMap(topic.Name) is not { } existing) return topic;
 
+        // A Section that became this topic leads to the existing Concept from now on.
+        foreach (var section in Concepts.SelectMany(c => c.Sections).Where(s => s.Topic == topic)) section.Topic = existing;
         Concepts.Remove(topic);
         Link(parent, "also leads to", existing, now);
         UpdatedAt = now;
         return existing;
     }
 
-    public ConceptRequest RequestFor(Concept concept, RequestKind kind) => new(
+    /// <param name="question">What the reader asks, for <see cref="RequestKind.Question"/>.</param>
+    /// <param name="section">The one Section that matters, for <see cref="RequestKind.OwnTopic"/>.</param>
+    public ConceptRequest RequestFor(Concept concept, RequestKind kind, string? question = null, Section? section = null) => new(
         kind,
         concept.Name,
         [.. PathTo(concept)],
         [.. Concepts.Where(c => c != concept && c.Status != ExplorationStatus.Unexplored).Select(c => c.Name)],
         [.. ChildrenOf(concept).Select(c => c.Name)],
-        string.Join("\n\n", concept.Sections.Select(s => s.Text)),
-        UseWikipedia);
+        section?.Text ?? string.Join("\n\n", concept.Sections.Select(s => s.Text)),
+        UseWikipedia,
+        question);
 
     /// <summary>Adds finished text, with the Passages it cites. The first Section makes the Concept an explored one.</summary>
     public void AddSection(
@@ -113,6 +118,27 @@ public class KnowledgeJourney
         UpdatedAt = now;
     }
 
+    /// <summary>
+    /// Gives a Section a topic of its own, for good: a Concept already on the map by that name, joined by a Cross-link,
+    /// or else a Related Topic of the Section's Concept, which is added unless it is there.
+    /// </summary>
+    public Concept MakeTopic(Concept concept, Section section, RelatedTopic named, DateTime now)
+    {
+        if (section.Topic is { } known) return known;
+        if (FindOnMap(named.Name) is { } existing)
+        {
+            Link(concept, "also leads to", existing, now);
+            section.Topic = existing;
+        }
+        else
+        {
+            section.Topic = ChildrenOf(concept).FirstOrDefault(c => c.NameKey == Concept.KeyOf(named.Name))
+                ?? Add(named.Name, named.Why, concept, now);
+        }
+        UpdatedAt = now;
+        return section.Topic;
+    }
+
     public void Open(Concept concept, DateTime now)
     {
         concept.OpenedAt ??= now;
@@ -136,18 +162,20 @@ public class KnowledgeJourney
         return names;
     }
 
-    private void Add(string name, string why, Concept? parent, DateTime now)
+    private Concept Add(string name, string why, Concept? parent, DateTime now)
     {
         // Each child of the root starts a branch: branches alternate sides, and share one stone colour.
         var startsBranch = parent is { Parent: null };
         var siblings = startsBranch ? ChildrenOf(parent!).ToList() : [];
         var onRight = siblings.Count(c => c.Side == 1);
-        Concepts.Add(new Concept(name, why, now)
+        var concept = new Concept(name, why, now)
         {
             Parent = parent,
             Side = startsBranch ? (onRight <= siblings.Count - onRight ? 1 : -1) : parent?.Side ?? 1,
             Tone = startsBranch ? siblings.Count % Tones + 1 : parent?.Tone ?? 0,
-        });
+        };
+        Concepts.Add(concept);
+        return concept;
     }
 
     /// <summary>Joins two Concepts unless a Connection or another Cross-link already does.</summary>
@@ -173,7 +201,7 @@ public class Concept(string name, string why, DateTime suggestedAt)
     /// <summary>Stone colour, shared by everything on one main branch. 0 is the root.</summary>
     public int Tone { get; init; }
     public string Summary { get; set; } = "";
-    /// <summary>The first is the original text; each "Tell me more" adds one.</summary>
+    /// <summary>The first is the original text; each "Tell me more" and each question adds one.</summary>
     public List<Section> Sections { get; private set; } = [];
     public DateTime SuggestedAt { get; private set; } = suggestedAt;
     public DateTime? ExploredAt { get; set; }
@@ -204,6 +232,8 @@ public class Section(int position, string text, string model, DateTime writtenAt
     public WikipediaUse Wikipedia { get; init; }
     /// <summary>The Passages the text cites, by their numbers in it. Only these are kept.</summary>
     public List<Passage> Passages { get; init; } = [];
+    /// <summary>The Concept it was made into, so that it always leads to the same one. Empty until the reader asks.</summary>
+    public Concept? Topic { get; set; }
 }
 
 /// <summary>Joins two explored Concepts that are not parent and child. Reads as "From label To".</summary>

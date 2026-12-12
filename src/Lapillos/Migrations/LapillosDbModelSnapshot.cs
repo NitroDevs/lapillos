@@ -15,7 +15,7 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261212204946_CreateJourneys";
+    public override string LastMigrationId => "20261212222957_CreateJourneys";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -205,6 +205,9 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("TEXT");
 
+                b.Property<int?>("TopicId")
+                    .HasColumnType("INTEGER");
+
                 b.Property<string>("Wikipedia")
                     .IsRequired()
                     .HasColumnType("TEXT");
@@ -213,6 +216,8 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT");
 
                 b.HasKey("Id");
+
+                b.HasIndex("TopicId");
 
                 b.HasIndex("ConceptId", "Position")
                     .IsUnique();
@@ -277,6 +282,13 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .HasForeignKey("ConceptId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+
+                b.HasOne("Lapillos.Concept", "Topic")
+                    .WithMany()
+                    .HasForeignKey("TopicId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                b.Navigation("Topic");
             });
 
         modelBuilder.Entity("Lapillos.Concept", b =>
