@@ -22,8 +22,8 @@ ones a common layer blurs. See [the comparison](#provider-sdks-or-microsoftexten
 
 | Part | Effort (judgement) |
 | --- | --- |
-| Provider choice plus Anthropic, with contract tests | Small, 1 to 2 days |
-| Gemini | Small, about a day |
+| Provider choice plus Gemini, with contract tests | Small, 1 to 2 days |
+| Anthropic | Small, about a day |
 | Settings and README for local, home and Fly installs | Small, about half a day, after `hosting` and `self-hosting` merge |
 | Choice per journey | Small to medium, 1 to 2 days, later |
 | A key per person | Medium to large, needs sign-in first |
@@ -33,26 +33,32 @@ ones a common layer blurs. See [the comparison](#provider-sdks-or-microsoftexten
 
 ## First slice
 
-Start a journey with Anthropic's Claude instead of OpenAI, by changing one setting and adding a key.
+**Decided 12 December 2026: Gemini first.** Start a journey with Google's Gemini instead of OpenAI, by changing one
+setting and adding a key.
 
 1. Read `LanguageModel` in `Program.cs` as one of `OpenAI`, `Anthropic`, `Gemini` or `Scripted`, and stop at startup
    with a clear message for any other value, or for a provider whose `Model` is missing.
-2. Add `AnthropicLanguageModel` using the official `Anthropic` package: text deltas from the stream, JSON through
-   `OutputConfig.Format`, effort `low`, `MaxTokens` 8,000, and the reader's error messages mapped from the SDK's
-   exceptions.
+2. Add `GeminiLanguageModel` using the official `Google.GenAI` package, through `generateContent`: text from
+   `GenerateContentStreamAsync` with thought parts skipped, JSON from `GenerateContentAsync` with `ResponseJsonSchema`
+   and `ResponseMimeType = "application/json"`, `ThinkingLevel` low, `MaxOutputTokens` 8,000, a length or safety stop
+   reported as unfinished, and the reader's error messages mapped from `ApiException`. Pass the key from settings,
+   so the client never falls back to `GEMINI_API_KEY` or Google Cloud.
 3. Make reading the JSON forgiving where providers differ: compare `subject` and the cross-link direction without
-   regard to case, and turn unreadable JSON into a `LanguageModelException` with a message for the reader.
+   regard to case, and turn unreadable JSON into a `LanguageModelException` with a message for the reader. This
+   matters more with Gemini, which guarantees valid JSON but asks you to check the values.
 4. Add the provider contract tests (see [Testing](#testing)). They run against the scripted model always, and
    against a real provider only when its key is present.
-5. Document choosing a provider and where its key goes, in the README.
+5. Document choosing a provider and where its key goes, in the README, with a note on Gemini's free tier.
 
-**Test before going further:** run the 20-Concept test from [sources.md](sources.md) with Claude, with Use Wikipedia
+**Test before going further:** run the 20-Concept test from [sources.md](sources.md) with Gemini, with Use Wikipedia
 on and off. Continue if text starts as quickly as with OpenAI, the Related Topics read as well, and citations keep
 their `[n]` form.
 
-Gemini comes next, as the same shape of class. Anthropic goes first because its structured output works the same way
-as OpenAI's (the schema is enforced while the model writes) and its SDK has no open question about which API to use.
-Gemini has one: see [Gemini's two APIs](#gemini-generatecontent-or-interactions).
+Anthropic comes next, as the same shape of class. I had suggested it first, because its structured output is
+enforced while the model writes, as OpenAI's is. With Gemini first, steps 3 and 4 carry that weight. Two things to
+keep in mind: `generateContent` is the API that Google now calls legacy (see
+[Gemini's two APIs](#gemini-generatecontent-or-interactions)), and Gemini 3.8 Flash doubles in price on
+1 January 2027.
 
 ## How the app uses OpenAI today
 
@@ -322,8 +328,7 @@ not. Journeys and Wikipedia passages would be sent under those terms.
 
 ## Decisions for you
 
-1. **Which provider first?** I recommend Anthropic, because its structured output works like OpenAI's. Gemini first
-   makes sense if your own credits, or a free tier for trying it, matter more.
+1. **Which provider first?** Decided 12 December 2026: Gemini, then Anthropic.
 2. **Default model for each provider?** I suggest `claude-sonnet-5-5` (same price as today) and `gemini-3.8-flash`.
 3. **Provider SDKs directly, or `Microsoft.Extensions.AI`?** I recommend the SDKs, for the reasons above.
 4. **Choice per install only, for now?** I recommend yes, with per journey left until someone has two keys.
