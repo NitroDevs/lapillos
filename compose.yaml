@@ -1,0 +1,29 @@
+# Lapillos on a computer at home, reachable from other devices on the same network.
+# Copy .env.example to .env and fill it in, then: docker compose up --detach --build
+# The README's "Hosting at home" section has the steps, and what this setup does and doesn't protect.
+
+name: lapillos
+
+services:
+  lapillos:
+    # Built here from this repo: no image is published.
+    build: .
+    restart: unless-stopped
+    # The settings, and the OpenAI key, come from .env, which git ignores.
+    env_file:
+      - path: .env
+        required: true
+    environment:
+      # Listen on every address inside the container, so that the port below reaches the server.
+      ASPNETCORE_URLS: http://+:8080
+    ports:
+      # Every address of this computer, on LAPILLOS_PORT, or 8080.
+      - "${LAPILLOS_PORT:-8080}:8080"
+    volumes:
+      # The database. It outlives the container, and is deleted only by "docker compose down --volumes".
+      - data:/data
+    # Time for the server to finish and save text it is writing before it is stopped.
+    stop_grace_period: 30s
+
+volumes:
+  data:

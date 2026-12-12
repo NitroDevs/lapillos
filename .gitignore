@@ -24,3 +24,6 @@ data/
 Thumbs.db
 *.tmp
 *.swp
+
+# Settings for compose.yaml, with the OpenAI key (never commit)
+.env

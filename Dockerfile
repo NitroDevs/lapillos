@@ -1,6 +1,7 @@
 # Lapillos in one container: the server, the built web app, and cloudflared, the program that connects it to a
-# Cloudflare Tunnel. The server listens only on localhost inside the container, so only the tunnel reaches it.
-# The README's "Deploying" section says how to run it.
+# Cloudflare Tunnel. By default the server listens only on localhost inside the container, so only the tunnel reaches
+# it. compose.yaml changes that, to reach it on a home network instead.
+# The README's "Deploying" and "Hosting at home" sections say how to run it.
 
 # The web app, built to static files.
 FROM node:24-slim AS web
@@ -31,5 +32,8 @@ COPY --chmod=755 deploy/start.sh /usr/local/bin/lapillos-start
 # The database goes on the disk mounted at /data.
 ENV ASPNETCORE_URLS=http://localhost:8080 \
     Database__Path=/data/lapillos.db
+# The database lives here. Docker keeps an anonymous volume here when nothing else is mounted, so the journeys survive
+# a restart, though not removing the container. compose.yaml mounts a named volume, and Fly its disk.
+VOLUME /data
 # Starts as root only to hand /data to the app user, then runs both programs as that user.
 ENTRYPOINT ["lapillos-start"]

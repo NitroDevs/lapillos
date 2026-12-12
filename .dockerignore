@@ -11,3 +11,4 @@ src/Lapillos/data/
 src/web/dist/
 src/web/playwright-report/
 src/web/test-results/
+.env

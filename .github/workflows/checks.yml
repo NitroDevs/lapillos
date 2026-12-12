@@ -2,7 +2,7 @@ name: Checks
 
 on:
   push:
-    branches: [main, find-and-keep-safe, wikipedia-sources, export, hosting]
+    branches: [main, find-and-keep-safe, wikipedia-sources, export, hosting, self-hosting]
   pull_request:
   workflow_dispatch:
 
