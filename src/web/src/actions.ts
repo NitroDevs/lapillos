@@ -11,7 +11,7 @@ export interface StoneActions {
   /** Singles out one of the open Concept's Cross-links. */
   pointAtLink(id: string | null): void;
   ask(id: string, kind: Asking, details?: Details): void;
-  /** Makes one Section a topic of its own, and opens it. */
+  /** Opens the topic made from one Section, making it the first time. */
   openAsTopic(id: string, section: number): void;
   showWholeMap(): void;
 }

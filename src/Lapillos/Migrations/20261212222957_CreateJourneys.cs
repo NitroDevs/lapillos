@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Lapillos.Migrations;
 
 /// <inheritdoc />
-public partial class _20261212204946_CreateJourneys : Migration
+public partial class _20261212222957_CreateJourneys : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -109,6 +109,7 @@ public partial class _20261212204946_CreateJourneys : Migration
                 Model = table.Column<string>(type: "TEXT", nullable: false),
                 WrittenAt = table.Column<DateTime>(type: "TEXT", nullable: false),
                 Wikipedia = table.Column<string>(type: "TEXT", nullable: false),
+                TopicId = table.Column<int>(type: "INTEGER", nullable: true),
                 ConceptId = table.Column<int>(type: "INTEGER", nullable: false)
             },
             constraints: table =>
@@ -120,6 +121,12 @@ public partial class _20261212204946_CreateJourneys : Migration
                     principalTable: "Concepts",
                     principalColumn: "Id",
                     onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_Sections_Concepts_TopicId",
+                    column: x => x.TopicId,
+                    principalTable: "Concepts",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.SetNull);
             });
 
         migrationBuilder.CreateTable(
@@ -198,6 +205,11 @@ public partial class _20261212204946_CreateJourneys : Migration
             table: "Sections",
             columns: new[] { "ConceptId", "Position" },
             unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Sections_TopicId",
+            table: "Sections",
+            column: "TopicId");
 
         // Keyword search over explored Concepts, kept up to date by LapillosDb.IndexAsync rather than by triggers,
         // which SQLite drops when a migration rebuilds a table. The rowid is the Concept's id. tokenchars keeps

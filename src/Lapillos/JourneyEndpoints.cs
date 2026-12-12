@@ -17,7 +17,9 @@ public record JourneyView(
 public record ConceptView(
     string Id, string Name, string Why, string? ParentId, int Side, int Tone, ExplorationStatus Status, string Summary, bool Opened, bool Writing);
 public record CrossLinkView(string Id, string From, string To, string Label);
-public record SectionView(string Text, WikipediaUse Wikipedia, IReadOnlyList<PassageView> Passages);
+/// <param name="Topic">The Concept it was made into, if it was.</param>
+public record SectionView(string Text, WikipediaUse Wikipedia, IReadOnlyList<PassageView> Passages, TopicView? Topic);
+public record TopicView(string Id, string Name);
 /// <summary>
 /// A cited Passage. Its links are built here from the article's title and revision, never taken from text, so that
 /// the browser shows only links the server stands behind.
@@ -60,7 +62,8 @@ public static class View
 
     public static CrossLinkView Of(CrossLink l) => new($"l{l.Id}", Id(l.From), Id(l.To), l.Label);
 
-    public static SectionView Of(Section s) => new(s.Text, s.Wikipedia, [.. s.Passages.OrderBy(p => p.Number).Select(Of)]);
+    public static SectionView Of(Section s) => new(
+        s.Text, s.Wikipedia, [.. s.Passages.OrderBy(p => p.Number).Select(Of)], s.Topic is { } t ? new(Id(t), t.Name) : null);
 
     public static PassageView Of(Passage p) => new(
         p.Number, p.Title, p.Heading, p.Text, WikipediaClient.ArticleUrl(p.Title), WikipediaClient.RevisionUrl(p.RevisionId),
@@ -113,6 +116,7 @@ public static class JourneyEndpoints
                 .SelectMany(j => j.Concepts).Where(c => c.Id == IdOf(conceptId))
                 .SelectMany(c => c.Sections).OrderBy(s => s.Position)
                 .Include(s => s.Passages)
+                .Include(s => s.Topic)
                 .AsNoTracking()
                 .ToListAsync(ct)).Select(View.Of), Json));
 

@@ -169,8 +169,21 @@ test('a question is answered in the text, and its answer becomes a topic', async
   await answer.getByRole('button', { name: 'Explore this as its own topic' }).click();
   await expect(card(page).getByRole('heading', { level: 1 })).not.toHaveText(root);
   await expect(card(page).getByRole('status')).toHaveText('Reading');
+  const topic = await card(page).getByRole('heading', { level: 1 }).innerText();
+
+  // From now on the answer leads to that topic, after a reload too, and never to another.
   await page.getByRole('button', { name: `Back to ${root}` }).click();
-  await expect(card(page)).toContainText('Why does it smell?');
+  await expect(answer.getByRole('button', { name: `Go to ${topic}` })).toBeVisible();
+  const count = async () =>
+    (await (await page.request.get(`/api/journeys/${journeyIdIn(page.url())}`)).json()).concepts.length;
+  const before = await count();
+  await page.reload();
+  await expectReading(page, topic);
+  await page.locator('button.pebble', { hasText: root }).click();
+  await expectReading(page, root);
+  await answer.getByRole('button', { name: `Go to ${topic}` }).click();
+  await expectReading(page, topic);
+  expect(await count()).toBe(before);
 });
 
 test('the library narrows by subject, keeps its place, and deletes', async ({ page }) => {
@@ -215,7 +228,7 @@ test('a journey is exported as one JSON file, with its text and the passages it 
   const file = JSON.parse(await readFile(await download.path(), 'utf8'));
   expect(file).toMatchObject({
     format: 'lapillos-journey',
-    version: 1,
+    version: 2,
     journey: { id: journeyId, name: root, subject: 'EarthAndSpace', useWikipedia: true },
     crossLinks: [],
   });

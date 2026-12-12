@@ -133,6 +133,12 @@ export function useJourney(saved: JourneyView) {
           } else if (event.type === 'connected') {
             ledTo = event.concepts;
             patch(id, (c) => ({ summary: c.summary || event.summary }));
+            if (kind === 'ownTopic') {
+              const [{ id: topicId, name }] = event.concepts;
+              patch(id, (c) => ({
+                sections: c.sections!.map((s, i) => (i === details?.section ? { ...s, topic: { id: topicId, name } } : s)),
+              }));
+            }
             update((j) => ({
               ...j,
               // One that is known already may have text, or be gaining it.
@@ -149,7 +155,17 @@ export function useJourney(saved: JourneyView) {
               return [];
             }
             update((j) => {
-              const { [id]: _merged, ...concepts } = j.concepts;
+              const { [id]: _merged, ...others } = j.concepts;
+              // A Section that became this topic leads to the existing Concept from now on.
+              const { id: existingId, name } = others[event.conceptId];
+              const concepts = Object.fromEntries(
+                Object.values(others).map((c) => [
+                  c.id,
+                  c.sections?.some((s) => s.topic?.id === id)
+                    ? { ...c, sections: c.sections.map((s) => (s.topic?.id === id ? { ...s, topic: { id: existingId, name } } : s)) }
+                    : c,
+                ]),
+              );
               return { ...j, concepts, crossLinks: withCrossLinks(j.crossLinks, event.crossLink ? [event.crossLink] : []) };
             });
             return [];

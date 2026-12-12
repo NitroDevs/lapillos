@@ -74,6 +74,7 @@ public class JourneyWriter(
     {
         ConceptRequest? request = null;
         Concept? existing = null;
+        Concept? topic = null;
         CrossLink? link = null;
         var found = await ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) =>
         {
@@ -82,6 +83,9 @@ public class JourneyWriter(
 
             var part = section is null ? null : concept.Sections.Find(s => s.Position == section);
             if (kind == RequestKind.OwnTopic && part is null) return;
+            // Named before, so it is never named again.
+            topic = part?.Topic;
+            if (topic is not null) return;
 
             if (kind == RequestKind.Explore)
             {
@@ -105,9 +109,15 @@ public class JourneyWriter(
             events.Writer.TryWrite(new FinishedEvent());
             events.Writer.Complete();
         }
+        else if (topic is not null)
+        {
+            events.Writer.TryWrite(new ConnectedEvent("", [View.Of(topic)], []));
+            events.Writer.TryWrite(new FinishedEvent());
+            events.Writer.Complete();
+        }
         else if (request is not null)
         {
-            _ = Task.Run(() => WriteAsync(journeyId, ownerId, conceptId, request, events.Writer));
+            _ = Task.Run(() => WriteAsync(journeyId, ownerId, conceptId, request, section, events.Writer));
         }
         else
         {
@@ -117,7 +127,7 @@ public class JourneyWriter(
     }
 
     private async Task WriteAsync(
-        Guid journeyId, string ownerId, int conceptId, ConceptRequest request, ChannelWriter<JourneyEvent> events)
+        Guid journeyId, string ownerId, int conceptId, ConceptRequest request, int? section, ChannelWriter<JourneyEvent> events)
     {
         JourneyEvent last = new FinishedEvent();
         try
@@ -141,6 +151,9 @@ public class JourneyWriter(
                         break;
                     case SummaryEvent s: about = s; break;
                     case CrossLinksEvent l: links = l.Links; break;
+                    case RelatedTopicsEvent named when section is { } position:
+                        events.TryWrite(await MakeTopicAsync(journeyId, ownerId, conceptId, position, named.Topics.Single()));
+                        break;
                     case RelatedTopicsEvent topics:
                         events.TryWrite(await ConnectAsync(journeyId, ownerId, conceptId, about, links, topics.Topics));
                         break;
@@ -171,14 +184,26 @@ public class JourneyWriter(
         List<CrossLink> newLinks = [];
         await ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) =>
         {
-            var crossLinks = journey.CrossLinks.Count;
+            var (concepts, crossLinks) = (journey.Concepts.Count, journey.CrossLinks.Count);
             journey.Connect(concept, about.Text, links, topics, DateTime.UtcNow, about.Subject);
-            // One that was already there is still the answer to where a topic leads.
-            newConcepts = [.. topics.Select(t => journey.FindTopic(concept, t.Name)).OfType<Concept>()];
+            newConcepts = [.. journey.Concepts.Skip(concepts)];
             newLinks = [.. journey.CrossLinks.Skip(crossLinks)];
         });
         // Their ids exist only now that they are saved.
         return new ConnectedEvent(about.Text, [.. newConcepts.Select(View.Of)], [.. newLinks.Select(View.Of)]);
+    }
+
+    private async Task<JourneyEvent> MakeTopicAsync(Guid journeyId, string ownerId, int conceptId, int position, RelatedTopic named)
+    {
+        List<Concept> topics = [];
+        List<CrossLink> newLinks = [];
+        await ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) =>
+        {
+            var crossLinks = journey.CrossLinks.Count;
+            topics = [journey.MakeTopic(concept, concept.Sections.Single(s => s.Position == position), named, DateTime.UtcNow)];
+            newLinks = [.. journey.CrossLinks.Skip(crossLinks)];
+        });
+        return new ConnectedEvent("", [.. topics.Select(View.Of)], [.. newLinks.Select(View.Of)]);
     }
 
     private async Task<bool> ChangeAsync(

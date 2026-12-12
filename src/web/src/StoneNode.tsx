@@ -359,7 +359,7 @@ interface SectionProps {
   position: number;
   /** Something about this Concept is being written already. */
   busy: boolean;
-  /** Makes it a topic of its own. Left out where it cannot be one. */
+  /** Opens the topic of its own, making it the first time. Left out where it cannot be one. */
   onOwnTopic?: (position: number) => void;
   /** Added to its numbers, so that they run on from the Sections before it. */
   offset: number;
@@ -404,13 +404,13 @@ const Section = memo(function Section({ section, position, busy, offset, arrivin
       {onOwnTopic && !arriving && (
         <button
           className="own-topic"
-          disabled={busy}
+          disabled={busy && !section.topic}
           onClick={() => {
-            setNaming(true);
+            setNaming(!section.topic);
             onOwnTopic(position);
           }}
         >
-          {naming ? 'Finding its name…' : 'Explore this as its own topic'}
+          {section.topic ? `Go to ${section.topic.name}` : naming ? 'Finding its name…' : 'Explore this as its own topic'}
         </button>
       )}
       {noted && passage && (

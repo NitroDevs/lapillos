@@ -132,6 +132,37 @@ public sealed class JourneyWriterTests : IDisposable
         Assert.Equal("Stomata", Assert.Single(events.OfType<ConnectedEvent>().Single().Concepts).Name);
         Assert.Equal(["Leaf", "Stomata"], (await writer.FindAsync(journey.Id, "me"))!.Concepts.Select(c => c.Name));
         Assert.Null((await naming.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.OwnTopic, section: 9)).Events);
+
+        // Asked again, it leads to the same one, whatever the AI would have called it this time.
+        var renaming = new FakeModel { Json = """{ "name": "Leaf colour", "why": "w" }""" };
+        events = await Finish(await Writer(renaming).AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.OwnTopic, section: 1));
+
+        Assert.Equal("Stomata", Assert.Single(events.OfType<ConnectedEvent>().Single().Concepts).Name);
+        Assert.Null(renaming.JsonInput);
+        Assert.Equal(2, (await writer.FindAsync(journey.Id, "me"))!.Concepts.Count);
+    }
+
+    [Fact]
+    public async Task An_answers_topic_explored_elsewhere_first_leads_there_instead()
+    {
+        var writer = Writer(new() { Json = ConceptGeneratorTests.Connections(topics: ["Stomata"]) });
+        var journey = await writer.StartAsync("Leaf", "me");
+        await Finish(await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.Explore));
+        await Finish(await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.Question, "Why green?"));
+        var naming = Writer(new() { Json = """{ "name": "Guard cell", "why": "w" }""" });
+        await Finish(await naming.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.OwnTopic, section: 1));
+        var stomata = (await writer.FindAsync(journey.Id, "me"))!.Concepts.Single(c => c.Name == "Stomata");
+        var branching = Writer(new() { Json = ConceptGeneratorTests.Connections(topics: ["Guard cell"]) });
+        await Finish(await branching.AskAsync(journey.Id, "me", stomata.Id, RequestKind.Explore));
+        var guardCells = (await writer.FindAsync(journey.Id, "me"))!.Concepts.Where(c => c.Name == "Guard cell").ToList();
+        var (made, elsewhere) = (guardCells.Single(c => c.Parent!.Name == "Leaf"), guardCells.Single(c => c.Parent!.Name == "Stomata"));
+        await Finish(await writer.AskAsync(journey.Id, "me", elsewhere.Id, RequestKind.Explore));
+
+        await Finish(await writer.AskAsync(journey.Id, "me", made.Id, RequestKind.Explore));
+
+        var again = await Finish(await naming.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.OwnTopic, section: 1));
+        Assert.Equal(View.Id(elsewhere), Assert.Single(again.OfType<ConnectedEvent>().Single().Concepts).Id);
+        Assert.True(await writer.DeleteAsync(journey.Id, "me"));
     }
 
     [Fact]

@@ -60,6 +60,8 @@ export interface SectionView {
   /** Null while it is being written. */
   wikipedia: WikipediaUse | null;
   passages: PassageView[];
+  /** The Concept it was made into, if it was. */
+  topic?: { id: string; name: string } | null;
 }
 
 /** A saved Knowledge Journey, without its text. */

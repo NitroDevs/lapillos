@@ -289,6 +289,8 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
   // ---- Rendering ----------------------------------------------------------------------------------
 
   const openAsTopic = async (id: string, section: number) => {
+    const known = concepts[id].sections?.[section].topic;
+    if (known && concepts[known.id]) return open(known.id);
     const [topic] = await ask(id, 'ownTopic', { section });
     // Unless the reader has moved on meanwhile.
     if (topic && latest.current.isOpen && latest.current.activeId === id) handlers.current.open(topic.id);
