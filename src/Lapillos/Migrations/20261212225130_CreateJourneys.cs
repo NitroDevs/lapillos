@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Lapillos.Migrations;
 
 /// <inheritdoc />
-public partial class _20261212222957_CreateJourneys : Migration
+public partial class _20261212225130_CreateJourneys : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -38,6 +38,7 @@ public partial class _20261212222957_CreateJourneys : Migration
                 NameKey = table.Column<string>(type: "TEXT", nullable: false),
                 Why = table.Column<string>(type: "TEXT", nullable: false),
                 ParentId = table.Column<int>(type: "INTEGER", nullable: true),
+                Origin = table.Column<string>(type: "TEXT", nullable: false),
                 Side = table.Column<int>(type: "INTEGER", nullable: false),
                 Tone = table.Column<int>(type: "INTEGER", nullable: false),
                 Summary = table.Column<string>(type: "TEXT", nullable: false),
@@ -130,6 +131,62 @@ public partial class _20261212222957_CreateJourneys : Migration
             });
 
         migrationBuilder.CreateTable(
+            name: "Visits",
+            columns: table => new
+            {
+                Id = table.Column<int>(type: "INTEGER", nullable: false)
+                    .Annotation("Sqlite:Autoincrement", true),
+                ConceptId = table.Column<int>(type: "INTEGER", nullable: false),
+                At = table.Column<DateTime>(type: "TEXT", nullable: false),
+                JourneyId = table.Column<Guid>(type: "TEXT", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_Visits", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_Visits_Concepts_ConceptId",
+                    column: x => x.ConceptId,
+                    principalTable: "Concepts",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_Visits_Journeys_JourneyId",
+                    column: x => x.JourneyId,
+                    principalTable: "Journeys",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "Highlights",
+            columns: table => new
+            {
+                Id = table.Column<int>(type: "INTEGER", nullable: false)
+                    .Annotation("Sqlite:Autoincrement", true),
+                Words = table.Column<string>(type: "TEXT", nullable: false),
+                Start = table.Column<int>(type: "INTEGER", nullable: false),
+                CreatedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
+                TopicId = table.Column<int>(type: "INTEGER", nullable: false),
+                SectionId = table.Column<int>(type: "INTEGER", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_Highlights", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_Highlights_Concepts_TopicId",
+                    column: x => x.TopicId,
+                    principalTable: "Concepts",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_Highlights_Sections_SectionId",
+                    column: x => x.SectionId,
+                    principalTable: "Sections",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+            });
+
+        migrationBuilder.CreateTable(
             name: "Passages",
             columns: table => new
             {
@@ -190,6 +247,16 @@ public partial class _20261212222957_CreateJourneys : Migration
             column: "ToId");
 
         migrationBuilder.CreateIndex(
+            name: "IX_Highlights_SectionId",
+            table: "Highlights",
+            column: "SectionId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Highlights_TopicId",
+            table: "Highlights",
+            column: "TopicId");
+
+        migrationBuilder.CreateIndex(
             name: "IX_Journeys_OwnerId_UpdatedAt",
             table: "Journeys",
             columns: new[] { "OwnerId", "UpdatedAt" });
@@ -211,6 +278,16 @@ public partial class _20261212222957_CreateJourneys : Migration
             table: "Sections",
             column: "TopicId");
 
+        migrationBuilder.CreateIndex(
+            name: "IX_Visits_ConceptId",
+            table: "Visits",
+            column: "ConceptId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Visits_JourneyId",
+            table: "Visits",
+            column: "JourneyId");
+
         // Keyword search over explored Concepts, kept up to date by LapillosDb.IndexAsync rather than by triggers,
         // which SQLite drops when a migration rebuilds a table. The rowid is the Concept's id. tokenchars keeps
         // "C++" and "C#" whole words.
@@ -229,7 +306,13 @@ public partial class _20261212222957_CreateJourneys : Migration
             name: "CrossLinks");
 
         migrationBuilder.DropTable(
+            name: "Highlights");
+
+        migrationBuilder.DropTable(
             name: "Passages");
+
+        migrationBuilder.DropTable(
+            name: "Visits");
 
         migrationBuilder.DropTable(
             name: "Sections");

@@ -61,6 +61,12 @@ public partial class ScriptedLanguageModel : ILanguageModel
         var concept = ConceptIn(input);
         var taken = Listed(input, "Already on the map").Concat(Listed(input, "Already offered"))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Whatever is highlighted is its own name.
+        if (Regex.Match(input, @"^\s*The reader highlighted: (.+)$", RegexOptions.Multiline) is { Success: true } highlighted)
+        {
+            return Task.FromResult(JsonSerializer.Serialize(
+                new RelatedTopic(highlighted.Groups[1].Value.Trim(), "You highlighted it"), JsonSerializerOptions.Web));
+        }
         if (input.Contains("Name the one topic"))
         {
             return Task.FromResult(JsonSerializer.Serialize(

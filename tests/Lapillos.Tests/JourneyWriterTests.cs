@@ -143,6 +143,65 @@ public sealed class JourneyWriterTests : IDisposable
     }
 
     [Fact]
+    public async Task Highlighted_words_become_a_topic_or_a_cross_link()
+    {
+        var writer = Writer(new() { Json = ConceptGeneratorTests.Connections(topics: ["Stomata", "Sap"]) });
+        var journey = await writer.StartAsync("Leaf", "me");
+        await Finish(await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.Explore));
+        var concepts = (await writer.FindAsync(journey.Id, "me"))!.Concepts;
+        var (stomata, sap) = (concepts.Single(c => c.Name == "Stomata"), concepts.Single(c => c.Name == "Sap"));
+        var plain = Writer(new() { Json = """{ "summary": "s", "relatedTopics": [], "crossLinks": [] }""" });
+        await Finish(await plain.AskAsync(journey.Id, "me", stomata.Id, RequestKind.Explore));
+        await Finish(await plain.AskAsync(journey.Id, "me", sap.Id, RequestKind.Explore));
+        var naming = Writer(new() { Json = """{ "name": "Cuticle", "why": "w" }""" });
+
+        var made = await Finish(await naming.AskAsync(journey.Id, "me", stomata.Id, RequestKind.Highlight, section: 0, highlight: "waxy cuticle", start: 4));
+        var linked = await Finish(await naming.AskAsync(journey.Id, "me", stomata.Id, RequestKind.Highlight, section: 0, highlight: "sap"));
+
+        var cuticle = Assert.Single(made.OfType<ConnectedEvent>().Single().Concepts);
+        Assert.Equal(("Cuticle", View.Id(stomata), ConceptOrigin.Highlight), (cuticle.Name, cuticle.ParentId, cuticle.Origin));
+        var connected = linked.OfType<ConnectedEvent>().Single();
+        Assert.Equal(View.Id(sap), Assert.Single(connected.Concepts).Id);
+        Assert.Equal((View.Id(stomata), View.Id(sap)), (connected.CrossLinks.Single().From, connected.CrossLinks.Single().To));
+
+        // The same words again, elsewhere in the text, lead to the same topic, whatever the AI would call it now.
+        var renaming = new FakeModel { Json = """{ "name": "Wax", "why": "w" }""" };
+        var again = await Finish(await Writer(renaming).AskAsync(
+            journey.Id, "me", stomata.Id, RequestKind.Highlight, section: 0, highlight: "Waxy cuticle", start: 90));
+        Assert.Equal(cuticle.Id, Assert.Single(again.OfType<ConnectedEvent>().Single().Concepts).Id);
+        Assert.Null(renaming.JsonInput);
+        await using var scope = services.CreateAsyncScope();
+        var saved = (await scope.ServiceProvider.GetRequiredService<LapillosDb>().FindJourneyAsync(journey.Id, "me", stomata.Id))!;
+        Assert.Equal(
+            [("waxy cuticle", 4, "Cuticle"), ("sap", 0, "Sap"), ("Waxy cuticle", 90, "Cuticle")],
+            saved.Concepts.Single(c => c.Id == stomata.Id).Sections.Single().Highlights.Select(h => (h.Words, h.Start, h.Topic.Name)));
+        Assert.Null((await naming.AskAsync(journey.Id, "me", stomata.Id, RequestKind.Highlight, section: 7, highlight: "sap")).Events);
+        Assert.True(await writer.DeleteAsync(journey.Id, "me"));
+    }
+
+    [Fact]
+    public async Task A_highlights_topic_explored_elsewhere_first_leads_there_instead()
+    {
+        var writer = Writer(new() { Json = ConceptGeneratorTests.Connections(topics: ["Stomata"]) });
+        var journey = await writer.StartAsync("Leaf", "me");
+        await Finish(await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.Explore));
+        var naming = Writer(new() { Json = """{ "name": "Guard cell", "why": "w" }""" });
+        await Finish(await naming.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.Highlight, section: 0, highlight: "guards"));
+        var stomata = (await writer.FindAsync(journey.Id, "me"))!.Concepts.Single(c => c.Name == "Stomata");
+        var branching = Writer(new() { Json = ConceptGeneratorTests.Connections(topics: ["Guard cell"]) });
+        await Finish(await branching.AskAsync(journey.Id, "me", stomata.Id, RequestKind.Explore));
+        var guardCells = (await writer.FindAsync(journey.Id, "me"))!.Concepts.Where(c => c.Name == "Guard cell").ToList();
+        var (made, elsewhere) = (guardCells.Single(c => c.Parent!.Name == "Leaf"), guardCells.Single(c => c.Parent!.Name == "Stomata"));
+        await Finish(await writer.AskAsync(journey.Id, "me", elsewhere.Id, RequestKind.Explore));
+
+        await Finish(await writer.AskAsync(journey.Id, "me", made.Id, RequestKind.Explore));
+
+        var again = await Finish(await naming.AskAsync(
+            journey.Id, "me", journey.Root.Id, RequestKind.Highlight, section: 0, highlight: "guards"));
+        Assert.Equal(View.Id(elsewhere), Assert.Single(again.OfType<ConnectedEvent>().Single().Concepts).Id);
+    }
+
+    [Fact]
     public async Task An_answers_topic_explored_elsewhere_first_leads_there_instead()
     {
         var writer = Writer(new() { Json = ConceptGeneratorTests.Connections(topics: ["Stomata"]) });

@@ -28,7 +28,9 @@ export function curveBetween(from: Stone, to: Stone, root: Stone): Curve {
   const dy = to.y - from.y;
   const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
   // Bow away from the root, so that links arc around the map and not through its middle.
-  const outward = -dy * (mid.x - root.x) + dx * (mid.y - root.y) >= 0 ? 1 : -1;
+  // A link to the root itself has no such side: rounding alone would pick one, and another in every frame.
+  const isRootLink = from === root || to === root;
+  const outward = isRootLink || -dy * (mid.x - root.x) + dx * (mid.y - root.y) >= 0 ? 1 : -1;
   const bow = { x: mid.x + outward * -dy * 0.28, y: mid.y + outward * dx * 0.28 };
   return { a: edgeOf(from, bow, 7), bow, b: edgeOf(to, bow, 7) };
 }

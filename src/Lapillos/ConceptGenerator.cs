@@ -62,7 +62,8 @@ public class ConceptGenerator(ILanguageModel model, IWikipedia wikipedia, TimeSp
 
         name: the specific, real topic this part is about, in 1 to 4 words, in sentence case, as an encyclopedia
         title. It must stand on its own, and be narrower than or different from the Concept the text belongs to,
-        never that Concept itself. If a name already offered or on the map is that topic, copy it exactly.
+        never that Concept itself. If the reader highlighted words, take the topic those words stand for and stay
+        close to them: "Texas governor John Connally" is John Connally. If a name already offered or on the map is that topic, copy it exactly.
         why: at most 7 words on what makes it worth a look.
         """;
 
@@ -117,7 +118,7 @@ public class ConceptGenerator(ILanguageModel model, IWikipedia wikipedia, TimeSp
     {
         var text = CitationFilter.Strip(request.Text);
 
-        if (request.Kind == RequestKind.OwnTopic)
+        if (request.Kind is RequestKind.OwnTopic or RequestKind.Highlight)
         {
             yield return new RelatedTopicsEvent([await NameAsync(request, ct)]);
             yield return new DoneEvent();
@@ -174,6 +175,11 @@ public class ConceptGenerator(ILanguageModel model, IWikipedia wikipedia, TimeSp
 
     private async Task<RelatedTopic> NameAsync(ConceptRequest request, CancellationToken ct)
     {
+        // A name the map already has needs no AI to find.
+        if (request.Highlight is { } words && request.OnMap.Concat(request.Offered).FirstOrDefault(n => Same(n, words)) is { } known)
+            return new(known, "");
+
+        var highlighted = request.Highlight is null ? "" : $"The reader highlighted: {request.Highlight}";
         var json = await model.GetJsonAsync(NamingRules, $"""
             Concept: {request.Concept}
             {Route(request)}
@@ -181,10 +187,12 @@ public class ConceptGenerator(ILanguageModel model, IWikipedia wikipedia, TimeSp
             This part of its text:
             {CitationFilter.Strip(request.Text)}
 
+            {highlighted}
+
             Already on the map: {List(request.OnMap)}
             Already offered: {List(request.Offered)}
 
-            Name the one topic this part would be on its own.
+            Name the one topic {(request.Highlight is null ? "this part" : "the highlighted words")} would be on its own.
             """, NameSchema, ct);
         var topic = JsonSerializer.Deserialize<RelatedTopic>(json, JsonSerializerOptions.Web)!;
         topic = topic with { Name = topic.Name.Trim() };

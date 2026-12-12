@@ -7,6 +7,8 @@ public enum RequestKind
     Question,
     /// <summary>Finds the one Related Topic that a Section would be on its own.</summary>
     OwnTopic,
+    /// <summary>Finds the one Related Topic that words the reader highlighted stand for.</summary>
+    Highlight,
 }
 
 /// <param name="Path">Names of the Concepts leading here, starting at the root. Excludes this one.</param>
@@ -18,6 +20,7 @@ public enum RequestKind
 /// </param>
 /// <param name="UseWikipedia">Write from Wikipedia's passages, and cite them.</param>
 /// <param name="Question">What the reader asks, when they ask something.</param>
+/// <param name="Highlight">The words the reader highlighted, when they did.</param>
 public record ConceptRequest(
     RequestKind Kind,
     string Concept,
@@ -26,7 +29,8 @@ public record ConceptRequest(
     string[] Offered,
     string Text,
     bool UseWikipedia = false,
-    string? Question = null);
+    string? Question = null,
+    string? Highlight = null);
 
 public record RelatedTopic(string Name, string Why);
 
