@@ -1,0 +1,231 @@
+using System.Net;
+using System.Text;
+using Lapillos;
+
+namespace Lapillos.Tests;
+
+/// <summary>
+/// Wikipedia's answers here are written by hand in the shape of its Action API (formatversion 2), so that the tests
+/// never go online.
+/// </summary>
+public class WikipediaClientTests
+{
+    private const string Contact = "https://github.com/NitroDevs/lapillos";
+
+    private static readonly string Search = """
+        {
+          "batchcomplete": true,
+          "query": {
+            "pages": [
+              { "pageid": 30, "ns": 0, "title": "Mercury (element)", "index": 3, "lastrevid": 3003,
+                "extract": "Mercury is a chemical element with symbol Hg." },
+              { "pageid": 10, "ns": 0, "title": "Mercury", "index": 1, "lastrevid": 1001,
+                "extract": "Mercury may refer to:", "pageprops": { "disambiguation": "" } },
+              { "pageid": 20, "ns": 0, "title": "Mercury (planet)", "index": 2, "lastrevid": 2002,
+                "extract": "Mercury is the first planet from the Sun." },
+              { "pageid": 50, "ns": 0, "title": "Mercury (mythology)", "index": 5, "lastrevid": 5005,
+                "extract": "Mercury is a Roman god." },
+              { "pageid": 40, "ns": 0, "title": "Freddie Mercury", "index": 4, "lastrevid": 4004,
+                "extract": "Freddie Mercury was a singer." }
+            ]
+          }
+        }
+        """;
+
+    private static string Article(string text, int id = 20, long revision = 2010) => $$"""
+        { "batchcomplete": true, "query": { "pages": [
+          { "pageid": {{id}}, "ns": 0, "title": "Mercury (planet)", "lastrevid": {{revision}},
+            "extract": {{System.Text.Json.JsonSerializer.Serialize(text)}} } ] } }
+        """;
+
+    private const string PlanetArticle = """
+        Mercury is the first planet from the Sun and the smallest in the Solar System.
+
+        == Physical characteristics ==
+        Mercury has a large iron core.
+
+        === Interior ===
+        The core is partly molten.
+
+        == See also ==
+        List of planets
+
+        === Lists ===
+        Planets in fiction
+
+        == Exploration ==
+        Two spacecraft have visited Mercury.
+
+        == References ==
+        Smith 2020.
+        """;
+
+    [Fact]
+    public async Task Numbers_the_best_article_then_the_next_two_introductions()
+    {
+        var wikipedia = new Answers(Search, Article(PlanetArticle));
+
+        var found = await Client(wikipedia).FindAsync("Mercury", CancellationToken.None);
+
+        Assert.True(found.Reached);
+        Assert.Equal(
+            [
+                (1, "Mercury (planet)", (string?)null, "Mercury is the first planet from the Sun and the smallest in the Solar System.", 2010L),
+                (2, "Mercury (planet)", "Physical characteristics", "Mercury has a large iron core.", 2010L),
+                (3, "Mercury (planet)", "Interior", "The core is partly molten.", 2010L),
+                (4, "Mercury (planet)", "Exploration", "Two spacecraft have visited Mercury.", 2010L),
+                (5, "Mercury (element)", null, "Mercury is a chemical element with symbol Hg.", 3003L),
+                (6, "Freddie Mercury", null, "Freddie Mercury was a singer.", 4004L),
+            ],
+            found.Passages.Select(p => (p.Number, p.Title, p.Heading, p.Text, p.RevisionId)));
+        Assert.Contains("pageids=20", wikipedia.Asked[1].Query);
+    }
+
+    [Fact]
+    public async Task Asks_only_Wikipedia_naming_the_app_and_its_contact()
+    {
+        var wikipedia = new Answers(Search, Article(PlanetArticle));
+
+        await Client(wikipedia).FindAsync("Rock & roll", CancellationToken.None);
+
+        Assert.All(wikipedia.Asked, uri => Assert.Equal("https://en.wikipedia.org/w/api.php", uri.GetLeftPart(UriPartial.Path)));
+        Assert.Contains("gsrsearch=Rock%20%26%20roll", wikipedia.Asked[0].Query);
+        Assert.All(wikipedia.UserAgents, agent => Assert.Equal($"Lapillos/0.1 (+{Contact})", agent));
+    }
+
+    [Fact]
+    public async Task Keeps_all_passages_under_the_cap()
+    {
+        var paragraph = string.Concat(Enumerable.Repeat("Mercury has a thin exosphere. ", 30)).Trim();
+        var longArticle = string.Join("\n\n", Enumerable.Repeat(paragraph, 40));
+
+        var found = await Client(new Answers(Search, Article(longArticle))).FindAsync("Mercury", CancellationToken.None);
+
+        Assert.InRange(found.Passages.Sum(p => p.Text.Length), WikipediaClient.MaxCharacters - 1_000, WikipediaClient.MaxCharacters);
+        Assert.All(found.Passages, p => Assert.InRange(p.Text.Length, 1, 1_000));
+        Assert.All(found.Passages, p => Assert.EndsWith(".", p.Text));
+        Assert.Equal(Enumerable.Range(1, found.Passages.Count), found.Passages.Select(p => p.Number));
+    }
+
+    [Fact]
+    public async Task Only_disambiguation_pages_is_nothing_suitable()
+    {
+        var search = """
+            { "query": { "pages": [
+              { "pageid": 10, "title": "Mercury", "index": 1, "lastrevid": 1,
+                "extract": "Mercury may refer to:", "pageprops": { "disambiguation": "" } } ] } }
+            """;
+
+        var found = await Client(new Answers(search)).FindAsync("Mercury", CancellationToken.None);
+
+        Assert.True(found.Reached);
+        Assert.Empty(found.Passages);
+    }
+
+    [Fact]
+    public async Task No_results_is_nothing_suitable()
+    {
+        var found = await Client(new Answers("""{ "batchcomplete": true }""")).FindAsync("Zzxq", CancellationToken.None);
+
+        Assert.True(found.Reached);
+        Assert.Empty(found.Passages);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError, "{}")]
+    [InlineData(HttpStatusCode.TooManyRequests, "{}")]
+    [InlineData(HttpStatusCode.OK, """{ "error": { "code": "maxlag" } }""")]
+    [InlineData(HttpStatusCode.OK, "<html>not json</html>")]
+    public async Task A_failed_search_is_unreachable(HttpStatusCode status, string body)
+    {
+        var found = await Client(new Answers((status, body))).FindAsync("Mercury", CancellationToken.None);
+
+        Assert.Same(WikipediaFinding.Unreachable, found);
+    }
+
+    [Fact]
+    public async Task Redirects_are_not_followed()
+    {
+        var redirect = new Answers((HttpStatusCode.Found, "")) { Location = new("https://example.com/w/api.php") };
+
+        var found = await Client(redirect).FindAsync("Mercury", CancellationToken.None);
+
+        Assert.False(found.Reached);
+        Assert.Single(redirect.Asked);
+    }
+
+    [Fact]
+    public async Task Too_slow_is_unreachable()
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+
+        var found = await Client(new Answers(Search) { Delay = TimeSpan.FromSeconds(10) }).FindAsync("Mercury", limit.Token);
+
+        Assert.False(found.Reached);
+    }
+
+    [Fact]
+    public async Task Without_the_article_the_introductions_are_used()
+    {
+        var found = await Client(new Answers((HttpStatusCode.OK, Search), (HttpStatusCode.ServiceUnavailable, "")))
+            .FindAsync("Mercury", CancellationToken.None);
+
+        Assert.Equal(["Mercury (planet)", "Mercury (element)", "Freddie Mercury"], found.Passages.Select(p => p.Title));
+        Assert.Equal(2002, found.Passages[0].RevisionId);
+    }
+
+    [Fact]
+    public async Task Asks_one_question_at_a_time()
+    {
+        var wikipedia = new Answers(Search, Article(PlanetArticle), Search, Article(PlanetArticle)) { Delay = TimeSpan.FromMilliseconds(30) };
+        var client = Client(wikipedia);
+
+        await Task.WhenAll(client.FindAsync("Mercury", CancellationToken.None), client.FindAsync("Mercury", CancellationToken.None));
+
+        Assert.Equal(4, wikipedia.Asked.Count);
+        Assert.Equal(1, wikipedia.MostAtOnce);
+    }
+
+    [Fact]
+    public void Links_are_built_from_the_title_and_revision()
+    {
+        Assert.Equal("https://en.wikipedia.org/wiki/AC%2FDC_%28band%29", WikipediaClient.ArticleUrl("AC/DC (band)"));
+        Assert.Equal("https://en.wikipedia.org/w/index.php?oldid=1234", WikipediaClient.RevisionUrl(1234));
+    }
+
+    private static WikipediaClient Client(Answers answers) => new(Contact, answers);
+
+    /// <summary>Answers each request with the next of its replies.</summary>
+    private class Answers(params (HttpStatusCode Status, string Body)[] replies) : HttpMessageHandler
+    {
+        private int _next;
+        private int _atOnce;
+
+        public Answers(params string[] bodies) : this([.. bodies.Select(b => (HttpStatusCode.OK, b))]) { }
+
+        public List<Uri> Asked { get; } = [];
+        public List<string> UserAgents { get; } = [];
+        public int MostAtOnce { get; private set; }
+        public TimeSpan Delay { get; init; }
+        public Uri? Location { get; init; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            MostAtOnce = Math.Max(MostAtOnce, Interlocked.Increment(ref _atOnce));
+            try
+            {
+                Asked.Add(request.RequestUri!);
+                UserAgents.Add(request.Headers.UserAgent.ToString());
+                await Task.Delay(Delay, ct);
+                var (status, body) = replies[Math.Min(_next++, replies.Length - 1)];
+                var response = new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+                if (Location is not null) response.Headers.Location = Location;
+                return response;
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _atOnce);
+            }
+        }
+    }
+}

@@ -1,0 +1,18 @@
+namespace Lapillos;
+
+/// <summary>
+/// Gives the same two passages for any Concept, without going online, so that the app can be tried and tested with
+/// Wikipedia switched on. Chosen with the setting <c>Wikipedia:Scripted</c> set to <c>true</c>.
+/// </summary>
+public class ScriptedWikipedia : IWikipedia
+{
+    public const long Revision = 1;
+
+    public Task<WikipediaFinding> FindAsync(string concept, CancellationToken ct) => Task.FromResult(new WikipediaFinding(true,
+    [
+        new(1, concept, null, $"A scripted passage that introduces {concept}. It stands in for Wikipedia's introduction.",
+            Revision, DateTime.UtcNow),
+        new(2, concept, "History", $"A second scripted passage, as if from the History section of the article on {concept}.",
+            Revision, DateTime.UtcNow),
+    ]));
+}

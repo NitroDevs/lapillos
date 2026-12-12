@@ -180,3 +180,22 @@ public class CrossLink(string label, DateTime createdAt)
     public string Label { get; private set; } = label;
     public DateTime CreatedAt { get; private set; } = createdAt;
 }
+
+/// <summary>
+/// A numbered piece of a Source, given to the model before it writes. The model cites it by number, and a Section keeps
+/// the Passages it cites, so that a citation can always show what it rests on.
+/// </summary>
+public class Passage(int number, string title, string? heading, string text, long revisionId, DateTime retrievedAt)
+{
+    public int Id { get; private set; }
+    /// <summary>Counts from 1 within the Section that cites it.</summary>
+    public int Number { get; private set; } = number;
+    /// <summary>The Wikipedia article it comes from.</summary>
+    public string Title { get; private set; } = title;
+    /// <summary>The article's section it comes from. Empty for the introduction.</summary>
+    public string? Heading { get; private set; } = heading;
+    public string Text { get; private set; } = text;
+    /// <summary>The revision of the article that was read, so that a citation can lead to exactly that text.</summary>
+    public long RevisionId { get; private set; } = revisionId;
+    public DateTime RetrievedAt { get; private set; } = retrievedAt;
+}

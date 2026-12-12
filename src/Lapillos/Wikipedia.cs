@@ -1,0 +1,261 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Lapillos;
+
+/// <summary>What Wikipedia gave for a Concept.</summary>
+/// <param name="Reached">False when Wikipedia did not answer in time, or answered with an error.</param>
+/// <param name="Passages">Numbered from 1, best match first. Empty when nothing suitable was found.</param>
+public record WikipediaFinding(bool Reached, IReadOnlyList<Passage> Passages)
+{
+    public static readonly WikipediaFinding Unreachable = new(false, []);
+}
+
+/// <summary>The seam to Wikipedia.</summary>
+public interface IWikipedia
+{
+    /// <summary>Finds passages about a Concept. Never throws for Wikipedia's failures: those come back as not reached.</summary>
+    Task<WikipediaFinding> FindAsync(string concept, CancellationToken ct);
+}
+
+/// <summary>
+/// Reads English Wikipedia through its Action API. Asks one question at a time, as Wikimedia asks, only of
+/// en.wikipedia.org, and never follows a redirect. Every address is built here, never taken from a page.
+/// </summary>
+public partial class WikipediaClient : IWikipedia, IDisposable
+{
+    public const string Host = "en.wikipedia.org";
+    public const string Licence = "CC BY-SA 4.0";
+
+    /// <summary>All the passages together stay under this many characters.</summary>
+    public const int MaxCharacters = 12_000;
+    private const int Candidates = 3;
+    private const int MaxIntroduction = 1_500;
+    private const int PassageLength = 1_000;
+
+    /// <summary>Sections that list other things rather than explain the subject.</summary>
+    private static readonly HashSet<string> SkippedSections = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "See also", "References", "Notes", "Footnotes", "Citations", "Sources", "Bibliography", "Further reading",
+        "External links", "Notes and references", "Works cited", "Gallery",
+    };
+
+    private static readonly Uri Api = new($"https://{Host}/w/api.php");
+    private readonly HttpClient _http;
+    private readonly SemaphoreSlim _oneAtATime = new(1);
+
+    /// <param name="contact">A web page or address where Wikimedia can reach whoever runs this app.</param>
+    public WikipediaClient(string contact, HttpMessageHandler? handler = null)
+    {
+        _http = new HttpClient(handler ?? new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            AutomaticDecompression = DecompressionMethods.All,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(10),
+        });
+        // Wikimedia's User-Agent policy: name the client and say how to reach whoever runs it.
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd($"Lapillos/0.1 (+{contact})");
+        _http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+    }
+
+    public static string ArticleUrl(string title) =>
+        $"https://{Host}/wiki/{Uri.EscapeDataString(title.Replace(' ', '_'))}";
+
+    public static string RevisionUrl(long revisionId) => $"https://{Host}/w/index.php?oldid={revisionId}";
+
+    public async Task<WikipediaFinding> FindAsync(string concept, CancellationToken ct)
+    {
+        List<Page> pages;
+        try
+        {
+            pages = await SearchAsync(concept, ct);
+        }
+        catch (Exception e) when (IsWikipediasFault(e))
+        {
+            return WikipediaFinding.Unreachable;
+        }
+        var chosen = pages
+            .Where(p => !p.IsDisambiguation && !string.IsNullOrWhiteSpace(p.Extract))
+            .OrderBy(p => p.Index)
+            .Take(Candidates)
+            .ToList();
+        if (chosen.Count == 0) return new(true, []);
+
+        var best = chosen[0];
+        try
+        {
+            best = await ArticleAsync(best, ct);
+        }
+        catch (Exception e) when (IsWikipediasFault(e))
+        {
+            // Its introduction will do.
+        }
+        return new(true, Number(best, chosen.Skip(1), DateTime.UtcNow));
+    }
+
+    /// <summary>The best match's article in passages, then the other candidates' introductions, under the cap.</summary>
+    private static List<Passage> Number(Page best, IEnumerable<Page> others, DateTime now)
+    {
+        var introductions = others
+            .Select(p => (Page: p, Text: Shorten(p.Extract!.Trim(), MaxIntroduction)))
+            .ToList();
+        var room = MaxCharacters - introductions.Sum(i => i.Text.Length);
+        var passages = new List<Passage>();
+        foreach (var (heading, text) in Pieces(best.Extract!))
+        {
+            if (room <= 0) break;
+            var piece = Shorten(text, room);
+            if (piece.Length == 0) break;
+            passages.Add(new(passages.Count + 1, best.Title, heading, piece, best.RevisionId, now));
+            room -= piece.Length;
+        }
+        foreach (var (page, text) in introductions)
+            passages.Add(new(passages.Count + 1, page.Title, null, text, page.RevisionId, now));
+        return passages;
+    }
+
+    /// <summary>
+    /// Splits an article into pieces of about <see cref="PassageLength"/> characters, each within one section, so
+    /// that a citation points at something short enough to check.
+    /// </summary>
+    private static IEnumerable<(string? Heading, string Text)> Pieces(string article)
+    {
+        string? heading = null;
+        var piece = new StringBuilder();
+        var skipping = false;
+        foreach (var line in article.Split('\n'))
+        {
+            var text = line.Trim();
+            if (SectionHeading().Match(text) is { Success: true } m)
+            {
+                if (piece.Length > 0) yield return (heading, piece.ToString());
+                piece.Clear();
+                // A subsection of a skipped section is skipped too.
+                var level = m.Groups[1].Length;
+                if (level == 2) skipping = SkippedSections.Contains(m.Groups[2].Value);
+                heading = m.Groups[2].Value;
+                continue;
+            }
+            if (skipping || text.Length == 0) continue;
+            foreach (var part in Sentences(text, PassageLength))
+            {
+                if (piece.Length > 0 && piece.Length + part.Length > PassageLength)
+                {
+                    yield return (heading, piece.ToString());
+                    piece.Clear();
+                }
+                if (piece.Length > 0) piece.Append("\n\n");
+                piece.Append(part);
+            }
+        }
+        if (piece.Length > 0) yield return (heading, piece.ToString());
+    }
+
+    /// <summary>A paragraph, or pieces of it no longer than <paramref name="max"/> that end between sentences.</summary>
+    private static IEnumerable<string> Sentences(string paragraph, int max)
+    {
+        while (paragraph.Length > max)
+        {
+            var cut = Shorten(paragraph, max);
+            yield return cut;
+            paragraph = paragraph[cut.Length..].TrimStart();
+        }
+        if (paragraph.Length > 0) yield return paragraph;
+    }
+
+    /// <summary>Cuts text to at most <paramref name="max"/> characters, at the end of a sentence where there is one.</summary>
+    private static string Shorten(string text, int max)
+    {
+        if (text.Length <= max) return text;
+        var end = text.LastIndexOfAny(['.', '!', '?'], max - 1);
+        if (end < max / 3) end = text.LastIndexOf(' ', max - 1) - 1;
+        return end < 0 ? text[..max] : text[..(end + 1)].TrimEnd();
+    }
+
+    private async Task<List<Page>> SearchAsync(string concept, CancellationToken ct)
+    {
+        var json = await GetAsync(new()
+        {
+            ["generator"] = "search",
+            ["gsrsearch"] = concept,
+            ["gsrnamespace"] = "0",
+            ["gsrlimit"] = "6",
+            ["prop"] = "extracts|pageprops|info",
+            ["exintro"] = "1",
+            ["explaintext"] = "1",
+            ["exlimit"] = "6",
+            ["ppprop"] = "disambiguation",
+            ["redirects"] = "1",
+        }, ct);
+        return PagesIn(json);
+    }
+
+    private async Task<Page> ArticleAsync(Page page, CancellationToken ct)
+    {
+        var json = await GetAsync(new()
+        {
+            ["pageids"] = page.Id.ToString(),
+            ["prop"] = "extracts|info",
+            ["explaintext"] = "1",
+            ["exsectionformat"] = "wiki",
+        }, ct);
+        return PagesIn(json).SingleOrDefault(p => p.Id == page.Id && !string.IsNullOrWhiteSpace(p.Extract)) is { } found
+            ? page with { Extract = found.Extract, RevisionId = found.RevisionId }
+            : page;
+    }
+
+    private async Task<JsonElement> GetAsync(Dictionary<string, string> parameters, CancellationToken ct)
+    {
+        parameters["action"] = "query";
+        parameters["format"] = "json";
+        parameters["formatversion"] = "2";
+        // Wikimedia asks automated clients to back off while its servers are busy.
+        parameters["maxlag"] = "5";
+        var query = string.Join('&', parameters.Select(p => $"{p.Key}={Uri.EscapeDataString(p.Value)}"));
+        await _oneAtATime.WaitAsync(ct);
+        try
+        {
+            using var response = await _http.GetAsync(new Uri(Api, $"?{query}"), ct);
+            response.EnsureSuccessStatusCode();
+            var json = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+            if (json.TryGetProperty("error", out _)) throw new HttpRequestException("Wikipedia answered with an error.");
+            return json;
+        }
+        finally
+        {
+            _oneAtATime.Release();
+        }
+    }
+
+    private static List<Page> PagesIn(JsonElement json) =>
+        json.TryGetProperty("query", out var query) && query.TryGetProperty("pages", out var pages)
+            ? [.. pages.EnumerateArray().Where(p => !p.TryGetProperty("missing", out _)).Select(p => new Page(
+                p.GetProperty("pageid").GetInt32(),
+                p.GetProperty("title").GetString()!,
+                p.TryGetProperty("index", out var index) ? index.GetInt32() : 0,
+                p.TryGetProperty("extract", out var extract) ? extract.GetString() : null,
+                p.TryGetProperty("lastrevid", out var revision) ? revision.GetInt64() : 0,
+                p.TryGetProperty("pageprops", out var props) && props.TryGetProperty("disambiguation", out _)))]
+            : [];
+
+    /// <summary>
+    /// Wikipedia was slow, unreachable or answered with something unexpected. The caller's token carries its time
+    /// limit, so being cancelled counts as slow; the caller tells that apart from its own reader leaving.
+    /// </summary>
+    private static bool IsWikipediasFault(Exception e) =>
+        e is OperationCanceledException or HttpRequestException or JsonException or InvalidOperationException or KeyNotFoundException;
+
+    public void Dispose()
+    {
+        _http.Dispose();
+        _oneAtATime.Dispose();
+    }
+
+    private record Page(int Id, string Title, int Index, string? Extract, long RevisionId, bool IsDisambiguation);
+
+    [GeneratedRegex(@"^(={2,6})\s*(.*?)\s*=+$")]
+    private static partial Regex SectionHeading();
+}

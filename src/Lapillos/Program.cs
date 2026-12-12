@@ -7,6 +7,10 @@ if (builder.Configuration["LanguageModel"] == "Scripted")
     builder.Services.AddSingleton<ILanguageModel, ScriptedLanguageModel>();
 else
     builder.Services.AddSingleton<ILanguageModel, OpenAiLanguageModel>();
+if (builder.Configuration.GetValue<bool>("Wikipedia:Scripted"))
+    builder.Services.AddSingleton<IWikipedia, ScriptedWikipedia>();
+else
+    builder.Services.AddSingleton<IWikipedia>(_ => new WikipediaClient(builder.Configuration["Wikipedia:Contact"]!));
 builder.Services.AddSingleton<ConceptGenerator>();
 builder.Services.AddSingleton<JourneyWriter>();
 
