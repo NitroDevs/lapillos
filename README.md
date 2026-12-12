@@ -3,6 +3,35 @@
 A local, single-user app for exploring topics on a map. Name a Concept, read about it, then follow what
 it touches: the map grows as you go.
 
+![The Concept "Coffee" open as a card of text, with Caffeine, Coffee roasting, Sufism and Shade-grown coffee as coloured stones around it](docs/screenshots/reading.png)
+
+## What it looks like
+
+**The whole map.** Each stone is a Concept you explored, joined to the one it came from. The dashed lines are
+Cross-links, which the AI finds between Concepts on different paths.
+
+![The map of the Coffee journey: eight stones on two sides of Coffee, with Cross-links to Maillard reaction and Dhikr](docs/screenshots/map.png)
+
+**Checking a source.** In a journey that uses Wikipedia, a number after a sentence shows what it draws on.
+
+![The Concept "Magna Carta" with a citation open: a short note below the sentence quotes the Wikipedia passage](docs/screenshots/citation.png)
+
+**The library.** Every journey is kept, by subject and by when you last added to it.
+
+![The library: twelve journeys under Today, Past week and earlier, with a list of subjects on the left](docs/screenshots/library.png)
+
+**On a phone.** The text fills the screen, and Related Topics follow it.
+
+<p>
+  <img src="docs/screenshots/phone-reading.png" width="32%" alt="The Concept Black holes on a phone, filling the screen" />
+  <img src="docs/screenshots/phone-topics.png" width="32%" alt="The end of the same text, with Related Topics such as Quasars listed as buttons" />
+  <img src="docs/screenshots/phone-library.png" width="32%" alt="The library on a phone, with dropdowns for subject, age and order" />
+</p>
+
+<sub>The journeys are samples, written by the app. The passage quoted from Wikipedia's article
+[Magna Carta](https://en.wikipedia.org/wiki/Magna_Carta) is under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).</sub>
+
 See [CONTEXT.md](CONTEXT.md) for the vocabulary used in the code and this document.
 
 ## Getting started
