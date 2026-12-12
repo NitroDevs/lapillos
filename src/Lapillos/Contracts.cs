@@ -19,7 +19,7 @@ public record ConceptRequest(
 public record RelatedTopic(string Name, string Why);
 
 /// <summary>Reads as a sentence: From, Label, To.</summary>
-public record CrossLink(string From, string Label, string To);
+public record SuggestedCrossLink(string From, string Label, string To);
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(TextEvent), "text")]
@@ -34,7 +34,7 @@ public abstract record ConceptEvent;
 public record TextEvent(string Chunk) : ConceptEvent;
 public record TextCompleteEvent : ConceptEvent;
 public record SummaryEvent(string Text) : ConceptEvent;
-public record CrossLinksEvent(IReadOnlyList<CrossLink> Links) : ConceptEvent;
+public record CrossLinksEvent(IReadOnlyList<SuggestedCrossLink> Links) : ConceptEvent;
 public record RelatedTopicsEvent(IReadOnlyList<RelatedTopic> Topics) : ConceptEvent;
 /// <summary>Always last when nothing failed, so the client can tell a finished stream from a dropped one.</summary>
 public record DoneEvent : ConceptEvent;

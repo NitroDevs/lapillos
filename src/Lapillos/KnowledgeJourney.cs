@@ -1,0 +1,183 @@
+using System.ComponentModel.DataAnnotations.Schema;
+
+namespace Lapillos;
+
+public enum ExplorationStatus { Unexplored, Loading, Reading }
+
+/// <summary>
+/// The map grown from one starting Concept, and the rules for growing it. Load it whole (see
+/// <see cref="LapillosDb.FindJourneyAsync"/>) before changing it.
+/// </summary>
+public class KnowledgeJourney
+{
+    private const int Tones = 5;
+
+    public Guid Id { get; private set; }
+    public string OwnerId { get; private set; } = "";
+    public DateTime StartedAt { get; private set; }
+    /// <summary>When the content last changed. Opening a Concept does not count.</summary>
+    public DateTime UpdatedAt { get; private set; }
+    /// <summary>Where to pick up again. Empty until a Concept has been opened.</summary>
+    public int? LastReadConceptId { get; private set; }
+    /// <summary>In the order they were added, which sets their order on the map.</summary>
+    public List<Concept> Concepts { get; private set; } = [];
+    public List<CrossLink> CrossLinks { get; private set; } = [];
+
+    public Concept Root => Concepts.Single(c => c.Parent is null);
+
+    public static KnowledgeJourney Start(string startingConcept, string ownerId, DateTime now)
+    {
+        var journey = new KnowledgeJourney
+        {
+            Id = Guid.CreateVersion7(), OwnerId = ownerId, StartedAt = now, UpdatedAt = now,
+        };
+        journey.Add(Tidy(startingConcept), "", null, now);
+        return journey;
+    }
+
+    public IEnumerable<Concept> ChildrenOf(Concept concept) => Concepts.Where(c => c.Parent == concept);
+
+    /// <summary>
+    /// Returns the Concept to show for a Related Topic. If its name is already on the map, the topic becomes
+    /// a Cross-link to the existing Concept instead of a second copy.
+    /// </summary>
+    public Concept Resolve(Concept topic, DateTime now)
+    {
+        if (topic is not { Status: ExplorationStatus.Unexplored, Parent: { } parent }) return topic;
+        if (FindOnMap(topic.Name) is not { } existing) return topic;
+
+        Concepts.Remove(topic);
+        Link(parent, "also leads to", existing, now);
+        UpdatedAt = now;
+        return existing;
+    }
+
+    public ConceptRequest RequestFor(Concept concept, RequestKind kind) => new(
+        kind,
+        concept.Name,
+        [.. PathTo(concept)],
+        [.. Concepts.Where(c => c != concept && c.Status != ExplorationStatus.Unexplored).Select(c => c.Name)],
+        [.. ChildrenOf(concept).Select(c => c.Name)],
+        string.Join("\n\n", concept.Sections.Select(s => s.Text)));
+
+    /// <summary>Adds finished text. The first Section makes the Concept an explored one.</summary>
+    public void AddSection(Concept concept, string text, string model, DateTime now)
+    {
+        concept.Sections.Add(new Section(concept.Sections.Count, text, model, now));
+        concept.ExploredAt ??= now;
+        concept.IsLoading = false;
+        UpdatedAt = now;
+    }
+
+    /// <summary>Adds what was worked out from a Concept's text.</summary>
+    public void Connect(
+        Concept concept, string summary, IEnumerable<SuggestedCrossLink> links, IEnumerable<RelatedTopic> topics, DateTime now)
+    {
+        if (concept.Summary.Length == 0) concept.Summary = summary;
+        foreach (var link in links)
+        {
+            if (FindOnMap(link.From) is { } from && FindOnMap(link.To) is { } to) Link(from, link.Label, to, now);
+        }
+        foreach (var topic in topics) Add(topic.Name, topic.Why, concept, now);
+        UpdatedAt = now;
+    }
+
+    public void Open(Concept concept, DateTime now)
+    {
+        concept.OpenedAt ??= now;
+        LastReadConceptId = concept.Id;
+    }
+
+    private static string Tidy(string name)
+    {
+        var clean = string.Join(' ', name.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return clean.Length == 0 ? clean : char.ToUpperInvariant(clean[0]) + clean[1..];
+    }
+
+    private Concept? FindOnMap(string name) =>
+        Concepts.FirstOrDefault(c => c.Status != ExplorationStatus.Unexplored && c.NameKey == Concept.KeyOf(name));
+
+    /// <summary>Names from the root down to the parent.</summary>
+    private static IEnumerable<string> PathTo(Concept concept)
+    {
+        var names = new Stack<string>();
+        for (var c = concept.Parent; c is not null; c = c.Parent) names.Push(c.Name);
+        return names;
+    }
+
+    private void Add(string name, string why, Concept? parent, DateTime now)
+    {
+        // Each child of the root starts a branch: branches alternate sides, and share one stone colour.
+        var startsBranch = parent is { Parent: null };
+        var siblings = startsBranch ? ChildrenOf(parent!).ToList() : [];
+        var onRight = siblings.Count(c => c.Side == 1);
+        Concepts.Add(new Concept(name, why, now)
+        {
+            Parent = parent,
+            Side = startsBranch ? (onRight <= siblings.Count - onRight ? 1 : -1) : parent?.Side ?? 1,
+            Tone = startsBranch ? siblings.Count % Tones + 1 : parent?.Tone ?? 0,
+        });
+    }
+
+    /// <summary>Joins two Concepts unless a Connection or another Cross-link already does.</summary>
+    private void Link(Concept from, string label, Concept to, DateTime now)
+    {
+        var joined = CrossLinks.Any(l => (l.From == from && l.To == to) || (l.From == to && l.To == from));
+        if (joined || from == to || from.Parent == to || to.Parent == from) return;
+        CrossLinks.Add(new CrossLink(label, now) { From = from, To = to });
+    }
+}
+
+/// <summary>An Unexplored Concept is a Related Topic: it has a name and a reason, but no text.</summary>
+public class Concept(string name, string why, DateTime suggestedAt)
+{
+    public int Id { get; private set; }
+    public string Name { get; private set; } = name;
+    /// <summary>What makes two names the same Concept.</summary>
+    public string NameKey { get; private set; } = KeyOf(name);
+    public string Why { get; private set; } = why;
+    public Concept? Parent { get; init; }
+    /// <summary>Which side of the root this branch grows on: 1 is right, -1 is left.</summary>
+    public int Side { get; init; }
+    /// <summary>Stone colour, shared by everything on one main branch. 0 is the root.</summary>
+    public int Tone { get; init; }
+    public string Summary { get; set; } = "";
+    /// <summary>The first is the original text; each "Tell me more" adds one.</summary>
+    public List<Section> Sections { get; private set; } = [];
+    public DateTime SuggestedAt { get; private set; } = suggestedAt;
+    public DateTime? ExploredAt { get; set; }
+    /// <summary>Empty until the reader has opened it, for Concepts explored in the background.</summary>
+    public DateTime? OpenedAt { get; set; }
+
+    /// <summary>True while its first text is being written. Never saved, so a restart makes it Unexplored again.</summary>
+    [NotMapped]
+    public bool IsLoading { get; set; }
+
+    public ExplorationStatus Status =>
+        ExploredAt is not null ? ExplorationStatus.Reading
+        : IsLoading ? ExplorationStatus.Loading
+        : ExplorationStatus.Unexplored;
+
+    public static string KeyOf(string name) => name.Trim().ToLowerInvariant();
+}
+
+/// <summary>One piece of a Concept's text, written in one go.</summary>
+public class Section(int position, string text, string model, DateTime writtenAt)
+{
+    public int Id { get; private set; }
+    public int Position { get; private set; } = position;
+    public string Text { get; private set; } = text;
+    /// <summary>Which AI model wrote it.</summary>
+    public string Model { get; private set; } = model;
+    public DateTime WrittenAt { get; private set; } = writtenAt;
+}
+
+/// <summary>Joins two explored Concepts that are not parent and child. Reads as "From label To".</summary>
+public class CrossLink(string label, DateTime createdAt)
+{
+    public int Id { get; private set; }
+    public Concept From { get; init; } = null!;
+    public Concept To { get; init; } = null!;
+    public string Label { get; private set; } = label;
+    public DateTime CreatedAt { get; private set; } = createdAt;
+}

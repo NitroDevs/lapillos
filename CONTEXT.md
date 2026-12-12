@@ -17,6 +17,13 @@ Cross-link.
 _Avoid_: Node (unless specifically talking about rendering), topic (use Concept unless specifically
 referring to a Related Topic before it's explored)
 
+**Section**:
+One piece of a Concept's text, written in one go. The first explains the Concept; each "Tell me more" adds
+another. Text that never finished is not a Section and is not kept.
+
+**Owner**:
+The person a Knowledge Journey belongs to. Always `me` until there is sign-in.
+
 **Exploration Status**:
 A Concept's place in its content lifecycle: Unexplored (no text yet) → Loading (text being written) →
 Reading (text complete). Its Related Topics arrive shortly after it reaches Reading. A Concept whose

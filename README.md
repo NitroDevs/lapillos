@@ -57,6 +57,19 @@ src/web/              React and React Flow
 tests/Lapillos.Tests  Server tests, using a fake model
 ```
 
+## Database
+
+The server creates `src/Lapillos/data/lapillos.db` (SQLite, ignored by git) when it starts, and brings it up to
+date with the migrations in `src/Lapillos/Migrations`. The browser does not use it yet. The next step is saving
+and reopening journeys; see `docs/research/persistence.md`.
+
+After changing a stored class, add a migration:
+
+```powershell
+dotnet tool restore
+dotnet ef migrations add NameOfTheChange --project src/Lapillos
+```
+
 ## Tests
 
 ```powershell

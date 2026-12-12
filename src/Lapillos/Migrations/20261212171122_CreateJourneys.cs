@@ -1,0 +1,184 @@
+using System;
+using Microsoft.EntityFrameworkCore.Migrations;
+
+#nullable disable
+
+namespace Lapillos.Migrations;
+
+/// <inheritdoc />
+public partial class _20261212171122_CreateJourneys : Migration
+{
+    /// <inheritdoc />
+    protected override void Up(MigrationBuilder migrationBuilder)
+    {
+        migrationBuilder.CreateTable(
+            name: "Journeys",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "TEXT", nullable: false),
+                OwnerId = table.Column<string>(type: "TEXT", nullable: false),
+                StartedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
+                UpdatedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
+                LastReadConceptId = table.Column<int>(type: "INTEGER", nullable: true)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_Journeys", x => x.Id);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "Concepts",
+            columns: table => new
+            {
+                Id = table.Column<int>(type: "INTEGER", nullable: false)
+                    .Annotation("Sqlite:Autoincrement", true),
+                Name = table.Column<string>(type: "TEXT", nullable: false),
+                NameKey = table.Column<string>(type: "TEXT", nullable: false),
+                Why = table.Column<string>(type: "TEXT", nullable: false),
+                ParentId = table.Column<int>(type: "INTEGER", nullable: true),
+                Side = table.Column<int>(type: "INTEGER", nullable: false),
+                Tone = table.Column<int>(type: "INTEGER", nullable: false),
+                Summary = table.Column<string>(type: "TEXT", nullable: false),
+                SuggestedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
+                ExploredAt = table.Column<DateTime>(type: "TEXT", nullable: true),
+                OpenedAt = table.Column<DateTime>(type: "TEXT", nullable: true),
+                JourneyId = table.Column<Guid>(type: "TEXT", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_Concepts", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_Concepts_Concepts_ParentId",
+                    column: x => x.ParentId,
+                    principalTable: "Concepts",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_Concepts_Journeys_JourneyId",
+                    column: x => x.JourneyId,
+                    principalTable: "Journeys",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "CrossLinks",
+            columns: table => new
+            {
+                Id = table.Column<int>(type: "INTEGER", nullable: false)
+                    .Annotation("Sqlite:Autoincrement", true),
+                FromId = table.Column<int>(type: "INTEGER", nullable: false),
+                ToId = table.Column<int>(type: "INTEGER", nullable: false),
+                Label = table.Column<string>(type: "TEXT", nullable: false),
+                CreatedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
+                JourneyId = table.Column<Guid>(type: "TEXT", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_CrossLinks", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_CrossLinks_Concepts_FromId",
+                    column: x => x.FromId,
+                    principalTable: "Concepts",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_CrossLinks_Concepts_ToId",
+                    column: x => x.ToId,
+                    principalTable: "Concepts",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_CrossLinks_Journeys_JourneyId",
+                    column: x => x.JourneyId,
+                    principalTable: "Journeys",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "Sections",
+            columns: table => new
+            {
+                Id = table.Column<int>(type: "INTEGER", nullable: false)
+                    .Annotation("Sqlite:Autoincrement", true),
+                Position = table.Column<int>(type: "INTEGER", nullable: false),
+                Text = table.Column<string>(type: "TEXT", nullable: false),
+                Model = table.Column<string>(type: "TEXT", nullable: false),
+                WrittenAt = table.Column<DateTime>(type: "TEXT", nullable: false),
+                ConceptId = table.Column<int>(type: "INTEGER", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_Sections", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_Sections_Concepts_ConceptId",
+                    column: x => x.ConceptId,
+                    principalTable: "Concepts",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+            });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Concepts_ExploredOnce",
+            table: "Concepts",
+            columns: new[] { "JourneyId", "NameKey" },
+            unique: true,
+            filter: "ExploredAt IS NOT NULL");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Concepts_OneRoot",
+            table: "Concepts",
+            column: "JourneyId",
+            unique: true,
+            filter: "ParentId IS NULL");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Concepts_ParentId",
+            table: "Concepts",
+            column: "ParentId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_CrossLinks_FromId_ToId",
+            table: "CrossLinks",
+            columns: new[] { "FromId", "ToId" },
+            unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_CrossLinks_JourneyId",
+            table: "CrossLinks",
+            column: "JourneyId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_CrossLinks_ToId",
+            table: "CrossLinks",
+            column: "ToId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Journeys_OwnerId_UpdatedAt",
+            table: "Journeys",
+            columns: new[] { "OwnerId", "UpdatedAt" });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Sections_ConceptId_Position",
+            table: "Sections",
+            columns: new[] { "ConceptId", "Position" },
+            unique: true);
+    }
+
+    /// <inheritdoc />
+    protected override void Down(MigrationBuilder migrationBuilder)
+    {
+        migrationBuilder.DropTable(
+            name: "CrossLinks");
+
+        migrationBuilder.DropTable(
+            name: "Sections");
+
+        migrationBuilder.DropTable(
+            name: "Concepts");
+
+        migrationBuilder.DropTable(
+            name: "Journeys");
+    }
+}

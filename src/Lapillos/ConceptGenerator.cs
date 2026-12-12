@@ -160,14 +160,14 @@ public class ConceptGenerator(ILanguageModel model)
             .Take(count)];
     }
 
-    private static List<CrossLink> UsableLinks(ConceptRequest request, ConnectionsLink[] links) =>
+    private static List<SuggestedCrossLink> UsableLinks(ConceptRequest request, ConnectionsLink[] links) =>
         [.. links
             .Where(link => Linkable(request).Any(name => Same(name, link.Other)))
             .DistinctBy(link => link.Other, StringComparer.OrdinalIgnoreCase)
             .Take(MaxCrossLinks)
             .Select(link => link.Subject == "other"
-                ? new CrossLink(link.Other, link.Label, request.Concept)
-                : new CrossLink(request.Concept, link.Label, link.Other))];
+                ? new SuggestedCrossLink(link.Other, link.Label, request.Concept)
+                : new SuggestedCrossLink(request.Concept, link.Label, link.Other))];
 
     private static bool Same(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
 }

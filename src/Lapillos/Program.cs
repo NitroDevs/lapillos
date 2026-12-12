@@ -1,14 +1,25 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Lapillos;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton<ILanguageModel, OpenAiLanguageModel>();
 builder.Services.AddSingleton<ConceptGenerator>();
+
+var databasePath = Path.Combine(builder.Environment.ContentRootPath, builder.Configuration["Database:Path"]!);
+Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
+builder.Services.AddDbContext<LapillosDb>(o =>
+    o.UseSqlite(new SqliteConnectionStringBuilder { DataSource = databasePath }.ToString()));
+
 builder.Services.ConfigureHttpJsonOptions(o =>
     o.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
 
 var app = builder.Build();
+
+using (var scope = app.Services.CreateScope())
+    await scope.ServiceProvider.GetRequiredService<LapillosDb>().Database.MigrateAsync();
 
 // Streams one JSON event per line.
 app.MapPost("/api/concepts/stream", async (
