@@ -168,6 +168,9 @@ export const searchConcepts = async (text: string, filter: LibraryFilter, signal
 const query = (values: Record<string, string | number | null | undefined>) =>
   `?${new URLSearchParams(Object.entries(values).flatMap(([k, v]) => (v == null ? [] : [[k, String(v)]])))}`;
 
+/** Where to download a journey with everything in it, as one JSON file. */
+export const exportUrl = (id: string) => `/api/journeys/${encodeURIComponent(id)}/export`;
+
 /** Deletes a journey with everything in it, for good. */
 export const deleteJourney = async (id: string) => {
   await call(`/${id}`, { method: 'DELETE' });

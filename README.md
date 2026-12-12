@@ -73,7 +73,11 @@ shown links to its article.
 - On the whole map, Esc or a click on the ground lets go, so that the map shows evenly again.
 - All journeys opens the library: every journey, by subject and by when you last added to it. The AI picks the subject
   from the starting Concept. The order "Longest untouched first" brings back what you may have forgotten.
-- To find something you read, search in the library. Each result is a Concept, and opens its journey there. Search matches whole words and the start of the last word typed, with English word endings.
+- To find something you read, search in the library. Each result is a Concept, and opens its journey there. Search
+  matches whole words and the start of the last word typed, with English word endings.
+- Export journey, under All journeys, downloads the open journey as one JSON file, `lapillos-<name>-<date>.json`: every
+  Concept with all its text, the Wikipedia passages each Section cites, and the Cross-links. Related Topics not yet
+  explored are in it too, without text. It is meant to be kept and read, and cannot be imported.
 - Delete journey, under All journeys, deletes the open journey and everything in it for good, after asking.
 - A small number after a sentence is a citation, in a journey that uses Wikipedia. Select it to read the passage the
   sentence draws on.
@@ -85,6 +89,7 @@ src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept
   ConceptGenerator    Prompts, and the rules for what reaches the map
   Citations           Keeps only citations of passages the server handed out, even as the text streams
   ConceptSearch       Keyword search across journeys, with SQLite FTS5
+  JourneyExport       A whole journey as one readable JSON file
   ILanguageModel      The seam to the AI provider, implemented for OpenAI
   ScriptedLanguageModel  Writes the same text for every Concept, for trying and testing the app without a key
   Wikipedia           Searches Wikipedia and numbers the passages the model writes from
@@ -145,6 +150,6 @@ npm --prefix src/web exec -- playwright install chromium
 npm --prefix src/web run e2e
 ```
 
-GitHub Actions runs every check, these included, on each push to `main`, `find-and-keep-safe` and `wikipedia-sources`,
+GitHub Actions runs every check, these included, on each push to `main`, `find-and-keep-safe`, `wikipedia-sources` and `export`,
 and on pull requests.
 Each run keeps the Playwright report and screenshots as an artifact named `playwright`.
