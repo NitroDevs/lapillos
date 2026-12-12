@@ -202,13 +202,15 @@ Lapillos can run on a computer at home, such as a home lab server, for the peopl
 builds the image from this repo, since none is published, keeps the database in a Docker volume, and makes the app
 reachable on port 8080 of that computer.
 
-**What this setup is.** There is no sign-in. Everyone who can reach the port shares one set of journeys and one OpenAI
-key, and can read, export and delete any journey. The only limit on spending is the writing limit, 60 requests an hour
-and 4 at once for everyone together, so give Lapillos its own OpenAI project with a monthly budget, as in
-[Limiting what it costs](#limiting-what-it-costs). It is plain HTTP, not HTTPS, so anyone on the network can read what
-passes between a browser and the server. **Keep it off the public internet**: don't forward the port on your router.
-To reach it from outside your home, use the Cloudflare Tunnel and Access setup in [Deploying](#deploying), never a tunnel
-alone.
+**What this setup is.** There is no sign-in. `compose.yaml` turns off the server's check of Cloudflare Access, which
+the image otherwise turns on, as there is no Access at home. Everyone who can reach the port shares one set of journeys
+and one OpenAI key, and can read, export and delete any journey. The only limit on spending is the writing limit, 60
+requests an hour and 4 at once for everyone together, so give Lapillos its own OpenAI project with a monthly budget, as
+in [Limiting what it costs](#limiting-what-it-costs). It is plain HTTP, not HTTPS, so anyone on the network can read
+what passes between a browser and the server. **Keep it off the public internet**: don't forward the port on your
+router. To reach it from outside your home, use the Cloudflare Tunnel and Access setup in [Deploying](#deploying),
+never a tunnel alone, and turn the server's Access check back on with `Access__Enabled=true` and Access's settings in
+`.env`.
 
 You need Docker with Compose 2.24 or later (Docker Desktop, or Docker Engine with the compose plugin), git, and an
 OpenAI API key.
@@ -224,7 +226,8 @@ OpenAI API key.
 2. In `.env`, set `OpenAI__ApiKey`, and set `AllowedHosts` to every name and address people will type to reach it,
    separated by semicolons, without `http://` or the port: for example `localhost;homelab.local;192.168.1.20`. The server
    refuses a request for any other name, with "Bad Request". This also guards against some attacks from other websites
-   open in the same browser, so don't use `*`. Git ignores `.env`, and it is not copied into the image.
+   open in the same browser, so the server won't start with `*`. It also refuses api requests that other websites' pages
+   make. Git ignores `.env`, and it is not copied into the image.
 3. Build and start it:
 
    ```bash
