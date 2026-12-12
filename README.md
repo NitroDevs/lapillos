@@ -235,7 +235,8 @@ docker compose up --detach --build
 
 While Lapillos is a prototype, a change to what is stored replaces the database's single migration, with no way to
 upgrade a database made before it (see [Database](#database)). **If `git pull` changed anything in
-`src/Lapillos/Migrations`, the saved journeys can't be kept**, and the server may fail to start with the old database.
+`src/Lapillos/Migrations`, the saved journeys can't be kept**: with the old database the server stops as it starts, and
+Docker keeps restarting it.
 Export any journey you want to read later, then delete the database before starting the new version:
 
 ```bash
