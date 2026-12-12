@@ -104,6 +104,28 @@ public class ConceptGeneratorTests
     }
 
     [Fact]
+    public async Task A_highlight_is_named_from_its_words_unless_the_map_has_that_name()
+    {
+        var model = new FakeModel { Json = """{ "name": "John Connally", "why": "w" }""" };
+        var request = Explore with { Kind = RequestKind.Highlight, Text = "The governor was hurt.[1]", Highlight = "Texas governor John Connally" };
+
+        var named = await Run(model, request);
+
+        Assert.Equal("John Connally", named.OfType<RelatedTopicsEvent>().Single().Topics.Single().Name);
+        Assert.Contains("The reader highlighted: Texas governor John Connally", model.JsonInput);
+        Assert.Contains("The governor was hurt.", model.JsonInput);
+
+        // Stomata is explored, Heme is offered.
+        foreach (var (words, name) in new[] { ("stomata", "Stomata"), ("heme", "Heme") })
+        {
+            var unasked = new FakeModel();
+            var known = await Run(unasked, request with { Highlight = words });
+            Assert.Equal(name, known.OfType<RelatedTopicsEvent>().Single().Topics.Single().Name);
+            Assert.Null(unasked.JsonInput);
+        }
+    }
+
+    [Fact]
     public async Task A_section_is_never_named_after_its_own_concept() =>
         await Assert.ThrowsAsync<LanguageModelException>(() => Run(
             new FakeModel { Json = """{ "name": "chlorophyll", "why": "w" }""" },

@@ -15,7 +15,7 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261212222957_CreateJourneys";
+    public override string LastMigrationId => "20261212225130_CreateJourneys";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -43,6 +43,10 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT");
 
                 b.Property<DateTime?>("OpenedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Origin")
+                    .IsRequired()
                     .HasColumnType("TEXT");
 
                 b.Property<int?>("ParentId")
@@ -114,6 +118,37 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("CrossLinks");
+            });
+
+        modelBuilder.Entity("Lapillos.Highlight", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("SectionId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Start")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("TopicId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Words")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("SectionId");
+
+                b.HasIndex("TopicId");
+
+                b.ToTable("Highlights");
             });
 
         modelBuilder.Entity("Lapillos.KnowledgeJourney", b =>
@@ -225,6 +260,30 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                 b.ToTable("Sections");
             });
 
+        modelBuilder.Entity("Lapillos.Visit", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("At")
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("ConceptId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("JourneyId")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ConceptId");
+
+                b.HasIndex("JourneyId");
+
+                b.ToTable("Visits");
+            });
+
         modelBuilder.Entity("Lapillos.Concept", b =>
             {
                 b.HasOne("Lapillos.KnowledgeJourney", null)
@@ -266,6 +325,23 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                 b.Navigation("To");
             });
 
+        modelBuilder.Entity("Lapillos.Highlight", b =>
+            {
+                b.HasOne("Lapillos.Section", null)
+                    .WithMany("Highlights")
+                    .HasForeignKey("SectionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Lapillos.Concept", "Topic")
+                    .WithMany()
+                    .HasForeignKey("TopicId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Topic");
+            });
+
         modelBuilder.Entity("Lapillos.Passage", b =>
             {
                 b.HasOne("Lapillos.Section", null)
@@ -291,6 +367,23 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                 b.Navigation("Topic");
             });
 
+        modelBuilder.Entity("Lapillos.Visit", b =>
+            {
+                b.HasOne("Lapillos.Concept", "Concept")
+                    .WithMany()
+                    .HasForeignKey("ConceptId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Lapillos.KnowledgeJourney", null)
+                    .WithMany("Visits")
+                    .HasForeignKey("JourneyId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Concept");
+            });
+
         modelBuilder.Entity("Lapillos.Concept", b =>
             {
                 b.Navigation("Sections");
@@ -301,10 +394,14 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                 b.Navigation("Concepts");
 
                 b.Navigation("CrossLinks");
+
+                b.Navigation("Visits");
             });
 
         modelBuilder.Entity("Lapillos.Section", b =>
             {
+                b.Navigation("Highlights");
+
                 b.Navigation("Passages");
             });
 #pragma warning restore 612, 618

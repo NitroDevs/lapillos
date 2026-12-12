@@ -133,10 +133,15 @@ export function useJourney(saved: JourneyView) {
           } else if (event.type === 'connected') {
             ledTo = event.concepts;
             patch(id, (c) => ({ summary: c.summary || event.summary }));
-            if (kind === 'ownTopic') {
+            if (kind === 'ownTopic' || kind === 'highlight') {
               const [{ id: topicId, name }] = event.concepts;
+              const topic = { id: topicId, name };
+              const highlight = { words: details!.highlight!, start: details!.start!, topic };
               patch(id, (c) => ({
-                sections: c.sections!.map((s, i) => (i === details?.section ? { ...s, topic: { id: topicId, name } } : s)),
+                sections: c.sections!.map((s, i) =>
+                  i !== details!.section ? s
+                  : kind === 'ownTopic' ? { ...s, topic }
+                  : { ...s, highlights: [...(s.highlights ?? []), highlight] }),
               }));
             }
             update((j) => ({
@@ -156,14 +161,19 @@ export function useJourney(saved: JourneyView) {
             }
             update((j) => {
               const { [id]: _merged, ...others } = j.concepts;
-              // A Section that became this topic leads to the existing Concept from now on.
+              // A Section or Highlight that became this topic leads to the existing Concept from now on.
               const { id: existingId, name } = others[event.conceptId];
+              const lead = <T extends { id: string } | null | undefined>(topic: T) =>
+                (topic?.id === id ? { id: existingId, name } : topic) as T;
               const concepts = Object.fromEntries(
                 Object.values(others).map((c) => [
                   c.id,
-                  c.sections?.some((s) => s.topic?.id === id)
-                    ? { ...c, sections: c.sections.map((s) => (s.topic?.id === id ? { ...s, topic: { id: existingId, name } } : s)) }
-                    : c,
+                  {
+                    ...c,
+                    sections: c.sections && c.sections.map((s) => ({
+                      ...s, topic: lead(s.topic), highlights: s.highlights?.map((h) => ({ ...h, topic: lead(h.topic) })),
+                    })),
+                  },
                 ]),
               );
               return { ...j, concepts, crossLinks: withCrossLinks(j.crossLinks, event.crossLink ? [event.crossLink] : []) };

@@ -6,6 +6,19 @@ const stone = (x, y) => ({ x, y, w: 264, h: 128, folded: false, parentId: null }
 const root = stone(0, 0);
 const apart = (a, b) => Math.abs(a.x - b.x) >= (a.w + b.w) / 2 || Math.abs(a.y - b.y) >= (a.h + b.h) / 2;
 
+test('a link to the root keeps to one side while the stones move', () => {
+  for (const ends of [(other, middle) => [middle, other], (other, middle) => [other, middle]]) {
+    const sides = new Set();
+    for (let i = 0; i < 200; i++) {
+      const middle = stone(i * 0.137, i * -0.291);
+      const [from, to] = ends(stone(900 + i * 0.713, -160 + i * 1.37), middle);
+      const { bow } = curveBetween(from, to, middle);
+      sides.add(Math.sign((to.x - from.x) * (bow.y - from.y) - (to.y - from.y) * (bow.x - from.x)));
+    }
+    assert.equal(sides.size, 1);
+  }
+});
+
 test('links that run side by side get labels that do not cover each other', () => {
   const ends = [stone(900, -400), stone(900, -260), stone(900, -120)];
   const labels = ends.map((to, i) => ({ id: `${i}`, curve: curveBetween(root, to, root), w: 190, h: 28, near: 0.5 }));

@@ -31,6 +31,7 @@ public class WritingLimitTests
     [InlineData("moreTopics", null)]
     [InlineData("question", """{ "question": "Why is it hot?" }""")]
     [InlineData("ownTopic", """{ "section": 1 }""")]
+    [InlineData("highlight", """{ "highlight": "molten rock", "section": 1, "start": 0 }""")]
     public async Task Every_request_that_writes_counts(string ask, string? body)
     {
         await using var app = await RunningApp.StartAsync("--WritingLimit:PerHour", "1");
@@ -60,6 +61,28 @@ public class WritingLimitTests
         var refused = await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/moreTopics", null);
         Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
     }
+
+    [Fact]
+    public async Task Highlighting_words_again_is_not_counted_since_nothing_is_written()
+    {
+        await using var app = await RunningApp.StartAsync("--WritingLimit:PerHour", "3");
+        var (id, root) = await StartAsync(app, "Lava");
+        await AskAsync(app, id, root, "explore");
+        var first = await AskAsync(app, id, root, "highlight", Highlight("molten rock", 0));
+        Assert.NotNull(first);
+
+        // The same words, anywhere in the Concept, and however they are spaced or capitalised.
+        Assert.Equal(first, await AskAsync(app, id, root, "highlight", Highlight("molten rock", 0)));
+        Assert.Equal(first, await AskAsync(app, id, root, "highlight", Highlight("  Molten   rock ", 7)));
+
+        // Two paid requests so far, so one more is allowed, and no more.
+        await AskAsync(app, id, root, "highlight", Highlight("cooling", 20));
+        var refused = await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/highlight", Json(Highlight("crust", 30)));
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+    }
+
+    private static string Highlight(string words, int start) =>
+        JsonSerializer.Serialize(new { highlight = words, section = 0, start });
 
     [Fact]
     public async Task Requests_that_write_nothing_are_not_limited()

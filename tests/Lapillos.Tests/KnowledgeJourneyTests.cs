@@ -146,6 +146,46 @@ public sealed class KnowledgeJourneyTests : IDisposable
     }
 
     [Fact]
+    public async Task Every_visit_is_kept_but_a_reload_is_not_one()
+    {
+        var id = await Save(Started("History", "Costs"));
+        (string Name, DateTime At)[] opened =
+        [
+            ("Leads", Now), ("Leads", Now.AddMinutes(5)), ("History", Now.AddMinutes(6)), ("Leads", Now.AddMinutes(7)),
+            ("Leads", Now.AddDays(2)),
+        ];
+        foreach (var (name, at) in opened)
+        {
+            await using var db = Db();
+            var journey = (await db.FindJourneyAsync(id, "me"))!;
+            journey.Open(Get(journey, name), at);
+            await db.SaveChangesAsync();
+        }
+
+        await using var fresh = Db();
+        var visits = (await JourneyExport.FindAsync(fresh, id, "me", Later))!.Visits;
+
+        Assert.Equal([Now, Now.AddMinutes(6), Now.AddMinutes(7), Now.AddDays(2)], visits.Select(v => v.At));
+        Assert.Equal(2, visits.Select(v => v.ConceptId).Distinct().Count());
+    }
+
+    [Fact]
+    public void A_concept_remembers_who_thought_of_it()
+    {
+        var journey = Started("History");
+        var leads = Get(journey, "Leads");
+        journey.AddSection(leads, "More", "model-a", Now);
+
+        var section = journey.MakeTopic(leads, leads.Sections[1], new("Lawyers", "w"), Now);
+        var highlight = journey.MakeTopic(leads, leads.Sections[0], "the courts", 3, new("Courts", "w"), Now);
+        var suggested = journey.MakeTopic(leads, leads.Sections[0], "its past", 9, new("History", "w"), Now);
+
+        Assert.Equal(
+            [ConceptOrigin.Start, ConceptOrigin.Section, ConceptOrigin.Highlight, ConceptOrigin.Suggested],
+            new[] { leads, section, highlight, suggested }.Select(c => c.Origin));
+    }
+
+    [Fact]
     public async Task Text_that_never_finished_leaves_the_concept_unexplored()
     {
         var journey = Started("History");

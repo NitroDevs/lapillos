@@ -10,12 +10,18 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
 
     /// <summary>
     /// Loads the map of a Knowledge Journey, or nothing if it does not exist or belongs to someone else. Text can
-    /// be long, so only the Sections of the Concept <paramref name="withTextOf"/> are loaded, and those that became it.
+    /// be long, so only the Sections of the Concept <paramref name="withTextOf"/> are loaded, and those that lead
+    /// to it. Of the Visits, only the latest is.
     /// </summary>
     public async Task<KnowledgeJourney?> FindJourneyAsync(Guid id, string ownerId, int? withTextOf = null) =>
         await Journeys
             .Include(j => j.Concepts.OrderBy(c => c.Id))
-            .ThenInclude(c => c.Sections.Where(s => EF.Property<int>(s, "ConceptId") == withTextOf || EF.Property<int?>(s, "TopicId") == withTextOf).OrderBy(s => s.Position))
+            .ThenInclude(c => c.Sections
+                .Where(s => EF.Property<int>(s, "ConceptId") == withTextOf || EF.Property<int?>(s, "TopicId") == withTextOf
+                    || s.Highlights.Any(h => EF.Property<int>(h, "TopicId") == withTextOf))
+                .OrderBy(s => s.Position))
+            .ThenInclude(s => s.Highlights.OrderBy(h => h.Id))
+            .Include(j => j.Visits.OrderByDescending(v => v.Id).Take(1))
             .Include(j => j.CrossLinks.OrderBy(l => l.Id))
             .AsSplitQuery()
             .SingleOrDefaultAsync(j => j.Id == id && j.OwnerId == ownerId);
@@ -45,6 +51,7 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             journey.HasIndex(j => new { j.OwnerId, j.UpdatedAt });
             journey.HasMany(j => j.Concepts).WithOne().HasForeignKey("JourneyId").IsRequired();
             journey.HasMany(j => j.CrossLinks).WithOne().HasForeignKey("JourneyId").IsRequired();
+            journey.HasMany(j => j.Visits).WithOne().HasForeignKey("JourneyId").IsRequired();
             journey.Property(j => j.Subject).HasConversion<string>();
             journey.Ignore(j => j.Root);
         });
@@ -53,6 +60,7 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             concept.ToTable("Concepts");
             concept.HasOne(c => c.Parent).WithMany().HasForeignKey("ParentId").OnDelete(DeleteBehavior.Cascade);
             concept.HasMany(c => c.Sections).WithOne().HasForeignKey("ConceptId").IsRequired();
+            concept.Property(c => c.Origin).HasConversion<string>();
             concept.Ignore(c => c.Status);
             concept.HasIndex("JourneyId", nameof(Concept.NameKey)).IsUnique()
                 .HasFilter("ExploredAt IS NOT NULL").HasDatabaseName("IX_Concepts_ExploredOnce");
@@ -65,7 +73,18 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             section.HasIndex("ConceptId", nameof(Section.Position)).IsUnique();
             section.Property(s => s.Wikipedia).HasConversion<string>();
             section.HasOne(s => s.Topic).WithMany().HasForeignKey("TopicId").OnDelete(DeleteBehavior.SetNull);
+            section.HasMany(s => s.Highlights).WithOne().HasForeignKey("SectionId").IsRequired();
             section.HasMany(s => s.Passages).WithOne().HasForeignKey("SectionId").IsRequired();
+        });
+        model.Entity<Highlight>(highlight =>
+        {
+            highlight.ToTable("Highlights");
+            highlight.HasOne(h => h.Topic).WithMany().HasForeignKey("TopicId").IsRequired();
+        });
+        model.Entity<Visit>(visit =>
+        {
+            visit.ToTable("Visits");
+            visit.HasOne(v => v.Concept).WithMany().HasForeignKey("ConceptId").IsRequired();
         });
         model.Entity<Passage>(passage =>
         {

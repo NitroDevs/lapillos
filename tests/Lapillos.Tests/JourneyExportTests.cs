@@ -53,7 +53,7 @@ public sealed class JourneyExportTests : IDisposable
 
         var export = (await Export(journey.Id, "me"))!;
 
-        Assert.Equal(("lapillos-journey", 2, Now), (export.Format, export.Version, export.ExportedAt));
+        Assert.Equal(("lapillos-journey", 3, Now), (export.Format, export.Version, export.ExportedAt));
         var saved = (await writer.FindAsync(journey.Id, "me"))!;
         Assert.Equal(
             new JourneyExport.JourneyPart(journey.Id, "Leaf", saved.StartedAt, saved.UpdatedAt, null, true, $"c{chlorophyll}"),
@@ -95,6 +95,8 @@ public sealed class JourneyExportTests : IDisposable
             (View.Of(saved.CrossLinks.Single()).Id, $"c{chlorophyll}", $"c{stomata}", "also leads to", "Chlorophyll also leads to Stomata"),
             (link.Id, link.From, link.To, link.Label, link.Reads));
         Assert.NotEqual(default, link.CreatedAt);
+        Assert.Equal($"c{chlorophyll}", Assert.Single(export.Visits).ConceptId);
+        Assert.Equal([ConceptOrigin.Start, ConceptOrigin.Suggested], export.Concepts.Select(c => c.Origin).Distinct());
     }
 
     [Fact]
@@ -133,7 +135,7 @@ public sealed class JourneyExportTests : IDisposable
         Assert.Contains("\n  \"format\": \"lapillos-journey\"", text);
         using var file = JsonDocument.Parse(json);
         var top = file.RootElement;
-        Assert.Equal(["format", "version", "exportedAt", "journey", "concepts", "crossLinks"], top.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["format", "version", "exportedAt", "journey", "concepts", "crossLinks", "visits"], top.EnumerateObject().Select(p => p.Name));
         Assert.Equal("Leaf", top.GetProperty("journey").GetProperty("name").GetString());
         var concept = top.GetProperty("concepts")[0];
         Assert.Equal("Reading", concept.GetProperty("status").GetString());
