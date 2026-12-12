@@ -19,6 +19,7 @@ public static class LapillosApp
             builder.Services.AddSingleton<IWikipedia>(_ => new WikipediaClient(builder.Configuration["Wikipedia:Contact"]!));
         builder.Services.AddSingleton<ConceptGenerator>();
         builder.Services.AddSingleton<JourneyWriter>();
+        builder.Services.AddWritingLimit(builder.Configuration);
 
         var databasePath = Path.Combine(builder.Environment.ContentRootPath, builder.Configuration["Database:Path"]!);
         Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
@@ -30,6 +31,7 @@ public static class LapillosApp
         await using (var scope = app.Services.CreateAsyncScope())
             await scope.ServiceProvider.GetRequiredService<LapillosDb>().Database.MigrateAsync();
 
+        app.UseRateLimiter();
         app.MapJourneys();
         app.MapWebApp();
         return app;

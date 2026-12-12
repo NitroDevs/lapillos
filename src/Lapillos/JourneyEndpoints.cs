@@ -119,7 +119,7 @@ public static class JourneyEndpoints
         MapAsk("tellMeMore", RequestKind.TellMeMore);
         MapAsk("moreTopics", RequestKind.MoreTopics);
 
-        // Streams one JSON event per line.
+        // Streams one JSON event per line. These are the requests that ask the model to write, and cost money.
         void MapAsk(string path, RequestKind kind) => journeys.MapPost($"{{id:guid}}/concepts/{{conceptId}}/{path}", async (
             Guid id, string conceptId, JourneyWriter writer, HttpResponse response, CancellationToken ct) =>
         {
@@ -142,7 +142,7 @@ public static class JourneyEndpoints
             {
                 // The reader left. The writer carries on.
             }
-        });
+        }).RequireRateLimiting(WritingLimit.Policy);
     }
 
     /// <summary>0, which no Concept has, when it is not an id.</summary>

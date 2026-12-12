@@ -74,6 +74,18 @@ The model is set by `OpenAI:Model` in `src/Lapillos/appsettings.json`. Each expl
 paid API calls. Journeys are saved as they grow. A Concept
 that is being written is finished and saved even if you close the page.
 
+## Limiting what it costs
+
+The server limits how much it asks the model to write, for the whole app, whoever asks: at most 4 requests at once and
+60 in any hour. These are the requests to explore a Concept, tell more about it, or suggest more Related Topics, and
+each costs money. Over the limit, the request is refused before anything is written, and the app says to try again in a
+few minutes. Starting, reading, searching, exporting and deleting journeys are not limited. Change the limits in
+`WritingLimit` in `src/Lapillos/appsettings.json`, or with `--WritingLimit:PerHour` and `--WritingLimit:AtOnce`.
+
+**Before the first deploy, also set a spend limit in OpenAI.** Give Lapillos its own OpenAI project and key, set the
+project's monthly budget, and test that it stops requests with a tiny amount first. The app's limit counts requests,
+not money, and cannot stop a key used somewhere else.
+
 ## One process, as when deployed
 
 Once the web app is built, the server serves it too, so no Vite dev server is needed. This is how the app runs once
@@ -136,6 +148,7 @@ src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept
   ConceptSearch       Keyword search across journeys, with SQLite FTS5
   JourneyExport       A whole journey as one readable JSON file
   LapillosApp         The whole server, built from configuration, so that tests can run it
+  WritingLimit        How much the model may be asked to write, at once and in an hour
   WebApp              Serves the built web app, when there is one
   ILanguageModel      The seam to the AI provider, implemented for OpenAI
   ScriptedLanguageModel  Writes the same text for every Concept, for trying and testing the app without a key
