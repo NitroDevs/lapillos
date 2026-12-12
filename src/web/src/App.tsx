@@ -127,6 +127,9 @@ export function App() {
   );
 }
 
+/** Where this browser keeps the reader's last choice, for the next journey. */
+const USE_WIKIPEDIA = 'lapillos.useWikipedia';
+
 interface StartProps {
   onStart: (concept: string, useWikipedia: boolean) => void;
   onOpen: (journeyId: string) => void;
@@ -138,7 +141,7 @@ interface StartProps {
 
 function Start({ onStart, onOpen, onLibrary, leaving, opening, error }: StartProps) {
   const [concept, setConcept] = useState('');
-  const [useWikipedia, setUseWikipedia] = useState(false);
+  const [useWikipedia, setUseWikipedia] = useState(() => localStorage.getItem(USE_WIKIPEDIA) === 'true');
   const [latest, setLatest] = useState<LibraryPage | null>(null);
   const [latestError, setLatestError] = useState<string | null>(null);
   useEffect(() => {
@@ -171,7 +174,14 @@ function Start({ onStart, onOpen, onLibrary, leaving, opening, error }: StartPro
           <button disabled={!concept.trim() || opening}>Explore</button>
         </div>
         <label className="use-wikipedia">
-          <input type="checkbox" checked={useWikipedia} onChange={(e) => setUseWikipedia(e.target.checked)} />
+          <input
+            type="checkbox"
+            checked={useWikipedia}
+            onChange={(e) => {
+              setUseWikipedia(e.target.checked);
+              localStorage.setItem(USE_WIKIPEDIA, String(e.target.checked));
+            }}
+          />
           <span>
             <strong>Use Wikipedia</strong>: write from its articles, and cite them
           </span>

@@ -109,23 +109,31 @@ export function HighlightButton({ conceptId, body, busy }: HighlightButtonProps)
   };
 
   return (
-    <button
+    <div
       className="highlight"
       data-above={highlighted.above || undefined}
       style={{ top: highlighted.top, '--at': `${highlighted.left}px` } as React.CSSProperties}
-      disabled={busy || state === 'naming'}
-      aria-label={state === 'offered' ? `Explore “${highlighted.words}” as its own topic` : undefined}
       // Pressing a button would otherwise clear the selection.
       onPointerDown={(e) => e.preventDefault()}
       onMouseDown={(e) => e.preventDefault()}
-      onClick={(e) => void explore(e.ctrlKey || e.metaKey)}
     >
-      {state === 'naming' ? 'Finding its name…' : state === 'failed' ? "That didn't work. Try again" : (
-        <>
-          Explore <span>“{highlighted.words}”</span>
-        </>
+      <button
+        disabled={busy || state === 'naming'}
+        aria-label={state === 'offered' ? `Explore “${highlighted.words}” as its own topic` : undefined}
+        onClick={(e) => void explore(e.ctrlKey || e.metaKey)}
+      >
+        {state === 'naming' ? 'Finding its name…' : state === 'failed' ? "That didn't work. Try again" : (
+          <>
+            Explore <span>“{highlighted.words}”</span>
+          </>
+        )}
+      </button>
+      {state === 'offered' && (
+        <button className="for-later" disabled={busy} onClick={() => void explore(true)}>
+          For later
+        </button>
       )}
-    </button>
+    </div>
   );
 }
 

@@ -4,12 +4,13 @@ import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { StoneActionsContext } from './actions';
 import { LONGEST_QUESTION, type SectionView } from './ai';
-import { citedArticles, numberOffsets, remarkCitations, sourceLabel } from './citations';
+import { citedArticles, numberOffsets, remarkCitations, sourceLabel, writtenLabel } from './citations';
 import { HighlightButton, HighlightLink } from './Highlight';
 import { rehypeHighlights } from './highlights';
 import { pick } from './layout';
 import { addsText, type Concept } from './journey';
 import { prefersReducedMotion } from './motion';
+import { ago } from './shelf';
 import { CitationNote, noteAt, showInSources, SourceList, type Noted } from './Sources';
 
 export interface CardLink {
@@ -34,6 +35,8 @@ export interface StoneData extends Record<string, unknown> {
   topics: Concept[];
   /** How many Cross-links the pebble is marked with. */
   crossLinks: number;
+  /** Says how long ago it was explored, in place of its summary. */
+  showAge: boolean;
   /** Dropped back, because another Concept is in focus. */
   dimmed: boolean;
   /** The journey writes from Wikipedia's passages. */
@@ -44,7 +47,16 @@ export type StoneNodeType = Node<StoneData, 'stone'>;
 /** Below this zoom a card is too small to read, so it shows its title instead. */
 const READABLE_ZOOM = 0.62;
 
-export const StoneNode = ({ data }: NodeProps<StoneNodeType>) => <StoneFace {...data} />;
+export const StoneNode = ({ data }: NodeProps<StoneNodeType>) => {
+  const { concept, isOpen, folded, alreadyOnMap } = data;
+  return (
+    <>
+      <StoneFace {...data} />
+      {/* Beside the stone, which cuts off whatever reaches past its edge. */}
+      {concept.status === 'Unexplored' && !isOpen && !folded && !alreadyOnMap && <ForLater concept={concept} />}
+    </>
+  );
+};
 
 const StoneFace = memo(function StoneFace(data: StoneData) {
   const { concept, isOpen, isCursor, folded, dimmed } = data;
@@ -103,7 +115,30 @@ function TopicFace({ concept, folded, alreadyOnMap }: StoneData) {
   );
 }
 
-function PebbleFace({ concept, isOpen, unexplored, crossLinks }: StoneData) {
+/** Does what Ctrl-click does, for a reader without the key. */
+function ForLater({ concept }: { concept: Concept }) {
+  const actions = useContext(StoneActionsContext);
+  return (
+    <button
+      className="for-later"
+      data-side={concept.side}
+      aria-label={`Explore ${concept.name} for later`}
+      onClick={() => actions.exploreInBackground(concept.id)}
+    >
+      For later
+    </button>
+  );
+}
+
+/** What a Related Topic listed in the card says about itself. */
+function aboutTopic(topic: Concept) {
+  if (topic.error) return "Couldn't be written. Choose it to try again.";
+  if (topic.status === 'Unexplored') return topic.why;
+  if (topic.status === 'Loading') return 'Being written…';
+  return topic.opened ? topic.summary : <b>Ready to read</b>;
+}
+
+function PebbleFace({ concept, isOpen, unexplored, crossLinks, showAge }: StoneData) {
   const actions = useContext(StoneActionsContext);
   const isNew = concept.status === 'Reading' && !concept.opened;
   const isYours = concept.origin === 'Section' || concept.origin === 'Highlight';
@@ -117,7 +152,11 @@ function PebbleFace({ concept, isOpen, unexplored, crossLinks }: StoneData) {
       onClick={() => actions.open(concept.id)}
     >
       <span className="name">{concept.name}</span>
-      <span className="summary">{concept.status === 'Loading' ? 'Loading…' : concept.summary}</span>
+      <span className="summary" data-age={showAge || undefined}>
+        {concept.status === 'Loading' ? 'Loading…'
+          : showAge && concept.exploredAt ? `Explored ${ago(concept.exploredAt)}`
+          : concept.summary}
+      </span>
       {(isNew || isYours || unexplored > 0 || crossLinks > 0) && (
         <span className="marks">
           {isYours && (
@@ -254,10 +293,13 @@ function CardFace({ concept, isOpen, links, topics, usesWikipedia }: StoneData) 
               <nav className="topics" aria-label="Related topics">
                 <h2>Related topics</h2>
                 {topics.map((t) => (
-                  <button key={t.id} onClick={() => actions.open(t.id)}>
-                    <strong>{t.name}</strong>
-                    <span>{t.status === 'Unexplored' ? t.why : t.summary}</span>
-                  </button>
+                  <div key={t.id}>
+                    <button onClick={() => actions.open(t.id)}>
+                      <strong>{t.name}</strong>
+                      <span>{aboutTopic(t)}</span>
+                    </button>
+                    {t.status === 'Unexplored' && <ForLater concept={t} />}
+                  </div>
                 ))}
               </nav>
             )}
@@ -285,6 +327,7 @@ function CardFace({ concept, isOpen, links, topics, usesWikipedia }: StoneData) 
             )}
             {articles.length > 0 && <SourceList articles={articles} />}
             <p className="source">{sourceLabel(sections)}</p>
+            <p className="written">{writtenLabel(sections)}</p>
           </footer>
         )}
       </div>

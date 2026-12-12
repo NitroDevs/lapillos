@@ -158,9 +158,10 @@ public class JourneyWriter(
                         events.TryWrite(new WritingEvent(chunk.Chunk));
                         break;
                     case TextCompleteEvent complete:
+                        var writtenAt = DateTime.UtcNow;
                         await ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) => journey.AddSection(
-                            concept, text.ToString(), model.Name, DateTime.UtcNow, complete.Wikipedia, complete.Cited));
-                        events.TryWrite(new WrittenEvent(complete.Wikipedia, [.. complete.Cited.Select(View.Of)]));
+                            concept, text.ToString(), model.Name, writtenAt, complete.Wikipedia, complete.Cited));
+                        events.TryWrite(new WrittenEvent(writtenAt, complete.Wikipedia, [.. complete.Cited.Select(View.Of)]));
                         break;
                     case SummaryEvent s: about = s; break;
                     case CrossLinksEvent l: links = l.Links; break;

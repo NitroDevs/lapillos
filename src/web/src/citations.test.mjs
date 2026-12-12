@@ -2,7 +2,18 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   citationParts, citedArticles, closestPart, numberOffsets, readableUrl, remarkCitations, safeLink, sourceLabel,
+  writtenLabel,
 } from './citations.ts';
+
+test('a text says when it was written, and when it last gained some on a later day', () => {
+  const at = (writtenAt) => ({ text: '', writtenAt, wikipedia: 'Off', passages: [] });
+  assert.equal(writtenLabel([at(null)]), null);
+  assert.equal(writtenLabel([at('2026-03-03T12:00:00Z'), at('2026-03-03T12:05:00Z'), at(null)]), 'Written on March 3, 2026.');
+  assert.equal(
+    writtenLabel([at('2026-03-03T12:00:00Z'), at('2026-12-12T12:00:00Z')]),
+    'Written on March 3, 2026, and last added to on December 12, 2026.',
+  );
+});
 
 test('citations split from the text after punctuation or a space', () => {
   assert.deepEqual(citationParts('Green.[1] Wet,[2][3] and cold [4].'), [

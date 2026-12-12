@@ -50,6 +50,8 @@ export interface ConceptView {
   opened: boolean;
   /** True until everything asked for has been written and saved, Related Topics included. */
   writing: boolean;
+  /** When its first text was written, as ISO 8601. Null while it is Unexplored. */
+  exploredAt: string | null;
 }
 
 /** Joins two Concepts that are not parent and child. Reads as "from label to". */
@@ -78,6 +80,8 @@ export interface PassageView {
 /** One piece of a Concept's text, with the Passages it cites. */
 export interface SectionView {
   text: string;
+  /** Null while it is being written. ISO 8601. */
+  writtenAt: string | null;
   /** Null while it is being written. */
   wikipedia: WikipediaUse | null;
   passages: PassageView[];
@@ -155,7 +159,7 @@ export interface LibraryFilter {
 
 export type ConceptEvent =
   | { type: 'text'; chunk: string }
-  | { type: 'textComplete'; wikipedia: WikipediaUse; passages: PassageView[] }
+  | { type: 'textComplete'; writtenAt: string; wikipedia: WikipediaUse; passages: PassageView[] }
   | { type: 'connected'; summary: string; concepts: ConceptView[]; crossLinks: CrossLink[] }
   | { type: 'alreadyOnMap'; conceptId: string; crossLink: CrossLink | null };
 

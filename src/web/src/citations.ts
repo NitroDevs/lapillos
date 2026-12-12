@@ -130,6 +130,17 @@ export function sourceLabel(sections: SectionView[]): string {
   return MODEL_ONLY;
 }
 
+const dayOf = (date: string) =>
+  new Date(date).toLocaleDateString('en', { day: 'numeric', month: 'long', year: 'numeric' });
+
+/** When a Concept's text was written, and when it last gained some on a later day. Null while nothing is finished. */
+export function writtenLabel(sections: SectionView[]): string | null {
+  const days = sections.flatMap((s) => (s.writtenAt ? [dayOf(s.writtenAt)] : []));
+  if (!days.length) return null;
+  const last = days.at(-1)!;
+  return last === days[0] ? `Written on ${last}.` : `Written on ${days[0]}, and last added to on ${last}.`;
+}
+
 interface MdNode {
   type: string;
   value?: string;

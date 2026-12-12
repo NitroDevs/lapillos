@@ -80,6 +80,7 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
   const [atRest, setAtRest] = useState(false);
   const [trail, setTrail] = useState([startId]);
   const [showCrossLinks, setShowCrossLinks] = useState(true);
+  const [showAge, setShowAge] = useState(false);
   const [card, setCard] = useState(cardSize);
   const [cameraMove, setCameraMove] = useState({ to: 'card' as 'card' | 'map', count: 0 });
   const [strayed, setStrayed] = useState(false);
@@ -312,6 +313,8 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
       showWholeMap();
     } else if (e.key === 'c' || e.key === 'C') {
       setShowCrossLinks((v) => !v);
+    } else if (e.key === 'a' || e.key === 'A') {
+      setShowAge((v) => !v);
     }
   };
   const keyHandler = useRef(onKey);
@@ -392,6 +395,7 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
           links: id === activeId ? activeLinks : NO_LINKS,
           topics: id === activeId ? cardTopics : NO_TOPICS,
           crossLinks: showCrossLinks ? shown.crossLinks.filter((l) => l.from === id || l.to === id).length : 0,
+          showAge: showAge && !isReplaying,
           dimmed: !!foreground && !foreground.concepts.has(id),
           usesWikipedia: saved.useWikipedia,
         },
@@ -481,7 +485,8 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
         {isReplaying && <ReplayBar replay={replay} onDone={stopReplay} />}
         <nav className="toolbar" aria-label="Map" hidden={isReplaying}>
           <button onClick={back} disabled={!previousConcept} title="Backspace">
-            <span>{previousConcept ? `Back to ${previousConcept.name}` : 'Back'}</span>
+            {/* A small screen's toolbar has no room for the name once the map is showing. */}
+            <span>{previousConcept && (isOpen || !card.small) ? `Back to ${previousConcept.name}` : 'Back'}</span>
           </button>
           {strayed ? (
             <button onClick={() => moveCamera('card')}>Return to the text</button>
@@ -501,6 +506,10 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
           <label title="C">
             <input type="checkbox" checked={showCrossLinks} onChange={(e) => setShowCrossLinks(e.target.checked)} />
             Cross-links{crossLinks.length > 0 && ` (${crossLinks.length})`}
+          </label>
+          <label title="A. Shows how long ago each Concept was explored">
+            <input type="checkbox" checked={showAge} onChange={(e) => setShowAge(e.target.checked)} />
+            Age
           </label>
           {replay.error && <p role="alert">{replay.error}</p>}
         </nav>

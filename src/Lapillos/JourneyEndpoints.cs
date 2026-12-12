@@ -18,10 +18,13 @@ public record JourneyView(
     IEnumerable<ConceptView> Concepts, IEnumerable<CrossLinkView> CrossLinks);
 /// <param name="Writing">True until everything asked for has been written and saved, Related Topics included.</param>
 public record ConceptView(
-    string Id, string Name, string Why, string? ParentId, ConceptOrigin Origin, int Side, int Tone, ExplorationStatus Status, string Summary, bool Opened, bool Writing);
+    string Id, string Name, string Why, string? ParentId, ConceptOrigin Origin, int Side, int Tone, ExplorationStatus Status, string Summary, bool Opened, bool Writing,
+    DateTime? ExploredAt);
 public record CrossLinkView(string Id, string From, string To, string Label);
 /// <param name="Topic">The Concept it was made into, if it was.</param>
-public record SectionView(string Text, WikipediaUse Wikipedia, IReadOnlyList<PassageView> Passages, TopicView? Topic, IReadOnlyList<HighlightView> Highlights);
+public record SectionView(
+    string Text, DateTime WrittenAt, WikipediaUse Wikipedia, IReadOnlyList<PassageView> Passages, TopicView? Topic,
+    IReadOnlyList<HighlightView> Highlights);
 public record HighlightView(string Words, int Start, TopicView Topic);
 public record TopicView(string Id, string Name);
 /// <summary>
@@ -43,7 +46,7 @@ public abstract record JourneyEvent;
 
 public record WritingEvent(string Chunk) : JourneyEvent;
 /// <summary>The text is whole and saved, with the Passages it cites.</summary>
-public record WrittenEvent(WikipediaUse Wikipedia, IReadOnlyList<PassageView> Passages) : JourneyEvent;
+public record WrittenEvent(DateTime WrittenAt, WikipediaUse Wikipedia, IReadOnlyList<PassageView> Passages) : JourneyEvent;
 public record ConnectedEvent(
     string Summary, IReadOnlyList<ConceptView> Concepts, IReadOnlyList<CrossLinkView> CrossLinks) : JourneyEvent;
 /// <summary>The Related Topic was removed, because this Concept already has its name.</summary>
@@ -62,12 +65,13 @@ public static class View
         journey.Concepts.Select(Of), journey.CrossLinks.Select(Of));
 
     public static ConceptView Of(Concept c) => new(
-        Id(c), c.Name, c.Why, c.Parent is null ? null : Id(c.Parent), c.Origin, c.Side, c.Tone, c.Status, c.Summary, c.OpenedAt is not null, c.IsWriting);
+        Id(c), c.Name, c.Why, c.Parent is null ? null : Id(c.Parent), c.Origin, c.Side, c.Tone, c.Status, c.Summary, c.OpenedAt is not null, c.IsWriting,
+        c.ExploredAt);
 
     public static CrossLinkView Of(CrossLink l) => new($"l{l.Id}", Id(l.From), Id(l.To), l.Label);
 
     public static SectionView Of(Section s) => new(
-        s.Text, s.Wikipedia, [.. s.Passages.OrderBy(p => p.Number).Select(Of)], s.Topic is null ? null : Topic(s.Topic),
+        s.Text, s.WrittenAt, s.Wikipedia, [.. s.Passages.OrderBy(p => p.Number).Select(Of)], s.Topic is null ? null : Topic(s.Topic),
         [.. s.Highlights.OrderBy(h => h.Id).Select(h => new HighlightView(h.Words, h.Start, Topic(h.Topic)))]);
 
     private static TopicView Topic(Concept c) => new(Id(c), c.Name);

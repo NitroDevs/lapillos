@@ -95,14 +95,16 @@ shown links to its article.
 
 ## Getting around
 
-- Click a Related Topic to explore it. Ctrl-click explores it while you keep reading.
+- Click a Related Topic to explore it. Ctrl-click explores it while you keep reading. On a touch screen, and
+  in the list below the text on a small one, "For later" does that.
 - Ask a question below the text, and the answer joins it under your question. "Explore this as its own topic", below
   an answer or anything else you added, opens a Concept about it, and leads back to that one from then on.
 - Select words in the text to explore them as a Concept of their own. Ctrl-click explores them while you keep reading.
   The words stay marked and lead to that Concept. Stones that were your idea, not the AI's, say "Yours".
 - Wheel over the text scrolls it. Wheel over the ground zooms, and dragging pans.
 - Arrow keys point, Enter opens, Esc steps back to the text and then to the whole map.
-- Backspace returns to the previous Concept, F shows the whole map, C toggles Cross-links.
+- Backspace returns to the previous Concept, F shows the whole map, C toggles Cross-links, A toggles
+  Age: how long ago you explored each Concept, in place of its summary.
 - The small arc and number on a Concept count its Cross-links. Point at it, by pointer or arrow keys, to
   bring them forward while the rest of the map dims.
 - Replay, on the whole map, shows how the map grew and where you were at each step. It plays by itself, unless your system

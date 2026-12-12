@@ -32,6 +32,16 @@ const MODEL_ONLY = 'Source: Model. Written by AI and not checked against referen
 
 const journeyIdIn = (url: string) => /\/journeys\/([\w-]+)/.exec(url)![1];
 
+test('the choice of Wikipedia is kept for the next journey', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel(/^Use Wikipedia/).check();
+  await page.reload();
+  await expect(page.getByLabel(/^Use Wikipedia/)).toBeChecked();
+  await page.getByLabel(/^Use Wikipedia/).uncheck();
+  await page.reload();
+  await expect(page.getByLabel(/^Use Wikipedia/)).not.toBeChecked();
+});
+
 test('a search result opens its journey at the Concept found', async ({ page }) => {
   const root = `Volcano ${unique()}`;
   await startJourney(page, root);
@@ -58,6 +68,7 @@ test('a search result opens its journey at the Concept found', async ({ page }) 
 test('searching for a word nobody explored says so', async ({ page }) => {
   await startJourney(page, `Volcano ${unique()}`);
   await expect(card(page).locator('.source')).toHaveText(MODEL_ONLY);
+  await expect(card(page).locator('.written')).toHaveText(/^Written on \w+ \d+, \d{4}\.$/);
   await expect(card(page).getByRole('button', { name: /^Wikipedia passage/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'All journeys' }).click();
 
@@ -376,6 +387,26 @@ test('a journey is exported as one JSON file, with its text and the passages it 
   await expect(page).toHaveURL(`/journeys/${journeyId}`);
 });
 
+test.describe('on a tablet', () => {
+  test.use({ viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true });
+
+  test('a Related Topic and highlighted words are explored for later', async ({ page }) => {
+    const root = `Maar ${unique()}`;
+    await startJourney(page, root);
+    await page.getByRole('button', { name: 'Explore Pumice for later' }).tap();
+    await expect(page.locator('button.pebble', { hasText: 'Pumice' })).toContainText('Ready to read');
+
+    await card(page).locator('.text > section p').first().evaluate((p) => getSelection()!.selectAllChildren(p));
+    const later = card(page).getByRole('button', { name: 'For later', exact: true });
+    await expect(later).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath('tablet-later.png') });
+    await later.tap();
+    await expect(later).toHaveCount(0);
+    await expect(page.locator('button.pebble', { hasText: 'Ready to read' })).toHaveCount(2);
+    await expectReading(page, root);
+  });
+});
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
@@ -424,6 +455,13 @@ test.describe('on a phone', () => {
     await expect.poll(() => text.evaluate((e) => e.scrollTop)).toBeGreaterThan(50);
     expect(await card(page).boundingBox()).toEqual(before);
 
+    // Without a Ctrl key, a button explores a Related Topic while the reader reads on.
+    const related = card(page).getByRole('navigation', { name: 'Related topics' });
+    await related.getByRole('button', { name: 'Explore Pumice for later' }).tap();
+    await expect(related.getByRole('button', { name: /^Pumice/ })).toContainText('Ready to read');
+    await expectReading(page, root);
+    await page.screenshot({ path: test.info().outputPath('phone-later.png') });
+
     // There is no room for the Related Topics beside the card, so it lists them.
     await card(page).getByRole('navigation', { name: 'Related topics' }).getByRole('button', { name: /^Obsidian/ }).tap();
     await expectReading(page, 'Obsidian');
@@ -434,6 +472,9 @@ test.describe('on a phone', () => {
     await expect(card(page)).toHaveCount(0);
     const pebble = page.locator('button.pebble', { hasText: 'Obsidian' });
     await expectOnScreen(pebble);
+    await expectOnScreen(page.getByRole('navigation', { name: 'Map' }));
+    await page.getByRole('checkbox', { name: 'Age' }).check();
+    await expect(pebble.getByText('Explored just now')).toHaveCSS('opacity', '1');
     await page.screenshot({ path: test.info().outputPath('phone-map.png') });
     await pebble.tap();
     await expectReading(page, 'Obsidian');
