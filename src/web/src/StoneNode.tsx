@@ -3,7 +3,7 @@ import { useViewportStore, type Node, type NodeProps } from '@xyflow/react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { StoneActionsContext } from './actions';
-import { LONGEST_QUESTION, type SectionView } from './ai';
+import { LONGEST_QUESTION, type AssetView, type SectionView } from './ai';
 import { citedArticles, numberOffsets, remarkCitations, sourceLabel, writtenLabel } from './citations';
 import { HighlightButton, HighlightLink } from './Highlight';
 import { rehypeHighlights } from './highlights';
@@ -262,6 +262,7 @@ function CardFace({ concept, isOpen, links, topics, usesWikipedia }: StoneData) 
             {usesWikipedia && loading && <span className="reading-sources">Reading Wikipedia…</span>}
           </div>
         )}
+        {sections[0]?.asset && <Picture key={sections[0].asset.url} asset={sections[0].asset} />}
         {sections.map((section, i) => {
           const last = i === sections.length - 1;
           return (
@@ -360,6 +361,35 @@ function CardFace({ concept, isOpen, links, topics, usesWikipedia }: StoneData) 
         {concept.name}
       </div>
     </article>
+  );
+}
+
+/** The browser loads the image from Wikimedia, as the app keeps only its address. Nothing shows if it can't. */
+function Picture({ asset }: { asset: AssetView }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+  return (
+    <figure
+      className="picture"
+      data-tall={asset.height > asset.width || undefined}
+      style={{ '--ratio': asset.width / asset.height } as React.CSSProperties}
+    >
+      <img
+        src={asset.url}
+        width={asset.width}
+        height={asset.height}
+        alt={`The main image of Wikipedia's article ${asset.article}`}
+        referrerPolicy="no-referrer"
+        draggable={false}
+        onError={() => setFailed(true)}
+      />
+      <figcaption>
+        <a href={asset.pageUrl} target="_blank" rel="noreferrer">
+          Image
+        </a>
+        {asset.author && ` by ${asset.author}`}, {asset.licence}
+      </figcaption>
+    </figure>
   );
 }
 

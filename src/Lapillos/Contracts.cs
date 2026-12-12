@@ -41,8 +41,11 @@ public record SuggestedCrossLink(string From, string Label, string To);
 public abstract record ConceptEvent;
 
 public record TextEvent(string Chunk) : ConceptEvent;
+/// <summary>Comes before the text, so that a picture above it never pushes it down.</summary>
+public record AssetEvent(Asset Asset) : ConceptEvent;
 /// <param name="Cited">The Passages the text cites, with the numbers it cites them by.</param>
-public record TextCompleteEvent(WikipediaUse Wikipedia, IReadOnlyList<Passage> Cited) : ConceptEvent;
+/// <param name="Asset">Null when the text cites nothing of its article, which may then be about something else.</param>
+public record TextCompleteEvent(WikipediaUse Wikipedia, IReadOnlyList<Passage> Cited, Asset? Asset = null) : ConceptEvent;
 /// <param name="Subject">Null when the AI named none the app knows.</param>
 public record SummaryEvent(string Text, Subject? Subject) : ConceptEvent;
 public record CrossLinksEvent(IReadOnlyList<SuggestedCrossLink> Links) : ConceptEvent;

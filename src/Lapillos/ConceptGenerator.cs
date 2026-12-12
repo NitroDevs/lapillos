@@ -135,8 +135,19 @@ public class ConceptGenerator(ILanguageModel model, IWikipedia wikipedia, TimeSp
             var passages = finding?.Passages ?? [];
             var citations = new CitationFilter([.. passages.Select(p => p.Number)]);
             var written = new System.Text.StringBuilder();
+            // Looked up while the model gets started, so that the text doesn't wait for it. One image a card is enough.
+            var lookup = request.Kind == RequestKind.Explore && finding?.ImageFile is { } file
+                ? wikipedia.ImageAsync(file, passages[0].Title, ct)
+                : null;
+            Asset? asset = null;
             await foreach (var chunk in model.StreamTextAsync(WritingRules, WritingTask(request, passages), ct))
             {
+                if (lookup is not null)
+                {
+                    asset = await lookup;
+                    lookup = null;
+                    if (asset is not null) yield return new AssetEvent(asset);
+                }
                 var passed = citations.Add(chunk);
                 written.Append(passed);
                 if (passed.Length > 0) yield return new TextEvent(passed);
@@ -149,6 +160,7 @@ public class ConceptGenerator(ILanguageModel model, IWikipedia wikipedia, TimeSp
             if (string.IsNullOrWhiteSpace(written.ToString()))
                 throw new LanguageModelException("The AI returned no text.");
             text = CitationFilter.Strip(written.ToString());
+            Passage[] cited = [.. passages.Where(p => citations.Cited.Contains(p.Number))];
             yield return new TextCompleteEvent(
                 finding switch
                 {
@@ -157,7 +169,8 @@ public class ConceptGenerator(ILanguageModel model, IWikipedia wikipedia, TimeSp
                     _ when citations.Cited.Count == 0 => WikipediaUse.NothingSuitable,
                     _ => WikipediaUse.Cited,
                 },
-                [.. passages.Where(p => citations.Cited.Contains(p.Number))]);
+                cited,
+                cited.Any(p => p.Title == asset?.Article) ? asset : null);
         }
 
         if (request.Kind is RequestKind.Explore or RequestKind.MoreTopics)

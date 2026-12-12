@@ -116,17 +116,18 @@ export function useJourney(saved: JourneyView) {
       listening.add(id);
       try {
         for await (const event of askAbout(ref.current.id, id, kind, abort.signal, details)) {
-          if (event.type === 'text') {
+          if (event.type === 'text' || event.type === 'asset') {
             patch(id, (c) => {
               const sections = [...c.sections!];
               const written = sections[section] ?? { text: '', writtenAt: null, wikipedia: null, passages: [] };
-              sections[section] = { ...written, text: written.text + event.chunk };
+              sections[section] =
+                event.type === 'asset' ? { ...written, asset: event.asset } : { ...written, text: written.text + event.chunk };
               return { sections };
             });
           } else if (event.type === 'textComplete') {
-            const { writtenAt, wikipedia, passages } = event;
+            const { writtenAt, wikipedia, passages, asset } = event;
             patch(id, (c) => ({
-              sections: c.sections!.map((s, i) => (i === section ? { ...s, writtenAt, wikipedia, passages } : s)),
+              sections: c.sections!.map((s, i) => (i === section ? { ...s, writtenAt, wikipedia, passages, asset } : s)),
             }));
             // The text can be read while its Related Topics are still being worked out.
             if (kind === 'explore') patch(id, () => ({ status: 'Reading', exploredAt: writtenAt, busy: 'moreTopics' }));

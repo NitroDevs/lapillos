@@ -110,6 +110,13 @@ public partial class _20261212225130_CreateJourneys : Migration
                 Model = table.Column<string>(type: "TEXT", nullable: false),
                 WrittenAt = table.Column<DateTime>(type: "TEXT", nullable: false),
                 Wikipedia = table.Column<string>(type: "TEXT", nullable: false),
+                Asset_Article = table.Column<string>(type: "TEXT", nullable: true),
+                Asset_FileName = table.Column<string>(type: "TEXT", nullable: true),
+                Asset_Url = table.Column<string>(type: "TEXT", nullable: true),
+                Asset_Width = table.Column<int>(type: "INTEGER", nullable: true),
+                Asset_Height = table.Column<int>(type: "INTEGER", nullable: true),
+                Asset_Author = table.Column<string>(type: "TEXT", nullable: true),
+                Asset_Licence = table.Column<string>(type: "TEXT", nullable: true),
                 TopicId = table.Column<int>(type: "INTEGER", nullable: true),
                 ConceptId = table.Column<int>(type: "INTEGER", nullable: false)
             },

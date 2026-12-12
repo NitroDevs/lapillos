@@ -1240,6 +1240,34 @@ button:disabled {
   font-size: 13px;
   color: #626b66;
 }
+/* Its size is known before it loads, so the text below never moves. */
+.picture {
+  width: min(100%, 300px * var(--ratio));
+  margin: 4px 0 20px;
+}
+/* Room beside it for the text. */
+.picture[data-tall] {
+  float: right;
+  width: min(42%, 300px * var(--ratio));
+  margin: 4px 0 12px 22px;
+}
+.picture img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 20px 24px 18px 22px;
+  /* Diagrams are often drawn on nothing. */
+  background: #fff;
+}
+.picture a {
+  color: inherit;
+}
+.picture figcaption {
+  margin-top: 6px;
+  font: 13px / 1.4 var(--sans);
+  color: #626b66;
+  overflow-wrap: anywhere;
+}
 .source,
 .written {
   margin: 18px 0 0 !important;

@@ -14,5 +14,8 @@ public class ScriptedWikipedia : IWikipedia
             Revision, DateTime.UtcNow),
         new(2, concept, "History", $"A second scripted passage, as if from the History section of the article on {concept}.",
             Revision, DateTime.UtcNow),
-    ]));
+    ], ImageFile: "Scripted.png"));
+
+    public Task<Asset?> ImageAsync(string fileName, string article, CancellationToken ct) => Task.FromResult<Asset?>(new(
+        article, fileName, $"https://upload.wikimedia.org/{fileName}", 960, 640, "The scripted author", "CC BY-SA 4.0"));
 }

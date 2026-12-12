@@ -10,7 +10,8 @@ namespace Lapillos;
 /// <summary>What Wikipedia gave for a Concept.</summary>
 /// <param name="Passages">Numbered from 1, best match first. Empty when nothing suitable was found.</param>
 /// <param name="Failure">Why there was no answer: unreachable, too slow or limited. Empty when there was one.</param>
-public record WikipediaFinding(IReadOnlyList<Passage> Passages, WikipediaUse? Failure = null)
+/// <param name="ImageFile">The main image of the best match, the first passage's article, if it has a free one.</param>
+public record WikipediaFinding(IReadOnlyList<Passage> Passages, WikipediaUse? Failure = null, string? ImageFile = null)
 {
     public static WikipediaFinding Failed(WikipediaUse failure) => new([], failure);
 }
@@ -25,6 +26,9 @@ public interface IWikipedia
     /// </summary>
     /// <param name="question">What the reader asks about the Concept, to choose the passages that may answer it.</param>
     Task<WikipediaFinding> FindAsync(string concept, string? start, string? question, CancellationToken ct);
+
+    /// <summary>Where an article's image is and whom to credit. Nothing if that can't be found out: never throws.</summary>
+    Task<Asset?> ImageAsync(string fileName, string article, CancellationToken ct);
 }
 
 /// <summary>
@@ -50,6 +54,11 @@ public partial class WikipediaClient : IWikipedia, IDisposable
         "See also", "References", "Notes", "Footnotes", "Citations", "Sources", "Bibliography", "Further reading",
         "External links", "Notes and references", "Works cited", "Gallery",
     };
+
+    /// <summary>One of the widths Wikimedia keeps ready, sharp on a card at twice its size.</summary>
+    private const int ImageWidth = 960;
+    private const int LongestAuthor = 80;
+    private static readonly TimeSpan ImageWait = TimeSpan.FromSeconds(2);
 
     private static readonly Uri Api = new($"https://{Host}/w/api.php");
     private readonly HttpClient _http;
@@ -109,7 +118,52 @@ public partial class WikipediaClient : IWikipedia, IDisposable
                 "Used only an introduction from Wikipedia ({Failure}) after {Elapsed:0} ms: {Reason}",
                 FailureOf(e), Stopwatch.GetElapsedTime(started).TotalMilliseconds, e.Message);
         }
-        return new(Number(best, chosen.Skip(1), $"{question}", DateTime.UtcNow));
+        return new(Number(best, chosen.Skip(1), $"{question}", DateTime.UtcNow), ImageFile: best.ImageFile);
+    }
+
+    public async Task<Asset?> ImageAsync(string fileName, string article, CancellationToken ct)
+    {
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        wait.CancelAfter(ImageWait);
+        try
+        {
+            var json = await GetAsync(new()
+            {
+                ["titles"] = $"File:{fileName}",
+                ["prop"] = "imageinfo",
+                ["iiprop"] = "url|extmetadata",
+                ["iiurlwidth"] = ImageWidth.ToString(),
+                ["iiextmetadatafilter"] = "Artist|LicenseShortName",
+                ["iiextmetadatalanguage"] = "en",
+            }, wait.Token);
+            var info = json.GetProperty("query").GetProperty("pages")[0].GetProperty("imageinfo")[0];
+            var url = new Uri(info.GetProperty("thumburl").GetString()!);
+            var about = info.GetProperty("extmetadata");
+            // Without a licence, nobody has said that it may be shown.
+            if (url.Scheme != Uri.UriSchemeHttps || !url.Host.EndsWith(".wikimedia.org") || ValueOf("LicenseShortName") is not { } licence)
+                return null;
+            return new(
+                // The query only tells Wikimedia which app asked.
+                article, fileName, url.GetLeftPart(UriPartial.Path),
+                info.GetProperty("thumbwidth").GetInt32(), info.GetProperty("thumbheight").GetInt32(), ValueOf("Artist"), licence);
+
+            string? ValueOf(string name) =>
+                about.TryGetProperty(name, out var field) ? FirstLine(field.GetProperty("value").ToString()) : null;
+        }
+        catch (Exception e) when (IsWikipediasFault(e) || e is IndexOutOfRangeException or UriFormatException)
+        {
+            _log.LogWarning("Wrote without the image of {Article} ({Failure}): {Reason}", article, FailureOf(e), e.Message);
+            return null;
+        }
+    }
+
+    /// <summary>The first line with any text in it of a piece of HTML, such as a credit. Anyone may have written it.</summary>
+    private static string? FirstLine(string html)
+    {
+        var line = LineEnd().Split(html)
+            .Select(l => WebUtility.HtmlDecode(Tag().Replace(l, "")).Trim())
+            .FirstOrDefault(l => l.Length > 0);
+        return line?.Length > LongestAuthor ? $"{line[..LongestAuthor].TrimEnd()}…" : line;
     }
 
     /// <summary>
@@ -255,12 +309,14 @@ public partial class WikipediaClient : IWikipedia, IDisposable
         var json = await GetAsync(new()
         {
             ["pageids"] = page.Id.ToString(),
-            ["prop"] = "extracts|info",
+            ["prop"] = "extracts|info|pageimages",
             ["explaintext"] = "1",
             ["exsectionformat"] = "wiki",
+            ["piprop"] = "name",
+            ["pilicense"] = "free",
         }, ct);
         return PagesIn(json).SingleOrDefault(p => p.Id == page.Id && !string.IsNullOrWhiteSpace(p.Extract)) is { } found
-            ? page with { Extract = found.Extract, RevisionId = found.RevisionId }
+            ? page with { Extract = found.Extract, RevisionId = found.RevisionId, ImageFile = found.ImageFile }
             : page;
     }
 
@@ -298,7 +354,8 @@ public partial class WikipediaClient : IWikipedia, IDisposable
                 p.TryGetProperty("index", out var index) ? index.GetInt32() : 0,
                 p.TryGetProperty("extract", out var extract) ? extract.GetString() : null,
                 p.TryGetProperty("lastrevid", out var revision) ? revision.GetInt64() : 0,
-                p.TryGetProperty("pageprops", out var props) && props.TryGetProperty("disambiguation", out _)))]
+                p.TryGetProperty("pageprops", out var props) && props.TryGetProperty("disambiguation", out _),
+                p.TryGetProperty("pageimage", out var image) ? image.GetString() : null))]
             : [];
 
     /// <summary>
@@ -321,7 +378,13 @@ public partial class WikipediaClient : IWikipedia, IDisposable
         _oneAtATime.Dispose();
     }
 
-    private record Page(int Id, string Title, int Index, string? Extract, long RevisionId, bool IsDisambiguation);
+    private record Page(int Id, string Title, int Index, string? Extract, long RevisionId, bool IsDisambiguation, string? ImageFile);
+
+    [GeneratedRegex(@"<(?:br|/p|/li|/div)\b[^>]*>|\n", RegexOptions.IgnoreCase)]
+    private static partial Regex LineEnd();
+
+    [GeneratedRegex("<[^>]*>")]
+    private static partial Regex Tag();
 
     [GeneratedRegex(@"[\p{L}\p{N}]{4,}")]
     private static partial Regex Word();

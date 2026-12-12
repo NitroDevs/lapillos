@@ -341,6 +341,10 @@ asked one question at a time, at en.wikipedia.org only, as Wikimedia asks. It al
 the app sends `Lapillos/0.1 (+contact)`, with the contact from `Wikipedia:Contact` in `src/Lapillos/appsettings.json`,
 the project page by default. Clients that don't identify themselves are allowed far fewer requests.
 
+The card also shows the article's main image, if it has one that may be used freely and the text cites the article, with
+its author and licence, and a link to its page. The app keeps only the image's address: your browser loads it from
+Wikimedia each time you open the card.
+
 Passages are Wikipedia's text, under CC BY-SA 4.0. The model is asked to put them in its own words, and each passage
 shown links to its article.
 

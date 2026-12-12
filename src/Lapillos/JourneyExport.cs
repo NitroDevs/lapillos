@@ -19,7 +19,7 @@ public record JourneyExport(
     IReadOnlyList<JourneyExport.VisitPart> Visits)
 {
     public const string FormatName = "lapillos-journey";
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
 
     /// <summary>
     /// Meant to be read by people too, so it is indented, and keeps characters such as &amp;, ' and č as they are. The
@@ -52,7 +52,7 @@ public record JourneyExport(
     /// <param name="TopicId">The Concept it was made into, if it was.</param>
     public record SectionPart(
         int Position, string Text, string Model, DateTime WrittenAt, WikipediaUse Wikipedia, string? TopicId,
-        IReadOnlyList<HighlightPart> Highlights, IReadOnlyList<PassagePart> Passages);
+        IReadOnlyList<HighlightPart> Highlights, IReadOnlyList<PassagePart> Passages, AssetView? Asset);
 
     /// <param name="Start">How many characters of the Section come before it, not counting spaces or citations.</param>
     public record HighlightPart(string Words, int Start, string TopicId, DateTime CreatedAt);
@@ -97,7 +97,8 @@ public record JourneyExport(
                 [.. s.Highlights.OrderBy(h => h.Id).Select(h => new HighlightPart(h.Words, h.Start, View.Id(h.Topic), h.CreatedAt))],
                 [.. s.Passages.OrderBy(p => p.Number).Select(p => new PassagePart(
                     p.Number, p.Title, p.Heading, p.Text, p.RevisionId, p.RetrievedAt,
-                    WikipediaClient.ArticleUrl(p.Title), WikipediaClient.RevisionUrl(p.RevisionId), WikipediaClient.Licence))]))]))],
+                    WikipediaClient.ArticleUrl(p.Title), WikipediaClient.RevisionUrl(p.RevisionId), WikipediaClient.Licence))],
+                s.Asset is null ? null : View.Of(s.Asset)))]))],
         [.. journey.CrossLinks.Select(l => new CrossLinkPart(
             $"l{l.Id}", View.Id(l.From), View.Id(l.To), l.Label, $"{l.From.Name} {l.Label} {l.To.Name}", l.CreatedAt))],
         [.. journey.Visits.OrderBy(v => v.Id).Select(v => new VisitPart(View.Id(v.Concept), v.At))]);

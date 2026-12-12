@@ -75,6 +75,7 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             section.HasOne(s => s.Topic).WithMany().HasForeignKey("TopicId").OnDelete(DeleteBehavior.SetNull);
             section.HasMany(s => s.Highlights).WithOne().HasForeignKey("SectionId").IsRequired();
             section.HasMany(s => s.Passages).WithOne().HasForeignKey("SectionId").IsRequired();
+            section.OwnsOne(s => s.Asset);
         });
         model.Entity<Highlight>(highlight =>
         {

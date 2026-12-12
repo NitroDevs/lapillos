@@ -240,6 +240,36 @@ public class WikipediaClientTests
     }
 
     [Fact]
+    public async Task An_image_comes_with_its_credit_as_plain_text()
+    {
+        var found = await Client(new Answers(Image(
+            "https://thumb.wikimedia.org/a/960px-Planet.jpg?utm_source=x",
+            """
+            <p><a href=\"//x\">Ann &amp; Bo</a>\n</p><p><br></p>Something else
+            """))).ImageAsync("Planet.jpg", "Mercury (planet)", CancellationToken.None);
+
+        Assert.Equal(
+            ("Mercury (planet)", "https://thumb.wikimedia.org/a/960px-Planet.jpg", 960, 720, "Ann & Bo", "CC BY-SA 3.0"),
+            (found!.Article, found.Url, found.Width, found.Height, found.Author, found.Licence));
+    }
+
+    [Fact]
+    public async Task An_image_from_elsewhere_or_not_found_is_left_out()
+    {
+        var elsewhere = Client(new Answers(Image("https://example.com/a.jpg", "Ann")));
+        var missing = Client(new Answers("""{ "query": { "pages": [ { "title": "File:Planet.jpg", "missing": true } ] } }"""));
+
+        Assert.Null(await elsewhere.ImageAsync("Planet.jpg", "Mercury", CancellationToken.None));
+        Assert.Null(await missing.ImageAsync("Planet.jpg", "Mercury", CancellationToken.None));
+    }
+
+    private static string Image(string url, string author) => $$"""
+        { "query": { "pages": [ { "title": "File:Planet.jpg", "missing": true, "known": true, "imageinfo": [ {
+          "thumburl": "{{url}}", "thumbwidth": 960, "thumbheight": 720,
+          "extmetadata": { "Artist": { "value": "{{author}}" }, "LicenseShortName": { "value": "CC BY-SA 3.0" } } } ] } ] } }
+        """;
+
+    [Fact]
     public void Links_are_built_from_the_title_and_revision()
     {
         Assert.Equal("https://en.wikipedia.org/wiki/AC%2FDC_%28band%29", WikipediaClient.ArticleUrl("AC/DC (band)"));
