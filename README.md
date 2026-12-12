@@ -87,6 +87,13 @@ few minutes. Starting, reading, searching, exporting and deleting journeys are n
 project's monthly budget, and test that it stops requests with a tiny amount first. The app's limit counts requests,
 not money, and cannot stop a key used somewhere else.
 
+## Requests from other sites
+
+The server refuses any request to `/api` that another site's page made, answering 403, so that a page open in the same
+browser can't start, change, delete or export a journey, or ask for writing, with your sign-in. It goes by the
+`Sec-Fetch-Site` header that browsers send, or by `Origin` where only that is sent. A request with neither, such as
+one from `curl`, didn't come from a page and is let in. Pages of the web app still open from a link anywhere.
+
 ## One process, as when deployed
 
 Once the web app is built, the server serves it too, so no Vite dev server is needed. This is how the app runs once
