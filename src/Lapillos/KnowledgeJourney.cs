@@ -4,6 +4,19 @@ namespace Lapillos;
 
 public enum ExplorationStatus { Unexplored, Loading, Reading }
 
+/// <summary>How a Concept came to be on the map, and so whether the reader or the AI thought of it.</summary>
+public enum ConceptOrigin
+{
+    /// <summary>The journey began with it.</summary>
+    Start,
+    /// <summary>The AI suggested it as a Related Topic.</summary>
+    Suggested,
+    /// <summary>The reader made it from a whole Section they had asked for.</summary>
+    Section,
+    /// <summary>The reader made it from words they highlighted.</summary>
+    Highlight,
+}
+
 /// <summary>The broad field a Knowledge Journey belongs to, for finding it again among many.</summary>
 public enum Subject
 {
@@ -31,6 +44,8 @@ public enum WikipediaUse
 public class KnowledgeJourney
 {
     private const int Tones = 5;
+    /// <summary>Opening the same Concept again within this time, by reloading the page for example, is one Visit.</summary>
+    private static readonly TimeSpan SameVisit = TimeSpan.FromHours(1);
 
     public Guid Id { get; private set; }
     public string OwnerId { get; private set; } = "";
@@ -46,6 +61,8 @@ public class KnowledgeJourney
     /// <summary>In the order they were added, which sets their order on the map.</summary>
     public List<Concept> Concepts { get; private set; } = [];
     public List<CrossLink> CrossLinks { get; private set; } = [];
+    /// <summary>Where the reader went, in order. <see cref="LapillosDb.FindJourneyAsync"/> loads only the latest.</summary>
+    public List<Visit> Visits { get; private set; } = [];
 
     public Concept Root => Concepts.Single(c => c.Parent is null);
 
@@ -55,7 +72,7 @@ public class KnowledgeJourney
         {
             Id = Guid.CreateVersion7(), OwnerId = ownerId, StartedAt = now, UpdatedAt = now, UseWikipedia = useWikipedia,
         };
-        journey.Add(Tidy(startingConcept), "", null, now);
+        journey.Add(Tidy(startingConcept), "", null, ConceptOrigin.Start, now);
         return journey;
     }
 
@@ -70,8 +87,12 @@ public class KnowledgeJourney
         if (topic is not { Status: ExplorationStatus.Unexplored, Parent: { } parent }) return topic;
         if (FindOnMap(topic.Name) is not { } existing) return topic;
 
-        // A Section that became this topic leads to the existing Concept from now on.
-        foreach (var section in Concepts.SelectMany(c => c.Sections).Where(s => s.Topic == topic)) section.Topic = existing;
+        // A Section or Highlight that became this topic leads to the existing Concept from now on.
+        foreach (var section in Concepts.SelectMany(c => c.Sections))
+        {
+            if (section.Topic == topic) section.Topic = existing;
+            foreach (var highlight in section.Highlights.Where(h => h.Topic == topic)) highlight.Topic = existing;
+        }
         Concepts.Remove(topic);
         Link(parent, "also leads to", existing, now);
         UpdatedAt = now;
@@ -117,23 +138,41 @@ public class KnowledgeJourney
         {
             if (FindOnMap(link.From) is { } from && FindOnMap(link.To) is { } to) Link(from, link.Label, to, now);
         }
-        foreach (var topic in topics) Add(topic.Name, topic.Why, concept, now);
+        foreach (var topic in topics) Add(topic.Name, topic.Why, concept, ConceptOrigin.Suggested, now);
         UpdatedAt = now;
     }
 
-    /// <summary>
-    /// Makes a topic the reader asked for, from something in a Concept's text: a Concept already on the map by that
-    /// name, joined by a Cross-link, or else a Related Topic of this Concept, which is added unless it is there.
-    /// </summary>
-    /// <param name="section">The Section it is made from, if it is a whole one, which leads to it for good.</param>
-    public Concept MakeTopic(Concept concept, Section? section, RelatedTopic named, DateTime now)
+    /// <summary>Makes a whole Section a topic, which it leads to for good.</summary>
+    public Concept MakeTopic(Concept concept, Section section, RelatedTopic named, DateTime now) =>
+        section.Topic ??= TopicNamed(named, concept, ConceptOrigin.Section, now);
+
+    /// <summary>What the same words, highlighted in this Concept before, became.</summary>
+    public Concept? FindHighlighted(Concept concept, string words) =>
+        concept.Sections.SelectMany(s => s.Highlights).FirstOrDefault(h => Concept.KeyOf(h.Words) == Concept.KeyOf(words))?.Topic;
+
+    /// <summary>Makes highlighted words a topic, which they lead to for good.</summary>
+    /// <param name="start">How many characters of the Section come before them, as <see cref="Highlight.Start"/> counts.</param>
+    public Concept MakeTopic(Concept concept, Section section, string words, int start, RelatedTopic named, DateTime now)
     {
-        if (section?.Topic is { } known) return known;
+        var topic = FindHighlighted(concept, words) ?? TopicNamed(named, concept, ConceptOrigin.Highlight, now);
+        if (!section.Highlights.Any(h => h.Start == start && h.Words == words))
+        {
+            section.Highlights.Add(new Highlight(words, start, now) { Topic = topic });
+            UpdatedAt = now;
+        }
+        return topic;
+    }
+
+    /// <summary>
+    /// A topic the reader asked for: a Concept already on the map by that name, joined by a Cross-link, or else a
+    /// Related Topic of this Concept, which is added unless it is there.
+    /// </summary>
+    private Concept TopicNamed(RelatedTopic named, Concept concept, ConceptOrigin origin, DateTime now)
+    {
         var topic = FindOnMap(named.Name);
         if (topic is not null) Link(concept, "also leads to", topic, now);
         topic ??= ChildrenOf(concept).FirstOrDefault(c => c.NameKey == Concept.KeyOf(named.Name))
-            ?? Add(named.Name, named.Why, concept, now);
-        if (section is not null) section.Topic = topic;
+            ?? Add(named.Name, named.Why, concept, origin, now);
         UpdatedAt = now;
         return topic;
     }
@@ -141,6 +180,8 @@ public class KnowledgeJourney
     public void Open(Concept concept, DateTime now)
     {
         concept.OpenedAt ??= now;
+        if (Visits.MaxBy(v => v.At) is not { } last || last.Concept != concept || now - last.At > SameVisit)
+            Visits.Add(new Visit(now) { Concept = concept });
         LastReadConceptId = concept.Id;
     }
 
@@ -161,7 +202,7 @@ public class KnowledgeJourney
         return names;
     }
 
-    private Concept Add(string name, string why, Concept? parent, DateTime now)
+    private Concept Add(string name, string why, Concept? parent, ConceptOrigin origin, DateTime now)
     {
         // Each child of the root starts a branch: branches alternate sides, and share one stone colour.
         var startsBranch = parent is { Parent: null };
@@ -170,6 +211,7 @@ public class KnowledgeJourney
         var concept = new Concept(name, why, now)
         {
             Parent = parent,
+            Origin = origin,
             Side = startsBranch ? (onRight <= siblings.Count - onRight ? 1 : -1) : parent?.Side ?? 1,
             Tone = startsBranch ? siblings.Count % Tones + 1 : parent?.Tone ?? 0,
         };
@@ -195,6 +237,7 @@ public class Concept(string name, string why, DateTime suggestedAt)
     public string NameKey { get; private set; } = KeyOf(name);
     public string Why { get; private set; } = why;
     public Concept? Parent { get; init; }
+    public ConceptOrigin Origin { get; init; }
     /// <summary>Which side of the root this branch grows on: 1 is right, -1 is left.</summary>
     public int Side { get; init; }
     /// <summary>Stone colour, shared by everything on one main branch. 0 is the root.</summary>
@@ -231,8 +274,30 @@ public class Section(int position, string text, string model, DateTime writtenAt
     public WikipediaUse Wikipedia { get; init; }
     /// <summary>The Passages the text cites, by their numbers in it. Only these are kept.</summary>
     public List<Passage> Passages { get; init; } = [];
+    /// <summary>In the order they were made.</summary>
+    public List<Highlight> Highlights { get; private set; } = [];
     /// <summary>The Concept it was made into, so that it always leads to the same one. Empty until the reader asks.</summary>
     public Concept? Topic { get; set; }
+}
+
+/// <summary>Words the reader selected in a Section, and the Concept they lead to.</summary>
+/// <param name="words">As they read on screen, on one line and without citations.</param>
+public class Highlight(string words, int start, DateTime createdAt)
+{
+    public int Id { get; private set; }
+    public string Words { get; private set; } = words;
+    /// <summary>How many characters of the Section come before them on screen, not counting spaces or citations.</summary>
+    public int Start { get; private set; } = start;
+    public DateTime CreatedAt { get; private set; } = createdAt;
+    public Concept Topic { get; set; } = null!;
+}
+
+/// <summary>One time the reader opened a Concept.</summary>
+public class Visit(DateTime at)
+{
+    public int Id { get; private set; }
+    public Concept Concept { get; init; } = null!;
+    public DateTime At { get; private set; } = at;
 }
 
 /// <summary>Joins two explored Concepts that are not parent and child. Reads as "From label To".</summary>

@@ -177,9 +177,8 @@ test('a question is answered in the text, and its answer becomes a topic', async
   const count = async () =>
     (await (await page.request.get(`/api/journeys/${journeyIdIn(page.url())}`)).json()).concepts.length;
   const before = await count();
+  // Going back counts as a visit, so the journey opens here again.
   await page.reload();
-  await expectReading(page, topic);
-  await page.locator('button.pebble', { hasText: root }).click();
   await expectReading(page, root);
   await answer.getByRole('button', { name: `Go to ${topic}` }).click();
   await expectReading(page, topic);
@@ -234,6 +233,31 @@ test('highlighted words become a topic, and Escape lets go of them', async ({ pa
   await select('fixed list', 'fixed list');
   await offer.click();
   await expectReading(page, 'fixed list');
+
+  // The words stay marked, after a reload too, and lead to what they became.
+  await page.getByRole('button', { name: `Back to ${root}` }).click();
+  await expectReading(page, root);
+  await page.reload();
+  await expect(card(page).locator('.text mark')).toHaveText(['AI provider', 'fixed list']);
+  await page.screenshot({ path: test.info().outputPath('marked.png') });
+  // Pressing on marked words can still select them.
+  const marked = (await card(page).getByRole('link', { name: 'fixed list' }).boundingBox())!;
+  await page.mouse.move(marked.x + 2, marked.y + marked.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(marked.x + marked.width - 2, marked.y + marked.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect(offer).toBeVisible();
+  await page.keyboard.press('Escape');
+  await card(page).getByRole('link', { name: 'fixed list' }).click();
+  await expectReading(page, 'fixed list');
+  await page.getByRole('button', { name: 'Whole map', exact: true }).click();
+  await expect(page.locator('button.pebble', { hasText: 'Yours' })).toHaveCount(2);
+
+  // The export tells who thought of what, and where the reader went.
+  const file = await (await page.request.get(`/api/journeys/${journeyIdIn(page.url())}/export`)).json();
+  const named = (id: string) => file.concepts.find((c: { id: string }) => c.id === id).name;
+  expect(file.visits.map((v: { conceptId: string }) => named(v.conceptId))).toEqual([root, 'fixed list', root, 'fixed list']);
+  expect(file.concepts.filter((c: { origin: string }) => c.origin === 'Highlight')).toHaveLength(2);
 });
 
 test('the library narrows by subject, keeps its place, and deletes', async ({ page }) => {
@@ -278,7 +302,7 @@ test('a journey is exported as one JSON file, with its text and the passages it 
   const file = JSON.parse(await readFile(await download.path(), 'utf8'));
   expect(file).toMatchObject({
     format: 'lapillos-journey',
-    version: 2,
+    version: 3,
     journey: { id: journeyId, name: root, subject: 'EarthAndSpace', useWikipedia: true },
     crossLinks: [],
   });

@@ -757,6 +757,21 @@ button:disabled {
   display: flex;
   gap: 5px;
 }
+.yours {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1;
+}
+.yours svg {
+  width: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+}
 .link-mark {
   display: flex;
   align-items: center;
@@ -1022,6 +1037,14 @@ button:disabled {
   color: var(--link);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+.text section mark {
+  background: linear-gradient(transparent 58%, #cfdcee 58%);
+  color: inherit;
+  cursor: pointer;
+}
+.text section mark:is(:hover, :focus-visible) {
+  background: #cfdcee;
 }
 /* A citation: quiet until wanted. */
 .cite {

@@ -7,20 +7,39 @@ export type RequestKind = 'explore' | 'tellMeMore' | 'moreTopics' | 'question' |
 export interface Details {
   /** What the reader asks, for 'question'. */
   question?: string;
-  /** Which Section would be a topic of its own, for 'ownTopic'. */
+  /** Which Section would be a topic of its own, for 'ownTopic', or holds the words of a 'highlight'. */
   section?: number;
   /** The words the reader selected, for 'highlight'. */
   highlight?: string;
+  /** How many characters of the Section come before them, not counting spaces or citations. */
+  start?: number;
 }
 
 /** The server takes no longer question than this. */
 export const LONGEST_QUESTION = 300;
+
+/** How a Concept came to be on the map. From a whole Section or a Highlight, the reader thought of it. */
+export type ConceptOrigin = 'Start' | 'Suggested' | 'Section' | 'Highlight';
+
+/** A Concept that something in a text leads to. */
+export interface TopicView {
+  id: string;
+  name: string;
+}
+
+/** Words the reader selected in a Section, and the Concept they lead to. */
+export interface HighlightView {
+  words: string;
+  start: number;
+  topic: TopicView;
+}
 
 export interface ConceptView {
   id: string;
   name: string;
   why: string;
   parentId: string | null;
+  origin: ConceptOrigin;
   /** Which side of the root this branch grows on. */
   side: -1 | 1;
   /** Stone colour, shared by everything on one main branch. 0 is the root. */
@@ -63,7 +82,8 @@ export interface SectionView {
   wikipedia: WikipediaUse | null;
   passages: PassageView[];
   /** The Concept it was made into, if it was. */
-  topic?: { id: string; name: string } | null;
+  topic?: TopicView | null;
+  highlights?: HighlightView[];
 }
 
 /** A saved Knowledge Journey, without its text. */

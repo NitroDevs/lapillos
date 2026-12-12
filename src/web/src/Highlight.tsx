@@ -1,12 +1,15 @@
 import { useContext, useEffect, useRef, useState, type RefObject } from 'react';
 import { StoneActionsContext } from './actions';
+import { countCharacters } from './highlights';
 
 /** The server takes no longer highlight than this. */
 const LONGEST_HIGHLIGHT = 1000;
 
 /** Words the reader selected in the text, and where in it to offer what can be done with them. */
 interface Highlighted {
+  section: number;
   words: string;
+  start: number;
   left: number;
   top: number;
   /** There is no room below them. */
@@ -15,26 +18,37 @@ interface Highlighted {
 /** What the button needs below the words, the fade at the bottom of the text included. */
 const ROOM = 100;
 
+/** A copy of what a range holds, without what is not part of the text. */
+function readable(range: Range): DocumentFragment {
+  const text = range.cloneContents();
+  text.querySelectorAll('.cite, .note, button').forEach((e) => e.remove());
+  return text;
+}
+
 /** What is selected within one Section of the text, if anything is. */
 function highlightIn(body: HTMLElement): Highlighted | null {
   const selection = getSelection();
   if (!selection || selection.isCollapsed || !selection.rangeCount) return null;
   const range = selection.getRangeAt(0).cloneRange();
-  const start = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement;
-  const section = start?.closest('.text > section');
-  if (!section || !body.contains(section) || start!.closest('.note, button')) return null;
+  const first = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement;
+  const section = first?.closest('.text > section');
+  if (!section || !body.contains(section) || first!.closest('.note, button')) return null;
   // Selecting a whole paragraph often ends at the start of whatever comes after it.
   if (!section.contains(range.endContainer)) range.setEnd(section, section.childNodes.length);
 
-  const text = range.cloneContents();
-  text.querySelectorAll('.cite, .note, button').forEach((e) => e.remove());
+  const text = readable(range);
   text.querySelectorAll('p, h1, h2, h3, h4, li, td, th').forEach((e) => e.append(' '));
   const words = text.textContent!.replace(/\s+/g, ' ').trim().slice(0, LONGEST_HIGHLIGHT);
   const last = [...range.getClientRects()].findLast((r) => r.width > 1);
   if (!/[\p{L}\p{N}]/u.test(words) || !last) return null;
   const frame = body.getBoundingClientRect();
+  const before = document.createRange();
+  before.setStart(section, 0);
+  before.setEnd(range.startContainer, range.startOffset);
+  const start = countCharacters(readable(before).textContent!);
+  const position = [...body.querySelectorAll(':scope > section')].indexOf(section);
   const above = last.bottom + ROOM > frame.bottom;
-  return { words, left: last.left - frame.left, top: (above ? last.top : last.bottom) - frame.top + body.scrollTop, above };
+  return { section: position, words, start, left: last.left - frame.left, top: (above ? last.top : last.bottom) - frame.top + body.scrollTop, above };
 }
 
 interface HighlightButtonProps {
@@ -87,7 +101,7 @@ export function HighlightButton({ conceptId, body, busy }: HighlightButtonProps)
   const explore = async (inBackground: boolean) => {
     naming.current = true;
     setState('naming');
-    const made = await actions.openHighlight(conceptId, highlighted.words, inBackground);
+    const made = await actions.openHighlight(conceptId, highlighted.section, highlighted, inBackground);
     naming.current = false;
     if (!made) return setState('failed');
     getSelection()?.removeAllRanges();
@@ -112,5 +126,32 @@ export function HighlightButton({ conceptId, body, busy }: HighlightButtonProps)
         </>
       )}
     </button>
+  );
+}
+
+/** Words highlighted before, which lead to the topic they became. Not a button, as that would not wrap with the text. */
+export function HighlightLink({ topicId, name, children }: { topicId: string; name: string; children: React.ReactNode }) {
+  const actions = useContext(StoneActionsContext);
+  return (
+    <mark
+      role="link"
+      tabIndex={0}
+      title={`Go to ${name}`}
+      // Edge and Chrome start no selection on something a press gives the focus to. The keyboard can still reach it.
+      onMouseDown={(e) => {
+        const mark = e.currentTarget;
+        mark.removeAttribute('tabindex');
+        setTimeout(() => (mark.tabIndex = 0));
+      }}
+      onClick={() => {
+        // Letting go after selecting some of these words is not a click on them.
+        if (getSelection()?.isCollapsed) actions.open(topicId);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') actions.open(topicId);
+      }}
+    >
+      {children}
+    </mark>
   );
 }

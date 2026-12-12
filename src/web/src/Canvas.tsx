@@ -193,6 +193,7 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
     if (!isOpen) return show(activeId);
     if (trail.length < 2) return;
     setTrail(trail.slice(0, -1));
+    markOpened(trail.at(-2)!);
     show(trail.at(-2)!);
   };
   const showWholeMap = () => {
@@ -299,8 +300,8 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
     // Unless the reader has moved on meanwhile.
     if (topic && latest.current.isOpen && latest.current.activeId === id) handlers.current.open(topic.id);
   };
-  const openHighlight = async (id: string, highlight: string, inBackground: boolean) => {
-    const [topic] = await ask(id, 'highlight', { highlight });
+  const openHighlight: StoneActions['openHighlight'] = async (id, section, { words, start }, inBackground) => {
+    const [topic] = await ask(id, 'highlight', { section, highlight: words, start });
     if (!topic) return false;
     if (inBackground) explore(topic.id);
     else if (latest.current.isOpen && latest.current.activeId === id) handlers.current.open(topic.id);
@@ -317,7 +318,7 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
       pointAtLink: setPointedLink,
       ask: (id, kind, details) => void ask(id, kind, details),
       openAsTopic: (id, section) => void handlers.current.openAsTopic(id, section),
-      openHighlight: (id, highlight, inBackground) => handlers.current.openHighlight(id, highlight, inBackground),
+      openHighlight: (...highlight) => handlers.current.openHighlight(...highlight),
       showWholeMap: () => handlers.current.showWholeMap(),
     }),
     [ask, explore, setCursor, setHover],

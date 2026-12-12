@@ -5,7 +5,8 @@ import remarkGfm from 'remark-gfm';
 import { StoneActionsContext } from './actions';
 import { LONGEST_QUESTION, type SectionView } from './ai';
 import { citedArticles, numberOffsets, remarkCitations, sourceLabel } from './citations';
-import { HighlightButton } from './Highlight';
+import { HighlightButton, HighlightLink } from './Highlight';
+import { rehypeHighlights } from './highlights';
 import { pick } from './layout';
 import { addsText, type Concept } from './journey';
 import { prefersReducedMotion } from './motion';
@@ -105,6 +106,7 @@ function TopicFace({ concept, folded, alreadyOnMap }: StoneData) {
 function PebbleFace({ concept, isOpen, unexplored, crossLinks }: StoneData) {
   const actions = useContext(StoneActionsContext);
   const isNew = concept.status === 'Reading' && !concept.opened;
+  const isYours = concept.origin === 'Section' || concept.origin === 'Highlight';
   return (
     <button
       className="face pebble"
@@ -116,8 +118,16 @@ function PebbleFace({ concept, isOpen, unexplored, crossLinks }: StoneData) {
     >
       <span className="name">{concept.name}</span>
       <span className="summary">{concept.status === 'Loading' ? 'Loading…' : concept.summary}</span>
-      {(isNew || unexplored > 0 || crossLinks > 0) && (
+      {(isNew || isYours || unexplored > 0 || crossLinks > 0) && (
         <span className="marks">
+          {isYours && (
+            <span className="yours" title="You thought of this one">
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M2.6 13.4l.8-3.3 7.4-7.4 2.5 2.5-7.4 7.4z" />
+              </svg>
+              Yours
+            </span>
+          )}
           {isNew && <span className="new">Ready to read</span>}
           {!isNew && unexplored > 0 && (
             <span className="grit" aria-label={`${unexplored} Related Topics not explored yet`}>
@@ -379,8 +389,13 @@ const Section = memo(function Section({ section, position, busy, offset, arrivin
   const close = useCallback(() => setNoted(null), []);
   const passage = section.passages.find((p) => p.number === noted?.number);
   // Links and images never render from the text, whoever wrote it: only from the server's Passages.
+  const highlights = section.highlights;
+  const rehypePlugins = useMemo(() => [() => rehypeHighlights(highlights ?? [])], [highlights]);
   const components = useMemo(
     () => ({
+      mark: ({ children, ...props }: React.ComponentProps<'mark'> & { 'data-topic'?: string; 'data-name'?: string }) => (
+        <HighlightLink topicId={props['data-topic']!} name={props['data-name']!}>{children}</HighlightLink>
+      ),
       sup: ({ children, ...props }: React.ComponentProps<'sup'> & { 'data-cite'?: string }) => {
         const number = Number(props['data-cite']);
         if (!number) return <sup {...props}>{children}</sup>;
@@ -395,6 +410,7 @@ const Section = memo(function Section({ section, position, busy, offset, arrivin
       <NoteContext.Provider value={{ noted, setNoted, noteId }}>
         <Markdown
           remarkPlugins={[remarkGfm, remarkCitations]}
+          rehypePlugins={rehypePlugins}
           disallowedElements={['img', 'a']}
           unwrapDisallowed
           skipHtml

@@ -8,7 +8,9 @@ public record StartRequest(string? Concept, bool UseWikipedia = false);
 public record LastReadRequest(string ConceptId);
 public record QuestionRequest(string? Question);
 public record OwnTopicRequest(int Section);
-public record HighlightRequest(string? Highlight);
+/// <param name="Section">The position of the Section that holds it.</param>
+/// <param name="Start">Where in that Section it starts, as <see cref="Highlight.Start"/> counts.</param>
+public record HighlightRequest(string? Highlight, int Section, int Start);
 
 /// <summary>The map, without its text: that can be long, and is read one Concept at a time.</summary>
 public record JourneyView(
@@ -16,10 +18,11 @@ public record JourneyView(
     IEnumerable<ConceptView> Concepts, IEnumerable<CrossLinkView> CrossLinks);
 /// <param name="Writing">True until everything asked for has been written and saved, Related Topics included.</param>
 public record ConceptView(
-    string Id, string Name, string Why, string? ParentId, int Side, int Tone, ExplorationStatus Status, string Summary, bool Opened, bool Writing);
+    string Id, string Name, string Why, string? ParentId, ConceptOrigin Origin, int Side, int Tone, ExplorationStatus Status, string Summary, bool Opened, bool Writing);
 public record CrossLinkView(string Id, string From, string To, string Label);
 /// <param name="Topic">The Concept it was made into, if it was.</param>
-public record SectionView(string Text, WikipediaUse Wikipedia, IReadOnlyList<PassageView> Passages, TopicView? Topic);
+public record SectionView(string Text, WikipediaUse Wikipedia, IReadOnlyList<PassageView> Passages, TopicView? Topic, IReadOnlyList<HighlightView> Highlights);
+public record HighlightView(string Words, int Start, TopicView Topic);
 public record TopicView(string Id, string Name);
 /// <summary>
 /// A cited Passage. Its links are built here from the article's title and revision, never taken from text, so that
@@ -59,12 +62,15 @@ public static class View
         journey.Concepts.Select(Of), journey.CrossLinks.Select(Of));
 
     public static ConceptView Of(Concept c) => new(
-        Id(c), c.Name, c.Why, c.Parent is null ? null : Id(c.Parent), c.Side, c.Tone, c.Status, c.Summary, c.OpenedAt is not null, c.IsWriting);
+        Id(c), c.Name, c.Why, c.Parent is null ? null : Id(c.Parent), c.Origin, c.Side, c.Tone, c.Status, c.Summary, c.OpenedAt is not null, c.IsWriting);
 
     public static CrossLinkView Of(CrossLink l) => new($"l{l.Id}", Id(l.From), Id(l.To), l.Label);
 
     public static SectionView Of(Section s) => new(
-        s.Text, s.Wikipedia, [.. s.Passages.OrderBy(p => p.Number).Select(Of)], s.Topic is { } t ? new(Id(t), t.Name) : null);
+        s.Text, s.Wikipedia, [.. s.Passages.OrderBy(p => p.Number).Select(Of)], s.Topic is null ? null : Topic(s.Topic),
+        [.. s.Highlights.OrderBy(h => h.Id).Select(h => new HighlightView(h.Words, h.Start, Topic(h.Topic)))]);
+
+    private static TopicView Topic(Concept c) => new(Id(c), c.Name);
 
     public static PassageView Of(Passage p) => new(
         p.Number, p.Title, p.Heading, p.Text, WikipediaClient.ArticleUrl(p.Title), WikipediaClient.RevisionUrl(p.RevisionId),
@@ -119,6 +125,8 @@ public static class JourneyEndpoints
                 .SelectMany(c => c.Sections).OrderBy(s => s.Position)
                 .Include(s => s.Passages)
                 .Include(s => s.Topic)
+                .Include(s => s.Highlights).ThenInclude(h => h.Topic)
+                .AsSplitQuery()
                 .AsNoTracking()
                 .ToListAsync(ct)).Select(View.Of), Json));
 
@@ -145,8 +153,8 @@ public static class JourneyEndpoints
             Guid id, string conceptId, HighlightRequest request, JourneyWriter writer, HttpResponse response, CancellationToken ct) =>
         {
             var highlight = OnOneLine(request.Highlight);
-            if (highlight.Length is 0 or > MaxHighlight) response.StatusCode = StatusCodes.Status400BadRequest;
-            else await StreamAsync(await writer.AskAsync(id, Me, IdOf(conceptId), RequestKind.Highlight, highlight: highlight), response, ct);
+            if (highlight.Length is 0 or > MaxHighlight || request.Start < 0) response.StatusCode = StatusCodes.Status400BadRequest;
+            else await StreamAsync(await writer.AskAsync(id, Me, IdOf(conceptId), RequestKind.Highlight, section: request.Section, highlight: highlight, start: request.Start), response, ct);
         });
 
         static string OnOneLine(string? text) =>
