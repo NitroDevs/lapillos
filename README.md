@@ -74,6 +74,19 @@ The model is set by `OpenAI:Model` in `src/Lapillos/appsettings.json`. Each expl
 paid API calls. Journeys are saved as they grow. A Concept
 that is being written is finished and saved even if you close the page.
 
+## One process, as when deployed
+
+Once the web app is built, the server serves it too, so no Vite dev server is needed. This is how the app runs once
+deployed:
+
+```powershell
+npm --prefix src/web run build
+dotnet run --project src/Lapillos -- --webroot ../web/dist
+```
+
+Then open http://localhost:5180. The server serves the web app only when its web root holds an `index.html`: `wwwroot`
+next to the server, or the folder given by `--webroot`. Otherwise it answers only under `/api`, as in development.
+
 ## Wikipedia
 
 Tick **Use Wikipedia** when starting a journey to have its text written from Wikipedia. It is off by default, and a
@@ -122,6 +135,8 @@ src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept
   Citations           Keeps only citations of passages the server handed out, even as the text streams
   ConceptSearch       Keyword search across journeys, with SQLite FTS5
   JourneyExport       A whole journey as one readable JSON file
+  LapillosApp         The whole server, built from configuration, so that tests can run it
+  WebApp              Serves the built web app, when there is one
   ILanguageModel      The seam to the AI provider, implemented for OpenAI
   ScriptedLanguageModel  Writes the same text for every Concept, for trying and testing the app without a key
   Wikipedia           Searches Wikipedia and numbers the passages the model writes from
@@ -183,6 +198,6 @@ npm --prefix src/web exec -- playwright install chromium
 npm --prefix src/web run e2e
 ```
 
-GitHub Actions runs every check, these included, on each push to `main`, `find-and-keep-safe`, `wikipedia-sources` and `export`,
+GitHub Actions runs every check, these included, on each push to `main`, `find-and-keep-safe`, `wikipedia-sources`, `export` and `hosting`,
 and on pull requests.
 Each run keeps the Playwright report and screenshots as an artifact named `playwright`.
