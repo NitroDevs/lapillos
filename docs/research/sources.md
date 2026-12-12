@@ -9,16 +9,19 @@ Anything marked **Estimate** or **Judgement** is mine.
 a number, the model cites those numbers, and the server accepts only numbers it handed out. The app can then show
 the exact passage behind a citation, which the model's memory never could.
 
-Add OpenAI's web search second, limited to a short list of trusted sites. Skip video transcripts, Openverse and
+Add your own Zotero library second. It reuses the same numbered passages, and it turns Lapillos into a research tool:
+journeys can draw on papers you chose, and cite them with your Better BibTeX keys. OpenAI's web search, limited to
+a short list of trusted sites, comes after that. Skip video transcripts, Openverse and
 fetching arbitrary URLs.
 
 | Rank | Source | Value | Effort | Recommendation |
 |---|---|---|---|---|
 | 1 | Wikipedia text | High: broad, citable, free | Medium | **First slice** |
-| 2 | The cited Wikipedia article's lead image | Medium to high | Small, after 1 | Second |
-| 3 | Trusted sites, through OpenAI web search | High where Wikipedia is thin | Medium | Third, after a timing test |
-| 4 | YouTube: a plain "Search YouTube" link | Low to medium | Very small | Any time |
-| 5 | YouTube: found and played in the app | Medium | Medium to large | Wait until the link proves popular |
+| 2 | Your Zotero library, with Better BibTeX keys | High for research | Medium, after 1 | Second |
+| 3 | The cited Wikipedia article's lead image | Medium to high | Small, after 1 | Alongside 2 |
+| 4 | Trusted sites, through OpenAI web search | High where Wikipedia is thin | Medium | After a timing test |
+| 5 | YouTube: a plain "Search YouTube" link | Low to medium | Very small | Any time |
+| 6 | YouTube: found and played in the app | Medium | Medium to large | Wait until the link proves popular |
 | n/a | Openverse, transcripts, arbitrary URLs | Low, or not permitted | n/a | Skip |
 
 ## First slice
@@ -96,6 +99,54 @@ introduction was only 482 characters, so introductions alone are not enough.
 changed](https://en.wikipedia.org/wiki/Wikipedia:Reusing_Wikipedia_content). Adaptations must carry the same
 licence. Whether an AI paraphrase counts as one is a legal question I can't settle. Always attribute, and ask the
 model not to copy phrasing. This matters more once journeys are shared.
+
+### Zotero and Better BibTeX
+
+[Better BibTeX](https://retorque.re/zotero-better-bibtex/) is an add-on for the Zotero reference manager. It gives
+each reference a stable citation key, such as `smith2024concrete`, for use in LaTeX and Markdown. The references
+and PDFs themselves live in Zotero, so Zotero is the Source and Better BibTeX supplies the keys.
+
+**It is useful in both directions:**
+
+1. **Reading in.** A Concept draws on papers in your library, through the same numbered passages as Wikipedia.
+2. **Writing out.** A journey exports as Markdown with `[@citekey]` citations, ready for a paper or notes that
+   already use your `.bib` file.
+
+**Connect through Zotero's online API, not the desktop app.**
+
+| | Zotero Web API | Better BibTeX on the desktop |
+|---|---|---|
+| Works from a hosted server or a phone | **Yes** | No: it listens [only on your own computer](https://retorque.re/zotero-better-bibtex/exporting/json-rpc/) |
+| Zotero must be running | No, but the library must be synced | Yes |
+| Search | [Titles, authors and years, or everything including full text](https://www.zotero.org/support/dev/web_api/v3/basics) | Yes |
+| PDF text | [Yes, for indexed attachments](https://www.zotero.org/support/dev/web_api/v3/fulltext_content) | Attachment details and notes |
+| Citation keys | **Yes** | Yes |
+
+Since Zotero 8, citation keys are [a field in Zotero itself, and they
+sync](https://retorque.re/zotero-better-bibtex/). I confirmed that `citationKey` is in [Zotero's published
+schema](https://api.zotero.org/schema), on 37 of its 40 item types. The other three are notes, attachments and
+annotations. So the server never needs to talk to Better BibTeX. Libraries on older Zotero versions may not have
+the field filled in.
+
+**Access.** The user creates a Zotero API key. [Read access and write access are separate
+permissions](https://www.zotero.org/support/dev/web_api/v3/oauth), so ask for read only. Zotero publishes no fixed
+rate limit, but asks for [no more than four requests at once and for clients to honour its back-off
+headers](https://www.zotero.org/support/dev/web_api/v3/basics).
+
+**First version:** search the library for the Concept, take up to three items, and pass abstracts plus the
+best-matching parts of any PDF text, under the same 12,000-character cap. A citation shows the passage, the
+reference and its key. Export comes next, and is small.
+
+**Watch for:**
+
+- **Private material leaves Zotero.** Passages go to OpenAI, and saved journeys keep a copy. Leave personal notes
+  and annotations out unless the user opts in.
+- **Copyright.** Papers are often not openly licensed. Keep cited passages short. Sharing a journey later would
+  share those excerpts too.
+- **A library is not automatically safe.** A PDF from the web can carry hidden instructions, so the same injection
+  defences apply.
+- **Thin coverage.** Most Concepts outside the user's field will match nothing. Say so, and fall back to the other
+  sources.
 
 ### Images
 
@@ -199,7 +250,7 @@ Concept below them. Bad content can outlive the page it came from.
    that OpenAI reports as consulted and that are on the allowlist.
 5. **Limit what reaches the map.** Cap topic names at about 60 characters on one line, with no URLs. Limit the
    other fields too. The existing schema controls shape, not truth or intent.
-6. **Use fixed addresses.** Fetch only from named Wikimedia hosts, build each URL from a page ID and refuse
+6. **Use fixed addresses.** Fetch only from named Wikimedia hosts and `api.zotero.org`, build each URL from a page or item ID and refuse
    redirects. This follows [OWASP's request forgery
    advice](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html).
    Never fetch an address supplied by the model, the browser or a page.
@@ -252,7 +303,7 @@ While retrieving, show "Reading Wikipedia…" where the gathering dots appear no
 
 **Settings**
 
-- Starting a journey shows switches for Wikipedia, Trusted sites and Images, filled in from the user's defaults.
+- Starting a journey shows switches for Wikipedia, My Zotero library, Trusted sites and Images, filled in from the user's defaults.
   Those begin off, and "Make these my defaults" updates them.
 - A journey copies the defaults when it starts, so later changes to defaults never alter it.
 - Changing a journey's switches affects only text written afterwards. Existing text keeps its sources.
@@ -283,13 +334,15 @@ While retrieving, show "Reading Wikipedia…" where the gathering dots appear no
 - Per user: default source settings. Per journey: its own copy.
 - Per section: each Source's type, title, URL, revision ID, licence, retrieval time, and the cited passage with
   its number. Without the passage, an old citation can't be explained.
+- For Zotero: the item key and citation key as well. The user's Zotero API key is a secret: store it encrypted on
+  the server, never send it to the browser or the model, and let the user remove it.
 - Images: URL, author, licence and file page only, never the file.
 - If YouTube is added: a way to refresh or delete its data within 30 days.
 - Re-check saved links and topic names when loading. Saved does not mean safe.
 
 **Hosting**
 
-- Outbound HTTPS to Wikimedia as well as OpenAI, with private network addresses blocked.
+- Outbound HTTPS to Wikimedia and Zotero as well as OpenAI, with private network addresses blocked.
 - The content security policy must be sent by whatever serves the page.
 - Streaming responses must not be buffered.
 - Before inviting others: sign-in, per-user spending limits, and journeys held by the server. Today the browser
@@ -310,9 +363,13 @@ The first slice needs none of this. It can run locally and forget sources on rel
 5. **Does the seed list match sites you trust?**
 6. **Is a plain YouTube search link enough for now?** Playing videos in the app means a Google Cloud project and a
    published privacy policy.
+7. **Is your Zotero library synced online, and on Zotero 8 or later?** Both are needed for the approach above.
+8. **May passages from your PDFs be sent to OpenAI?** If not, use titles and abstracts only.
 
 ## Not verified
 
+- Zotero search and PDF text against a real library: speed, match quality, and whether a passage can be traced to
+  its page. I checked only the public documentation and schema.
 - Web search speed, retrieved text size and citation behaviour on gpt-6.2-sol.
 - Whether web search can return the passages it read as well as their URLs.
 - How closely gpt-6.2-sol follows the numbering instructions.
