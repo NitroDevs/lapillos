@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using Lapillos;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Lapillos.Tests;
 
@@ -67,7 +68,7 @@ public class WikipediaClientTests
 
         var found = await Client(wikipedia).FindAsync("Mercury", null, null, CancellationToken.None);
 
-        Assert.True(found.Reached);
+        Assert.Null(found.Failure);
         Assert.Equal(
             [
                 (1, "Mercury (planet)", (string?)null, "Mercury is the first planet from the Sun and the smallest in the Solar System.", 2010L),
@@ -168,7 +169,7 @@ public class WikipediaClientTests
 
         var found = await Client(new Answers(search)).FindAsync("Mercury", null, null, CancellationToken.None);
 
-        Assert.True(found.Reached);
+        Assert.Null(found.Failure);
         Assert.Empty(found.Passages);
     }
 
@@ -177,20 +178,22 @@ public class WikipediaClientTests
     {
         var found = await Client(new Answers("""{ "batchcomplete": true }""")).FindAsync("Zzxq", null, null, CancellationToken.None);
 
-        Assert.True(found.Reached);
+        Assert.Null(found.Failure);
         Assert.Empty(found.Passages);
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.InternalServerError, "{}")]
-    [InlineData(HttpStatusCode.TooManyRequests, "{}")]
-    [InlineData(HttpStatusCode.OK, """{ "error": { "code": "maxlag" } }""")]
-    [InlineData(HttpStatusCode.OK, "<html>not json</html>")]
-    public async Task A_failed_search_is_unreachable(HttpStatusCode status, string body)
+    [InlineData(HttpStatusCode.InternalServerError, "{}", WikipediaUse.Unreachable)]
+    [InlineData(HttpStatusCode.TooManyRequests, "{}", WikipediaUse.Limited)]
+    [InlineData(HttpStatusCode.OK, """{ "error": { "code": "ratelimited" } }""", WikipediaUse.Limited)]
+    [InlineData(HttpStatusCode.OK, """{ "error": { "code": "internal_api_error" } }""", WikipediaUse.Unreachable)]
+    [InlineData(HttpStatusCode.OK, "<html>not json</html>", WikipediaUse.Unreachable)]
+    public async Task A_failed_search_says_why(HttpStatusCode status, string body, WikipediaUse failure)
     {
         var found = await Client(new Answers((status, body))).FindAsync("Mercury", null, null, CancellationToken.None);
 
-        Assert.Same(WikipediaFinding.Unreachable, found);
+        Assert.Equal(failure, found.Failure);
+        Assert.Empty(found.Passages);
     }
 
     [Fact]
@@ -200,18 +203,18 @@ public class WikipediaClientTests
 
         var found = await Client(redirect).FindAsync("Mercury", null, null, CancellationToken.None);
 
-        Assert.False(found.Reached);
+        Assert.Equal(WikipediaUse.Unreachable, found.Failure);
         Assert.Single(redirect.Asked);
     }
 
     [Fact]
-    public async Task Too_slow_is_unreachable()
+    public async Task Too_slow_says_so()
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
 
         var found = await Client(new Answers(Search) { Delay = TimeSpan.FromSeconds(10) }).FindAsync("Mercury", null, null, limit.Token);
 
-        Assert.False(found.Reached);
+        Assert.Equal(WikipediaUse.TooSlow, found.Failure);
     }
 
     [Fact]
@@ -243,7 +246,7 @@ public class WikipediaClientTests
         Assert.Equal("https://en.wikipedia.org/w/index.php?oldid=1234", WikipediaClient.RevisionUrl(1234));
     }
 
-    private static WikipediaClient Client(Answers answers) => new(Contact, answers);
+    private static WikipediaClient Client(Answers answers) => new(Contact, NullLogger<WikipediaClient>.Instance, answers);
 
     /// <summary>Answers each request with the next of its replies.</summary>
     private class Answers(params (HttpStatusCode Status, string Body)[] replies) : HttpMessageHandler

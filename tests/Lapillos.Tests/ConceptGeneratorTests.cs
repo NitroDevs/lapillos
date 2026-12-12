@@ -216,7 +216,7 @@ public class ConceptGeneratorTests
 
         Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(5));
         Assert.Equal("Green.", string.Concat(events.OfType<TextEvent>().Select(e => e.Chunk)));
-        Assert.Equal(WikipediaUse.Unreachable, events.OfType<TextCompleteEvent>().Single().Wikipedia);
+        Assert.Equal(WikipediaUse.TooSlow, events.OfType<TextCompleteEvent>().Single().Wikipedia);
     }
 
     [Fact]
@@ -257,7 +257,7 @@ public class ConceptGeneratorTests
         {
             Asked++;
             Question = question;
-            if (!Slow) return new(true, passages ?? []);
+            if (!Slow) return new(passages ?? []);
             try
             {
                 await Task.Delay(Timeout.Infinite, ct);
@@ -265,7 +265,7 @@ public class ConceptGeneratorTests
             catch (OperationCanceledException)
             {
             }
-            return WikipediaFinding.Unreachable;
+            return WikipediaFinding.Failed(WikipediaUse.TooSlow);
         }
     }
 

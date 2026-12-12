@@ -10,7 +10,8 @@ else
 if (builder.Configuration.GetValue<bool>("Wikipedia:Scripted"))
     builder.Services.AddSingleton<IWikipedia, ScriptedWikipedia>();
 else
-    builder.Services.AddSingleton<IWikipedia>(_ => new WikipediaClient(builder.Configuration["Wikipedia:Contact"]!));
+    builder.Services.AddSingleton<IWikipedia>(s => new WikipediaClient(
+        builder.Configuration["Wikipedia:Contact"]!, s.GetRequiredService<ILogger<WikipediaClient>>()));
 builder.Services.AddSingleton<ConceptGenerator>();
 builder.Services.AddSingleton<JourneyWriter>();
 

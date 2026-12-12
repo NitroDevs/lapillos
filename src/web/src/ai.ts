@@ -61,7 +61,7 @@ export interface CrossLink {
 }
 
 /** What Wikipedia gave a Section. */
-export type WikipediaUse = 'Off' | 'Cited' | 'NothingSuitable' | 'Unreachable';
+export type WikipediaUse = 'Off' | 'Cited' | 'NothingSuitable' | 'Unreachable' | 'TooSlow' | 'Limited';
 
 /** A numbered piece of a Wikipedia article that a Section cites. Its links are built by the server. */
 export interface PassageView {

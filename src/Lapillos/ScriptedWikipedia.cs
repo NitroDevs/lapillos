@@ -8,7 +8,7 @@ public class ScriptedWikipedia : IWikipedia
 {
     public const long Revision = 1;
 
-    public Task<WikipediaFinding> FindAsync(string concept, string? start, string? question, CancellationToken ct) => Task.FromResult(new WikipediaFinding(true,
+    public Task<WikipediaFinding> FindAsync(string concept, string? start, string? question, CancellationToken ct) => Task.FromResult(new WikipediaFinding(
     [
         new(1, concept, null, $"A scripted passage that introduces {concept}. It stands in for Wikipedia's introduction.",
             Revision, DateTime.UtcNow),

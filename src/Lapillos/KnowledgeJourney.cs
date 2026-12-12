@@ -33,8 +33,12 @@ public enum WikipediaUse
     Cited,
     /// <summary>Wikipedia was read, but had nothing on this Concept, or nothing the text could use.</summary>
     NothingSuitable,
-    /// <summary>Wikipedia did not answer in time, so the text was written without it.</summary>
+    /// <summary>Wikipedia could not be reached or answered with an error, so the text was written without it.</summary>
     Unreachable,
+    /// <summary>Wikipedia did not answer in time, so the text was written without it.</summary>
+    TooSlow,
+    /// <summary>Wikipedia had been asked too much lately and said so, so the text was written without it.</summary>
+    Limited,
 }
 
 /// <summary>

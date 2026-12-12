@@ -84,7 +84,8 @@ and the server removes any number it did not hand out. Select a number to see th
 sentence. That part is picked by shared words, in the browser, so it can miss: the whole passage is under Sources, below
 the text, with every article cited, its address, and a link to it as it was read. The last line says what was really used.
 
-If Wikipedia has not answered within 1.5 seconds, the text is written from the model alone, and says so. Wikipedia is
+If Wikipedia has not answered within 3 seconds, the text is written from the model alone. The last line then says why:
+it took too long, couldn't be reached, or asked the app to slow down. The server's log has the details. Wikipedia is
 asked one question at a time, at en.wikipedia.org only, as Wikimedia asks. It also asks clients to say who they are:
 the app sends `Lapillos/0.1 (+contact)`, with the contact from `Wikipedia:Contact` in `src/Lapillos/appsettings.json`,
 the project page by default. Clients that don't identify themselves are allowed far fewer requests.

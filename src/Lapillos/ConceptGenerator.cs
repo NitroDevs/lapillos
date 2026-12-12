@@ -8,7 +8,7 @@ namespace Lapillos;
 /// <param name="waitForWikipedia">How long to wait for Wikipedia before writing without it.</param>
 public class ConceptGenerator(ILanguageModel model, IWikipedia wikipedia, TimeSpan? waitForWikipedia = null)
 {
-    public static readonly TimeSpan WikipediaWait = TimeSpan.FromSeconds(1.5);
+    public static readonly TimeSpan WikipediaWait = TimeSpan.FromSeconds(3);
 
     private const int FirstTopics = 4;
     private const int MoreTopics = 3;
@@ -152,7 +152,7 @@ public class ConceptGenerator(ILanguageModel model, IWikipedia wikipedia, TimeSp
                 finding switch
                 {
                     null => WikipediaUse.Off,
-                    { Reached: false } => WikipediaUse.Unreachable,
+                    { Failure: { } failure } => failure,
                     _ when citations.Cited.Count == 0 => WikipediaUse.NothingSuitable,
                     _ => WikipediaUse.Cited,
                 },

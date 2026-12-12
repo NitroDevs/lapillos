@@ -1,7 +1,7 @@
 // Citations in a Section's text: a Passage's number in square brackets, such as [2], straight after punctuation or a
 // space. The server has already removed any number it did not issue. Only the Passages it sends can be opened.
 
-import type { PassageView, SectionView } from './ai';
+import type { PassageView, SectionView, WikipediaUse } from './ai';
 
 export type CitationPart = { text: string } | { number: number };
 
@@ -106,17 +106,24 @@ export function closestPart(passage: string, citing: string): { text: string; cu
 
 const MODEL_ONLY = 'Source: Model. Written by AI and not checked against references.';
 
+/** Why Wikipedia gave a Section nothing, when it should have. */
+const FAILURES: Partial<Record<WikipediaUse, string>> = {
+  Unreachable: "Wikipedia couldn't be reached",
+  TooSlow: 'Wikipedia took too long to answer',
+  Limited: 'Wikipedia asked the app to slow down',
+};
+
 /** The line under a Concept's text, saying what was really used across its Sections. */
 export function sourceLabel(sections: SectionView[]): string {
   const articles = new Set(sections.flatMap((s) => s.passages.map((p: PassageView) => p.title)));
-  const unreachable = sections.some((s) => s.wikipedia === 'Unreachable');
+  const failures = [...new Set(sections.flatMap((s) => (s.wikipedia && FAILURES[s.wikipedia]) || []))];
   if (articles.size > 0) {
     const label =
       `Sources: Wikipedia (${articles.size} ${articles.size === 1 ? 'article' : 'articles'}) and Model. ` +
       'Numbered sentences draw on Wikipedia. The rest is AI knowledge, not checked.';
-    return unreachable ? `${label} Wikipedia couldn't be reached for part of it.` : label;
+    return [label, ...failures.map((f) => `${f} for part of it.`)].join(' ');
   }
-  if (unreachable) return "Source: Model. Wikipedia couldn't be reached.";
+  if (failures.length) return ['Source: Model.', ...failures.map((f) => `${f}.`)].join(' ');
   if (sections.some((s) => s.wikipedia === 'NothingSuitable')) {
     return 'Source: Model. Wikipedia had nothing suitable. Written by AI and not checked against references.';
   }

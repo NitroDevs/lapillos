@@ -110,6 +110,8 @@ test('the label says what was really used', () => {
       " Wikipedia couldn't be reached for part of it.",
   );
   assert.equal(sourceLabel([section('Unreachable')]), "Source: Model. Wikipedia couldn't be reached.");
+  assert.equal(sourceLabel([section('TooSlow'), section('TooSlow')]), 'Source: Model. Wikipedia took too long to answer.');
+  assert.equal(sourceLabel([section('Limited')]), 'Source: Model. Wikipedia asked the app to slow down.');
   assert.equal(
     sourceLabel([section('NothingSuitable')]),
     'Source: Model. Wikipedia had nothing suitable. Written by AI and not checked against references.',

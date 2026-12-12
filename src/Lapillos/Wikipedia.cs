@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -7,11 +8,11 @@ using System.Text.RegularExpressions;
 namespace Lapillos;
 
 /// <summary>What Wikipedia gave for a Concept.</summary>
-/// <param name="Reached">False when Wikipedia did not answer in time, or answered with an error.</param>
 /// <param name="Passages">Numbered from 1, best match first. Empty when nothing suitable was found.</param>
-public record WikipediaFinding(bool Reached, IReadOnlyList<Passage> Passages)
+/// <param name="Failure">Why there was no answer: unreachable, too slow or limited. Empty when there was one.</param>
+public record WikipediaFinding(IReadOnlyList<Passage> Passages, WikipediaUse? Failure = null)
 {
-    public static readonly WikipediaFinding Unreachable = new(false, []);
+    public static WikipediaFinding Failed(WikipediaUse failure) => new([], failure);
 }
 
 /// <summary>The seam to Wikipedia.</summary>
@@ -20,7 +21,7 @@ public interface IWikipedia
     /// <summary>
     /// Finds passages about a Concept. The journey's <paramref name="start"/>, where it is another Concept, tells
     /// meanings of one name apart: Mercury reached from Roman religion is the god. Never throws for Wikipedia's
-    /// failures: those come back as not reached.
+    /// failures: those come back as the finding's Failure.
     /// </summary>
     /// <param name="question">What the reader asks about the Concept, to choose the passages that may answer it.</param>
     Task<WikipediaFinding> FindAsync(string concept, string? start, string? question, CancellationToken ct);
@@ -52,11 +53,13 @@ public partial class WikipediaClient : IWikipedia, IDisposable
 
     private static readonly Uri Api = new($"https://{Host}/w/api.php");
     private readonly HttpClient _http;
+    private readonly ILogger<WikipediaClient> _log;
     private readonly SemaphoreSlim _oneAtATime = new(1);
 
     /// <param name="contact">A web page or address where Wikimedia can reach whoever runs this app.</param>
-    public WikipediaClient(string contact, HttpMessageHandler? handler = null)
+    public WikipediaClient(string contact, ILogger<WikipediaClient> log, HttpMessageHandler? handler = null)
     {
+        _log = log;
         _http = new HttpClient(handler ?? new SocketsHttpHandler
         {
             AllowAutoRedirect = false,
@@ -75,6 +78,7 @@ public partial class WikipediaClient : IWikipedia, IDisposable
 
     public async Task<WikipediaFinding> FindAsync(string concept, string? start, string? question, CancellationToken ct)
     {
+        var started = Stopwatch.GetTimestamp();
         List<Page> pages;
         List<Page> near = [];
         try
@@ -84,10 +88,14 @@ public partial class WikipediaClient : IWikipedia, IDisposable
         }
         catch (Exception e) when (IsWikipediasFault(e))
         {
-            return WikipediaFinding.Unreachable;
+            var failure = FailureOf(e);
+            _log.LogWarning(
+                "Wrote without Wikipedia ({Failure}) after {Elapsed:0} ms: {Reason}",
+                failure, Stopwatch.GetElapsedTime(started).TotalMilliseconds, e.Message);
+            return WikipediaFinding.Failed(failure);
         }
         var chosen = start is null ? pages.Take(Candidates).ToList() : Merge(concept, pages, near);
-        if (chosen.Count == 0) return new(true, []);
+        if (chosen.Count == 0) return new([]);
 
         var best = chosen[0];
         try
@@ -97,8 +105,11 @@ public partial class WikipediaClient : IWikipedia, IDisposable
         catch (Exception e) when (IsWikipediasFault(e))
         {
             // Its introduction will do.
+            _log.LogWarning(
+                "Used only an introduction from Wikipedia ({Failure}) after {Elapsed:0} ms: {Reason}",
+                FailureOf(e), Stopwatch.GetElapsedTime(started).TotalMilliseconds, e.Message);
         }
-        return new(true, Number(best, chosen.Skip(1), $"{question}", DateTime.UtcNow));
+        return new(Number(best, chosen.Skip(1), $"{question}", DateTime.UtcNow));
     }
 
     /// <summary>
@@ -258,8 +269,6 @@ public partial class WikipediaClient : IWikipedia, IDisposable
         parameters["action"] = "query";
         parameters["format"] = "json";
         parameters["formatversion"] = "2";
-        // Wikimedia asks automated clients to back off while its servers are busy.
-        parameters["maxlag"] = "5";
         var query = string.Join('&', parameters.Select(p => $"{p.Key}={Uri.EscapeDataString(p.Value)}"));
         await _oneAtATime.WaitAsync(ct);
         try
@@ -267,7 +276,12 @@ public partial class WikipediaClient : IWikipedia, IDisposable
             using var response = await _http.GetAsync(new Uri(Api, $"?{query}"), ct);
             response.EnsureSuccessStatusCode();
             var json = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
-            if (json.TryGetProperty("error", out _)) throw new HttpRequestException("Wikipedia answered with an error.");
+            if (json.TryGetProperty("error", out var error))
+            {
+                var code = error.TryGetProperty("code", out var c) ? c.ToString() : "";
+                throw new HttpRequestException(
+                    $"Wikipedia answered with the error '{code}'.", null, code == "ratelimited" ? HttpStatusCode.TooManyRequests : null);
+            }
             return json;
         }
         finally
@@ -293,6 +307,13 @@ public partial class WikipediaClient : IWikipedia, IDisposable
     /// </summary>
     private static bool IsWikipediasFault(Exception e) =>
         e is OperationCanceledException or HttpRequestException or JsonException or InvalidOperationException or KeyNotFoundException;
+
+    private static WikipediaUse FailureOf(Exception e) => e switch
+    {
+        OperationCanceledException => WikipediaUse.TooSlow,
+        HttpRequestException { StatusCode: HttpStatusCode.TooManyRequests } => WikipediaUse.Limited,
+        _ => WikipediaUse.Unreachable,
+    };
 
     public void Dispose()
     {
