@@ -8,6 +8,7 @@ public record StartRequest(string? Concept, bool UseWikipedia = false);
 public record LastReadRequest(string ConceptId);
 public record QuestionRequest(string? Question);
 public record OwnTopicRequest(int Section);
+public record HighlightRequest(string? Highlight);
 
 /// <summary>The map, without its text: that can be long, and is read one Concept at a time.</summary>
 public record JourneyView(
@@ -76,6 +77,7 @@ public static class JourneyEndpoints
     private const string Me = "me";
 
     private const int MaxQuestion = 300;
+    private const int MaxHighlight = 1_000;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerOptions.Web)
     {
@@ -130,8 +132,7 @@ public static class JourneyEndpoints
         journeys.MapPost("{id:guid}/concepts/{conceptId}/question", async (
             Guid id, string conceptId, QuestionRequest request, JourneyWriter writer, HttpResponse response, CancellationToken ct) =>
         {
-            // One line, as it becomes a heading.
-            var question = string.Join(' ', (request.Question ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            var question = OnOneLine(request.Question);
             if (question.Length is 0 or > MaxQuestion) response.StatusCode = StatusCodes.Status400BadRequest;
             else await StreamAsync(await writer.AskAsync(id, Me, IdOf(conceptId), RequestKind.Question, question), response, ct);
         });
@@ -139,6 +140,17 @@ public static class JourneyEndpoints
         journeys.MapPost("{id:guid}/concepts/{conceptId}/ownTopic", async (
             Guid id, string conceptId, OwnTopicRequest request, JourneyWriter writer, HttpResponse response, CancellationToken ct) =>
             await StreamAsync(await writer.AskAsync(id, Me, IdOf(conceptId), RequestKind.OwnTopic, section: request.Section), response, ct));
+
+        journeys.MapPost("{id:guid}/concepts/{conceptId}/highlight", async (
+            Guid id, string conceptId, HighlightRequest request, JourneyWriter writer, HttpResponse response, CancellationToken ct) =>
+        {
+            var highlight = OnOneLine(request.Highlight);
+            if (highlight.Length is 0 or > MaxHighlight) response.StatusCode = StatusCodes.Status400BadRequest;
+            else await StreamAsync(await writer.AskAsync(id, Me, IdOf(conceptId), RequestKind.Highlight, highlight: highlight), response, ct);
+        });
+
+        static string OnOneLine(string? text) =>
+            string.Join(' ', (text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
         void MapAsk(string path, RequestKind kind) => journeys.MapPost($"{{id:guid}}/concepts/{{conceptId}}/{path}", async (
             Guid id, string conceptId, JourneyWriter writer, HttpResponse response, CancellationToken ct) =>

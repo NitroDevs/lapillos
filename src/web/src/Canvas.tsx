@@ -249,6 +249,8 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
     const inText = (document.activeElement as HTMLElement | null)?.classList.contains('text');
     const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if (arrow) {
+      // Extends a selection.
+      if (e.shiftKey && inText) return;
       if (arrow[1] && cursorId === openId) {
         // Up and down scroll the text while reading.
         if (!inText) focusStone(cursorId);
@@ -258,6 +260,8 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
       const next = neighbour(arrow[0], arrow[1]);
       if (next) point(next);
     } else if (e.key === 'Escape') {
+      const selection = getSelection();
+      if (isOpen && selection && !selection.isCollapsed) return selection.removeAllRanges();
       if (openId && cursorId !== openId) point(openId);
       else {
         if (!isOpen) setAtRest(true);
@@ -295,8 +299,15 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
     // Unless the reader has moved on meanwhile.
     if (topic && latest.current.isOpen && latest.current.activeId === id) handlers.current.open(topic.id);
   };
-  const handlers = useRef({ open, openAsTopic, showWholeMap });
-  handlers.current = { open, openAsTopic, showWholeMap };
+  const openHighlight = async (id: string, highlight: string, inBackground: boolean) => {
+    const [topic] = await ask(id, 'highlight', { highlight });
+    if (!topic) return false;
+    if (inBackground) explore(topic.id);
+    else if (latest.current.isOpen && latest.current.activeId === id) handlers.current.open(topic.id);
+    return true;
+  };
+  const handlers = useRef({ open, openAsTopic, openHighlight, showWholeMap });
+  handlers.current = { open, openAsTopic, openHighlight, showWholeMap };
   const actions = useMemo<StoneActions>(
     () => ({
       open: (id) => handlers.current.open(id),
@@ -306,6 +317,7 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
       pointAtLink: setPointedLink,
       ask: (id, kind, details) => void ask(id, kind, details),
       openAsTopic: (id, section) => void handlers.current.openAsTopic(id, section),
+      openHighlight: (id, highlight, inBackground) => handlers.current.openHighlight(id, highlight, inBackground),
       showWholeMap: () => handlers.current.showWholeMap(),
     }),
     [ask, explore, setCursor, setHover],

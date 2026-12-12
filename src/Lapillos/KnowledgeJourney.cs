@@ -80,7 +80,9 @@ public class KnowledgeJourney
 
     /// <param name="question">What the reader asks, for <see cref="RequestKind.Question"/>.</param>
     /// <param name="section">The one Section that matters, for <see cref="RequestKind.OwnTopic"/>.</param>
-    public ConceptRequest RequestFor(Concept concept, RequestKind kind, string? question = null, Section? section = null) => new(
+    /// <param name="highlight">What the reader highlighted, for <see cref="RequestKind.Highlight"/>.</param>
+    public ConceptRequest RequestFor(
+        Concept concept, RequestKind kind, string? question = null, Section? section = null, string? highlight = null) => new(
         kind,
         concept.Name,
         [.. PathTo(concept)],
@@ -88,7 +90,8 @@ public class KnowledgeJourney
         [.. ChildrenOf(concept).Select(c => c.Name)],
         section?.Text ?? string.Join("\n\n", concept.Sections.Select(s => s.Text)),
         UseWikipedia,
-        question);
+        question,
+        highlight);
 
     /// <summary>Adds finished text, with the Passages it cites. The first Section makes the Concept an explored one.</summary>
     public void AddSection(
@@ -119,24 +122,20 @@ public class KnowledgeJourney
     }
 
     /// <summary>
-    /// Gives a Section a topic of its own, for good: a Concept already on the map by that name, joined by a Cross-link,
-    /// or else a Related Topic of the Section's Concept, which is added unless it is there.
+    /// Makes a topic the reader asked for, from something in a Concept's text: a Concept already on the map by that
+    /// name, joined by a Cross-link, or else a Related Topic of this Concept, which is added unless it is there.
     /// </summary>
-    public Concept MakeTopic(Concept concept, Section section, RelatedTopic named, DateTime now)
+    /// <param name="section">The Section it is made from, if it is a whole one, which leads to it for good.</param>
+    public Concept MakeTopic(Concept concept, Section? section, RelatedTopic named, DateTime now)
     {
-        if (section.Topic is { } known) return known;
-        if (FindOnMap(named.Name) is { } existing)
-        {
-            Link(concept, "also leads to", existing, now);
-            section.Topic = existing;
-        }
-        else
-        {
-            section.Topic = ChildrenOf(concept).FirstOrDefault(c => c.NameKey == Concept.KeyOf(named.Name))
-                ?? Add(named.Name, named.Why, concept, now);
-        }
+        if (section?.Topic is { } known) return known;
+        var topic = FindOnMap(named.Name);
+        if (topic is not null) Link(concept, "also leads to", topic, now);
+        topic ??= ChildrenOf(concept).FirstOrDefault(c => c.NameKey == Concept.KeyOf(named.Name))
+            ?? Add(named.Name, named.Why, concept, now);
+        if (section is not null) section.Topic = topic;
         UpdatedAt = now;
-        return section.Topic;
+        return topic;
     }
 
     public void Open(Concept concept, DateTime now)

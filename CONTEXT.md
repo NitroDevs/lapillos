@@ -34,6 +34,10 @@ be made a Concept of its own, once: it stays in the text, and leads to that Conc
 **Question**:
 What the reader asks about the open Concept. It heads the Section that answers it.
 
+**Highlight**:
+Words the reader selects in a Concept's text to make a Concept of. The AI names what they stand for. If the map has
+that Concept already, they lead there by a Cross-link.
+
 **Owner**:
 The person a Knowledge Journey belongs to. Always `me` until there is sign-in.
 

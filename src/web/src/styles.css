@@ -883,6 +883,7 @@ button:disabled {
 }
 
 .text {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -1302,6 +1303,43 @@ button:disabled {
   font: 600 15px / 1.4 var(--sans);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+/* Below the selected words, starting near where they end, and always within the text. */
+.highlight {
+  position: absolute;
+  z-index: 3;
+  left: clamp(54px, var(--at), calc(100% - 54px - min(330px, 100% - 108px)));
+  display: flex;
+  gap: 0.35em;
+  max-width: min(330px, 100% - 108px);
+  margin-top: 8px;
+  padding: 11px 18px;
+  border-radius: 21px 24px 20px 23px;
+  background: var(--basalt);
+  color: var(--paper);
+  font: 600 15px / 1.4 var(--sans);
+  white-space: nowrap;
+  user-select: none;
+  box-shadow: 0 16px 34px -14px rgb(37 43 41 / 0.7);
+  animation: appear 180ms;
+}
+.highlight[data-above] {
+  translate: 0 -100%;
+  margin-top: -8px;
+}
+.highlight span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (pointer: coarse) {
+  /* Clear of the handles a phone puts below a selection. */
+  .highlight {
+    margin-top: 30px;
+  }
+}
+[data-small] .highlight {
+  left: clamp(22px, var(--at), calc(100% - 22px - min(300px, 100% - 44px)));
+  max-width: min(300px, 100% - 44px);
 }
 .own-topic:disabled {
   color: #626b66;

@@ -5,6 +5,7 @@ import remarkGfm from 'remark-gfm';
 import { StoneActionsContext } from './actions';
 import { LONGEST_QUESTION, type SectionView } from './ai';
 import { citedArticles, numberOffsets, remarkCitations, sourceLabel } from './citations';
+import { HighlightButton } from './Highlight';
 import { pick } from './layout';
 import { addsText, type Concept } from './journey';
 import { prefersReducedMotion } from './motion';
@@ -228,6 +229,7 @@ function CardFace({ concept, isOpen, links, topics, usesWikipedia }: StoneData) 
             />
           );
         })}
+        {isOpen && reading && <HighlightButton key={concept.id} conceptId={concept.id} body={body} busy={!!concept.busy} />}
         {concept.error && (
           <div className="failure" role="alert">
             <p>

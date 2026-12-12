@@ -186,6 +186,56 @@ test('a question is answered in the text, and its answer becomes a topic', async
   expect(await count()).toBe(before);
 });
 
+test('highlighted words become a topic, and Escape lets go of them', async ({ page }) => {
+  const root = `Lahar ${unique()}`;
+  await startJourney(page, root, { useWikipedia: true });
+  /** Selects from one piece of text to the end of another, as a drag would leave it. */
+  const select = (from: string, to: string) =>
+    card(page).locator('.text > section').first().evaluate((section, [from, to]) => {
+      const walker = document.createTreeWalker(section, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      let started = false;
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const at = node.textContent!.indexOf(from);
+        if (!started && at >= 0) {
+          range.setStart(node, at);
+          started = true;
+        }
+        const end = node.textContent!.indexOf(to);
+        if (started && end >= 0) {
+          range.setEnd(node, end + to.length);
+          break;
+        }
+      }
+      getSelection()!.removeAllRanges();
+      getSelection()!.addRange(range);
+    }, [from, to]);
+
+  await select('the app can be tried', 'the app can be tried');
+  const offer = card(page).getByRole('button', { name: /^Explore “/ });
+  await expect(offer).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(offer).toHaveCount(0);
+  await expectReading(page, root);
+
+  // A citation's number between the words is not one of them.
+  await select('Wikipedia.', 'This one');
+  await expect(offer).toHaveAccessibleName('Explore “Wikipedia. This one” as its own topic');
+
+  // Ctrl-click explores it while the reader reads on.
+  await select('AI provider', 'AI provider');
+  await expect(offer).toHaveAccessibleName('Explore “AI provider” as its own topic');
+  await page.screenshot({ path: test.info().outputPath('highlight.png') });
+  await offer.click({ modifiers: ['Control'] });
+  await expect(page.locator('button.pebble', { hasText: 'AI provider' })).toContainText('Ready to read');
+  await expect(offer).toHaveCount(0);
+  await expectReading(page, root);
+
+  await select('fixed list', 'fixed list');
+  await offer.click();
+  await expectReading(page, 'fixed list');
+});
+
 test('the library narrows by subject, keeps its place, and deletes', async ({ page }) => {
   const root = `Maar ${unique()}`;
   await startJourney(page, root);

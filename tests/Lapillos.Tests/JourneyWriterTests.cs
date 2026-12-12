@@ -143,6 +143,29 @@ public sealed class JourneyWriterTests : IDisposable
     }
 
     [Fact]
+    public async Task Highlighted_words_become_a_topic_or_a_cross_link()
+    {
+        var writer = Writer(new() { Json = ConceptGeneratorTests.Connections(topics: ["Stomata", "Sap"]) });
+        var journey = await writer.StartAsync("Leaf", "me");
+        await Finish(await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.Explore));
+        var concepts = (await writer.FindAsync(journey.Id, "me"))!.Concepts;
+        var (stomata, sap) = (concepts.Single(c => c.Name == "Stomata"), concepts.Single(c => c.Name == "Sap"));
+        var plain = Writer(new() { Json = """{ "summary": "s", "relatedTopics": [], "crossLinks": [] }""" });
+        await Finish(await plain.AskAsync(journey.Id, "me", stomata.Id, RequestKind.Explore));
+        await Finish(await plain.AskAsync(journey.Id, "me", sap.Id, RequestKind.Explore));
+        var naming = Writer(new() { Json = """{ "name": "Cuticle", "why": "w" }""" });
+
+        var made = await Finish(await naming.AskAsync(journey.Id, "me", stomata.Id, RequestKind.Highlight, highlight: "waxy cuticle"));
+        var linked = await Finish(await naming.AskAsync(journey.Id, "me", stomata.Id, RequestKind.Highlight, highlight: "sap"));
+
+        var cuticle = Assert.Single(made.OfType<ConnectedEvent>().Single().Concepts);
+        Assert.Equal(("Cuticle", View.Id(stomata)), (cuticle.Name, cuticle.ParentId));
+        var connected = linked.OfType<ConnectedEvent>().Single();
+        Assert.Equal(View.Id(sap), Assert.Single(connected.Concepts).Id);
+        Assert.Equal((View.Id(stomata), View.Id(sap)), (connected.CrossLinks.Single().From, connected.CrossLinks.Single().To));
+    }
+
+    [Fact]
     public async Task An_answers_topic_explored_elsewhere_first_leads_there_instead()
     {
         var writer = Writer(new() { Json = ConceptGeneratorTests.Connections(topics: ["Stomata"]) });

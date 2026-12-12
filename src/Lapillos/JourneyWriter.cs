@@ -69,8 +69,10 @@ public class JourneyWriter(
 
     /// <param name="question">What the reader asks, for <see cref="RequestKind.Question"/>.</param>
     /// <param name="section">The position of the Section to name, for <see cref="RequestKind.OwnTopic"/>.</param>
+    /// <param name="highlight">What the reader highlighted, for <see cref="RequestKind.Highlight"/>.</param>
     public async Task<Answer> AskAsync(
-        Guid journeyId, string ownerId, int conceptId, RequestKind kind, string? question = null, int? section = null)
+        Guid journeyId, string ownerId, int conceptId, RequestKind kind,
+        string? question = null, int? section = null, string? highlight = null)
     {
         ConceptRequest? request = null;
         Concept? existing = null;
@@ -99,7 +101,7 @@ public class JourneyWriter(
                 }
             }
             _writing[concept.Id] = kind;
-            request = journey.RequestFor(concept, kind, question, part);
+            request = journey.RequestFor(concept, kind, question, part, highlight);
         });
 
         var events = Channel.CreateUnbounded<JourneyEvent>();
@@ -151,8 +153,8 @@ public class JourneyWriter(
                         break;
                     case SummaryEvent s: about = s; break;
                     case CrossLinksEvent l: links = l.Links; break;
-                    case RelatedTopicsEvent named when section is { } position:
-                        events.TryWrite(await MakeTopicAsync(journeyId, ownerId, conceptId, position, named.Topics.Single()));
+                    case RelatedTopicsEvent named when request.Kind is RequestKind.OwnTopic or RequestKind.Highlight:
+                        events.TryWrite(await MakeTopicAsync(journeyId, ownerId, conceptId, section, named.Topics.Single()));
                         break;
                     case RelatedTopicsEvent topics:
                         events.TryWrite(await ConnectAsync(journeyId, ownerId, conceptId, about, links, topics.Topics));
@@ -193,14 +195,14 @@ public class JourneyWriter(
         return new ConnectedEvent(about.Text, [.. newConcepts.Select(View.Of)], [.. newLinks.Select(View.Of)]);
     }
 
-    private async Task<JourneyEvent> MakeTopicAsync(Guid journeyId, string ownerId, int conceptId, int position, RelatedTopic named)
+    private async Task<JourneyEvent> MakeTopicAsync(Guid journeyId, string ownerId, int conceptId, int? position, RelatedTopic named)
     {
         List<Concept> topics = [];
         List<CrossLink> newLinks = [];
         await ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) =>
         {
             var crossLinks = journey.CrossLinks.Count;
-            topics = [journey.MakeTopic(concept, concept.Sections.Single(s => s.Position == position), named, DateTime.UtcNow)];
+            topics = [journey.MakeTopic(concept, concept.Sections.SingleOrDefault(s => s.Position == position), named, DateTime.UtcNow)];
             newLinks = [.. journey.CrossLinks.Skip(crossLinks)];
         });
         return new ConnectedEvent("", [.. topics.Select(View.Of)], [.. newLinks.Select(View.Of)]);

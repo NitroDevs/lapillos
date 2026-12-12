@@ -1,7 +1,7 @@
 // The client side of /api. Asking about a Concept answers with one JSON event per line.
 
 export type ExplorationStatus = 'Unexplored' | 'Loading' | 'Reading';
-export type RequestKind = 'explore' | 'tellMeMore' | 'moreTopics' | 'question' | 'ownTopic';
+export type RequestKind = 'explore' | 'tellMeMore' | 'moreTopics' | 'question' | 'ownTopic' | 'highlight';
 
 /** What some kinds of request need to say. */
 export interface Details {
@@ -9,6 +9,8 @@ export interface Details {
   question?: string;
   /** Which Section would be a topic of its own, for 'ownTopic'. */
   section?: number;
+  /** The words the reader selected, for 'highlight'. */
+  highlight?: string;
 }
 
 /** The server takes no longer question than this. */
