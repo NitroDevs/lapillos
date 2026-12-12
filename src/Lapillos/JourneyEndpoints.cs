@@ -84,6 +84,9 @@ public static class JourneyEndpoints
         journeys.MapGet("{id:guid}", async (Guid id, JourneyWriter writer) =>
             await writer.FindAsync(id, Me) is { } journey ? Results.Json(View.Of(journey), Json) : Results.NotFound());
 
+        journeys.MapDelete("{id:guid}", async (Guid id, JourneyWriter writer) =>
+            await writer.DeleteAsync(id, Me) ? Results.NoContent() : Results.NotFound());
+
         journeys.MapGet("{id:guid}/concepts/{conceptId}/sections", (Guid id, string conceptId, LapillosDb db, CancellationToken ct) =>
             db.Journeys
                 .Where(j => j.Id == id && j.OwnerId == Me)

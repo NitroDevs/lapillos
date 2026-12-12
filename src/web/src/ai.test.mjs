@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
-import { askAbout, ConceptError, LostTouchError, readLines } from './ai.ts';
+import { askAbout, ConceptError, deleteJourney, LostTouchError, readLines } from './ai.ts';
 
 const bytes = (text) => new TextEncoder().encode(text);
 const bodyOf = (...parts) => new ReadableStream({
@@ -44,3 +44,14 @@ test('an error event, a dropped stream and a bad status all fail with a readable
   await assert.rejects(ask, /500/);
 });
 
+
+test('deleting a journey asks the server once, and says so when it is already gone', async () => {
+  const asked = [];
+  globalThis.fetch = async (url, init) => {
+    asked.push([url, init.method]);
+    return new Response(null, { status: asked.length === 1 ? 204 : 404 });
+  };
+  await deleteJourney('j1');
+  assert.deepEqual(asked, [['/api/journeys/j1', 'DELETE']]);
+  await assert.rejects(() => deleteJourney('j1'), (e) => e instanceof ConceptError && /couldn't be found/.test(e.message));
+});

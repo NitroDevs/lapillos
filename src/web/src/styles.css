@@ -842,6 +842,50 @@ button:disabled {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.confirm {
+  width: min(480px, 90vw);
+  padding: 28px 30px 26px;
+  border: 0;
+  border-radius: 26px 22px 28px 24px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 24px 50px -24px rgb(37 43 41 / 0.6);
+}
+.confirm::backdrop {
+  background: rgb(43 50 48 / 0.35);
+}
+.confirm h2 {
+  margin: 0 0 12px;
+  font: 500 24px / 1.2 var(--serif);
+}
+.confirm p {
+  margin: 0 0 20px;
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+.confirm [role='alert'] {
+  color: var(--ember);
+  font-weight: 600;
+}
+.confirm div {
+  display: flex;
+  gap: 10px;
+}
+.confirm button {
+  height: 44px;
+  padding: 0 20px;
+  border-radius: 23px 21px 24px 22px;
+  background: var(--ash);
+  font-weight: 600;
+}
+.confirm .danger {
+  background: var(--ember);
+  color: #fff;
+}
+.confirm button:disabled {
+  opacity: 0.5;
+}
 .toolbar {
   position: absolute;
   z-index: 5;

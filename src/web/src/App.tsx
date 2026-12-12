@@ -69,7 +69,18 @@ export function App() {
 
   return (
     <>
-      {journey && <Canvas key={journey.id} saved={journey} onLeave={() => go('/')} />}
+      {journey && (
+        <Canvas
+          key={journey.id}
+          saved={journey}
+          onLeave={() => go('/')}
+          onDeleted={() => {
+            // Replaced, so that Back does not return to a journey that is gone.
+            history.replaceState(null, '', '/');
+            void followAddress();
+          }}
+        />
+      )}
       {(!journey || leaving) && (
         <Start onStart={start} onOpen={(id) => go(addressOf(id))} leaving={leaving} opening={opening} error={error} />
       )}

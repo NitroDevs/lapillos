@@ -86,6 +86,11 @@ export const recentJourneys = async (): Promise<RecentJourney[]> => (await call(
 
 export const fetchJourney = async (id: string): Promise<JourneyView> => (await call(`/${id}`)).json();
 
+/** Deletes a journey with everything in it, for good. */
+export const deleteJourney = async (id: string) => {
+  await call(`/${id}`, { method: 'DELETE' });
+};
+
 export const fetchSections = async (journeyId: string, conceptId: string): Promise<string[]> =>
   (await call(`/${journeyId}/concepts/${conceptId}/sections`)).json();
 

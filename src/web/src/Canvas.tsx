@@ -3,6 +3,7 @@ import { MiniMap, ReactFlow, ReactFlowProvider, useReactFlow, useViewportStore, 
 import { StoneActionsContext, type StoneActions } from './actions';
 import { sameName, type JourneyView } from './ai';
 import { Connections } from './Connections';
+import { DeleteJourney } from './DeleteJourney';
 import { foregroundOf, hasCrossLinks, useHover } from './focus';
 import { Ground } from './Ground';
 import { useJourney, type CrossLink } from './journey';
@@ -27,7 +28,14 @@ const viewportOn = (s: { x: number; y: number }) => ({
 });
 const glide = (t: number) => 1 - (1 - t) ** 3;
 
-export function Canvas(props: { saved: JourneyView; onLeave: () => void }) {
+interface CanvasProps {
+  saved: JourneyView;
+  onLeave: () => void;
+  /** Called once the journey has been deleted. */
+  onDeleted: () => void;
+}
+
+export function Canvas(props: CanvasProps) {
   return (
     <ReactFlowProvider>
       <Map_ {...props} />
@@ -35,7 +43,7 @@ export function Canvas(props: { saved: JourneyView; onLeave: () => void }) {
   );
 }
 
-function Map_({ saved, onLeave }: { saved: JourneyView; onLeave: () => void }) {
+function Map_({ saved, onLeave, onDeleted }: CanvasProps) {
   const { journey, explore, ask, markOpened, loadText } = useJourney(saved);
   const flow = useReactFlow();
   const zoom = useViewportStore((s) => s.transform[2]);
@@ -57,6 +65,7 @@ function Map_({ saved, onLeave }: { saved: JourneyView; onLeave: () => void }) {
   const [card, setCard] = useState(cardSize);
   const [cameraMove, setCameraMove] = useState({ to: 'card' as 'card' | 'map', count: 0 });
   const [strayed, setStrayed] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   // ---- Layout -------------------------------------------------------------------------------------
 
@@ -217,7 +226,7 @@ function Map_({ saved, onLeave }: { saved: JourneyView; onLeave: () => void }) {
   };
 
   const onKey = (e: KeyboardEvent) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || confirmingDelete) return;
     const inText = (document.activeElement as HTMLElement | null)?.classList.contains('text');
     const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if (arrow) {
@@ -369,7 +378,17 @@ function Map_({ saved, onLeave }: { saved: JourneyView; onLeave: () => void }) {
         <div className="masthead">
           <strong>Lapillos</strong>
           <button onClick={onLeave}>All journeys</button>
+          <button onClick={() => setConfirmingDelete(true)}>Delete journey</button>
         </div>
+        {confirmingDelete && (
+          <DeleteJourney
+            journeyId={journey.id}
+            name={concepts[journey.rootId].name}
+            explored={all.filter((c) => c.status !== 'Unexplored').length}
+            onDeleted={onDeleted}
+            onCancel={() => setConfirmingDelete(false)}
+          />
+        )}
 
         <nav className="toolbar" aria-label="Map">
           <button onClick={back} disabled={!previousConcept} title="Backspace">

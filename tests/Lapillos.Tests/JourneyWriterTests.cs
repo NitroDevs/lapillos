@@ -125,6 +125,70 @@ public sealed class JourneyWriterTests : IDisposable
         Assert.Null(await writer.FindAsync(journey.Id, "you"));
     }
 
+    [Fact]
+    public async Task Deleting_a_journey_removes_everything_in_it_and_nothing_else()
+    {
+        var writer = Writer(new() { Json = ConceptGeneratorTests.Connections(topics: ["Stomata", "Chlorophyll"]) });
+        var kept = await writer.StartAsync("Rivers", "me");
+        await Finish(await writer.AskAsync(kept.Id, "me", kept.Root.Id, RequestKind.Explore));
+        var journey = await writer.StartAsync("Leaf", "me");
+        await Explore(journey.Root.Id);
+        var (stomata, chlorophyll) = await Child(journey.Root.Id, "Stomata", "Chlorophyll");
+        await Explore(chlorophyll);
+        var (laterStomata, _) = await Child(chlorophyll, "Stomata", "Stomata");
+        await Explore(stomata);
+        // Stomata is on the map by now, so exploring Chlorophyll's own "Stomata" adds a Cross-link instead.
+        await Explore(laterStomata);
+        Assert.Single((await writer.FindAsync(journey.Id, "me"))!.CrossLinks);
+
+        Assert.True(await writer.DeleteAsync(journey.Id, "me"));
+
+        Assert.Null(await writer.FindAsync(journey.Id, "me"));
+        Assert.False(await writer.DeleteAsync(journey.Id, "me"));
+        Assert.Equal(3, (await writer.FindAsync(kept.Id, "me"))!.Concepts.Count);
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+        Assert.Equal(1, await db.Database.SqlQuery<int>($"SELECT COUNT(*) AS Value FROM Sections").SingleAsync());
+        Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT COUNT(*) AS Value FROM CrossLinks").SingleAsync());
+        Assert.Equal(3, await db.Database.SqlQuery<int>($"SELECT COUNT(*) AS Value FROM Concepts").SingleAsync());
+
+        async Task Explore(int conceptId) => await Finish(await writer.AskAsync(journey.Id, "me", conceptId, RequestKind.Explore));
+        async Task<(int, int)> Child(int parentId, string first, string second)
+        {
+            var saved = (await writer.FindAsync(journey.Id, "me"))!;
+            var children = saved.ChildrenOf(saved.Concepts.Single(c => c.Id == parentId)).ToList();
+            return (children.Single(c => c.Name == first).Id, children.Single(c => c.Name == second).Id);
+        }
+    }
+
+    [Fact]
+    public async Task Someone_elses_journey_cannot_be_deleted()
+    {
+        var writer = Writer(new());
+        var journey = await writer.StartAsync("Leaf", "me");
+
+        Assert.False(await writer.DeleteAsync(journey.Id, "you"));
+        Assert.NotNull(await writer.FindAsync(journey.Id, "me"));
+    }
+
+    [Fact]
+    public async Task Writing_for_a_deleted_journey_ends_without_saving_anything()
+    {
+        var gate = new TaskCompletionSource();
+        var writer = Writer(new() { Gate = gate.Task });
+        var journey = await writer.StartAsync("Leaf", "me");
+        var answer = await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.Explore);
+
+        Assert.True(await writer.DeleteAsync(journey.Id, "me"));
+        gate.SetResult();
+        await Finish(answer);
+
+        Assert.Null(await writer.FindAsync(journey.Id, "me"));
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+        Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT COUNT(*) AS Value FROM Concepts").SingleAsync());
+    }
+
     private JourneyWriter Writer(FakeModel model) => new(
         services.GetRequiredService<IServiceScopeFactory>(), new ConceptGenerator(model), model, NullLogger<JourneyWriter>.Instance);
 

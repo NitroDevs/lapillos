@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text;
 using System.Threading.Channels;
+using Microsoft.EntityFrameworkCore;
 
 namespace Lapillos;
 
@@ -35,6 +36,27 @@ public class JourneyWriter(
     {
         await using var scope = scopes.CreateAsyncScope();
         return await LoadAsync(scope.ServiceProvider.GetRequiredService<LapillosDb>(), journeyId, ownerId, null);
+    }
+
+    /// <summary>
+    /// Deletes a Knowledge Journey with everything in it, for good. Writing still under way for it finds nothing
+    /// to save, and ends.
+    /// </summary>
+    /// <returns>False when there is no such journey for this Owner.</returns>
+    public async Task<bool> DeleteAsync(Guid journeyId, string ownerId)
+    {
+        await _changing.WaitAsync();
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            // Its Concepts, Sections and Cross-links go with it, by the database's cascading deletes.
+            return await db.Journeys.Where(j => j.Id == journeyId && j.OwnerId == ownerId).ExecuteDeleteAsync() > 0;
+        }
+        finally
+        {
+            _changing.Release();
+        }
     }
 
     public Task<bool> OpenAsync(Guid journeyId, string ownerId, int conceptId) =>
