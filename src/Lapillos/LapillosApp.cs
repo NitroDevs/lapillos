@@ -13,10 +13,7 @@ public static class LapillosApp
         var access = builder.Configuration.AccessSettings();
         StartupChecks.Check(builder.Configuration, builder.Environment, access);
 
-        if (builder.Configuration["LanguageModel"] == "Scripted")
-            builder.Services.AddSingleton<ILanguageModel, ScriptedLanguageModel>();
-        else
-            builder.Services.AddSingleton<ILanguageModel, OpenAiLanguageModel>();
+        builder.Services.AddLanguageModel(builder.Configuration);
         if (builder.Configuration.GetValue<bool>("Wikipedia:Scripted"))
             builder.Services.AddSingleton<IWikipedia, ScriptedWikipedia>();
         else

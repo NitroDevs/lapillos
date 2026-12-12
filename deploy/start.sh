@@ -16,7 +16,7 @@ as_app=(setpriv --reuid=app --regid=app --init-groups --inh-caps=-all)
 
 if [[ -n "${TUNNEL_TOKEN:-}" ]]; then
   # cloudflared reads the token from TUNNEL_TOKEN, so it never appears in the list of running processes.
-  "${as_app[@]}" env -u OpenAI__ApiKey cloudflared tunnel --no-autoupdate run &
+  "${as_app[@]}" env -u OpenAI__ApiKey -u Gemini__ApiKey cloudflared tunnel --no-autoupdate run &
 else
   echo "TUNNEL_TOKEN is not set, so cloudflared is not started." >&2
 fi

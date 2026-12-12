@@ -110,8 +110,9 @@ public class ConceptGenerator(ILanguageModel model, IWikipedia wikipedia, TimeSp
         }
         """;
 
-    private record Connections(string Summary, string? Subject, RelatedTopic[] RelatedTopics, ConnectionsLink[] CrossLinks);
-    private record ConnectionsLink(string Other, string Subject, string Label);
+    // Every field may be missing or null: providers promise the schema's shape, not its values.
+    private record Connections(string? Summary, string? Subject, RelatedTopic?[]? RelatedTopics, ConnectionsLink?[]? CrossLinks);
+    private record ConnectionsLink(string? Other, string? Subject, string? Label);
 
     public async IAsyncEnumerable<ConceptEvent> StreamAsync(
         ConceptRequest request, [EnumeratorCancellation] CancellationToken ct)
@@ -163,11 +164,11 @@ public class ConceptGenerator(ILanguageModel model, IWikipedia wikipedia, TimeSp
         {
             var count = request.Kind == RequestKind.Explore ? FirstTopics : MoreTopics;
             var json = await model.GetJsonAsync(ConnectingRules, ConnectingTask(request, text, count), ConnectionsSchema, ct);
-            var found = JsonSerializer.Deserialize<Connections>(json, JsonSerializerOptions.Web)!;
+            var found = ReadJson<Connections>(json);
 
-            yield return new SummaryEvent(found.Summary, Enum.TryParse<Subject>(found.Subject, out var subject) ? subject : null);
-            yield return new CrossLinksEvent(UsableLinks(request, found.CrossLinks));
-            yield return new RelatedTopicsEvent(NewTopics(request, found.RelatedTopics, count));
+            yield return new SummaryEvent(found.Summary?.Trim() ?? "", SubjectNamed(found.Subject));
+            yield return new CrossLinksEvent(UsableLinks(request, found.CrossLinks ?? []));
+            yield return new RelatedTopicsEvent(NewTopics(request, found.RelatedTopics ?? [], count));
         }
 
         yield return new DoneEvent();
@@ -194,8 +195,8 @@ public class ConceptGenerator(ILanguageModel model, IWikipedia wikipedia, TimeSp
 
             Name the one topic {(request.Highlight is null ? "this part" : "the highlighted words")} would be on its own.
             """, NameSchema, ct);
-        var topic = JsonSerializer.Deserialize<RelatedTopic>(json, JsonSerializerOptions.Web)!;
-        topic = topic with { Name = topic.Name.Trim() };
+        var found = ReadJson<RelatedTopic>(json);
+        var topic = new RelatedTopic(found.Name?.Trim() ?? "", found.Why?.Trim() ?? "");
         if (topic.Name.Length == 0 || Same(topic.Name, request.Concept))
             throw new LanguageModelException($"The AI found no topic here apart from {request.Concept} itself.");
         return topic;
@@ -290,23 +291,55 @@ public class ConceptGenerator(ILanguageModel model, IWikipedia wikipedia, TimeSp
     private static IEnumerable<string> Linkable(ConceptRequest request) =>
         request.OnMap.Where(name => request.Path.Length == 0 || !Same(name, request.Path[^1]));
 
-    private static List<RelatedTopic> NewTopics(ConceptRequest request, RelatedTopic[] topics, int count)
+    /// <summary>
+    /// Reads the model's JSON. A provider guarantees valid JSON at most, so an answer that can't be read is the AI's
+    /// failure, told to the reader, and a stray markdown fence around it is ignored.
+    /// </summary>
+    private static T ReadJson<T>(string json) where T : class
+    {
+        var trimmed = Regex.Replace(json.Trim(), @"\A```(?:json)?\s*(.*?)\s*```\z", "$1", RegexOptions.Singleline);
+        try
+        {
+            return JsonSerializer.Deserialize<T>(trimmed, JsonSerializerOptions.Web)
+                ?? throw new LanguageModelException("The AI's answer was empty. Try again.");
+        }
+        catch (JsonException e)
+        {
+            throw new LanguageModelException("The AI's answer couldn't be read. Try again.", e);
+        }
+    }
+
+    /// <summary>Some providers change the capitalization of a schema's enum values.</summary>
+    private static Subject? SubjectNamed(string? name) =>
+        Enum.GetValues<Subject>().Select(s => (Subject?)s).FirstOrDefault(s => name is not null && Same(s.ToString()!, name));
+
+    private static List<RelatedTopic> NewTopics(ConceptRequest request, RelatedTopic?[] topics, int count)
     {
         var taken = new HashSet<string>([request.Concept, .. request.OnMap, .. request.Offered], StringComparer.OrdinalIgnoreCase);
         return [.. topics
-            .Select(t => t with { Name = t.Name.Trim() })
+            .OfType<RelatedTopic>()
+            .Select(t => new RelatedTopic(t.Name?.Trim() ?? "", t.Why?.Trim() ?? ""))
             .Where(t => t.Name.Length > 0 && taken.Add(t.Name))
             .Take(count)];
     }
 
-    private static List<SuggestedCrossLink> UsableLinks(ConceptRequest request, ConnectionsLink[] links) =>
+    /// <summary>
+    /// A link whose direction can't be told apart is dropped, since read the wrong way round it would say something
+    /// untrue. Capitalization doesn't matter: "Other" is "other".
+    /// </summary>
+    private static List<SuggestedCrossLink> UsableLinks(ConceptRequest request, ConnectionsLink?[] links) =>
         [.. links
-            .Where(link => Linkable(request).Any(name => Same(name, link.Other)))
-            .DistinctBy(link => link.Other, StringComparer.OrdinalIgnoreCase)
-            .Take(MaxCrossLinks)
-            .Select(link => link.Subject == "other"
-                ? new SuggestedCrossLink(link.Other, link.Label, request.Concept)
-                : new SuggestedCrossLink(request.Concept, link.Label, link.Other))];
+            .OfType<ConnectionsLink>()
+            .Where(link => link.Other is not null && link.Subject is not null && !string.IsNullOrWhiteSpace(link.Label))
+            .Where(link => Same(link.Subject!, "other") || Same(link.Subject!, "thisConcept"))
+            .Select(link => Linkable(request).FirstOrDefault(name => Same(name, link.Other!)) is { } other
+                ? Same(link.Subject!, "other")
+                    ? new SuggestedCrossLink(other, link.Label!.Trim(), request.Concept)
+                    : new SuggestedCrossLink(request.Concept, link.Label!.Trim(), other)
+                : null)
+            .OfType<SuggestedCrossLink>()
+            .DistinctBy(link => Same(link.From, request.Concept) ? link.To : link.From, StringComparer.OrdinalIgnoreCase)
+            .Take(MaxCrossLinks)];
 
     private static bool Same(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
 }

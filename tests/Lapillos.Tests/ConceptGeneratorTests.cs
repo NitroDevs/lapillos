@@ -55,6 +55,97 @@ public class ConceptGeneratorTests
             links);
     }
 
+    [Theory]
+    [InlineData("other")]
+    [InlineData("Other")]
+    [InlineData("OTHER")]
+    public async Task A_cross_link_keeps_its_direction_whatever_the_capitalization(string subject)
+    {
+        var model = new FakeModel
+        {
+            Json = Connections(links: $$"""{ "other": "stomata", "subject": "{{subject}}", "label": " bring air to " }"""),
+        };
+
+        var links = (await Run(model, Explore)).OfType<CrossLinksEvent>().Single().Links;
+
+        Assert.Equal([new SuggestedCrossLink("Stomata", "bring air to", "Chlorophyll")], links);
+    }
+
+    [Fact]
+    public async Task A_cross_link_whose_direction_is_unclear_is_left_out()
+    {
+        var model = new FakeModel
+        {
+            Json = Connections(links: """
+                { "other": "Stomata", "subject": "both", "label": "bring air to" },
+                { "other": "Stomata", "label": "bring air to" },
+                { "other": "Photosystem II", "subject": "ThisConcept", "label": "" },
+                { "other": "Photosystem II", "subject": "ThisConcept", "label": "sits in" }
+                """),
+        };
+
+        var links = (await Run(model, Explore)).OfType<CrossLinksEvent>().Single().Links;
+
+        Assert.Equal([new SuggestedCrossLink("Chlorophyll", "sits in", "Photosystem II")], links);
+    }
+
+    [Theory]
+    [InlineData("LivingThings", Subject.LivingThings)]
+    [InlineData("livingThings", Subject.LivingThings)]
+    [InlineData("LIVINGTHINGS", Subject.LivingThings)]
+    [InlineData("Living things", null)]
+    [InlineData("3", null)]
+    [InlineData(null, null)]
+    public async Task The_subject_is_read_whatever_the_capitalization(string? given, Subject? expected)
+    {
+        var model = new FakeModel { Json = Connections(subject: given) };
+
+        var summary = (await Run(model, Explore)).OfType<SummaryEvent>().Single();
+
+        Assert.Equal(expected, summary.Subject);
+    }
+
+    [Theory]
+    [InlineData("{ \"summary\": \"Green.\", ")]
+    [InlineData("Sure! Here it is.")]
+    [InlineData("")]
+    [InlineData("null")]
+    public async Task An_answer_that_cant_be_read_is_told_to_the_reader(string json)
+    {
+        var e = await Assert.ThrowsAsync<LanguageModelException>(() => Run(new FakeModel { Json = json }, Explore));
+
+        Assert.StartsWith("The AI's answer", e.Message);
+    }
+
+    [Fact]
+    public async Task An_answer_in_a_markdown_fence_or_with_fields_missing_is_still_read()
+    {
+        var model = new FakeModel
+        {
+            Json = """
+                ```json
+                { "summary": " Green. ", "relatedTopics": [null, { "name": "Leaf" }, { "why": "w" }] }
+                ```
+                """,
+        };
+
+        var events = await Run(model, Explore);
+
+        Assert.Equal("Green.", events.OfType<SummaryEvent>().Single().Text);
+        Assert.Empty(events.OfType<CrossLinksEvent>().Single().Links);
+        Assert.Equal([new RelatedTopic("Leaf", "")], events.OfType<RelatedTopicsEvent>().Single().Topics);
+    }
+
+    [Fact]
+    public async Task A_name_left_out_of_the_answer_is_no_topic()
+    {
+        var e = await Assert.ThrowsAsync<LanguageModelException>(() => Run(
+            new FakeModel { Json = """{ "why": "w" }""" },
+            Explore with { Kind = RequestKind.OwnTopic, Text = "Magnesium sits at its centre." }));
+
+        Assert.Contains("no topic", e.Message);
+    }
+
     [Fact]
     public async Task Tell_me_more_only_writes()
     {
@@ -269,9 +360,10 @@ public class ConceptGeneratorTests
         }
     }
 
-    internal static string Connections(string[]? topics = null, string links = "") => $$"""
+    internal static string Connections(string[]? topics = null, string links = "", string? subject = null) => $$"""
         {
           "summary": "Green.",
+          "subject": {{System.Text.Json.JsonSerializer.Serialize(subject)}},
           "relatedTopics": [{{string.Join(",", (topics ?? ["Leaf"]).Select(t => $$"""{ "name": "{{t}}", "why": "w" }"""))}}],
           "crossLinks": [{{links}}]
         }

@@ -36,7 +36,8 @@ See [CONTEXT.md](CONTEXT.md) for the vocabulary used in the code and this docume
 
 ## Getting started
 
-You need the .NET 11 SDK, Node 24 or later, and an OpenAI API key.
+You need the .NET 11 SDK, Node 24 or later, and an OpenAI API key. To write with Gemini instead, see
+[Choosing the AI](#choosing-the-ai).
 
 Save the key once. It is stored in .NET user secrets, outside this repo:
 
@@ -60,7 +61,7 @@ dotnet run --project src/Lapillos
 npm --prefix src/web run dev
 ```
 
-To try the app without an OpenAI key, start the server with the scripted model instead. It writes the same few
+To try the app without a key, start the server with the scripted model instead. It writes the same few
 sentences for every Concept, and offers Related Topics from a fixed list, at no cost:
 
 ```powershell
@@ -70,9 +71,41 @@ dotnet run --project src/Lapillos -- --LanguageModel Scripted
 Add `--Wikipedia:Scripted true` as well to try Use Wikipedia without going online: it gives the same two passages for
 every Concept, and the scripted model cites the first.
 
-The model is set by `OpenAI:Model` in `src/Lapillos/appsettings.json`. Each explored Concept makes two
-paid API calls. Journeys are saved as they grow. A Concept
-that is being written is finished and saved even if you close the page.
+Each explored Concept makes two paid API calls. Journeys are saved as they grow. A Concept that is being written is
+finished and saved even if you close the page.
+
+## Choosing the AI
+
+`LanguageModel` names the provider that writes: `OpenAI` (the default), `Gemini`, or `Scripted`. Each provider has its
+own key and model, and only the one chosen needs a key:
+
+| Provider | Key | Model | Default model |
+| --- | --- | --- | --- |
+| OpenAI | `OpenAI:ApiKey` | `OpenAI:Model` | `gpt-6.2-sol` |
+| Gemini | `Gemini:ApiKey` | `Gemini:Model` | `gemini-3.8-flash` |
+
+The models are set in `src/Lapillos/appsettings.json`. Keys never go there: keep them in user secrets. To write with
+Gemini, create a key in [Google AI Studio](https://aistudio.google.com/apikey), save it, and choose Gemini:
+
+```powershell
+dotnet user-secrets set "Gemini:ApiKey" (Read-Host "Gemini key" -MaskInput) --id lapillos
+dotnet user-secrets set "LanguageModel" "Gemini" --id lapillos
+```
+
+Or choose it for one run only, with `dotnet run --project src/Lapillos -- --LanguageModel Gemini`.
+
+Every setting can also come from an environment variable, with `__` in place of `:`, such as `Gemini__ApiKey` and
+`LanguageModel=Gemini`. Lapillos reads the key only from these settings. It ignores `GEMINI_API_KEY`, `GOOGLE_API_KEY`
+and Google Cloud's variables, so it never spends from an account you didn't choose for it.
+
+The server won't start if `LanguageModel` names a provider it doesn't know, or one with no key or no model, and it says
+which setting to fix. Keys stay on the server: no page shows them, and error messages name the provider, never the key.
+Give Lapillos a key of its own, so its use is easy to see and to stop.
+
+**Gemini's free tier.** A Google AI Studio key can be on the free tier or the paid tier. On the free tier, Google may
+use what is sent to it, here the Concepts, your questions and any Wikipedia passages, to improve its products. On the
+paid tier it doesn't. Which to use is your choice. See [Google's pricing page](https://aistudio.google.com/docs/pricing)
+for the terms of each.
 
 ## Limiting what it costs
 
@@ -354,7 +387,11 @@ src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept
   LapillosApp         The whole server, built from configuration, so that tests can run it
   WritingLimit        How much the model may be asked to write, at once and in an hour
   WebApp              Serves the built web app, when there is one
-  ILanguageModel      The seam to the AI provider, implemented for OpenAI
+  ILanguageModel      The seam to the AI provider
+  LanguageModels      Chooses the provider that writes, from the settings
+  ChatClientLanguageModel  Writes with any provider through Microsoft.Extensions.AI's IChatClient
+  Gemini              Google's Gemini, on ChatClientLanguageModel
+  OpenAiLanguageModel  OpenAI, through its own SDK
   ScriptedLanguageModel  Writes the same text for every Concept, for trying and testing the app without a key
   Wikipedia           Searches Wikipedia and numbers the passages the model writes from
   ScriptedWikipedia   Gives the same passages for every Concept, for trying and testing without going online
@@ -409,7 +446,8 @@ dotnet test
 npm --prefix src/web test
 ```
 
-The server tests never go online: Wikipedia's answers are written by hand, in the shape of its API.
+The server tests never go online: Wikipedia's answers are written by hand, in the shape of its API. Gemini's tests
+replace its connection with one that records each request and gives a saved answer, so they need no key.
 
 The end-to-end tests click through the app in a headless Chromium, with the scripted model and scripted Wikipedia. They start their own
 server and web app on ports 5180 and 5183, so stop any you have running first, and use a new database each run, in the
@@ -420,6 +458,7 @@ npm --prefix src/web exec -- playwright install chromium
 npm --prefix src/web run e2e
 ```
 
-GitHub Actions runs every check, these included, on each push to `main`, `find-and-keep-safe`, `wikipedia-sources`, `export`, `hosting` and `self-hosting`,
+GitHub Actions runs every check, these included, on each push to `main`, `find-and-keep-safe`, `wikipedia-sources`, `export`,
+`hosting`, `self-hosting` and `gemini-provider`,
 and on pull requests.
 Each run keeps the Playwright report and screenshots as an artifact named `playwright`.
