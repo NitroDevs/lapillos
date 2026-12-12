@@ -51,8 +51,9 @@ Tick **Use Wikipedia** when starting a journey to have its text written from Wik
 journey keeps the choice it started with. Before each piece of text, the server searches English Wikipedia for the
 Concept, leaves out disambiguation pages, and gives the model the best match's article in short numbered passages,
 with the next two matches' introductions, about 12,000 characters at most. The model cites a passage by its number,
-and the server removes any number it did not hand out. Select a number to read the passage, with a link to the article
-as it was read. The line under the text says what was really used.
+and the server removes any number it did not hand out. Select a number to see the part of the passage closest to the
+sentence. That part is picked by shared words, in the browser, so it can miss: the whole passage is under Sources, below
+the text, with every article cited, its address, and a link to it as it was read. The last line says what was really used.
 
 If Wikipedia has not answered within 1.5 seconds, the text is written from the model alone, and says so. Wikipedia is
 asked one question at a time, at en.wikipedia.org only, as Wikimedia asks. It also asks clients to say who they are:
@@ -79,8 +80,8 @@ shown links to its article.
   Concept with all its text, the Wikipedia passages each Section cites, and the Cross-links. Related Topics not yet
   explored are in it too, without text. It is meant to be kept and read, and cannot be imported.
 - Delete journey, under All journeys, deletes the open journey and everything in it for good, after asking.
-- A small number after a sentence is a citation, in a journey that uses Wikipedia. Select it to read the passage the
-  sentence draws on.
+- A small number after a sentence is a citation, in a journey that uses Wikipedia. Select it for a look at what
+  the sentence draws on. Sources, below the text, lists every article and passage cited.
 
 ## Layout
 
@@ -96,7 +97,8 @@ src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept
   ScriptedWikipedia   Gives the same passages for every Concept, for trying and testing without going online
 src/web/              React and React Flow
   src/ai.ts           Client for the endpoint
-  src/citations.ts    Citations in the text, and the line saying what was used
+  src/citations.ts    Citations in the text, what they cite, and the line saying what was used
+  src/Sources.tsx     The note a citation opens, and the list of Sources
   src/journey.ts      The Knowledge Journey and its changes
   src/layout.ts       Where every Concept goes
   e2e/                End-to-end tests in a browser, with Playwright

@@ -118,15 +118,21 @@ test('a journey that uses Wikipedia cites its passages, and shows the one chosen
   const passage = card(page).getByRole('complementary', { name: 'Wikipedia passage 1' });
   await citation.click();
   await expect(citation).toHaveAttribute('aria-expanded', 'true');
-  await expect(passage).toContainText(`From Wikipedia’s article ${root}, introduction`);
+  await expect(passage).toContainText(`${root}, Introduction`);
   await expect(passage).toContainText(`A scripted passage that introduces ${root}.`);
-  await expect(passage.getByRole('link', { name: 'Open the article as it was read' })).toHaveAttribute(
+  await expect(passage.getByRole('link', { name: 'Open on Wikipedia' })).toHaveAttribute(
     'href',
     'https://en.wikipedia.org/w/index.php?oldid=1',
   );
   await page.screenshot({ path: test.info().outputPath('wikipedia-passage.png') });
-  await passage.getByRole('button', { name: 'Close the passage' }).click();
+  await passage.getByRole('button', { name: 'Close the note' }).click();
   await expect(passage).toHaveCount(0);
+
+  // Every article cited is listed below the text, with its address.
+  const sources = card(page).getByRole('region', { name: 'Sources' });
+  await expect(sources.getByRole('link').first()).toContainText('en.wikipedia.org/');
+  await sources.locator('summary').click();
+  await expect(sources.locator('blockquote')).toContainText(`A scripted passage that introduces ${root}.`);
 
   // What was cited is saved with the text.
   await page.reload();
@@ -134,10 +140,10 @@ test('a journey that uses Wikipedia cites its passages, and shows the one chosen
   await citation.click();
   await expect(passage).toContainText(`A scripted passage that introduces ${root}.`);
 
-  // More text reads Wikipedia again, and numbers its own citations.
+  // More text reads Wikipedia again, and its numbers run on.
   await card(page).getByRole('button', { name: 'Tell me more' }).click();
   await expect(card(page)).toContainText(`More about ${root}`);
-  await expect(card(page).getByRole('button', { name: 'Wikipedia passage 1' })).toHaveCount(2);
+  await expect(card(page).getByRole('button', { name: 'Wikipedia passage 2' })).toBeVisible();
   await expect(card(page).locator('.source')).toContainText('Sources: Wikipedia (1 article) and Model.');
 });
 

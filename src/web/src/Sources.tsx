@@ -1,0 +1,197 @@
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import type { PassageView } from './ai';
+import { closestPart, lastSentence, readableUrl, safeLink, type CitedArticle } from './citations';
+import { prefersReducedMotion } from './motion';
+
+/** Which citation's note is open, and where it was pressed, in the Section's own pixels. */
+export interface Noted {
+  number: number;
+  /** The sentence that cites the Passage. */
+  citing: string;
+  top: number;
+  left: number;
+  button: HTMLElement;
+}
+
+const CloseIcon = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M3.5 3.5l9 9m0-9l-9 9" />
+  </svg>
+);
+
+const partOf = (passage: PassageView) => (passage.heading ? `“${passage.heading}”` : 'Introduction');
+
+interface NoteProps {
+  id: string;
+  noted: Noted;
+  shownNumber: number;
+  passage: PassageView;
+  onClose: () => void;
+  onReadWhole: (number: number) => void;
+}
+
+/** A short look at what a sentence rests on, right below it, so that the sentence stays in view. */
+export function CitationNote({ id, noted, shownNumber, passage, onClose, onReadWhole }: NoteProps) {
+  const note = useRef<HTMLElement>(null);
+  const excerpt = closestPart(passage.text, noted.citing);
+  const link = safeLink(passage.revisionUrl) ?? safeLink(passage.articleUrl);
+
+  useLayoutEffect(() => {
+    const body = note.current!.closest<HTMLElement>('.text')!;
+    const below = within(body, note.current!).bottom + 34 - body.clientHeight;
+    if (below > 0) body.scrollBy({ top: below, behavior: behavior() });
+  }, [noted]);
+
+  useEffect(() => {
+    const onPress = (e: PointerEvent) => {
+      const at = e.target as Node;
+      if (!note.current?.contains(at) && !noted.button.contains(at)) onClose();
+    };
+    // Before the map hears it: Escape there leaves the text.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      onClose();
+      noted.button.focus({ preventScroll: true });
+    };
+    document.addEventListener('pointerdown', onPress, true);
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPress, true);
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, [noted, onClose]);
+
+  return (
+    <aside
+      ref={note}
+      className="note"
+      id={id}
+      aria-label={`Wikipedia passage ${shownNumber}`}
+      style={{ top: noted.top, '--at': `${noted.left}px` } as React.CSSProperties}
+    >
+      <div className="from">
+        <cite>{passage.title}</cite>, {partOf(passage)}
+      </div>
+      <q>
+        {excerpt.cutBefore && '… '}
+        {excerpt.text}
+        {excerpt.cutAfter && ' …'}
+      </q>
+      <div className="next">
+        {(excerpt.cutBefore || excerpt.cutAfter) && (
+          <button onClick={() => onReadWhole(shownNumber)}>Read the whole passage</button>
+        )}
+        {link && (
+          <a href={link} target="_blank" rel="noopener noreferrer">
+            Open on Wikipedia
+          </a>
+        )}
+      </div>
+      <button className="close" onClick={onClose} aria-label="Close the note">
+        <CloseIcon />
+      </button>
+    </aside>
+  );
+}
+
+/** Every article a Concept cites, with its address, and the Passages taken from it. */
+export function SourceList({ articles }: { articles: CitedArticle[] }) {
+  return (
+    <section className="sources" aria-label="Sources">
+      <h2>Sources</h2>
+      <ul>
+        {articles.map((article) => (
+          <li key={article.title}>
+            {article.url ? (
+              <a href={article.url} target="_blank" rel="noopener noreferrer">
+                <cite>{article.title}</cite>
+                <span>{readableUrl(article.url)}</span>
+              </a>
+            ) : (
+              <cite>{article.title}</cite>
+            )}
+            {article.passages.map(({ numbers, passage }) => (
+              <details key={numbers[0]} data-passages={numbers.join(' ')}>
+                <summary>
+                  {numbers.map((n) => (
+                    <b key={n}>{n}</b>
+                  ))}
+                  {partOf(passage)} <span>{passage.text}</span>
+                </summary>
+                <blockquote>
+                  {passage.text.split(/\n{2,}/).map((paragraph, i) => (
+                    <p key={i}>{paragraph}</p>
+                  ))}
+                </blockquote>
+                <div className="next">
+                  <button onClick={(e) => showInText(e.currentTarget, numbers[0])}>Show where it is cited</button>
+                  {safeLink(passage.revisionUrl) && (
+                    <a href={safeLink(passage.revisionUrl)!} target="_blank" rel="noopener noreferrer">
+                      Open the article as it was read
+                    </a>
+                  )}
+                </div>
+              </details>
+            ))}
+          </li>
+        ))}
+      </ul>
+      <small>Text from Wikipedia, {articles[0].passages[0].passage.licence}. The card puts it in other words.</small>
+    </section>
+  );
+}
+
+/** Opens a Passage in the list of Sources, and goes there. */
+export function showInSources(body: HTMLElement, number: number) {
+  const entry = body.querySelector<HTMLDetailsElement>(`[data-passages~="${number}"]`);
+  if (!entry) return;
+  entry.open = true;
+  goTo(body, entry);
+  entry.querySelector('summary')!.focus({ preventScroll: true });
+}
+
+/** Goes back from the list of Sources to the first sentence that cites a Passage. */
+function showInText(from: HTMLElement, number: number) {
+  const body = from.closest<HTMLElement>('.text')!;
+  const citation = body.querySelector<HTMLElement>(`[data-citation="${number}"]`);
+  if (!citation) return;
+  goTo(body, citation, body.clientHeight / 3);
+  citation.focus({ preventScroll: true });
+}
+
+const behavior = () => (prefersReducedMotion() ? 'auto' : 'smooth');
+
+// Only the text scrolls: scrollIntoView would move the map as well.
+const goTo = (body: HTMLElement, to: HTMLElement, gap = 24) =>
+  body.scrollBy({ top: within(body, to).top - gap, behavior: behavior() });
+
+/** Where something is in the visible part of the text, in the card's own pixels whatever the map's zoom. */
+function within(body: HTMLElement, what: HTMLElement) {
+  const frame = body.getBoundingClientRect();
+  const box = what.getBoundingClientRect();
+  const zoom = frame.height / body.offsetHeight;
+  return { top: (box.top - frame.top) / zoom, bottom: (box.bottom - frame.top) / zoom };
+}
+
+/** Notes which citation was pressed, and the sentence it ends. */
+export function noteAt(button: HTMLElement, number: number): Noted {
+  const section = button.closest<HTMLElement>('section')!;
+  const zoom = section.getBoundingClientRect().width / section.offsetWidth;
+  const origin = section.getBoundingClientRect();
+  const box = button.getBoundingClientRect();
+  return {
+    number, button, citing: citingSentence(button),
+    top: (box.bottom - origin.top) / zoom + 14,
+    left: (box.left + box.width / 2 - origin.left) / zoom,
+  };
+}
+
+function citingSentence(button: HTMLElement) {
+  const before = document.createRange();
+  before.setStart(button.closest('p, li, td, th, h3') ?? button.parentElement!, 0);
+  before.setEndBefore(button.closest('sup')!);
+  const copy = before.cloneContents();
+  copy.querySelectorAll('.cite').forEach((c) => c.replaceWith(' '));
+  return lastSentence(copy.textContent ?? '');
+}

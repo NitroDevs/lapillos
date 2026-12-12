@@ -1040,73 +1040,173 @@ button:disabled {
   background: var(--basalt);
   color: var(--paper);
 }
-.passage {
-  /* Stays in view at the foot of the card while its Section is being read, so the reader keeps their place. */
-  position: sticky;
-  bottom: 12px;
-  max-height: 280px;
-  overflow-y: auto;
-  box-shadow: 0 10px 26px -12px rgb(37 43 41 / 0.5);
-  margin: 6px 0 20px;
-  padding: 14px 20px 16px;
+.text > section {
+  position: relative;
+}
+/* A short look at what a sentence rests on. Dark, like the number it belongs to, so it never reads as more text. */
+.note {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  padding: 16px 52px 16px 22px;
   border-radius: 20px 24px 18px 22px;
-  background: #ecefe7;
-  font: 400 15px / 1.5 var(--sans);
-  animation: appear 300ms;
-}
-.passage header {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  color: var(--ink-soft);
-}
-.passage header > span:nth-child(2) {
-  flex: 1;
-  padding-top: 3px;
-}
-.passage .number {
-  padding: 3px 7px;
-  border-radius: 7px;
   background: var(--basalt);
-  color: var(--paper);
-  font-weight: 650;
-  font-size: 12px;
+  color: #f1f3ee;
+  font: 400 15px / 1.5 var(--sans);
+  box-shadow: 0 16px 34px -14px rgb(37 43 41 / 0.7);
+  animation: appear 180ms;
 }
-.passage cite {
+.note::before {
+  content: '';
+  position: absolute;
+  top: -6px;
+  left: clamp(20px, calc(var(--at) - 7px), calc(100% - 34px));
+  width: 14px;
+  height: 14px;
+  border-radius: 3px 0 0 0;
+  background: inherit;
+  rotate: 45deg;
+}
+.note .from {
+  color: #c9d0ca;
+}
+.note cite,
+.sources cite {
   font-style: normal;
   font-weight: 650;
-  color: var(--ink);
 }
-.passage .close {
-  width: 30px;
-  height: 30px;
-  padding: 8px;
+.note cite {
+  color: #f1f3ee;
+}
+.note q {
+  display: block;
+  margin: 6px 0 12px;
+  font: 400 17px / 1.5 var(--serif);
+  quotes: none;
+}
+.next {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+}
+.next :is(a, button) {
+  padding: 2px 0;
+  color: var(--link);
+  font: 600 15px / 1.5 var(--sans);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.note .next :is(a, button) {
+  color: #bcd3f2;
+}
+.note :focus-visible {
+  outline-color: #bcd3f2;
+}
+.note .close {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  width: 32px;
+  height: 32px;
+  padding: 9px;
   border-radius: 50%;
 }
-.passage .close:hover {
-  background: #dde1d8;
+.note .close:hover {
+  background: #434c49;
 }
-.text .passage blockquote {
-  margin: 8px 0 10px;
-  padding: 0 0 0 14px;
+.note .close svg {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.sources {
+  margin-top: 26px;
+  font-size: 15.5px;
+  line-height: 1.5;
+}
+.sources h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+  font-weight: 680;
+}
+.text .sources > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.text .sources li {
+  margin: 0 0 14px;
+  padding: 0;
+}
+.sources li > a {
+  display: block;
+  color: var(--link);
+  text-decoration: none;
+}
+.sources li > a:hover cite {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sources li > a span {
+  display: block;
+  font-size: 14px;
+  color: #56605b;
+  overflow-wrap: anywhere;
+}
+/* One line: where it is in the article, and enough of its opening words to tell it from the others. */
+.sources summary {
+  overflow: hidden;
+  padding: 3px 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.sources summary span {
+  margin-left: 6px;
+  font-size: 14px;
+  color: #626b66;
+}
+.sources details[open] summary span {
+  display: none;
+}
+.sources summary:hover {
+  color: var(--ink);
+}
+.sources summary b {
+  display: inline-block;
+  min-width: 20px;
+  margin: 0 6px 0 2px;
+  padding: 1px 5px;
+  border-radius: 7px;
+  background: #e6e9e2;
+  font-size: 12px;
+  font-weight: 650;
+  text-align: center;
+}
+.text .sources blockquote {
+  margin: 6px 0 8px;
+  padding: 0 0 0 16px;
   border-left: 3px solid var(--line);
   border-radius: 0;
   background: none;
-  font: 400 16px / 1.55 var(--serif);
+  font: 400 16.5px / 1.55 var(--serif);
   text-align: left;
 }
-.text .passage blockquote p + p {
+.text .sources blockquote p + p {
   margin-top: 0.6em;
 }
-.passage footer a {
-  font-weight: 650;
-  color: var(--link);
-  text-underline-offset: 3px;
+.sources details[open] {
+  margin-bottom: 12px;
 }
-.passage footer small {
+.sources small {
+  font-size: 13px;
   color: #626b66;
 }
-
 .source {
   margin: 18px 0 0 !important;
   font-size: 13px;

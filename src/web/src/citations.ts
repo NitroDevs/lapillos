@@ -24,6 +24,86 @@ export function citationParts(text: string): CitationPart[] {
 /** The link to a Passage's article, only if it leads where the server says Passages come from. */
 export const safeLink = (url: string) => (/^https:\/\/en\.wikipedia\.org\/[^\s]*$/.test(url) ? url : null);
 
+/**
+ * What to add to each Section's numbers, so that they run on through a Concept. The server numbers each Section's
+ * Passages from 1, but a reader sees the Sections as one text with one list of Sources.
+ */
+export function numberOffsets(sections: SectionView[]): number[] {
+  let used = 0;
+  return sections.map((s) => {
+    const offset = used;
+    used += Math.max(0, ...s.passages.map((p) => p.number));
+    return offset;
+  });
+}
+
+/** An article, with the pieces of it that a Concept cites. */
+export interface CitedArticle {
+  title: string;
+  url: string | null;
+  passages: { numbers: number[]; passage: PassageView }[];
+}
+
+/** Everything a Concept cites, by article, in the order first cited. A Passage two Sections cite is listed once. */
+export function citedArticles(sections: SectionView[]): CitedArticle[] {
+  const offsets = numberOffsets(sections);
+  const articles: CitedArticle[] = [];
+  sections.forEach((section, i) => {
+    for (const passage of section.passages) {
+      let article = articles.find((a) => a.title === passage.title);
+      if (!article) articles.push((article = { title: passage.title, url: safeLink(passage.articleUrl), passages: [] }));
+      const known = article.passages.find((p) => p.passage.text === passage.text);
+      if (known) known.numbers.push(offsets[i] + passage.number);
+      else article.passages.push({ numbers: [offsets[i] + passage.number], passage });
+    }
+  });
+  return articles;
+}
+
+/** A web address as a person would read it. */
+export function readableUrl(url: string): string {
+  const address = url.replace(/^https:\/\//, '');
+  try {
+    return decodeURI(address);
+  } catch {
+    return address;
+  }
+}
+
+const sentencesOf = (text: string) =>
+  Array.from(new Intl.Segmenter('en', { granularity: 'sentence' }).segment(text), (s) => s.segment.trim()).filter(Boolean);
+
+/** Words that carry meaning, cut short so that "temple" meets "temples". */
+const wordsOf = (text: string) =>
+  new Set((text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter((w) => w.length > 3 || /\d/.test(w)).map((w) => w.slice(0, 6)));
+
+export const lastSentence = (text: string) => sentencesOf(text).at(-1) ?? '';
+
+/** Long enough for two ordinary sentences, short enough to take in at a glance. */
+const EXCERPT = 320;
+
+/**
+ * The sentences of a Passage that share most words with the sentence citing it. It is a guess at where to look, so
+ * the whole Passage must stay within reach. A short Passage is given whole.
+ */
+export function closestPart(passage: string, citing: string): { text: string; cutBefore: boolean; cutAfter: boolean } {
+  if (passage.length <= EXCERPT) return { text: passage, cutBefore: false, cutAfter: false };
+  const sentences = sentencesOf(passage);
+  const words = sentences.map(wordsOf);
+  const wanted = wordsOf(citing);
+  // A word found in every sentence says little about which one is meant.
+  const weight = (word: string) => 1 / words.filter((w) => w.has(word)).length;
+  const scores = words.map((w) => [...wanted].reduce((sum, word) => sum + (w.has(word) ? weight(word) : 0), 0));
+  let from = scores.indexOf(Math.max(...scores));
+  let to = from;
+  const next = (scores[to + 1] ?? -1) >= (scores[from - 1] ?? -1) ? to + 1 : from - 1;
+  if (scores[next] > 0 && sentences[from].length + sentences[next].length < EXCERPT) {
+    from = Math.min(from, next);
+    to = Math.max(to, next);
+  }
+  return { text: sentences.slice(from, to + 1).join(' '), cutBefore: from > 0, cutAfter: to < sentences.length - 1 };
+}
+
 const MODEL_ONLY = 'Source: Model. Written by AI and not checked against references.';
 
 /** The line under a Concept's text, saying what was really used across its Sections. */

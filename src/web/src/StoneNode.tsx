@@ -1,13 +1,14 @@
-import { memo, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createContext, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useViewportStore, type Node, type NodeProps } from '@xyflow/react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { StoneActionsContext } from './actions';
 import type { SectionView } from './ai';
-import { remarkCitations, safeLink, sourceLabel } from './citations';
+import { citedArticles, numberOffsets, remarkCitations, sourceLabel } from './citations';
 import { pick } from './layout';
 import type { Concept } from './journey';
 import { prefersReducedMotion } from './motion';
+import { CitationNote, noteAt, showInSources, SourceList, type Noted } from './Sources';
 
 export interface CardLink {
   id: string;
@@ -148,6 +149,9 @@ function CardFace({ concept, isOpen, links, usesWikipedia }: StoneData) {
   const loading = concept.status === 'Loading';
   const reading = concept.status === 'Reading';
   const sections = concept.sections ?? [];
+  const offsets = numberOffsets(sections);
+  const articles = citedArticles(sections);
+  const readWhole = useCallback((number: number) => showInSources(body.current!, number), []);
   const extraText = sections.slice(1).map((s) => s.text).join('');
 
   useLayoutEffect(() => {
@@ -203,7 +207,15 @@ function CardFace({ concept, isOpen, links, usesWikipedia }: StoneData) {
         )}
         {sections.map((section, i) => {
           const last = i === sections.length - 1;
-          return <Section key={i} section={section} arriving={last && (loading || concept.busy === 'tellMeMore')} />;
+          return (
+            <Section
+              key={i}
+              section={section}
+              offset={offsets[i]}
+              arriving={last && (loading || concept.busy === 'tellMeMore')}
+              onReadWhole={readWhole}
+            />
+          );
         })}
         {concept.error && (
           <div className="failure" role="alert">
@@ -237,6 +249,7 @@ function CardFace({ concept, isOpen, links, usesWikipedia }: StoneData) {
                 </ul>
               </div>
             )}
+            {articles.length > 0 && <SourceList articles={articles} />}
             <p className="source">{sourceLabel(sections)}</p>
           </footer>
         )}
@@ -264,86 +277,93 @@ function CardFace({ concept, isOpen, links, usesWikipedia }: StoneData) {
   );
 }
 
-const Section = memo(function Section({ section, arriving }: { section: SectionView; arriving: boolean }) {
-  const [shown, setShown] = useState<number | null>(null);
-  const passageId = useId();
-  const passage = section.passages.find((p) => p.number === shown);
-  // Links and images never render from the text, whoever wrote it: only from the server's Passages, below.
+interface SectionProps {
+  section: SectionView;
+  /** Added to its numbers, so that they run on from the Sections before it. */
+  offset: number;
+  arriving: boolean;
+  onReadWhole: (number: number) => void;
+}
+
+const Section = memo(function Section({ section, offset, arriving, onReadWhole }: SectionProps) {
+  const [noted, setNoted] = useState<Noted | null>(null);
+  const noteId = useId();
+  const close = useCallback(() => setNoted(null), []);
+  const passage = section.passages.find((p) => p.number === noted?.number);
+  // Links and images never render from the text, whoever wrote it: only from the server's Passages.
   const components = useMemo(
     () => ({
       sup: ({ children, ...props }: React.ComponentProps<'sup'> & { 'data-cite'?: string }) => {
         const number = Number(props['data-cite']);
         if (!number) return <sup {...props}>{children}</sup>;
         const known = section.passages.some((p) => p.number === number);
-        return (
-          <sup className="cite">
-            {known ? (
-              <button
-                aria-label={`Wikipedia passage ${number}`}
-                aria-expanded={shown === number}
-                aria-controls={shown === number ? passageId : undefined}
-                onClick={() => setShown((n) => (n === number ? null : number))}
-              >
-                {number}
-              </button>
-            ) : (
-              number
-            )}
-          </sup>
-        );
+        return <Citation number={number} shown={offset + number} known={known} />;
       },
     }),
-    [section.passages, shown, passageId],
+    [section.passages, offset],
   );
   return (
     <section className={arriving ? 'arriving' : undefined}>
-      <Markdown
-        remarkPlugins={[remarkGfm, remarkCitations]}
-        disallowedElements={['img', 'a']}
-        unwrapDisallowed
-        skipHtml
-        components={components}
-      >
-        {arriving ? closeOpenMarkup(section.text) : section.text}
-      </Markdown>
-      {passage && <Passage id={passageId} passage={passage} onClose={() => setShown(null)} />}
+      <NoteContext.Provider value={{ noted, setNoted, noteId }}>
+        <Markdown
+          remarkPlugins={[remarkGfm, remarkCitations]}
+          disallowedElements={['img', 'a']}
+          unwrapDisallowed
+          skipHtml
+          components={components}
+        >
+          {arriving ? closeOpenMarkup(section.text) : section.text}
+        </Markdown>
+      </NoteContext.Provider>
+      {noted && passage && (
+        <CitationNote
+          id={noteId}
+          noted={noted}
+          shownNumber={offset + passage.number}
+          passage={passage}
+          onClose={close}
+          onReadWhole={(number) => {
+            close();
+            onReadWhole(number);
+          }}
+        />
+      )}
     </section>
   );
 });
 
-function Passage({ id, passage, onClose }: { id: string; passage: SectionView['passages'][number]; onClose: () => void }) {
-  const link = safeLink(passage.revisionUrl) ?? safeLink(passage.articleUrl);
-  return (
-    <aside className="passage" id={id} aria-label={`Wikipedia passage ${passage.number}`}>
-      <header>
-        <span className="number">{passage.number}</span>
-        <span>
-          From Wikipedia’s article <cite>{passage.title}</cite>
-          {passage.heading ? `, section “${passage.heading}”` : ', introduction'}
-        </span>
-        <button className="close" onClick={onClose} aria-label="Close the passage">
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M3.5 3.5l9 9m0-9l-9 9" />
-          </svg>
-        </button>
-      </header>
-      <blockquote>
-        {passage.text.split(/\n{2,}/).map((paragraph, i) => (
-          <p key={i}>{paragraph}</p>
-        ))}
-      </blockquote>
-      <footer>
-        {link && (
-          <a href={link} target="_blank" rel="noopener noreferrer">
-            Open the article as it was read
-          </a>
-        )}{' '}
-        <small>Text from Wikipedia, {passage.licence}. The card puts it in other words.</small>
-      </footer>
-    </aside>
-  );
+interface OpenNote {
+  noted: Noted | null;
+  setNoted: (noted: Noted | null) => void;
+  noteId: string;
 }
 
+/** Kept out of the markdown's components: a change there would replace the buttons, and lose the focus. */
+const NoteContext = createContext<OpenNote>(null!);
+
+function Citation({ number, shown, known }: { number: number; shown: number; known: boolean }) {
+  const { noted, setNoted, noteId } = useContext(NoteContext);
+  const button = useRef<HTMLButtonElement>(null);
+  const isOpen = noted !== null && noted.button === button.current;
+  return (
+    <sup className="cite">
+      {known ? (
+        <button
+          ref={button}
+          data-citation={shown}
+          aria-label={`Wikipedia passage ${shown}`}
+          aria-expanded={isOpen}
+          aria-controls={isOpen ? noteId : undefined}
+          onClick={(e) => setNoted(isOpen ? null : noteAt(e.currentTarget, number))}
+        >
+          {shown}
+        </button>
+      ) : (
+        shown
+      )}
+    </sup>
+  );
+}
 /** Keeps half-arrived markdown from flashing raw symbols. */
 function closeOpenMarkup(text: string): string {
   const start = text.lastIndexOf('\n\n') + 1;
