@@ -159,7 +159,10 @@ public static class JourneyEndpoints
             var highlight = OnOneLine(request.Highlight);
             if (highlight.Length is 0 or > MaxHighlight || request.Start < 0) response.StatusCode = StatusCodes.Status400BadRequest;
             else await StreamAsync(await writer.AskAsync(id, Me, IdOf(conceptId), RequestKind.Highlight, section: request.Section, highlight: highlight, start: request.Start), response, ct);
-        });
+        })
+            // Words highlighted before lead to the topic they were given, and the model is not asked.
+            .LimitWriting(c => c.GetArgument<JourneyWriter>(3).HasHighlightTopicAsync(
+                c.GetArgument<Guid>(0), Me, IdOf(c.GetArgument<string>(1)), OnOneLine(c.GetArgument<HighlightRequest>(2).Highlight)));
 
         static string OnOneLine(string? text) =>
             string.Join(' ', (text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));

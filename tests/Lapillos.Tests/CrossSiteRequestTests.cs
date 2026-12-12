@@ -92,6 +92,7 @@ public class CrossSiteRequestTests
     [InlineData("moreTopics")]
     [InlineData("question")]
     [InlineData("ownTopic")]
+    [InlineData("highlight")]
     public async Task Another_site_cant_ask_for_writing_and_its_tries_cost_nothing_of_the_limit(string ask)
     {
         await using var app = await RunningApp.StartAsync("--WritingLimit:PerHour", "1");
@@ -101,7 +102,7 @@ public class CrossSiteRequestTests
         {
             var refused = await app.Client.SendAsync(CrossSite(new(HttpMethod.Post, $"/api/journeys/{id}/concepts/{root}/{ask}")
             {
-                Content = JsonContent.Create(new { question = "Why is it hot?", section = 1 }),
+                Content = JsonContent.Create(new { question = "Why is it hot?", section = 1, highlight = "molten rock", start = 0 }),
             }));
             Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
         }
