@@ -9,24 +9,31 @@ were checked on 12 December 2026, in US dollars. Anything marked **Estimate** or
 
 **Viable, and small.** The app already talks to OpenAI through one narrow seam, `ILanguageModel`, with two calls:
 stream some text, and return JSON that matches a schema. Anthropic and Google both publish official, current .NET SDKs
-that do both natively. Each provider is one new class of roughly 100 lines, plus a setting that picks it.
+that do both natively, and all three SDKs plug into Microsoft's common interface, `IChatClient`.
 
-**Recommended design:** keep `ILanguageModel` as the app's own seam and implement it once per provider with that
-provider's SDK. Choose the provider per install, with the setting `LanguageModel` (`OpenAI`, `Anthropic`, `Gemini` or
-`Scripted`). Keep the scripted model for tests, and add contract tests that every provider must pass.
+**Recommended design (updated 12 December 2026):** keep `ILanguageModel` as the app's own seam, and implement it once,
+as `ChatClientLanguageModel`, over `Microsoft.Extensions.AI`'s `IChatClient`. Each provider is then a few lines that
+build its client from its own SDK. Choose providers in settings (`appsettings.json` or environment variables), allow
+several to be configured at once, and let the reader switch between them while the app runs. Keep the scripted model
+for tests, and add contract tests that every provider must pass.
 
-**Not recommended now:** putting `Microsoft.Extensions.AI` (`IChatClient`) in the middle. It is a reasonable
-abstraction and all three SDKs support it, but our seam is already smaller than it, and the details that matter here
-(strict JSON schema, reasoning effort, how a stopped answer is reported, the reader's error messages) are exactly the
-ones a common layer blurs. See [the comparison](#provider-sdks-or-microsoftextensionsai).
+**Why Microsoft.Extensions.AI:** applying your rule, it gives us everything this app uses (streamed text, a JSON
+schema the provider enforces, a reasoning setting, a length limit and a normalised "why it stopped"), and it makes
+switching providers at runtime simple: they are all the same type. Nothing we use is blocked, and where an adapter
+falls short, its escape hatch passes the provider's own options through. See
+[the comparison](#provider-sdks-or-microsoftextensionsai). This can change later without touching the rest of the
+app, because `ILanguageModel` stays.
 
 | Part | Effort (judgement) |
 | --- | --- |
-| Provider choice plus Gemini, with contract tests | Small, 1 to 2 days |
-| Anthropic | Small, about a day |
+| Shared class, settings, Gemini, contract tests | Small, 1 to 2 days |
+| OpenAI moved onto the shared class | Small, half a day |
+| Anthropic | Small, half a day |
+| Switching provider while the app runs, among configured ones | Small to medium, 1 to 2 days |
+| Falling back to another provider when one is out of quota | Small, about a day, after switching |
+| Recording tokens and estimated cost per provider | Small to medium, 1 to 2 days |
 | Settings and README for local, home and Fly installs | Small, about half a day, after `hosting` and `self-hosting` merge |
-| Choice per journey | Small to medium, 1 to 2 days, later |
-| A key per person | Medium to large, needs sign-in first |
+| A key per person, entered in the app | Medium to large, needs sign-in first |
 
 **Cost per explored Concept** stays in the same range: from about 0.06¢ (Claude Haiku 5.5) to about 2.5¢ (Claude Opus
 5.5), against about 1.3¢ today. See [Cost](#cost-per-explored-concept).
@@ -36,27 +43,35 @@ ones a common layer blurs. See [the comparison](#provider-sdks-or-microsoftexten
 **Decided 12 December 2026: Gemini first.** Start a journey with Google's Gemini instead of OpenAI, by changing one
 setting and adding a key.
 
-1. Read `LanguageModel` in `Program.cs` as one of `OpenAI`, `Anthropic`, `Gemini` or `Scripted`, and stop at startup
-   with a clear message for any other value, or for a provider whose `Model` is missing.
-2. Add `GeminiLanguageModel` using the official `Google.GenAI` package, through `generateContent`: text from
-   `GenerateContentStreamAsync` with thought parts skipped, JSON from `GenerateContentAsync` with `ResponseJsonSchema`
-   and `ResponseMimeType = "application/json"`, `ThinkingLevel` low, `MaxOutputTokens` 8,000, a length or safety stop
-   reported as unfinished, and the reader's error messages mapped from `ApiException`. Pass the key from settings,
-   so the client never falls back to `GEMINI_API_KEY` or Google Cloud.
-3. Make reading the JSON forgiving where providers differ: compare `subject` and the cross-link direction without
+1. Read the provider settings at startup (see [Configuration](#configuration-and-keys)): `LanguageModel` names the
+   provider to use, and each provider whose key is set is available. Stop at startup with a clear message for an
+   unknown name, or a chosen provider with no key or no `Model`.
+2. Add `ChatClientLanguageModel : ILanguageModel` over `IChatClient`:
+   - text from `GetStreamingResponseAsync`, passing on each update's `Text`, which holds only the answer, not the
+     model's thinking;
+   - JSON from `GetResponseAsync` with `ResponseFormat = ChatResponseFormat.ForJsonSchema(...)` built from our schema;
+   - `Instructions`, `MaxOutputTokens` 8,000 and `Reasoning` effort low on every call;
+   - a `FinishReason` of length or content filter turned into "stopped before the text was finished";
+   - the reader's error messages, mapped from each SDK's exceptions in one place.
+3. Build Gemini's client with `new Google.GenAI.Client(apiKey: ...).AsIChatClient(model)`, always passing the key
+   from settings, so it never falls back to `GEMINI_API_KEY` or Google Cloud.
+4. Make reading the JSON forgiving where providers differ: compare `subject` and the cross-link direction without
    regard to case, and turn unreadable JSON into a `LanguageModelException` with a message for the reader. This
    matters more with Gemini, which guarantees valid JSON but asks you to check the values.
-4. Add the provider contract tests (see [Testing](#testing)). They run against the scripted model always, and
-   against a real provider only when its key is present.
-5. Document choosing a provider and where its key goes, in the README, with a note on Gemini's free tier.
+5. Add the provider contract tests (see [Testing](#testing)), including a recorded request that shows Gemini really
+   received our schema and a low thinking level. If it did not, set them through the adapter's escape hatch
+   (`RawRepresentationFactory`), still inside the same class.
+6. Document choosing a provider and where its key goes, in the README, with a short note on Gemini's free tier.
+
+`OpenAiLanguageModel` stays as it is in this slice. OpenAI moves onto the shared class next, once a recorded request
+shows it still sends a strict schema and asks OpenAI not to store the answer; Anthropic follows the same way.
+Switching providers while the app runs comes after both.
 
 **Test before going further:** run the 20-Concept test from [sources.md](sources.md) with Gemini, with Use Wikipedia
 on and off. Continue if text starts as quickly as with OpenAI, the Related Topics read as well, and citations keep
 their `[n]` form.
 
-Anthropic comes next, as the same shape of class. I had suggested it first, because its structured output is
-enforced while the model writes, as OpenAI's is. With Gemini first, steps 3 and 4 carry that weight. Two things to
-keep in mind: `generateContent` is the API that Google now calls legacy (see
+Two things to keep in mind with Gemini: `generateContent` is the API that Google now calls legacy (see
 [Gemini's two APIs](#gemini-generatecontent-or-interactions)), and Gemini 3.8 Flash doubles in price on
 1 January 2027.
 
@@ -184,27 +199,49 @@ nothing that only Interactions has. If we ever move, note that Interactions stor
 ## Provider SDKs or Microsoft.Extensions.AI
 
 [`IChatClient`](https://learn.microsoft.com/dotnet/ai/ichatclient) is Microsoft's common interface for chat models.
-All three SDKs implement it, and [`ChatOptions`](https://learn.microsoft.com/dotnet/api/microsoft.extensions.ai.chatoptions)
-has typed properties for everything we set: `Instructions`, `MaxOutputTokens`, `ResponseFormat` (a JSON schema) and
-`Reasoning` (an effort). One `ChatClientLanguageModel` could then serve every provider, with each provider reduced to
-a line that builds its client.
+[`ChatOptions`](https://learn.microsoft.com/dotnet/api/microsoft.extensions.ai.chatoptions) has typed properties for
+everything we set: `Instructions`, `MaxOutputTokens`, `ResponseFormat` (a JSON schema) and `Reasoning` (an effort).
+`RawRepresentationFactory` passes a provider's own options object through, for anything the common properties don't
+cover.
 
-| | Provider SDKs behind `ILanguageModel` | One class over `IChatClient` |
-| --- | --- | --- |
-| Code | About 100 lines per provider | One class, plus a few lines per provider |
-| Strict JSON schema | Set exactly as each provider documents it | Depends on each adapter mapping `ResponseFormat` to the provider's enforced mode. Not verified for Anthropic or Gemini |
-| Reasoning effort | Exact per provider | Depends on each adapter mapping `ReasoningOptions`. Not verified |
-| Stopped or failed answers | Read from each provider's own stop reason | Normalised `FinishReason`, which is a plus |
-| Reader's error messages | Mapped per provider | Still mapped per provider: the abstraction does not normalise exceptions |
-| OpenAI | Unchanged | Needs `Microsoft.Extensions.AI.OpenAI` 11.1.0, whose Responses adapter is [marked experimental](https://source.dot.net/Microsoft.Extensions.AI.OpenAI/OpenAIClientExtensions.cs.html) |
-| Extras | None | Logging, OpenTelemetry, caching middleware; any other `IChatClient`, such as a local model |
-| New dependencies | `Anthropic`, `Google.GenAI` | The same, plus `Microsoft.Extensions.AI.OpenAI` |
+**What each adapter supports.** I checked the published packages, not just the docs:
 
-**Judgement:** use the provider SDKs. The saving from `IChatClient` is a couple of hundred lines; the cost is
-uncertainty in the two settings that make this app work (an enforced schema and low reasoning effort), and error
-handling still has to be written per provider. `ILanguageModel` already does the abstraction's job, and
-`ScriptedLanguageModel` already proves the seam. Reconsider if we add a fourth or fifth provider, a local model, or
-want OpenTelemetry traces of model calls; switching then means replacing the provider classes, not the app.
+| | OpenAI | Anthropic | Gemini |
+| --- | --- | --- | --- |
+| Where the adapter lives | [`Microsoft.Extensions.AI.OpenAI` 11.1.0](https://packages.nuget.org/packages/Microsoft.Extensions.AI.OpenAI), stable, from Microsoft | Inside `Anthropic` 13.20.0 | Inside `Google.GenAI` 2.5.0 |
+| Responses API | Adapter [marked experimental](https://source.dot.net/Microsoft.Extensions.AI.OpenAI/OpenAIClientExtensions.cs.html), as the OpenAI types we use already are | | |
+| JSON schema | Supported | Sent as `output_config.format`, [only when the schema has a `required` list](https://github.com/anthropics/anthropic-sdk-csharp/issues/302) (open bug). Ours always do | The adapter reads `ResponseFormat`; that it sends it as `ResponseJsonSchema` is not verified |
+| Reasoning effort | Supported | The adapter reads `Reasoning` | The adapter reads `Reasoning`; [an open issue](https://github.com/googleapis/dotnet-genai/issues/580) is about the extreme values only |
+| Why it stopped | Supported | Supported | Supported, but [unknown stop reasons are reported as a content filter](https://github.com/googleapis/dotnet-genai/issues/575) (open issue) |
+| Token counts | Supported | Supported | [Output count leaves out thinking tokens](https://github.com/googleapis/dotnet-genai/issues/574) (open issue) |
+
+"The adapter reads" means the package's `IChatClient` code uses that property; I could not run it to see the request,
+so the recorded-request tests in the first slice confirm it.
+
+**Deciding features.** What this app needs from a provider, and whether `IChatClient` gives it:
+
+- **Streamed text without the thinking:** yes. Thinking arrives as separate reasoning content, and `Text` leaves it out.
+- **A JSON schema the provider enforces:** yes for OpenAI and Anthropic. Gemini to be confirmed by test, with the
+  escape hatch if needed.
+- **Low reasoning effort:** yes, through `Reasoning`, with the escape hatch for provider-only levels.
+- **A length limit, and knowing when it was hit:** yes, and simpler than today: one `FinishReason` for all providers.
+- **The Wikipedia citation flow:** it needs nothing from the provider. Passages go in the prompt as text and
+  `CitationFilter` reads the streamed text, so any adapter works.
+- **Switching providers at runtime:** much simpler. Every provider is an `IChatClient`, so the app keeps a list of
+  them, not a class per provider.
+- **The reader's error messages:** not covered. Each SDK throws its own exceptions, so one small mapping per provider
+  remains, in the shared class.
+
+**What we would give up:** nothing we use today. Provider-only features we might want later (Anthropic's own
+citations, Gemini's Interactions API) would need provider code, but the escape hatch or one provider-specific
+`ILanguageModel` covers that without undoing the rest.
+
+**Constraints, all small:** one more package for OpenAI (`Microsoft.Extensions.AI.OpenAI`); its Responses adapter is
+experimental, so its warning is suppressed the way `OPENAI001` already is; and the open adapter bugs above, which the
+contract and recorded-request tests guard against.
+
+**Verdict:** use `Microsoft.Extensions.AI`. If an adapter blocks something we need and the escape hatch can't fix it,
+write that one provider as its own `ILanguageModel` with its SDK. Nothing else in the app changes either way.
 
 ## Feature gaps that matter here
 
@@ -251,47 +288,86 @@ costs by about half; not part of this work.
 
 ## Configuration and keys
 
-One provider per install, chosen in settings:
+**Decided 12 December 2026:** providers are chosen in configuration at least, and can be switched while the app runs,
+because a person may have different quotas with different providers.
+
+### Configuration
 
 ```json
-"LanguageModel": "Anthropic",
+"LanguageModel": "Gemini",
 "OpenAI":    { "Model": "gpt-6.2-sol" },
 "Anthropic": { "Model": "claude-sonnet-5-5" },
 "Gemini":    { "Model": "gemini-3.8-flash" }
 ```
 
-Keys follow the pattern the app already uses, and only the chosen provider's key is needed:
+`LanguageModel` names the provider used when nothing else has been chosen. Every provider whose key is set is
+available. `Scripted` stays as it is today.
+
+Keys follow the pattern the app already uses:
 
 | Where | OpenAI (today) | Anthropic | Gemini |
 | --- | --- | --- | --- |
 | Local | user secrets `OpenAI:ApiKey` | `Anthropic:ApiKey` | `Gemini:ApiKey` |
-| Home, Docker Compose (`.env`) | `OpenAI__ApiKey` | `Anthropic__ApiKey`, plus `LanguageModel=Anthropic` | `Gemini__ApiKey`, plus `LanguageModel=Gemini` |
+| Home, Docker Compose (`.env`) | `OpenAI__ApiKey` | `Anthropic__ApiKey` | `Gemini__ApiKey` |
 | Fly (`fly secrets set`) | `OpenAI__ApiKey` | `Anthropic__ApiKey` | `Gemini__ApiKey` |
 
-**Keys never reach the browser or the model.**
+Set `LanguageModel` the same way (`LanguageModel=Gemini` in `.env` or as a Fly secret or environment variable).
+
+### Switching while the app runs
+
+What it needs, in the order I'd build it:
+
+1. **Several keys at once.** Already covered by the configuration above. The app builds one `IChatClient` per
+   available provider at startup and keeps them by name.
+2. **Choosing.** One app-wide choice, "Write with", among the available providers, changed from the Library and saved
+   in the database, so it survives a restart. It starts as `LanguageModel`. This meets the quota case: when one
+   account runs low, switch everything to another. **Judgement:** per journey or per request adds little for one
+   person, and each Section already records the model that wrote it, so journeys can mix providers without harm.
+   Add a per-journey choice later only if it is asked for.
+3. **Running out of quota.** Tell apart "out of credit or quota" (OpenAI's quota error, Anthropic's spend-limit error,
+   Gemini's resource-exhausted error) from a passing rate limit. On a passing limit, keep today's message. On quota:
+   - **Without fallback** (the default): say which provider is out of quota and offer the switch.
+   - **With fallback** (a setting listing providers in order): retry the same request once with the next available
+     provider, but only if no text has reached the reader yet. A Section is never written by two models. The Section
+     records the model that wrote it, and the reader is told it was written by the fallback.
+
+   Fallback is opt-in, because it quietly spends from a second account. `Microsoft.Extensions.AI` has an experimental
+   `FailoverChatClient`; ours needs the "no text yet" and "quota, not a passing limit" rules, so a small rule of our
+   own is safer.
+4. **The writing limit** stays app-wide and counts reader requests, not providers or retries. It protects the server
+   and total spend, whichever provider answers. A fallback retry is not counted twice.
+5. **Cost tracking** is new. `IChatClient` reports token counts for every provider. Record input and output tokens
+   per Section, with the model, and estimate cost from a price table in settings. The provider's console stays the
+   source of truth for billing. Gemini's count currently leaves out thinking tokens, so its estimate will run low
+   until that is fixed.
+
+**First slice vs later:** the first slice reads the configuration for several providers but only uses `LanguageModel`.
+Switching, fallback and cost tracking come after OpenAI and Anthropic are on the shared class.
+
+**Keys stay in configuration.** The switch chooses among providers whose keys are already configured; it never
+accepts a key. Entering keys in the app is the "key per person" step, which needs sign-in and keys stored encrypted,
+write-only, never shown again. Until then, each person runs their own install with their own keys, which
+`self-hosting` already makes easy.
+
+### Keys never reach the browser or the model
 
 - Keys are read only on the server, from configuration, and passed straight to the SDK client. No endpoint returns
-  settings, and no prompt contains them.
-- Always pass the key explicitly. Both SDKs otherwise look for their own environment variables
-  (`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`) and Gemini can switch to Google Cloud on `GOOGLE_GENAI_USE_ENTERPRISE`. A
+  settings; the switch lists provider names only. No prompt contains a key.
+- Always pass the key explicitly. Both new SDKs otherwise look for their own environment variables
+  (`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`), and Gemini can switch to Google Cloud on `GOOGLE_GENAI_USE_ENTERPRISE`. A
   stray variable could then spend from an account the person didn't choose. The Anthropic client has a
   `ShouldAutoResolveCredentials` switch for this.
 - Reader-facing messages name the provider and the problem, never the key. A contract test checks this.
-- `Section` already records `model.Name`. Model IDs name their maker (`gpt-`, `claude-`, `gemini-`), so the record
-  stays clear without adding the provider.
+- `Section` already records `model.Name`. Model IDs name their maker (`gpt-`, `claude-`, `gemini-`).
 
-**Per journey, later.** Each Section is written in one call and stands alone, so a journey could mix providers
-without harm. Choosing per journey would mean a small factory in place of the single `ILanguageModel` service and a
-choice stored on the journey, like Use Wikipedia. It only helps someone with keys for more than one provider.
+### Spending and data
 
-**Per person, much later.** Keys per person need sign-in (the Owner is always `me` today) and keys stored encrypted,
-write-only in the interface, never echoed back. Until then, "people have credits with different providers" is met by
-each person running their own install with their own key, which `self-hosting` already makes easy.
+The README tells people to give Lapillos its own OpenAI project with a budget. The same advice is needed for each
+provider.
 
-**Spending.** The README tells people to give Lapillos its own OpenAI project with a budget. The same advice is
-needed for each provider. Separately, Gemini's free tier
-[lets Google use the data to improve its products](https://aistudio.google.com/docs/pricing); the paid tier does
-not. Journeys and Wikipedia passages would be sent under those terms.
+**Decided 12 December 2026:** Gemini free-tier keys are allowed. The README gets a short, neutral note: on the free
+tier, [Google may use what is sent to improve its products](https://aistudio.google.com/docs/pricing), and on the paid
+tier it does not; which to use is the person's choice.
 
 ## Testing
 
@@ -307,9 +383,11 @@ not. Journeys and Wikipedia passages would be sent under those terms.
    They always run against `ScriptedLanguageModel`. For a real provider they run only when its key is in an
    environment variable, through a `[Fact]` subclass that marks itself skipped otherwise. They are never run in
    GitHub Actions unless secrets are added deliberately. **Estimate:** a few cents a run.
-3. **Offline adapter tests.** The Anthropic client accepts an `HttpClient`, so recorded responses can test the
-   mapping without a key: thinking blocks skipped, length stops reported, 401, 404, 429 and overloaded turned into the
-   right messages. Do the same for Gemini if its client allows it.
+3. **Recorded-request tests.** Point each provider's client at a local test server that records the request and
+   replies with a saved answer. They check what the adapter really sends (our schema, low reasoning, no storing at
+   OpenAI) and how replies are read (thinking left out, length stops reported, quota and key errors turned into the
+   right messages), with no key and no cost. The Anthropic client takes an `HttpClient` or a base address; Gemini's
+   needs checking.
 4. **Quality** is the 20-Concept test, run once per provider before it is offered in the README.
 
 ## Risks
@@ -320,23 +398,31 @@ not. Journeys and Wikipedia passages would be sent under those terms.
   common case.
 - **Reasoning cost.** The estimates assume similar reasoning at "low". Opus 5.5 in particular may spend more.
 - **Gemini's direction.** If Google later gives new features only to Interactions, and the .NET SDK adds it, the
-  Gemini class may need rewriting. It is one file.
+  Gemini setup may need its own `ILanguageModel` with the SDK. It is one file.
 - **Price and model churn.** Gemini 3.8 Flash doubles in price on 1 January 2027, and Gemini 4 Argon is retired on
   15 December. Pin package versions and keep model IDs in settings.
+- **Adapter bugs.** The `IChatClient` adapters are young and have open issues (see the table above). The
+  recorded-request tests catch the ones that matter here, and any one provider can drop back to its SDK alone.
 - **SDK churn.** Both new SDKs release often, and Anthropic's has changed major version (12.x to 13.x). Pin them and
   upgrade deliberately.
 
 ## Decisions for you
 
-1. **Which provider first?** Decided 12 December 2026: Gemini, then Anthropic.
-2. **Default model for each provider?** I suggest `claude-sonnet-5-5` (same price as today) and `gemini-3.8-flash`.
-3. **Provider SDKs directly, or `Microsoft.Extensions.AI`?** I recommend the SDKs, for the reasons above.
-4. **Choice per install only, for now?** I recommend yes, with per journey left until someone has two keys.
-5. **Should the README allow Gemini free-tier keys, with a warning, or ask for a paid key?**
+1. **Which provider first?** Decided 12 December 2026: Gemini, then OpenAI on the shared class, then Anthropic.
+2. **Default model for each provider?** Still open. I suggest `claude-sonnet-5-5` (same price as today) and
+   `gemini-3.8-flash`.
+3. **Provider SDKs or `Microsoft.Extensions.AI`?** Decided by your rule on 12 December 2026:
+   `Microsoft.Extensions.AI`, for the reasons above.
+4. **Where is the provider chosen?** Decided 12 December 2026: in configuration, and switchable while the app runs.
+   Still open: should running out of quota fall back to another provider automatically, or only tell the reader and
+   offer the switch? I suggest telling and offering, with fallback as an opt-in setting.
+5. **Gemini free-tier keys?** Decided 12 December 2026: allowed, with a short note on data use.
 
 ## What this asks of storage and hosting
 
-- No schema change. `Section` already records the model's name.
+- No schema change for the first slice. `Section` already records the model's name.
+- Switching while the app runs saves one app-wide choice. Cost tracking adds token counts to each Section. Both
+  replace the single migration, as journeys are disposable until deployed.
 - `.env.example`, the README's "Deploying" and "Hosting at home" sections, and the `fly secrets` line on the
   `hosting` and `self-hosting` branches name only OpenAI. They need the other keys and `LanguageModel`, best done
   after those branches merge.
@@ -346,12 +432,16 @@ not. Journeys and Wikipedia passages would be sent under those terms.
 
 - The exact C# names for Anthropic's stream events and stop reasons. The request types (`OutputConfig`, `Effort`,
   `Format`, `MaxTokens`, `System`) and exception types are from the package itself.
-- Whether the Anthropic and Gemini `IChatClient` adapters map `ResponseFormat` to each provider's enforced schema mode,
-  and `ReasoningOptions` to effort or thinking level.
+- What the Anthropic and Gemini `IChatClient` adapters actually send. Both read `ResponseFormat` and `Reasoning`;
+  Anthropic's is reported to send `output_config.format`; I could not run either. I also could not read two of the
+  Gemini adapter issues in full, only their titles.
+- How the OpenAI adapter sends a strict schema and "don't store", and whether `RawRepresentationFactory` is needed.
+- What `FailoverChatClient` does in detail.
 - That `Google.GenAI` has no Interactions client: I looked at the public types of 2.5.0 only.
 - Gemini's SDK retry behaviour, and whether its client accepts an `HttpClient` for recorded tests.
 - Whether `ShouldAutoResolveCredentials` can be set from app code.
 - Rate limits for new accounts on each provider, and Gemini's free-tier limits.
 - How spend limits work: whether Anthropic's console limits and Google Cloud budgets stop spending or only warn.
 - Real token use and reasoning per provider. The costs are estimates.
+- The exact error each provider returns when credit or quota runs out.
 - Nothing here was compiled or run, and no provider was called.
