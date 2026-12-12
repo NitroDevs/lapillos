@@ -13,6 +13,8 @@ public class OpenAiLanguageModel(IConfiguration config) : ILanguageModel
             : throw new LanguageModelException("No OpenAI API key is set. The README explains how to add one."),
         LazyThreadSafetyMode.PublicationOnly);
 
+    public string Name => _model;
+
     public async IAsyncEnumerable<string> StreamTextAsync(
         string instructions, string input, [EnumeratorCancellation] CancellationToken ct)
     {

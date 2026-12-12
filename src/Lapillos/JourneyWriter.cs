@@ -1,0 +1,176 @@
+using System.Collections.Concurrent;
+using System.Text;
+using System.Threading.Channels;
+
+namespace Lapillos;
+
+/// <summary>
+/// Makes every change to saved Knowledge Journeys. Writing carries on, and is saved, after the reader leaves.
+/// Relies on being the only running instance.
+/// </summary>
+public class JourneyWriter(
+    IServiceScopeFactory scopes, ConceptGenerator generator, ILanguageModel model, ILogger<JourneyWriter> log)
+{
+    private static readonly TimeSpan TimeLimit = TimeSpan.FromMinutes(3);
+
+    /// <summary>Changes take milliseconds, so one at a time keeps parallel writing from colliding.</summary>
+    private readonly SemaphoreSlim _changing = new(1);
+    private readonly ConcurrentDictionary<int, RequestKind> _writing = [];
+
+    /// <param name="Found">False when there is no such Concept for this Owner.</param>
+    /// <param name="Events">Empty when the Concept is busy, or the request makes no sense for its status.</param>
+    public record Answer(bool Found, ChannelReader<JourneyEvent>? Events);
+
+    public async Task<KnowledgeJourney> StartAsync(string startingConcept, string ownerId)
+    {
+        var journey = KnowledgeJourney.Start(startingConcept, ownerId, DateTime.UtcNow);
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+        db.Add(journey);
+        await db.SaveChangesAsync();
+        return journey;
+    }
+
+    public async Task<KnowledgeJourney?> FindAsync(Guid journeyId, string ownerId)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return await LoadAsync(scope.ServiceProvider.GetRequiredService<LapillosDb>(), journeyId, ownerId, null);
+    }
+
+    public Task<bool> OpenAsync(Guid journeyId, string ownerId, int conceptId) =>
+        ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) => journey.Open(concept, DateTime.UtcNow));
+
+    public async Task<Answer> AskAsync(Guid journeyId, string ownerId, int conceptId, RequestKind kind)
+    {
+        ConceptRequest? request = null;
+        Concept? existing = null;
+        CrossLink? link = null;
+        var found = await ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) =>
+        {
+            var expected = kind == RequestKind.Explore ? ExplorationStatus.Unexplored : ExplorationStatus.Reading;
+            if (concept.Status != expected || _writing.ContainsKey(concept.Id)) return;
+
+            if (kind == RequestKind.Explore)
+            {
+                var linksBefore = journey.CrossLinks.Count;
+                var shown = journey.Resolve(concept, DateTime.UtcNow);
+                if (shown != concept)
+                {
+                    existing = shown;
+                    link = journey.CrossLinks.Skip(linksBefore).SingleOrDefault();
+                    return;
+                }
+            }
+            _writing[concept.Id] = kind;
+            request = journey.RequestFor(concept, kind);
+        });
+
+        var events = Channel.CreateUnbounded<JourneyEvent>();
+        if (existing is not null)
+        {
+            events.Writer.TryWrite(new AlreadyOnMapEvent(View.Id(existing), link is null ? null : View.Of(link)));
+            events.Writer.TryWrite(new FinishedEvent());
+            events.Writer.Complete();
+        }
+        else if (request is not null)
+        {
+            _ = Task.Run(() => WriteAsync(journeyId, ownerId, conceptId, request, events.Writer));
+        }
+        else
+        {
+            return new(found, null);
+        }
+        return new(true, events.Reader);
+    }
+
+    private async Task WriteAsync(
+        Guid journeyId, string ownerId, int conceptId, ConceptRequest request, ChannelWriter<JourneyEvent> events)
+    {
+        JourneyEvent last = new FinishedEvent();
+        try
+        {
+            using var limit = new CancellationTokenSource(TimeLimit);
+            var text = new StringBuilder();
+            var summary = "";
+            IReadOnlyList<SuggestedCrossLink> links = [];
+            await foreach (var e in generator.StreamAsync(request, limit.Token))
+            {
+                switch (e)
+                {
+                    case TextEvent chunk:
+                        text.Append(chunk.Chunk);
+                        events.TryWrite(new WritingEvent(chunk.Chunk));
+                        break;
+                    case TextCompleteEvent:
+                        await ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) =>
+                            journey.AddSection(concept, text.ToString(), model.Name, DateTime.UtcNow));
+                        events.TryWrite(new WrittenEvent());
+                        break;
+                    case SummaryEvent s: summary = s.Text; break;
+                    case CrossLinksEvent l: links = l.Links; break;
+                    case RelatedTopicsEvent topics:
+                        events.TryWrite(await ConnectAsync(journeyId, ownerId, conceptId, summary, links, topics.Topics));
+                        break;
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            log.LogError(e, "Generation failed ({Kind})", request.Kind);
+            last = new FailedEvent(e switch
+            {
+                LanguageModelException => e.Message,
+                OperationCanceledException => "This took too long to write.",
+                _ => "Something went wrong while writing this.",
+            });
+        }
+        // Free the Concept first, so that the reader can ask again as soon as they hear.
+        _writing.TryRemove(conceptId, out _);
+        events.TryWrite(last);
+        events.Complete();
+    }
+
+    private async Task<JourneyEvent> ConnectAsync(
+        Guid journeyId, string ownerId, int conceptId, string summary,
+        IReadOnlyList<SuggestedCrossLink> links, IReadOnlyList<RelatedTopic> topics)
+    {
+        List<Concept> newConcepts = [];
+        List<CrossLink> newLinks = [];
+        await ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) =>
+        {
+            var (concepts, crossLinks) = (journey.Concepts.Count, journey.CrossLinks.Count);
+            journey.Connect(concept, summary, links, topics, DateTime.UtcNow);
+            newConcepts = [.. journey.Concepts.Skip(concepts)];
+            newLinks = [.. journey.CrossLinks.Skip(crossLinks)];
+        });
+        // Their ids exist only now that they are saved.
+        return new ConnectedEvent(summary, [.. newConcepts.Select(View.Of)], [.. newLinks.Select(View.Of)]);
+    }
+
+    private async Task<bool> ChangeAsync(
+        Guid journeyId, string ownerId, int conceptId, Action<KnowledgeJourney, Concept> change)
+    {
+        await _changing.WaitAsync();
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            var journey = await LoadAsync(db, journeyId, ownerId, conceptId);
+            if (journey?.Concepts.Find(c => c.Id == conceptId) is not { } concept) return false;
+            change(journey, concept);
+            await db.SaveChangesAsync();
+            return true;
+        }
+        finally
+        {
+            _changing.Release();
+        }
+    }
+
+    private async Task<KnowledgeJourney?> LoadAsync(LapillosDb db, Guid journeyId, string ownerId, int? withTextOf)
+    {
+        var journey = await db.FindJourneyAsync(journeyId, ownerId, withTextOf);
+        foreach (var concept in journey?.Concepts ?? []) concept.IsLoading = _writing.ContainsKey(concept.Id);
+        return journey;
+    }
+}

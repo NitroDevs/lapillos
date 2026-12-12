@@ -109,8 +109,9 @@ public sealed class KnowledgeJourneyTests : IDisposable
         }
 
         await using var fresh = Db();
-        var found = (await fresh.FindJourneyAsync(journey.Id, "me"))!;
+        var found = (await fresh.FindJourneyAsync(journey.Id, "me", Get(journey, "History").Id))!;
 
+        Assert.Empty(Get(found, "Costs").Sections);
         Assert.Equal(journey.Concepts.Select(Describe), found.Concepts.Select(Describe));
         Assert.Equal(["Leads", "History", "Costs", "Limits", "Origins", "People"], found.Concepts.Select(c => c.Name));
         var history = Get(found, "History");

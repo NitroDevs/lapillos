@@ -1,0 +1,141 @@
+using Lapillos;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using FakeModel = Lapillos.Tests.ConceptGeneratorTests.FakeModel;
+
+namespace Lapillos.Tests;
+
+public sealed class JourneyWriterTests : IDisposable
+{
+    private readonly string path = Path.Combine(Path.GetTempPath(), $"lapillos-{Guid.NewGuid()}.db");
+    private readonly ServiceProvider services;
+
+    public JourneyWriterTests()
+    {
+        services = new ServiceCollection()
+            .AddDbContext<LapillosDb>(o => o.UseSqlite($"Data Source={path};Pooling=False"))
+            .BuildServiceProvider();
+        using var scope = services.CreateScope();
+        scope.ServiceProvider.GetRequiredService<LapillosDb>().Database.Migrate();
+    }
+
+    public void Dispose()
+    {
+        services.Dispose();
+        foreach (var file in new[] { path, path + "-wal", path + "-shm" }) File.Delete(file);
+    }
+
+    [Fact]
+    public async Task Exploring_streams_and_saves()
+    {
+        var writer = Writer(new() { Chunks = ["A green ", "pigment."], Json = ConceptGeneratorTests.Connections(topics: ["Heme", "Leaf"]) });
+        var journey = await writer.StartAsync("  chlorophyll ", "me");
+
+        var events = await Finish(await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.Explore));
+
+        Assert.Equal(
+            [typeof(WritingEvent), typeof(WritingEvent), typeof(WrittenEvent), typeof(ConnectedEvent), typeof(FinishedEvent)],
+            events.Select(e => e.GetType()));
+        var saved = (await Writer(new()).FindAsync(journey.Id, "me"))!;
+        Assert.Equal(["Chlorophyll", "Heme", "Leaf"], saved.Concepts.Select(c => c.Name));
+        Assert.Equal(ExplorationStatus.Reading, saved.Root.Status);
+        Assert.Equal(
+            saved.Concepts.Skip(1).Select(View.Of), events.OfType<ConnectedEvent>().Single().Concepts);
+        Assert.Equal(["A green pigment."], await TextOf(journey.Id, saved.Root.Id));
+    }
+
+    [Fact]
+    public async Task Writing_finishes_without_a_reader_and_takes_one_request_at_a_time()
+    {
+        var gate = new TaskCompletionSource();
+        var writer = Writer(new() { Gate = gate.Task });
+        var journey = await writer.StartAsync("Leaf", "me");
+        await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.Explore);
+
+        var second = await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.Explore);
+
+        Assert.True(second.Found);
+        Assert.Null(second.Events);
+        Assert.Equal(ExplorationStatus.Loading, (await writer.FindAsync(journey.Id, "me"))!.Root.Status);
+        gate.SetResult();
+        for (var i = 0; i < 100 && await Status() != ExplorationStatus.Reading; i++) await Task.Delay(50);
+        Assert.Equal(ExplorationStatus.Reading, await Status());
+
+        async Task<ExplorationStatus> Status() => (await writer.FindAsync(journey.Id, "me"))!.Root.Status;
+    }
+
+    [Fact]
+    public async Task Parallel_branches_all_land()
+    {
+        var writer = Writer(new() { Json = ConceptGeneratorTests.Connections(topics: ["One", "Two", "Three", "Four"]) });
+        var journey = await writer.StartAsync("Leaf", "me");
+        await Finish(await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.Explore));
+        var branches = (await writer.FindAsync(journey.Id, "me"))!.Concepts.Skip(1).ToList();
+
+        var events = await Task.WhenAll(branches.Select(async b =>
+            await Finish(await writer.AskAsync(journey.Id, "me", b.Id, RequestKind.Explore))));
+
+        Assert.All(events, e => Assert.IsType<FinishedEvent>(e[^1]));
+        var saved = (await writer.FindAsync(journey.Id, "me"))!;
+        Assert.Equal(5, saved.Concepts.Count(c => c.Status == ExplorationStatus.Reading));
+    }
+
+    [Fact]
+    public async Task A_failure_frees_the_concept_to_try_again()
+    {
+        var writer = Writer(new() { Chunks = [] });
+        var journey = await writer.StartAsync("Leaf", "me");
+
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var events = await Finish(await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.Explore));
+            Assert.Equal(new FailedEvent("The AI returned no text."), Assert.Single(events));
+        }
+        Assert.Equal(ExplorationStatus.Unexplored, (await writer.FindAsync(journey.Id, "me"))!.Root.Status);
+    }
+
+    [Fact]
+    public async Task Tell_me_more_adds_a_section_and_sees_the_earlier_text()
+    {
+        var model = new FakeModel { Chunks = ["Words."] };
+        var writer = Writer(model);
+        var journey = await writer.StartAsync("Leaf", "me");
+        await Finish(await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.Explore));
+
+        await Finish(await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.TellMeMore));
+
+        Assert.Equal(["Words.", "Words."], await TextOf(journey.Id, journey.Root.Id));
+        Assert.Contains("Already written:", model.TextInput);
+        Assert.Contains("Words.", model.TextInput);
+    }
+
+    [Fact]
+    public async Task Someone_elses_journey_is_not_found()
+    {
+        var writer = Writer(new());
+        var journey = await writer.StartAsync("Leaf", "me");
+
+        Assert.False((await writer.AskAsync(journey.Id, "you", journey.Root.Id, RequestKind.Explore)).Found);
+        Assert.False(await writer.OpenAsync(journey.Id, "you", journey.Root.Id));
+        Assert.Null(await writer.FindAsync(journey.Id, "you"));
+    }
+
+    private JourneyWriter Writer(FakeModel model) => new(
+        services.GetRequiredService<IServiceScopeFactory>(), new ConceptGenerator(model), model, NullLogger<JourneyWriter>.Instance);
+
+    private static async Task<List<JourneyEvent>> Finish(JourneyWriter.Answer answer)
+    {
+        var events = new List<JourneyEvent>();
+        await foreach (var e in answer.Events!.ReadAllAsync()) events.Add(e);
+        return events;
+    }
+
+    private async Task<string[]> TextOf(Guid journeyId, int conceptId)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var journey = await scope.ServiceProvider.GetRequiredService<LapillosDb>().FindJourneyAsync(journeyId, "me", conceptId);
+        return [.. journey!.Concepts.Single(c => c.Id == conceptId).Sections.Select(s => s.Text)];
+    }
+}

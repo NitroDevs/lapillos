@@ -89,7 +89,7 @@ public class ConceptGeneratorTests
         return events;
     }
 
-    private static string Connections(string[]? topics = null, string links = "") => $$"""
+    internal static string Connections(string[]? topics = null, string links = "") => $$"""
         {
           "summary": "Green.",
           "relatedTopics": [{{string.Join(",", (topics ?? ["Leaf"]).Select(t => $$"""{ "name": "{{t}}", "why": "w" }"""))}}],
@@ -97,8 +97,11 @@ public class ConceptGeneratorTests
         }
         """;
 
-    private class FakeModel : ILanguageModel
+    internal class FakeModel : ILanguageModel
     {
+        public string Name => "fake";
+        /// <summary>Holds back the text until it completes.</summary>
+        public Task Gate { get; init; } = Task.CompletedTask;
         public string[] Chunks { get; init; } = ["Text."];
         public string Json { get; init; } = Connections();
         public string? TextInput { get; private set; }
@@ -108,6 +111,7 @@ public class ConceptGeneratorTests
             string instructions, string input, [EnumeratorCancellation] CancellationToken ct)
         {
             TextInput = input;
+            await Gate;
             foreach (var chunk in Chunks)
             {
                 await Task.Yield();

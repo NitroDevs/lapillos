@@ -1,0 +1,128 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.EntityFrameworkCore;
+
+namespace Lapillos;
+
+public record StartRequest(string? Concept);
+public record LastReadRequest(string ConceptId);
+
+public record RecentJourney(Guid Id, string Name, DateTime StartedAt, DateTime UpdatedAt, int Explored);
+
+/// <summary>The map, without its text: that can be long, and is read one Concept at a time.</summary>
+public record JourneyView(
+    Guid Id, string RootId, string? LastReadId, IEnumerable<ConceptView> Concepts, IEnumerable<CrossLinkView> CrossLinks);
+public record ConceptView(
+    string Id, string Name, string Why, string? ParentId, int Side, int Tone, ExplorationStatus Status, string Summary, bool Opened);
+public record CrossLinkView(string Id, string From, string To, string Label);
+
+/// <summary>What the browser hears while a Concept is being written.</summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
+[JsonDerivedType(typeof(WritingEvent), "text")]
+[JsonDerivedType(typeof(WrittenEvent), "textComplete")]
+[JsonDerivedType(typeof(ConnectedEvent), "connected")]
+[JsonDerivedType(typeof(AlreadyOnMapEvent), "alreadyOnMap")]
+[JsonDerivedType(typeof(FinishedEvent), "done")]
+[JsonDerivedType(typeof(FailedEvent), "error")]
+public abstract record JourneyEvent;
+
+public record WritingEvent(string Chunk) : JourneyEvent;
+/// <summary>The text is whole and saved.</summary>
+public record WrittenEvent : JourneyEvent;
+public record ConnectedEvent(
+    string Summary, IReadOnlyList<ConceptView> Concepts, IReadOnlyList<CrossLinkView> CrossLinks) : JourneyEvent;
+/// <summary>The Related Topic was removed, because this Concept already has its name.</summary>
+public record AlreadyOnMapEvent(string ConceptId, CrossLinkView? CrossLink) : JourneyEvent;
+/// <summary>Always last when nothing failed, so the browser can tell a finished stream from a dropped one.</summary>
+public record FinishedEvent : JourneyEvent;
+public record FailedEvent(string Message) : JourneyEvent;
+
+public static class View
+{
+    public static string Id(Concept concept) => $"c{concept.Id}";
+
+    public static JourneyView Of(KnowledgeJourney journey) => new(
+        journey.Id, Id(journey.Root), journey.LastReadConceptId is { } id ? $"c{id}" : null,
+        journey.Concepts.Select(Of), journey.CrossLinks.Select(Of));
+
+    public static ConceptView Of(Concept c) => new(
+        Id(c), c.Name, c.Why, c.Parent is null ? null : Id(c.Parent), c.Side, c.Tone, c.Status, c.Summary, c.OpenedAt is not null);
+
+    public static CrossLinkView Of(CrossLink l) => new($"l{l.Id}", Id(l.From), Id(l.To), l.Label);
+}
+
+public static class JourneyEndpoints
+{
+    /// <summary>Everything belongs to one person until there is sign-in.</summary>
+    private const string Me = "me";
+    private const int RecentCount = 30;
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerOptions.Web)
+    {
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    public static void MapJourneys(this IEndpointRouteBuilder app)
+    {
+        var journeys = app.MapGroup("/api/journeys");
+
+        journeys.MapPost("", async (StartRequest request, JourneyWriter writer) =>
+            string.IsNullOrWhiteSpace(request.Concept) || request.Concept.Length > 200
+                ? Results.BadRequest()
+                : Results.Json(View.Of(await writer.StartAsync(request.Concept, Me)), Json));
+
+        journeys.MapGet("", (LapillosDb db, CancellationToken ct) => db.Journeys
+            .Where(j => j.OwnerId == Me)
+            .OrderByDescending(j => j.UpdatedAt)
+            .Take(RecentCount)
+            .Select(j => new RecentJourney(
+                j.Id, j.Concepts.First(c => c.Parent == null).Name, j.StartedAt, j.UpdatedAt,
+                j.Concepts.Count(c => c.ExploredAt != null)))
+            .ToListAsync(ct));
+
+        journeys.MapGet("{id:guid}", async (Guid id, JourneyWriter writer) =>
+            await writer.FindAsync(id, Me) is { } journey ? Results.Json(View.Of(journey), Json) : Results.NotFound());
+
+        journeys.MapGet("{id:guid}/concepts/{conceptId}/sections", (Guid id, string conceptId, LapillosDb db, CancellationToken ct) =>
+            db.Journeys
+                .Where(j => j.Id == id && j.OwnerId == Me)
+                .SelectMany(j => j.Concepts).Where(c => c.Id == IdOf(conceptId))
+                .SelectMany(c => c.Sections).OrderBy(s => s.Position).Select(s => s.Text)
+                .ToListAsync(ct));
+
+        journeys.MapPut("{id:guid}/last-read", async (Guid id, LastReadRequest request, JourneyWriter writer) =>
+            await writer.OpenAsync(id, Me, IdOf(request.ConceptId)) ? Results.NoContent() : Results.NotFound());
+
+        MapAsk("explore", RequestKind.Explore);
+        MapAsk("tellMeMore", RequestKind.TellMeMore);
+        MapAsk("moreTopics", RequestKind.MoreTopics);
+
+        // Streams one JSON event per line.
+        void MapAsk(string path, RequestKind kind) => journeys.MapPost($"{{id:guid}}/concepts/{{conceptId}}/{path}", async (
+            Guid id, string conceptId, JourneyWriter writer, HttpResponse response, CancellationToken ct) =>
+        {
+            var answer = await writer.AskAsync(id, Me, IdOf(conceptId), kind);
+            if (answer.Events is null)
+            {
+                response.StatusCode = answer.Found ? StatusCodes.Status409Conflict : StatusCodes.Status404NotFound;
+                return;
+            }
+            response.ContentType = "application/x-ndjson";
+            try
+            {
+                await foreach (var e in answer.Events.ReadAllAsync(ct))
+                {
+                    await response.WriteAsync(JsonSerializer.Serialize(e, Json) + "\n", ct);
+                    await response.Body.FlushAsync(ct);
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                // The reader left. The writer carries on.
+            }
+        });
+    }
+
+    /// <summary>0, which no Concept has, when it is not an id.</summary>
+    private static int IdOf(string id) => id.StartsWith('c') && int.TryParse(id.AsSpan(1), out var number) ? number : 0;
+}

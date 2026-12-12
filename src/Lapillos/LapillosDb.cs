@@ -7,13 +7,17 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
 {
     public DbSet<KnowledgeJourney> Journeys => Set<KnowledgeJourney>();
 
-    /// <summary>Loads a whole Knowledge Journey, or nothing if it does not exist or belongs to someone else.</summary>
-    public async Task<KnowledgeJourney?> FindJourneyAsync(Guid id, string ownerId, CancellationToken ct = default) =>
+    /// <summary>
+    /// Loads the map of a Knowledge Journey, or nothing if it does not exist or belongs to someone else. Text can
+    /// be long, so only the Sections of the Concept <paramref name="withTextOf"/> are loaded.
+    /// </summary>
+    public async Task<KnowledgeJourney?> FindJourneyAsync(Guid id, string ownerId, int? withTextOf = null) =>
         await Journeys
-            .Include(j => j.Concepts.OrderBy(c => c.Id)).ThenInclude(c => c.Sections.OrderBy(s => s.Position))
+            .Include(j => j.Concepts.OrderBy(c => c.Id))
+            .ThenInclude(c => c.Sections.Where(s => EF.Property<int>(s, "ConceptId") == withTextOf).OrderBy(s => s.Position))
             .Include(j => j.CrossLinks.OrderBy(l => l.Id))
             .AsSplitQuery()
-            .SingleOrDefaultAsync(j => j.Id == id && j.OwnerId == ownerId, ct);
+            .SingleOrDefaultAsync(j => j.Id == id && j.OwnerId == ownerId);
 
     protected override void OnModelCreating(ModelBuilder model)
     {

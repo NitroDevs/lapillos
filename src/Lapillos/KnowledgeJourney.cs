@@ -5,8 +5,8 @@ namespace Lapillos;
 public enum ExplorationStatus { Unexplored, Loading, Reading }
 
 /// <summary>
-/// The map grown from one starting Concept, and the rules for growing it. Load it whole (see
-/// <see cref="LapillosDb.FindJourneyAsync"/>) before changing it.
+/// The map grown from one starting Concept, and the rules for growing it. Load it with
+/// <see cref="LapillosDb.FindJourneyAsync"/>, including the text of any Concept that is about to gain a Section.
 /// </summary>
 public class KnowledgeJourney
 {

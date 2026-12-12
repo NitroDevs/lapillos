@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton<ILanguageModel, OpenAiLanguageModel>();
 builder.Services.AddSingleton<ConceptGenerator>();
+builder.Services.AddSingleton<JourneyWriter>();
 
 var databasePath = Path.Combine(builder.Environment.ContentRootPath, builder.Configuration["Database:Path"]!);
 Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
@@ -20,6 +21,8 @@ var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())
     await scope.ServiceProvider.GetRequiredService<LapillosDb>().Database.MigrateAsync();
+
+app.MapJourneys();
 
 // Streams one JSON event per line.
 app.MapPost("/api/concepts/stream", async (

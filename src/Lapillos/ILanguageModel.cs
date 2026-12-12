@@ -3,6 +3,9 @@ namespace Lapillos;
 /// <summary>The seam to the AI provider.</summary>
 public interface ILanguageModel
 {
+    /// <summary>Recorded with everything it writes.</summary>
+    string Name { get; }
+
     IAsyncEnumerable<string> StreamTextAsync(string instructions, string input, CancellationToken ct);
 
     /// <summary>Returns JSON that matches <paramref name="jsonSchema"/>.</summary>
