@@ -1,7 +1,7 @@
 // Citations in a Section's text: a Passage's number in square brackets, such as [2], straight after punctuation or a
 // space. The server has already removed any number it did not issue. Only the Passages it sends can be opened.
 
-import type { PassageView, SectionView, SourceUse } from './ai';
+import type { PassageView, SectionView, Source, SourceUse } from './ai';
 
 export type CitationPart = { text: string } | { number: number };
 
@@ -22,7 +22,10 @@ export function citationParts(text: string): CitationPart[] {
 }
 
 /** The link to a Passage's article, only if it leads where the server says Passages come from. */
-export const safeLink = (url: string) => (/^https:\/\/en\.wikipedia\.org\/[^\s]*$/.test(url) ? url : null);
+export const safeLink = (url: string | null | undefined) =>
+  url && /^https:\/\/en\.wikipedia\.org\/[^\s]*$/.test(url) ? url : null;
+
+export const isFromZotero = (passage: PassageView) => passage.source === 'Zotero';
 
 /**
  * What to add to each Section's numbers, so that they run on through a Concept. The server numbers each Section's
@@ -37,12 +40,20 @@ export function numberOffsets(sections: SectionView[]): number[] {
   });
 }
 
-/** An article, with the pieces of it that a Concept cites. */
+/** An article, or a reference in the reader's Zotero library, with the pieces of it that a Concept cites. */
 export interface CitedArticle {
+  /** Tells apart two references with the same title. */
+  key: string;
+  source: Source;
   title: string;
   url: string | null;
+  /** Who wrote a Zotero reference and when. */
+  reference: string | null;
+  citationKey: string | null;
   passages: { numbers: number[]; passage: PassageView }[];
 }
+
+const keyOf = (p: PassageView) => (isFromZotero(p) ? `zotero ${p.citationKey ?? p.reference ?? ''} ${p.title}` : p.title);
 
 /** Everything a Concept cites, by article, in the order first cited. A Passage two Sections cite is listed once. */
 export function citedArticles(sections: SectionView[]): CitedArticle[] {
@@ -50,8 +61,19 @@ export function citedArticles(sections: SectionView[]): CitedArticle[] {
   const articles: CitedArticle[] = [];
   sections.forEach((section, i) => {
     for (const passage of section.passages) {
-      let article = articles.find((a) => a.title === passage.title);
-      if (!article) articles.push((article = { title: passage.title, url: safeLink(passage.articleUrl), passages: [] }));
+      const key = keyOf(passage);
+      let article = articles.find((a) => a.key === key);
+      if (!article) {
+        articles.push((article = {
+          key,
+          source: passage.source ?? 'Wikipedia',
+          title: passage.title,
+          url: safeLink(passage.articleUrl),
+          reference: passage.reference ?? null,
+          citationKey: passage.citationKey ?? null,
+          passages: [],
+        }));
+      }
       const known = article.passages.find((p) => p.passage.text === passage.text);
       if (known) known.numbers.push(offsets[i] + passage.number);
       else article.passages.push({ numbers: [offsets[i] + passage.number], passage });
@@ -106,26 +128,47 @@ export function closestPart(passage: string, citing: string): { text: string; cu
 
 const MODEL_ONLY = 'Source: Model. Written by AI and not checked against references.';
 
-/** Why Wikipedia gave a Section nothing, when it should have. */
-const FAILURES: Partial<Record<SourceUse, string>> = {
-  Unreachable: "Wikipedia couldn't be reached",
-  TooSlow: 'Wikipedia took too long to answer',
-  Limited: 'Wikipedia asked the app to slow down',
-};
+/** Why a Source gave a Section nothing, when it should have. */
+const failuresOf = (name: string): Partial<Record<SourceUse, string>> => ({
+  Unreachable: `${name} couldn't be reached`,
+  TooSlow: `${name} took too long to answer`,
+  Limited: `${name} asked the app to slow down`,
+});
+const FAILURES = failuresOf('Wikipedia');
+const ZOTERO_FAILURES = failuresOf('Your Zotero library');
+
+const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** The line under a Concept's text, saying what was really used across its Sections. */
 export function sourceLabel(sections: SectionView[]): string {
-  const articles = new Set(sections.flatMap((s) => s.passages.map((p: PassageView) => p.title)));
-  const failures = [...new Set(sections.flatMap((s) => (s.wikipedia && FAILURES[s.wikipedia]) || []))];
-  if (articles.size > 0) {
+  const cited = sections.flatMap((s) => s.passages);
+  const articles = new Set(cited.filter((p) => !isFromZotero(p)).map((p) => p.title));
+  const references = new Set(cited.filter(isFromZotero).map(keyOf));
+  const failures = [
+    ...new Set(sections.flatMap((s) => [
+      (s.wikipedia && FAILURES[s.wikipedia]) || [],
+      (s.zotero && ZOTERO_FAILURES[s.zotero]) || [],
+    ].flat())),
+  ];
+  if (articles.size > 0 || references.size > 0) {
+    const used = [
+      ...(articles.size ? [`Wikipedia (${counted(articles.size, 'article', 'articles')})`] : []),
+      ...(references.size ? [`your Zotero library (${counted(references.size, 'reference', 'references')})`] : []),
+    ];
+    const drawOn = articles.size && references.size ? 'Wikipedia and your library' : articles.size ? 'Wikipedia' : 'your library';
     const label =
-      `Sources: Wikipedia (${articles.size} ${articles.size === 1 ? 'article' : 'articles'}) and Model. ` +
-      'Numbered sentences draw on Wikipedia. The rest is AI knowledge, not checked.';
+      `Sources: ${used.join(', ')} and Model. ` +
+      `Numbered sentences draw on ${drawOn}. The rest is AI knowledge, not checked.`;
     return [label, ...failures.map((f) => `${f} for part of it.`)].join(' ');
   }
   if (failures.length) return ['Source: Model.', ...failures.map((f) => `${f}.`)].join(' ');
-  if (sections.some((s) => s.wikipedia === 'NothingSuitable')) {
-    return 'Source: Model. Wikipedia had nothing suitable. Written by AI and not checked against references.';
+  const wikipedia = sections.some((s) => s.wikipedia === 'NothingSuitable');
+  const zotero = sections.some((s) => s.zotero === 'NothingSuitable');
+  if (wikipedia || zotero) {
+    const nothing = wikipedia && zotero
+      ? 'Neither Wikipedia nor your Zotero library had anything suitable.'
+      : `${wikipedia ? 'Wikipedia' : 'Your Zotero library'} had nothing suitable.`;
+    return `Source: Model. ${nothing} Written by AI and not checked against references.`;
   }
   return MODEL_ONLY;
 }

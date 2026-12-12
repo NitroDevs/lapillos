@@ -29,6 +29,8 @@ export default defineConfig({
         LanguageModel: 'Scripted',
         // Fixed passages, so that journeys using Wikipedia never go online.
         Wikipedia__Scripted: 'true',
+        // A made-up Zotero library, so that the choice is offered and nothing goes online.
+        Zotero__Scripted: 'true',
         Database__Path: process.env.LAPILLOS_E2E_DB,
       },
       reuseExistingServer: false,

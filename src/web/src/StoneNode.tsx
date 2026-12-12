@@ -11,7 +11,7 @@ import { pick } from './layout';
 import { addsText, type Concept } from './journey';
 import { prefersReducedMotion } from './motion';
 import { ago } from './shelf';
-import { CitationNote, noteAt, showInSources, SourceList, type Noted } from './Sources';
+import { CitationNote, noteAt, passageLabel, showInSources, SourceList, type Noted } from './Sources';
 
 export interface CardLink {
   id: string;
@@ -41,6 +41,8 @@ export interface StoneData extends Record<string, unknown> {
   dimmed: boolean;
   /** The journey writes from Wikipedia's passages. */
   usesWikipedia: boolean;
+  /** The journey writes from the reader's Zotero library. */
+  usesZotero: boolean;
 }
 export type StoneNodeType = Node<StoneData, 'stone'>;
 
@@ -193,7 +195,7 @@ function PebbleFace({ concept, isOpen, unexplored, crossLinks, showAge }: StoneD
 
 const scrollMemory = new Map<string, number>();
 
-function CardFace({ concept, isOpen, links, topics, usesWikipedia }: StoneData) {
+function CardFace({ concept, isOpen, links, topics, usesWikipedia, usesZotero }: StoneData) {
   const actions = useContext(StoneActionsContext);
   const body = useRef<HTMLDivElement>(null);
   /** The position of the Section the reader asked for, while it should be brought into view. */
@@ -259,7 +261,11 @@ function CardFace({ concept, isOpen, links, topics, usesWikipedia }: StoneData) 
             <span aria-hidden="true">
               <i /> <i /> <i />
             </span>
-            {usesWikipedia && loading && <span className="reading-sources">Reading Wikipedia…</span>}
+            {(usesWikipedia || usesZotero) && loading && (
+              <span className="reading-sources">
+                Reading {[usesWikipedia && 'Wikipedia', usesZotero && 'your library'].filter(Boolean).join(' and ')}…
+              </span>
+            )}
           </div>
         )}
         {sections.map((section, i) => {
@@ -442,8 +448,8 @@ const Section = memo(function Section({ section, position, busy, offset, arrivin
       sup: ({ children, ...props }: React.ComponentProps<'sup'> & { 'data-cite'?: string }) => {
         const number = Number(props['data-cite']);
         if (!number) return <sup {...props}>{children}</sup>;
-        const known = section.passages.some((p) => p.number === number);
-        return <Citation number={number} shown={offset + number} known={known} />;
+        const passage = section.passages.find((p) => p.number === number);
+        return <Citation number={number} shown={offset + number} known={!!passage} label={passageLabel(passage, offset + number)} />;
       },
     }),
     [section.passages, offset],
@@ -500,7 +506,7 @@ interface OpenNote {
 /** Kept out of the markdown's components: a change there would replace the buttons, and lose the focus. */
 const NoteContext = createContext<OpenNote>(null!);
 
-function Citation({ number, shown, known }: { number: number; shown: number; known: boolean }) {
+function Citation({ number, shown, known, label }: { number: number; shown: number; known: boolean; label: string }) {
   const { noted, setNoted, noteId } = useContext(NoteContext);
   const button = useRef<HTMLButtonElement>(null);
   const isOpen = noted !== null && noted.button === button.current;
@@ -510,7 +516,7 @@ function Citation({ number, shown, known }: { number: number; shown: number; kno
         <button
           ref={button}
           data-citation={shown}
-          aria-label={`Wikipedia passage ${shown}`}
+          aria-label={label}
           aria-expanded={isOpen}
           aria-controls={isOpen ? noteId : undefined}
           onClick={(e) => setNoted(isOpen ? null : noteAt(e.currentTarget, number))}

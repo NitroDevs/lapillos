@@ -398,6 +398,7 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
           showAge: showAge && !isReplaying,
           dimmed: !!foreground && !foreground.concepts.has(id),
           usesWikipedia: saved.useWikipedia,
+          usesZotero: !!saved.useZotero,
         },
       },
     ];

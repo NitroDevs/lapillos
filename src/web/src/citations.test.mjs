@@ -130,3 +130,55 @@ test('the label says what was really used', () => {
   // Still being written.
   assert.equal(sourceLabel([section(null)]), 'Source: Model. Written by AI and not checked against references.');
 });
+
+const fromLibrary = (title, number = 1, reference = 'Smith, 2024', citationKey = 'smith2024') => ({
+  number, source: 'Zotero', title, heading: 'Abstract', text: 't', articleUrl: null, revisionUrl: null, licence: null,
+  reference, citationKey,
+});
+const both = (wikipedia, zotero, passages = []) => ({ text: 't', wikipedia, zotero, passages });
+
+test('references from the Zotero library are listed apart from articles, without links', () => {
+  const articles = citedArticles([
+    both('Cited', 'Cited', [
+      { ...passage('Leaf'), articleUrl: 'https://en.wikipedia.org/wiki/Leaf' },
+      fromLibrary('Leaf'),
+      { ...fromLibrary('Leaf', 3), text: 'u', heading: 'Full text' },
+      fromLibrary('Leaf', 4, 'Lee, 2023', 'lee2023'),
+    ]),
+  ]);
+  assert.deepEqual(
+    articles.map((a) => [a.source, a.title, a.url, a.reference, a.citationKey, a.passages.map((p) => p.numbers)]),
+    [
+      ['Wikipedia', 'Leaf', 'https://en.wikipedia.org/wiki/Leaf', null, null, [[1]]],
+      ['Zotero', 'Leaf', null, 'Smith, 2024', 'smith2024', [[1], [3]]],
+      ['Zotero', 'Leaf', null, 'Lee, 2023', 'lee2023', [[4]]],
+    ],
+  );
+  assert.equal(safeLink(null), null);
+});
+
+test('the label names the Zotero library, and why it gave nothing', () => {
+  assert.equal(
+    sourceLabel([both('Off', 'Cited', [fromLibrary('A'), fromLibrary('A', 2)])]),
+    'Sources: your Zotero library (1 reference) and Model. Numbered sentences draw on your library. The rest is AI knowledge, not checked.',
+  );
+  assert.equal(
+    sourceLabel([both('Cited', 'Cited', [passage('Leaf'), fromLibrary('A'), fromLibrary('B', 3, 'Lee, 2023', 'lee2023')])]),
+    'Sources: Wikipedia (1 article), your Zotero library (2 references) and Model. ' +
+      'Numbered sentences draw on Wikipedia and your library. The rest is AI knowledge, not checked.',
+  );
+  assert.equal(
+    sourceLabel([both('Cited', 'Limited', [passage('Leaf')])]),
+    'Sources: Wikipedia (1 article) and Model. Numbered sentences draw on Wikipedia. The rest is AI knowledge, not checked.' +
+      ' Your Zotero library asked the app to slow down for part of it.',
+  );
+  assert.equal(sourceLabel([both('Off', 'Unreachable')]), "Source: Model. Your Zotero library couldn't be reached.");
+  assert.equal(
+    sourceLabel([both('Off', 'NothingSuitable')]),
+    'Source: Model. Your Zotero library had nothing suitable. Written by AI and not checked against references.',
+  );
+  assert.equal(
+    sourceLabel([both('NothingSuitable', 'NothingSuitable')]),
+    'Source: Model. Neither Wikipedia nor your Zotero library had anything suitable. Written by AI and not checked against references.',
+  );
+});

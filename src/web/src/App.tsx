@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { addressOf, placeIn } from './address';
-import { ConceptError, fetchJourney, findJourneys, startJourney, type JourneyView, type LibraryPage } from './ai';
+import { ConceptError, fetchJourney, findJourneys, getSources, startJourney, type JourneyView, type LibraryPage } from './ai';
 import { Canvas } from './Canvas';
 import { StillGround } from './Ground';
 import { follow, Library } from './Library';
@@ -70,12 +70,12 @@ export function App() {
     void followAddress();
   };
 
-  const start = async (concept: string, useWikipedia: boolean) => {
+  const start = async (concept: string, useWikipedia: boolean, useZotero: boolean) => {
     if (!concept.trim() || opening) return;
     setError(null);
     setOpening(true);
     try {
-      const started = await startJourney(concept, useWikipedia);
+      const started = await startJourney(concept, useWikipedia, useZotero);
       history.pushState(null, '', addressOf(started.id));
       show(started);
     } catch (e) {
@@ -129,9 +129,10 @@ export function App() {
 
 /** Where this browser keeps the reader's last choice, for the next journey. */
 const USE_WIKIPEDIA = 'lapillos.useWikipedia';
+const USE_ZOTERO = 'lapillos.useZotero';
 
 interface StartProps {
-  onStart: (concept: string, useWikipedia: boolean) => void;
+  onStart: (concept: string, useWikipedia: boolean, useZotero: boolean) => void;
   onOpen: (journeyId: string) => void;
   onLibrary: () => void;
   leaving: boolean;
@@ -142,10 +143,16 @@ interface StartProps {
 function Start({ onStart, onOpen, onLibrary, leaving, opening, error }: StartProps) {
   const [concept, setConcept] = useState('');
   const [useWikipedia, setUseWikipedia] = useState(() => localStorage.getItem(USE_WIKIPEDIA) === 'true');
+  /** Offered only when the server has a Zotero library set. */
+  const [canUseZotero, setCanUseZotero] = useState(false);
+  const [wantsZotero, setWantsZotero] = useState(() => localStorage.getItem(USE_ZOTERO) === 'true');
+  const useZotero = canUseZotero && wantsZotero;
   const [latest, setLatest] = useState<LibraryPage | null>(null);
   const [latestError, setLatestError] = useState<string | null>(null);
   useEffect(() => {
     findJourneys({ take: LATEST }).then(setLatest, (e) => setLatestError(messageOf(e)));
+    // Without an answer, the library is simply not offered.
+    getSources().then((s) => setCanUseZotero(s.zotero), () => setCanUseZotero(false));
   }, []);
   const problem = error ?? latestError;
 
@@ -155,7 +162,7 @@ function Start({ onStart, onOpen, onLibrary, leaving, opening, error }: StartPro
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          onStart(concept, useWikipedia);
+          onStart(concept, useWikipedia, useZotero);
         }}
       >
         <h1>
@@ -186,6 +193,21 @@ function Start({ onStart, onOpen, onLibrary, leaving, opening, error }: StartPro
             <strong>Use Wikipedia</strong>: write from its articles, and cite them
           </span>
         </label>
+        {canUseZotero && (
+          <label className="use-wikipedia use-zotero">
+            <input
+              type="checkbox"
+              checked={wantsZotero}
+              onChange={(e) => {
+                setWantsZotero(e.target.checked);
+                localStorage.setItem(USE_ZOTERO, String(e.target.checked));
+              }}
+            />
+            <span>
+              <strong>Use my Zotero library</strong>: write from its papers and books, and cite them
+            </span>
+          </label>
+        )}
         {problem && <p role="alert">{problem}</p>}
         {latest && latest.total > 0 ? (
           <section className="recent" aria-labelledby="recent">
@@ -213,7 +235,7 @@ function Start({ onStart, onOpen, onLibrary, leaving, opening, error }: StartPro
             <p>Read about it, then follow what it touches. Your map grows as you go.</p>
             <div className="examples">
               {EXAMPLES.map((name, i) => (
-                <button type="button" key={name} data-tone={i + 1} data-shape={i} onClick={() => onStart(name, useWikipedia)}>
+                <button type="button" key={name} data-tone={i + 1} data-shape={i} onClick={() => onStart(name, useWikipedia, useZotero)}>
                   {name}
                 </button>
               ))}

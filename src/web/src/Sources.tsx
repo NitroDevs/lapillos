@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { PassageView } from './ai';
-import { closestPart, lastSentence, readableUrl, safeLink, type CitedArticle } from './citations';
+import { closestPart, isFromZotero, lastSentence, readableUrl, safeLink, type CitedArticle } from './citations';
 import { prefersReducedMotion } from './motion';
 
 /** Which citation's note is open, and where it was pressed, in the Section's own pixels. */
@@ -19,7 +19,12 @@ const CloseIcon = () => (
   </svg>
 );
 
-const partOf = (passage: PassageView) => (passage.heading ? `“${passage.heading}”` : 'Introduction');
+const partOf = (passage: PassageView) =>
+  isFromZotero(passage) ? (passage.heading ?? 'Abstract') : passage.heading ? `“${passage.heading}”` : 'Introduction';
+
+/** How a citation's button is read aloud. */
+export const passageLabel = (passage: PassageView | undefined, shown: number) =>
+  `${passage && isFromZotero(passage) ? 'Zotero' : 'Wikipedia'} passage ${shown}`;
 
 interface NoteProps {
   id: string;
@@ -67,11 +72,12 @@ export function CitationNote({ id, noted, shownNumber, passage, onClose, onReadW
       ref={note}
       className="note"
       id={id}
-      aria-label={`Wikipedia passage ${shownNumber}`}
+      aria-label={passageLabel(passage, shownNumber)}
       style={{ top: noted.top, '--at': `${noted.left}px` } as React.CSSProperties}
     >
       <div className="from">
-        <cite>{passage.title}</cite>, {partOf(passage)}
+        <cite>{passage.title}</cite>
+        {passage.reference && `, ${passage.reference}`}, {partOf(passage)}
       </div>
       <q>
         {excerpt.cutBefore && '… '}
@@ -95,15 +101,30 @@ export function CitationNote({ id, noted, shownNumber, passage, onClose, onReadW
   );
 }
 
-/** Every article a Concept cites, with its address, and the Passages taken from it. */
+/** Every article and reference a Concept cites, with its address or citation key, and the Passages taken from it. */
 export function SourceList({ articles }: { articles: CitedArticle[] }) {
+  const licence = articles.find((a) => a.source === 'Wikipedia')?.passages[0].passage.licence;
+  const fromZotero = articles.some((a) => a.source === 'Zotero');
   return (
     <section className="sources" aria-label="Sources">
       <h2>Sources</h2>
       <ul>
         {articles.map((article) => (
-          <li key={article.title}>
-            {article.url ? (
+          <li key={article.key}>
+            {article.source === 'Zotero' ? (
+              <span className="reference">
+                <cite>{article.title}</cite>
+                <span>
+                  {[article.reference, 'your Zotero library'].filter(Boolean).join(', ')}
+                  {article.citationKey && (
+                    <>
+                      {' · '}
+                      <code>{article.citationKey}</code>
+                    </>
+                  )}
+                </span>
+              </span>
+            ) : article.url ? (
               <a href={article.url} target="_blank" rel="noopener noreferrer">
                 <cite>{article.title}</cite>
                 <span>{readableUrl(article.url)}</span>
@@ -137,7 +158,11 @@ export function SourceList({ articles }: { articles: CitedArticle[] }) {
           </li>
         ))}
       </ul>
-      <small>Text from Wikipedia, {articles[0].passages[0].passage.licence}. The card puts it in other words.</small>
+      <small>
+        {licence && `Text from Wikipedia, ${licence}. `}
+        {fromZotero && 'Quoted from your Zotero library for your own reading. '}
+        The card puts it in other words.
+      </small>
     </section>
   );
 }

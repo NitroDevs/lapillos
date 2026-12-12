@@ -5,6 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 // which start with its name, and its Related Topics come from a fixed list that starts Obsidian, Pumice, Tephra.
 // Wikipedia is scripted too: it gives two passages for any Concept, and the scripted model cites the first, along
 // with a number nobody issued, which the server takes out.
+// The Zotero library is scripted as well: one made-up paper with an abstract and a part of its text.
 
 /** A word no other test uses, so that names and searches stay apart within one database. */
 const unique = () => `x${Date.now().toString(36)}`;
@@ -19,11 +20,13 @@ async function expectReading(page: Page, concept: string) {
 }
 
 /** Starts a Knowledge Journey from the start page and waits until its first Concept is written. */
-async function startJourney(page: Page, concept: string, { useWikipedia = false } = {}) {
+async function startJourney(page: Page, concept: string, { useWikipedia = false, useZotero = false } = {}) {
   await page.goto('/');
   await page.getByLabel('What are you curious about?').fill(concept);
   await expect(page.getByLabel(/^Use Wikipedia/)).not.toBeChecked();
+  await expect(page.getByLabel(/^Use my Zotero library/)).not.toBeChecked();
   if (useWikipedia) await page.getByLabel(/^Use Wikipedia/).check();
+  if (useZotero) await page.getByLabel(/^Use my Zotero library/).check();
   await page.getByRole('button', { name: 'Explore', exact: true }).click();
   await expectReading(page, concept);
 }
@@ -111,6 +114,35 @@ test('a journey is deleted for good only after confirming', async ({ page, reque
   // Back does not return to the journey that is gone.
   await page.goBack();
   await expect(card(page)).toHaveCount(0);
+});
+
+test('a journey that uses the Zotero library cites its references by citation key, with no links', async ({ page }) => {
+  const root = `Ignimbrite ${unique()}`;
+  await startJourney(page, root, { useZotero: true });
+
+  await expect(card(page).locator('.source')).toHaveText(
+    'Sources: your Zotero library (1 reference) and Model. Numbered sentences draw on your library. ' +
+      'The rest is AI knowledge, not checked.',
+  );
+  const citation = card(page).getByRole('button', { name: 'Zotero passage 1' });
+  const passage = card(page).getByRole('complementary', { name: 'Zotero passage 1' });
+  await citation.click();
+  await expect(passage).toContainText(`A scripted paper on ${root}, Scripted, 2026, Abstract`);
+  await expect(passage).toContainText(`A scripted abstract about ${root}.`);
+  await expect(passage.getByRole('link')).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath('zotero-passage.png') });
+  await passage.getByRole('button', { name: 'Close the note' }).click();
+
+  const sources = card(page).getByRole('region', { name: 'Sources' });
+  await expect(sources).toContainText('Scripted, 2026, your Zotero library · scripted2026');
+  await expect(sources.getByRole('link')).toHaveCount(0);
+  await expect(sources).toContainText('Quoted from your Zotero library for your own reading.');
+  await expect(sources).not.toContainText('Text from Wikipedia');
+
+  // The choice is kept for the next journey, like Wikipedia's.
+  await page.goto('/');
+  await expect(page.getByLabel(/^Use my Zotero library/)).toBeChecked();
+  await page.getByLabel(/^Use my Zotero library/).uncheck();
 });
 
 test('a journey that uses Wikipedia cites its passages, and shows the one chosen', async ({ page }) => {

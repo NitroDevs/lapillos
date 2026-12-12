@@ -62,19 +62,31 @@ export interface CrossLink {
   label: string;
 }
 
-/** What Wikipedia gave a Section. */
+/** Where a Passage comes from. */
+export type Source = 'Wikipedia' | 'Zotero';
+
+/** What a Source gave a Section. */
 export type SourceUse = 'Off' | 'Cited' | 'NothingSuitable' | 'Unreachable' | 'TooSlow' | 'Limited';
 
-/** A numbered piece of a Wikipedia article that a Section cites. Its links are built by the server. */
+/**
+ * A numbered piece of a Wikipedia article, or of a reference in the reader's Zotero library, that a Section cites.
+ * Links are built by the server, and only Wikipedia's Passages have them.
+ */
 export interface PassageView {
   number: number;
+  /** Wikipedia, when the server leaves it out. */
+  source?: Source;
   title: string;
-  /** The article's section it comes from. Null for the introduction. */
+  /** The article's section it comes from, null for the introduction. For Zotero, "Abstract" or "Full text". */
   heading: string | null;
   text: string;
-  articleUrl: string;
-  revisionUrl: string;
-  licence: string;
+  articleUrl: string | null;
+  revisionUrl: string | null;
+  licence: string | null;
+  /** Who wrote a Zotero reference and when, such as "Smith and Jones, 2024". */
+  reference?: string | null;
+  /** The reference's citation key, such as smith2024concrete, as Better BibTeX and Zotero 8 give it. */
+  citationKey?: string | null;
 }
 
 /** One piece of a Concept's text, with the Passages it cites. */
@@ -84,6 +96,8 @@ export interface SectionView {
   writtenAt: string | null;
   /** Null while it is being written. */
   wikipedia: SourceUse | null;
+  /** What the reader's Zotero library gave it. Null while it is being written. */
+  zotero?: SourceUse | null;
   passages: PassageView[];
   /** The Concept it was made into, if it was. */
   topic?: TopicView | null;
@@ -97,6 +111,8 @@ export interface JourneyView {
   lastReadId: string | null;
   /** Each Section is written from Wikipedia's passages. Chosen when the journey starts. */
   useWikipedia: boolean;
+  /** Each Section is also written from the reader's Zotero library. Chosen when the journey starts. */
+  useZotero?: boolean;
   concepts: ConceptView[];
   crossLinks: CrossLink[];
 }
@@ -159,7 +175,7 @@ export interface LibraryFilter {
 
 export type ConceptEvent =
   | { type: 'text'; chunk: string }
-  | { type: 'textComplete'; writtenAt: string; wikipedia: SourceUse; passages: PassageView[] }
+  | { type: 'textComplete'; writtenAt: string; wikipedia: SourceUse; zotero?: SourceUse; passages: PassageView[] }
   | { type: 'connected'; summary: string; concepts: ConceptView[]; crossLinks: CrossLink[] }
   | { type: 'alreadyOnMap'; conceptId: string; crossLink: CrossLink | null };
 
@@ -197,8 +213,17 @@ async function request(url: string, init?: CallOptions): Promise<Response> {
   return response;
 }
 
-export const startJourney = async (concept: string, useWikipedia = false): Promise<JourneyView> =>
-  (await call('', { method: 'POST', json: { concept, useWikipedia } })).json();
+export const startJourney = async (concept: string, useWikipedia = false, useZotero = false): Promise<JourneyView> =>
+  (await call('', { method: 'POST', json: { concept, useWikipedia, useZotero } })).json();
+
+/** The Sources this server can read, for the start page to offer. */
+export interface AvailableSources {
+  wikipedia: boolean;
+  /** A Zotero library is set on the server. */
+  zotero: boolean;
+}
+
+export const getSources = async (): Promise<AvailableSources> => (await request('/api/sources')).json();
 
 /** The journeys that fit, a page at a time. */
 export const findJourneys = async (

@@ -176,6 +176,12 @@ button:disabled {
   color: var(--ink);
   font-weight: 650;
 }
+/* The library's choice sits under Wikipedia's, not beside it. */
+.use-zotero {
+  display: flex;
+  justify-content: center;
+  margin-top: 10px;
+}
 .start [role='alert'] {
   margin: 20px 0 0;
   color: var(--ink);
@@ -1184,6 +1190,10 @@ button:disabled {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.sources .reference {
+  display: block;
+}
+.sources .reference > span,
 .sources li > a span {
   display: block;
   font-size: 14px;
