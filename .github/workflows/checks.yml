@@ -1,0 +1,53 @@
+name: Checks
+
+on:
+  push:
+    branches: [main, find-and-keep-safe]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 11.0.x
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: src/web/package-lock.json
+
+      - name: Server tests
+        run: dotnet test
+
+      - name: Install web packages
+        run: npm --prefix src/web ci
+
+      - name: Web tests
+        run: npm --prefix src/web test
+
+      - name: Web build
+        run: npm --prefix src/web run build
+
+      - name: Install Chromium for Playwright
+        working-directory: src/web
+        run: npx playwright install --with-deps chromium
+
+      - name: End-to-end tests
+        run: npm --prefix src/web run e2e
+
+      - name: Keep the Playwright report and screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: playwright
+          path: |
+            src/web/playwright-report/
+            src/web/test-results/
+          retention-days: 14
