@@ -90,7 +90,7 @@ public static class AnthropicProvider
                 ? type.GetString()
                 : null;
         }
-        catch (InvalidOperationException)
+        catch (Exception x) when (x is InvalidOperationException or JsonException or FormatException)
         {
             return null;
         }
