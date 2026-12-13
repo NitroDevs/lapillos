@@ -23,7 +23,7 @@ export function citationParts(text: string): CitationPart[] {
 
 /** The link to a Passage's article, only if it leads where the server says Passages come from. */
 export const safeLink = (url: string | null | undefined) =>
-  url && /^https:\/\/en\.wikipedia\.org\/[^\s]*$/.test(url) ? url : null;
+  url && /^https:\/\/(en\.wikipedia\.org|docs\.kentico\.com)\/[^\s]*$/.test(url) ? url : null;
 
 export const isFromZotero = (passage: PassageView) => passage.source === 'Zotero';
 
@@ -53,7 +53,7 @@ export interface CitedArticle {
   passages: { numbers: number[]; passage: PassageView }[];
 }
 
-const keyOf = (p: PassageView) => (isFromZotero(p) ? `zotero ${p.citationKey ?? p.reference ?? ''} ${p.title}` : p.title);
+const keyOf = (p: PassageView) => (isFromZotero(p) ? `zotero ${p.citationKey ?? p.reference ?? ''} ${p.title}` : `${sourceIdOf(p)} ${p.title}`);
 
 /** Everything a Concept cites, by article, in the order first cited. A Passage two Sections cite is listed once. */
 export function citedArticles(sections: SectionView[]): CitedArticle[] {
@@ -128,46 +128,83 @@ export function closestPart(passage: string, citing: string): { text: string; cu
 
 const MODEL_ONLY = 'Source: Model. Written by AI and not checked against references.';
 
+/** How the card names a Source: in a list, at the start of a sentence, in "draw on …", and what it gives. */
+interface SourceWords {
+  name: string;
+  subject: string;
+  drawOn: string;
+  one: string;
+  many: string;
+}
+const SOURCE_WORDS: Record<string, SourceWords> = {
+  wikipedia: { name: 'Wikipedia', subject: 'Wikipedia', drawOn: 'Wikipedia', one: 'article', many: 'articles' },
+  zotero: { name: 'your Zotero library', subject: 'Your Zotero library', drawOn: 'your library', one: 'reference', many: 'references' },
+  'kentico-docs': {
+    name: 'Kentico documentation', subject: 'Kentico documentation', drawOn: 'Kentico documentation', one: 'page', many: 'pages',
+  },
+};
+export const wordsFor = (id: string): SourceWords =>
+  SOURCE_WORDS[id] ?? { name: id, subject: id, drawOn: id, one: 'item', many: 'items' };
+
+/** The id of the Source a Passage comes from, for journeys from before Sources had ids too. */
+export const sourceIdOf = (p: PassageView) => p.sourceId ?? (isFromZotero(p) ? 'zotero' : 'wikipedia');
+
+/** What each Source gave a Section, from the list when the server sends one. */
+const usesOf = (s: SectionView): [string, SourceUse | null | undefined][] =>
+  s.sources ? s.sources.map((x) => [x.sourceId, x.use]) : [['wikipedia', s.wikipedia], ['zotero', s.zotero]];
+
 /** Why a Source gave a Section nothing, when it should have. */
-const failuresOf = (name: string): Partial<Record<SourceUse, string>> => ({
-  Unreachable: `${name} couldn't be reached`,
-  TooSlow: `${name} took too long to answer`,
-  Limited: `${name} asked the app to slow down`,
-});
-const FAILURES = failuresOf('Wikipedia');
-const ZOTERO_FAILURES = failuresOf('Your Zotero library');
+const failureOf = (id: string, use: SourceUse | null | undefined): string | null => {
+  const { subject } = wordsFor(id);
+  switch (use) {
+    case 'Unreachable': return `${subject} couldn't be reached`;
+    case 'TooSlow': return `${subject} took too long to answer`;
+    case 'Limited': return `${subject} asked the app to slow down`;
+    default: return null;
+  }
+};
 
 const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const listed = (words: string[], and = 'and') =>
+  words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} ${and} ${words.at(-1)}`;
+/** Wikipedia first, then Zotero, then the rest as they come. */
+const ORDER = ['wikipedia', 'zotero'];
+const inOrder = (ids: Iterable<string>) => {
+  const all = [...new Set(ids)];
+  return [...ORDER.filter((id) => all.includes(id)), ...all.filter((id) => !ORDER.includes(id))];
+};
 
 /** The line under a Concept's text, saying what was really used across its Sections. */
 export function sourceLabel(sections: SectionView[]): string {
   const cited = sections.flatMap((s) => s.passages);
-  const articles = new Set(cited.filter((p) => !isFromZotero(p)).map((p) => p.title));
-  const references = new Set(cited.filter(isFromZotero).map(keyOf));
+  const items = new Map<string, Set<string>>();
+  for (const p of cited) {
+    const id = sourceIdOf(p);
+    if (!items.has(id)) items.set(id, new Set());
+    items.get(id)!.add(keyOf(p));
+  }
   const failures = [
-    ...new Set(sections.flatMap((s) => [
-      (s.wikipedia && FAILURES[s.wikipedia]) || [],
-      (s.zotero && ZOTERO_FAILURES[s.zotero]) || [],
-    ].flat())),
+    ...new Set(sections.flatMap((s) => usesOf(s).flatMap(([id, use]) => failureOf(id, use) ?? []))),
   ];
-  if (articles.size > 0 || references.size > 0) {
-    const used = [
-      ...(articles.size ? [`Wikipedia (${counted(articles.size, 'article', 'articles')})`] : []),
-      ...(references.size ? [`your Zotero library (${counted(references.size, 'reference', 'references')})`] : []),
-    ];
-    const drawOn = articles.size && references.size ? 'Wikipedia and your library' : articles.size ? 'Wikipedia' : 'your library';
+  if (items.size > 0) {
+    const ids = inOrder(items.keys());
+    const used = ids.map((id) => {
+      const w = wordsFor(id);
+      return `${w.name} (${counted(items.get(id)!.size, w.one, w.many)})`;
+    });
     const label =
       `Sources: ${used.join(', ')} and Model. ` +
-      `Numbered sentences draw on ${drawOn}. The rest is AI knowledge, not checked.`;
+      `Numbered sentences draw on ${listed(ids.map((id) => wordsFor(id).drawOn))}. The rest is AI knowledge, not checked.`;
     return [label, ...failures.map((f) => `${f} for part of it.`)].join(' ');
   }
   if (failures.length) return ['Source: Model.', ...failures.map((f) => `${f}.`)].join(' ');
-  const wikipedia = sections.some((s) => s.wikipedia === 'NothingSuitable');
-  const zotero = sections.some((s) => s.zotero === 'NothingSuitable');
-  if (wikipedia || zotero) {
-    const nothing = wikipedia && zotero
-      ? 'Neither Wikipedia nor your Zotero library had anything suitable.'
-      : `${wikipedia ? 'Wikipedia' : 'Your Zotero library'} had nothing suitable.`;
+  const empty = inOrder(sections.flatMap((s) => usesOf(s).filter(([, use]) => use === 'NothingSuitable').map(([id]) => id)));
+  if (empty.length) {
+    const nothing = empty.length === 1
+      ? `${wordsFor(empty[0]).subject} had nothing suitable.`
+      : empty.length === 2
+        ? `Neither ${wordsFor(empty[0]).name} nor ${wordsFor(empty[1]).name} had anything suitable.`
+        : `None of ${listed(empty.map((id) => wordsFor(id).name))} had anything suitable.`;
     return `Source: Model. ${nothing} Written by AI and not checked against references.`;
   }
   return MODEL_ONLY;

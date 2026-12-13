@@ -80,7 +80,7 @@ public sealed partial class KenticoDocsSource(IMcpTools tools, ILogger<KenticoDo
         McpToolResult result;
         try
         {
-            result = await tools.CallAsync(SearchTool, new Dictionary<string, object?> { ["question"] = question }, ct);
+            result = await tools.CallAsync(SearchTool, new Dictionary<string, object?> { ["query"] = question }, ct);
         }
         catch (Exception e) when (!ct.IsCancellationRequested)
         {
@@ -162,7 +162,7 @@ public sealed partial class KenticoDocsSource(IMcpTools tools, ILogger<KenticoDo
     private static readonly string[] TitleNames = ["title", "pageTitle", "page_title", "name"];
     private static readonly string[] HeadingNames = ["section", "heading", "sectionTitle", "section_title", "subtitle"];
     private static readonly string[] TextNames = ["content", "text", "snippet", "chunk", "markdown", "body", "excerpt"];
-    private static readonly string[] UrlNames = ["url", "link", "href", "source", "pageUrl", "page_url"];
+    private static readonly string[] UrlNames = ["contentUrl", "url", "link", "href", "source", "pageUrl", "page_url"];
 
     private static IEnumerable<Item> ItemsIn(JsonElement json)
     {

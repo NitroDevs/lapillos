@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { PassageView } from './ai';
-import { closestPart, isFromZotero, lastSentence, readableUrl, safeLink, type CitedArticle } from './citations';
+import { closestPart, isFromZotero, lastSentence, readableUrl, safeLink, sourceIdOf, wordsFor, type CitedArticle } from './citations';
 import { prefersReducedMotion } from './motion';
 
 /** Which citation's note is open, and where it was pressed, in the Section's own pixels. */
@@ -24,7 +24,7 @@ const partOf = (passage: PassageView) =>
 
 /** How a citation's button is read aloud. */
 export const passageLabel = (passage: PassageView | undefined, shown: number) =>
-  `${passage && isFromZotero(passage) ? 'Zotero' : 'Wikipedia'} passage ${shown}`;
+  `${!passage ? 'Wikipedia' : isFromZotero(passage) ? 'Zotero' : wordsFor(sourceIdOf(passage)).subject} passage ${shown}`;
 
 interface NoteProps {
   id: string;
@@ -90,7 +90,7 @@ export function CitationNote({ id, noted, shownNumber, passage, onClose, onReadW
         )}
         {link && (
           <a href={link} target="_blank" rel="noopener noreferrer">
-            Open on Wikipedia
+            Open on {wordsFor(sourceIdOf(passage)).subject}
           </a>
         )}
       </div>
@@ -105,6 +105,7 @@ export function CitationNote({ id, noted, shownNumber, passage, onClose, onReadW
 export function SourceList({ articles }: { articles: CitedArticle[] }) {
   const licence = articles.find((a) => a.source === 'Wikipedia')?.passages[0].passage.licence;
   const fromZotero = articles.some((a) => a.source === 'Zotero');
+  const fromKentico = articles.some((a) => a.passages.some(({ passage }) => sourceIdOf(passage) === 'kentico-docs'));
   return (
     <section className="sources" aria-label="Sources">
       <h2>Sources</h2>
@@ -161,6 +162,7 @@ export function SourceList({ articles }: { articles: CitedArticle[] }) {
       <small>
         {licence && `Text from Wikipedia, ${licence}. `}
         {fromZotero && 'Quoted from your Zotero library for your own reading. '}
+        {fromKentico && "Text from Kentico's documentation for Xperience by Kentico. "}
         The card puts it in other words.
       </small>
     </section>

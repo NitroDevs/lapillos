@@ -71,6 +71,8 @@ test('only links to English Wikipedia are shown', () => {
   assert.equal(safeLink('https://en.wikipedia.org/w/index.php?oldid=12'), 'https://en.wikipedia.org/w/index.php?oldid=12');
   assert.equal(safeLink('https://en.wikipedia.org.example.com/wiki/X'), null);
   assert.equal(safeLink('http://en.wikipedia.org/wiki/X'), null);
+  assert.equal(safeLink('https://docs.kentico.com/documentation/business-users/content-hub.html'), 'https://docs.kentico.com/documentation/business-users/content-hub.html');
+  assert.equal(safeLink('https://docs.kentico.com.example.com/x'), null);
   assert.equal(safeLink('javascript:alert(1)'), null);
 });
 
@@ -191,4 +193,29 @@ test('the label names the Zotero library, and why it gave nothing', () => {
     sourceLabel([both('NothingSuitable', 'NothingSuitable')]),
     'Source: Model. Neither Wikipedia nor your Zotero library had anything suitable. Written by AI and not checked against references.',
   );
+});
+
+const fromKentico = (title, number = 1) => ({
+  number, source: 'KenticoDocs', sourceId: 'kentico-docs', title, heading: null, text: 't',
+  articleUrl: `https://docs.kentico.com/${title}.html`, revisionUrl: null, licence: null,
+});
+const using = (sources, passages = []) =>
+  ({ text: 't', wikipedia: 'Off', zotero: 'Off', sources: sources.map(([sourceId, use]) => ({ sourceId, use })), passages });
+
+test('the label names any other Source by its id, and why it gave nothing', () => {
+  assert.equal(
+    sourceLabel([using([['kentico-docs', 'Cited']], [fromKentico('content-hub'), fromKentico('folders', 2)])]),
+    'Sources: Kentico documentation (2 pages) and Model. Numbered sentences draw on Kentico documentation. The rest is AI knowledge, not checked.',
+  );
+  assert.equal(
+    sourceLabel([using([['wikipedia', 'Cited'], ['kentico-docs', 'TooSlow']], [passage('Leaf')])]),
+    'Sources: Wikipedia (1 article) and Model. Numbered sentences draw on Wikipedia. The rest is AI knowledge, not checked.' +
+      ' Kentico documentation took too long to answer for part of it.',
+  );
+  assert.equal(
+    sourceLabel([using([['kentico-docs', 'NothingSuitable']])]),
+    'Source: Model. Kentico documentation had nothing suitable. Written by AI and not checked against references.',
+  );
+  const [article] = citedArticles([using([['kentico-docs', 'Cited']], [fromKentico('content-hub')])]);
+  assert.equal(article.url, 'https://docs.kentico.com/content-hub.html');
 });

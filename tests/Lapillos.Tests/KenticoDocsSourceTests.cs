@@ -28,7 +28,7 @@ public class KenticoDocsSourceTests
 
         Assert.Null(found.Failure);
         var (name, arguments) = Assert.Single(server.Calls);
-        Assert.Equal(("kentico_docs_search", "Content types: reusable content"), (name, arguments["question"]!.GetValue<string>()));
+        Assert.Equal(("kentico_docs_search", "Content types: reusable content"), (name, arguments["query"]!.GetValue<string>()));
         Assert.Equal(
             [
                 (1, "Content types", "Reusable content", "Reusable content types hold content for many channels.",
@@ -38,6 +38,29 @@ public class KenticoDocsSourceTests
             found.Passages.Select(p => (p.Number, p.Title, p.Heading, p.Text, SourceCatalog.LinkOf(p))));
         Assert.All(found.Passages, p => Assert.Equal((KenticoDocsSource.Id, Presentation.Prose), (p.SourceId, p.Presentation)));
         Assert.All(server.Requests, r => Assert.Equal("https://docs.kentico.com/mcp", r.Uri.ToString()));
+    }
+
+    /// <summary>The shape docs.kentico.com/mcp answers in: one text block holding a JSON array.</summary>
+    [Fact]
+    public async Task It_reads_the_live_servers_answer_with_each_page_in_contentUrl()
+    {
+        var server = new FakeMcpServer
+        {
+            Tool = (_, _) => FakeMcpServer.Text(JsonSerializer.Serialize(new[]
+            {
+                new { title = "Content hub", content = "Content hub provides a way to manage content.", contentUrl = "https://docs.kentico.com/documentation/business-users/content-hub.html" },
+                new { title = "Content hub folders", content = "Folders organize content items.", contentUrl = "https://docs.kentico.com/documentation/business-users/content-hub/content-hub-folders.html" },
+            })),
+        };
+
+        var found = await Source(server).FindAsync(Query, CancellationToken.None);
+
+        Assert.Equal(
+            [
+                ("Content hub", "https://docs.kentico.com/documentation/business-users/content-hub.html"),
+                ("Content hub folders", "https://docs.kentico.com/documentation/business-users/content-hub/content-hub-folders.html"),
+            ],
+            found.Passages.Select(p => (p.Title, SourceCatalog.LinkOf(p))));
     }
 
     [Fact]

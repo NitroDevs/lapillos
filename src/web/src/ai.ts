@@ -66,7 +66,8 @@ export interface CrossLink {
 }
 
 /** Where a Passage comes from. */
-export type Source = 'Wikipedia' | 'Zotero';
+/** The name the server gives a Passage's Source for this web app: Wikipedia, Zotero, or another Source's own. */
+export type Source = 'Wikipedia' | 'Zotero' | (string & {});
 
 /** What a Source gave a Section. */
 export type SourceUse = 'Off' | 'Cited' | 'NothingSuitable' | 'Unreachable' | 'TooSlow' | 'Limited';
@@ -79,6 +80,8 @@ export interface PassageView {
   number: number;
   /** Wikipedia, when the server leaves it out. */
   source?: Source;
+  /** The id of the Source it comes from, as GET /api/sources lists it. Missing from older journeys. */
+  sourceId?: string;
   title: string;
   /** The article's section it comes from, null for the introduction. For Zotero, "Abstract" or "Full text". */
   heading: string | null;
@@ -112,6 +115,8 @@ export interface SectionView {
   wikipedia: SourceUse | null;
   /** What the reader's Zotero library gave it. Null while it is being written. */
   zotero?: SourceUse | null;
+  /** What each Source the journey uses gave it, every Source included. Null while it is being written. */
+  sources?: { sourceId: string; use: SourceUse }[] | null;
   passages: PassageView[];
   /** The Concept it was made into, if it was. */
   topic?: TopicView | null;
@@ -395,14 +400,23 @@ async function request(url: string, init?: CallOptions): Promise<Response> {
   return response;
 }
 
-export const startJourney = async (concept: string, useWikipedia = false, useZotero = false): Promise<JourneyView> =>
-  (await call('', { method: 'POST', json: { concept, useWikipedia, useZotero } })).json();
+/** Starts a journey written from the Sources named, by their ids, in the order the server lists them. */
+export const startJourney = async (concept: string, sources: string[] = []): Promise<JourneyView> =>
+  (await call('', { method: 'POST', json: { concept, sources } })).json();
+
+/** One Source this server can read, from its manifest. */
+export interface SourceManifest {
+  id: string;
+  name: string;
+}
 
 /** The Sources this server can read, for the start page to offer. */
 export interface AvailableSources {
   wikipedia: boolean;
   /** A Zotero library is set on the server. */
   zotero: boolean;
+  /** Every Source the server can read, in the order their passages are numbered. */
+  sources: SourceManifest[];
 }
 
 export const getSources = async (): Promise<AvailableSources> => (await request('/api/sources')).json();

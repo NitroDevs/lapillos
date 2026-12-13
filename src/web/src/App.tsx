@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { addressOf, placeIn } from './address';
 import {
   ConceptError, fetchJourney, findJourneys, getModels, getSources, onSignInExpired, startJourney, type JourneyView, type LibraryPage, type ModelView,
+  type SourceManifest,
 } from './ai';
 import { Canvas } from './Canvas';
 import { StillGround } from './Ground';
@@ -78,12 +79,12 @@ export function App() {
     void followAddress();
   };
 
-  const start = async (concept: string, useWikipedia: boolean, useZotero: boolean) => {
+  const start = async (concept: string, sources: string[]) => {
     if (!concept.trim() || opening) return;
     setError(null);
     setOpening(true);
     try {
-      const started = await startJourney(concept, useWikipedia, useZotero);
+      const started = await startJourney(concept, sources);
       history.pushState(null, '', addressOf(started.id));
       show(started);
     } catch (e) {
@@ -146,12 +147,19 @@ export function App() {
   );
 }
 
-/** Where this browser keeps the reader's last choice, for the next journey. */
-const USE_WIKIPEDIA = 'lapillos.useWikipedia';
-const USE_ZOTERO = 'lapillos.useZotero';
+/** Where this browser keeps the reader's last choice of a Source, for the next journey. */
+const useSourceKey = (id: string) => `lapillos.useSource.${id}`;
+
+/** How the start page offers a Source: what to call it, and what using it does. */
+const OFFERS: Record<string, { label: string; does: string }> = {
+  wikipedia: { label: 'Use Wikipedia', does: 'write from its articles, and cite them' },
+  zotero: { label: 'Use my Zotero library', does: 'write from its papers and books, and cite them' },
+  'kentico-docs': { label: 'Use Kentico documentation', does: 'write from its guides, and cite them' },
+};
+const offerOf = (source: SourceManifest) => OFFERS[source.id] ?? { label: `Use ${source.name}`, does: 'write from it, and cite it' };
 
 interface StartProps {
-  onStart: (concept: string, useWikipedia: boolean, useZotero: boolean) => void;
+  onStart: (concept: string, sources: string[]) => void;
   onOpen: (journeyId: string) => void;
   onLibrary: () => void;
   leaving: boolean;
@@ -161,11 +169,11 @@ interface StartProps {
 
 function Start({ onStart, onOpen, onLibrary, leaving, opening, error }: StartProps) {
   const [concept, setConcept] = useState('');
-  const [useWikipedia, setUseWikipedia] = useState(() => localStorage.getItem(USE_WIKIPEDIA) === 'true');
-  /** Offered only when the server has a Zotero library set. */
-  const [canUseZotero, setCanUseZotero] = useState(false);
-  const [wantsZotero, setWantsZotero] = useState(() => localStorage.getItem(USE_ZOTERO) === 'true');
-  const useZotero = canUseZotero && wantsZotero;
+  /** The Sources the server can read: only those are offered. */
+  const [offered, setOffered] = useState<SourceManifest[]>([]);
+  const [wanted, setWanted] = useState<Record<string, boolean>>({});
+  /** The ticked Sources, in the server's order. */
+  const chosen = offered.filter((s) => wanted[s.id]).map((s) => s.id);
   const [latest, setLatest] = useState<LibraryPage | null>(null);
   const [latestError, setLatestError] = useState<string | null>(null);
   /** The model that writes now, to name it. Left unnamed without an answer. */
@@ -176,8 +184,14 @@ function Start({ onStart, onOpen, onLibrary, leaving, opening, error }: StartPro
   useEffect(() => {
     findJourneys({ take: LATEST }).then(setLatest, (e) => setLatestError(messageOf(e)));
     void findWriter();
-    // Without an answer, the library is simply not offered.
-    getSources().then((s) => setCanUseZotero(s.zotero), () => setCanUseZotero(false));
+    // Without an answer, no Source is offered, and the journey is written from the model alone.
+    getSources().then(
+      (s) => {
+        setOffered(s.sources);
+        setWanted(Object.fromEntries(s.sources.map((x) => [x.id, localStorage.getItem(useSourceKey(x.id)) === 'true'])));
+      },
+      () => setOffered([]),
+    );
   }, []);
   const problem = error ?? latestError;
 
@@ -187,7 +201,7 @@ function Start({ onStart, onOpen, onLibrary, leaving, opening, error }: StartPro
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          onStart(concept, useWikipedia, useZotero);
+          onStart(concept, chosen);
         }}
       >
         <h1>
@@ -205,33 +219,28 @@ function Start({ onStart, onOpen, onLibrary, leaving, opening, error }: StartPro
           />
           <button disabled={!concept.trim() || opening}>Explore</button>
         </div>
-        <label className="use-wikipedia">
-          <input
-            type="checkbox"
-            checked={useWikipedia}
-            onChange={(e) => {
-              setUseWikipedia(e.target.checked);
-              localStorage.setItem(USE_WIKIPEDIA, String(e.target.checked));
-            }}
-          />
-          <span>
-            <strong>Use Wikipedia</strong>: write from its articles, and cite them
-          </span>
-        </label>
-        {canUseZotero && (
-          <label className="use-wikipedia use-zotero">
-            <input
-              type="checkbox"
-              checked={wantsZotero}
-              onChange={(e) => {
-                setWantsZotero(e.target.checked);
-                localStorage.setItem(USE_ZOTERO, String(e.target.checked));
-              }}
-            />
-            <span>
-              <strong>Use my Zotero library</strong>: write from its papers and books, and cite them
-            </span>
-          </label>
+        {offered.length > 0 && (
+          <div className="use-sources">
+            {offered.map((source) => {
+              const { label, does } = offerOf(source);
+              return (
+                <label className="use-source" key={source.id}>
+                  <input
+                    type="checkbox"
+                    checked={!!wanted[source.id]}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setWanted((w) => ({ ...w, [source.id]: checked }));
+                      localStorage.setItem(useSourceKey(source.id), String(checked));
+                    }}
+                  />
+                  <span>
+                    <strong>{label}</strong>: {does}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
         )}
         {problem && <p role="alert">{problem}</p>}
         {latest && latest.total > 0 ? (
@@ -260,7 +269,7 @@ function Start({ onStart, onOpen, onLibrary, leaving, opening, error }: StartPro
             <p>Read about it, then follow what it touches. Your map grows as you go.</p>
             <div className="examples">
               {EXAMPLES.map((name, i) => (
-                <button type="button" key={name} data-tone={i + 1} data-shape={i} onClick={() => onStart(name, useWikipedia, useZotero)}>
+                <button type="button" key={name} data-tone={i + 1} data-shape={i} onClick={() => onStart(name, chosen)}>
                   {name}
                 </button>
               ))}
