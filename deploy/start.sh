@@ -6,6 +6,8 @@ set -uo pipefail
 # A newly mounted disk belongs to root. Hand the database's folder to the user the app runs as.
 data=$(dirname "${Database__Path:-/data/lapillos.db}")
 mkdir -p "$data"
+# A copy of the database left in the folder as restore.db or restore.db.gz is put back first.
+lapillos-restore "${Database__Path:-/data/lapillos.db}" || echo "The copy in restore.db couldn't be put back, so the database is as it was. Delete restore.db or restore.db.gz from $data, or replace it." >&2
 chown -R app:app "$data"
 
 # Both programs run as the image's unprivileged user, each started directly so that a signal reaches it.
@@ -16,7 +18,8 @@ as_app=(setpriv --reuid=app --regid=app --init-groups --inh-caps=-all)
 
 if [[ -n "${TUNNEL_TOKEN:-}" ]]; then
   # cloudflared reads the token from TUNNEL_TOKEN, so it never appears in the list of running processes.
-  "${as_app[@]}" env -u OpenAI__ApiKey -u Gemini__ApiKey cloudflared tunnel --no-autoupdate run &
+  "${as_app[@]}" env -u OpenAI__ApiKey -u Anthropic__ApiKey -u Gemini__ApiKey -u Zotero__ApiKey \
+    -u Backup__AccessKeyId -u Backup__SecretAccessKey cloudflared tunnel --no-autoupdate run &
 else
   echo "TUNNEL_TOKEN is not set, so cloudflared is not started." >&2
 fi

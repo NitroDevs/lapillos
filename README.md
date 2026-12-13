@@ -237,6 +237,7 @@ on a home network instead, see [Hosting at home](#hosting-at-home).
 | `Access__Enabled` | `true` in the image. Only a setup without Access, such as the one at home, sets it to `false` |
 | `WritingLimit__PerHour`, `WritingLimit__AtOnce` | The limits on writing, if not 60 and 4 |
 | `Zotero__Library`, `Zotero__ApiKey`, `Zotero__FullText` | Optional. The Zotero library to write from, as in [Zotero](#zotero). The key is a secret |
+| `Backup__Enabled`, `Backup__Endpoint`, `Backup__Bucket`, `Backup__AccessKeyId`, `Backup__SecretAccessKey` | Optional. Where to keep copies of the database, as in [Copies of the database](#copies-of-the-database). The secret access key is a secret |
 
 ### Access, checked by the server too
 
@@ -293,8 +294,8 @@ These steps are yours: they need your accounts, your domain and your card.
    shows the server and the tunnel, including each request the server refused and why. If the app answers 403 after
    you signed in, check the AUD tag and team domain against the dashboard.
 
-Fly keeps a daily snapshot of the disk for 5 days, which is not a backup kept anywhere else. Copying the database off
-Fly comes later. Not yet tested anywhere: the whole path through Fly, the tunnel and Access, the server's check of a
+Fly keeps a daily snapshot of the disk for 5 days, which is not a backup kept anywhere else. To keep copies off Fly
+too, see [Copies of the database](#copies-of-the-database). Not yet tested anywhere: the whole path through Fly, the tunnel and Access, the server's check of a
 real Access token, streaming through it, and whether 512 MB is enough for both programs.
 
 ## Hosting at home
@@ -347,8 +348,9 @@ computer, and unless you stopped it with `docker compose stop` or `down`. To use
 The database is in the Docker volume `lapillos_data`, mounted at `/data` in the container. It stays when the container
 is stopped, removed or rebuilt. `docker compose down --volumes` deletes it, and every journey with it.
 
-Nothing copies it anywhere else. To make a copy, stop the server first, so that the copy is complete, then copy the whole
-folder:
+Nothing copies it anywhere else, unless you turn on [Copies of the database](#copies-of-the-database), which works at
+home as on Fly, with the same settings in `.env`. To make a copy by hand instead, stop the server first, so that the
+copy is complete, then copy the whole folder:
 
 ```bash
 docker compose stop
@@ -391,6 +393,86 @@ docker compose up --detach --build
 ```
 
 Instructions for upgrading without losing journeys come once migrations are kept from one version to the next.
+
+## Copies of the database
+
+The server can keep copies of the database somewhere else, in storage that speaks S3's API, such as Cloudflare R2, so
+that losing the disk it runs on loses no more than a day. It is off unless `Backup__Enabled` is `true`. It works the same
+on Fly and at home.
+
+Once a day it makes a copy with SQLite's `VACUUM INTO`, which writes the database as it stood at one moment while the
+server goes on writing, checks that SQLite reads the copy back whole, compresses it, and puts it in the bucket as
+`lapillos/lapillos-<date>-<time>Z.db.gz`, in UTC. It keeps the newest 14 and deletes older ones. It counts the day from
+the newest copy in the bucket, so restarting the server doesn't make one each time. The first look at the bucket is a
+minute after the server starts. A copy that fails is tried again an hour later. The logs (`fly logs`, or
+`docker compose logs` at home) say each copy made and each failure, with the storage's reason, such as `AccessDenied`.
+
+A copy holds every journey and the email address or name of each reader on them. R2 keeps it encrypted on its disks.
+Anyone with the bucket's key can read it.
+
+| Setting | What it is |
+| --- | --- |
+| `Backup__Enabled` | `true` to make copies. The server won't start with it on and any setting below missing |
+| `Backup__Endpoint` | The storage's S3 address. For R2, `https://<account id>.r2.cloudflarestorage.com` |
+| `Backup__Bucket` | The bucket's name |
+| `Backup__AccessKeyId`, `Backup__SecretAccessKey` | The bucket's API token. The secret access key is a secret |
+| `Backup__Region` | Optional. `auto`, which is all R2 has. Another storage may need its own |
+| `Backup__Prefix` | Optional. The folder in the bucket, if not `lapillos/`. Nothing else in it is deleted |
+| `Backup__Every` | Optional. How often, if not `1.00:00:00`, a day. At least `01:00:00` |
+| `Backup__Keep` | Optional. How many copies to keep, if not 14 |
+
+A database of a few megabytes, copied daily, is far inside R2's free allowance of 10 GB stored a month. Making a copy
+lists the bucket and puts one file, and deleting one is free. R2 charges nothing to download a copy.
+
+### Setting it up
+
+These steps are yours, in your Cloudflare account. Nothing here has been tried against R2 itself yet.
+
+1. **Bucket.** In the Cloudflare dashboard, open R2 object storage, and create a bucket, such as `lapillos-backups`. Leave
+   it private, with no public access. Note your account ID, shown on the R2 overview page.
+2. **Token.** On the R2 overview page, next to API Tokens, choose Manage, then create an Account API token with the
+   permission Object Read & Write, for that one bucket only. Copy the Access Key ID and the Secret Access Key at once:
+   the dashboard doesn't show the secret again.
+3. **Settings.** On Fly:
+
+   ```powershell
+   fly secrets set Backup__Enabled=true Backup__Endpoint=https://<account id>.r2.cloudflarestorage.com `
+     Backup__Bucket=lapillos-backups Backup__AccessKeyId=<access key id> Backup__SecretAccessKey=<secret access key>
+   ```
+
+   Setting secrets restarts the machine. At home, put the same five settings in `.env`, then
+   `docker compose up --detach`.
+4. **Check it.** A minute or two later, the logs say `Copied the database to lapillos-backups/lapillos/...`, and the
+   bucket shows the file. If the logs say the storage refused, check the token's bucket and the account ID in the
+   address.
+
+If the logs say an old copy couldn't be deleted, the token can't delete. The copies are still made, so either give the
+token Object Read & Write again, or let R2 delete them: in the bucket's Settings, under Object Lifecycle Rules, add a
+rule for the prefix `lapillos/` that deletes objects after 14 days.
+
+### Putting a copy back
+
+When the server starts, it puts back a copy left in the database's folder as `restore.db.gz` or `restore.db`, before it
+opens the database. The database it replaces is kept beside it as `lapillos.db.before-restore`, until the next time a
+copy is put back. A copy made by an older version, with a different database layout, can't be read by a newer one (see
+[Database](#database)).
+
+1. Download the copy you want from the bucket, in the dashboard.
+2. On Fly, put it on the disk and restart:
+
+   ```powershell
+   fly ssh sftp shell
+   put lapillos-20261213-045254Z.db.gz /data/restore.db.gz
+   ```
+
+   Leave the sftp shell with Ctrl+D, then run `fly apps restart <your-app-name>`. At home:
+
+   ```bash
+   docker compose cp lapillos-20261213-045254Z.db.gz lapillos:/data/restore.db.gz
+   docker compose restart
+   ```
+
+3. The logs say `Put back the database from restore.db`. If they say it couldn't be put back, the database is as it was.
 
 ## Wikipedia
 
@@ -547,6 +629,9 @@ src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept
   Zotero              Searches the reader's Zotero library and numbers the passages the model writes from
   ScriptedZotero      Gives one made-up paper for every Concept, for trying and testing without a library
   Sources             Which Sources the server can read, for the start page to offer
+  CloudflareAccess    Checks Access's token on every request, and says when the reader has to sign in again
+  OffsiteBackup       Copies of the database, kept in S3-compatible storage such as R2
+  StorageBucket       Just enough of S3's API for those copies, signed with Signature Version 4
 src/web/              React and React Flow
   src/ai.ts           Client for the endpoint
   src/citations.ts    Citations in the text, what they cite, and the line saying what was used
