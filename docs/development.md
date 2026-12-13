@@ -141,6 +141,25 @@ The tests can't tell whether a real model writes well. Before offering a new pro
 
 **Costs**, in the Menu, then shows what those Concepts really cost.
 
+## Linting and formatting
+
+Both halves are linted and formatted by rules kept in the repository, and GitHub Actions fails on anything they find.
+
+```powershell
+dotnet build Lapillos.slnx -warnaserror
+dotnet format Lapillos.slnx --verify-no-changes
+npm --prefix src/web run lint
+npm --prefix src/web run format:check
+```
+
+- **C#**: `.editorconfig` holds the style, naming and analyzer rules, from the
+  [repo template](https://github.com/Kentico/repo-template-xperience), with the few this code turns off at its end, each
+  with its reason. SonarAnalyzer.CSharp runs in every build. `dotnet format Lapillos.slnx` fixes what it can; read its
+  changes before keeping them, as some of its fixes change what code does (see the comments in `.editorconfig`). EF
+  Core's migrations are generated code, which `src/Lapillos/Migrations/.editorconfig` leaves alone.
+- **TypeScript**: oxlint, with its rules in `src/web/.oxlintrc.json`, as ESLint's typescript-eslint doesn't yet work
+  with TypeScript 7 ([#5](https://github.com/NitroDevs/lapillos/issues/5)). `npm --prefix src/web run lint:fix` fixes
+  what it can. Prettier formats the web app: `npm --prefix src/web run format`.
 ## Screenshots
 
 The README's screenshots are taken by a script, with Playwright:

@@ -24,6 +24,20 @@ specs. Decisions and their reasons go in `docs/adr/`, plans and ideas not built 
 `docs/ideas.md`, and how things work now in `docs/*.md`. The original spec-kit documents and the
 research reports were folded into those and removed; git history keeps them.
 
+## Before committing
+
+Lint and format what you changed, and fix what they find, before each commit. CI fails on any of it:
+
+```powershell
+dotnet build Lapillos.slnx -warnaserror
+dotnet format Lapillos.slnx --verify-no-changes
+npm --prefix src/web run lint
+npm --prefix src/web run format:check
+```
+
+`dotnet format Lapillos.slnx` and `npm --prefix src/web run format` fix formatting; check `dotnet format`'s changes, as
+some of its fixes change behaviour. Don't turn a rule off or suppress a finding to get past it without a reason written
+beside it. See "Linting and formatting" in docs/development.md.
 ## Running the app
 
 Run the app through Aspire for local development and testing, not by starting the server and the web app yourself.
