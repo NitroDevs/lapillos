@@ -66,7 +66,9 @@ expect 200 /api/journeys
 docker exec "$name" test -f /data/lapillos.db.before-restore || { echo "The replaced database wasn't kept" >&2; exit 1; }
 if docker exec "$name" test -e /data/restore.db.gz -o -e /data/restore.db; then echo "The copy was left in /data" >&2; exit 1; fi
 [[ "$(docker exec "$name" stat -c %U /data/lapillos.db)" == app ]] || { echo "The restored database isn't the app's" >&2; exit 1; }
-docker logs "$name" 2>&1 | grep -q 'Put back the database from restore.db' || { echo "Nothing says the copy was put back" >&2; exit 1; }
+# Read whole first: grep -q stops reading early, which pipefail would count as docker logs failing.
+logs=$(docker logs "$name" 2>&1)
+grep -q 'Put back the database from restore.db' <<< "$logs" || { echo "Nothing says the copy was put back" >&2; exit 1; }
 echo "A copy left as restore.db.gz: put back"
 
 # With Access's settings, a request without a token is refused, before Cloudflare's keys are even needed.
