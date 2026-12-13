@@ -254,10 +254,20 @@ at a shared journey that uses a personal Source writes without it: the Section r
 
 ## Writing limits
 
-The app-wide limit stays as it is (60 an hour, 4 at once). Each Person also has their own, checked first:
-`WritingLimit:PerPerson:PerHour` (30) and `WritingLimit:PerPerson:AtOnce` (2). A request counts against the Person who
-asks, whoever owns the journey, and so does its cost. In None mode the one Person's limit is the app's. The 429 says
-which limit was reached, as `code`: `personLimit` or `appLimit`.
+Each Person has their own limit, checked first, and the app-wide limit stays above it as the backstop for a few
+people at the same time. A 20-Concept journey is about 20 requests, so a Person can write a few journeys an hour. All
+four are settings, to tune once the costs recorded show real numbers:
+
+| Setting | Default |
+| --- | --- |
+| `WritingLimit:PerPerson:PerHour` | 120 |
+| `WritingLimit:PerPerson:AtOnce` | 3 |
+| `WritingLimit:PerHour`, for the whole app | 300, up from 60 |
+| `WritingLimit:AtOnce`, for the whole app | 6, up from 4 |
+
+A request counts against the Person who asks, whoever owns the journey, and so does its cost. In None mode, where
+everyone is the one Person, only the app-wide limit applies. The new app-wide defaults come in with the per-Person
+limit, in slice 4. The 429 says which limit was reached, as `code`: `personLimit` or `appLimit`.
 
 ## Public links
 
@@ -362,7 +372,7 @@ explain. In None mode nothing changes.
 | `SignIn:SessionDays` | 30 |
 | `SignIn:InviteDays` | 7, the default for a new invite |
 | `Email:Smtp:Host`, `Port`, `UserName`, `Password`, `From` | Optional. See [Email](#email) |
-| `WritingLimit:PerPerson:PerHour`, `WritingLimit:PerPerson:AtOnce` | 30 and 2 |
+| `WritingLimit:PerPerson:PerHour`, `WritingLimit:PerPerson:AtOnce` | 120 and 3. The app-wide `WritingLimit:PerHour` and `AtOnce` become 300 and 6 |
 | `Sources:{id}:Everyone` | `true` to let readers use a personal Source |
 | `Reader:Name` | Now only the name of None mode's owner, until it is changed in the app |
 
@@ -394,8 +404,8 @@ database.
    links, the People and invites routes, devices and signing out, `X-Requested-With` on changes, personal Sources for
    admins only.
 3. **Email.** SMTP, emailed sign-in links and invites, the email limits, and the docs for Resend and Postmark.
-4. **Per-Person writing and costs.** The per-Person limit, `ModelCall.PersonId`, `/api/me/costs`, each Person's share in
-   `/api/admin/costs`.
+4. **Per-Person writing and costs.** The per-Person limit and the app-wide limit's new defaults, `ModelCall.PersonId`,
+   `/api/me/costs`, each Person's share in `/api/admin/costs`.
 5. **Sharing.** Read and edit sharing, the library's `whose`, each Person's own Visits and reading place, `ReaderId`, and
    the access table above, tested route by route.
 6. **Public links.** The token, the public routes and their limit, the headers, and Access's bypass in the docs.
@@ -426,6 +436,9 @@ Sean agreed to each of these on 13 December 2026:
 9. **Plain HTTP with links is refused** unless `SignIn:AllowHttp` is set.
 10. **This design has its own page**, linked from [Ideas](ideas.md#inviting-others), though the repo keeps plans in
     `docs/ideas.md`, as it is long. It becomes how things work as slices land.
+11. **Higher writing limits**: 120 an hour and 3 at once for each Person, and 300 an hour and 6 at once for the app, all
+    settings, as in [Writing limits](#writing-limits). A daily spend cap is noted in [Ideas](ideas.md#a-daily-spend-cap)
+    for later.
 
 ## Terms for CONTEXT.md, once built
 

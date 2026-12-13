@@ -123,6 +123,12 @@ exported. It could:
   and a wrong key's message doesn't contain the key.
 - **Prompt caching** isn't worth it while the fixed instructions are a few hundred tokens. Look again if they grow.
 
+### A daily spend cap
+
+Noted 13 December 2026. Stop writing for the day once the costs recorded for it pass an amount, for the whole app or
+for each Person. It would guard money better than counting requests, as the writing limit does, though the costs are
+estimates and a call stopped part way may not be counted.
+
 ## Hosting
 
 - **Installing it as an app.** An icon and a manifest with 192 and 512 pixel icons give a full-screen app on phones.
