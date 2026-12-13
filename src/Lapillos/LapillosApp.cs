@@ -13,7 +13,8 @@ public static class LapillosApp
         var builder = WebApplication.CreateBuilder(args);
         var signIn = SignInSettings.Read(builder.Configuration);
         var access = builder.Configuration.AccessSettings(signIn.Mode);
-        StartupChecks.Check(builder.Configuration, builder.Environment, signIn, access);
+        var email = EmailSettings.Read(builder.Configuration);
+        StartupChecks.Check(builder.Configuration, builder.Environment, signIn, access, email);
 
         builder.Services.AddLanguageModel(builder.Configuration);
         builder.Services.AddSources(builder.Configuration);
@@ -25,6 +26,7 @@ public static class LapillosApp
         builder.Services.AddWritingLimit(builder.Configuration);
         builder.Services.AddCloudflareAccess(access);
         builder.Services.AddSignIn(signIn);
+        builder.Services.AddEmail(email);
         builder.Services.AddHealthChecks();
 
         var databasePath = Path.Combine(builder.Environment.ContentRootPath, builder.Configuration["Database:Path"]!);

@@ -30,7 +30,18 @@ public sealed class LocalFolderTests : IDisposable
     public void Dispose()
     {
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        Directory.Delete(temp, recursive: true);
+        DeleteFolder(temp);
+    }
+
+    /// <summary>Deletes a folder that may hold a git clone. On Windows git makes its object files read-only, and a
+    /// read-only file can't be deleted there, so the flag comes off first. Links aren't followed.</summary>
+    private static void DeleteFolder(string path)
+    {
+        if (!Directory.Exists(path)) return;
+        var everything = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 };
+        foreach (var file in new DirectoryInfo(path).EnumerateFiles("*", everything))
+            if (file.Attributes.HasFlag(FileAttributes.ReadOnly)) file.Attributes &= ~FileAttributes.ReadOnly;
+        Directory.Delete(path, recursive: true);
     }
 
     private void Write(string path, string text)
@@ -137,7 +148,7 @@ public sealed class LocalFolderTests : IDisposable
         Assert.True(IgnoreRules.Ignored([top, deeper], "srcx/a.cs", false));
     }
 
-    [Fact]
+    [FactWhenLinksCanBeMade]
     public void Links_to_folders_and_to_files_outside_are_not_followed_and_special_files_are_left_out()
     {
         var outside = Path.Combine(temp, "outside");
@@ -391,4 +402,33 @@ public sealed class LocalFolderTests : IDisposable
 
     private static IConfiguration Configure(params (string Key, string Value)[] values) =>
         new ConfigurationBuilder().AddInMemoryCollection(values.Select(v => new KeyValuePair<string, string?>(v.Key, v.Value))).Build();
+}
+
+/// <summary>A test that needs symbolic links, skipped where this user can't make them, as on Windows without Developer
+/// Mode or admin rights.</summary>
+public sealed class FactWhenLinksCanBeMadeAttribute : FactAttribute
+{
+    private static readonly Lazy<bool> CanMakeLinks = new(() =>
+    {
+        var folder = Directory.CreateTempSubdirectory("lapillos-link-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "target"), "");
+            File.CreateSymbolicLink(Path.Combine(folder, "link"), "target");
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    });
+
+    public FactWhenLinksCanBeMadeAttribute()
+    {
+        if (!CanMakeLinks.Value) Skip = "This user can't make symbolic links here: on Windows, turn on Developer Mode.";
+    }
 }
