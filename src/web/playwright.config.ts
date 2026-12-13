@@ -29,6 +29,8 @@ export default defineConfig({
       env: {
         ASPNETCORE_URLS: 'http://localhost:5180',
         LanguageModel: 'Scripted',
+        // A second scripted provider, to switch to when the first runs out of credit.
+        Scripted__Spare: 'true',
         // Fixed passages, so that journeys using Wikipedia never go online.
         Wikipedia__Scripted: 'true',
         // A made-up Zotero library, so that the choice is offered and nothing goes online.

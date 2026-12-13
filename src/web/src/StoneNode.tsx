@@ -295,7 +295,12 @@ function CardFace({ concept, isOpen, links, topics, usesWikipedia, usesZotero }:
             <p>
               <strong>{reading ? "That didn't work." : "This couldn't be written."}</strong> {concept.error}
             </p>
-            {!reading && <button onClick={() => actions.open(concept.id)}>Try again</button>}
+            {(!reading || concept.outOfQuota) && (
+              <div className="failure-actions">
+                {!reading && <button onClick={() => actions.open(concept.id)}>Try again</button>}
+                {concept.outOfQuota && <button onClick={actions.chooseModel}>Choose another model</button>}
+              </div>
+            )}
           </div>
         )}
         {reading && (

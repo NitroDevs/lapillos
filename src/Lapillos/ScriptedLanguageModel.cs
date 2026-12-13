@@ -12,7 +12,8 @@ namespace Lapillos;
 /// <remarks>
 /// A Concept whose name says "out of quota" fails as a provider out of quota would, and its key check and Retry
 /// pass, so that the reader's choice of another model can be tried without a key. With <c>Scripted:Spare</c> set to
-/// true, a second scripted provider can be switched to.
+/// true, a second scripted provider can be switched to, and it writes such a Concept, so that switching and trying
+/// again can be seen to work.
 /// </remarks>
 /// <param name="provider">The provider's name, as the reader is shown it.</param>
 public partial class ScriptedLanguageModel(string provider = LanguageModels.Scripted) : IProviderModel
@@ -32,9 +33,10 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
 
     public Task CheckCreditAsync(CancellationToken ct) => Task.CompletedTask;
 
+    /// <summary>Only the first scripted provider runs out: the spare is the one to switch to.</summary>
     private void FailIfOutOfQuota(string concept)
     {
-        if (concept.Contains("out of quota", StringComparison.OrdinalIgnoreCase))
+        if (provider == LanguageModels.Scripted && concept.Contains("out of quota", StringComparison.OrdinalIgnoreCase))
             throw new LanguageModelException(
                 $"{provider} says this account is out of credit or quota.", problem: ModelProblem.OutOfQuota, provider: provider);
     }

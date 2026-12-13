@@ -84,7 +84,13 @@ test('a journey is deleted for good only after confirming', async ({ page, reque
   const root = `Cinder cone ${unique()}`;
   await startJourney(page, root);
   const journeyId = journeyIdIn(page.url());
-  const deleteJourney = page.locator('.masthead').getByRole('button', { name: 'Delete journey' });
+  // It's in the journey's menu, which closes once something in it is chosen.
+  const deleteJourney = {
+    click: async () => {
+      await page.locator('.masthead').getByRole('button', { name: 'Menu' }).click();
+      await page.locator('.masthead').getByRole('button', { name: 'Delete journey' }).click();
+    },
+  };
   const dialog = page.getByRole('dialog', { name: `Delete “${root}” for good?` });
 
   await deleteJourney.click();
@@ -387,6 +393,7 @@ test('a journey is exported as one JSON file, with its text and the passages it 
   await expectReading(page, 'Obsidian');
 
   const downloading = page.waitForEvent('download');
+  await page.locator('.masthead').getByRole('button', { name: 'Menu' }).click();
   await page.locator('.masthead').getByRole('link', { name: 'Export journey' }).click();
   const download = await downloading;
 

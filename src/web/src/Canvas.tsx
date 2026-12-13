@@ -6,8 +6,10 @@ import { Connections } from './Connections';
 import { DeleteJourney } from './DeleteJourney';
 import { foregroundOf, hasCrossLinks, useHover } from './focus';
 import { Ground } from './Ground';
+import { JourneyMenu } from './JourneyMenu';
 import { childrenOf, useJourney, type Concept, type CrossLink } from './journey';
 import { boundsOf, layOut, type Stone } from './layout';
+import { Models, type RanOut } from './Models';
 import { prefersReducedMotion, useSettling } from './motion';
 import { ReplayBar, useReplay } from './Replay';
 import { StoneNode, type CardLink, type StoneNodeType } from './StoneNode';
@@ -60,7 +62,11 @@ export function Canvas(props: CanvasProps) {
 }
 
 function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
-  const { journey, explore, ask, markOpened, loadText } = useJourney(saved);
+  /** The AI models dialog, when open: true when the reader opened it, or why writing ran out of credit. */
+  const [models, setModels] = useState<RanOut | true | null>(null);
+  const { journey, explore, ask, markOpened, loadText } = useJourney(saved, (e, conceptId) =>
+    setModels({ provider: e.provider, message: e.message, conceptId }),
+  );
   const flow = useReactFlow();
   const zoom = useViewportStore((s) => s.transform[2]);
 
@@ -359,6 +365,7 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
       openAsTopic: (id, section) => void handlers.current.openAsTopic(id, section),
       openHighlight: (...highlight) => handlers.current.openHighlight(...highlight),
       showWholeMap: () => handlers.current.showWholeMap(),
+      chooseModel: () => setModels(true),
     }),
     [ask, explore, setCursor, setHover],
   );
@@ -469,11 +476,25 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
         <div className="masthead">
           <strong>Lapillos</strong>
           <button onClick={onLeave}>All journeys</button>
-          <a href={exportUrl(journey.id)} download title="Download it all, text and sources included, as one JSON file">
-            Export journey
-          </a>
-          <button onClick={() => setConfirmingDelete(true)}>Delete journey</button>
+          <JourneyMenu
+            exportUrl={exportUrl(journey.id)}
+            onModels={() => setModels(true)}
+            onDelete={() => setConfirmingDelete(true)}
+          />
         </div>
+        {models && (
+          <Models
+            ranOut={models === true ? null : models}
+            onClose={() => setModels(null)}
+            // A Concept that never got its text can be written again as it was asked for. Other requests are asked again
+            // on the card, where their words are.
+            onTryAgain={
+              models !== true && concepts[models.conceptId]?.status === 'Unexplored'
+                ? () => handlers.current.open(models.conceptId)
+                : undefined
+            }
+          />
+        )}
         {confirmingDelete && (
           <DeleteJourney
             journeyId={journey.id}

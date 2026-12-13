@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { addressOf, placeIn } from './address';
-import { ConceptError, fetchJourney, findJourneys, getSources, startJourney, type JourneyView, type LibraryPage } from './ai';
+import {
+  ConceptError, fetchJourney, findJourneys, getModels, getSources, startJourney, type JourneyView, type LibraryPage, type ModelView,
+} from './ai';
 import { Canvas } from './Canvas';
 import { StillGround } from './Ground';
 import { follow, Library } from './Library';
+import { Models } from './Models';
 import { addressOfLibrary, ago, conceptCount, libraryIn } from './shelf';
 import { prefersReducedMotion } from './motion';
 
@@ -149,8 +152,13 @@ function Start({ onStart, onOpen, onLibrary, leaving, opening, error }: StartPro
   const useZotero = canUseZotero && wantsZotero;
   const [latest, setLatest] = useState<LibraryPage | null>(null);
   const [latestError, setLatestError] = useState<string | null>(null);
+  /** The model that writes now, to name it. Left unnamed without an answer. */
+  const [writer, setWriter] = useState<ModelView | null>(null);
+  const [choosingModel, setChoosingModel] = useState(false);
+  const findWriter = () => getModels().then((m) => setWriter(m.models.find((x) => x.current) ?? null), () => setWriter(null));
   useEffect(() => {
     findJourneys({ take: LATEST }).then(setLatest, (e) => setLatestError(messageOf(e)));
+    void findWriter();
     // Without an answer, the library is simply not offered.
     getSources().then((s) => setCanUseZotero(s.zotero), () => setCanUseZotero(false));
   }, []);
@@ -242,8 +250,22 @@ function Start({ onStart, onOpen, onLibrary, leaving, opening, error }: StartPro
             </div>
           </>
         )}
-        <small>Written by AI. Check anything you plan to rely on.</small>
+        <small>
+          Written by AI{writer && <> with <span className="writer">{writer.provider} · {writer.model}</span></>}. Check anything
+          you plan to rely on.{' '}
+          <button type="button" className="link" onClick={() => setChoosingModel(true)}>
+            Change model
+          </button>
+        </small>
       </form>
+      {choosingModel && (
+        <Models
+          onClose={() => {
+            setChoosingModel(false);
+            void findWriter();
+          }}
+        />
+      )}
     </main>
   );
 }

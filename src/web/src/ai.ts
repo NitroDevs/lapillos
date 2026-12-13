@@ -203,13 +203,47 @@ export type ConceptEvent =
   | { type: 'connected'; summary: string; concepts: ConceptView[]; crossLinks: CrossLink[] }
   | { type: 'alreadyOnMap'; conceptId: string; crossLink: CrossLink | null };
 
-type WireEvent = ConceptEvent | { type: 'done' } | { type: 'error'; message: string };
+type WireEvent =
+  | ConceptEvent
+  | { type: 'done' }
+  | { type: 'error'; message: string; code?: string | null; provider?: string | null };
 
 /** A failure whose message can be shown as it is. */
 export class ConceptError extends Error {}
 
 /** We stopped hearing about a Concept, but the server may still be writing and will save it. */
 export class LostTouchError extends ConceptError {}
+
+/** The provider writing is out of credit or quota: the reader can switch to another, or check it again. */
+export class OutOfQuotaError extends ConceptError {
+  /** The provider that ran out, when the server named it. */
+  readonly provider: string | null;
+
+  constructor(message: string, provider: string | null) {
+    super(message);
+    this.provider = provider;
+  }
+}
+
+/** Where a provider stands, as the server last found it. */
+export type ModelState = 'Checking' | 'Ready' | 'NotAccepted' | 'OutOfQuota' | 'Unavailable';
+
+/** One provider with a key on the server. Keys never leave the server. */
+export interface ModelView {
+  provider: string;
+  model: string;
+  state: ModelState;
+  /** What went wrong, written for the reader, when it isn't ready. */
+  problem: string | null;
+  checkedAt: string | null;
+  /** It writes now, for everyone. */
+  current: boolean;
+}
+
+export interface ModelsView {
+  current: string;
+  models: ModelView[];
+}
 
 export const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -287,6 +321,44 @@ export async function importJourney(file: File): Promise<JourneyView> {
   throw new ConceptError(refused?.message ?? `The Lapillos server didn't answer properly (${response.status}). Is it running?`);
 }
 
+/** The providers that can write, and the one that writes now. */
+export const getModels = async (): Promise<ModelsView> => (await request('/api/models')).json();
+
+/**
+ * Makes a provider the one that writes, for everyone. The server refuses one whose key hasn't been accepted or that is
+ * out of credit, and answers with where each provider stands, so the reason can be shown.
+ */
+export async function switchModel(provider: string): Promise<{ switched: boolean; models: ModelsView }> {
+  const response = await reach('/api/models/current', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ provider }),
+  });
+  if (response.ok || response.status === 409) return { switched: response.ok, models: await response.json() };
+  throw new ConceptError(
+    response.status === 404 ? `${provider} isn't one of this server's providers.` : `Couldn't switch to ${provider} (${response.status}).`,
+  );
+}
+
+/** Checks a provider's key again. For one out of credit, it also asks for a few words, which costs a fraction of a cent. */
+export async function checkModel(provider: string): Promise<ModelsView> {
+  const response = await reach(`/api/models/${encodeURIComponent(provider)}/test`, { method: 'POST' });
+  if (response.ok) return response.json();
+  if (response.status === 429) {
+    throw new ConceptError(`${provider} was checked a moment ago. Try again in a few seconds.`);
+  }
+  throw new ConceptError(`Couldn't check ${provider} (${response.status}).`);
+}
+
+/** Fetches, saying only that the server couldn't be reached when it couldn't. Every answer is the caller's to read. */
+async function reach(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch {
+    throw new ConceptError("Couldn't reach the Lapillos server. Is it running?");
+  }
+}
+
 /** Deletes a journey with everything in it, for good. */
 export const deleteJourney = async (id: string) => {
   await call(`/${id}`, { method: 'DELETE' });
@@ -320,7 +392,11 @@ export async function* askAbout(
     if (line.done) break;
     const event = JSON.parse(line.value) as WireEvent;
     if (event.type === 'done') return;
-    if (event.type === 'error') throw new ConceptError(event.message);
+    if (event.type === 'error') {
+      throw event.code === 'outOfQuota'
+        ? new OutOfQuotaError(event.message, event.provider ?? null)
+        : new ConceptError(event.message);
+    }
     yield event;
   }
   throw new LostTouchError('The connection dropped before this was finished.');

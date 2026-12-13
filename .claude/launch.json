@@ -12,6 +12,23 @@
       "port": 5180
     },
     {
+      "name": "server-scripted",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": [
+        "run",
+        "--project",
+        "src/Lapillos",
+        "--",
+        "--LanguageModel",
+        "Scripted",
+        "--Scripted:Spare",
+        "true",
+        "--Database:Path",
+        "data/scripted.db"
+      ],
+      "port": 5180
+    },
+    {
       "name": "web",
       "runtimeExecutable": "npm",
       "runtimeArgs": [

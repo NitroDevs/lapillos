@@ -16,5 +16,7 @@ export interface StoneActions {
   /** Makes a topic of words highlighted in the text, and opens it, or explores it while the reader reads on. False if it failed. */
   openHighlight(id: string, section: number, highlight: Omit<HighlightView, 'topic'>, inBackground: boolean): Promise<boolean>;
   showWholeMap(): void;
+  /** Opens the list of AI models, to switch to another. */
+  chooseModel(): void;
 }
 export const StoneActionsContext = createContext<StoneActions>(null!);

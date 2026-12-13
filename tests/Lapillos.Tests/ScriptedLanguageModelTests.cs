@@ -67,10 +67,31 @@ public class ScriptedLanguageModelTests
         Assert.Equal([1], complete.Cited.Select(p => p.Number));
     }
 
-    private static async Task<List<ConceptEvent>> Run(ConceptRequest request)
+    [Fact]
+    public async Task A_Concept_named_out_of_quota_fails_as_a_provider_out_of_quota_would()
+    {
+        var request = new ConceptRequest(RequestKind.Explore, "Out of quota", [], [], [], "");
+
+        var failed = await Assert.ThrowsAsync<LanguageModelException>(() => Run(request));
+
+        Assert.Equal(ModelProblem.OutOfQuota, failed.Problem);
+        Assert.Equal("Scripted", failed.Provider);
+    }
+
+    [Fact]
+    public async Task The_spare_writes_it_so_that_switching_can_be_tried()
+    {
+        var request = new ConceptRequest(RequestKind.Explore, "Out of quota", [], [], [], "");
+
+        var events = await Run(request, new ScriptedLanguageModel("Scripted spare"));
+
+        Assert.StartsWith("Out of quota is explained", string.Concat(events.OfType<TextEvent>().Select(e => e.Chunk)));
+    }
+
+    private static async Task<List<ConceptEvent>> Run(ConceptRequest request, ScriptedLanguageModel? model = null)
     {
         var events = new List<ConceptEvent>();
-        await foreach (var e in new ConceptGenerator(new ScriptedLanguageModel(), new ScriptedWikipedia()).StreamAsync(request, CancellationToken.None))
+        await foreach (var e in new ConceptGenerator(model ?? new ScriptedLanguageModel(), new ScriptedWikipedia()).StreamAsync(request, CancellationToken.None))
             events.Add(e);
         return events;
     }

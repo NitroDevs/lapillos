@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
-import { askAbout, ConceptError, deleteJourney, LostTouchError, readLines, searchConcepts } from './ai.ts';
+import {
+  askAbout, checkModel, ConceptError, deleteJourney, LostTouchError, OutOfQuotaError, readLines, searchConcepts, switchModel,
+} from './ai.ts';
 
 const bytes = (text) => new TextEncoder().encode(text);
 const bodyOf = (...parts) => new ReadableStream({
@@ -44,6 +46,28 @@ test('an error event, a dropped stream and a bad status all fail with a readable
   await assert.rejects(ask, /500/);
 });
 
+test('a provider out of credit fails with its name, so the reader can be offered another', async () => {
+  answerWith('{"type":"error","message":"OpenAI says this account is out of credit.","code":"outOfQuota","provider":"OpenAI"}\n');
+  await assert.rejects(ask, (e) => e instanceof OutOfQuotaError && e.provider === 'OpenAI' && /out of credit/.test(e.message));
+  answerWith('{"type":"error","message":"Something else."}\n');
+  await assert.rejects(ask, (e) => e instanceof ConceptError && !(e instanceof OutOfQuotaError));
+});
+
+test('a switch the server refuses comes back with where each provider stands', async () => {
+  const models = { current: 'OpenAI', models: [] };
+  let asked;
+  globalThis.fetch = async (url, init) => {
+    asked = [url, init.method, init.body];
+    return Response.json(models, { status: 409 });
+  };
+  assert.deepEqual(await switchModel('Gemini'), { switched: false, models });
+  assert.deepEqual(asked, ['/api/models/current', 'PUT', '{"provider":"Gemini"}']);
+});
+
+test('checking a provider again too soon says to wait, not that the server is down', async () => {
+  answerWith('', 429);
+  await assert.rejects(() => checkModel('OpenAI'), (e) => e instanceof ConceptError && /a few seconds/.test(e.message));
+});
 
 test('deleting a journey asks the server once, and says so when it is already gone', async () => {
   const asked = [];

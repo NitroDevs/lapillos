@@ -1330,6 +1330,11 @@ button:disabled {
 .failure p {
   margin: 0;
 }
+.failure-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+}
 .failure button {
   margin-top: 8px;
   padding: 0;
@@ -1681,6 +1686,123 @@ button:disabled {
 .confirm button:disabled {
   opacity: 0.5;
 }
+/* The AI providers, and which one writes. Shaped like the confirmation dialog. */
+.models {
+  width: min(540px, 92vw);
+  max-height: 88vh;
+  padding: 28px 30px 24px;
+  border: 0;
+  border-radius: 26px 22px 28px 24px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 24px 50px -24px rgb(37 43 41 / 0.6);
+}
+.models::backdrop {
+  background: rgb(43 50 48 / 0.35);
+}
+.models h2 {
+  margin: 0 0 12px;
+  font: 500 24px / 1.2 var(--serif);
+}
+.models > p {
+  margin: 0 0 18px;
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+.models > p strong {
+  color: var(--ink);
+}
+.models [role='alert'] {
+  color: var(--ember);
+  font-weight: 600;
+}
+.models code {
+  font-size: 0.9em;
+}
+.models ul {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
+}
+.models li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  padding: 14px 16px;
+  border-radius: 18px 20px 16px 19px;
+  background: var(--ash);
+}
+.models li[aria-current] {
+  outline: 2px solid var(--basalt);
+}
+.model-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.model-name code {
+  color: var(--ink-soft);
+}
+.model-state {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+.models li[data-state='Ready'] .model-state {
+  color: #2f6b45;
+}
+.models li:is([data-state='OutOfQuota'], [data-state='NotAccepted'], [data-state='Unavailable']) .model-state {
+  color: var(--ember);
+}
+.model-problem,
+.model-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+.model-buttons {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.model-buttons:empty {
+  display: none;
+}
+.models button {
+  height: 40px;
+  margin-top: 6px;
+  padding: 0 18px;
+  border-radius: 21px 19px 22px 20px;
+  background: var(--basalt);
+  color: var(--paper);
+  font-weight: 600;
+}
+.models button.quiet {
+  background: var(--paper);
+  color: var(--ink);
+}
+.models button:disabled {
+  opacity: 0.5;
+}
+.models-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.models-actions button {
+  background: var(--ash);
+  color: var(--ink);
+}
+.models .models-loading,
+.models .models-note {
+  font-size: 14.5px;
+}
 .toolbar {
   position: absolute;
   z-index: 5;
@@ -1990,4 +2112,77 @@ button:disabled {
     position: absolute;
     inset: -12px -3px;
   }
+}
+
+.start small .link {
+  padding: 0;
+  color: var(--link);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+
+.models-actions {
+  gap: 10px;
+}
+.models-actions button.primary {
+  background: var(--basalt);
+  color: var(--paper);
+}
+
+
+.journey-menu {
+  position: relative;
+}
+.masthead .journey-menu > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.masthead .journey-menu > button::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border: solid currentColor;
+  border-width: 0 1.6px 1.6px 0;
+  rotate: 45deg;
+  transition: rotate 160ms;
+}
+.masthead .journey-menu > button[aria-expanded='true']::after {
+  margin-top: 3px;
+  rotate: 225deg;
+}
+.journey-menu ul {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: -12px;
+  min-width: 190px;
+  margin: 0;
+  padding: 8px;
+  list-style: none;
+  border-radius: 16px 18px 15px 17px;
+  background: var(--paper);
+  box-shadow: 0 16px 34px -16px rgb(37 43 41 / 0.55);
+  animation: appear 140ms;
+}
+.journey-menu ul[hidden] {
+  display: none;
+}
+.masthead .journey-menu li :is(a, button) {
+  display: block;
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 10px;
+  color: var(--ink);
+  font-size: 15px;
+  text-align: left;
+  text-decoration: none;
+}
+.masthead .journey-menu li :is(a, button):hover {
+  background: var(--ash);
+}
+.masthead .journey-menu li .danger {
+  color: var(--ember);
 }

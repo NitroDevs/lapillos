@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  askAbout, ConceptError, fetchJourney, fetchSections, LostTouchError, sameName, saveLastRead,
+  askAbout, ConceptError, fetchJourney, fetchSections, LostTouchError, OutOfQuotaError, sameName, saveLastRead,
   type ConceptView, type CrossLink, type Details, type JourneyView, type RequestKind, type SectionView,
 } from './ai';
 
@@ -17,6 +17,8 @@ export interface Concept extends ConceptView {
   busy: Asking | null;
   /** Why the last request for this Concept failed. */
   error: string | null;
+  /** The last request failed because the provider writing is out of credit, so another can be chosen. */
+  outOfQuota?: boolean;
 }
 
 export interface KnowledgeJourney {
@@ -34,6 +36,7 @@ const conceptFrom = (view: ConceptView): Concept => ({
   sections: view.status === 'Reading' ? null : [],
   busy: view.writing && view.status === 'Reading' ? 'moreTopics' : null,
   error: null,
+  outOfQuota: false,
 });
 
 const withCrossLinks = (known: CrossLink[], found: CrossLink[]) => [
@@ -58,7 +61,10 @@ function caughtUp(journey: KnowledgeJourney, view: JourneyView, listening: Set<s
   return { ...journey, concepts, crossLinks: withCrossLinks(journey.crossLinks, view.crossLinks) };
 }
 
-export function useJourney(saved: JourneyView) {
+/** @param onOutOfQuota Told when writing fails because the provider writing is out of credit or quota. */
+export function useJourney(saved: JourneyView, onOutOfQuota?: (error: OutOfQuotaError, conceptId: string) => void) {
+  const heardOutOfQuota = useRef(onOutOfQuota);
+  heardOutOfQuota.current = onOutOfQuota;
   const abort = useMemo(() => new AbortController(), []);
   const listening = useRef(new Set<string>()).current;
   const ref = useRef<KnowledgeJourney>(null!);
@@ -87,7 +93,7 @@ export function useJourney(saved: JourneyView) {
     async (id: string) => {
       try {
         const sections = await fetchSections(ref.current.id, id);
-        if (!listening.has(id)) patch(id, () => ({ sections, error: null }));
+        if (!listening.has(id)) patch(id, () => ({ sections, error: null, outOfQuota: false }));
       } catch (error) {
         patch(id, () => ({ error: error instanceof ConceptError ? error.message : 'Something went wrong.' }));
       }
@@ -191,8 +197,10 @@ export function useJourney(saved: JourneyView) {
           return [];
         }
         console.error(error);
+        if (error instanceof OutOfQuotaError) heardOutOfQuota.current?.(error, id);
         patch(id, (c) => ({
           error: error instanceof ConceptError ? error.message : 'Something went wrong.',
+          outOfQuota: error instanceof OutOfQuotaError,
           // Text that never finished is dropped, and a Concept left without any goes back to Unexplored.
           ...(c.status === 'Loading' && { status: 'Unexplored', sections: [] }),
           ...(adding && { sections: c.sections!.slice(0, section) }),
@@ -217,7 +225,7 @@ export function useJourney(saved: JourneyView) {
       const existing = Object.values(ref.current.concepts).find(
         (c) => c.status !== 'Unexplored' && sameName(c.name, concept.name),
       );
-      if (!existing) patch(id, () => ({ status: 'Loading', error: null }));
+      if (!existing) patch(id, () => ({ status: 'Loading', error: null, outOfQuota: false }));
       void run(id, 'explore');
       return existing?.id ?? id;
     },
@@ -228,7 +236,7 @@ export function useJourney(saved: JourneyView) {
     async (id: string, kind: Asking, details?: Details): Promise<ConceptView[]> => {
       const concept = ref.current.concepts[id];
       if (concept.status !== 'Reading' || concept.busy || !concept.sections) return [];
-      patch(id, () => ({ busy: kind, error: null }));
+      patch(id, () => ({ busy: kind, error: null, outOfQuota: false }));
       return run(id, kind, details);
     },
     [patch, run],
