@@ -4,6 +4,14 @@
        docs/development.md, and the lock files record what each restores. -->
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- A project can't name a version of its own, so every version is here. -->
+    <CentralPackageVersionOverrideEnabled>false</CentralPackageVersionOverrideEnabled>
+    <!-- packages.lock.json records every package, indirect ones included, with a hash of its content. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- Packages come from the feeds in nuget.config only, not from a folder on this machine. -->
+    <DisableImplicitNuGetFallbackFolder>true</DisableImplicitNuGetFallbackFolder>
+    <!-- A version here is used only by the projects that name the package, not by everything that depends on it. -->
+    <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
 
   <!-- The server. -->
