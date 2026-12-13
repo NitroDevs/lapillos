@@ -17,10 +17,15 @@ public static class ContentSecurityPolicy
         + $"img-src {string.Join(' ', ["'self'", "blob:", .. MediaHosts.All.Select(host => $"https://{host}")])}; "
         + "base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
-    /// <summary>First in the pipeline, so that every answer carries it, a refusal as well.</summary>
+    /// <summary>
+    /// First in the pipeline, so that every answer carries it, a refusal as well. With it goes
+    /// <c>Referrer-Policy: same-origin</c>, so that a link or image to another site never learns which page it was on.
+    /// A public link's own answers tighten that to <c>no-referrer</c>.
+    /// </summary>
     public static void UseContentSecurityPolicy(this WebApplication app) => app.Use((http, next) =>
     {
         http.Response.Headers.ContentSecurityPolicy = Policy;
+        http.Response.Headers["Referrer-Policy"] = "same-origin";
         return next(http);
     });
 }

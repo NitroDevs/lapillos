@@ -81,6 +81,23 @@ These steps are yours: they need your accounts, your domain and your card.
    address you will use, and give your name. It works once, and each start of the server replaces it with a new one
    until it is used.
 
+## Public links with Access
+
+A journey's owner can turn on a public link, which anyone may open without signing in (see
+[Sign-in and sharing](sign-in-and-sharing.md#public-links)). With Access in front of the app, Cloudflare must let those
+addresses through, or the link only reaches Access's login page. The server already lets them through its own Access
+check, and nothing else.
+
+1. Under Access, Applications, add a second self-hosted application for the same hostname, named such as
+   "Lapillos public links", with these paths, one per line of the application's destinations:
+   `p/*`, `api/public/*`, `assets/*` and `favicon.svg`.
+2. Give it one policy: action Bypass, Include, Everyone.
+3. Check it in a private window, signed out of Access: a public link opens the journey, and the address with nothing
+   after it, or `/api/journeys`, still goes to Access's login page.
+
+Access matches the more specific application first, so the first application still covers the rest of the hostname.
+Skip this if no one will turn on a public link: without it, public links reach only those who can sign in to Access.
+
 ## Deploying a newer version
 
 Run `fly deploy --ha=false` again. If the new version stores journeys differently, it can't use the database on the

@@ -183,13 +183,16 @@ public static class People
 /// </summary>
 public static class Tokens
 {
+    /// <summary>How long each token is: 32 bytes, in base64url without padding.</summary>
+    public const int Length = 43;
+
     public static string New() => Base64Url(RandomNumberGenerator.GetBytes(32));
 
     public static string Hash(string token) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 
     /// <summary>Whether text could be a token at all, so that anything else is turned away before a lookup.</summary>
     public static bool LooksLikeOne(string? text) =>
-        text is { Length: 43 } && text.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+        text is { Length: Length } && text.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
 
     private static string Base64Url(byte[] bytes) =>
         Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');

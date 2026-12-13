@@ -82,6 +82,9 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             journey.Property(j => j.Sharing).HasConversion<string>().HasMaxLength(10);
             // The library's shared journeys, newest first.
             journey.HasIndex(j => new { j.Sharing, j.UpdatedAt });
+            // A public link is found by its token alone.
+            journey.Property(j => j.PublicToken).HasMaxLength(Tokens.Length);
+            journey.HasIndex(j => j.PublicToken).IsUnique().HasFilter("PublicToken IS NOT NULL");
             journey.Ignore(j => j.Root);
         });
         model.Entity<Concept>(concept =>

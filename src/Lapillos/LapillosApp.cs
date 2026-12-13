@@ -14,7 +14,8 @@ public static class LapillosApp
         var signIn = SignInSettings.Read(builder.Configuration);
         var access = builder.Configuration.AccessSettings(signIn.Mode);
         var email = EmailSettings.Read(builder.Configuration);
-        StartupChecks.Check(builder.Configuration, builder.Environment, signIn, access, email);
+        var publicLinks = PublicLinkSettings.Read(builder.Configuration);
+        StartupChecks.Check(builder.Configuration, builder.Environment, signIn, access, email, publicLinks);
 
         builder.Services.AddLanguageModel(builder.Configuration);
         builder.Services.AddSources(builder.Configuration);
@@ -27,6 +28,7 @@ public static class LapillosApp
         builder.Services.AddCloudflareAccess(access);
         builder.Services.AddSignIn(signIn);
         builder.Services.AddEmail(email);
+        builder.Services.AddPublicLinks(publicLinks);
         builder.Services.AddHealthChecks();
 
         string databasePath = Path.Combine(builder.Environment.ContentRootPath, builder.Configuration["Database:Path"]!);
@@ -62,6 +64,7 @@ public static class LapillosApp
         // only "Healthy", also while the database is held, as the web app can then explain.
         app.UseHealthChecks("/health");
         app.UseCloudflareAccess();
+        app.UsePublicLinks();
         app.UseSameSiteApi();
         app.UseDatabaseGate();
         app.UseSignIn();
@@ -69,6 +72,7 @@ public static class LapillosApp
         app.MapSignIn();
         app.MapPeople();
         app.MapJourneys();
+        app.MapPublicLinks();
         app.MapSources();
         app.MapModels();
         app.MapWebApp();

@@ -11,8 +11,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Lapillos.Migrations;
 
 [DbContext(typeof(LapillosDb))]
-[Migration("20261213204543_CreateJourneys")]
-partial class _20261213204543_CreateJourneys
+[Migration("20261213210717_CreateJourneys")]
+partial class _20261213210717_CreateJourneys
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -248,6 +248,13 @@ partial class _20261213204543_CreateJourneys
                 b.Property<Guid>("OwnerId")
                     .HasColumnType("TEXT");
 
+                b.Property<DateTime?>("PublicSince")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("PublicToken")
+                    .HasMaxLength(43)
+                    .HasColumnType("TEXT");
+
                 b.Property<DateTime?>("SharedAt")
                     .HasColumnType("TEXT");
 
@@ -270,6 +277,10 @@ partial class _20261213204543_CreateJourneys
                     .HasColumnType("TEXT");
 
                 b.HasKey("Id");
+
+                b.HasIndex("PublicToken")
+                    .IsUnique()
+                    .HasFilter("PublicToken IS NOT NULL");
 
                 b.HasIndex("OwnerId", "UpdatedAt");
 

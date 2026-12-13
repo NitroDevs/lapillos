@@ -84,6 +84,13 @@ public class KnowledgeJourney
     /// <summary>When it was last shared more widely. Empty while it is private.</summary>
     public DateTime? SharedAt { get; private set; }
     /// <summary>
+    /// The public link's token, which shows its public text to anyone who has the link, read-only. Empty while its owner
+    /// hasn't turned one on. Stored as it is, unlike sign-in tokens, so that the owner can copy the link again.
+    /// </summary>
+    public string? PublicToken { get; private set; }
+    /// <summary>When the public link was turned on. Empty while it is off.</summary>
+    public DateTime? PublicSince { get; private set; }
+    /// <summary>
     /// Where each Person's reading stopped, one each. <see cref="LapillosDb.FindJourneyAsync"/> loads only the reading
     /// Person's.
     /// </summary>
@@ -167,6 +174,27 @@ public class KnowledgeJourney
             SharedAt = now;
         }
         return true;
+    }
+
+    /// <summary>Turns the public link on with this token, or keeps the one it has.</summary>
+    /// <returns>Whether it was off, and is now on with <paramref name="token"/>.</returns>
+    public bool TurnPublicLinkOn(string token, DateTime now)
+    {
+        if (PublicToken is not null)
+        {
+            return false;
+        }
+
+        PublicToken = token;
+        PublicSince = now;
+        return true;
+    }
+
+    /// <summary>Turns the public link off. Its address answers as one never made, and turning it on again makes a new one.</summary>
+    public void TurnPublicLinkOff()
+    {
+        PublicToken = null;
+        PublicSince = null;
     }
 
     public IEnumerable<Concept> ChildrenOf(Concept concept) => Concepts.Where(c => c.Parent == concept);

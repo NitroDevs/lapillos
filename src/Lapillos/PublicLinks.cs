@@ -1,0 +1,287 @@
+using System.Globalization;
+using System.Threading.RateLimiting;
+
+using Microsoft.EntityFrameworkCore;
+
+namespace Lapillos;
+
+/// <summary>The settings in the section <c>PublicLinks</c>.</summary>
+public sealed class PublicLinkSettings
+{
+    /// <summary>How many requests a minute each client may make to <c>/api/public</c>, which is open to anyone.</summary>
+    public int PerMinute { get; init; } = 60;
+
+    private readonly List<string> problems = [];
+
+    public static PublicLinkSettings Read(IConfiguration config)
+    {
+        string? text = config["PublicLinks:PerMinute"];
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return new();
+        }
+
+        if (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int perMinute) && perMinute is >= 1 and <= 10_000)
+        {
+            return new() { PerMinute = perMinute };
+        }
+
+        var settings = new PublicLinkSettings();
+        settings.problems.Add($"PublicLinks:PerMinute is \"{text}\". It is how many requests a minute each client may make " +
+            "to a public link, from 1 to 10000.");
+        return settings;
+    }
+
+    /// <summary>What stops the server using these settings.</summary>
+    public IEnumerable<string> Problems() => problems;
+}
+
+/// <summary>A journey's public link, as its owner sees it.</summary>
+/// <param name="Link">
+/// The address to give out: <c>{SignIn:PublicUrl}/p/{token}</c>, or <c>/p/{token}</c> with no <c>PublicUrl</c>, for the web
+/// app to put after its own address.
+/// </param>
+/// <param name="Since">When it was turned on.</param>
+/// <param name="PersonalText">
+/// Whether the journey cites the owner's own Sources, whose text the link leaves out, though the AI's text may still
+/// say what they said in other words.
+/// </param>
+public record PublicLinkView(string Link, DateTime Since, bool PersonalText);
+
+/// <summary>
+/// A journey as anyone with its public link sees it: the map of its explored Concepts, with nothing about the People who
+/// read it, where they stopped, or who may change it.
+/// </summary>
+/// <param name="Name">The starting Concept's name.</param>
+/// <param name="Sources">The ids of the Sources its Sections are written from, in order.</param>
+/// <param name="UpdatedAt">When what it holds last changed.</param>
+public record PublicJourneyView(
+    string Name, string RootId, Subject? Subject, IReadOnlyList<string> Sources, DateTime UpdatedAt,
+    IReadOnlyList<ConceptView> Concepts, IReadOnlyList<CrossLinkView> CrossLinks);
+
+/// <summary>Why a request about a public link was refused, as the api answers it.</summary>
+public static class PublicLinkCodes
+{
+    /// <summary>429: this client has asked for public links too often this minute.</summary>
+    public const string PublicLimit = "publicLimit";
+}
+
+/// <summary>
+/// Public links: an address that shows a journey's public text to anyone, read-only. The owner turns one on or off. Its
+/// routes only read, never reach the AI, and answer the same whoever asks, signed in or not. docs/sign-in-and-sharing.md
+/// is the design.
+/// </summary>
+public static class PublicLinks
+{
+    /// <summary>The web app's page for a public link: <c>/p/{token}</c>.</summary>
+    public const string Page = "/p";
+
+    /// <summary>The api's public routes.</summary>
+    public const string Api = "/api/public";
+
+    /// <summary>
+    /// The paths a public link needs, which Cloudflare Access must let through without sign-in, and the server's own check
+    /// of Access skips: the page, its api, and the web app's files, which are built from the public repository.
+    /// </summary>
+    public static bool IsOpenToAll(PathString path) =>
+        path.StartsWithSegments(Page) || path.StartsWithSegments(Api) || path.StartsWithSegments("/assets")
+        || path.Equals("/favicon.svg", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A public link's address.</summary>
+    public static string Link(SignInSettings settings, string token) => $"{settings.PublicUrl}{Page}/{token}";
+
+    public static IServiceCollection AddPublicLinks(this IServiceCollection services, PublicLinkSettings settings)
+    {
+        services.AddSingleton(settings);
+        return services.AddSingleton(_ => PartitionedRateLimiter.Create<HttpContext, string>(http =>
+            RateLimitPartition.GetSlidingWindowLimiter(EmailServices.ClientOf(http), _ => new SlidingWindowRateLimiterOptions
+            {
+                PermitLimit = settings.PerMinute,
+                Window = TimeSpan.FromMinutes(1),
+                SegmentsPerWindow = 6,
+                QueueLimit = 0,
+                AutoReplenishment = true,
+            })));
+    }
+
+    /// <summary>
+    /// The public page and api carry headers of their own: <c>Referrer-Policy: no-referrer</c>, so that neither a click nor
+    /// an image passes the link on, <c>X-Robots-Tag: noindex</c>, and <c>Cache-Control: no-store</c>, so that a link turned
+    /// off stops working at once, Cloudflare's cache included. Each client may ask the public api
+    /// <see cref="PublicLinkSettings.PerMinute"/> times a minute, and is then answered 429 <c>publicLimit</c>.
+    /// </summary>
+    public static void UsePublicLinks(this WebApplication app)
+    {
+        var limiter = app.Services.GetRequiredService<PartitionedRateLimiter<HttpContext>>();
+        app.Use(async (http, next) =>
+        {
+            var path = http.Request.Path;
+            bool api = path.StartsWithSegments(Api);
+            if (!api && !path.StartsWithSegments(Page))
+            {
+                await next(http);
+                return;
+            }
+
+            // Set last, over what the web app's files or the app-wide headers set.
+            http.Response.OnStarting(() =>
+            {
+                var headers = http.Response.Headers;
+                headers.CacheControl = "no-store";
+                headers["Referrer-Policy"] = "no-referrer";
+                headers["X-Robots-Tag"] = "noindex";
+                return Task.CompletedTask;
+            });
+            if (!api)
+            {
+                await next(http);
+                return;
+            }
+
+            using var lease = limiter.AttemptAcquire(http);
+            if (!lease.IsAcquired)
+            {
+                var wait = lease.TryGetMetadata(MetadataName.RetryAfter, out var after) ? after : TimeSpan.FromMinutes(1);
+                http.Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+                await SignIn.RefuseAsync(http, StatusCodes.Status429TooManyRequests, PublicLinkCodes.PublicLimit,
+                    "Too many requests for public links from here. Try again in a minute.");
+                return;
+            }
+            await next(http);
+        });
+    }
+
+    public static void MapPublicLinks(this IEndpointRouteBuilder app)
+    {
+        var journeys = app.MapGroup("/api/journeys");
+
+        // Turns the journey's public link on, or gives the one it has.
+        journeys.MapPut("{id:guid}/public", async (
+            Guid id, JourneyWriter writer, LapillosDb db, CurrentPerson me, SignInSettings settings, CancellationToken ct) =>
+            await writer.TurnPublicLinkOnAsync(id, me.Id) is { } on
+                ? Results.Json(await ViewAsync(db, id, on.Token, on.Since, settings, ct), JourneyEndpoints.Json)
+                : Results.NotFound())
+            .RequireJourney(JourneyAccess.Owner);
+
+        // Turns it off: the address answers as one never made, and turning it on again makes a new one.
+        journeys.MapDelete("{id:guid}/public", async (Guid id, JourneyWriter writer, CurrentPerson me) =>
+            await writer.TurnPublicLinkOffAsync(id, me.Id) ? Results.NoContent() : Results.NotFound())
+            .RequireJourney(JourneyAccess.Owner);
+
+        // Open to anyone with the token, and the same for everyone: nobody is looked up.
+        var open = app.MapGroup(Api).OpenToAll();
+
+        open.MapGet("{token}", async (string token, LapillosDb db, CancellationToken ct) =>
+            await MapAsync(db, token, ct) is { } map ? Results.Json(map, JourneyEndpoints.Json) : Unknown());
+
+        open.MapGet("{token}/concepts/{conceptId}/sections", async (string token, string conceptId, LapillosDb db, CancellationToken ct) =>
+        {
+            if (!Tokens.LooksLikeOne(token) || !await Find(db, token).AnyAsync(ct))
+            {
+                return Unknown();
+            }
+
+            int id = JourneyEndpoints.IdOf(conceptId);
+            var sections = await Find(db, token)
+                .SelectMany(j => j.Concepts).Where(c => c.Id == id && c.ExploredAt != null)
+                .SelectMany(c => c.Sections).OrderBy(s => s.Position)
+                .Include(s => s.Passages)
+                .Include(s => s.Topic)
+                .Include(s => s.Highlights).ThenInclude(h => h.Topic)
+                .AsSplitQuery()
+                .AsNoTracking()
+                .ToListAsync(ct);
+            return Results.Json(sections.Select(PublicSection), JourneyEndpoints.Json);
+        });
+    }
+
+    /// <summary>The owner's view of the link, with whether the journey cites their own Sources.</summary>
+    public static async Task<PublicLinkView> ViewAsync(
+        LapillosDb db, Guid journeyId, string token, DateTime since, SignInSettings settings, CancellationToken ct)
+    {
+        var cited = await db.Journeys.Where(j => j.Id == journeyId)
+            .SelectMany(j => j.Concepts).SelectMany(c => c.Sections).SelectMany(s => s.Passages)
+            .Select(p => new { p.SourceId, p.ItemKey }).Distinct().ToListAsync(ct);
+        var anchors = await db.Journeys.Where(j => j.Id == journeyId)
+            .SelectMany(j => j.Concepts).Where(c => c.AnchorSourceId != null)
+            .Select(c => new { SourceId = c.AnchorSourceId, ItemKey = c.AnchorKey }).Distinct().ToListAsync(ct);
+        bool personal = cited.Any(p => SourceCatalog.IsPersonal(p.SourceId, p.ItemKey))
+            || anchors.Any(a => SourceCatalog.IsPersonal(a.SourceId, a.ItemKey));
+        return new(Link(settings, token), since, personal);
+    }
+
+    /// <summary>The journey with this public link, while its owner hasn't been removed.</summary>
+    private static IQueryable<KnowledgeJourney> Find(LapillosDb db, string token) =>
+        db.Journeys.Where(j => j.PublicToken == token && db.People.Any(p => p.Id == j.OwnerId && p.RemovedAt == null));
+
+    /// <summary>
+    /// The map of the journey's explored Concepts, and the starting one, each reached from it through explored Concepts,
+    /// and the Cross-links between them. Readers' names and an anchor on one of the owner's own items are left out.
+    /// </summary>
+    private static async Task<PublicJourneyView?> MapAsync(LapillosDb db, string token, CancellationToken ct)
+    {
+        if (!Tokens.LooksLikeOne(token))
+        {
+            return null;
+        }
+
+        // Tracked, so that each Concept's parent, and each Cross-link's ends, are filled in from those loaded.
+        var journey = await Find(db, token)
+            .Include(j => j.Concepts.Where(c => c.ExploredAt != null || EF.Property<int?>(c, "ParentId") == null).OrderBy(c => c.Id))
+            .Include(j => j.CrossLinks.OrderBy(l => l.Id))
+            .AsSplitQuery()
+            .SingleOrDefaultAsync(ct);
+        if (journey is null)
+        {
+            return null;
+        }
+
+        // Parents come before their children, so one pass keeps only those reached from the start.
+        HashSet<Concept> shown = [];
+        foreach (var concept in journey.Concepts)
+        {
+            if (concept.Parent is null ? shown.Count == 0 : shown.Contains(concept.Parent))
+            {
+                shown.Add(concept);
+            }
+        }
+        var root = shown.First();
+
+        return new(root.Name, View.Id(root), journey.Subject, journey.Sources, journey.UpdatedAt,
+            [.. shown.Select(PublicConcept)],
+            [.. journey.CrossLinks.Where(l => l.From is not null && l.To is not null && shown.Contains(l.From) && shown.Contains(l.To))
+                .Select(View.Of)]);
+    }
+
+    private static ConceptView PublicConcept(Concept c) => View.Of(c) with
+    {
+        Status = c.ExploredAt is null ? ExplorationStatus.Unexplored : ExplorationStatus.Reading,
+        Opened = false,
+        Writing = false,
+        Reader = null,
+        ReaderId = null,
+        Anchor = c.Anchor is { } anchor && !SourceCatalog.IsPersonal(anchor.SourceId, anchor.ItemKey) ? anchor : null,
+    };
+
+    /// <summary>
+    /// A Section as anyone may see it: a Passage from the owner's own Sources keeps its title but not its text, a picture
+    /// from them is left out, and a topic leads somewhere only once it has been explored.
+    /// </summary>
+    private static SectionView PublicSection(Section s)
+    {
+        var view = View.Of(s);
+        return view with
+        {
+            Passages = [.. s.Passages.OrderBy(p => p.Number).Select(p => SourceCatalog.IsPersonal(p.SourceId, p.ItemKey)
+                ? View.Of(p) with { Text = "", TextKeptBack = true }
+                : View.Of(p))],
+            Asset = s.Asset is { } asset && !SourceCatalog.IsPersonal(asset.SourceId, asset.Key) ? view.Asset : null,
+            Topic = s.Topic?.ExploredAt is null ? null : view.Topic,
+            Highlights = [.. s.Highlights.Where(h => h.Topic.ExploredAt is not null).OrderBy(h => h.Id)
+                .Select(h => new HighlightView(h.Words, h.Start, new(View.Id(h.Topic), h.Topic.Name)))],
+        };
+    }
+
+    private static IResult Unknown() => SignIn.Problem(StatusCodes.Status404NotFound, SignInCodes.LinkUnknown,
+        "This public link isn't one Lapillos made, or its owner has turned it off.");
+}

@@ -165,6 +165,56 @@ public class JourneyWriter(
         }
     }
 
+    /// <summary>Turns the journey's public link on, or keeps the one it has.</summary>
+    /// <returns>The link's token and when it was turned on, or null when the Person doesn't own such a journey.</returns>
+    public async Task<(string Token, DateTime Since)?> TurnPublicLinkOnAsync(Guid journeyId, Guid ownerId)
+    {
+        await changing.WaitAsync();
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            if (await db.Journeys.Allowing(ownerId, JourneyAccess.Owner).SingleOrDefaultAsync(j => j.Id == journeyId) is not { } journey)
+            {
+                return null;
+            }
+
+            if (journey.TurnPublicLinkOn(Tokens.New(), DateTime.UtcNow))
+            {
+                await db.SaveChangesAsync();
+            }
+            return (journey.PublicToken!, journey.PublicSince!.Value);
+        }
+        finally
+        {
+            changing.Release();
+        }
+    }
+
+    /// <summary>Turns the journey's public link off, if it is on.</summary>
+    /// <returns>False when the Person doesn't own such a journey.</returns>
+    public async Task<bool> TurnPublicLinkOffAsync(Guid journeyId, Guid ownerId)
+    {
+        await changing.WaitAsync();
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            if (await db.Journeys.Allowing(ownerId, JourneyAccess.Owner).SingleOrDefaultAsync(j => j.Id == journeyId) is not { } journey)
+            {
+                return false;
+            }
+
+            journey.TurnPublicLinkOff();
+            await db.SaveChangesAsync();
+            return true;
+        }
+        finally
+        {
+            changing.Release();
+        }
+    }
+
     /// <summary>A Person opens a Concept of a journey they may read: their own Visit, and their own place to pick up.</summary>
     public Task<bool> OpenAsync(Guid journeyId, Guid personId, int conceptId) =>
         ChangeAsync(journeyId, personId, conceptId, (journey, concept) => journey.Open(concept, personId, DateTime.UtcNow), JourneyAccess.Read);
