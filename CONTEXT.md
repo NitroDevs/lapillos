@@ -92,5 +92,6 @@ Its abstract, and with full text on, parts of its PDF, are Passages. The reader'
 _Avoid_: Item (Zotero's word, which also covers notes and attachments)
 
 **Asset**:
-A public image, audio, video or PDF URL associated with a Concept. The app stores only the URL and
-metadata, never the file. Not built yet.
+A public image that goes with a Concept's text: the main image of the Wikipedia article the text draws on, if it has
+one that may be used freely. The app stores only the URL, its author and its licence, never the file. Audio, video and
+PDFs may follow.

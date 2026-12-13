@@ -143,8 +143,19 @@ public class ConceptGenerator(
                 [.. fromWikipedia, .. (library?.Passages ?? []).Select((p, i) => p.Numbered(fromWikipedia.Count + i + 1))];
             var citations = new CitationFilter([.. passages.Select(p => p.Number)]);
             var written = new System.Text.StringBuilder();
+            // Looked up while the model gets started, so that the text doesn't wait for it. One image a card is enough.
+            var lookup = request.Kind == RequestKind.Explore && finding?.ImageFile is { } file
+                ? wikipedia.ImageAsync(file, passages[0].Title, ct)
+                : null;
+            Asset? asset = null;
             await foreach (var chunk in model.StreamTextAsync(WritingRules, WritingTask(request, passages), ct))
             {
+                if (lookup is not null)
+                {
+                    asset = await lookup;
+                    lookup = null;
+                    if (asset is not null) yield return new AssetEvent(asset);
+                }
                 var passed = citations.Add(chunk);
                 written.Append(passed);
                 if (passed.Length > 0) yield return new TextEvent(passed);
@@ -157,16 +168,16 @@ public class ConceptGenerator(
             if (string.IsNullOrWhiteSpace(written.ToString()))
                 throw new LanguageModelException("The AI returned no text.");
             text = CitationFilter.Strip(written.ToString());
+            Passage[] cited = [.. passages.Where(p => citations.Cited.Contains(p.Number))];
             yield return new TextCompleteEvent(
                 Use(finding?.Failure, finding is not null, Source.Wikipedia),
-                [.. passages.Where(p => citations.Cited.Contains(p.Number))],
+                cited,
+                cited.Any(p => p.Source == Source.Wikipedia && p.Title == asset?.Article) ? asset : null,
                 Use(library?.Failure, library is not null, Source.Zotero));
 
             SourceUse Use(SourceUse? failure, bool read, Source source) =>
                 !read ? SourceUse.Off
-                : failure ?? (passages.Any(p => p.Source == source && citations.Cited.Contains(p.Number))
-                    ? SourceUse.Cited
-                    : SourceUse.NothingSuitable);
+                : failure ?? (cited.Any(p => p.Source == source) ? SourceUse.Cited : SourceUse.NothingSuitable);
         }
 
         if (request.Kind is RequestKind.Explore or RequestKind.MoreTopics)

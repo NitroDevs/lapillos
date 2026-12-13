@@ -24,7 +24,9 @@ public record CrossLinkView(string Id, string From, string To, string Label);
 /// <param name="Topic">The Concept it was made into, if it was.</param>
 public record SectionView(
     string Text, DateTime WrittenAt, SourceUse Wikipedia, IReadOnlyList<PassageView> Passages, TopicView? Topic,
-    IReadOnlyList<HighlightView> Highlights, SourceUse Zotero = SourceUse.Off);
+    IReadOnlyList<HighlightView> Highlights, AssetView? Asset, SourceUse Zotero = SourceUse.Off);
+/// <param name="PageUrl">Where Wikipedia says who made it and how it may be used.</param>
+public record AssetView(string Article, string Url, int Width, int Height, string? Author, string Licence, string PageUrl);
 public record HighlightView(string Words, int Start, TopicView Topic);
 public record TopicView(string Id, string Name);
 /// <summary>
@@ -39,6 +41,7 @@ public record PassageView(
 /// <summary>What the browser hears while a Concept is being written.</summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(WritingEvent), "text")]
+[JsonDerivedType(typeof(PicturedEvent), "asset")]
 [JsonDerivedType(typeof(WrittenEvent), "textComplete")]
 [JsonDerivedType(typeof(ConnectedEvent), "connected")]
 [JsonDerivedType(typeof(AlreadyOnMapEvent), "alreadyOnMap")]
@@ -47,9 +50,12 @@ public record PassageView(
 public abstract record JourneyEvent;
 
 public record WritingEvent(string Chunk) : JourneyEvent;
-/// <summary>The text is whole and saved, with the Passages it cites.</summary>
+/// <summary>An image to go with the text about to arrive.</summary>
+public record PicturedEvent(AssetView Asset) : JourneyEvent;
+/// <summary>The text is whole and saved, with the Passages it cites. Without an Asset, one sent before doesn't fit.</summary>
 public record WrittenEvent(
-    DateTime WrittenAt, SourceUse Wikipedia, IReadOnlyList<PassageView> Passages, SourceUse Zotero = SourceUse.Off) : JourneyEvent;
+    DateTime WrittenAt, SourceUse Wikipedia, IReadOnlyList<PassageView> Passages, AssetView? Asset,
+    SourceUse Zotero = SourceUse.Off) : JourneyEvent;
 public record ConnectedEvent(
     string Summary, IReadOnlyList<ConceptView> Concepts, IReadOnlyList<CrossLinkView> CrossLinks) : JourneyEvent;
 /// <summary>The Related Topic was removed, because this Concept already has its name.</summary>
@@ -75,7 +81,11 @@ public static class View
 
     public static SectionView Of(Section s) => new(
         s.Text, s.WrittenAt, s.Wikipedia, [.. s.Passages.OrderBy(p => p.Number).Select(Of)], s.Topic is null ? null : Topic(s.Topic),
-        [.. s.Highlights.OrderBy(h => h.Id).Select(h => new HighlightView(h.Words, h.Start, Topic(h.Topic)))], s.Zotero);
+        [.. s.Highlights.OrderBy(h => h.Id).Select(h => new HighlightView(h.Words, h.Start, Topic(h.Topic)))],
+        s.Asset is null ? null : Of(s.Asset), s.Zotero);
+
+    public static AssetView Of(Asset a) => new(
+        a.Article, a.Url, a.Width, a.Height, a.Author, a.Licence, WikipediaClient.ArticleUrl($"File:{a.FileName}"));
 
     private static TopicView Topic(Concept c) => new(Id(c), c.Name);
 

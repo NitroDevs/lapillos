@@ -11,6 +11,9 @@ Asset, Source), read CONTEXT.md.
   resolve mismatches rather than letting code and glossary drift apart.
 - **Minimal dependencies**: prefer the standard library or existing project code; a new dependency
   needs a real justification, not just convenience.
+- **Package rules**: follow "Packages" in README.md: exact versions at least 7 days old unless they fix a
+  vulnerability, lock files committed, no install scripts, actions and images pinned to exact content. Don't
+  loosen a rule to get past an error; ask.
 - **Simplicity first**: choose the simpler approach unless there's a concrete, stated reason it
   can't meet a real (not hypothetical) requirement.
 

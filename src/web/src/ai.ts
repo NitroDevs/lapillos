@@ -89,6 +89,17 @@ export interface PassageView {
   citationKey?: string | null;
 }
 
+/** The main image of the Wikipedia article a Section draws on. Its addresses come from the server. */
+export interface AssetView {
+  article: string;
+  url: string;
+  width: number;
+  height: number;
+  author: string | null;
+  licence: string;
+  pageUrl: string;
+}
+
 /** One piece of a Concept's text, with the Passages it cites. */
 export interface SectionView {
   text: string;
@@ -102,6 +113,7 @@ export interface SectionView {
   /** The Concept it was made into, if it was. */
   topic?: TopicView | null;
   highlights?: HighlightView[];
+  asset?: AssetView | null;
 }
 
 /** A saved Knowledge Journey, without its text. */
@@ -175,7 +187,15 @@ export interface LibraryFilter {
 
 export type ConceptEvent =
   | { type: 'text'; chunk: string }
-  | { type: 'textComplete'; writtenAt: string; wikipedia: SourceUse; zotero?: SourceUse; passages: PassageView[] }
+  | { type: 'asset'; asset: AssetView }
+  | {
+      type: 'textComplete';
+      writtenAt: string;
+      wikipedia: SourceUse;
+      zotero?: SourceUse;
+      passages: PassageView[];
+      asset: AssetView | null;
+    }
   | { type: 'connected'; summary: string; concepts: ConceptView[]; crossLinks: CrossLink[] }
   | { type: 'alreadyOnMap'; conceptId: string; crossLink: CrossLink | null };
 

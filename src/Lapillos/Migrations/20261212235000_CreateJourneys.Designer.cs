@@ -382,6 +382,46 @@ partial class _20261212235000_CreateJourneys
                     .HasForeignKey("TopicId")
                     .OnDelete(DeleteBehavior.SetNull);
 
+                b.OwnsOne("Lapillos.Asset", "Asset", b1 =>
+                    {
+                        b1.Property<int>("SectionId")
+                            .HasColumnType("INTEGER");
+
+                        b1.Property<string>("Article")
+                            .IsRequired()
+                            .HasColumnType("TEXT");
+
+                        b1.Property<string>("Author")
+                            .HasColumnType("TEXT");
+
+                        b1.Property<string>("FileName")
+                            .IsRequired()
+                            .HasColumnType("TEXT");
+
+                        b1.Property<int>("Height")
+                            .HasColumnType("INTEGER");
+
+                        b1.Property<string>("Licence")
+                            .IsRequired()
+                            .HasColumnType("TEXT");
+
+                        b1.Property<string>("Url")
+                            .IsRequired()
+                            .HasColumnType("TEXT");
+
+                        b1.Property<int>("Width")
+                            .HasColumnType("INTEGER");
+
+                        b1.HasKey("SectionId");
+
+                        b1.ToTable("Sections");
+
+                        b1.WithOwner()
+                            .HasForeignKey("SectionId");
+                    });
+
+                b.Navigation("Asset");
+
                 b.Navigation("Topic");
             });
 

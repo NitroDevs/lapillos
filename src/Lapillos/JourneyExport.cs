@@ -19,7 +19,7 @@ public record JourneyExport(
     IReadOnlyList<JourneyExport.VisitPart> Visits)
 {
     public const string FormatName = "lapillos-journey";
-    public const int CurrentVersion = 4;
+    public const int CurrentVersion = 5;
 
     /// <summary>
     /// Meant to be read by people too, so it is indented, and keeps characters such as &amp;, ' and č as they are. The
@@ -54,7 +54,7 @@ public record JourneyExport(
     /// <param name="TopicId">The Concept it was made into, if it was.</param>
     public record SectionPart(
         int Position, string Text, string Model, DateTime WrittenAt, SourceUse Wikipedia, string? TopicId,
-        IReadOnlyList<HighlightPart> Highlights, IReadOnlyList<PassagePart> Passages, SourceUse Zotero);
+        IReadOnlyList<HighlightPart> Highlights, IReadOnlyList<PassagePart> Passages, AssetView? Asset, SourceUse Zotero);
 
     /// <param name="Start">How many characters of the Section come before it, not counting spaces or citations.</param>
     public record HighlightPart(string Words, int Start, string TopicId, DateTime CreatedAt);
@@ -111,6 +111,7 @@ public record JourneyExport(
                 s.Position, s.Text, s.Model, s.WrittenAt, s.Wikipedia, s.Topic is null ? null : View.Id(s.Topic),
                 [.. s.Highlights.OrderBy(h => h.Id).Select(h => new HighlightPart(h.Words, h.Start, View.Id(h.Topic), h.CreatedAt))],
                 [.. s.Passages.OrderBy(p => p.Number).Select(PassagePart.Of)],
+                s.Asset is null ? null : View.Of(s.Asset),
                 s.Zotero))]))],
         [.. journey.CrossLinks.Select(l => new CrossLinkPart(
             $"l{l.Id}", View.Id(l.From), View.Id(l.To), l.Label, $"{l.From.Name} {l.Label} {l.To.Name}", l.CreatedAt))],

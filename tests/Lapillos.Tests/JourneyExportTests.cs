@@ -53,7 +53,7 @@ public sealed class JourneyExportTests : IDisposable
 
         var export = (await Export(journey.Id, "me"))!;
 
-        Assert.Equal(("lapillos-journey", 4, Now), (export.Format, export.Version, export.ExportedAt));
+        Assert.Equal(("lapillos-journey", 5, Now), (export.Format, export.Version, export.ExportedAt));
         var saved = (await writer.FindAsync(journey.Id, "me"))!;
         Assert.Equal(
             new JourneyExport.JourneyPart(journey.Id, "Leaf", saved.StartedAt, saved.UpdatedAt, null, true, $"c{chlorophyll}", false),

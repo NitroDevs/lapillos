@@ -36,7 +36,7 @@ See [CONTEXT.md](CONTEXT.md) for the vocabulary used in the code and this docume
 
 ## Getting started
 
-You need the .NET 11 SDK, Node 24 or later, and an OpenAI API key. To write with Gemini instead, see
+You need the .NET 11 SDK (11.0.101 or a later patch), Node 26 (26.15.0 or later), and an OpenAI API key. To write with Gemini instead, see
 [Choosing the AI](#choosing-the-ai).
 
 Save the key once. It is stored in .NET user secrets, outside this repo:
@@ -343,6 +343,10 @@ asked one question at a time, at en.wikipedia.org only, as Wikimedia asks. It al
 the app sends `Lapillos/0.1 (+contact)`, with the contact from `Wikipedia:Contact` in `src/Lapillos/appsettings.json`,
 the project page by default. Clients that don't identify themselves are allowed far fewer requests.
 
+The card also shows the article's main image, if it has one that may be used freely and the text cites the article, with
+its author and licence, and a link to its page. The app keeps only the image's address: your browser loads it from
+Wikimedia each time you open the card.
+
 Passages are Wikipedia's text, under CC BY-SA 4.0. The model is asked to put them in its own words, and each passage
 shown links to its article.
 
@@ -486,6 +490,24 @@ dotnet ef migrations add CreateJourneys --project src/Lapillos
 
 The search table is not part of EF Core's model, so the generated migration leaves it out. Put the `ConceptSearch`
 statements back, at the end of `Up` and the start of `Down`: `git diff` shows them. The search tests fail without them.
+
+## Packages
+
+The rules below limit what a hijacked package could do here. The tools enforce most of them.
+
+- **Seven days old**: a new version has to have been out for 7 days (`src/web/.npmrc`, `nuget.config`,
+  `.github/dependabot.yml`). NuGet applies this when it picks a version, not to one typed into a project file, so
+  look at the date before typing one in.
+- **Except security fixes**: a version that fixes a known vulnerability goes in at once. That is why .NET's December
+  2026 release, 11.0.1, is here.
+- **No scripts on install**: npm packages can't run code while being installed.
+- **Exact versions**: project files name exact versions, and the lock files record every package with a hash of its
+  content. The checks and the container install only what the lock files say.
+- **Known vulnerabilities** fail the server's build, and the checks for both halves.
+- **Actions and container images** are pinned to exact content, not to a tag that can be moved.
+
+To add a web package, run `npm install <name>` in `src/web`. For the server, run `dotnet package add <name>` in the
+project's folder. Commit the lock file with the change.
 
 ## Tests
 

@@ -147,7 +147,20 @@ test('a journey that uses the Zotero library cites its references by citation ke
 
 test('a journey that uses Wikipedia cites its passages, and shows the one chosen', async ({ page }) => {
   const root = `Tephra ${unique()}`;
+  await page.route('https://upload.wikimedia.org/**', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="960" height="640"><rect width="960" height="640" fill="#c96"/></svg>',
+    }));
   await startJourney(page, root, { useWikipedia: true });
+
+  const image = card(page).getByRole('img', { name: `The main image of Wikipedia's article ${root}` });
+  await expect(image).toBeVisible();
+  await expect(card(page).getByRole('figure')).toHaveText('Image by The scripted author, CC BY-SA 4.0');
+  await expect(card(page).getByRole('link', { name: 'Image' })).toHaveAttribute(
+    'href', 'https://en.wikipedia.org/wiki/File%3AScripted.png',
+  );
+  await page.screenshot({ path: test.info().outputPath('picture.png') });
 
   await expect(card(page)).toContainText('This sentence stands in for one drawn from Wikipedia.');
   // The number the model made up never reaches the reader.
@@ -383,7 +396,7 @@ test('a journey is exported as one JSON file, with its text and the passages it 
   const file = JSON.parse(await readFile(await download.path(), 'utf8'));
   expect(file).toMatchObject({
     format: 'lapillos-journey',
-    version: 4,
+    version: 5,
     journey: { id: journeyId, name: root, subject: 'EarthAndSpace', useWikipedia: true, useZotero: false },
     crossLinks: [],
   });

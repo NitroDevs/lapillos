@@ -413,6 +413,23 @@ public class ConceptGeneratorTests
         }
     }
 
+    [Fact]
+    public async Task The_articles_image_comes_before_the_text_and_stays_if_the_article_is_cited()
+    {
+        var cited = await Pictured(RequestKind.Explore, "Green.[2]");
+        var uncited = await Pictured(RequestKind.Explore, "Green.");
+        var more = await Pictured(RequestKind.TellMeMore, "Green.[2]");
+
+        Assert.Equal([typeof(AssetEvent), typeof(TextEvent)], cited.Take(2).Select(e => e.GetType()));
+        Assert.Equal("Chlorophyll", cited.OfType<TextCompleteEvent>().Single().Asset!.Article);
+        Assert.Null(uncited.OfType<TextCompleteEvent>().Single().Asset);
+        Assert.Empty(more.OfType<AssetEvent>());
+
+        static Task<List<ConceptEvent>> Pictured(RequestKind kind, string text) => Run(
+            new FakeModel { Chunks = [text] }, Explore with { Kind = kind, Text = "Earlier.", UseWikipedia = true },
+            new FakeWikipedia(Passages(2)) { ImageFile = "Leaf.jpg" });
+    }
+
     private static Passage[] Passages(int count) =>
         [.. Enumerable.Range(1, count).Select(n => new Passage(
             n, "Chlorophyll", n == 1 ? null : $"Part {n}", $"Passage {(n == 1 ? "one" : n == 2 ? "two" : "three")}.", 100 + n, DateTime.UtcNow))];
@@ -432,12 +449,16 @@ public class ConceptGeneratorTests
         public string? Question { get; private set; }
         /// <summary>Answers only once given up on, as the real client does.</summary>
         public bool Slow { get; init; }
+        public string? ImageFile { get; init; }
+
+        public Task<Asset?> ImageAsync(string fileName, string article, CancellationToken ct) => Task.FromResult<Asset?>(
+            new(article, fileName, "https://upload.wikimedia.org/leaf.jpg", 960, 640, "Ann", "CC BY 4.0"));
 
         public async Task<WikipediaFinding> FindAsync(string concept, string? start, string? question, CancellationToken ct)
         {
             Asked++;
             Question = question;
-            if (!Slow) return new(passages ?? []);
+            if (!Slow) return new(passages ?? [], ImageFile: ImageFile);
             try
             {
                 await Task.Delay(Timeout.Infinite, ct);

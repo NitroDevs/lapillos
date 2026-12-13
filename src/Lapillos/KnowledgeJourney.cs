@@ -129,11 +129,11 @@ public class KnowledgeJourney
     /// <summary>Adds finished text, with the Passages it cites. The first Section makes the Concept an explored one.</summary>
     public void AddSection(
         Concept concept, string text, string model, DateTime now,
-        SourceUse wikipedia = SourceUse.Off, IEnumerable<Passage>? cited = null, SourceUse zotero = SourceUse.Off)
+        SourceUse wikipedia = SourceUse.Off, IEnumerable<Passage>? cited = null, Asset? asset = null, SourceUse zotero = SourceUse.Off)
     {
         concept.Sections.Add(new Section(concept.Sections.Count, text, model, now)
         {
-            Wikipedia = wikipedia, Zotero = zotero, Passages = [.. cited ?? []],
+            Wikipedia = wikipedia, Zotero = zotero, Passages = [.. cited ?? []], Asset = asset,
         });
         concept.ExploredAt ??= now;
         UpdatedAt = now;
@@ -287,10 +287,25 @@ public class Section(int position, string text, string model, DateTime writtenAt
     public SourceUse Zotero { get; init; }
     /// <summary>The Passages the text cites, by their numbers in it. Only these are kept.</summary>
     public List<Passage> Passages { get; init; } = [];
+    public Asset? Asset { get; init; }
     /// <summary>In the order they were made.</summary>
     public List<Highlight> Highlights { get; private set; } = [];
     /// <summary>The Concept it was made into, so that it always leads to the same one. Empty until the reader asks.</summary>
     public Concept? Topic { get; set; }
+}
+
+/// <summary>The main image of the Wikipedia article a Section draws on. The image itself is never stored.</summary>
+/// <param name="article">The article's title.</param>
+/// <param name="author">As its file page names them. Empty when it names nobody.</param>
+public class Asset(string article, string fileName, string url, int width, int height, string? author, string licence)
+{
+    public string Article { get; private set; } = article;
+    public string FileName { get; private set; } = fileName;
+    public string Url { get; private set; } = url;
+    public int Width { get; private set; } = width;
+    public int Height { get; private set; } = height;
+    public string? Author { get; private set; } = author;
+    public string Licence { get; private set; } = licence;
 }
 
 /// <summary>Words the reader selected in a Section, and the Concept they lead to.</summary>
