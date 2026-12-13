@@ -105,7 +105,7 @@ export function CitationNote({ id, noted, shownNumber, passage, onClose, onReadW
 export function SourceList({ articles }: { articles: CitedArticle[] }) {
   const licence = articles.find((a) => a.source === 'Wikipedia')?.passages[0].passage.licence;
   const fromZotero = articles.some((a) => a.source === 'Zotero');
-  const fromKentico = articles.some((a) => a.passages.some(({ passage }) => sourceIdOf(passage) === 'kentico-docs'));
+  const from = (id: string) => articles.some((a) => a.passages.some(({ passage }) => sourceIdOf(passage) === id));
   return (
     <section className="sources" aria-label="Sources">
       <h2>Sources</h2>
@@ -162,7 +162,8 @@ export function SourceList({ articles }: { articles: CitedArticle[] }) {
       <small>
         {licence && `Text from Wikipedia, ${licence}. `}
         {fromZotero && 'Quoted from your Zotero library for your own reading. '}
-        {fromKentico && "Text from Kentico's documentation for Xperience by Kentico. "}
+        {from('kentico-docs') && "Text from Kentico's documentation for Xperience by Kentico. "}
+        {from('git') && 'Code and documentation from public GitHub repositories. '}
         The card puts it in other words.
       </small>
     </section>

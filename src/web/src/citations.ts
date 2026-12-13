@@ -23,7 +23,7 @@ export function citationParts(text: string): CitationPart[] {
 
 /** The link to a Passage's article, only if it leads where the server says Passages come from. */
 export const safeLink = (url: string | null | undefined) =>
-  url && /^https:\/\/(en\.wikipedia\.org|docs\.kentico\.com)\/[^\s]*$/.test(url) ? url : null;
+  url && /^https:\/\/(en\.wikipedia\.org|docs\.kentico\.com|github\.com)\/[^\s]*$/.test(url) ? url : null;
 
 export const isFromZotero = (passage: PassageView) => passage.source === 'Zotero';
 
@@ -53,7 +53,7 @@ export interface CitedArticle {
   passages: { numbers: number[]; passage: PassageView }[];
 }
 
-const keyOf = (p: PassageView) => (isFromZotero(p) ? `zotero ${p.citationKey ?? p.reference ?? ''} ${p.title}` : `${sourceIdOf(p)} ${p.title}`);
+const keyOf = (p: PassageView) => (isFromZotero(p) ? `zotero ${p.citationKey ?? p.reference ?? ''} ${p.title}` : `${sourceIdOf(p)} ${p.reference ?? ''} ${p.title}`);
 
 /** Everything a Concept cites, by article, in the order first cited. A Passage two Sections cite is listed once. */
 export function citedArticles(sections: SectionView[]): CitedArticle[] {
@@ -142,6 +142,7 @@ const SOURCE_WORDS: Record<string, SourceWords> = {
   'kentico-docs': {
     name: 'Kentico documentation', subject: 'Kentico documentation', drawOn: 'Kentico documentation', one: 'page', many: 'pages',
   },
+  git: { name: 'code repositories', subject: 'Code repositories', drawOn: 'code repositories', one: 'file', many: 'files' },
 };
 export const wordsFor = (id: string): SourceWords =>
   SOURCE_WORDS[id] ?? { name: id, subject: id, drawOn: id, one: 'item', many: 'items' };

@@ -73,6 +73,8 @@ test('only links to English Wikipedia are shown', () => {
   assert.equal(safeLink('http://en.wikipedia.org/wiki/X'), null);
   assert.equal(safeLink('https://docs.kentico.com/documentation/business-users/content-hub.html'), 'https://docs.kentico.com/documentation/business-users/content-hub.html');
   assert.equal(safeLink('https://docs.kentico.com.example.com/x'), null);
+  assert.equal(safeLink('https://github.com/o/r/blob/abc/a.cs#L1-L9'), 'https://github.com/o/r/blob/abc/a.cs#L1-L9');
+  assert.equal(safeLink('https://github.com.example.com/o/r'), null);
   assert.equal(safeLink('javascript:alert(1)'), null);
 });
 
@@ -218,4 +220,18 @@ test('the label names any other Source by its id, and why it gave nothing', () =
   );
   const [article] = citedArticles([using([['kentico-docs', 'Cited']], [fromKentico('content-hub')])]);
   assert.equal(article.url, 'https://docs.kentico.com/content-hub.html');
+});
+
+const fromRepository = (title, repository, number = 1) => ({
+  number, source: 'Git', sourceId: 'git', title, heading: 'Lines 1 to 9', text: 't', reference: `${repository} at abc1234`,
+  articleUrl: `https://github.com/${repository}/blob/abc1234/${title}#L1-L9`, revisionUrl: null, licence: null,
+});
+
+test('the label counts files of code repositories, one path in two repositories as two', () => {
+  assert.equal(
+    sourceLabel([using([['git', 'Cited']], [fromRepository('README.md', 'o/a'), fromRepository('README.md', 'o/b', 2), fromRepository('README.md', 'o/a', 3)])]),
+    'Sources: code repositories (2 files) and Model. Numbered sentences draw on code repositories. The rest is AI knowledge, not checked.',
+  );
+  const [article] = citedArticles([using([['git', 'Cited']], [fromRepository('src/A.cs', 'o/a')])]);
+  assert.equal(article.url, 'https://github.com/o/a/blob/abc1234/src/A.cs#L1-L9');
 });

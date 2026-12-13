@@ -155,6 +155,7 @@ const OFFERS: Record<string, { label: string; does: string }> = {
   wikipedia: { label: 'Use Wikipedia', does: 'write from its articles, and cite them' },
   zotero: { label: 'Use my Zotero library', does: 'write from its papers and books, and cite them' },
   'kentico-docs': { label: 'Use Kentico documentation', does: 'write from its guides, and cite them' },
+  git: { label: 'Use code repositories', does: 'write from their code and documentation, and cite them' },
 };
 const offerOf = (source: SourceManifest) => OFFERS[source.id] ?? { label: `Use ${source.name}`, does: 'write from it, and cite it' };
 
