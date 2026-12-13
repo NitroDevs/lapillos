@@ -39,10 +39,7 @@ public partial class WikipediaClient : IWikipedia, IDisposable
 {
     public const string Host = "en.wikipedia.org";
 
-    /// <summary>
-    /// Where Wikimedia keeps the images it serves. The browser loads an Asset from here, and the content security policy
-    /// lets it load images from nowhere else.
-    /// </summary>
+    /// <summary>Where Wikimedia keeps the images it serves, and so the one host Wikipedia declares in <see cref="MediaHosts"/>.</summary>
     public const string ImageHost = "upload.wikimedia.org";
     public const string Licence = "CC BY-SA 4.0";
 
@@ -88,10 +85,6 @@ public partial class WikipediaClient : IWikipedia, IDisposable
 
     public static string ArticleUrl(string title) =>
         $"https://{Host}/wiki/{Uri.EscapeDataString(title.Replace(' ', '_'))}";
-
-    /// <summary>An address on <see cref="ImageHost"/>, over https, with nothing but a path to it.</summary>
-    public static bool IsImageAddress(Uri url) =>
-        url.Scheme == Uri.UriSchemeHttps && url.Host == ImageHost && url.IsDefaultPort && url.UserInfo.Length == 0;
 
     public static string RevisionUrl(long revisionId) => $"https://{Host}/w/index.php?oldid={revisionId}";
 
@@ -150,7 +143,7 @@ public partial class WikipediaClient : IWikipedia, IDisposable
             var url = new Uri(info.GetProperty("thumburl").GetString()!);
             var about = info.GetProperty("extmetadata");
             // Without a licence, nobody has said that it may be shown.
-            if (!IsImageAddress(url) || ValueOf("LicenseShortName") is not { } licence)
+            if (!MediaHosts.Serves(Source.Wikipedia, url) || ValueOf("LicenseShortName") is not { } licence)
                 return null;
             return new(
                 // The query only tells Wikimedia which app asked.

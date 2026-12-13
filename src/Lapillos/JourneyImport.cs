@@ -275,7 +275,8 @@ public static class JourneyImport
     private static Asset AssetFrom(AssetView a, string about)
     {
         var problem = $"{about} shows an image that isn't one of Wikimedia's.";
-        Require(Uri.TryCreate(a.Url, UriKind.Absolute, out var url) && WikipediaClient.IsImageAddress(url), problem);
+        // Every Asset comes from Wikipedia today, so its address must be on a host Wikipedia declares.
+        Require(Uri.TryCreate(a.Url, UriKind.Absolute, out var url) && MediaHosts.Serves(Source.Wikipedia, url), problem);
 
         var page = WikipediaClient.ArticleUrl("File:");
         Require(a.PageUrl.StartsWith(page, StringComparison.Ordinal), problem);
