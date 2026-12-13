@@ -134,7 +134,10 @@ exported. It could:
 
 ### Inviting others
 
-Before Lapillos holds other people's journeys:
+**Decided** (13 December 2026): invite-only sign-in with one-time links, roles, sharing and public links, in
+[ADR 0008](adr/0008-invite-only-sign-in-with-one-time-links.md), designed in [Sign-in and sharing](sign-in-and-sharing.md).
+What was noted before, still true:
+
 
 - Sign-in for each person, per-person spending limits, and every request checked against the journey's owner, with
   tests. The owner is a stable id, not an email address.

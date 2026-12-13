@@ -1,6 +1,7 @@
 # Deploy one container on Fly.io, reached only through a Cloudflare Tunnel and Access
 
-Accepted, 12 December 2026. Not deployed yet.
+Accepted, 12 December 2026. Not deployed yet. Amended by [ADR 0008](0008-invite-only-sign-in-with-one-time-links.md):
+Access becomes one of three sign-in modes, and the app keeps its own People and roles.
 
 The deployed app is one container on Fly.io, with a small disk for the database, no public port, and `cloudflared`
 inside it. Cloudflare Access lets in one email address with an emailed code, and the server checks Access's token on

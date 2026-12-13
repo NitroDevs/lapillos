@@ -1,0 +1,441 @@
+# Sign-in and sharing
+
+**Designed 13 December 2026, not built yet.** This is the plan agreed in [ADR 0008](adr/0008-invite-only-sign-in-with-one-time-links.md),
+with the server's contracts for the web app. As each slice is built, its part here becomes how it works, and the rest
+stays the plan. Open questions are at the end, each with a recommendation.
+
+## Who uses it
+
+- **Mostly one person**, on a computer at home or a small server in the cloud, with nobody else able to reach the app or
+  its api.
+- **Sometimes a few more**: the owner sets it up, then invites friends and family over time. Never hundreds, and never
+  open sign-up. Inviting someone should take a minute.
+- **Anyone, read-only**, through a journey's public link.
+
+## What is decided
+
+From Sean's answers on 13 December 2026:
+
+- **Invite-only.** An admin makes an invite link, which works once and runs out, and carries a role, so an invite can
+  make a co-admin. The admin copies the link and sends it however they like, or has the server email it.
+- **The first admin** opens a one-time setup link that the server prints in its log on first start.
+- **Sign-in by one-time links** to start, emailed through plain SMTP settings, with Resend or Postmark as examples. OAuth
+  maybe later.
+- **Staying signed in**: a cookie that lasts 30 days and renews while the app is used. Each sign-in is kept on the server,
+  so a person sees their devices and signs one out, and an admin can sign out all of a person's devices. Without email,
+  an admin copies a one-time sign-in link for someone, as for an invite. Passkeys maybe later.
+- **Managing invites**: a list of open, used and expired invites with their role and expiry, to revoke or copy one. A
+  list of People beside it, to change a role or remove someone.
+- **Three modes**: no sign-in, Cloudflare Access, or the app's own links. A home install may have no email server, so it
+  can use no sign-in, Access, or links copied by hand. With Access, the app still keeps its own People and roles,
+  matched by Access's email.
+- **Roles**: admin, for settings, AI models and keys, Sources, People and invites; and reader.
+- **Journeys are private by default.** The owner can share one with the app's other People, to read or to edit. Once
+  shared, it can't be unshared.
+- **Shared to edit: the last write wins.** No editing together live. Concept Versions keep the old text. Locking a
+  journey for editing may come later.
+- **Public links**: read-only, for anyone, at a public address. Public Sources' text only, not Zotero's or a folder's,
+  as an export without personal text. Public readers never cause a call to the AI. Never publicly editable.
+- **One set of AI keys** for the app. Someone with keys of their own can run their own copy.
+- **Writing limits** per Person, under the existing app-wide limit.
+
+## Threat model
+
+What is worth protecting: the AI keys and the money they spend, each Person's private journeys, the admin's personal
+Sources (a Zotero library, code in folders on the server), and the admin's powers.
+
+| Who | What they could try | What stops them |
+| --- | --- | --- |
+| Anyone on the internet | Reach the api, guess links, flood the sign-in form with email requests | Every api route needs a signed-in Person, except sign-in, invites and public links. Links are 256 bits of randomness. Email requests are limited per address, per client and per day |
+| A reader the admin invited | Read others' private journeys, use the admin's Zotero or folders, change settings, spend without limit | Every journey query checks access, and answers 404 when there is none. Personal Sources and admin routes check the role. The per-Person writing limit |
+| Someone who gets a link later, from a forwarded email or old chat | Sign in as someone else | Links work once and run out: sign-in in 15 minutes, invites in 7 days by default. Used, revoked and expired links stay refused |
+| A mail scanner that opens links | Use up a link before its person does | Opening a link changes nothing. The page asks the person to press a button, which posts the token |
+| Another site open in the same browser | Make requests with the person's cookie | The existing check of `Sec-Fetch-Site` and `Origin`, a `SameSite=Strict` cookie, and a required `X-Requested-With` header on every request that changes something |
+| Someone with a copy of the database, such as an off-site copy | Sign in, or redeem an invite | Only hashes of session and link tokens are stored. Public link tokens are stored as they are, since the owner copies them again, and give read-only access to public text |
+| Someone watching the network at home | Read the cookie | Links mode needs HTTPS: see [Modes](#modes) |
+| Whoever runs the server | Read journeys | Not defended, as [ADR 0006](adr/0006-one-container-behind-cloudflare-access.md) says: the server reads every Concept to write the prompt |
+
+Someone who controls a Person's email account can sign in as them. An admin can sign that Person out everywhere and
+change their address.
+
+## Modes
+
+`SignIn:Mode` is `None`, `Access` or `Links`. It replaces `Access:Enabled`; the other `Access:` settings stay.
+
+| | None | Access | Links |
+| --- | --- | --- | --- |
+| Who gets in | Everyone who reaches the port, as the one admin | Whoever Access lets in, if they are a Person | Whoever has a session cookie |
+| Where it fits | Home, on the household's network | Fly behind the tunnel, or home behind the tunnel | Fly or home behind the tunnel, or home behind another HTTPS proxy |
+| Invites | Not offered | Yes: accepting binds the Access email to the new Person | Yes |
+| Sign-in links | No | No: Access signs people in | Emailed on request, or copied by an admin |
+| Sessions and devices | No | No: Access keeps its own | Yes |
+| Public links | Yes, on the same network | Yes, once Access lets their paths through (see [Public links](#public-links)) | Yes |
+| Default | When run with `dotnet run`, and in `compose.yaml` | In the container image | Chosen in the settings |
+
+- **None.** The database has one Person, the owner, an admin, made with the database and named from `Reader:Name`. Every
+  request is that Person. Nothing changes from today for someone who stays in this mode.
+- **Access.** The server checks Access's token as today, then finds the Person with that email. An email with no Person
+  is refused with 403 `notInvited`, unless the request is for the invite or setup routes, so that a new Person can
+  accept their invite. Access's policy and `Access:AllowedEmails` still apply first: an invitee must be let in by Access
+  too.
+- **Links.** The server reads the session cookie and finds its Person. No cookie, or a session that has run out or
+  been ended, is 401 `signedOut`.
+
+Changing mode keeps the People. The owner of `None` is the first admin's Person: opening the setup link in another mode
+names them and gives them an email, so journeys made with no sign-in stay theirs.
+
+**HTTPS for Links.** The session cookie is `Secure` with the `__Host-` prefix, which browsers keep only over HTTPS. So
+Links mode needs `SignIn:PublicUrl` to start with `https://`, and the server won't start otherwise. The tunnel gives
+HTTPS on Fly and at home. `SignIn:AllowHttp=true` allows an `http://` address on purpose, with a cookie named without
+the prefix and not `Secure`, for a network you trust; the logs warn about it each start. `localhost` is allowed over
+HTTP without it, for development.
+
+## Data
+
+The data version goes up by one, with no upgrade: an older database is held, as in
+[Database versions](database-versions.md), and journey files keep being read from version 5.
+
+**People**
+
+| Column | |
+| --- | --- |
+| `Id` | A new `Guid` (version 7). What every other table refers to. Never an email address |
+| `Name` | Shown on the Concepts they make. At most 100 characters, on one line |
+| `Email` | Unique, case-insensitive, or empty. Where sign-in links go, and what Access's email is matched with |
+| `EmailConfirmed` | True once a link sent to the address has been used, or Access has named it |
+| `Role` | `Admin` or `Reader` |
+| `CreatedAt`, `InvitedById` | |
+| `RemovedAt` | Set when an admin removes them. A removed Person can't sign in and has no sessions |
+
+There is always at least one admin who isn't removed: the server refuses a change that would leave none.
+
+**Invites**, which the setup link is one of:
+
+| Column | |
+| --- | --- |
+| `Id` | |
+| `TokenHash` | SHA-256 of the token, unique. The token itself is never stored |
+| `Role` | What the new Person will be |
+| `Email` | Empty, or the address it was emailed to, which only that address can then accept in Access mode |
+| `Note` | The admin's own label, such as "Mum", at most 100 characters |
+| `CreatedById` | Empty for the setup link |
+| `CreatedAt`, `ExpiresAt` | |
+| `UsedAt`, `UsedById` | The Person it made |
+| `RevokedAt` | |
+
+**SignInLinks**: a one-time link for an existing Person, emailed on request or copied by an admin.
+
+| Column | |
+| --- | --- |
+| `Id`, `TokenHash`, `PersonId` | |
+| `Kind` | `Emailed` or `Copied` |
+| `CreatedById` | The admin who copied it, or empty when emailed |
+| `CreatedAt`, `ExpiresAt`, `UsedAt` | |
+
+**Sessions**
+
+| Column | |
+| --- | --- |
+| `Id`, `PersonId` | |
+| `TokenHash` | SHA-256 of the cookie's value |
+| `Device` | A short label made from the browser's `User-Agent`, such as "Safari on iPhone", at most 100 characters |
+| `CreatedAt`, `LastSeenAt`, `ExpiresAt` | `LastSeenAt` and `ExpiresAt` are written at most once an hour |
+| `HowSignedIn` | `Setup`, `Invite`, `EmailLink` or `CopiedLink` |
+
+**Changes to journeys**
+
+- `KnowledgeJourney.OwnerId` becomes the owning Person's `Id`, with a foreign key. The constant `me` goes.
+- `Sharing`: `Private`, `Read` or `Edit`, and `SharedAt`. It only ever widens.
+- `PublicToken`: empty, or the public link's token, unique, stored as it is so the owner can copy the link again.
+  `PublicSince`.
+- `Concept.ReaderId`: the Person who made it, beside the `Reader` name that is kept and exported. "Yours" is a Concept
+  whose `ReaderId` is the one reading, or with no `ReaderId`, whose `Reader` name is theirs or empty, as now.
+- Where reading stopped, and Visits, become each Person's: `Visit` gets a `PersonId`, and `LastReadConceptId` moves to a
+  `JourneyReadings` table of journey, Person and Concept. A Replay shows the Visits of the Person watching it.
+- `ModelCall.PersonId`: who asked. Kept, as the call is, when the Person is removed.
+
+**Journey files** don't carry the owner, sharing or public link. An imported journey belongs to whoever imports it,
+private, and keeps its `Reader` names with no `ReaderId`.
+
+## Tokens
+
+Every token is 32 bytes from `RandomNumberGenerator`, written in base64url without padding (43 characters). The server
+stores its SHA-256 and looks it up by that; a hash of a random token needs no salt or slow hashing.
+
+| Link | Address | Lasts | Used |
+| --- | --- | --- | --- |
+| Setup | `{PublicUrl}/setup#{token}` | Until used, or the next start | Once. A new one each start while there is no admin who isn't removed, and none after |
+| Invite | `{PublicUrl}/invite#{token}` | 7 days by default; the admin chooses 1 to 30 | Once |
+| Sign-in, emailed | `{PublicUrl}/sign-in#{token}` | 15 minutes | Once. A newer one for the same Person makes older unused ones stop working |
+| Sign-in, copied by an admin | `{PublicUrl}/sign-in#{token}` | 24 hours | Once |
+| Public | `{PublicUrl}/p/{token}` | Until the owner turns it off | Any number of times |
+
+- **In the fragment.** The token comes after `#`, which browsers never send, so it stays out of the server's logs,
+  Cloudflare's logs and `Referer`. The page reads it and posts it. The public link is the exception: it is in the path,
+  so that a plain link opens it and Access can let its path through.
+- **Nothing happens on opening.** Each page shows what the link is ("Ada invited you to Lapillos as a reader") and has
+  one button. Only the button's post uses the token, so a mail scanner opening the link uses up nothing.
+- **Once only, even when two arrive together.** Using a token is one `UPDATE ... SET UsedAt = @now WHERE TokenHash = @hash
+  AND UsedAt IS NULL AND RevokedAt IS NULL AND ExpiresAt > @now`, and only the request that changed a row goes on.
+- **Copying again makes a new token.** An invite's "Copy link" after the first shows a new link and stops the old one
+  working, since the old token isn't kept. The list says so.
+- **Setup.** At start, if no admin exists who isn't removed, the server makes a setup invite with the role Admin, ends
+  any older one, and logs `Open {PublicUrl}/setup#{token} to become the first admin. It works once.` In None mode
+  there is always the owner, so no setup link is made until the mode changes and the owner has no email.
+
+## Sessions
+
+Redeeming a link or accepting an invite makes a session and sets its cookie:
+
+```
+Set-Cookie: __Host-lapillos=<token>; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=2592000
+```
+
+- **30 days, renewed.** `SignIn:SessionDays` (30). Each request with less than 29 days left pushes `ExpiresAt` and the
+  cookie's `Max-Age` back to 30 days, so the database is written at most about once a day per device.
+- **`SameSite=Strict`**: the browser never sends the cookie with a request another site starts. Opening Lapillos from a
+  link in an email shows the web app, whose own requests to `/api` then carry the cookie.
+- **Ending one.** Signing out deletes the session row and the cookie. A Person can end any of their own sessions. An
+  admin can end all of someone's. Removing a Person ends theirs. An ended session is 401 `signedOut` on its next request.
+- **Cross-site requests.** The existing check of `Sec-Fetch-Site` and `Origin` stays first. With sign-in on, every
+  request to `/api` that isn't `GET` or `HEAD` must also carry `X-Requested-With: XMLHttpRequest`, which the web app
+  already sends, and which no other site's page can add without the browser asking the server first. Missing, it is 403
+  `requestRefused`.
+
+## Email
+
+Set in `Email:Smtp`: `Host`, `Port` (587), `UserName`, `Password` (a secret) and `From`, such as
+`Lapillos <lapillos@example.com>`. Sent with STARTTLS through .NET's own `SmtpClient`, so no new package. Both examples
+offer it on port 587, as their documentation says (checked 13 December 2026):
+
+- **Resend**: host `smtp.resend.com`, user name `resend`, password an API key.
+- **Postmark**: host `smtp.postmarkapp.com`, user name and password both the server's API token.
+
+`SmtpClient` can't do TLS from the first byte (port 465), so only STARTTLS ports are supported. Without `Email:Smtp:Host`,
+nothing is emailed: invites and sign-in links are copied, and the sign-in page says to ask an admin for a link.
+
+**Asking for a sign-in link** always answers the same, `202`, whether or not the address is a Person, and the mail is
+sent in the background, so the answer says nothing about who has an account. Limits, each refused with 429 and
+`Retry-After`:
+
+- 3 links per address in 15 minutes;
+- 10 requests per client in an hour, by `CF-Connecting-IP` when the request came through the tunnel, otherwise the
+  connection's address;
+- 100 emails a day for the whole app, so a flood can't hurt the sending account.
+
+Emails say what the link is, who asked (for an invite, which admin), when it stops working, and that it can be ignored.
+They carry the link and nothing a reader could reply to.
+
+## Who may do what
+
+The server works out, for each journey and Person, one of `Owner`, `Edit`, `Read` or nothing:
+
+- `Owner`: their own journey.
+- `Edit` or `Read`: another Person's journey shared that way.
+- Nothing: anything else, including another Person's private journey for an admin. It answers 404.
+
+| Request | Owner | Edit | Read | Admin, not owner | Public link |
+| --- | --- | --- | --- | --- | --- |
+| Open the map, read text, Versions, Replay | Yes | Yes | Yes | No | Public text only |
+| Where reading stopped, Visits (their own) | Yes | Yes | Yes | No | No |
+| Explore, Tell me more, more topics, Question, own topic, highlight, write afresh, restore a Version | Yes | Yes | No | No | No |
+| Export | Yes, with or without personal text | Without personal text | Without personal text | No | No |
+| Costs of the journey | Yes | No | No | No | No |
+| Share, turn the public link on or off | Yes | No | No | No | No |
+| Delete | Yes | No | No | No | No |
+
+**Admin only:** switching and testing AI models, updating a code repository, the held database's choices, the app's
+costs, People, invites and copied sign-in links, and the server's settings once they can be changed in the app.
+
+**Personal Sources** (Zotero, folders on the server, and Plex later) are the admin's. A reader isn't offered them when
+starting a journey, can't browse them, and a journey they start can't use them, unless `Sources:{id}:Everyone` is
+`true`. Public Sources (Wikipedia, Kentico's documentation, public GitHub repositories) are everyone's. A reader asking
+at a shared journey that uses a personal Source writes without it: the Section records that Source as `Off` for them.
+
+## Writing limits
+
+The app-wide limit stays as it is (60 an hour, 4 at once). Each Person also has their own, checked first:
+`WritingLimit:PerPerson:PerHour` (30) and `WritingLimit:PerPerson:AtOnce` (2). A request counts against the Person who
+asks, whoever owns the journey, and so does its cost. In None mode the one Person's limit is the app's. The 429 says
+which limit was reached, as `code`: `personLimit` or `appLimit`.
+
+## Public links
+
+- **Turning one on** makes a token and returns the link. The owner can copy it again at any time. Turning it off
+  deletes the token, and the address answers 404 from then on; turning it on again makes a new one.
+- **What it shows**: the map of explored Concepts, their current text, Connections and Cross-links, and Wikimedia
+  images. A Passage from a personal Source shows its title with no text, as in an export without personal text, and an
+  anchor on a personal item is left out. Concepts show no Reader names, which are People's names or emails. No Versions,
+  Replay, costs or export.
+- **No AI.** The public api has only `GET` routes, and none of them reaches the language model.
+- **Web app.** `/p/{token}` is a page of the web app, which reads the token from the address. In Links mode the web app's
+  files are open to all anyway. In Access mode, Cloudflare must let the public paths through: a second Access
+  application for the same hostname with the paths `/p/*`, `/api/public/*`, `/assets/*` and `/favicon.svg`, and a
+  Bypass policy. The server skips its own Access check for exactly those paths. [Deploying](deploying.md) will give the
+  steps. The web app's files hold nothing private: they are built from this public repository.
+- **Headers.** The content security policy stays as it is: images only from the hosts the Sources declare. Public
+  answers also carry `Referrer-Policy: no-referrer`, so a click or an image never passes the link on,
+  `X-Robots-Tag: noindex`, and `Cache-Control: no-store`, so a link turned off stops working at once, in Cloudflare
+  too. The whole app gets `Referrer-Policy: same-origin`.
+- **Limit.** 60 requests a minute per client to `/api/public`, as it is open to anyone.
+
+## The api
+
+Every error is JSON with `code` and `message`, as the api's are now. New codes: `signedOut` (401), `notInvited`,
+`adminOnly`, `requestRefused` (403), `linkUnknown` (404), `linkUsed`, `linkExpired`, `linkRevoked` (410), `lastAdmin`,
+`emailTaken` (409), `personLimit`, `appLimit`, `tooManyEmails` (429).
+
+### Signing in
+
+| Request | Who | What it does |
+| --- | --- | --- |
+| `GET /api/sign-in` | Anyone | `{ mode, emailLinks, person }`: the mode, whether email is set up, and the signed-in Person or null. The web app asks this first |
+| `POST /api/sign-in/email` | Anyone, Links mode | `{ email }`. Always 202. Sends a link if the address is a Person's |
+| `POST /api/sign-in/link` | Anyone, Links mode | `{ token }`. Uses a sign-in link, makes a session, sets the cookie, returns the Person |
+| `POST /api/sign-out` | Signed in, Links mode | Ends this session. 204 |
+| `POST /api/invites/look` | Anyone | `{ token }`. What the invite is, without using it: `{ role, invitedBy, note, expiresAt, email }`. Setup links too |
+| `POST /api/invites/accept` | Anyone, or the Access email in Access mode | `{ token, name, email? }`. Makes the Person, uses the invite, and in Links mode signs in. In Access mode, `email` is Access's, and must match the invite's if it has one. 409 `emailTaken` if a Person has it |
+
+### The signed-in Person
+
+| Request | What it does |
+| --- | --- |
+| `GET /api/me` | `{ id, name, email, emailConfirmed, role }` |
+| `PUT /api/me` | `{ name }` |
+| `GET /api/me/sessions` | Their sessions: `{ id, device, createdAt, lastSeenAt, current }` |
+| `DELETE /api/me/sessions/{id}` | Ends one. Ending the current one signs out |
+| `POST /api/me/sessions/end-others` | Ends all but this one |
+| `GET /api/me/costs` | What their own requests have cost, this month and in all |
+
+### Admin
+
+| Request | What it does |
+| --- | --- |
+| `GET /api/admin/invites` | Every invite: `{ id, role, note, email, state, createdBy, createdAt, expiresAt, usedBy, usedAt }`, `state` being `open`, `used`, `expired` or `revoked`. Newest first |
+| `POST /api/admin/invites` | `{ role, days?, note?, email?, send? }`. Returns the invite and its `link`, shown this once. With `send` and email set up, emails it to `email` |
+| `POST /api/admin/invites/{id}/link` | A new link for an open invite, stopping the old one |
+| `DELETE /api/admin/invites/{id}` | Revokes an open invite |
+| `GET /api/admin/people` | `{ id, name, email, role, createdAt, lastSeenAt, sessions, journeys, costThisMonth, removed }` |
+| `PUT /api/admin/people/{id}` | `{ role?, email?, name? }`. 409 `lastAdmin` if it would leave no admin |
+| `POST /api/admin/people/{id}/sign-in-link` | Returns a one-time sign-in `link` for them, for 24 hours |
+| `POST /api/admin/people/{id}/sign-out` | Ends all their sessions |
+| `DELETE /api/admin/people/{id}` | Removes them: no sign-in, no sessions. Their journeys stay, as below |
+| `GET /api/admin/costs` | What `GET /api/costs` returns now, with each Person's share. `GET /api/costs` goes |
+
+The admin-only routes that exist now keep their addresses and gain the role check: `PUT /api/models/current`,
+`POST /api/models/{provider}/test`, `POST /api/sources/git/repositories/{owner}/{repo}/update`, and the database
+routes below.
+
+### Journeys
+
+- `GET /api/journeys` takes `whose`: `mine` (the default) or `shared`, other People's journeys shared with everyone.
+  `GET /api/search` searches both, and says whose each result is.
+- Each journey's view gains `owner: { id, name }`, `access` (`owner`, `edit` or `read`), `sharing` and, for the owner,
+  `publicLink`. The web app hides what `access` doesn't allow; the server refuses it anyway, with 404 for a journey
+  the Person can't read and 403 `readOnly` for a change to one they can only read.
+- `PUT /api/journeys/{id}/sharing`, `{ sharing: "read" | "edit" }`, owner only. 409 `cantNarrow` for anything that would
+  share less than now.
+- `PUT /api/journeys/{id}/public` turns the public link on and returns it; `DELETE` turns it off.
+- `GET /api/journeys/{id}/export` ignores `personalText=true` for anyone but the owner.
+
+### Public
+
+| Request | What it does |
+| --- | --- |
+| `GET /api/public/{token}` | The map, as a journey's view without owner, sharing, Readers or where reading stopped |
+| `GET /api/public/{token}/concepts/{conceptId}/sections` | A Concept's current text, personal Passages without their text |
+
+### While the database is held
+
+People and sessions are in the database, so while it is held (see [Database versions](database-versions.md)) the server
+can't tell who is an admin. With sign-in on, the held database's three choices then also need the code the server
+prints in its log when it holds the database, as `{ confirm, code }`. `GET /api/database` stays open, so the web app can
+explain. In None mode nothing changes.
+
+## Settings
+
+| Setting | |
+| --- | --- |
+| `SignIn:Mode` | `None`, `Access` or `Links` |
+| `SignIn:PublicUrl` | The address people use, such as `https://lapillos.example.com`, to build links. Needed in Access and Links modes |
+| `SignIn:AllowHttp` | `true` to allow an `http://` `PublicUrl` in Links mode |
+| `SignIn:SessionDays` | 30 |
+| `SignIn:InviteDays` | 7, the default for a new invite |
+| `Email:Smtp:Host`, `Port`, `UserName`, `Password`, `From` | Optional. See [Email](#email) |
+| `WritingLimit:PerPerson:PerHour`, `WritingLimit:PerPerson:AtOnce` | 30 and 2 |
+| `Sources:{id}:Everyone` | `true` to let readers use a personal Source |
+| `Reader:Name` | Now only the name of None mode's owner, until it is changed in the app |
+
+The server won't start in Links mode without an `https://` `PublicUrl` (or `AllowHttp`), in Access or Links mode
+without `PublicUrl`, or with half the SMTP settings.
+
+## Code
+
+Starting points, not limits:
+
+- `IReaderIdentity` becomes `ICurrentPerson`, filled by one middleware per mode after the database gate, and read by
+  every endpoint in place of `JourneyEndpoints.Me`. `Readers.cs` keeps `Tidy` and the name rules.
+- One `JourneyAccess` helper answers `Owner`, `Edit`, `Read` or nothing, and every query that has `OwnerId == Me`
+  today goes through it, with a test for each route that a Person without access gets 404.
+- Admin routes go in groups with one filter that checks the role.
+- The writing limit becomes a partitioned limiter by Person, in front of the app's.
+- `UseCloudflareAccess` stays as the Access mode's check, skipping only the public paths.
+- Tests run every route in each mode with the scripted model, as the api tests do now.
+
+## Build order
+
+Each slice is a branch from main, with its tests, and the version goes up in the first slice that changes the
+database.
+
+1. **People, in every mode.** The People table, `OwnerId` as a Person, `ICurrentPerson`, None mode's owner, Access mode
+   matched by email with `notInvited`, `SignIn:Mode` and `PublicUrl`, `GET /api/sign-in` and `/api/me`, the admin
+   check on today's admin routes and the held database's code. Data version up.
+2. **Invites and sessions.** Invites with the setup link in the log, Links mode's cookie and sessions, copied sign-in
+   links, the People and invites routes, devices and signing out, `X-Requested-With` on changes, personal Sources for
+   admins only.
+3. **Email.** SMTP, emailed sign-in links and invites, the email limits, and the docs for Resend and Postmark.
+4. **Per-Person writing and costs.** The per-Person limit, `ModelCall.PersonId`, `/api/me/costs`, each Person's share in
+   `/api/admin/costs`.
+5. **Sharing.** Read and edit sharing, the library's `whose`, each Person's own Visits and reading place, `ReaderId`, and
+   the access table above, tested route by route.
+6. **Public links.** The token, the public routes and their limit, the headers, and Access's bypass in the docs.
+7. **Later, if wanted:** passkeys, OAuth as another way to accept an invite, locking a journey for editing.
+
+The web app's pages for each slice (sign-in, setup and invite pages, devices, People and invites, the sharing and public
+link controls, and the public page) are built locally with Claude Code, against these contracts.
+
+## Open questions
+
+Each with a recommendation; none blocks slice 1.
+
+1. **Sharing with everyone, or with chosen People?** "Shared among the users in the app" reads as everyone. Recommend
+   everyone, including People invited later: the group is small and trusted, and picking People per journey can come
+   later.
+2. **Read to edit.** Can a journey shared to read later be shared to edit? Recommend yes, widening only; never edit back
+   to read, as that would be unsharing part of it.
+3. **Turning a public link off.** "Can't be unshared" was said of sharing with People. Recommend that a public link can
+   be turned off, since its address can travel far beyond the app.
+4. **Removing a Person.** Recommend they lose sign-in and sessions, and their journeys stay, private ones unseen by
+   anyone and shared ones still readable by others. An admin can delete their private journeys, unread, from the People
+   list. Deleting a Person outright can wait.
+5. **Who invites.** Recommend admins only.
+6. **Access mode without an invite.** Should a Person be made for any email Access lets in, as a reader, so the admin
+   doesn't invite twice (in Cloudflare and in the app)? Recommend an invite anyway, so roles and the People list have
+   one source, and Access's policy can stay broad.
+7. **Personal Sources for readers.** Recommend admins only by default, with `Sources:{id}:Everyone`, as above. The other
+   way is a per-Person setting in the People list.
+8. **Personal text in public links.** The model's text can still paraphrase a personal Passage, even with the Passage's
+   own text left out, as with an export now. Recommend saying so beside the public link switch, rather than refusing
+   public links for journeys that used personal Sources.
+9. **Plain HTTP at home with links.** Recommend refusing it unless `SignIn:AllowHttp` is set, as above. The other way is
+   to allow it with only a warning.
+10. **Where this document lives.** The repo keeps plans in `docs/ideas.md` and how things work in `docs/*.md`. This
+    design is long, so it has its own page, linked from Ideas, and becomes how it works as slices land.
+
+## Terms for CONTEXT.md, once built
+
+- **Person**: someone who can sign in, an admin or a reader. _Avoid_: user, account, member.
+- **Invite**: a one-time link that makes a Person, with a role.
+- **Sharing**: a journey's choice of private, shared to read, or shared to edit, with every Person.
+- **Public link**: an address that shows a journey's public text to anyone, read-only.
+- **Owner** stops being always `me`: it is the Person a journey belongs to.
