@@ -165,3 +165,54 @@ test("the library lists journeys shared with you apart, with whose each is", asy
     0,
   );
 });
+
+test("a public link shows the journey to anyone, read only, until it is turned off", async ({
+  page,
+  browser,
+}) => {
+  const concept = `Scoria ${unique()}`;
+  await startJourney(page, concept);
+
+  await page.getByRole("button", { name: "Menu" }).click();
+  await menu(page).getByText("Share…").click();
+  const share = page.getByRole("dialog", { name: `Share “${concept}”` });
+  await expect(share).toContainText("Off.");
+  await share.getByRole("button", { name: "Turn on the public link" }).click();
+  const address = await share.getByLabel("The public link").inputValue();
+  expect(address).toMatch(/^http:\/\/localhost:5183\/p\/[\w-]{43}$/);
+
+  // Someone else, with no cookies of this app's.
+  const stranger = await browser.newContext();
+  const theirs = await stranger.newPage();
+  await theirs.goto(address);
+  await expect(card(theirs).getByRole("heading", { level: 1 })).toHaveText(
+    concept,
+  );
+  await expect(card(theirs).locator(".text")).toContainText(
+    "is explained here",
+  );
+  await expect(
+    card(theirs).getByText("Shared by its link, to read."),
+  ).toBeVisible();
+  await expect(theirs.getByRole("button", { name: "Menu" })).toHaveCount(0);
+  for (const name of ["Tell me more", "Write afresh"])
+    await expect(card(theirs).getByRole("button", { name })).toHaveCount(0);
+  await expect(card(theirs).getByText("Yours")).toHaveCount(0);
+
+  // Turned off, the address stops working for good, and the owner is asked first.
+  await share.getByRole("button", { name: "Turn off…" }).click();
+  const ask = page.getByRole("dialog", { name: "Turn off the public link?" });
+  await expect(ask).toContainText("stops working for good");
+  await ask.getByRole("button", { name: "Turn off", exact: true }).click();
+  await expect(share).toContainText("Off.");
+
+  await theirs.reload();
+  await expect(
+    theirs.getByRole("heading", { name: "This journey can’t be shown" }),
+  ).toBeVisible();
+  await stranger.close();
+
+  // On again, it is a new address.
+  await share.getByRole("button", { name: "Turn on the public link" }).click();
+  await expect(share.getByLabel("The public link")).not.toHaveValue(address);
+});

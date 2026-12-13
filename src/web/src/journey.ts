@@ -3,6 +3,7 @@ import {
   askAbout,
   ConceptError,
   fetchJourney,
+  fetchPublicSections,
   fetchSections,
   fetchVersions,
   LostTouchError,
@@ -105,6 +106,7 @@ export function useJourney(
   saved: JourneyView,
   onOutOfQuota?: (error: OutOfQuotaError, conceptId: string) => void,
 ) {
+  const publicToken = saved.publicToken;
   const heardOutOfQuota = useRef(onOutOfQuota);
   heardOutOfQuota.current = onOutOfQuota;
   const abort = useMemo(() => new AbortController(), []);
@@ -145,7 +147,9 @@ export function useJourney(
   const loadText = useCallback(
     async (id: string) => {
       try {
-        const sections = await fetchSections(ref.current.id, id);
+        const sections = publicToken
+          ? await fetchPublicSections(publicToken, id)
+          : await fetchSections(ref.current.id, id);
         if (!listening.has(id))
           patch(id, () => ({ sections, error: null, outOfQuota: false }));
       } catch (error) {
@@ -157,7 +161,7 @@ export function useJourney(
         }));
       }
     },
-    [listening, patch],
+    [listening, patch, publicToken],
   );
 
   const catchUp = useCallback(async () => {
@@ -484,10 +488,12 @@ export function useJourney(
   const markOpened = useCallback(
     (id: string) => {
       patch(id, () => ({ opened: true }));
+      // Through a public link, nobody's place is kept.
+      if (publicToken) return;
       // Losing the reader's place is not worth interrupting them for.
       saveLastRead(ref.current.id, id).catch(console.warn);
     },
-    [patch],
+    [patch, publicToken],
   );
 
   const isBehind = Object.values(journey.concepts).some(

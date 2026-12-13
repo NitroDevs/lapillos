@@ -206,8 +206,10 @@ function PebbleFace({
 }: StoneData) {
   const actions = useContext(StoneActionsContext);
   const isNew = concept.status === "Reading" && !concept.opened;
+  // Through a public link nobody is reading as themself, and no names are given.
   const isYours =
-    concept.origin === "Section" || concept.origin === "Highlight";
+    !actions.isPublic &&
+    (concept.origin === "Section" || concept.origin === "Highlight");
   // In a journey another reader shared, what they thought of carries their name. The Person who made it says whose it
   // is; without one, as in an imported journey, the name does.
   const byOther = concept.readerId
@@ -511,7 +513,9 @@ function CardFace({
             {articles.length > 0 && <SourceList articles={articles} />}
             <p className="source">{sourceLabel(sections)}</p>
             <p className="written">{writtenLabel(sections)}</p>
-            <TextVersions concept={concept} isOpen={isOpen} />
+            {!actions.isPublic && (
+              <TextVersions concept={concept} isOpen={isOpen} />
+            )}
           </footer>
         )}
       </div>
@@ -545,7 +549,9 @@ function CardFace({
         </div>
       ) : (
         <p className="asks read-only">
-          Shared with you to read, so it can’t be added to.
+          {actions.isPublic
+            ? "Shared by its link, to read."
+            : "Shared with you to read, so it can’t be added to."}
         </p>
       )}
 

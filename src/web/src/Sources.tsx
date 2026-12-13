@@ -22,6 +22,10 @@ export interface Noted {
   button: HTMLElement;
 }
 
+/** In place of the text of a Passage from the owner's own Sources, which a public link leaves out. */
+const KEPT_BACK =
+  "Its text is kept back, as it comes from the owner's own library.";
+
 const CloseIcon = () => (
   <svg viewBox="0 0 16 16" aria-hidden="true">
     <path d="M3.5 3.5l9 9m0-9l-9 9" />
@@ -101,11 +105,15 @@ export function CitationNote({
         <cite>{passage.title}</cite>
         {passage.reference && `, ${passage.reference}`}, {partOf(passage)}
       </div>
-      <q>
-        {excerpt.cutBefore && "… "}
-        {excerpt.text}
-        {excerpt.cutAfter && " …"}
-      </q>
+      {passage.textKeptBack ? (
+        <p className="kept-back">{KEPT_BACK}</p>
+      ) : (
+        <q>
+          {excerpt.cutBefore && "… "}
+          {excerpt.text}
+          {excerpt.cutAfter && " …"}
+        </q>
+      )}
       <div className="next">
         {(excerpt.cutBefore || excerpt.cutAfter) && (
           <button onClick={() => onReadWhole(shownNumber)}>
@@ -173,13 +181,18 @@ export function SourceList({ articles }: { articles: CitedArticle[] }) {
                   {numbers.map((n) => (
                     <b key={n}>{n}</b>
                   ))}
-                  {partOf(passage)} <span>{passage.text}</span>
+                  {partOf(passage)}{" "}
+                  <span>{passage.textKeptBack ? KEPT_BACK : passage.text}</span>
                 </summary>
-                <blockquote>
-                  {passage.text.split(/\n{2,}/).map((paragraph, i) => (
-                    <p key={i}>{paragraph}</p>
-                  ))}
-                </blockquote>
+                {passage.textKeptBack ? (
+                  <p className="kept-back">{KEPT_BACK}</p>
+                ) : (
+                  <blockquote>
+                    {passage.text.split(/\n{2,}/).map((paragraph, i) => (
+                      <p key={i}>{paragraph}</p>
+                    ))}
+                  </blockquote>
+                )}
                 <div className="next">
                   <button
                     onClick={(e) => showInText(e.currentTarget, numbers[0])}

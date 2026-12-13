@@ -109,6 +109,11 @@ with me those others shared, with whose each is; search looks in both. On anothe
 Share or Delete, and the masthead says whose it is. Shared to read, a journey can be read, its Versions and Replay
 seen and it can be exported, but nothing in it can be explored, asked or written again. Shared to add to, it works as
 your own, at your own cost. Each Person keeps their own place and Visits in it.
+
+Share… also has a public link: an address anyone can read the journey at, without signing in, to send to someone who
+has no sign-in. It shows the map and each Concept's text, with nothing that writes and nothing of who read it. Text
+cited from your own Sources, such as Zotero, is left out, though the AI's own words may still say what it said. Turn
+off… stops the address working for good; turned on again, the link has a new address.
 A journey exported from one Lapillos can be imported into another, or into the same one. Import journey, under All
 journeys, takes the file and opens it as a new journey of its own. Nothing in it is written again, and the model is not
 asked. A file that isn't a journey, that is damaged, or that a newer version of Lapillos exported is refused, and the

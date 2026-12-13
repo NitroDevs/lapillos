@@ -6,6 +6,8 @@ import type { Asking } from "./journey";
 export interface StoneActions {
   /** False on a journey shared to read: it can be read, but nothing explored, asked or written again. */
   canEdit: boolean;
+  /** Read through a public link: no Versions, nothing of the People who read it. */
+  isPublic: boolean;
   open: (id: string) => void;
   exploreInBackground: (id: string) => void;
   setCursor: (id: string) => void;

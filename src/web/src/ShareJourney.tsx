@@ -1,13 +1,26 @@
 import { useEffect, useRef, useState } from "react";
-import { ConceptError, shareJourney, type Sharing } from "./ai";
+import {
+  ConceptError,
+  shareJourney,
+  turnPublicLinkOff,
+  turnPublicLinkOn,
+  type PublicLink,
+  type Sharing,
+} from "./ai";
 
 interface Props {
   journeyId: string;
   name: string;
   sharing: Sharing;
   onShared: (sharing: Sharing) => void;
+  publicLink: PublicLink | null;
+  onPublicLink: (link: PublicLink | null) => void;
   onClose: () => void;
 }
+
+/** With no sign-in, the server gives only the path, to put after this page's own address. */
+const wholeAddress = (link: string) =>
+  link.startsWith("/") ? `${location.origin}${link}` : link;
 
 const SAYS: Record<Sharing, string> = {
   private: "Only you",
@@ -36,10 +49,15 @@ export function ShareJourney({
   name,
   sharing,
   onShared,
+  publicLink,
+  onPublicLink,
   onClose,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [asking, setAsking] = useState<"read" | "edit" | null>(null);
+  const [asking, setAsking] = useState<"read" | "edit" | "linkOff" | null>(
+    null,
+  );
+  const [copied, setCopied] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,13 +65,40 @@ export function ShareJourney({
     dialog.current?.showModal();
   }, []);
 
+  const act = async (doing: () => Promise<void>) => {
+    setSaving(true);
+    setError(null);
+    try {
+      await doing();
+    } catch (e) {
+      setError(e instanceof ConceptError ? e.message : "Something went wrong.");
+    } finally {
+      setSaving(false);
+    }
+  };
+  const linkOn = () =>
+    act(async () => {
+      onPublicLink(await turnPublicLinkOn(journeyId));
+      setCopied(false);
+    });
+  const copy = () =>
+    act(async () => {
+      await navigator.clipboard.writeText(wholeAddress(publicLink!.link));
+      setCopied(true);
+    });
+
   const confirm = async () => {
     if (!asking) return;
     setSaving(true);
     setError(null);
     try {
-      await shareJourney(journeyId, asking);
-      onShared(asking);
+      if (asking === "linkOff") {
+        await turnPublicLinkOff(journeyId);
+        onPublicLink(null);
+      } else {
+        await shareJourney(journeyId, asking);
+        onShared(asking);
+      }
       setAsking(null);
     } catch (e) {
       setError(e instanceof ConceptError ? e.message : "Something went wrong.");
@@ -74,7 +119,24 @@ export function ShareJourney({
         else onClose();
       }}
     >
-      {asking ? (
+      {asking === "linkOff" ? (
+        <>
+          <h2 id="share-title">Turn off the public link?</h2>
+          <p>
+            Its address stops working for good, for anyone who has it. Turning
+            the link on again makes a new address.
+          </p>
+          {error && <p role="alert">{error}</p>}
+          <div>
+            <button className="danger" onClick={confirm} disabled={saving}>
+              {saving ? "Turning off…" : "Turn off"}
+            </button>
+            <button onClick={() => setAsking(null)} disabled={saving} autoFocus>
+              Keep it on
+            </button>
+          </div>
+        </>
+      ) : asking ? (
         <>
           <h2 id="share-title">
             {asking === "read"
@@ -114,6 +176,53 @@ export function ShareJourney({
               shared.
             </p>
           )}
+          <section className="public-link" aria-labelledby="public-link">
+            <h3 id="public-link">Public link</h3>
+            {publicLink ? (
+              <>
+                <p>
+                  Anyone with this address can read it, without signing in. They
+                  see the map and the text, and nothing of who read it.
+                </p>
+                <input
+                  readOnly
+                  value={wholeAddress(publicLink.link)}
+                  aria-label="The public link"
+                  onFocus={(e) => e.target.select()}
+                />
+              </>
+            ) : (
+              <p>
+                Off. Turned on, it gives an address anyone can read this at,
+                without signing in.
+              </p>
+            )}
+            {publicLink?.personalText && (
+              <p className="models-note">
+                It leaves out the text it cites from your own Sources, but the
+                AI’s own words may still say what they said.
+              </p>
+            )}
+            <div>
+              {publicLink ? (
+                <>
+                  <button onClick={copy} disabled={saving}>
+                    {copied ? "Copied" : "Copy link"}
+                  </button>
+                  <button
+                    onClick={() => setAsking("linkOff")}
+                    disabled={saving}
+                  >
+                    Turn off…
+                  </button>
+                </>
+              ) : (
+                <button onClick={linkOn} disabled={saving}>
+                  Turn on the public link
+                </button>
+              )}
+            </div>
+          </section>
           {error && <p role="alert">{error}</p>}
           <div>
             {WIDER[sharing].map((wider) => (

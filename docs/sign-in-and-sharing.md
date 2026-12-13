@@ -197,7 +197,7 @@ What the routes do, for the web app:
   answers 429 `publicLimit` with `Retry-After`. Nothing under `/api/public` reaches the language model, and no other
   method than `GET` answers there.
 
-Still to build in the web app, with Claude Code:
+The web app's side of slice 6, built:
 
 - The public page at `/p/{token}`: the map and each Concept's text, read-only, from the two public routes, with no
   sign-in, no menu, and no Explore, Tell me more, Question, highlight, Versions, Replay, export or library. A Passage with
@@ -207,6 +207,10 @@ Still to build in the web app, with Claude Code:
   which asks first and says the old address stops working for good. While `personalText` is true, the switch says the
   page leaves out personal Sources' text, but the model's own words may still paraphrase it.
 - `ownerOnly` and `publicLimit` shown in the server's words.
+
+The public page reuses the map with nothing that writes, and loads outside the sign-in and database checks, whose
+routes need a sign-in. The link is shown and copied whole: with no sign-in the server gives only the path, and the web
+app puts its own address before it. Turning the link on isn't asked about, as it can be turned off; turning it off is.
 
 The web app's side of slice 3: when `emailLinks` is true, the sign-in page asks for an address and emails a link, and
 People has "Email it to them" on a new invite with an address (on unless unticked), and "Email again" on an open

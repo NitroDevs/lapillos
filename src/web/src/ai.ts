@@ -107,6 +107,8 @@ export interface PassageView {
   reference?: string | null;
   /** The reference's citation key, such as smith2024concrete, as Better BibTeX and Zotero 8 give it. */
   citationKey?: string | null;
+  /** Through a public link, a Passage from the owner's own Sources has its title and reference, but no text. */
+  textKeptBack?: boolean;
 }
 
 /** The main image of the Wikipedia article a Section draws on. Its addresses come from the server. */
@@ -162,6 +164,30 @@ export interface JourneyView {
   /** What the Person reading may do with it. */
   access?: JourneyAccess;
   sharing?: Sharing;
+  /** The owner's public link, while it is on. Null for anyone else. */
+  publicLink?: PublicLink | null;
+  /** Set when the journey is shown through a public link: its Sections come from the public routes. */
+  publicToken?: string;
+}
+
+/** A journey's public link: an address anyone can read it at, with no sign-in. */
+export interface PublicLink {
+  /** The whole address, or, with no sign-in, the path to put after the app's own. */
+  link: string;
+  since: string;
+  /** The journey cites the owner's own Sources, whose text the link leaves out. */
+  personalText: boolean;
+}
+
+/** A journey as anyone with its public link sees it. */
+export interface PublicJourneyView {
+  name: string;
+  rootId: string;
+  subject: Subject | null;
+  sources: string[];
+  updatedAt: string;
+  concepts: ConceptView[];
+  crossLinks: CrossLink[];
 }
 
 /** A journey's owner. A Person with no name yet has "". */
@@ -962,6 +988,37 @@ export const shareJourney = async (id: string, sharing: "read" | "edit") => {
     json: { sharing },
   });
 };
+
+/** Turns a journey's public link on, or gives the one it has. */
+export const turnPublicLinkOn = async (id: string): Promise<PublicLink> =>
+  (
+    await answer(`/api/journeys/${encodeURIComponent(id)}/public`, {
+      method: "PUT",
+    })
+  ).json();
+
+/** Turns it off for good: turning it on again makes a new address. */
+export const turnPublicLinkOff = async (id: string) => {
+  await answer(`/api/journeys/${encodeURIComponent(id)}/public`, {
+    method: "DELETE",
+  });
+};
+
+/** A journey through its public link. Refusals, such as a link turned off or too many requests, are in the server's words. */
+export const fetchPublicJourney = async (
+  token: string,
+): Promise<PublicJourneyView> =>
+  (await answer(`/api/public/${encodeURIComponent(token)}`)).json();
+
+export const fetchPublicSections = async (
+  token: string,
+  conceptId: string,
+): Promise<SectionView[]> =>
+  (
+    await answer(
+      `/api/public/${encodeURIComponent(token)}/concepts/${encodeURIComponent(conceptId)}/sections`,
+    )
+  ).json();
 
 /** Deletes a journey with everything in it, for good. */
 export const deleteJourney = async (id: string) => {

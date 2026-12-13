@@ -23,6 +23,7 @@ import {
   type Sharing,
 } from "./ai";
 import { ShareJourney } from "./ShareJourney";
+import { Logo } from "./Logo";
 import { Connections } from "./Connections";
 import { DeleteJourney } from "./DeleteJourney";
 import { foregroundOf, hasCrossLinks, useHover } from "./focus";
@@ -109,6 +110,9 @@ function JourneyMap({
   const [showingShortcuts, setShowingShortcuts] = useState(false);
   const [showingShare, setShowingShare] = useState(false);
   const [sharing, setSharing] = useState<Sharing>(saved.sharing ?? "private");
+  const [publicLink, setPublicLink] = useState(saved.publicLink ?? null);
+  /** Shown to anyone through its public link: read only, with nothing of the People who read it. */
+  const isPublic = !!saved.publicToken;
   const access = saved.access ?? "owner";
   const isOwner = access === "owner";
   /** Shared to read, a journey is only read: nothing in it can be explored, asked or written again. */
@@ -506,6 +510,7 @@ function JourneyMap({
   const actions = useMemo<StoneActions>(
     () => ({
       canEdit,
+      isPublic,
       open: (id) => handlers.current.open(id),
       exploreInBackground: (id) => {
         if (canEdit) explore(id);
@@ -524,7 +529,17 @@ function JourneyMap({
       restore: (id, version) => void restore(id, version),
       versionsOf,
     }),
-    [ask, canEdit, explore, refresh, restore, versionsOf, setCursor, setHover],
+    [
+      ask,
+      canEdit,
+      isPublic,
+      explore,
+      refresh,
+      restore,
+      versionsOf,
+      setCursor,
+      setHover,
+    ],
   );
 
   const activeLinks = useCardLinks(
@@ -587,7 +602,8 @@ function JourneyMap({
     ];
   });
 
-  const canReplay = all.filter((c) => c.status === "Reading").length > 1;
+  const canReplay =
+    !isPublic && all.filter((c) => c.status === "Reading").length > 1;
   const previousConcept = isOpen ? concepts[trail.at(-2) ?? ""] : active;
 
   return (
@@ -678,57 +694,71 @@ function JourneyMap({
           )}
         </ReactFlow>
 
-        <Masthead
-          onHome={onLeave}
-          note={
-            isOwner
-              ? sharing === "private"
-                ? null
-                : `Shared with everyone${sharing === "read" ? " to read" : " to add to"}`
-              : `${ownerName(saved.owner)}’s journey${canEdit ? ", shared to add to" : ", shared to read"}`
-          }
-          items={[
-            { label: "New journey", onSelect: onNew },
-            ...(isOwner
-              ? [{ label: "Share…", onSelect: () => setShowingShare(true) }]
-              : []),
-            {
-              label: "Export journey",
-              download: exportUrl(journey.id),
-              title: isOwner
-                ? "Download it all, text and sources included, as one JSON file"
-                : "Download it as one JSON file, without the owner's own Sources' text",
-            },
-            {
-              label: "AI models",
-              onSelect: () => setModels(true),
-              adminOnly: true,
-            },
-            {
-              label: "Costs",
-              onSelect: () => setShowingCosts(true),
-            },
-            {
-              label: "Keyboard shortcuts",
-              onSelect: () => setShowingShortcuts(true),
-            },
-            ...(isOwner
-              ? [
-                  {
-                    label: "Delete journey",
-                    onSelect: () => setConfirmingDelete(true),
-                    danger: true,
-                  },
-                ]
-              : []),
-          ]}
-        />
+        {isPublic ? (
+          <div className="masthead" role="banner">
+            <span className="brand">
+              <Logo />
+              <strong>Lapillos</strong>
+            </span>
+            <p className="whose-journey">
+              A journey shared by its link, to read
+            </p>
+          </div>
+        ) : (
+          <Masthead
+            onHome={onLeave}
+            note={
+              isOwner
+                ? sharing === "private"
+                  ? null
+                  : `Shared with everyone${sharing === "read" ? " to read" : " to add to"}`
+                : `${ownerName(saved.owner)}’s journey${canEdit ? ", shared to add to" : ", shared to read"}`
+            }
+            items={[
+              { label: "New journey", onSelect: onNew },
+              ...(isOwner
+                ? [{ label: "Share…", onSelect: () => setShowingShare(true) }]
+                : []),
+              {
+                label: "Export journey",
+                download: exportUrl(journey.id),
+                title: isOwner
+                  ? "Download it all, text and sources included, as one JSON file"
+                  : "Download it as one JSON file, without the owner's own Sources' text",
+              },
+              {
+                label: "AI models",
+                onSelect: () => setModels(true),
+                adminOnly: true,
+              },
+              {
+                label: "Costs",
+                onSelect: () => setShowingCosts(true),
+              },
+              {
+                label: "Keyboard shortcuts",
+                onSelect: () => setShowingShortcuts(true),
+              },
+              ...(isOwner
+                ? [
+                    {
+                      label: "Delete journey",
+                      onSelect: () => setConfirmingDelete(true),
+                      danger: true,
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        )}
         {showingShare && (
           <ShareJourney
             journeyId={journey.id}
             name={concepts[journey.rootId].name}
             sharing={sharing}
             onShared={setSharing}
+            publicLink={publicLink}
+            onPublicLink={setPublicLink}
             onClose={() => setShowingShare(false)}
           />
         )}

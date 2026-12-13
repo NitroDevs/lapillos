@@ -6,12 +6,20 @@ import "./styles.css";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { DatabaseGate } from "./DatabaseHeld";
+import { PublicPage, publicTokenIn } from "./PublicPage";
 import { SignInGate } from "./SignIn";
 
+// A public link is open to anyone: it asks nothing about sign-in or the database, whose routes need a sign-in.
+const publicToken = publicTokenIn(location);
+
 createRoot(document.getElementById("root")!).render(
-  <DatabaseGate>
-    <SignInGate>
-      <App />
-    </SignInGate>
-  </DatabaseGate>,
+  publicToken ? (
+    <PublicPage token={publicToken} />
+  ) : (
+    <DatabaseGate>
+      <SignInGate>
+        <App />
+      </SignInGate>
+    </DatabaseGate>
+  ),
 );
