@@ -133,11 +133,58 @@ public sealed class JourneyImportTests : IDisposable
     [Fact]
     public async Task A_journey_that_wrote_from_Zotero_goes_on_without_it_where_there_is_no_library()
     {
-        var journey = await Writer(new()).StartAsync("Basalt", "me", useZotero: true);
+        var journey = await Writer(new()).StartAsync("Basalt", "me", [ZoteroSource.Id]);
         var bytes = (await Export(journey.Id))!.ToJson();
 
-        Assert.True(JourneyImport.Build(JourneyImport.Read(bytes), "me", Now, useZotero: true).Journey.UseZotero);
-        Assert.False(JourneyImport.Build(JourneyImport.Read(bytes), "me", Now, useZotero: false).Journey.UseZotero);
+        Assert.True(JourneyImport.Build(JourneyImport.Read(bytes), "me", Now, usable: [WikipediaSource.Id, ZoteroSource.Id]).Journey.UseZotero);
+        Assert.False(JourneyImport.Build(JourneyImport.Read(bytes), "me", Now, usable: [WikipediaSource.Id]).Journey.UseZotero);
+    }
+
+    [Fact]
+    public async Task A_file_of_version_8_names_its_Sources_the_old_way_and_reads_the_same()
+    {
+        var (journey, _) = await SharedJourney();
+        var exported = (await Export(journey))!;
+        var file = Node(exported.ToJson());
+        file["version"] = 8;
+        file["journey"]!.AsObject().Remove("sources");
+        foreach (var section in file["concepts"]!.AsArray().SelectMany(c => c!["sections"]!.AsArray()))
+        {
+            section!.AsObject().Remove("sources");
+            foreach (var passage in section["passages"]!.AsArray())
+            {
+                var p = passage!.AsObject();
+                p["source"] = "Wikipedia";
+                p["revisionId"] = long.Parse(p["locator"]!.GetValue<string>());
+                foreach (var gone in new[] { "locator", "link", "textKeptBack", "presentation", "byline", "handle" }) p.Remove(gone);
+            }
+        }
+
+        var (imported, _) = await Import(Bytes(file));
+
+        var again = (await Export(imported.Id))!;
+        Assert.Equal(Shape(exported), Shape(again));
+        Assert.Equal([WikipediaSource.Id], again.Journey.Sources!);
+        Assert.Equal(
+            exported.Concepts[0].Sections[0].Sources!.Select(s => (s.SourceId, s.Use)),
+            again.Concepts[0].Sections[0].Sources!.Select(s => (s.SourceId, s.Use)));
+    }
+
+    [Fact]
+    public async Task Text_left_out_is_accepted_only_from_the_readers_own_Sources()
+    {
+        var (journey, _) = await SharedJourney();
+        var file = Node((await Export(journey))!.ToJson());
+        var passage = file["concepts"]![0]!["sections"]![0]!["passages"]![0]!.AsObject();
+        passage["text"] = "";
+        passage["textKeptBack"] = true;
+
+        var refused = Assert.Throws<ImportException>(() => JourneyImport.Build(JourneyImport.Read(Bytes(file)), "me", Now, [WikipediaSource.Id]));
+        Assert.Contains("can't place", refused.Message);
+
+        passage["source"] = ZoteroSource.Id;
+        var (imported, _) = JourneyImport.Build(JourneyImport.Read(Bytes(file)), "me", Now, [WikipediaSource.Id]);
+        Assert.Equal("", imported.Concepts[0].Sections[0].Passages[0].Text);
     }
 
     public static TheoryData<string, Action<JsonNode>, string> Broken => new()
@@ -187,7 +234,7 @@ public sealed class JourneyImportTests : IDisposable
         var file = Node((await Export(journey))!.ToJson());
         breakIt(file);
 
-        var refused = Assert.Throws<ImportException>(() => JourneyImport.Build(JourneyImport.Read(Bytes(file)), "me", Now, false));
+        var refused = Assert.Throws<ImportException>(() => JourneyImport.Build(JourneyImport.Read(Bytes(file)), "me", Now, [WikipediaSource.Id]));
 
         Assert.Contains(message, refused.Message);
     }
@@ -206,8 +253,8 @@ public sealed class JourneyImportTests : IDisposable
     }
 
     [Theory]
-    [InlineData(9, "exported by a newer version of Lapillos, in a file of version 9. This version of Lapillos reads journey files of version 5 to 8, so update it first.")]
-    [InlineData(4, "exported by an older version of Lapillos, in a file of version 4. This version of Lapillos reads journey files of version 5 to 8.")]
+    [InlineData(10, "exported by a newer version of Lapillos, in a file of version 10. This version of Lapillos reads journey files of version 5 to 9, so update it first.")]
+    [InlineData(4, "exported by an older version of Lapillos, in a file of version 4. This version of Lapillos reads journey files of version 5 to 9.")]
     public void A_version_this_build_cant_read_says_which_it_can(int version, string message)
     {
         var refused = Assert.Throws<ImportException>(() =>
@@ -304,7 +351,7 @@ public sealed class JourneyImportTests : IDisposable
     private async Task<(Guid Journey, KnowledgeJourney Saved)> SharedJourney()
     {
         var writer = Writer(new() { Chunks = ["Green.[1]"], Json = ConceptGeneratorTests.Connections(topics: ["Stomata", "Sap"]) });
-        var journey = await writer.StartAsync("Leaf", "me", useWikipedia: true, reader: "Ada");
+        var journey = await writer.StartAsync("Leaf", "me", [WikipediaSource.Id], reader: "Ada");
         var leaf = journey.Root.Id;
         await Ask(writer, journey.Id, leaf, RequestKind.Explore);
         await Ask(writer, journey.Id, leaf, RequestKind.Question, question: "Why green?");
@@ -326,7 +373,7 @@ public sealed class JourneyImportTests : IDisposable
 
     private async Task<(KnowledgeJourney Journey, Concept? LastRead)> Import(byte[] file)
     {
-        var (journey, lastRead) = JourneyImport.Build(JourneyImport.Read(file), "me", Now, useZotero: false);
+        var (journey, lastRead) = JourneyImport.Build(JourneyImport.Read(file), "me", Now, usable: [WikipediaSource.Id]);
         await Writer(new()).ImportAsync(journey, lastRead);
         return (journey, lastRead);
     }

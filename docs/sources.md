@@ -1,7 +1,25 @@
 # Sources
 
-A journey can be written from the model alone, or also from Wikipedia, your Zotero library, or both. The start page
-offers each Source the server can read, and a journey keeps the choice it started with.
+A journey can be written from the model alone, or also from any of the Sources the server can read: Wikipedia, your
+Zotero library and Kentico's documentation. The start page offers each Source the server can read, and a journey keeps
+the choice it started with.
+
+## How Sources fit together
+
+Every Source is a class in the server that implements `ISource` in `src/Lapillos/Sources.cs`, with a manifest that
+says what it is: its id (such as `wikipedia`), its name, what it gives the model, the hosts its links and media may be
+on, whether its text is public or the reader's own, a credit line, how long the server waits for it and how many
+questions it may be asked at once. A Source that reads another service through MCP is still one of these classes: the
+server is the MCP client, and checks everything that comes back as it checks any other Source. `GET /api/sources` lists
+the Sources this server can read, from their manifests.
+
+Before each piece of text, the server asks every Source the journey uses at once, and gives each an equal share of
+about 24,000 characters. Their passages share one set of numbers, in the order of the list above. A link is shown only
+when the server builds it from what it stored, on a host the Source's manifest names, never as the Source sent it.
+
+An export always names each passage's Source. Whoever exports chooses whether text from the reader's own Sources (today
+Zotero) goes in the file: `GET /api/journeys/{id}/export?personalText=false` leaves that text out and marks each such
+passage `textKeptBack`, and the file still imports. Public Sources' text is always kept.
 
 ## Wikipedia
 
@@ -82,3 +100,25 @@ provider. Turn it on only for what you may share that way.
 
 As with Wikipedia, if the library has not answered within 3 seconds the text is written without it, and the last line
 says why. Zotero is asked at most four questions at once, and when it says to wait, the server waits.
+
+## Kentico documentation
+
+A journey can also be written from Kentico's documentation and guides for Xperience by Kentico, read through Kentico's
+public docs MCP server at `https://docs.kentico.com/mcp`. It is off by default. Turn it on with
+`Sources:KenticoDocs:Enabled` set to `true` (in Docker, `Sources__KenticoDocs__Enabled=true` in `.env`), and the start
+page offers it as **Kentico documentation**. It needs no key.
+
+Before each piece of text, the server calls the server's `kentico_docs_search` tool with the Concept, and the reader's
+question when there is one, and gives the model up to six results, each a numbered passage of at most 4,000 characters,
+about 12,000 characters in all. No other tool is ever called. A result is kept only when its address is a page on
+`docs.kentico.com`, and a citation links to that page. The server follows no redirects and refuses an answer over 2 MB.
+If the documentation has not answered within 3 seconds, the text is written without it, and the last line says why, as
+with Wikipedia. It is asked at most four questions at once.
+
+The documentation is Kentico's public text, so it always goes into exports. `Sources:KenticoDocs:Scripted` set to
+`true` gives two made-up pages for every Concept instead, for trying and testing without going online.
+
+To check it against the live server: set `Sources:KenticoDocs:Enabled` to `true`, start the server, start a journey on
+a Concept such as "Content hub" with Kentico documentation ticked, and see that the text cites pages on
+docs.kentico.com and that the last line says the documentation was used, not that it took too long or couldn't be
+reached. The server's log has the details of any failure.

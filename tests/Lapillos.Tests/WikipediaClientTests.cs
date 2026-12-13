@@ -78,7 +78,7 @@ public class WikipediaClientTests
                 (5, "Mercury (element)", null, "Mercury is a chemical element with symbol Hg.", 3003L),
                 (6, "Freddie Mercury", null, "Freddie Mercury was a singer.", 4004L),
             ],
-            found.Passages.Select(p => (p.Number, p.Title, p.Heading, p.Text, p.RevisionId)));
+            found.Passages.Select(p => (p.Number, p.Title, p.Heading, p.Text, long.Parse(p.Locator!))));
         Assert.Contains("pageids=20", wikipedia.Asked[1].Query);
     }
 
@@ -224,7 +224,7 @@ public class WikipediaClientTests
             .FindAsync("Mercury", null, null, CancellationToken.None);
 
         Assert.Equal(["Mercury (planet)", "Mercury (element)", "Freddie Mercury"], found.Passages.Select(p => p.Title));
-        Assert.Equal(2002, found.Passages[0].RevisionId);
+        Assert.Equal("2002", found.Passages[0].Locator);
     }
 
     [Fact]
@@ -250,7 +250,7 @@ public class WikipediaClientTests
 
         Assert.Equal(
             ("Mercury (planet)", "https://upload.wikimedia.org/a/960px-Planet.jpg", 960, 720, "Ann & Bo", "CC BY-SA 3.0"),
-            (found!.Article, found.Url, found.Width, found.Height, found.Author, found.Licence));
+            (found!.Title, found.Url, found.Width, found.Height, found.Author, found.Licence));
     }
 
     [Fact]

@@ -84,12 +84,19 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
                 "CK_Sections_OneText", "(ConceptId IS NULL) <> (EarlierConceptId IS NULL)"));
             section.HasIndex("ConceptId", nameof(Section.Position)).IsUnique();
             section.HasIndex("EarlierConceptId", nameof(Section.Version), nameof(Section.Position)).IsUnique();
-            section.Property(s => s.Wikipedia).HasConversion<string>();
-            section.Property(s => s.Zotero).HasConversion<string>();
+            // What each Source gave it, one row a Source.
+            section.OwnsMany(s => s.Sources, source =>
+            {
+                source.ToTable("SectionSources");
+                source.WithOwner().HasForeignKey("SectionId");
+                source.HasKey("SectionId", nameof(SectionSource.SourceId));
+                source.Property(u => u.SourceId).HasMaxLength(40);
+                source.Property(u => u.Use).HasConversion<string>();
+            });
             section.HasOne(s => s.Topic).WithMany().HasForeignKey("TopicId").OnDelete(DeleteBehavior.SetNull);
             section.HasMany(s => s.Highlights).WithOne().HasForeignKey("SectionId").IsRequired();
             section.HasMany(s => s.Passages).WithOne().HasForeignKey("SectionId").IsRequired();
-            section.OwnsOne(s => s.Asset);
+            section.OwnsOne(s => s.Asset, asset => asset.Property(a => a.SourceId).HasMaxLength(40));
         });
         model.Entity<Highlight>(highlight =>
         {
@@ -105,7 +112,8 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
         {
             passage.ToTable("Passages");
             passage.HasIndex("SectionId", nameof(Passage.Number)).IsUnique();
-            passage.Property(p => p.Source).HasConversion<string>();
+            passage.Property(p => p.SourceId).HasMaxLength(40);
+            passage.Property(p => p.Presentation).HasConversion<string>();
         });
         model.Entity<ModelCall>(call =>
         {

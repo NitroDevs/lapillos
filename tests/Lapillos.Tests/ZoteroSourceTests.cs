@@ -69,7 +69,7 @@ public class ZoteroSourceTests
 
         var export = await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{id}/export");
         var exported = export.GetProperty("concepts")[0].GetProperty("sections")[0].GetProperty("passages")[0];
-        Assert.Equal(("Zotero", "SCRIPTED"), (exported.GetProperty("source").GetString(), exported.GetProperty("itemKey").GetString()));
+        Assert.Equal(("zotero", "SCRIPTED"), (exported.GetProperty("source").GetString(), exported.GetProperty("itemKey").GetString()));
         Assert.True(export.GetProperty("journey").GetProperty("useZotero").GetBoolean());
     }
 
@@ -85,6 +85,51 @@ public class ZoteroSourceTests
         // The scripted model cites [1] only, which is Wikipedia's.
         Assert.Contains("\"wikipedia\":\"Cited\"", stream);
         Assert.Contains("\"zotero\":\"NothingSuitable\"", stream);
+    }
+
+    [Fact]
+    public async Task Whoever_exports_can_leave_the_librarys_text_out_and_the_file_still_imports()
+    {
+        await using var app = await RunningApp.StartAsync("--Zotero:Scripted", "true");
+        var library = await WrittenAsync(app, "zotero");
+        var wikipedia = await WrittenAsync(app, "wikipedia");
+
+        var kept = Passages(await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{library}/export"));
+        var leftOut = await app.Client.GetByteArrayAsync($"/api/journeys/{library}/export?personalText=false");
+        var without = Passages(JsonDocument.Parse(leftOut).RootElement);
+        var publicText = Passages(await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{wikipedia}/export?personalText=false"));
+
+        var passage = Assert.Single(kept);
+        Assert.Equal(("zotero", false), (passage.GetProperty("source").GetString(), passage.GetProperty("textKeptBack").GetBoolean()));
+        Assert.NotEqual("", passage.GetProperty("text").GetString());
+        var keptBack = Assert.Single(without);
+        // What it is and who wrote it stay: only its words are left out.
+        Assert.Equal(
+            ("", true, "Scripted, 2026", "scripted2026", passage.GetProperty("title").GetString()),
+            (keptBack.GetProperty("text").GetString(), keptBack.GetProperty("textKeptBack").GetBoolean(),
+                keptBack.GetProperty("byline").GetString(), keptBack.GetProperty("handle").GetString(), keptBack.GetProperty("title").GetString()));
+        Assert.NotEqual("", Assert.Single(publicText).GetProperty("text").GetString());
+
+        var imported = await app.Client.PostAsync("/api/journeys/import", new ByteArrayContent(leftOut));
+        Assert.Equal(HttpStatusCode.OK, imported.StatusCode);
+
+        static List<JsonElement> Passages(JsonElement export) =>
+        [
+            .. export.GetProperty("concepts").EnumerateArray()
+                .SelectMany(c => c.GetProperty("sections").EnumerateArray())
+                .SelectMany(s => s.GetProperty("passages").EnumerateArray()),
+        ];
+    }
+
+    /// <summary>A journey on Lava that writes from one Source, explored once. The scripted model cites [1].</summary>
+    private static async Task<string> WrittenAsync(RunningApp app, string source)
+    {
+        var response = await app.Client.PostAsJsonAsync("/api/journeys", new { concept = "Lava", sources = new[] { source } });
+        var journey = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal([source], journey.GetProperty("sources").EnumerateArray().Select(s => s.GetString()));
+        var (id, root) = (journey.GetProperty("id").GetString()!, journey.GetProperty("rootId").GetString());
+        await (await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/explore", null)).Content.ReadAsStringAsync();
+        return id;
     }
 
     private static async Task<JsonElement> StartAsync(RunningApp app, bool useZotero, bool useWikipedia = false)

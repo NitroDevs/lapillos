@@ -34,7 +34,7 @@ public sealed class ConceptRefreshTests : IDisposable
     {
         var model = new Model();
         var writer = Writer(model);
-        var journey = await writer.StartAsync("Lava", "me", useWikipedia: true);
+        var journey = await writer.StartAsync("Lava", "me", [WikipediaSource.Id]);
         var lava = journey.Root.Id;
         await Finish(await writer.AskAsync(journey.Id, "me", lava, RequestKind.Explore));
         await Finish(await writer.AskAsync(journey.Id, "me", lava, RequestKind.Question, "Why is it hot?"));
@@ -215,7 +215,7 @@ public sealed class ConceptRefreshTests : IDisposable
     {
         var model = new Model();
         var writer = Writer(model);
-        var journey = await writer.StartAsync("Lava", "me", useWikipedia: true);
+        var journey = await writer.StartAsync("Lava", "me", [WikipediaSource.Id]);
         await Finish(await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.Explore));
         model.Refreshing = true;
         await Finish(await writer.RefreshAsync(journey.Id, "me", journey.Root.Id));
@@ -244,7 +244,7 @@ public sealed class ConceptRefreshTests : IDisposable
 
         var section = Assert.Single(export.Concepts[0].Sections);
         Assert.Equal(("Fresh.", "test", "Test"), (section.Text, section.Model, section.Provider));
-        var (imported, _) = JourneyImport.Build(JourneyImport.Read(export.ToJson()), "me", DateTime.UtcNow, useZotero: false);
+        var (imported, _) = JourneyImport.Build(JourneyImport.Read(export.ToJson()), "me", DateTime.UtcNow, usable: [WikipediaSource.Id]);
         await writer.ImportAsync(imported, null);
         var version = Assert.Single((await Versions(imported.Id, imported.Root.Id))!);
         Assert.Equal((1, true, 1), (version.Version, version.Current, version.Sections));

@@ -20,8 +20,7 @@ public enum RequestKind
 /// What has been written about this Concept so far. Empty when exploring. For <see cref="RequestKind.OwnTopic"/>, only
 /// the Section in question.
 /// </param>
-/// <param name="UseWikipedia">Write from Wikipedia's passages, and cite them.</param>
-/// <param name="UseZotero">Write from the reader's Zotero library's passages too, and cite them.</param>
+/// <param name="Sources">The ids of the Sources to write from and cite, in the order their Passages are numbered.</param>
 /// <param name="Question">What the reader asks, when they ask something.</param>
 /// <param name="Highlight">The words the reader highlighted, when they did.</param>
 /// <param name="Earlier">
@@ -35,10 +34,9 @@ public record ConceptRequest(
     string[] OnMap,
     string[] Offered,
     string Text,
-    bool UseWikipedia = false,
+    IReadOnlyList<string>? Sources = null,
     string? Question = null,
     string? Highlight = null,
-    bool UseZotero = false,
     string? Earlier = null);
 
 public record RelatedTopic(string Name, string Why);
@@ -52,15 +50,19 @@ public abstract record ConceptEvent;
 public record TextEvent(string Chunk) : ConceptEvent;
 /// <summary>Comes before the text, so that a picture above it never pushes it down.</summary>
 public record AssetEvent(Asset Asset) : ConceptEvent;
+/// <param name="Sources">What each Source the request named gave the text, in the request's order.</param>
 /// <param name="Cited">The Passages the text cites, with the numbers it cites them by.</param>
-/// <param name="Asset">Null when the text cites nothing of its article, which may then be about something else.</param>
-/// <param name="Zotero">What the reader's Zotero library gave the text.</param>
+/// <param name="Asset">Null when the text cites nothing of its item, which may then be about something else.</param>
 /// <param name="Model">The model that wrote it.</param>
 /// <param name="Provider">The provider of that model, when it is known.</param>
 public record TextCompleteEvent(
-    SourceUse Wikipedia, IReadOnlyList<Passage> Cited, Asset? Asset = null, SourceUse Zotero = SourceUse.Off, string? Model = null,
+    IReadOnlyList<SectionSource> Sources, IReadOnlyList<Passage> Cited, Asset? Asset = null, string? Model = null,
     string? Provider = null)
-    : ConceptEvent;
+    : ConceptEvent
+{
+    public SourceUse Wikipedia => Sources.UseOf(WikipediaSource.Id);
+    public SourceUse Zotero => Sources.UseOf(ZoteroSource.Id);
+}
 /// <param name="Subject">Null when the AI named none the app knows.</param>
 public record SummaryEvent(string Text, Subject? Subject) : ConceptEvent;
 public record CrossLinksEvent(IReadOnlyList<SuggestedCrossLink> Links) : ConceptEvent;

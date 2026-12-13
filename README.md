@@ -63,7 +63,7 @@ Cross-links, which the AI finds between Concepts on different paths.
 | [Getting started](docs/getting-started.md) | Setup step by step, trying it without a key, and running it as one process |
 | [Using the app](docs/using-the-app.md) | Getting around the map, the library, and sharing journeys |
 | [AI providers](docs/ai-providers.md) | OpenAI, Anthropic and Gemini, switching while it runs, and running out of credit |
-| [Sources](docs/sources.md) | Writing from Wikipedia and your Zotero library |
+| [Sources](docs/sources.md) | Writing from Wikipedia, your Zotero library and Kentico's documentation |
 | [Costs and limits](docs/costs-and-limits.md) | The writing limit, spend limits at the provider, and what each call cost |
 | [Security](docs/security.md) | Keys, requests from other sites, text from outside, and the server's Access check |
 | [Deploying](docs/deploying.md) | One container on Fly.io behind Cloudflare Access |

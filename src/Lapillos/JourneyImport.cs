@@ -24,6 +24,7 @@ public static class JourneyImport
     private const int MaxHighlights = 500;
     private const int MaxCrossLinks = 20_000;
     private const int MaxVisits = 50_000;
+    private const int MaxSources = 20;
 
     private const int Short = 1_000;
     private const int Long = 200_000;
@@ -48,7 +49,7 @@ public static class JourneyImport
     /// the same Access and other-site checks as the rest of the api.
     /// </summary>
     public static async Task<IResult> HandleAsync(
-        HttpRequest request, JourneyWriter writer, AvailableSources sources, IReaderIdentity readers, CancellationToken ct)
+        HttpRequest request, JourneyWriter writer, SourceRegistry sources, IReaderIdentity readers, CancellationToken ct)
     {
         if (request.ContentLength > MaxBytes) return TooLarge();
         byte[] file;
@@ -67,7 +68,7 @@ public static class JourneyImport
 
         try
         {
-            var (journey, lastRead) = Build(Read(file), JourneyEndpoints.Me, DateTime.UtcNow, sources.Zotero);
+            var (journey, lastRead) = Build(Read(file), JourneyEndpoints.Me, DateTime.UtcNow, [.. sources.All.Select(s => s.Manifest.Id)]);
             await writer.ImportAsync(journey, lastRead);
             return Results.Json(View.Of(journey, readers.NameOf(request.HttpContext)), JourneyEndpoints.Json);
         }
@@ -137,17 +138,24 @@ public static class JourneyImport
     /// A new journey with everything in the export, not yet saved, and where its reader's reading last stopped. The
     /// Concepts, Sections and the rest get new ids when saved: those in the file only say what refers to what.
     /// </summary>
-    /// <param name="useZotero">Whether this server has a Zotero library, for the journey to go on writing from.</param>
-    public static (KnowledgeJourney Journey, Concept? LastRead) Build(JourneyExport file, string ownerId, DateTime now, bool useZotero)
+    /// <param name="usable">
+    /// The Sources this server has switched on. The journey goes on writing from those of its Sources that are among them,
+    /// and its Sections keep what every Source gave them.
+    /// </param>
+    public static (KnowledgeJourney Journey, Concept? LastRead) Build(
+        JourneyExport file, string ownerId, DateTime now, IReadOnlyCollection<string> usable)
     {
         Require(file.Concepts.Count is > 0 and <= MaxConcepts, $"A journey has from 1 to {MaxConcepts} Concepts.");
         Require(file.CrossLinks.Count <= MaxCrossLinks, $"A journey has at most {MaxCrossLinks} Cross-links.");
         Require(file.Visits.Count <= MaxVisits, $"A journey has at most {MaxVisits} Visits.");
         Require(file.Journey.Subject is null || Enum.IsDefined(file.Journey.Subject.Value), "The journey's Subject is not one Lapillos knows.");
 
+        var named = file.Journey.Sources ?? [
+            .. file.Journey.UseWikipedia ? [WikipediaSource.Id] : Array.Empty<string>(),
+            .. file.Journey.UseZotero ? [ZoteroSource.Id] : Array.Empty<string>()];
+        Require(named.Count <= MaxSources, $"A journey uses at most {MaxSources} Sources.");
         var journey = KnowledgeJourney.Imported(
-            ownerId, Utc(file.Journey.StartedAt), now, file.Journey.UseWikipedia, file.Journey.UseZotero && useZotero,
-            file.Journey.Subject);
+            ownerId, Utc(file.Journey.StartedAt), now, named.Select(SourceCatalog.IdOf).OfType<string>().Where(usable.Contains), file.Journey.Subject);
 
         // The file's ids mean something only inside the file.
         var concepts = new Dictionary<string, Concept>(StringComparer.Ordinal);
@@ -224,14 +232,23 @@ public static class JourneyImport
     {
         var about = $"A Section of \"{concept.Name}\"";
         Require(part.Passages.Count <= MaxPassages && part.Highlights.Count <= MaxHighlights, $"{about} cites or highlights too much.");
-        Require(Enum.IsDefined(part.Wikipedia) && Enum.IsDefined(part.Zotero), $"{about} says something about its Sources Lapillos doesn't know.");
+        var unknown = $"{about} says something about its Sources Lapillos doesn't know.";
+        Require(Enum.IsDefined(part.Wikipedia) && Enum.IsDefined(part.Zotero), unknown);
+        var sources = part.Sources ?? [new(WikipediaSource.Id, part.Wikipedia), new(ZoteroSource.Id, part.Zotero)];
+        Require(sources.Count <= MaxSources, unknown);
+        var used = new List<SectionSource>();
+        foreach (var source in sources)
+        {
+            var id = SourceCatalog.IdOf(source.SourceId);
+            Require(id is not null && Enum.IsDefined(source.Use) && used.All(u => u.SourceId != id), unknown);
+            if (source.Use != SourceUse.Off) used.Add(new(id!, source.Use));
+        }
         var text = Text(part.Text, Long, about, required: true);
 
         var numbers = new HashSet<int>();
         var section = new Section(position, text, Line(part.Model, 100, $"{about}'s model", required: true), Utc(part.WrittenAt))
         {
-            Wikipedia = part.Wikipedia,
-            Zotero = part.Zotero,
+            Sources = used,
             Provider = part.Provider is null ? null : Line(part.Provider, 100, $"{about}'s provider", required: true),
             Passages = [.. part.Passages.Select(p =>
             {
@@ -252,20 +269,32 @@ public static class JourneyImport
         return section;
     }
 
-    /// <summary>The links a Passage shows are built from its title and revision, never taken from the file.</summary>
+    /// <summary>
+    /// The links a Passage shows are built by its Source from its ids, never taken from the file. Its text may be left out
+    /// only when its Source is one of the reader's own, as whoever exported it may choose.
+    /// </summary>
     private static Passage PassageFrom(JourneyExport.PassagePart p, string about)
     {
-        Require(Enum.IsDefined(p.Source) && p.RevisionId >= 0, $"{about} cites a Passage Lapillos can't place.");
-        var zotero = p.Source == Source.Zotero;
+        var problem = $"{about} cites a Passage Lapillos can't place.";
+        var source = SourceCatalog.IdOf(p.Source);
+        Require(source is not null && p.RevisionId is null or >= 0 && Enum.IsDefined(p.Presentation), problem);
+        var zotero = source == ZoteroSource.Id;
         Require(!zotero || p.ItemKey is null || ZoteroClient.ItemKey().IsMatch(p.ItemKey), $"{about} cites a Zotero item by a key Zotero wouldn't give.");
+        Require(source != KenticoDocsSource.Id || p.ItemKey is null || KenticoDocsSource.IsPath(p.ItemKey), problem);
+        var personal = SourceCatalog.Find(source)?.Data.Kind != DataKind.Public;
+        var keptBack = p.TextKeptBack && personal;
+        Require(!p.TextKeptBack || keptBack, problem);
         return new Passage(
             p.Number, Text(p.Title, Short, "A Passage's title", required: true), Optional(p.Heading, Short, "A Passage's heading"),
-            Text(p.Text, Long, "A Passage", required: true), p.RevisionId, Utc(p.RetrievedAt))
+            keptBack ? Text(p.Text, 0, "A Passage kept back") : Text(p.Text, Long, "A Passage", required: true),
+            Optional(p.Locator ?? p.RevisionId?.ToString(System.Globalization.CultureInfo.InvariantCulture), 100, "A Passage's version"),
+            Utc(p.RetrievedAt))
         {
-            Source = p.Source,
-            ItemKey = zotero ? p.ItemKey : null,
-            CitationKey = zotero ? Optional(p.CitationKey, Short, "A citation key") : null,
-            Reference = zotero ? Optional(p.Reference, Short, "A Passage's reference") : null,
+            SourceId = source!,
+            ItemKey = Optional(p.ItemKey, Short, "A Passage's key"),
+            Byline = Optional(p.Byline ?? p.Reference, Short, "A Passage's byline"),
+            Handle = Optional(p.Handle ?? p.CitationKey, Short, "A citation key"),
+            Presentation = p.Presentation,
         };
     }
 
@@ -277,7 +306,8 @@ public static class JourneyImport
     {
         var problem = $"{about} shows an image that isn't one of Wikimedia's.";
         // Every Asset comes from Wikipedia today, so its address must be on a host Wikipedia declares.
-        Require(Uri.TryCreate(a.Url, UriKind.Absolute, out var url) && MediaHosts.Serves(Source.Wikipedia, url), problem);
+        Require(SourceCatalog.IdOf(a.Source) == WikipediaSource.Id, problem);
+        Require(Uri.TryCreate(a.Url, UriKind.Absolute, out var url) && MediaHosts.Serves(WikipediaSource.Id, url), problem);
 
         var page = WikipediaClient.ArticleUrl("File:");
         Require(a.PageUrl.StartsWith(page, StringComparison.Ordinal), problem);

@@ -5,7 +5,16 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Lapillos;
 
-public record StartRequest(string? Concept, bool UseWikipedia = false, bool UseZotero = false);
+/// <param name="Sources">
+/// The ids of the Sources to write from, in order, as <c>GET /api/sources</c> lists them. When given, it is used instead of
+/// <paramref name="UseWikipedia"/> and <paramref name="UseZotero"/>, which the web app sends today.
+/// </param>
+public record StartRequest(string? Concept, bool UseWikipedia = false, bool UseZotero = false, IReadOnlyList<string>? Sources = null)
+{
+    /// <summary>The Sources asked for that this server has, in order.</summary>
+    public IReadOnlyList<string> SourcesIn(SourceRegistry registry) => registry.Usable(Sources ??
+        [.. UseWikipedia ? [WikipediaSource.Id] : Array.Empty<string>(), .. UseZotero ? [ZoteroSource.Id] : Array.Empty<string>()]);
+}
 public record LastReadRequest(string ConceptId);
 public record QuestionRequest(string? Question);
 public record OwnTopicRequest(int Section);
@@ -15,9 +24,11 @@ public record HighlightRequest(string? Highlight, int Section, int Start);
 
 /// <summary>The map, without its text: that can be long, and is read one Concept at a time.</summary>
 /// <param name="Reader">Who is reading now, so that their own Concepts can be told from another reader's.</param>
+/// <param name="Sources">The ids of the Sources each Section is written from, in order.</param>
 public record JourneyView(
     Guid Id, string RootId, string? LastReadId, bool UseWikipedia,
-    IEnumerable<ConceptView> Concepts, IEnumerable<CrossLinkView> CrossLinks, bool UseZotero = false, string? Reader = null);
+    IEnumerable<ConceptView> Concepts, IEnumerable<CrossLinkView> CrossLinks, bool UseZotero = false, string? Reader = null,
+    IReadOnlyList<string>? Sources = null);
 /// <param name="Writing">True until everything asked for has been written and saved, Related Topics included.</param>
 /// <param name="Reader">The reader who thought of it, when one was named.</param>
 public record ConceptView(
@@ -27,22 +38,39 @@ public record CrossLinkView(string Id, string From, string To, string Label);
 /// <param name="Topic">The Concept it was made into, if it was.</param>
 /// <param name="Model">The model that wrote it, as its provider names it.</param>
 /// <param name="Provider">The provider that wrote it, where it was recorded.</param>
+/// <param name="Sources">What each Source the journey used gave it. <paramref name="Wikipedia"/> and
+/// <paramref name="Zotero"/> say the same for those two, for the web app as it is now.</param>
 public record SectionView(
     string Text, DateTime WrittenAt, SourceUse Wikipedia, IReadOnlyList<PassageView> Passages, TopicView? Topic,
     IReadOnlyList<HighlightView> Highlights, AssetView? Asset, SourceUse Zotero = SourceUse.Off, string? Model = null,
-    string? Provider = null);
-/// <param name="PageUrl">Where Wikipedia says who made it and how it may be used.</param>
-public record AssetView(string Article, string Url, int Width, int Height, string? Author, string Licence, string PageUrl);
+    string? Provider = null, IReadOnlyList<SectionSource>? Sources = null);
+/// <param name="Article">The title of what it is the image of, such as a Wikipedia article.</param>
+/// <param name="PageUrl">Where its Source says who made it and how it may be used.</param>
+/// <param name="Source">The id of the Source it comes from.</param>
+public record AssetView(
+    string Article, string Url, int Width, int Height, string? Author, string Licence, string PageUrl, string Source = WikipediaSource.Id);
 public record HighlightView(string Words, int Start, TopicView Topic);
 public record TopicView(string Id, string Name);
 /// <summary>
-/// A cited Passage. Its links are built here from the article's title and revision, never taken from text, so that
-/// the browser shows only links the server stands behind. A Passage from Zotero has no links: it shows who wrote the
-/// item and when, and its citation key.
+/// A cited Passage. Its link is built here by its Source from its ids, never taken from text, and kept only on the
+/// Source's link hosts, so that the browser shows only links the server stands behind. A Passage from Zotero has no link:
+/// it shows who wrote the item and when, and its citation key.
 /// </summary>
+/// <param name="ArticleUrl">Wikipedia's article, or another Source's link, for the web app as it is now.</param>
+/// <param name="RevisionUrl">Wikipedia only: the revision that was read, as <paramref name="Link"/> is.</param>
+/// <param name="Licence">Wikipedia only.</param>
+/// <param name="Source">The name the web app knows the Source by today: Wikipedia, Zotero, or else the Source's id.</param>
+/// <param name="Reference">The same as <paramref name="Byline"/>, for the web app as it is now.</param>
+/// <param name="CitationKey">The same as <paramref name="Handle"/>, for the web app as it is now.</param>
+/// <param name="SourceId">The id of the Source it comes from, as <c>GET /api/sources</c> lists it.</param>
+/// <param name="Presentation">How to draw it.</param>
+/// <param name="Link">Where it leads, when its Source gives links.</param>
+/// <param name="Locator">Which version of the item was read, such as a Wikipedia revision.</param>
 public record PassageView(
     int Number, string Title, string? Heading, string Text, string? ArticleUrl, string? RevisionUrl, string? Licence,
-    Source Source = Source.Wikipedia, string? Reference = null, string? CitationKey = null);
+    string Source = "Wikipedia", string? Reference = null, string? CitationKey = null, string SourceId = WikipediaSource.Id,
+    Presentation Presentation = Presentation.Prose, string? Link = null, string? Byline = null, string? Handle = null,
+    string? Locator = null);
 
 /// <summary>What the browser hears while a Concept is being written.</summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
@@ -64,7 +92,8 @@ public record PicturedEvent(AssetView Asset) : JourneyEvent;
 /// <summary>The text is whole and saved, with the Passages it cites. Without an Asset, one sent before doesn't fit.</summary>
 public record WrittenEvent(
     DateTime WrittenAt, SourceUse Wikipedia, IReadOnlyList<PassageView> Passages, AssetView? Asset,
-    SourceUse Zotero = SourceUse.Off, string? Model = null, string? Provider = null) : JourneyEvent;
+    SourceUse Zotero = SourceUse.Off, string? Model = null, string? Provider = null, IReadOnlyList<SectionSource>? Sources = null)
+    : JourneyEvent;
 public record ConnectedEvent(
     string Summary, IReadOnlyList<ConceptView> Concepts, IReadOnlyList<CrossLinkView> CrossLinks) : JourneyEvent;
 /// <summary>The Related Topic was removed, because this Concept already has its name.</summary>
@@ -79,7 +108,8 @@ public record RewritingEvent(int Section) : JourneyEvent;
 /// <see cref="RefreshedEvent"/>, and is thrown away if anything after it fails.
 /// </summary>
 public record RewrittenEvent(
-    int Section, SourceUse Wikipedia, IReadOnlyList<PassageView> Passages, AssetView? Asset, SourceUse Zotero) : JourneyEvent;
+    int Section, SourceUse Wikipedia, IReadOnlyList<PassageView> Passages, AssetView? Asset, SourceUse Zotero,
+    IReadOnlyList<SectionSource>? Sources = null) : JourneyEvent;
 /// <summary>The new text is saved, and is the Concept's text now. The text it replaced is kept as an earlier Version.</summary>
 /// <param name="Version">The new text's Version.</param>
 public record RefreshedEvent(int Version, DateTime WrittenAt) : JourneyEvent;
@@ -101,7 +131,7 @@ public static class View
     /// <param name="reader">Who is reading now.</param>
     public static JourneyView Of(KnowledgeJourney journey, string? reader = null) => new(
         journey.Id, Id(journey.Root), journey.LastReadConceptId is { } id ? $"c{id}" : null, journey.UseWikipedia,
-        journey.Concepts.Select(Of), journey.CrossLinks.Select(Of), journey.UseZotero, reader);
+        journey.Concepts.Select(Of), journey.CrossLinks.Select(Of), journey.UseZotero, reader, journey.Sources);
 
     public static ConceptView Of(Concept c) => new(
         Id(c), c.Name, c.Why, c.Parent is null ? null : Id(c.Parent), c.Origin, c.Side, c.Tone, c.Status, c.Summary, c.OpenedAt is not null, c.IsWriting,
@@ -112,17 +142,23 @@ public static class View
     public static SectionView Of(Section s) => new(
         s.Text, s.WrittenAt, s.Wikipedia, [.. s.Passages.OrderBy(p => p.Number).Select(Of)], s.Topic is null ? null : Topic(s.Topic),
         [.. s.Highlights.OrderBy(h => h.Id).Select(h => new HighlightView(h.Words, h.Start, Topic(h.Topic)))],
-        s.Asset is null ? null : Of(s.Asset), s.Zotero, s.Model, s.Provider);
+        s.Asset is null ? null : Of(s.Asset), s.Zotero, s.Model, s.Provider, s.Sources);
 
     public static AssetView Of(Asset a) => new(
-        a.Article, a.Url, a.Width, a.Height, a.Author, a.Licence, WikipediaClient.ArticleUrl($"File:{a.FileName}"));
+        a.Title, a.Url, a.Width, a.Height, a.Author, a.Licence,
+        a.SourceId == WikipediaSource.Id ? WikipediaClient.ArticleUrl($"File:{a.Key}") : a.Url, a.SourceId);
 
     private static TopicView Topic(Concept c) => new(Id(c), c.Name);
 
-    public static PassageView Of(Passage p) => p.Source == Source.Zotero
-        ? new(p.Number, p.Title, p.Heading, p.Text, null, null, null, p.Source, p.Reference, p.CitationKey)
-        : new(p.Number, p.Title, p.Heading, p.Text, WikipediaClient.ArticleUrl(p.Title), WikipediaClient.RevisionUrl(p.RevisionId),
-            WikipediaClient.Licence);
+    public static PassageView Of(Passage p)
+    {
+        var link = SourceCatalog.LinkOf(p);
+        var wikipedia = p.SourceId == WikipediaSource.Id;
+        return new(
+            p.Number, p.Title, p.Heading, p.Text, wikipedia ? WikipediaClient.ArticleUrl(p.Title) : link, wikipedia ? link : null,
+            wikipedia ? WikipediaClient.Licence : null, SourceCatalog.LegacyNameOf(p.SourceId), p.Byline, p.Handle, p.SourceId,
+            p.Presentation, link, p.Byline, p.Handle, p.Locator);
+    }
 }
 
 public static class JourneyEndpoints
@@ -150,11 +186,11 @@ public static class JourneyEndpoints
         var journeys = app.MapGroup("/api/journeys");
 
         journeys.MapPost("", async (
-            StartRequest request, JourneyWriter writer, AvailableSources sources, IReaderIdentity readers, HttpContext http) =>
+            StartRequest request, JourneyWriter writer, SourceRegistry sources, IReaderIdentity readers, HttpContext http) =>
         {
             if (string.IsNullOrWhiteSpace(request.Concept) || request.Concept.Length > 200) return Results.BadRequest();
             var reader = readers.NameOf(http);
-            var journey = await writer.StartAsync(request.Concept, Me, request.UseWikipedia, request.UseZotero && sources.Zotero, reader);
+            var journey = await writer.StartAsync(request.Concept, Me, request.SourcesIn(sources), reader);
             return Results.Json(View.Of(journey, reader), Json);
         });
 
@@ -172,8 +208,9 @@ public static class JourneyEndpoints
         journeys.MapDelete("{id:guid}", async (Guid id, JourneyWriter writer) =>
             await writer.DeleteAsync(id, Me) ? Results.NoContent() : Results.NotFound());
 
-        journeys.MapGet("{id:guid}/export", async (Guid id, LapillosDb db, CancellationToken ct) =>
-            await JourneyExport.FindAsync(db, id, Me, DateTime.UtcNow, ct) is { } export
+        // personalText=false leaves out the text of Passages from the reader's own Sources, such as their Zotero library.
+        journeys.MapGet("{id:guid}/export", async (Guid id, LapillosDb db, CancellationToken ct, bool personalText = true) =>
+            await JourneyExport.FindAsync(db, id, Me, DateTime.UtcNow, ct, personalText) is { } export
                 ? Results.File(export.ToJson(), "application/json", JourneyExport.FileName(export.Journey.Name, export.ExportedAt))
                 : Results.NotFound());
 

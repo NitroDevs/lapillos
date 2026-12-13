@@ -15,13 +15,9 @@ public static class LapillosApp
         StartupChecks.Check(builder.Configuration, builder.Environment, access);
 
         builder.Services.AddLanguageModel(builder.Configuration);
-        if (builder.Configuration.GetValue<bool>("Wikipedia:Scripted"))
-            builder.Services.AddSingleton<IWikipedia, ScriptedWikipedia>();
-        else
-            builder.Services.AddSingleton<IWikipedia>(s => new WikipediaClient(
-                builder.Configuration["Wikipedia:Contact"]!, s.GetRequiredService<ILogger<WikipediaClient>>()));
         builder.Services.AddSources(builder.Configuration);
-        builder.Services.AddSingleton<ConceptGenerator>();
+        builder.Services.AddSingleton(s => new ConceptGenerator(
+            s.GetRequiredService<ILanguageModel>(), s.GetRequiredService<SourceRegistry>()));
         builder.Services.AddSingleton(ModelPrices.Read(builder.Configuration));
         builder.Services.AddSingleton<Spending>();
         builder.Services.AddSingleton<JourneyWriter>();

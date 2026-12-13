@@ -19,6 +19,8 @@ public static partial class MapLimits
     public const int Summary = 160;
     /// <summary>A Cross-link's label: a verb phrase of at most 6 words asked for.</summary>
     public const int Label = 60;
+    /// <summary>The longest link a Passage may lead to.</summary>
+    public const int Link = 2_000;
 
     /// <summary>
     /// The model's words as one line, with runs of spaces and line breaks made one space, or nothing if they are longer

@@ -147,7 +147,7 @@ public partial class WikipediaClient : IWikipedia, IDisposable
             var url = new Uri(info.GetProperty("thumburl").GetString()!);
             var about = info.GetProperty("extmetadata");
             // Without a licence, nobody has said that it may be shown.
-            if (!MediaHosts.Serves(Source.Wikipedia, url) || ValueOf("LicenseShortName") is not { } licence)
+            if (!MediaHosts.Serves(WikipediaSource.Id, url) || ValueOf("LicenseShortName") is not { } licence)
                 return null;
             return new(
                 // The query only tells Wikimedia which app asked.
@@ -199,11 +199,11 @@ public partial class WikipediaClient : IWikipedia, IDisposable
             if (room <= 0) break;
             var piece = Shorten(text, room);
             if (piece.Length == 0) break;
-            passages.Add(new(passages.Count + 1, best.Title, heading, piece, best.RevisionId, now));
+            passages.Add(new(passages.Count + 1, best.Title, heading, piece, best.RevisionId.ToString(), now) { SourceId = WikipediaSource.Id });
             room -= piece.Length;
         }
         foreach (var (page, text) in introductions)
-            passages.Add(new(passages.Count + 1, page.Title, null, text, page.RevisionId, now));
+            passages.Add(new(passages.Count + 1, page.Title, null, text, page.RevisionId.ToString(), now) { SourceId = WikipediaSource.Id });
         return passages;
     }
 

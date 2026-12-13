@@ -303,7 +303,7 @@ public sealed class JourneyWriterTests : IDisposable
     public async Task A_journey_that_uses_Wikipedia_saves_the_passages_its_text_cites()
     {
         var writer = Writer(new() { Chunks = ["Green.[2]", " Wet.[5]"] });
-        var journey = await writer.StartAsync("Leaf", "me", useWikipedia: true);
+        var journey = await writer.StartAsync("Leaf", "me", [WikipediaSource.Id]);
 
         var events = await Finish(await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.Explore));
 
@@ -312,7 +312,8 @@ public sealed class JourneyWriterTests : IDisposable
         var passage = Assert.Single(written.Passages);
         Assert.Equal(
             new PassageView(2, "Leaf", "History", "A second scripted passage, as if from the History section of the article on Leaf.",
-                "https://en.wikipedia.org/wiki/Leaf", "https://en.wikipedia.org/w/index.php?oldid=1", "CC BY-SA 4.0"),
+                "https://en.wikipedia.org/wiki/Leaf", "https://en.wikipedia.org/w/index.php?oldid=1", "CC BY-SA 4.0",
+                Link: "https://en.wikipedia.org/w/index.php?oldid=1", Locator: "1"),
             passage);
         Assert.True((await writer.FindAsync(journey.Id, "me"))!.UseWikipedia);
         await using var scope = services.CreateAsyncScope();

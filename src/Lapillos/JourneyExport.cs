@@ -23,7 +23,8 @@ public record JourneyExport(
     public const int CurrentVersion = DataVersion.Current;
     /// <summary>
     /// The oldest version an import still reads. Version 6 added who thought of a Concept, and 7 the provider of the model
-    /// that wrote a Section. Version 8 changed only the database, so its files are shaped as 7's are.
+    /// that wrote a Section. Version 8 changed only the database, so its files are shaped as 7's are. Version 9 lists each
+    /// journey's and Section's Sources by id, and gives every Passage the same fields whatever its Source.
     /// </summary>
     public const int OldestReadable = 5;
 
@@ -44,9 +45,12 @@ public record JourneyExport(
     /// <param name="Name">The starting Concept's name.</param>
     /// <param name="Subject">The broad field it belongs to. Empty until its starting Concept has been written.</param>
     /// <param name="LastReadConceptId">Where reading last stopped. Empty until a Concept has been opened.</param>
+    /// <param name="UseWikipedia">Whether <paramref name="Sources"/> holds Wikipedia. Kept for files before version 9.</param>
+    /// <param name="UseZotero">Whether <paramref name="Sources"/> holds Zotero. Kept for files before version 9.</param>
+    /// <param name="Sources">The ids of the Sources its Sections are written from, in order. Not before version 9.</param>
     public record JourneyPart(
         Guid Id, string Name, DateTime StartedAt, DateTime UpdatedAt, Subject? Subject, bool UseWikipedia, string? LastReadConceptId,
-        bool UseZotero);
+        bool UseZotero, IReadOnlyList<string>? Sources = null);
 
     /// <param name="Origin">Whether the reader or the AI thought of it.</param>
     /// <param name="Status">Unexplored or Reading. Text still being written is not saved, so it is not here.</param>
@@ -60,29 +64,52 @@ public record JourneyExport(
     /// <param name="Zotero">What the reader's Zotero library gave it.</param>
     /// <param name="TopicId">The Concept it was made into, if it was.</param>
     /// <param name="Provider">The provider of the model that wrote it, when it is known. Not before version 7.</param>
+    /// <param name="Sources">What each of the journey's Sources gave it. Not before version 9.</param>
     public record SectionPart(
         int Position, string Text, string Model, DateTime WrittenAt, SourceUse Wikipedia, string? TopicId,
         IReadOnlyList<HighlightPart> Highlights, IReadOnlyList<PassagePart> Passages, AssetView? Asset, SourceUse Zotero,
-        string? Provider = null);
+        string? Provider = null, IReadOnlyList<SectionSource>? Sources = null);
 
     /// <param name="Start">How many characters of the Section come before it, not counting spaces or citations.</param>
     public record HighlightPart(string Words, int Start, string TopicId, DateTime CreatedAt);
 
     /// <param name="Number">The number the Section's text cites it by.</param>
-    /// <param name="RevisionId">The Wikipedia article's revision, or the Zotero item's version.</param>
+    /// <param name="Source">
+    /// The id of its Source, such as <c>wikipedia</c>. Files before version 9 name Wikipedia or Zotero instead.
+    /// </param>
+    /// <param name="Text">Empty when <paramref name="TextKeptBack"/>.</param>
+    /// <param name="Locator">Which version of the item was read, such as a Wikipedia revision. Not before version 9.</param>
+    /// <param name="ItemKey">What the Source knows the item by, such as a Zotero item's key or a page's path.</param>
+    /// <param name="Link">Where it leads, built as the browser is given it. Not before version 9.</param>
+    /// <param name="TextKeptBack">
+    /// Whoever exported it chose to leave the text of the reader's own Sources out of the file. Not before version 9.
+    /// </param>
+    /// <param name="RevisionId">Files before version 9 only: the Wikipedia revision, or the Zotero item's version.</param>
     /// <param name="ArticleUrl">Wikipedia only, like <paramref name="RevisionUrl"/> and <paramref name="Licence"/>.</param>
-    /// <param name="ItemKey">Zotero only, like <paramref name="CitationKey"/> and <paramref name="Reference"/>.</param>
+    /// <param name="CitationKey">Files before version 9 only, where <paramref name="Handle"/> is now.</param>
+    /// <param name="Reference">Files before version 9 only, where <paramref name="Byline"/> is now.</param>
     public record PassagePart(
-        int Number, Source Source, string Title, string? Heading, string Text, long RevisionId, DateTime RetrievedAt,
-        string? ArticleUrl, string? RevisionUrl, string? Licence, string? ItemKey, string? CitationKey, string? Reference)
+        int Number, string Source, string Title, string? Heading, string Text, DateTime RetrievedAt,
+        string? Locator = null, string? ItemKey = null, string? Byline = null, string? Handle = null,
+        Presentation Presentation = Presentation.Prose, string? Link = null, bool TextKeptBack = false,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? RevisionId = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ArticleUrl = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RevisionUrl = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Licence = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CitationKey = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reference = null)
     {
         /// <summary>With the same links the browser is given.</summary>
-        public static PassagePart Of(Passage p)
+        /// <param name="keepText">False to leave out its text, if its Source is one of the reader's own.</param>
+        public static PassagePart Of(Passage p, bool keepText = true)
         {
             var shown = View.Of(p);
+            var keptBack = !keepText && SourceCatalog.Find(p.SourceId)?.Data.Kind != DataKind.Public;
+            var wikipedia = p.SourceId == WikipediaSource.Id;
             return new(
-                p.Number, p.Source, p.Title, p.Heading, p.Text, p.RevisionId, p.RetrievedAt,
-                shown.ArticleUrl, shown.RevisionUrl, shown.Licence, p.ItemKey, p.CitationKey, p.Reference);
+                p.Number, p.SourceId, p.Title, p.Heading, keptBack ? "" : p.Text, p.RetrievedAt, p.Locator, p.ItemKey, p.Byline,
+                p.Handle, p.Presentation, shown.Link, keptBack,
+                ArticleUrl: wikipedia ? shown.ArticleUrl : null, RevisionUrl: shown.RevisionUrl, Licence: shown.Licence);
         }
     }
 
@@ -93,8 +120,12 @@ public record JourneyExport(
     public record VisitPart(string ConceptId, DateTime At);
 
     /// <summary>Everything in one Owner's Knowledge Journey, or nothing if there is no such journey for them.</summary>
+    /// <param name="personalText">
+    /// False to leave out the text of Passages from the reader's own Sources, such as their Zotero library. Whoever exports
+    /// decides: what those Passages are, and where they come from, stays.
+    /// </param>
     public static async Task<JourneyExport?> FindAsync(
-        LapillosDb db, Guid journeyId, string ownerId, DateTime now, CancellationToken ct = default)
+        LapillosDb db, Guid journeyId, string ownerId, DateTime now, CancellationToken ct = default, bool personalText = true)
     {
         var journey = await db.Journeys
             .Include(j => j.Concepts.OrderBy(c => c.Id))
@@ -105,13 +136,13 @@ public record JourneyExport(
             .Include(j => j.CrossLinks.OrderBy(l => l.Id))
             .AsSplitQuery()
             .SingleOrDefaultAsync(j => j.Id == journeyId && j.OwnerId == ownerId, ct);
-        return journey is null ? null : Of(journey, now);
+        return journey is null ? null : Of(journey, now, personalText);
     }
 
-    public static JourneyExport Of(KnowledgeJourney journey, DateTime now) => new(
+    public static JourneyExport Of(KnowledgeJourney journey, DateTime now, bool personalText = true) => new(
         FormatName, CurrentVersion, now,
         new(journey.Id, journey.Root.Name, journey.StartedAt, journey.UpdatedAt, journey.Subject, journey.UseWikipedia,
-            journey.LastReadConceptId is { } id ? View.Id(id) : null, journey.UseZotero),
+            journey.LastReadConceptId is { } id ? View.Id(id) : null, journey.UseZotero, journey.Sources),
         [.. journey.Concepts.Select(c => new ConceptPart(
             View.Id(c), c.Name, c.Why, c.Parent is null ? null : View.Id(c.Parent), c.Origin, c.Side, c.Tone,
             c.ExploredAt is null ? ExplorationStatus.Unexplored : ExplorationStatus.Reading, c.Summary,
@@ -119,10 +150,11 @@ public record JourneyExport(
             [.. c.Sections.OrderBy(s => s.Position).Select(s => new SectionPart(
                 s.Position, s.Text, s.Model, s.WrittenAt, s.Wikipedia, s.Topic is null ? null : View.Id(s.Topic),
                 [.. s.Highlights.OrderBy(h => h.Id).Select(h => new HighlightPart(h.Words, h.Start, View.Id(h.Topic), h.CreatedAt))],
-                [.. s.Passages.OrderBy(p => p.Number).Select(PassagePart.Of)],
+                [.. s.Passages.OrderBy(p => p.Number).Select(p => PassagePart.Of(p, personalText))],
                 s.Asset is null ? null : View.Of(s.Asset),
                 s.Zotero,
-                s.Provider))],
+                s.Provider,
+                s.Sources))],
             c.Reader))],
         [.. journey.CrossLinks.Select(l => new CrossLinkPart(
             $"l{l.Id}", View.Id(l.From), View.Id(l.To), l.Label, $"{l.From.Name} {l.Label} {l.To.Name}", l.CreatedAt))],

@@ -24,10 +24,7 @@ public enum Subject
     History, Society, Arts, IdeasAndBeliefs, EverydayLife,
 }
 
-/// <summary>Where a Passage comes from.</summary>
-public enum Source { Wikipedia, Zotero }
-
-/// <summary>What one Source, Wikipedia or the reader's Zotero library, gave a Section.</summary>
+/// <summary>What one Source, such as Wikipedia or the reader's Zotero library, gave a Section.</summary>
 public enum SourceUse
 {
     /// <summary>The journey does not use this Source.</summary>
@@ -59,10 +56,15 @@ public class KnowledgeJourney
     public DateTime StartedAt { get; private set; }
     /// <summary>When the content last changed. Opening a Concept does not count.</summary>
     public DateTime UpdatedAt { get; private set; }
-    /// <summary>Write each Section from Wikipedia's passages. Chosen when the journey starts.</summary>
-    public bool UseWikipedia { get; private set; }
-    /// <summary>Write each Section from the reader's Zotero library too. Chosen when the journey starts.</summary>
-    public bool UseZotero { get; private set; }
+    /// <summary>
+    /// The ids of the Sources each Section is written from, in the order the reader chose them, which is the order their
+    /// Passages are numbered in. Chosen when the journey starts.
+    /// </summary>
+    public List<string> Sources { get; private set; } = [];
+    /// <summary>Whether Wikipedia is among its Sources.</summary>
+    public bool UseWikipedia => Sources.Contains(WikipediaSource.Id);
+    /// <summary>Whether the reader's Zotero library is among its Sources.</summary>
+    public bool UseZotero => Sources.Contains(ZoteroSource.Id);
     /// <summary>Judged by the AI from the starting Concept. Empty until that has been written.</summary>
     public Subject? Subject { get; private set; }
     /// <summary>Where to pick up again. Empty until a Concept has been opened.</summary>
@@ -76,14 +78,13 @@ public class KnowledgeJourney
     public Concept Root => Concepts.Single(c => c.Parent is null);
 
     /// <param name="reader">Who started it, as <see cref="IReaderIdentity"/> names them.</param>
+    /// <param name="sources">The ids of the Sources to write from, in order.</param>
     public static KnowledgeJourney Start(
-        string startingConcept, string ownerId, DateTime now, bool useWikipedia = false, bool useZotero = false,
-        string? reader = null)
+        string startingConcept, string ownerId, DateTime now, IEnumerable<string>? sources = null, string? reader = null)
     {
         var journey = new KnowledgeJourney
         {
-            Id = Guid.CreateVersion7(), OwnerId = ownerId, StartedAt = now, UpdatedAt = now, UseWikipedia = useWikipedia,
-            UseZotero = useZotero,
+            Id = Guid.CreateVersion7(), OwnerId = ownerId, StartedAt = now, UpdatedAt = now, Sources = [.. (sources ?? []).Distinct()],
         };
         journey.Add(Tidy(startingConcept), "", null, ConceptOrigin.Start, now, reader);
         return journey;
@@ -94,10 +95,10 @@ public class KnowledgeJourney
     /// It counts as changed now, so that it shows first among the reader's journeys.
     /// </summary>
     public static KnowledgeJourney Imported(
-        string ownerId, DateTime startedAt, DateTime now, bool useWikipedia, bool useZotero, Subject? subject) => new()
+        string ownerId, DateTime startedAt, DateTime now, IEnumerable<string> sources, Subject? subject) => new()
     {
-        Id = Guid.CreateVersion7(), OwnerId = ownerId, StartedAt = startedAt, UpdatedAt = now, UseWikipedia = useWikipedia,
-        UseZotero = useZotero, Subject = subject,
+        Id = Guid.CreateVersion7(), OwnerId = ownerId, StartedAt = startedAt, UpdatedAt = now, Sources = [.. sources.Distinct()],
+        Subject = subject,
     };
 
     /// <summary>Where to pick up again, without counting as a Visit: for a journey just imported, once it is saved.</summary>
@@ -137,21 +138,20 @@ public class KnowledgeJourney
         [.. Concepts.Where(c => c != concept && c.Status != ExplorationStatus.Unexplored).Select(c => c.Name)],
         [.. ChildrenOf(concept).Select(c => c.Name)],
         section?.Text ?? string.Join("\n\n", concept.Sections.Select(s => s.Text)),
-        UseWikipedia,
+        Sources,
         question,
-        highlight,
-        UseZotero);
+        highlight);
 
     /// <summary>Adds finished text, with the Passages it cites. The first Section makes the Concept an explored one.</summary>
     /// <param name="provider">The provider of the model that wrote it, when it is known.</param>
+    /// <param name="sources">What each Source the journey uses gave the text.</param>
     public void AddSection(
         Concept concept, string text, string model, DateTime now,
-        SourceUse wikipedia = SourceUse.Off, IEnumerable<Passage>? cited = null, Asset? asset = null, SourceUse zotero = SourceUse.Off,
-        string? provider = null)
+        IEnumerable<SectionSource>? sources = null, IEnumerable<Passage>? cited = null, Asset? asset = null, string? provider = null)
     {
         concept.Sections.Add(new Section(concept.Sections.Count, text, model, now)
         {
-            Wikipedia = wikipedia, Zotero = zotero, Passages = [.. cited ?? []], Asset = asset, Provider = provider,
+            Sources = [.. sources ?? []], Passages = [.. cited ?? []], Asset = asset, Provider = provider,
             // A Section added to text written afresh, or to text brought back, belongs to that Version.
             Version = concept.Sections.FirstOrDefault()?.Version ?? 1,
         });
@@ -176,7 +176,7 @@ public class KnowledgeJourney
         {
             concept.Sections.Add(new Section(position, part.Text, part.Model, part.WrittenAt)
             {
-                Version = version, Provider = part.Provider, Wikipedia = part.Wikipedia, Zotero = part.Zotero,
+                Version = version, Provider = part.Provider, Sources = [.. part.Sources],
                 Passages = [.. part.Cited], Asset = part.Asset, Topic = earlier[position].Topic,
             });
         }
@@ -378,8 +378,12 @@ public class Section(int position, string text, string model, DateTime writtenAt
     /// </summary>
     public int Version { get; init; } = 1;
     public DateTime WrittenAt { get; private set; } = writtenAt;
-    public SourceUse Wikipedia { get; init; }
-    public SourceUse Zotero { get; init; }
+    /// <summary>What each Source the journey used gave it. A Source it didn't use isn't here, and counts as Off.</summary>
+    public List<SectionSource> Sources { get; init; } = [];
+    /// <summary>What Wikipedia gave it.</summary>
+    public SourceUse Wikipedia => Sources.UseOf(WikipediaSource.Id);
+    /// <summary>What the reader's Zotero library gave it.</summary>
+    public SourceUse Zotero => Sources.UseOf(ZoteroSource.Id);
     /// <summary>The Passages the text cites, by their numbers in it. Only these are kept.</summary>
     public List<Passage> Passages { get; init; } = [];
     public Asset? Asset { get; init; }
@@ -391,16 +395,33 @@ public class Section(int position, string text, string model, DateTime writtenAt
 
 /// <summary>One Section of a Concept's text, written afresh but not yet saved.</summary>
 public record RewrittenSection(
-    string Text, string Model, string? Provider, DateTime WrittenAt, SourceUse Wikipedia, SourceUse Zotero,
+    string Text, string Model, string? Provider, DateTime WrittenAt, IReadOnlyList<SectionSource> Sources,
     IReadOnlyList<Passage> Cited, Asset? Asset);
 
-/// <summary>The main image of the Wikipedia article a Section draws on. The image itself is never stored.</summary>
-/// <param name="article">The article's title.</param>
-/// <param name="author">As its file page names them. Empty when it names nobody.</param>
-public class Asset(string article, string fileName, string url, int width, int height, string? author, string licence)
+/// <summary>What one Source gave one Section.</summary>
+/// <param name="SourceId">The Source's id, as in <see cref="SourceManifest.Id"/>.</param>
+public record SectionSource(string SourceId, SourceUse Use);
+
+public static class SectionSources
 {
-    public string Article { get; private set; } = article;
-    public string FileName { get; private set; } = fileName;
+    /// <summary>What a Source gave, or Off when it wasn't used.</summary>
+    public static SourceUse UseOf(this IEnumerable<SectionSource> sources, string sourceId) =>
+        sources.FirstOrDefault(s => s.SourceId == sourceId)?.Use ?? SourceUse.Off;
+}
+
+/// <summary>
+/// The main image of what a Section draws on, such as a Wikipedia article's. The image itself is never stored: its address
+/// is on a host its Source declares in its manifest.
+/// </summary>
+/// <param name="title">What it is the image of, such as the article's title. Shown as the first cited Passage's title.</param>
+/// <param name="key">What its Source knows it by, such as a Wikipedia image's file name.</param>
+/// <param name="author">As its file page names them. Empty when it names nobody.</param>
+public class Asset(string title, string key, string url, int width, int height, string? author, string licence)
+{
+    /// <summary>The Source it comes from.</summary>
+    public string SourceId { get; init; } = WikipediaSource.Id;
+    public string Title { get; private set; } = title;
+    public string Key { get; private set; } = key;
     public string Url { get; private set; } = url;
     public int Width { get; private set; } = width;
     public int Height { get; private set; } = height;
@@ -440,38 +461,48 @@ public class CrossLink(string label, DateTime createdAt)
 
 /// <summary>
 /// A numbered piece of a Source, given to the model before it writes. The model cites it by number, and a Section keeps
-/// the Passages it cites, so that a citation can always show what it rests on.
+/// the Passages it cites, so that a citation can always show what it rests on. Any Source fills the same fields: what
+/// each means for a Source is in docs/research/source-plugins.md.
 /// </summary>
-public class Passage(int number, string title, string? heading, string text, long revisionId, DateTime retrievedAt)
+/// <param name="locator">
+/// Exactly which version of the item was read: a Wikipedia revision, a Zotero item's version, a page's date. Empty when the
+/// Source has none.
+/// </param>
+public class Passage(int number, string title, string? heading, string text, string? locator, DateTime retrievedAt)
 {
     public int Id { get; private set; }
     /// <summary>Counts from 1 within the Section that cites it.</summary>
     public int Number { get; private set; } = number;
-    public Source Source { get; init; }
-    /// <summary>The Wikipedia article it comes from, or the title of the Zotero item.</summary>
+    /// <summary>The Source it comes from, by its id.</summary>
+    public required string SourceId { get; init; }
+    /// <summary>The Wikipedia article it comes from, the title of the Zotero item, or the documentation page's title.</summary>
     public string Title { get; private set; } = title;
     /// <summary>
-    /// The article's section it comes from, empty for the introduction. For Zotero, "Abstract", "Full text" (from a
-    /// PDF) or "Web page" (from a saved page).
+    /// The part of the item it comes from: the article's or page's section, empty for the introduction. For Zotero,
+    /// "Abstract", "Full text" (from a PDF) or "Web page" (from a saved page).
     /// </summary>
     public string? Heading { get; private set; } = heading;
+    /// <summary>Empty only in a journey imported from a file that left the text of the reader's own Sources out.</summary>
     public string Text { get; private set; } = text;
-    /// <summary>
-    /// The revision of the article that was read, so that a citation can lead to exactly that text. For Zotero, the
-    /// item's version.
-    /// </summary>
-    public long RevisionId { get; private set; } = revisionId;
+    public string? Locator { get; private set; } = locator;
     public DateTime RetrievedAt { get; private set; } = retrievedAt;
-    /// <summary>The Zotero item's key, which leads to it in the reader's library.</summary>
+    /// <summary>What the Source knows the item by: a Zotero item's key, or a documentation page's path.</summary>
     public string? ItemKey { get; init; }
-    /// <summary>The Zotero item's citation key, as Better BibTeX gives it, such as <c>smith2024concrete</c>.</summary>
-    public string? CitationKey { get; init; }
-    /// <summary>Who wrote the Zotero item and when, such as "Smith and Jones, 2024".</summary>
-    public string? Reference { get; init; }
+    /// <summary>Who wrote the item and when, such as "Smith and Jones, 2024".</summary>
+    public string? Byline { get; init; }
+    /// <summary>A short handle to cite it by, such as a Zotero item's Better BibTeX key, <c>smith2024concrete</c>.</summary>
+    public string? Handle { get; init; }
+    public Presentation Presentation { get; init; }
 
     /// <summary>The same Passage under another number, for when two Sources' Passages are given to the model together.</summary>
-    public Passage Numbered(int number) => new(number, Title, Heading, Text, RevisionId, RetrievedAt)
+    public Passage Numbered(int number) => new(number, Title, Heading, Text, Locator, RetrievedAt)
     {
-        Source = Source, ItemKey = ItemKey, CitationKey = CitationKey, Reference = Reference,
+        SourceId = SourceId, ItemKey = ItemKey, Byline = Byline, Handle = Handle, Presentation = Presentation,
+    };
+
+    /// <summary>The same Passage with its text left out, for an export that keeps the reader's own Sources' text back.</summary>
+    public Passage WithoutText() => new(Number, Title, Heading, "", Locator, RetrievedAt)
+    {
+        SourceId = SourceId, ItemKey = ItemKey, Byline = Byline, Handle = Handle, Presentation = Presentation,
     };
 }

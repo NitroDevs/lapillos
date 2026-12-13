@@ -15,7 +15,7 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261212235000_CreateJourneys";
+    public override string LastMigrationId => "20261213062622_CreateJourneys";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -168,6 +168,10 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("TEXT");
 
+                b.PrimitiveCollection<string>("Sources")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
                 b.Property<DateTime>("StartedAt")
                     .HasColumnType("TEXT");
 
@@ -176,12 +180,6 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
 
                 b.Property<DateTime>("UpdatedAt")
                     .HasColumnType("TEXT");
-
-                b.Property<bool>("UseWikipedia")
-                    .HasColumnType("INTEGER");
-
-                b.Property<bool>("UseZotero")
-                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 
@@ -248,7 +246,10 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("INTEGER");
 
-                b.Property<string>("CitationKey")
+                b.Property<string>("Byline")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Handle")
                     .HasColumnType("TEXT");
 
                 b.Property<string>("Heading")
@@ -257,23 +258,25 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                 b.Property<string>("ItemKey")
                     .HasColumnType("TEXT");
 
+                b.Property<string>("Locator")
+                    .HasColumnType("TEXT");
+
                 b.Property<int>("Number")
                     .HasColumnType("INTEGER");
 
-                b.Property<string>("Reference")
+                b.Property<string>("Presentation")
+                    .IsRequired()
                     .HasColumnType("TEXT");
 
                 b.Property<DateTime>("RetrievedAt")
                     .HasColumnType("TEXT");
 
-                b.Property<long>("RevisionId")
-                    .HasColumnType("INTEGER");
-
                 b.Property<int>("SectionId")
                     .HasColumnType("INTEGER");
 
-                b.Property<string>("Source")
+                b.Property<string>("SourceId")
                     .IsRequired()
+                    .HasMaxLength(40)
                     .HasColumnType("TEXT");
 
                 b.Property<string>("Text")
@@ -324,15 +327,7 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                 b.Property<int>("Version")
                     .HasColumnType("INTEGER");
 
-                b.Property<string>("Wikipedia")
-                    .IsRequired()
-                    .HasColumnType("TEXT");
-
                 b.Property<DateTime>("WrittenAt")
-                    .HasColumnType("TEXT");
-
-                b.Property<string>("Zotero")
-                    .IsRequired()
                     .HasColumnType("TEXT");
 
                 b.HasKey("Id");
@@ -477,21 +472,26 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                         b1.Property<int>("SectionId")
                             .HasColumnType("INTEGER");
 
-                        b1.Property<string>("Article")
-                            .IsRequired()
-                            .HasColumnType("TEXT");
-
                         b1.Property<string>("Author")
-                            .HasColumnType("TEXT");
-
-                        b1.Property<string>("FileName")
-                            .IsRequired()
                             .HasColumnType("TEXT");
 
                         b1.Property<int>("Height")
                             .HasColumnType("INTEGER");
 
+                        b1.Property<string>("Key")
+                            .IsRequired()
+                            .HasColumnType("TEXT");
+
                         b1.Property<string>("Licence")
+                            .IsRequired()
+                            .HasColumnType("TEXT");
+
+                        b1.Property<string>("SourceId")
+                            .IsRequired()
+                            .HasMaxLength(40)
+                            .HasColumnType("TEXT");
+
+                        b1.Property<string>("Title")
                             .IsRequired()
                             .HasColumnType("TEXT");
 
@@ -510,7 +510,30 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                             .HasForeignKey("SectionId");
                     });
 
+                b.OwnsMany("Lapillos.SectionSource", "Sources", b1 =>
+                    {
+                        b1.Property<int>("SectionId")
+                            .HasColumnType("INTEGER");
+
+                        b1.Property<string>("SourceId")
+                            .HasMaxLength(40)
+                            .HasColumnType("TEXT");
+
+                        b1.Property<string>("Use")
+                            .IsRequired()
+                            .HasColumnType("TEXT");
+
+                        b1.HasKey("SectionId", "SourceId");
+
+                        b1.ToTable("SectionSources");
+
+                        b1.WithOwner()
+                            .HasForeignKey("SectionId");
+                    });
+
                 b.Navigation("Asset");
+
+                b.Navigation("Sources");
 
                 b.Navigation("Topic");
             });

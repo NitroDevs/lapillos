@@ -55,7 +55,7 @@ public class ScriptedLanguageModelTests
     [Fact]
     public async Task With_Wikipedia_it_cites_the_first_passage_and_loses_a_made_up_number()
     {
-        var request = new ConceptRequest(RequestKind.Explore, "Volcano", [], [], [], "", UseWikipedia: true);
+        var request = new ConceptRequest(RequestKind.Explore, "Volcano", [], [], [], "", Sources: [WikipediaSource.Id]);
 
         var events = await Run(request);
 

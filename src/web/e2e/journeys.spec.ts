@@ -403,8 +403,8 @@ test('a journey is exported as one JSON file, with its text and the passages it 
   const file = JSON.parse(await readFile(await download.path(), 'utf8'));
   expect(file).toMatchObject({
     format: 'lapillos-journey',
-    version: 8,
-    journey: { id: journeyId, name: root, subject: 'EarthAndSpace', useWikipedia: true, useZotero: false },
+    version: 9,
+    journey: { id: journeyId, name: root, subject: 'EarthAndSpace', useWikipedia: true, useZotero: false, sources: ['wikipedia'] },
     crossLinks: [],
   });
 
@@ -422,11 +422,12 @@ test('a journey is exported as one JSON file, with its text and the passages it 
     passages: [
       {
         number: 1,
-        source: 'Wikipedia',
+        source: 'wikipedia',
         title: root,
         heading: null,
         text: expect.stringContaining(`A scripted passage that introduces ${root}.`),
         revisionUrl: 'https://en.wikipedia.org/w/index.php?oldid=1',
+        link: 'https://en.wikipedia.org/w/index.php?oldid=1',
         licence: 'CC BY-SA 4.0',
       },
     ],

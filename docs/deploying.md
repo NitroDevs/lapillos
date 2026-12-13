@@ -34,6 +34,7 @@ The journeys are kept in the Docker volume `lapillos-try`, so they are still the
 | `Access__Enabled` | `true` in the image. Only a setup without Access, such as the one at home, sets it to `false` |
 | `WritingLimit__PerHour`, `WritingLimit__AtOnce` | The limits on writing, if not 60 and 4. See [Costs and limits](costs-and-limits.md) |
 | `Zotero__Library`, `Zotero__ApiKey`, `Zotero__FullText` | Optional. The Zotero library to write from, as in [Sources](sources.md#zotero). The key is a secret |
+| `Sources__KenticoDocs__Enabled` | Optional. `true` offers Kentico's documentation, as in [Sources](sources.md#kentico-documentation) |
 | `Database__WhenUnsupported` | Optional. What the server does when it starts with a database from another version: `Hold` (the default) waits for someone to choose in the app, `Rename` keeps the old one beside a new one, `Delete` deletes it. See [Database versions](database-versions.md) |
 | `Backup__Enabled`, `Backup__Endpoint`, `Backup__Bucket`, `Backup__AccessKeyId`, `Backup__SecretAccessKey` | Optional. Where to keep copies of the database, as in [Copies of the database](backups.md). The secret access key is a secret |
 

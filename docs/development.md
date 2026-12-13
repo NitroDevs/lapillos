@@ -32,7 +32,10 @@ src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept
   ScriptedWikipedia   Gives the same passages for every Concept, for trying and testing without going online
   Zotero              Searches the reader's Zotero library and numbers the passages the model writes from
   ScriptedZotero      Gives one made-up paper for every Concept, for trying and testing without a library
-  Sources             Which Sources the server can read, for the start page to offer
+  Sources             ISource and its manifest, the catalog of Sources, and which the server can read
+  BuiltInSources      Wikipedia and Zotero as Sources
+  KenticoDocs         Kentico's documentation as a Source, through its MCP server
+  McpTools            A small MCP client that calls only the tools a Source allows
   CloudflareAccess    Checks Access's token on every request, and says when the reader has to sign in again
   OffsiteBackup       Copies of the database, kept in S3-compatible storage such as R2
   StorageBucket       Just enough of S3's API for those copies, signed with Signature Version 4

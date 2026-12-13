@@ -11,8 +11,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Lapillos.Migrations;
 
 [DbContext(typeof(LapillosDb))]
-[Migration("20261212235000_CreateJourneys")]
-partial class _20261212235000_CreateJourneys
+[Migration("20261213062622_CreateJourneys")]
+partial class _20261213062622_CreateJourneys
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -166,6 +166,10 @@ partial class _20261212235000_CreateJourneys
                     .IsRequired()
                     .HasColumnType("TEXT");
 
+                b.PrimitiveCollection<string>("Sources")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
                 b.Property<DateTime>("StartedAt")
                     .HasColumnType("TEXT");
 
@@ -174,12 +178,6 @@ partial class _20261212235000_CreateJourneys
 
                 b.Property<DateTime>("UpdatedAt")
                     .HasColumnType("TEXT");
-
-                b.Property<bool>("UseWikipedia")
-                    .HasColumnType("INTEGER");
-
-                b.Property<bool>("UseZotero")
-                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 
@@ -246,7 +244,10 @@ partial class _20261212235000_CreateJourneys
                     .ValueGeneratedOnAdd()
                     .HasColumnType("INTEGER");
 
-                b.Property<string>("CitationKey")
+                b.Property<string>("Byline")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Handle")
                     .HasColumnType("TEXT");
 
                 b.Property<string>("Heading")
@@ -255,23 +256,25 @@ partial class _20261212235000_CreateJourneys
                 b.Property<string>("ItemKey")
                     .HasColumnType("TEXT");
 
+                b.Property<string>("Locator")
+                    .HasColumnType("TEXT");
+
                 b.Property<int>("Number")
                     .HasColumnType("INTEGER");
 
-                b.Property<string>("Reference")
+                b.Property<string>("Presentation")
+                    .IsRequired()
                     .HasColumnType("TEXT");
 
                 b.Property<DateTime>("RetrievedAt")
                     .HasColumnType("TEXT");
 
-                b.Property<long>("RevisionId")
-                    .HasColumnType("INTEGER");
-
                 b.Property<int>("SectionId")
                     .HasColumnType("INTEGER");
 
-                b.Property<string>("Source")
+                b.Property<string>("SourceId")
                     .IsRequired()
+                    .HasMaxLength(40)
                     .HasColumnType("TEXT");
 
                 b.Property<string>("Text")
@@ -322,15 +325,7 @@ partial class _20261212235000_CreateJourneys
                 b.Property<int>("Version")
                     .HasColumnType("INTEGER");
 
-                b.Property<string>("Wikipedia")
-                    .IsRequired()
-                    .HasColumnType("TEXT");
-
                 b.Property<DateTime>("WrittenAt")
-                    .HasColumnType("TEXT");
-
-                b.Property<string>("Zotero")
-                    .IsRequired()
                     .HasColumnType("TEXT");
 
                 b.HasKey("Id");
@@ -475,21 +470,26 @@ partial class _20261212235000_CreateJourneys
                         b1.Property<int>("SectionId")
                             .HasColumnType("INTEGER");
 
-                        b1.Property<string>("Article")
-                            .IsRequired()
-                            .HasColumnType("TEXT");
-
                         b1.Property<string>("Author")
-                            .HasColumnType("TEXT");
-
-                        b1.Property<string>("FileName")
-                            .IsRequired()
                             .HasColumnType("TEXT");
 
                         b1.Property<int>("Height")
                             .HasColumnType("INTEGER");
 
+                        b1.Property<string>("Key")
+                            .IsRequired()
+                            .HasColumnType("TEXT");
+
                         b1.Property<string>("Licence")
+                            .IsRequired()
+                            .HasColumnType("TEXT");
+
+                        b1.Property<string>("SourceId")
+                            .IsRequired()
+                            .HasMaxLength(40)
+                            .HasColumnType("TEXT");
+
+                        b1.Property<string>("Title")
                             .IsRequired()
                             .HasColumnType("TEXT");
 
@@ -508,7 +508,30 @@ partial class _20261212235000_CreateJourneys
                             .HasForeignKey("SectionId");
                     });
 
+                b.OwnsMany("Lapillos.SectionSource", "Sources", b1 =>
+                    {
+                        b1.Property<int>("SectionId")
+                            .HasColumnType("INTEGER");
+
+                        b1.Property<string>("SourceId")
+                            .HasMaxLength(40)
+                            .HasColumnType("TEXT");
+
+                        b1.Property<string>("Use")
+                            .IsRequired()
+                            .HasColumnType("TEXT");
+
+                        b1.HasKey("SectionId", "SourceId");
+
+                        b1.ToTable("SectionSources");
+
+                        b1.WithOwner()
+                            .HasForeignKey("SectionId");
+                    });
+
                 b.Navigation("Asset");
+
+                b.Navigation("Sources");
 
                 b.Navigation("Topic");
             });

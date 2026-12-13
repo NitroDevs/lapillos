@@ -6,15 +6,15 @@ public class MediaHostsTests
 {
     [Fact]
     public void Wikipedia_serves_media_from_wikimedias_image_hosts_only() =>
-        Assert.Equal(["upload.wikimedia.org", "thumb.wikimedia.org"], MediaHosts.Of(Source.Wikipedia));
+        Assert.Equal(["upload.wikimedia.org", "thumb.wikimedia.org"], MediaHosts.Of(WikipediaSource.Id));
 
     [Fact]
-    public void Zotero_serves_no_media() => Assert.Empty(MediaHosts.Of(Source.Zotero));
+    public void Zotero_serves_no_media() => Assert.Empty(MediaHosts.Of(ZoteroSource.Id));
 
     [Fact]
     public void Every_source_says_which_hosts_it_serves_media_from()
     {
-        foreach (var source in Enum.GetValues<Source>()) Assert.NotNull(MediaHosts.Of(source));
+        foreach (var source in SourceCatalog.All) Assert.NotNull(MediaHosts.Of(source.Id));
     }
 
     [Fact]
@@ -25,7 +25,7 @@ public class MediaHostsTests
     [InlineData("https://upload.wikimedia.org/wikipedia/commons/a/ab/Stone.jpg")]
     [InlineData("https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Stone.jpg/960px-Stone.jpg")]
     public void An_image_on_a_host_its_source_declares_is_served(string address) =>
-        Assert.True(MediaHosts.Serves(Source.Wikipedia, new Uri(address)));
+        Assert.True(MediaHosts.Serves(WikipediaSource.Id, new Uri(address)));
 
     [Theory]
     [InlineData("https://example.com/Stone.jpg")]
@@ -37,9 +37,9 @@ public class MediaHostsTests
     [InlineData("https://upload.wikimedia.org:8443/Stone.jpg")]
     [InlineData("https://someone@upload.wikimedia.org/Stone.jpg")]
     public void An_image_anywhere_else_is_not(string address) =>
-        Assert.False(MediaHosts.Serves(Source.Wikipedia, new Uri(address)));
+        Assert.False(MediaHosts.Serves(WikipediaSource.Id, new Uri(address)));
 
     [Fact]
     public void A_source_cant_serve_from_a_host_another_source_declares() =>
-        Assert.False(MediaHosts.Serves(Source.Zotero, new Uri("https://upload.wikimedia.org/wikipedia/commons/a/ab/Stone.jpg")));
+        Assert.False(MediaHosts.Serves(ZoteroSource.Id, new Uri("https://upload.wikimedia.org/wikipedia/commons/a/ab/Stone.jpg")));
 }

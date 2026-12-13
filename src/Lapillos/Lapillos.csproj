@@ -26,6 +26,7 @@
          vulnerability, so the version matching .NET 11 is asked for here instead. Remove once IdentityModel asks for a
          fixed one. ASP.NET Core's own JWT package has the same dependency. -->
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
+    <PackageReference Include="ModelContextProtocol.Core" Version="2.4.1" />
     <PackageReference Include="OpenAI" Version="2.15.0" />
   </ItemGroup>
 

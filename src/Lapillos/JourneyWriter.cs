@@ -26,9 +26,9 @@ public class JourneyWriter(
 
     /// <param name="reader">Who starts it, as <see cref="IReaderIdentity"/> names them.</param>
     public async Task<KnowledgeJourney> StartAsync(
-        string startingConcept, string ownerId, bool useWikipedia = false, bool useZotero = false, string? reader = null)
+        string startingConcept, string ownerId, IEnumerable<string>? sources = null, string? reader = null)
     {
-        var journey = KnowledgeJourney.Start(startingConcept, ownerId, DateTime.UtcNow, useWikipedia, useZotero, reader);
+        var journey = KnowledgeJourney.Start(startingConcept, ownerId, DateTime.UtcNow, sources, reader);
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
         db.Add(journey);
@@ -251,12 +251,12 @@ public class JourneyWriter(
                     case TextCompleteEvent complete:
                         var writtenAt = DateTime.UtcNow;
                         await ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) => journey.AddSection(
-                            concept, text.ToString(), complete.Model ?? model.Name, writtenAt, complete.Wikipedia, complete.Cited, complete.Asset, complete.Zotero,
+                            concept, text.ToString(), complete.Model ?? model.Name, writtenAt, complete.Sources, complete.Cited, complete.Asset,
                             complete.Provider));
                         events.TryWrite(new WrittenEvent(
                             writtenAt, complete.Wikipedia, [.. complete.Cited.Select(View.Of)],
                             complete.Asset is null ? null : View.Of(complete.Asset), complete.Zotero, complete.Model ?? model.Name,
-                            complete.Provider));
+                            complete.Provider, complete.Sources));
                         break;
                     case SummaryEvent s: about = s; break;
                     case CrossLinksEvent l: links = l.Links; break;
@@ -374,11 +374,11 @@ public class JourneyWriter(
                             break;
                         case TextCompleteEvent complete:
                             rewritten.Add(new(
-                                text.ToString(), complete.Model ?? writer.Name, complete.Provider, DateTime.UtcNow, complete.Wikipedia,
-                                complete.Zotero, complete.Cited, complete.Asset));
+                                text.ToString(), complete.Model ?? writer.Name, complete.Provider, DateTime.UtcNow, complete.Sources,
+                                complete.Cited, complete.Asset));
                             events.TryWrite(new RewrittenEvent(
                                 position, complete.Wikipedia, [.. complete.Cited.Select(View.Of)],
-                                complete.Asset is null ? null : View.Of(complete.Asset), complete.Zotero));
+                                complete.Asset is null ? null : View.Of(complete.Asset), complete.Zotero, complete.Sources));
                             break;
                     }
                 }

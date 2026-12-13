@@ -11,9 +11,9 @@ public class ScriptedWikipedia : IWikipedia
     public Task<WikipediaFinding> FindAsync(string concept, string? start, string? question, CancellationToken ct) => Task.FromResult(new WikipediaFinding(
     [
         new(1, concept, null, $"A scripted passage that introduces {concept}. It stands in for Wikipedia's introduction.",
-            Revision, DateTime.UtcNow),
+            Revision.ToString(), DateTime.UtcNow) { SourceId = WikipediaSource.Id },
         new(2, concept, "History", $"A second scripted passage, as if from the History section of the article on {concept}.",
-            Revision, DateTime.UtcNow),
+            Revision.ToString(), DateTime.UtcNow) { SourceId = WikipediaSource.Id },
     ], ImageFile: "Scripted.png"));
 
     public Task<Asset?> ImageAsync(string fileName, string article, CancellationToken ct) => Task.FromResult<Asset?>(new(

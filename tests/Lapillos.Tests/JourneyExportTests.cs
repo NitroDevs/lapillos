@@ -38,7 +38,7 @@ public sealed class JourneyExportTests : IDisposable
         });
         var other = await writer.StartAsync("Rivers", "me");
         await Ask(writer, other.Id, other.Root.Id, RequestKind.Explore);
-        var journey = await writer.StartAsync("Leaf", "me", useWikipedia: true);
+        var journey = await writer.StartAsync("Leaf", "me", [WikipediaSource.Id]);
         var leaf = journey.Root.Id;
         await Ask(writer, journey.Id, leaf, RequestKind.Explore);
         await Ask(writer, journey.Id, leaf, RequestKind.TellMeMore);
@@ -57,7 +57,8 @@ public sealed class JourneyExportTests : IDisposable
         var saved = (await writer.FindAsync(journey.Id, "me"))!;
         Assert.Equal(
             new JourneyExport.JourneyPart(journey.Id, "Leaf", saved.StartedAt, saved.UpdatedAt, null, true, $"c{chlorophyll}", false),
-            export.Journey);
+            export.Journey with { Sources = null });
+        Assert.Equal([WikipediaSource.Id], export.Journey.Sources!);
 
         // Every Concept, parents first, with the Related Topics nobody explored yet.
         Assert.Equal(saved.Concepts.Select(c => (View.Id(c), c.Name)), export.Concepts.Select(c => (c.Id, c.Name)));
@@ -83,12 +84,13 @@ public sealed class JourneyExportTests : IDisposable
         Assert.Equal(("Green.[2] Wet.", "fake", SourceUse.Cited), (first.Text, first.Model, first.Wikipedia));
         var passage = Assert.Single(first.Passages);
         Assert.Equal(
-            (2, "Leaf", "History", "A second scripted passage, as if from the History section of the article on Leaf.", 1L),
-            (passage.Number, passage.Title, passage.Heading, passage.Text, passage.RevisionId));
+            (2, "Leaf", "History", "A second scripted passage, as if from the History section of the article on Leaf.", "1"),
+            (passage.Number, passage.Title, passage.Heading, passage.Text, passage.Locator));
         Assert.Equal(
             ("https://en.wikipedia.org/wiki/Leaf", "https://en.wikipedia.org/w/index.php?oldid=1", "CC BY-SA 4.0"),
             (passage.ArticleUrl, passage.RevisionUrl, passage.Licence));
-        Assert.Equal((Source.Wikipedia, null, null), (passage.Source, passage.ItemKey, passage.CitationKey));
+        Assert.Equal((WikipediaSource.Id, null, null), (passage.Source, passage.ItemKey, passage.Handle));
+        Assert.Equal("https://en.wikipedia.org/w/index.php?oldid=1", passage.Link);
         Assert.Equal(SourceUse.Off, first.Zotero);
         Assert.NotEqual(default, passage.RetrievedAt);
 
@@ -128,7 +130,7 @@ public sealed class JourneyExportTests : IDisposable
     public async Task The_file_is_indented_JSON_with_names_people_can_read()
     {
         var writer = Writer(new() { Chunks = ["Green.[1]"] });
-        var journey = await writer.StartAsync("Leaf", "me", useWikipedia: true);
+        var journey = await writer.StartAsync("Leaf", "me", [WikipediaSource.Id]);
         await Ask(writer, journey.Id, journey.Root.Id, RequestKind.Explore);
 
         var json = (await Export(journey.Id, "me"))!.ToJson();

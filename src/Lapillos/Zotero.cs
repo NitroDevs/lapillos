@@ -272,9 +272,9 @@ public partial class ZoteroClient : IZotero, IDisposable
         {
             var piece = WikipediaClient.Shorten(text.Trim(), room);
             if (piece.Length == 0) return;
-            passages.Add(new(passages.Count + 1, item.Title, heading, piece, item.Version, now)
+            passages.Add(new(passages.Count + 1, item.Title, heading, piece, item.Version.ToString(), now)
             {
-                Source = Source.Zotero, ItemKey = item.Key, CitationKey = item.CitationKey, Reference = item.Reference,
+                SourceId = ZoteroSource.Id, ItemKey = item.Key, Handle = item.CitationKey, Byline = item.Reference,
             });
             room -= piece.Length;
         }

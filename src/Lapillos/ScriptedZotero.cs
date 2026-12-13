@@ -12,14 +12,14 @@ public class ScriptedZotero : IZotero
     public Task<ZoteroFinding> FindAsync(string concept, string? question, CancellationToken ct) => Task.FromResult(new ZoteroFinding(
     [
         new(1, $"A scripted paper on {concept}", "Abstract",
-            $"A scripted abstract about {concept}. It stands in for a paper in your Zotero library.", 1, DateTime.UtcNow)
+            $"A scripted abstract about {concept}. It stands in for a paper in your Zotero library.", "1", DateTime.UtcNow)
         {
-            Source = Source.Zotero, ItemKey = ItemKey, CitationKey = CitationKey, Reference = "Scripted, 2026",
+            SourceId = ZoteroSource.Id, ItemKey = ItemKey, Handle = CitationKey, Byline = "Scripted, 2026",
         },
         new(2, $"A scripted paper on {concept}", "Full text",
-            $"A scripted part of the paper's text about {concept}, as if from its PDF.", 1, DateTime.UtcNow)
+            $"A scripted part of the paper's text about {concept}, as if from its PDF.", "1", DateTime.UtcNow)
         {
-            Source = Source.Zotero, ItemKey = ItemKey, CitationKey = CitationKey, Reference = "Scripted, 2026",
+            SourceId = ZoteroSource.Id, ItemKey = ItemKey, Handle = CitationKey, Byline = "Scripted, 2026",
         },
     ]));
 }

@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Lapillos.Migrations;
 
 /// <inheritdoc />
-public partial class _20261212235000_CreateJourneys : Migration
+public partial class _20261213062622_CreateJourneys : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -19,8 +19,7 @@ public partial class _20261212235000_CreateJourneys : Migration
                 OwnerId = table.Column<string>(type: "TEXT", nullable: false),
                 StartedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
                 UpdatedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
-                UseWikipedia = table.Column<bool>(type: "INTEGER", nullable: false),
-                UseZotero = table.Column<bool>(type: "INTEGER", nullable: false),
+                Sources = table.Column<string>(type: "TEXT", nullable: false),
                 Subject = table.Column<string>(type: "TEXT", nullable: true),
                 LastReadConceptId = table.Column<int>(type: "INTEGER", nullable: true)
             },
@@ -102,6 +101,41 @@ public partial class _20261212235000_CreateJourneys : Migration
             });
 
         migrationBuilder.CreateTable(
+            name: "ModelCalls",
+            columns: table => new
+            {
+                Id = table.Column<long>(type: "INTEGER", nullable: false)
+                    .Annotation("Sqlite:Autoincrement", true),
+                At = table.Column<DateTime>(type: "TEXT", nullable: false),
+                Provider = table.Column<string>(type: "TEXT", nullable: false),
+                Model = table.Column<string>(type: "TEXT", nullable: false),
+                Kind = table.Column<string>(type: "TEXT", nullable: true),
+                JourneyId = table.Column<Guid>(type: "TEXT", nullable: true),
+                ConceptId = table.Column<int>(type: "INTEGER", nullable: true),
+                InputTokens = table.Column<long>(type: "INTEGER", nullable: false),
+                CachedInputTokens = table.Column<long>(type: "INTEGER", nullable: false),
+                OutputTokens = table.Column<long>(type: "INTEGER", nullable: false),
+                ReasoningTokens = table.Column<long>(type: "INTEGER", nullable: false),
+                Cost = table.Column<decimal>(type: "TEXT", nullable: true)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_ModelCalls", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_ModelCalls_Concepts_ConceptId",
+                    column: x => x.ConceptId,
+                    principalTable: "Concepts",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.SetNull);
+                table.ForeignKey(
+                    name: "FK_ModelCalls_Journeys_JourneyId",
+                    column: x => x.JourneyId,
+                    principalTable: "Journeys",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.SetNull);
+            });
+
+        migrationBuilder.CreateTable(
             name: "Sections",
             columns: table => new
             {
@@ -113,10 +147,9 @@ public partial class _20261212235000_CreateJourneys : Migration
                 Provider = table.Column<string>(type: "TEXT", nullable: true),
                 Version = table.Column<int>(type: "INTEGER", nullable: false),
                 WrittenAt = table.Column<DateTime>(type: "TEXT", nullable: false),
-                Wikipedia = table.Column<string>(type: "TEXT", nullable: false),
-                Zotero = table.Column<string>(type: "TEXT", nullable: false),
-                Asset_Article = table.Column<string>(type: "TEXT", nullable: true),
-                Asset_FileName = table.Column<string>(type: "TEXT", nullable: true),
+                Asset_SourceId = table.Column<string>(type: "TEXT", maxLength: 40, nullable: true),
+                Asset_Title = table.Column<string>(type: "TEXT", nullable: true),
+                Asset_Key = table.Column<string>(type: "TEXT", nullable: true),
                 Asset_Url = table.Column<string>(type: "TEXT", nullable: true),
                 Asset_Width = table.Column<int>(type: "INTEGER", nullable: true),
                 Asset_Height = table.Column<int>(type: "INTEGER", nullable: true),
@@ -213,15 +246,16 @@ public partial class _20261212235000_CreateJourneys : Migration
                 Id = table.Column<int>(type: "INTEGER", nullable: false)
                     .Annotation("Sqlite:Autoincrement", true),
                 Number = table.Column<int>(type: "INTEGER", nullable: false),
-                Source = table.Column<string>(type: "TEXT", nullable: false),
+                SourceId = table.Column<string>(type: "TEXT", maxLength: 40, nullable: false),
                 Title = table.Column<string>(type: "TEXT", nullable: false),
                 Heading = table.Column<string>(type: "TEXT", nullable: true),
                 Text = table.Column<string>(type: "TEXT", nullable: false),
-                RevisionId = table.Column<long>(type: "INTEGER", nullable: false),
+                Locator = table.Column<string>(type: "TEXT", nullable: true),
                 RetrievedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
                 ItemKey = table.Column<string>(type: "TEXT", nullable: true),
-                CitationKey = table.Column<string>(type: "TEXT", nullable: true),
-                Reference = table.Column<string>(type: "TEXT", nullable: true),
+                Byline = table.Column<string>(type: "TEXT", nullable: true),
+                Handle = table.Column<string>(type: "TEXT", nullable: true),
+                Presentation = table.Column<string>(type: "TEXT", nullable: false),
                 SectionId = table.Column<int>(type: "INTEGER", nullable: false)
             },
             constraints: table =>
@@ -229,6 +263,25 @@ public partial class _20261212235000_CreateJourneys : Migration
                 table.PrimaryKey("PK_Passages", x => x.Id);
                 table.ForeignKey(
                     name: "FK_Passages_Sections_SectionId",
+                    column: x => x.SectionId,
+                    principalTable: "Sections",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "SectionSources",
+            columns: table => new
+            {
+                SourceId = table.Column<string>(type: "TEXT", maxLength: 40, nullable: false),
+                SectionId = table.Column<int>(type: "INTEGER", nullable: false),
+                Use = table.Column<string>(type: "TEXT", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_SectionSources", x => new { x.SectionId, x.SourceId });
+                table.ForeignKey(
+                    name: "FK_SectionSources_Sections_SectionId",
                     column: x => x.SectionId,
                     principalTable: "Sections",
                     principalColumn: "Id",
@@ -286,6 +339,21 @@ public partial class _20261212235000_CreateJourneys : Migration
             columns: new[] { "OwnerId", "UpdatedAt" });
 
         migrationBuilder.CreateIndex(
+            name: "IX_ModelCalls_At",
+            table: "ModelCalls",
+            column: "At");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_ModelCalls_ConceptId",
+            table: "ModelCalls",
+            column: "ConceptId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_ModelCalls_JourneyId",
+            table: "ModelCalls",
+            column: "JourneyId");
+
+        migrationBuilder.CreateIndex(
             name: "IX_Passages_SectionId_Number",
             table: "Passages",
             columns: new[] { "SectionId", "Number" },
@@ -318,56 +386,6 @@ public partial class _20261212235000_CreateJourneys : Migration
             table: "Visits",
             column: "JourneyId");
 
-        migrationBuilder.CreateTable(
-            name: "ModelCalls",
-            columns: table => new
-            {
-                Id = table.Column<long>(type: "INTEGER", nullable: false)
-                    .Annotation("Sqlite:Autoincrement", true),
-                At = table.Column<DateTime>(type: "TEXT", nullable: false),
-                Provider = table.Column<string>(type: "TEXT", nullable: false),
-                Model = table.Column<string>(type: "TEXT", nullable: false),
-                Kind = table.Column<string>(type: "TEXT", nullable: true),
-                JourneyId = table.Column<Guid>(type: "TEXT", nullable: true),
-                ConceptId = table.Column<int>(type: "INTEGER", nullable: true),
-                InputTokens = table.Column<long>(type: "INTEGER", nullable: false),
-                CachedInputTokens = table.Column<long>(type: "INTEGER", nullable: false),
-                OutputTokens = table.Column<long>(type: "INTEGER", nullable: false),
-                ReasoningTokens = table.Column<long>(type: "INTEGER", nullable: false),
-                Cost = table.Column<decimal>(type: "TEXT", nullable: true)
-            },
-            constraints: table =>
-            {
-                table.PrimaryKey("PK_ModelCalls", x => x.Id);
-                table.ForeignKey(
-                    name: "FK_ModelCalls_Concepts_ConceptId",
-                    column: x => x.ConceptId,
-                    principalTable: "Concepts",
-                    principalColumn: "Id",
-                    onDelete: ReferentialAction.SetNull);
-                table.ForeignKey(
-                    name: "FK_ModelCalls_Journeys_JourneyId",
-                    column: x => x.JourneyId,
-                    principalTable: "Journeys",
-                    principalColumn: "Id",
-                    onDelete: ReferentialAction.SetNull);
-            });
-
-        migrationBuilder.CreateIndex(
-            name: "IX_ModelCalls_At",
-            table: "ModelCalls",
-            column: "At");
-
-        migrationBuilder.CreateIndex(
-            name: "IX_ModelCalls_ConceptId",
-            table: "ModelCalls",
-            column: "ConceptId");
-
-        migrationBuilder.CreateIndex(
-            name: "IX_ModelCalls_JourneyId",
-            table: "ModelCalls",
-            column: "JourneyId");
-
         // Keyword search over explored Concepts, kept up to date by LapillosDb.IndexAsync rather than by triggers,
         // which SQLite drops when a migration rebuilds a table. The rowid is the Concept's id. tokenchars keeps
         // "C++" and "C#" whole words.
@@ -383,16 +401,19 @@ public partial class _20261212235000_CreateJourneys : Migration
         migrationBuilder.Sql("DROP TABLE ConceptSearch;");
 
         migrationBuilder.DropTable(
-            name: "ModelCalls");
-
-        migrationBuilder.DropTable(
             name: "CrossLinks");
 
         migrationBuilder.DropTable(
             name: "Highlights");
 
         migrationBuilder.DropTable(
+            name: "ModelCalls");
+
+        migrationBuilder.DropTable(
             name: "Passages");
+
+        migrationBuilder.DropTable(
+            name: "SectionSources");
 
         migrationBuilder.DropTable(
             name: "Visits");

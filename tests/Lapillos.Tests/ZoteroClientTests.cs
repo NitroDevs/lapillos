@@ -74,8 +74,8 @@ public class ZoteroClientTests
                 (1, "Concrete that heals itself", "Abstract", "Bacteria in concrete close cracks.", "AAAA1111", "smith2024concrete", "Smith and Jones, 2024"),
                 (2, "Roman concrete", "Abstract", "Lime clasts let Roman concrete heal.", "CCCC3333", "lee2023roman", "Lee, 2023"),
             ],
-            found.Passages.Select(p => (p.Number, p.Title, p.Heading, p.Text, p.ItemKey!, p.CitationKey, p.Reference)));
-        Assert.All(found.Passages, p => Assert.Equal(Source.Zotero, p.Source));
+            found.Passages.Select(p => (p.Number, p.Title, p.Heading, p.Text, p.ItemKey!, p.Handle, p.Byline)));
+        Assert.All(found.Passages, p => Assert.Equal(ZoteroSource.Id, p.SourceId));
         // The PDF stood for its paper, which has no abstract, so it gives no passage; the note was never read.
         Assert.DoesNotContain(found.Passages, p => p.Text.Contains("private"));
         Assert.Equal(
@@ -227,7 +227,7 @@ public class ZoteroClientTests
         Assert.Null(found.Failure);
         Assert.Equal("Web page", Assert.Single(found.Passages).Heading);
         Assert.Contains("first draft of every product description", found.Passages[0].Text);
-        Assert.Equal("Rivera, 2024", found.Passages[0].Reference);
+        Assert.Equal("Rivera, 2024", found.Passages[0].Byline);
         Assert.Empty(library.Refused);
     }
 
