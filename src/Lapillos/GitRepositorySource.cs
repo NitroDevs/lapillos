@@ -5,15 +5,18 @@ using System.Text.RegularExpressions;
 
 namespace Lapillos;
 
-/// <summary>One repository to read, and the branch, tag or commit to read it at.</summary>
-public record RepositorySpec(RepositoryName Name, string Ref)
+/// <summary>One repository to read, and the branch, tag or commit to read it at, or a local folder and where it is.</summary>
+/// <param name="Folder">For a local folder, its full path on the server's disk. Empty for a GitHub repository.</param>
+public record RepositorySpec(RepositoryName Name, string Ref, string? Folder = null)
 {
-    public override string ToString() => $"{Name}@{Ref}";
+    public override string ToString() => Folder is null ? $"{Name}@{Ref}" : $"{Name} ({Folder})";
 }
 
 /// <summary>
 /// The settings of the code repositories Source. Off unless <c>Sources:Git:Repositories</c> names at least one public GitHub
-/// repository, as <c>owner/repo</c> or <c>owner/repo@ref</c>, in a list or separated by commas.
+/// repository, as <c>owner/repo</c> or <c>owner/repo@ref</c>, in a list or separated by commas, or <c>Sources:Git:Folders</c>
+/// names at least one folder on the server's disk, by its full path, in a list or separated by commas or semicolons. A
+/// folder is known by its own name, or by the one written before it as <c>name=path</c>.
 /// </summary>
 /// <param name="Folder">Where the indexes are kept. By default a folder named git beside the database.</param>
 /// <param name="Skip">Paths left out of every index besides those always left out, such as <c>docs/archive</c> or <c>*.generated.cs</c>.</param>
@@ -21,6 +24,7 @@ public record RepositorySpec(RepositoryName Name, string Ref)
 public record GitSettings(IReadOnlyList<RepositorySpec> Repositories, IReadOnlyList<string> Skip, string? Folder, bool Scripted)
 {
     public const int MaxRepositories = 10;
+    public const int MaxFolders = 10;
 
     /// <summary>The settings, or nothing when the Source is off.</summary>
     /// <exception cref="SettingsException">A repository is named in a way GitHub wouldn't know, or a setting is wrong.</exception>
@@ -31,10 +35,13 @@ public record GitSettings(IReadOnlyList<RepositorySpec> Repositories, IReadOnlyL
             ? bool.TryParse(flag, out var value) ? value : throw new SettingsException($"Sources:Git:Scripted is \"{flag}\". Set it to true or false.")
             : false;
         var names = List(section, "Repositories");
-        if (names.Count == 0 && !scripted) return null;
-        if (names.Count == 0) names = ["example/search@main"];
+        var folders = List(section, "Folders", [',', ';', '\n']);
+        if (names.Count == 0 && folders.Count == 0 && !scripted) return null;
+        if (names.Count == 0 && folders.Count == 0) names = ["example/search@main"];
         if (names.Count > MaxRepositories)
             throw new SettingsException($"Sources:Git:Repositories names {names.Count} repositories. Lapillos reads {MaxRepositories} at most.");
+        if (folders.Count > MaxFolders)
+            throw new SettingsException($"Sources:Git:Folders names {folders.Count} folders. Lapillos reads {MaxFolders} at most.");
 
         var problems = new List<string>();
         var repositories = new List<RepositorySpec>();
@@ -43,11 +50,24 @@ public record GitSettings(IReadOnlyList<RepositorySpec> Repositories, IReadOnlyL
             var at = text.IndexOf('@');
             var name = RepositoryName.Parse(at < 0 ? text : text[..at]);
             var gitRef = at < 0 ? "HEAD" : text[(at + 1)..];
-            if (name is null || !GitHubClient.IsRef(gitRef))
+            if (name is null || name.IsLocal || !GitHubClient.IsRef(gitRef))
                 problems.Add($"Sources:Git:Repositories has \"{text}\". Write each as owner/repo or owner/repo@branch, such as NitroDevs/lapillos@main.");
             else if (repositories.Any(r => r.Name == name))
                 problems.Add($"Sources:Git:Repositories names {name} twice.");
             else repositories.Add(new(name, gitRef));
+        }
+        foreach (var text in folders)
+        {
+            var equals = text.IndexOf('=');
+            var path = FullPath(equals < 0 ? text : text[(equals + 1)..].Trim());
+            var own = equals < 0 ? NameOf(path) : text[..equals].Trim();
+            if (path is null)
+                problems.Add($"Sources:Git:Folders has \"{text}\". Write each folder's full path, such as /repos/lapillos or ~/code/lapillos.");
+            else if (own is null || !RepositoryName.IsName(own))
+                problems.Add($"Sources:Git:Folders has \"{text}\", whose name can't be used. Name it before its path, as lapillos={path}, with letters, digits, dots, dashes and underscores.");
+            else if (repositories.Any(r => r.Name == RepositoryName.Local(own)))
+                problems.Add($"Sources:Git:Folders has two folders named {own}. Give one another name before its path, as {own}-2={path}.");
+            else repositories.Add(new(RepositoryName.Local(own), "", path));
         }
         var skip = List(section, "Skip");
         foreach (var pattern in skip.Where(p => p.Length > 200 || p.Contains("..") || p.Any(char.IsControl)))
@@ -57,12 +77,29 @@ public record GitSettings(IReadOnlyList<RepositorySpec> Repositories, IReadOnlyL
         return new(repositories, skip, section["Folder"]?.Trim() is { Length: > 0 } folder ? folder : null, scripted);
     }
 
-    /// <summary>A list setting, given as a list or as one value with commas.</summary>
-    private static List<string> List(IConfigurationSection section, string key)
+    /// <summary>A list setting, given as a list or as one value with commas, or with the separators given.</summary>
+    private static List<string> List(IConfigurationSection section, string key, char[]? separators = null)
     {
         var list = section.GetSection(key).GetChildren().Select(c => c.Value).OfType<string>().ToList();
         if (section[key] is { } joined) list.Add(joined);
-        return [.. list.SelectMany(v => v.Split([',', ' ', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))];
+        return [.. list.SelectMany(v => v.Split(separators ?? [',', ' ', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))];
+    }
+
+    /// <summary>A folder's full path, with <c>~</c> at the start for the home folder, or nothing when it isn't a full path.</summary>
+    private static string? FullPath(string text)
+    {
+        if (text.Length is 0 or > 1_000 || text.Any(char.IsControl)) return null;
+        if (text == "~" || text.StartsWith("~/", StringComparison.Ordinal))
+            text = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + text[1..];
+        return Path.IsPathFullyQualified(text) ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(text)) : null;
+    }
+
+    /// <summary>A folder's own name, as a name may be written, or nothing when it can't be made one.</summary>
+    private static string? NameOf(string? path)
+    {
+        if (path is null) return null;
+        var name = new string([.. Path.GetFileName(path).Select(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-' ? c : '-')]).Trim('-', '.');
+        return name.Length is > 0 and <= 100 ? name : null;
     }
 }
 
@@ -78,17 +115,22 @@ public enum RepositoryStatus
     Failed,
 }
 
-/// <summary>One repository, as the app shows it.</summary>
-/// <param name="Commit">The commit its index was read at. Empty until it is first read.</param>
+/// <summary>One repository or local folder, as the app shows it.</summary>
+/// <param name="Ref">The branch, tag or commit named in the settings, or for a local clone the branch checked out. Empty for a plain folder.</param>
+/// <param name="Commit">The commit its index was read at. Empty until it is first read, and for a local folder that isn't a git clone.</param>
 /// <param name="Problem">Why the last update failed, in words for the reader. Empty when it didn't.</param>
+/// <param name="Link">Its page on GitHub. Empty for a local folder.</param>
+/// <param name="Local">It is a folder on the server's disk.</param>
+/// <param name="Path">Where a local folder is on the server's disk. Empty for a GitHub repository.</param>
 public record RepositoryView(
     string Id, string Name, string Ref, RepositoryStatus Status, string? Commit, DateTime? IndexedAt, int Files, bool Capped,
-    string? Problem, string Link);
+    string? Problem, string? Link, bool Local = false, string? Path = null);
 
 /// <summary>
-/// Keeps an index of each repository in the settings, read once per commit. At start it opens the indexes it read before,
-/// then asks GitHub which commit each ref is at and reads any that moved, one at a time. A repository GitHub can't be
-/// reached for keeps the index it had. An update can be asked for, at most once a minute for a repository.
+/// Keeps an index of each repository and local folder in the settings, read once per commit, or for a local folder once
+/// per fingerprint of its files. At start it opens the indexes it read before, then asks GitHub which commit each ref is
+/// at, and scans each folder, and reads any that changed, one at a time. A repository GitHub can't be reached for, or a
+/// folder that can't be opened, keeps the index it had. An update can be asked for, at most once a minute for each.
 /// </summary>
 public sealed class RepositoryLibrary(GitSettings settings, IGitHub github, string folder, ILogger<RepositoryLibrary> log)
     : BackgroundService
@@ -132,8 +174,10 @@ public sealed class RepositoryLibrary(GitSettings settings, IGitHub github, stri
             return [.. settings.Repositories.Select(r =>
             {
                 var s = _states[r.Name];
-                return new RepositoryView(r.Name.ToString(), r.Name.Repo, r.Ref, s.Status, s.Index?.Commit, s.Index?.IndexedAt,
-                    s.Index?.Files ?? 0, s.Index?.Capped ?? false, s.Problem, $"https://github.com/{r.Name}");
+                var local = r.Folder is not null;
+                return new RepositoryView(r.Name.ToString(), r.Name.Repo, local ? s.Index?.Branch ?? "" : r.Ref, s.Status,
+                    s.Index is { HasCommit: true } i ? i.Commit : null, s.Index?.IndexedAt, s.Index?.Files ?? 0, s.Index?.Capped ?? false,
+                    s.Problem, local ? null : $"https://{GitRepositorySource.Host}/{r.Name}", local, r.Folder);
             })];
     }
 
@@ -189,7 +233,10 @@ public sealed class RepositoryLibrary(GitSettings settings, IGitHub github, stri
         }
     }
 
-    /// <summary>Reads one repository again if its ref is at another commit than its index. Never throws but when stopping.</summary>
+    /// <summary>
+    /// Reads one repository again if its ref is at another commit than its index, or one folder if its files changed.
+    /// Never throws but when stopping.
+    /// </summary>
     public async Task UpdateAsync(RepositorySpec spec, CancellationToken ct)
     {
         await _one.WaitAsync(ct);
@@ -198,29 +245,43 @@ public sealed class RepositoryLibrary(GitSettings settings, IGitHub github, stri
         try
         {
             var started = Stopwatch.GetTimestamp();
-            var commit = await github.CommitOfAsync(spec.Name, spec.Ref, ct);
-            if (state.Index?.Commit == commit)
-            {
-                lock (_lock) (state.Status, state.Problem) = (RepositoryStatus.Ready, null);
-                return;
-            }
-            lock (_lock) state.Status = RepositoryStatus.Indexing;
-            var file = Path.Combine(folder, $"{Prefix(spec.Name)}{commit}.sqlite");
-            building = file + ".building";
             IndexSummary summary;
-            await using (var archive = await github.ArchiveAsync(spec.Name, commit, ct))
-                summary = await RepositoryIndexer.BuildAsync(archive, building, spec.Name, commit, settings.Skip, ct);
+            string file, version;
+            if (spec.Folder is { } folderPath)
+            {
+                // A scan reads the disk without waiting on anything, so it runs apart from the server's start.
+                var scan = await Task.Run(() => LocalFolder.Scan(folderPath, settings.Skip, ct), ct);
+                if (state.Index?.Fingerprint == scan.Fingerprint)
+                {
+                    lock (_lock) (state.Status, state.Problem) = (RepositoryStatus.Ready, null);
+                    return;
+                }
+                lock (_lock) state.Status = RepositoryStatus.Indexing;
+                (file, version) = (Path.Combine(folder, $"{Prefix(spec.Name)}{scan.Fingerprint[..40]}.sqlite"), scan.Version);
+                building = file + ".building";
+                var into = building;
+                summary = await Task.Run(() => RepositoryIndexer.BuildAsync(scan, into, spec.Name, ct), ct);
+            }
+            else
+            {
+                version = await github.CommitOfAsync(spec.Name, spec.Ref, ct);
+                if (state.Index?.Commit == version)
+                {
+                    lock (_lock) (state.Status, state.Problem) = (RepositoryStatus.Ready, null);
+                    return;
+                }
+                lock (_lock) state.Status = RepositoryStatus.Indexing;
+                file = Path.Combine(folder, $"{Prefix(spec.Name)}{version}.sqlite");
+                building = file + ".building";
+                await using var archive = await github.ArchiveAsync(spec.Name, version, ct);
+                summary = await RepositoryIndexer.BuildAsync(archive, building, spec.Name, version, settings.Skip, ct);
+            }
             File.Move(building, file, overwrite: true);
             var index = new RepositoryIndex(file);
-            RepositoryIndex? old;
-            lock (_lock)
-            {
-                old = state.Index;
-                (state.Index, state.Status, state.Problem) = (index, RepositoryStatus.Ready, null);
-            }
+            lock (_lock) (state.Index, state.Status, state.Problem) = (index, RepositoryStatus.Ready, null);
             foreach (var other in Directory.EnumerateFiles(folder, $"{Prefix(spec.Name)}*.sqlite").Where(f => f != file)) TryDelete(other);
-            log.LogInformation("Read {Repository} at {Commit}: {Files} files, {Skipped} left out{Capped}, in {Elapsed:0} s",
-                spec.Name, commit[..7], summary.Files, summary.Skipped, summary.Capped ? ", stopped at the cap" : "",
+            log.LogInformation("Read {Repository} at {Version}: {Files} files, {Skipped} left out{Capped}, in {Elapsed:0} s",
+                spec.Name, version[..7], summary.Files, summary.Skipped, summary.Capped ? ", stopped at the cap" : "",
                 Stopwatch.GetElapsedTime(started).TotalSeconds);
         }
         catch (Exception e) when (!ct.IsCancellationRequested)
@@ -228,6 +289,8 @@ public sealed class RepositoryLibrary(GitSettings settings, IGitHub github, stri
             if (building.Length > 0) TryDelete(building);
             var problem = e switch
             {
+                LocalFolderException l => l.Message,
+                _ when spec.Folder is not null => "The folder couldn't be read.",
                 GitHubException { NotFound: true } => $"GitHub has no public repository {spec.Name} with \"{spec.Ref}\" in it.",
                 GitHubException { Limited: true } => "GitHub has been asked too often from this server lately. Try again in an hour.",
                 GitHubException g => g.Message,
@@ -259,7 +322,8 @@ public sealed class RepositoryLibrary(GitSettings settings, IGitHub github, stri
 }
 
 /// <summary>
-/// Public GitHub repositories, each read at one commit into an index the server searches itself. As a complement, it
+/// Public GitHub repositories, each read at one commit, and local folders, each read as it is on disk, into an index the
+/// server searches itself. As a complement, it
 /// gives the pieces of code and documentation that best match a Concept. To explore, it lists each repository's projects,
 /// dependencies, public types and features, found without AI, and a journey can start from any of them; topics the model
 /// suggests that name one of them are tied to it, so that the repository backs each with where it is used.
@@ -275,12 +339,14 @@ public sealed partial class GitRepositorySource(RepositoryLibrary library) : IEx
     private const int MaxListed = 60;
 
     public static SourceManifest Manifest { get; } = new(
-        Id, "Code repositories", "source code and documentation in public GitHub repositories, at one commit each",
+        Id, "Code repositories", "source code and documentation in code repositories, each read at one commit or as it is on disk",
         [SourceRole.Complements, SourceRole.Explorable], [Presentation.Code, Presentation.Prose], [Host], [],
-        new(DataKind.Public, ToModel.Text, SourceHosting.Anywhere), "Code and documentation from public GitHub repositories.",
+        new(DataKind.Public, ToModel.Text, SourceHosting.Anywhere), "Code and documentation from code repositories.",
         TimeSpan.FromSeconds(3), Concurrency: 4)
     {
         Link = LinkOf,
+        // A local folder is the reader's own, as their Zotero library is, so its text can be left out of an export.
+        PersonalItem = key => Split(key)?.Repository.IsLocal == true,
         PromptLabel = p => p.Byline is null ? p.Title : $"{p.Byline}: {p.Title}{(p.Heading is null ? "" : $", {p.Heading}")}",
         LegacyName = "Git",
     };
@@ -305,10 +371,14 @@ public sealed partial class GitRepositorySource(RepositoryLibrary library) : IEx
     public static bool IsPassage(string? itemKey, string? locator) =>
         Split(itemKey) is not null && locator is not null && Locator().IsMatch(locator);
 
-    /// <summary>A Passage's page on GitHub at its commit, built from its key and version, never from its text.</summary>
+    /// <summary>
+    /// A Passage's page on GitHub at its commit, built from its key and version, never from its text. Nothing for a local
+    /// folder's, whose files have no page.
+    /// </summary>
     public static string? LinkOf(Passage p)
     {
-        if (Split(p.ItemKey) is not var (repository, local) || p.Locator is null || Locator().Match(p.Locator) is not { Success: true } m)
+        if (Split(p.ItemKey) is not var (repository, local) || repository.IsLocal || p.Locator is null
+            || Locator().Match(p.Locator) is not { Success: true } m)
             return null;
         var commit = m.Groups[1].Value;
         var root = $"https://{Host}/{repository.Owner}/{repository.Repo}";
@@ -379,7 +449,7 @@ public sealed partial class GitRepositorySource(RepositoryLibrary library) : IEx
         }
         return new Passage(0, path, $"Lines {from} to {to}", text, $"{index.Commit}:{from}-{to}", now)
         {
-            SourceId = Id, ItemKey = KeyOf(index.Repository, $"file:{path}"), Byline = $"{index.Repository} at {index.Commit[..7]}",
+            SourceId = Id, ItemKey = KeyOf(index.Repository, $"file:{path}"), Byline = index.Label,
             Handle = $"{path}:{from}-{to}", Presentation = Presentation.Code,
         };
     }
@@ -393,7 +463,7 @@ public sealed partial class GitRepositorySource(RepositoryLibrary library) : IEx
     private static Passage Summary(RepositoryIndex index, string local, string title, string text, DateTime now) =>
         new(0, title, null, text, index.Commit, now)
         {
-            SourceId = Id, ItemKey = KeyOf(index.Repository, local), Byline = $"{index.Repository} at {index.Commit[..7]}",
+            SourceId = Id, ItemKey = KeyOf(index.Repository, local), Byline = index.Label,
             Presentation = Presentation.Prose,
         };
 
@@ -407,7 +477,7 @@ public sealed partial class GitRepositorySource(RepositoryLibrary library) : IEx
             case "" or "group":
                 var groups = local.Length == 0 ? index.Children("") : [.. index.Item(local) is { } g ? [g] : Array.Empty<OutlineItem>()];
                 var text = new StringBuilder();
-                if (local.Length == 0) text.AppendLine($"{index.Repository} at commit {index.Commit[..7]}: {index.Files} files read.");
+                if (local.Length == 0) text.AppendLine($"{(index.Repository.IsLocal ? index.Label : $"{index.Repository} at commit {index.Commit[..7]}")}: {index.Files} files read.");
                 foreach (var group in groups)
                 {
                     var children = index.Children(group.Key, MaxListed);
@@ -529,8 +599,8 @@ public sealed partial class GitRepositorySource(RepositoryLibrary library) : IEx
     }
 
     private static SourceItem RepositoryItem(RepositoryIndex index) => new(
-        index.Repository.ToString(), index.Repository.Repo, "repository", $"{index.Repository} at {index.Commit[..7]}", true,
-        $"https://{Host}/{index.Repository}/tree/{index.Commit}", null, null);
+        index.Repository.ToString(), index.Repository.Repo, "repository", index.Label, true,
+        index.Repository.IsLocal ? null : $"https://{Host}/{index.Repository}/tree/{index.Commit}", null, null);
 
     private static SourceItem View(RepositoryIndex index, OutlineItem item)
     {

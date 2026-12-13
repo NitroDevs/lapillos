@@ -77,6 +77,15 @@ public record SourceManifest(
     /// <c>Zotero</c>. Read from journey files of version 8 and before, and still given to the web app beside the id.
     /// </summary>
     public string LegacyName { get; init; } = Id;
+
+    /// <summary>
+    /// Whether a Passage with this item key is the reader's own, for a Source that holds both kinds, as code repositories
+    /// do. By default, whether the Source's <see cref="SourceData.Kind"/> is personal.
+    /// </summary>
+    public Func<string?, bool>? PersonalItem { get; init; }
+
+    /// <summary>Whether a Passage's text is the reader's own, so that it may be left out of an export.</summary>
+    public bool IsPersonal(string? itemKey) => Data.Kind != DataKind.Public || PersonalItem?.Invoke(itemKey) == true;
 }
 
 /// <summary>A Source as the start page sees it: what it is, and nothing secret.</summary>
@@ -191,6 +200,9 @@ public static partial class SourceCatalog
             ? link
             : null;
     }
+
+    /// <summary>Whether a Passage's text is the reader's own. A Source this build doesn't know is taken to be.</summary>
+    public static bool IsPersonal(string? sourceId, string? itemKey) => Find(sourceId)?.IsPersonal(itemKey) ?? true;
 
     /// <summary>The name the api gave a Source before Sources had ids, for the web app as it is now.</summary>
     public static string LegacyNameOf(string id) => Find(id)?.LegacyName ?? id;

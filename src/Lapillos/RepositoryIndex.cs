@@ -97,126 +97,200 @@ public static partial class RepositoryIndexer
     public static async Task<IndexSummary> BuildAsync(
         Stream archive, string file, RepositoryName repository, string commit, IReadOnlyList<string>? skip, CancellationToken ct)
     {
-        if (File.Exists(file)) File.Delete(file);
-        await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = file, Pooling = false }.ToString());
-        await connection.OpenAsync(ct);
-        Execute(connection, """
-            PRAGMA journal_mode = OFF;
-            PRAGMA synchronous = OFF;
-            CREATE TABLE Meta(Key TEXT PRIMARY KEY, Value TEXT NOT NULL);
-            CREATE TABLE Files(Id INTEGER PRIMARY KEY, Path TEXT NOT NULL UNIQUE, Language TEXT, Lines INTEGER NOT NULL, Text TEXT NOT NULL);
-            CREATE VIRTUAL TABLE Chunks USING fts5(Path, Words, Text, FileId UNINDEXED, StartLine UNINDEXED, EndLine UNINDEXED);
-            CREATE TABLE Items(Key TEXT PRIMARY KEY, Kind INTEGER NOT NULL, Name TEXT NOT NULL, Parent TEXT NOT NULL,
-                Detail TEXT, Path TEXT, Line INTEGER, Position INTEGER NOT NULL);
-            CREATE INDEX ItemsByParent ON Items(Parent, Position);
-            CREATE TABLE Links(FromKey TEXT NOT NULL, ToKey TEXT NOT NULL, Detail TEXT, Path TEXT NOT NULL, Line INTEGER NOT NULL);
-            CREATE INDEX LinksFrom ON Links(FromKey);
-            CREATE INDEX LinksTo ON Links(ToKey);
-            """);
-
-        var outline = new OutlineBuilder();
-        int files = 0, skipped = 0, entries = 0;
-        long characters = 0;
-        var capped = false;
-        await using (var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(ct))
+        await using var writer = await IndexWriter.CreateAsync(file, ct);
+        await using var unpacked = new CappedStream(new GZipStream(archive, CompressionMode.Decompress), MaxUnpackedBytes);
+        await using var reader = new TarReader(unpacked);
+        var buffer = new byte[MaxFileBytes];
+        string? top = null;
+        var entries = 0;
+        while (await reader.GetNextEntryAsync(copyData: false, ct) is { } entry)
         {
-            var addFile = Command(connection, transaction,
-                "INSERT INTO Files(Path, Language, Lines, Text) VALUES ($path, $language, $lines, $text) RETURNING Id",
-                "$path", "$language", "$lines", "$text");
-            var addChunk = Command(connection, transaction,
-                "INSERT INTO Chunks(Path, Words, Text, FileId, StartLine, EndLine) VALUES ($path, $words, $text, $file, $start, $end)",
-                "$path", "$words", "$text", "$file", "$start", "$end");
-
-            await using var unpacked = new CappedStream(new GZipStream(archive, CompressionMode.Decompress), MaxUnpackedBytes);
-            await using var reader = new TarReader(unpacked);
-            var buffer = new byte[MaxFileBytes];
-            string? top = null;
-            while (await reader.GetNextEntryAsync(copyData: false, ct) is { } entry)
+            if (++entries > MaxEntries)
             {
-                if (++entries > MaxEntries)
-                {
-                    capped = true;
-                    break;
-                }
-                if (entry.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile)) continue;
-                top ??= entry.Name.Split('/')[0];
-                if (!entry.Name.StartsWith(top + "/", StringComparison.Ordinal)
-                    || PathOf(entry.Name) is not { } path || IsSkipped(path, skip) || entry.Length > MaxFileBytes || entry.DataStream is null)
-                {
-                    skipped++;
-                    continue;
-                }
-                if (files >= MaxFiles || characters >= MaxCharacters)
-                {
-                    capped = true;
-                    skipped++;
-                    continue;
-                }
-
-                var length = 0;
-                while (length < entry.Length && await entry.DataStream.ReadAsync(buffer.AsMemory(length, (int)entry.Length - length), ct) is var read and > 0)
-                    length += read;
-                if (TextOf(buffer.AsSpan(0, length)) is not { } text)
-                {
-                    skipped++;
-                    continue;
-                }
-
-                var lines = text.Split('\n');
-                var language = CodeLanguage.Of(path);
-                Set(addFile, path, language, lines.Length, text);
-                var id = (long)(await addFile.ExecuteScalarAsync(ct))!;
-                for (var start = 0; start < lines.Length; start += ChunkStep)
-                {
-                    var end = Math.Min(lines.Length, start + ChunkLines);
-                    var chunk = string.Join('\n', lines[start..end]);
-                    if (string.IsNullOrWhiteSpace(chunk)) continue;
-                    Set(addChunk, path, WordsOf(path, chunk), chunk, id, start + 1, end);
-                    await addChunk.ExecuteNonQueryAsync(ct);
-                    if (end == lines.Length) break;
-                }
-                outline.Read(path, text);
-                files++;
-                characters += text.Length;
+                writer.Capped = true;
+                break;
+            }
+            if (entry.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile)) continue;
+            top ??= entry.Name.Split('/')[0];
+            if (!entry.Name.StartsWith(top + "/", StringComparison.Ordinal)
+                || PathOf(entry.Name) is not { } path || IsSkipped(path, skip) || entry.Length > MaxFileBytes || entry.DataStream is null)
+            {
+                writer.Skipped++;
+                continue;
+            }
+            if (writer.Full)
+            {
+                writer.Skip(capped: true);
+                continue;
             }
 
-            outline.Finish();
-            var addItem = Command(connection, transaction,
+            var length = 0;
+            while (length < entry.Length && await entry.DataStream.ReadAsync(buffer.AsMemory(length, (int)entry.Length - length), ct) is var read and > 0)
+                length += read;
+            await writer.AddAsync(path, buffer.AsMemory(0, length), ct);
+        }
+        return await writer.FinishAsync(repository, commit, [], ct);
+    }
+
+    /// <summary>
+    /// Builds an index at <paramref name="file"/>, replacing any there, from the files a scan of a local folder found. Each
+    /// file is read again as it is now, and passed over if it has grown past the largest read or is no longer a plain file.
+    /// </summary>
+    public static async Task<IndexSummary> BuildAsync(FolderScan scan, string file, RepositoryName repository, CancellationToken ct)
+    {
+        await using var writer = await IndexWriter.CreateAsync(file, ct);
+        writer.Skipped = scan.Skipped;
+        writer.Capped = scan.Capped;
+        foreach (var found in scan.Files)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (writer.Full)
+            {
+                writer.Skip(capped: true);
+                continue;
+            }
+            if (LocalFolder.Read(found) is not { } bytes)
+            {
+                writer.Skipped++;
+                continue;
+            }
+            await writer.AddAsync(found.Path, bytes, ct);
+        }
+        return await writer.FinishAsync(repository, scan.Version, [
+            ("fingerprint", scan.Fingerprint), ("head", scan.Head ?? ""), ("branch", scan.Branch ?? "")], ct);
+    }
+
+    /// <summary>Writes one index: its files, their pieces for searching, the outline and what it was read from.</summary>
+    private sealed class IndexWriter : IAsyncDisposable
+    {
+        private readonly SqliteConnection _connection;
+        private readonly SqliteTransaction _transaction;
+        private readonly SqliteCommand _addFile;
+        private readonly SqliteCommand _addChunk;
+        private readonly OutlineBuilder _outline = new();
+        private int _files;
+        private long _characters;
+        private bool _finished;
+
+        public int Skipped { get; set; }
+        public bool Capped { get; set; }
+
+        /// <summary>As many files or characters are read as an index takes.</summary>
+        public bool Full => _files >= MaxFiles || _characters >= MaxCharacters;
+
+        private IndexWriter(SqliteConnection connection, SqliteTransaction transaction)
+        {
+            (_connection, _transaction) = (connection, transaction);
+            _addFile = Command(connection, transaction,
+                "INSERT INTO Files(Path, Language, Lines, Text) VALUES ($path, $language, $lines, $text) RETURNING Id",
+                "$path", "$language", "$lines", "$text");
+            _addChunk = Command(connection, transaction,
+                "INSERT INTO Chunks(Path, Words, Text, FileId, StartLine, EndLine) VALUES ($path, $words, $text, $file, $start, $end)",
+                "$path", "$words", "$text", "$file", "$start", "$end");
+        }
+
+        public static async Task<IndexWriter> CreateAsync(string file, CancellationToken ct)
+        {
+            if (File.Exists(file)) File.Delete(file);
+            var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = file, Pooling = false }.ToString());
+            await connection.OpenAsync(ct);
+            Execute(connection, """
+                PRAGMA journal_mode = OFF;
+                PRAGMA synchronous = OFF;
+                CREATE TABLE Meta(Key TEXT PRIMARY KEY, Value TEXT NOT NULL);
+                CREATE TABLE Files(Id INTEGER PRIMARY KEY, Path TEXT NOT NULL UNIQUE, Language TEXT, Lines INTEGER NOT NULL, Text TEXT NOT NULL);
+                CREATE VIRTUAL TABLE Chunks USING fts5(Path, Words, Text, FileId UNINDEXED, StartLine UNINDEXED, EndLine UNINDEXED);
+                CREATE TABLE Items(Key TEXT PRIMARY KEY, Kind INTEGER NOT NULL, Name TEXT NOT NULL, Parent TEXT NOT NULL,
+                    Detail TEXT, Path TEXT, Line INTEGER, Position INTEGER NOT NULL);
+                CREATE INDEX ItemsByParent ON Items(Parent, Position);
+                CREATE TABLE Links(FromKey TEXT NOT NULL, ToKey TEXT NOT NULL, Detail TEXT, Path TEXT NOT NULL, Line INTEGER NOT NULL);
+                CREATE INDEX LinksFrom ON Links(FromKey);
+                CREATE INDEX LinksTo ON Links(ToKey);
+                """);
+            return new IndexWriter(connection, (SqliteTransaction)await connection.BeginTransactionAsync(ct));
+        }
+
+        public void Skip(bool capped)
+        {
+            Skipped++;
+            Capped |= capped;
+        }
+
+        /// <summary>Adds one file, if it is text. A file that looks binary or minified is counted as left out.</summary>
+        public async Task AddAsync(string path, ReadOnlyMemory<byte> bytes, CancellationToken ct)
+        {
+            if (TextOf(bytes.Span) is not { } text)
+            {
+                Skipped++;
+                return;
+            }
+            var lines = text.Split('\n');
+            Set(_addFile, path, CodeLanguage.Of(path), lines.Length, text);
+            var id = (long)(await _addFile.ExecuteScalarAsync(ct))!;
+            for (var start = 0; start < lines.Length; start += ChunkStep)
+            {
+                var end = Math.Min(lines.Length, start + ChunkLines);
+                var chunk = string.Join('\n', lines[start..end]);
+                if (string.IsNullOrWhiteSpace(chunk)) continue;
+                Set(_addChunk, path, WordsOf(path, chunk), chunk, id, start + 1, end);
+                await _addChunk.ExecuteNonQueryAsync(ct);
+                if (end == lines.Length) break;
+            }
+            _outline.Read(path, text);
+            _files++;
+            _characters += text.Length;
+        }
+
+        /// <summary>Writes the outline and what the index was read from, and keeps it all.</summary>
+        public async Task<IndexSummary> FinishAsync(
+            RepositoryName repository, string commit, IEnumerable<(string Key, string Value)> more, CancellationToken ct)
+        {
+            _outline.Finish();
+            var addItem = Command(_connection, _transaction,
                 "INSERT INTO Items(Key, Kind, Name, Parent, Detail, Path, Line, Position) VALUES ($key, $kind, $name, $parent, $detail, $path, $line, $position)",
                 "$key", "$kind", "$name", "$parent", "$detail", "$path", "$line", "$position");
             var position = 0;
-            foreach (var item in outline.Items.OrderBy(i => i.Parent, StringComparer.Ordinal).ThenBy(i => i.Kind)
+            foreach (var item in _outline.Items.OrderBy(i => i.Parent, StringComparer.Ordinal).ThenBy(i => i.Kind)
                          .ThenBy(i => Array.IndexOf(OutlineBuilder.Groups, i.Key))
                          .ThenBy(i => IsAside(i.Path)).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase))
             {
                 Set(addItem, item.Key, (int)item.Kind, item.Name, item.Parent, item.Detail, item.Path, item.Line, position++);
                 await addItem.ExecuteNonQueryAsync(ct);
             }
-            var addLink = Command(connection, transaction,
+            var addLink = Command(_connection, _transaction,
                 "INSERT INTO Links(FromKey, ToKey, Detail, Path, Line) VALUES ($from, $to, $detail, $path, $line)",
                 "$from", "$to", "$detail", "$path", "$line");
-            foreach (var link in outline.Links)
+            foreach (var link in _outline.Links)
             {
                 Set(addLink, link.From, link.To, link.Detail, link.Path, link.Line);
                 await addLink.ExecuteNonQueryAsync(ct);
             }
 
-            var meta = Command(connection, transaction, "INSERT INTO Meta(Key, Value) VALUES ($key, $value)", "$key", "$value");
+            var meta = Command(_connection, _transaction, "INSERT INTO Meta(Key, Value) VALUES ($key, $value)", "$key", "$value");
+            var culture = System.Globalization.CultureInfo.InvariantCulture;
             foreach (var (key, value) in new[]
                      {
-                         ("schema", SchemaVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-                         ("repository", repository.ToString()), ("commit", commit),
-                         ("indexedAt", DateTime.UtcNow.ToString("O")), ("files", files.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-                         ("capped", capped ? "true" : "false"),
-                     })
+                         ("schema", SchemaVersion.ToString(culture)), ("repository", repository.ToString()), ("commit", commit),
+                         ("indexedAt", DateTime.UtcNow.ToString("O")), ("files", _files.ToString(culture)),
+                         ("capped", Capped ? "true" : "false"),
+                     }.Concat(more))
             {
                 Set(meta, key, value);
                 await meta.ExecuteNonQueryAsync(ct);
             }
-            await transaction.CommitAsync(ct);
+            await _transaction.CommitAsync(ct);
+            _finished = true;
+            Execute(_connection, "INSERT INTO Chunks(Chunks) VALUES('optimize');");
+            return new IndexSummary(_files, Skipped, _characters, Capped);
         }
-        Execute(connection, "INSERT INTO Chunks(Chunks) VALUES('optimize');");
-        return new IndexSummary(files, skipped, characters, capped);
+
+        public async ValueTask DisposeAsync()
+        {
+            if (!_finished) await _transaction.DisposeAsync();
+            await _addFile.DisposeAsync();
+            await _addChunk.DisposeAsync();
+            await _connection.DisposeAsync();
+        }
     }
 
     /// <summary>
@@ -301,6 +375,9 @@ public sealed class RepositoryIndex
         IndexedAt = DateTime.Parse(meta["indexedAt"], null, System.Globalization.DateTimeStyles.RoundtripKind);
         Files = int.Parse(meta["files"], System.Globalization.CultureInfo.InvariantCulture);
         Capped = meta.GetValueOrDefault("capped") == "true";
+        Fingerprint = meta.GetValueOrDefault("fingerprint") is { Length: > 0 } fingerprint ? fingerprint : null;
+        Head = meta.GetValueOrDefault("head") is { Length: > 0 } head && GitHubClient.IsCommit(head) ? head : null;
+        Branch = meta.GetValueOrDefault("branch") is { Length: > 0 } branch ? branch : null;
     }
 
     private readonly string _connectionString;
@@ -311,6 +388,26 @@ public sealed class RepositoryIndex
     public DateTime IndexedAt { get; }
     public int Files { get; }
     public bool Capped { get; }
+
+    /// <summary>
+    /// For a local folder, what its files were when read, so that a check can tell whether any changed. Its first 40
+    /// digits are the <see cref="Commit"/> of a folder that isn't a git clone. Empty for a GitHub repository.
+    /// </summary>
+    public string? Fingerprint { get; }
+
+    /// <summary>For a local git clone, the commit checked out when it was read, edits not yet committed aside.</summary>
+    public string? Head { get; }
+
+    /// <summary>For a local git clone, the branch checked out when it was read. Empty when none was.</summary>
+    public string? Branch { get; }
+
+    /// <summary>Whether <see cref="Commit"/> is a git commit, rather than a local folder's fingerprint.</summary>
+    public bool HasCommit => !Repository.IsLocal || Head is not null;
+
+    /// <summary>Where a Passage from this index comes from, in a few words, such as <c>NitroDevs/lapillos at 5c41b7e</c>.</summary>
+    public string Label => Repository.IsLocal
+        ? $"{Repository.Repo}, a local folder" + (Head is null ? "" : $", at {Head[..7]}")
+        : $"{Repository} at {Commit[..7]}";
 
     /// <summary>
     /// The pieces of files that best match the words, best first, at most two from a file. Every word is quoted, as

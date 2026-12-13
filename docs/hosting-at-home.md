@@ -71,6 +71,30 @@ docker compose cp ./lapillos-copy/. lapillos:/data
 docker compose start
 ```
 
+## Code from folders on this computer
+
+Lapillos can read code from folders on the computer it runs on, as in [Sources](sources.md#a-folder-on-the-servers-disk).
+The container can't see the computer's folders until they are mounted into it, so mount each one read-only, under
+`/repos`, by adding a line to the `volumes` of the `lapillos` service in `compose.yaml`, as the commented one there
+shows:
+
+```yaml
+    volumes:
+      - data:/data
+      - ~/code/lapillos:/repos/lapillos:ro
+```
+
+Then name the folders as the container sees them, in `.env`:
+
+```bash
+Sources__Git__Folders=/repos/lapillos
+```
+
+and run `docker compose up --detach` again. `:ro` makes the mount read-only, so nothing in the container can change
+your code, whatever the server does. Mount only the folders you want read, not your whole home folder. The server runs
+as its own user in the container, so on Linux the files need to be readable by every user, as files usually are. The
+indexes it builds are kept in the database's volume, in `/data/git`, never in your folders.
+
 ## Getting a newer version
 
 Get the new code, then build and start it:

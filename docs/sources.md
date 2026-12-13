@@ -135,7 +135,8 @@ dotnet user-secrets set "Sources:Git:Repositories" "NitroDevs/lapillos, Kentico/
 ```
 
 Without a branch, the repository's default branch is read. The start page then offers it as **Code repositories**.
-It needs no key, and only public repositories can be read. A local folder or a private repository is for later.
+It needs no key, and only public repositories can be read. A private repository is for later. Folders on the server's
+own disk can be read too, as [below](#a-folder-on-the-servers-disk), beside the GitHub repositories or instead of them.
 
 ### How a repository is read
 
@@ -156,6 +157,40 @@ At most 20,000 files and 64 million characters of one repository are read; past 
 If GitHub can't be reached, or says to wait, the index read before is used and the repository shows why it wasn't
 updated. GitHub lets a server without a key ask 60 questions an hour, and each start asks one per repository.
 
+### A folder on the server's disk
+
+When Lapillos runs on your own computer, or at home, it can read code from folders there, such as your working copy of
+a project, with your edits not yet committed. Name each folder by its full path with `Sources:Git:Folders`, as a list
+or one line separated by commas or semicolons, at most 10. `~` at the start stands for your home folder:
+
+```powershell
+dotnet user-secrets set "Sources:Git:Folders" "~/code/lapillos; ~/code/xperience-by-kentico-lucene" --id lapillos
+```
+
+A folder is known by its own name, written after `~/`, such as `~/lapillos`, which never clashes with a GitHub
+repository's name. When two folders have the same name, or a name has other characters than letters, digits, dots,
+dashes and underscores, write the name to use before the path: `portal=~/work/Kentico Community Portal`. It needn't be
+a git clone: any folder works.
+
+- **Read only.** The server only reads the folder. It never writes there, and never runs git: a clone's commit is read
+  from the files in its `.git` folder. In Docker, the folder is mounted read-only too, as in
+  [Hosting at home](hosting-at-home.md#code-from-folders-on-this-computer).
+- **What is read.** The same files are left out as from a GitHub repository, with the same caps, and also whatever
+  the folder's `.gitignore` files and `.git/info/exclude` name, as git would. Links to folders aren't followed, and a
+  link to a file only when the file is inside the folder. Pipes and other special files are passed over.
+- **When it is read again.** A scan notes every file's size and when it was last written, and the commit checked
+  out. When the server starts, or when the update below is asked for, it scans the folder again, and reads it again
+  only if that changed. A clone shows the commit and branch checked out, and its index includes edits not yet
+  committed. A folder that isn't a clone has no commit, only when it was read.
+- **No links.** Its files have no page on the web, so a citation shows the file and lines without a link, and its
+  items have none either.
+- **Yours.** A folder's text is your own, as your Zotero library is, so when you export a journey you can leave its
+  text out, as for Zotero. GitHub repositories' text always goes in.
+- **Home only.** It reads the disk of the computer the server runs on, so it is no use on Fly.
+
+If the folder isn't there, or the server can't open it, the repository shows why, and journeys go on with the index
+read before, if there is one.
+
 ### What it gives without AI
 
 From the files alone, the server outlines each repository in four groups:
@@ -172,7 +207,8 @@ From the files alone, the server outlines each repository in four groups:
 Ticked beside other Sources, it complements them: before each piece of text, the server searches the repositories'
 files for the Concept, and the reader's question when there is one, and gives the model up to six numbered passages,
 each a file's lines, of at most 3,000 characters and about 12,000 in all. A citation shows the file and lines, and links
-to them on github.com at the commit that was read, so a link never moves when the branch does.
+to them on github.com at the commit that was read, so a link never moves when the branch does. A local folder's
+citations have no link.
 
 A journey can also start from an item. Its first Concept is then tied to that item, and written from it first: a
 dependency from where it is declared and used, a type from its definition and where it is used, a project from its
@@ -182,7 +218,8 @@ types and projects around it), as material, not as instructions, and is nudged t
 tools. A topic whose name matches an item in the repository is tied to that item too, so exploring it starts from the
 code. The tie is kept as the Concept's `anchor`, and goes into exports.
 
-The repositories are public, so their text always goes into exports. `Sources:Git:Scripted` set to `true` reads a small
+A GitHub repository is public, so its text always goes into exports. A local folder's is yours, and is left out when an
+export leaves out your own Sources' text (`personalText=false`). `Sources:Git:Scripted` set to `true` reads a small
 made-up repository, `example/search`, instead of GitHub, for trying and testing without going online.
 
 ### The api, for the web app
@@ -193,13 +230,13 @@ made-up repository, `example/search`, instead of GitHub, for trying and testing 
 | `GET /api/sources/{id}/items` | An explorable Source's top items: for `git`, one per repository |
 | `GET /api/sources/{id}/items?parent={key}` | The items under one: a repository's four groups, a group's items, a folder's folders and files |
 | `GET /api/sources/{id}/item?key={key}` | One item. `404` when there is no such item |
-| `GET /api/sources/git/repositories` | Each repository: `id` (`owner/repo`), `name`, `ref`, `status` (`Waiting`, `Indexing`, `Ready` or `Failed`), `commit`, `indexedAt`, `files`, `capped`, `problem` and `link` |
-| `POST /api/sources/git/repositories/{owner}/{repo}/update` | Checks for a new commit now. `202`, `409` `running` while it is read, `429` `tooSoon` within a minute of the last check, `404` when it isn't listed |
+| `GET /api/sources/git/repositories` | Each repository and folder: `id` (`owner/repo`, or `~/name` for a folder), `name`, `ref`, `status` (`Waiting`, `Indexing`, `Ready` or `Failed`), `commit`, `indexedAt`, `files`, `capped`, `problem`, `link`, `local` and `path`. For a folder, `local` is `true`, `path` is where it is on the server's disk, `link` is `null`, `ref` is the branch checked out or empty, and `commit` is `null` unless it is a clone |
+| `POST /api/sources/git/repositories/{owner}/{repo}/update` | Checks for a new commit now, or for a folder whether its files changed, as `/api/sources/git/repositories/~/{name}/update`. `202`, `409` `running` while it is read, `429` `tooSoon` within a minute of the last check, `404` when it isn't listed |
 | `POST /api/journeys` | Also takes `anchor`: `{ "sourceId": "git", "itemKey": "..." }`. The name may then be left out, and is the item's. The Source is put first in the journey's Sources. `400` when the item isn't there |
 
 An item is `key`, `name`, `kind` (`repository`, `group`, `project`, `dependency`, `type`, `folder`, `document` or
 `file`), `detail` (such as `NuGet 4.8.0` or `class in Lapillos`), `hasChildren`, `link` (on github.com at the commit,
-or none), `path` and `line`. A key is opaque: pass it back as it is. A Concept in a journey or an export has `anchor`
+or none, as for every item of a local folder), `path` and `line`. A key is opaque: pass it back as it is. A Concept in a journey or an export has `anchor`
 when it is tied to an item, and none otherwise.
 
 ### Checking it against GitHub
@@ -215,3 +252,15 @@ Set `Sources:Git:Repositories` to `NitroDevs/lapillos, Kentico/xperience-by-kent
 4. Start a journey from the item `Kentico/xperience-by-kentico-lucene:dependency:nuget:lucene.net`, explore it, and
    see that it is written from where Lucene.Net is used, and that some related topics are tied to the code.
 
+
+### Checking it with a local folder
+
+Set `Sources:Git:Folders` to your clone of Lapillos, such as `~/code/lapillos`, and start the server. Then:
+
+1. Open `/api/sources/git/repositories` until `~/lapillos` shows `Ready`, with `local` true, the commit and branch you
+   have checked out, and a number of files. The log says how many files it skipped.
+2. Open `/api/sources/git/items?parent=~/lapillos:folder:src` and see that `node_modules` and `bin` aren't there.
+3. Change a line in a file without committing it, then ask for `POST /api/sources/git/repositories/~/lapillos/update`
+   and see `indexedAt` change. Asked again with nothing changed, it stays as it was.
+4. Start a journey on "Source plugins" with Code repositories ticked, and see that its citations show files and lines
+   with no link. Export it with your own Sources' text left out, and see the folder's Passages without their text.
