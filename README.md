@@ -1,3 +1,5 @@
+<img src="src/web/public/favicon.svg" width="72" alt="" />
+
 # Lapillos
 
 A local, single-user app for exploring topics on a map. Name a Concept, read about it, then follow what
