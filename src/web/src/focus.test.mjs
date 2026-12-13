@@ -28,7 +28,7 @@ const journey = {
 };
 const inFront = (...args) => {
   const { concepts, crossLinks } = foregroundOf(journey, ...args);
-  return [[...concepts].sort(), [...crossLinks]];
+  return [[...concepts].toSorted(), [...crossLinks]];
 };
 
 test("the focused Concept brings its path, linked Concepts, Related Topics and anything Loading forward", () =>

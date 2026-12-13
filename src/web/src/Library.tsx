@@ -449,6 +449,8 @@ function useJourneys({ subject, age, sort }: LibraryView) {
   useEffect(() => {
     load(0);
     return () => asked.current?.abort();
+    // Loads again when the view changes; load itself is new each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subject, age, sort]);
 
   const remove = (gone: JourneySummary) =>

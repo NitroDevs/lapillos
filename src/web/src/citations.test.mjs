@@ -200,8 +200,7 @@ test("Sources are listed by article, and a Passage cited by two Sections once", 
 });
 
 test("a note shows the part of a Passage closest to the sentence citing it", () => {
-  const festivals =
-    "The calendar had many festivals" + ", and more".repeat(30) + ".";
+  const festivals = `The calendar had many festivals${", and more".repeat(30)}.`;
   const text = `Priests read omens. Magistrates built temples to fulfil a vow. ${festivals}`;
   assert.deepEqual(
     closestPart(text, "A magistrate might vow to build a temple."),

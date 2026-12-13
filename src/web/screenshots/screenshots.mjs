@@ -90,6 +90,8 @@ async function runApp(database, env) {
       await vite.close();
       stopServer();
       // Let go of the database before it is read.
+      // Set when the server's process exits.
+      // oxlint-disable-next-line no-unmodified-loop-condition
       while (!exited) await new Promise((r) => setTimeout(r, 100));
     },
   };

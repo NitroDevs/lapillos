@@ -50,7 +50,7 @@ export function Costs({ onClose, journey = null }: Props) {
 
   const dearest = journeyCosts?.concepts
     .filter((c) => c.cost.cost > 0)
-    .sort((a, b) => b.cost.cost - a.cost.cost)
+    .toSorted((a, b) => b.cost.cost - a.cost.cost)
     .slice(0, DEAREST);
 
   return (
@@ -145,7 +145,7 @@ function ByModel({ models }: { models: ModelCostView[] }) {
       <caption>By model</caption>
       <tbody>
         {[...models]
-          .sort((a, b) => b.cost.cost - a.cost.cost)
+          .toSorted((a, b) => b.cost.cost - a.cost.cost)
           .map((m) => (
             <tr key={`${m.provider}/${m.model}`}>
               <th scope="row">{writerLabel(m.model, m.provider)}</th>

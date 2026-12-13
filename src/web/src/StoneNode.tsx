@@ -726,8 +726,10 @@ const Section = memo(function Section({
     () => [() => rehypeHighlights(highlights ?? [])],
     [highlights],
   );
+  // Made once for each list of highlights, in a useMemo, so that Markdown keeps the same components between renders.
   const components = useMemo(
     () => ({
+      // oxlint-disable-next-line react/no-unstable-nested-components
       mark: ({
         children,
         ...props
@@ -742,6 +744,7 @@ const Section = memo(function Section({
           {children}
         </HighlightLink>
       ),
+      // oxlint-disable-next-line react/no-unstable-nested-components
       sup: ({
         children,
         ...props

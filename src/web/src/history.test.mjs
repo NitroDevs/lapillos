@@ -67,7 +67,7 @@ test("the map holds what was there at each step, and its parents always", () => 
     journeyAt(journey, history, moments, step),
   );
   assert.deepEqual(
-    held.map((j) => Object.keys(j.concepts).sort().join()),
+    held.map((j) => Object.keys(j.concepts).toSorted().join()),
     [
       "leaf",
       "green,leaf",

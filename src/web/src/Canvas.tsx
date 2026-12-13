@@ -83,12 +83,18 @@ interface CanvasProps {
 export function Canvas(props: CanvasProps) {
   return (
     <ReactFlowProvider>
-      <Map_ {...props} />
+      <JourneyMap {...props} />
     </ReactFlowProvider>
   );
 }
 
-function Map_({ saved, startAt, onLeave, onNew, onDeleted }: CanvasProps) {
+function JourneyMap({
+  saved,
+  startAt,
+  onLeave,
+  onNew,
+  onDeleted,
+}: CanvasProps) {
   /** The AI models dialog, when open: true when the reader opened it, or why writing ran out of credit. */
   const [models, setModels] = useState<RanOut | true | null>(null);
   const [showingCosts, setShowingCosts] = useState(false);
@@ -137,7 +143,7 @@ function Map_({ saved, startAt, onLeave, onNew, onDeleted }: CanvasProps) {
 
   const { concepts, crossLinks } = journey;
   const replay = useReplay(journey, (id) => bringIntoView(stones.get(id)!));
-  const isReplaying = !!replay.then;
+  const isReplaying = !!replay.asItWas;
   const active = concepts[activeId];
   const openId = isOpen ? activeId : null;
   const previous = useRef(new Map<string, Stone>());
@@ -163,7 +169,7 @@ function Map_({ saved, startAt, onLeave, onNew, onDeleted }: CanvasProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shape, openId, activeId, card, isReplaying]);
   /** What the map shows: all of the journey, or what there was of it at one step of a Replay. */
-  const shown = replay.then ?? journey;
+  const shown = replay.asItWas ?? journey;
   const shownStones = useMemo(
     () =>
       isReplaying
@@ -340,7 +346,7 @@ function Map_({ saved, startAt, onLeave, onNew, onDeleted }: CanvasProps) {
             Math.abs((s.x - here.x) * dy) + Math.abs((s.y - here.y) * dx);
           return ahead > 8 ? [{ id, cost: ahead + aside * 2, aside }] : [];
         })
-        .sort((a, b) => a.cost - b.cost);
+        .toSorted((a, b) => a.cost - b.cost);
     const all = Object.values(concepts);
     if (dx) {
       const onPath = all

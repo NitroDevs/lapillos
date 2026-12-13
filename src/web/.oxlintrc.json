@@ -1,0 +1,41 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "react"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error"
+  },
+  "rules": {
+    "react/react-in-jsx-scope": "off",
+    // The React Compiler's rules: the app doesn't use the compiler, and they flag what it couldn't optimize, as
+    // Canvas's refs to React Flow are on purpose. exhaustive-deps and rules-of-hooks stay on.
+    "react/hooks": "off",
+    "react/refs": "off",
+    "react/set-state-in-effect": "off",
+    "react/memo-dependencies": "off",
+    "react/exhaustive-effect-dependencies": "off",
+    "react/immutability": "off",
+    "react/purity": "off",
+    // Not among the template's ESLint rules: a callback's own name for its value reads better here.
+    "no-shadow": "off",
+    // Not among the template's ESLint rules either: helpers are kept beside their one use.
+    "unicorn/consistent-function-scoping": "off",
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    // == null is the one way to say null or undefined.
+    "eqeqeq": ["error", "always", { "null": "ignore" }],
+    "no-console": ["error", { "allow": ["warn", "error"] }],
+    "object-shorthand": "error",
+    "prefer-template": "error",
+    "typescript/consistent-type-imports": "error",
+    "typescript/no-import-type-side-effects": "error",
+    "typescript/switch-exhaustiveness-check": "error"
+  },
+  "ignorePatterns": ["dist/**", "test-results/**", "playwright-report/**"],
+  "overrides": [
+    {
+      "files": ["e2e/**", "screenshots/**"],
+      "rules": { "no-console": "off" }
+    }
+  ]
+}

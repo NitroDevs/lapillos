@@ -69,7 +69,7 @@ export function useReplay(
 
   return {
     /** The journey as it was, or null when not replaying. */
-    then,
+    asItWas: then,
     moment: story?.moments[step] ?? null,
     caption: story ? describe(story.moments[step], journey, story.history) : "",
     step,

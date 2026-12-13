@@ -175,7 +175,7 @@ export function App() {
 }
 
 /** Where this browser keeps the reader's last choice of a Source, for the next journey. */
-const useSourceKey = (id: string) => `lapillos.useSource.${id}`;
+const sourceChoiceKey = (id: string) => `lapillos.useSource.${id}`;
 
 /** How the start page offers a Source: what to call it, and what using it does. */
 const OFFERS: Record<string, { label: string; does: string }> = {
@@ -287,7 +287,7 @@ function Start({
           Object.fromEntries(
             s.sources.map((x) => [
               x.id,
-              localStorage.getItem(useSourceKey(x.id)) === "true",
+              localStorage.getItem(sourceChoiceKey(x.id)) === "true",
             ]),
           ),
         );
@@ -390,7 +390,7 @@ function Start({
                       const checked = e.target.checked;
                       setWanted((w) => ({ ...w, [source.id]: checked }));
                       localStorage.setItem(
-                        useSourceKey(source.id),
+                        sourceChoiceKey(source.id),
                         String(checked),
                       );
                     }}

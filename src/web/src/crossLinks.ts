@@ -95,7 +95,7 @@ export function placeLabels(
   const span = ({ curve: { a, b } }: (typeof labels)[number]) =>
     Math.hypot(a.x - b.x, a.y - b.y);
   // The shortest links have the fewest choices, so they choose first.
-  for (const label of [...labels].sort((a, b) => span(a) - span(b))) {
+  for (const label of labels.toSorted((a, b) => span(a) - span(b))) {
     const { id, curve, w, h, near } = label;
     let best = { cost: Infinity, spot: { t: near, dy: 0 } };
     for (const t of STEPS) {

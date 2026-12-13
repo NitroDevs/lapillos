@@ -67,6 +67,9 @@ export function Connections({
   const room = Math.ceil(scale * 4) / 4; // In steps, so that zooming doesn't keep moving the labels.
   const inFront = foreground ? [...foreground.crossLinks].join() : "";
   const keptBright = foreground ? [...foreground.concepts].join() : "";
+  // Placed while rendering, so that the labels are drawn where they go the first time: not a value, but kept until
+  // what they depend on changes.
+  // oxlint-disable-next-line react/void-use-memo
   useMemo(() => {
     if (!foreground) return;
     const ends = new Set<string>();
