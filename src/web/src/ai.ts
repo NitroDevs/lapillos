@@ -66,6 +66,8 @@ export interface ConceptView {
   exploredAt: string | null;
   /** The reader who thought of it, when one was named. */
   reader?: string | null;
+  /** The Person who made it: the owner for the root, null for the AI's topics and in an imported journey. */
+  readerId?: string | null;
 }
 
 /** Joins two Concepts that are not parent and child. Reads as "from label to". */
@@ -153,7 +155,33 @@ export interface JourneyView {
   crossLinks: CrossLink[];
   /** Who is reading now, when they are named, to tell their own Concepts from another reader's. */
   reader?: string | null;
+  /** The Person reading now. */
+  readerId?: string | null;
+  /** Whose journey it is. */
+  owner?: Owner;
+  /** What the Person reading may do with it. */
+  access?: JourneyAccess;
+  sharing?: Sharing;
 }
+
+/** A journey's owner. A Person with no name yet has "". */
+export interface Owner {
+  id: string;
+  name: string;
+}
+
+/** Everything as its owner, read and ask for more where it is shared to edit, or only read. */
+export type JourneyAccess = "owner" | "edit" | "read";
+
+/** Who else may see a journey: nobody, every Person to read, or every Person to edit. It only ever widens. */
+export type Sharing = "private" | "read" | "edit";
+
+/** The Person's own journeys, or other People's shared with everyone. */
+export type Whose = "mine" | "shared";
+
+/** What a journey's owner is called, for others. */
+export const ownerName = (owner: Owner | undefined) =>
+  owner?.name.trim() || "Someone";
 
 /** When each part of a journey came to the map, and where the reader went. Times are ISO 8601. */
 export interface JourneyHistory {
@@ -177,6 +205,8 @@ export interface SearchResult {
   /** Names from the root of its journey down to its parent. Empty for a root. */
   route: string[];
   exploredAt: string;
+  whose?: Whose;
+  owner?: Owner | null;
 }
 
 /** The broad field a journey belongs to, judged by the AI from its starting Concept. */
@@ -209,6 +239,9 @@ export interface JourneySummary {
   explored: number;
   /** A few of the other Concepts explored in it. */
   includes: string[];
+  owner?: Owner | null;
+  access?: JourneyAccess;
+  sharing?: Sharing;
 }
 
 export interface LibraryPage {
@@ -222,6 +255,8 @@ export interface LibraryPage {
 export interface LibraryFilter {
   subject: Subject | null;
   age: JourneyAge | null;
+  /** The Person's own journeys unless asked for those shared with them. Search looks in both. */
+  whose?: Whose;
 }
 
 export type ConceptEvent =
@@ -528,6 +563,8 @@ export interface PersonListed extends Person {
   lastSeenAt: string | null;
   sessions: number;
   journeys: number;
+  /** How many of their journeys are private. */
+  privateJourneys?: number;
   removed: boolean;
   removedAt: string | null;
   /** What their requests have cost since the 1st of this month, in UTC. */
@@ -604,6 +641,16 @@ export const signPersonOut = async (id: string) => {
     method: "POST",
   });
 };
+
+/** Deletes a removed Person's private journeys. Their shared ones stay. Answers how many went. */
+export const deletePrivateJourneys = async (id: string): Promise<number> =>
+  (
+    (await (
+      await answer(`/api/admin/people/${encodeURIComponent(id)}/journeys`, {
+        method: "DELETE",
+      })
+    ).json()) as { deleted: number }
+  ).deleted;
 
 export const removePerson = async (id: string) => {
   await answer(`/api/admin/people/${encodeURIComponent(id)}`, {
@@ -820,7 +867,12 @@ export const searchConcepts = async (
   signal?: AbortSignal,
 ): Promise<SearchResult[]> =>
   (
-    await request(`/api/search${query({ q: text, ...filter })}`, { signal })
+    await request(
+      `/api/search${query({ q: text, subject: filter.subject, age: filter.age })}`,
+      {
+        signal,
+      },
+    )
   ).json();
 
 const query = (values: Record<string, string | number | null | undefined>) =>
@@ -902,6 +954,14 @@ export async function checkModel(provider: string): Promise<ModelsView> {
 
 /** Fetches, saying only that the server couldn't be reached, or the sign-in ran out. Every other answer is the caller's. */
 const reach = send;
+
+/** Shares a journey with every Person, to read or to edit. Sharing only widens: the server refuses to narrow it. */
+export const shareJourney = async (id: string, sharing: "read" | "edit") => {
+  await answer(`/api/journeys/${encodeURIComponent(id)}/sharing`, {
+    method: "PUT",
+    json: { sharing },
+  });
+};
 
 /** Deletes a journey with everything in it, for good. */
 export const deleteJourney = async (id: string) => {

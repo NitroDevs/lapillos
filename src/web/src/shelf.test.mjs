@@ -14,6 +14,7 @@ test("the address carries what the library shows", () => {
     subject: "History",
     age: "Older",
     sort: "Largest",
+    whose: "shared",
   };
   const [pathname, search] = addressOfLibrary(view).split("?");
   assert.deepEqual(libraryIn({ pathname, search: `?${search}` }), view);

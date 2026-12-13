@@ -20,13 +20,15 @@ interface Props {
   /** Goes to All journeys, keeping the library's last place where the page knows it. */
   onHome: () => void;
   items: MenuItem[];
+  /** A line below the Menu, such as whose journey this is. */
+  note?: string | null;
 }
 
 /**
  * The same on every page: the mark and the name, which lead to All journeys, as on most sites, and a Menu of what can
  * be done from here.
  */
-export function Masthead({ onHome, items }: Props) {
+export function Masthead({ onHome, items, note }: Props) {
   const signedIn = useSignedIn();
   const isAdmin = useIsAdmin();
   const [showingYou, setShowingYou] = useState(false);
@@ -65,6 +67,7 @@ export function Masthead({ onHome, items }: Props) {
         <strong>Lapillos</strong>
       </a>
       <Menu items={all} />
+      {note && <p className="whose-journey">{note}</p>}
       {/* Outside the masthead, whose styles aren't meant for a dialog. */}
       {showingYou &&
         createPortal(

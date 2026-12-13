@@ -8,6 +8,7 @@ import {
   makeInvite,
   newInviteLink,
   removePerson,
+  deletePrivateJourneys,
   revokeInvite,
   signPersonOut,
   type EmailNotSent,
@@ -173,20 +174,7 @@ export function People({ onClose }: { onClose: () => void }) {
             <summary>Removed ({removed.length})</summary>
             <ul className="people-list">
               {removed.map((p) => (
-                <li key={p.id}>
-                  <div className="people-who">
-                    <strong>{p.name}</strong>
-                    <small>
-                      {[
-                        p.email,
-                        p.removedAt && `removed ${ago(p.removedAt)}`,
-                        journeysOf(p),
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </small>
-                  </div>
-                </li>
+                <RemovedRow key={p.id} person={p} onChanged={load} />
               ))}
             </ul>
           </details>
@@ -218,6 +206,95 @@ export function People({ onClose }: { onClose: () => void }) {
 
 const journeysOf = (p: PersonListed) =>
   p.journeys === 1 ? "1 journey" : `${p.journeys} journeys`;
+
+const privateOf = (count: number) =>
+  count === 1 ? "1 private journey" : `${count} private journeys`;
+
+/** Someone removed: their private journeys can be deleted, as nobody else can read them. Their shared ones stay. */
+function RemovedRow({
+  person,
+  onChanged,
+}: {
+  person: PersonListed;
+  onChanged: () => Promise<void>;
+}) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const count = person.privateJourneys ?? 0;
+  return (
+    <li>
+      <div className="people-who">
+        <strong>{person.name}</strong>
+        <small>
+          {[
+            person.email,
+            person.removedAt && `removed ${ago(person.removedAt)}`,
+            journeysOf(person),
+            count > 0 && `${count} private`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </small>
+      </div>
+      {count > 0 && !asking && (
+        <div className="people-buttons">
+          <button className="quiet" onClick={() => setAsking(true)}>
+            Delete their private journeys
+          </button>
+        </div>
+      )}
+      {asking && (
+        <div
+          className="people-confirm"
+          role="group"
+          aria-label={`Delete ${person.name}'s private journeys`}
+        >
+          <p>
+            Delete {person.name}’s {privateOf(count)} for good? Nobody else can
+            read them, and this can’t be undone. Journeys they shared stay.
+          </p>
+          <div className="people-buttons">
+            <button
+              className="quiet"
+              disabled={busy}
+              onClick={() => setAsking(false)}
+            >
+              Keep them
+            </button>
+            <button
+              className="danger"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                setProblem(null);
+                try {
+                  const deleted = await deletePrivateJourneys(person.id);
+                  setNote(`Deleted ${privateOf(deleted)}.`);
+                  setAsking(false);
+                  await onChanged();
+                } catch (e) {
+                  setProblem(messageOf(e));
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {busy ? "Deleting…" : `Delete ${privateOf(count)}`}
+            </button>
+          </div>
+        </div>
+      )}
+      {problem && <p role="alert">{problem}</p>}
+      {note && (
+        <p className="models-note" role="status">
+          {note}
+        </p>
+      )}
+    </li>
+  );
+}
 
 /** Makes an invite, and shows its link the one time it can be. */
 function NewInvite({

@@ -1764,6 +1764,33 @@ button:disabled {
 .masthead strong {
   font: 600 19px var(--serif);
 }
+.masthead .whose-journey {
+  margin: 0;
+  max-width: 16em;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+/* Each wider choice on a line of its own, as their words are long. */
+.share div {
+  flex-wrap: wrap;
+}
+.asks.read-only {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+.library .whose {
+  display: block;
+  color: var(--ink-soft);
+}
+.library nav.whose {
+  display: flex;
+  gap: 6px;
+}
+.face.topic[aria-disabled],
+.topics button[aria-disabled] {
+  cursor: default;
+}
 .masthead button,
 .masthead a {
   padding: 2px 0;

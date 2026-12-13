@@ -140,7 +140,7 @@ What the routes do, for the web app:
   `{ deleted }`. It is 409 `notRemoved` for a Person who isn't removed, and 404 for an unknown id. Their shared journeys
   stay, readable by everyone, and editable if shared to edit.
 
-The web app's side of slice 5, for Claude Code to build:
+The web app's side of slice 5, built:
 
 - The library: "Mine" and "Shared with me" (`whose`), with the owner's name on each shared journey, and search results
   from shared journeys marked with whose they are.
@@ -149,8 +149,10 @@ The web app's side of slice 5, for Claude Code to build:
   it asks before each step.
 - On another Person's journey, the owner's name, and no Share, Delete or Costs. Shared to read, no Explore, Tell me more,
   more topics, Question, own topic, highlight, write afresh or restore: reading, Versions, the Replay and export only.
+  Costs stays in the Menu, showing the Person's own costs without the journey's, which are the owner's to see.
 - Yours on the map from `readerId`, as above, and other People's topics with their name.
-- In export, the choice to include personal text only for the owner.
+- In export, the choice to include personal text only for the owner. The web app offers no such choice to anyone yet:
+  its export always asks for everything, and the server leaves personal text out for anyone but the owner.
 - `readOnly` and `ownerOnly` shown in the server's words, should the page and the journey disagree, such as after
   sharing changed elsewhere.
 - In People, for a removed Person with `privateJourneys`, "Delete their private journeys", which asks first and says how

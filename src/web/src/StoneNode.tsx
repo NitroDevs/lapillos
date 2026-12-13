@@ -76,6 +76,8 @@ export interface StoneData extends Record<string, unknown> {
   usesZotero: boolean;
   /** Who is reading now, when they are named. */
   reader: string | null;
+  /** The Person reading now. */
+  readerId: string | null;
 }
 export type StoneNodeType = Node<StoneData, "stone">;
 
@@ -143,7 +145,13 @@ function TopicFace({ concept, folded, alreadyOnMap }: StoneData) {
       data-failed={!!concept.error || undefined}
       data-stone={concept.id}
       tabIndex={folded ? -1 : 0}
-      title="Click to explore. Ctrl-click to explore it without leaving this one."
+      // Still reached by the arrow keys, to read what it is about.
+      aria-disabled={!actions.canEdit || undefined}
+      title={
+        actions.canEdit
+          ? "Click to explore. Ctrl-click to explore it without leaving this one."
+          : "Not explored yet. This journey is shared with you to read."
+      }
       onFocus={() => actions.setCursor(concept.id)}
       onClick={(e) =>
         e.ctrlKey || e.metaKey
@@ -166,6 +174,7 @@ function TopicFace({ concept, folded, alreadyOnMap }: StoneData) {
 /** Does what Ctrl-click does, for a reader without the key. */
 function ForLater({ concept }: { concept: Concept }) {
   const actions = useContext(StoneActionsContext);
+  if (!actions.canEdit) return null;
   return (
     <button
       className="for-later"
@@ -193,14 +202,21 @@ function PebbleFace({
   crossLinks,
   showAge,
   reader,
+  readerId,
 }: StoneData) {
   const actions = useContext(StoneActionsContext);
   const isNew = concept.status === "Reading" && !concept.opened;
   const isYours =
     concept.origin === "Section" || concept.origin === "Highlight";
-  // In a journey another reader shared, what they thought of carries their name.
-  const byOther =
-    concept.reader && concept.reader !== reader ? concept.reader : null;
+  // In a journey another reader shared, what they thought of carries their name. The Person who made it says whose it
+  // is; without one, as in an imported journey, the name does.
+  const byOther = concept.readerId
+    ? concept.readerId !== readerId
+      ? concept.reader || "Another reader"
+      : null
+    : concept.reader && concept.reader !== reader
+      ? concept.reader
+      : null;
   return (
     <button
       className="face pebble"
@@ -397,13 +413,17 @@ function CardFace({
               arriving={last && (loading || addsText(concept.busy))}
               onReadWhole={readWhole}
               // The first is what the Concept itself is about.
-              onOwnTopic={i > 0 && reading ? ownTopic : undefined}
+              onOwnTopic={
+                i > 0 && reading && (actions.canEdit || section.topic)
+                  ? ownTopic
+                  : undefined
+              }
               position={i}
               busy={!!concept.busy}
             />
           );
         })}
-        {isOpen && reading && (
+        {isOpen && reading && actions.canEdit && (
           <HighlightButton
             key={concept.id}
             conceptId={concept.id}
@@ -421,7 +441,7 @@ function CardFace({
             </p>
             {(!reading || concept.outOfQuota) && (
               <div className="failure-actions">
-                {!reading && (
+                {!reading && actions.canEdit && (
                   <button onClick={() => actions.open(concept.id)}>
                     Try again
                   </button>
@@ -442,7 +462,13 @@ function CardFace({
                 <h2>Related topics</h2>
                 {topics.map((t) => (
                   <div key={t.id}>
-                    <button onClick={() => actions.open(t.id)}>
+                    <button
+                      onClick={() => actions.open(t.id)}
+                      aria-disabled={
+                        (!actions.canEdit && t.status === "Unexplored") ||
+                        undefined
+                      }
+                    >
                       <strong>{t.name}</strong>
                       <span>{aboutTopic(t)}</span>
                     </button>
@@ -490,32 +516,38 @@ function CardFace({
         )}
       </div>
 
-      <div className="asks">
-        <QuestionBox
-          asking={concept.busy === "question"}
-          failed={concept.error !== null}
-          disabled={!reading || !!concept.busy}
-          onAsk={(question) => {
-            follow.current = sections.length;
-            actions.ask(concept.id, "question", { question });
-          }}
-        />
-        <button
-          disabled={!reading || !!concept.busy}
-          onClick={() => {
-            follow.current = sections.length;
-            actions.ask(concept.id, "tellMeMore");
-          }}
-        >
-          {concept.busy === "tellMeMore" ? "Adding more…" : "Tell me more"}
-        </button>
-        <button
-          disabled={!reading || !!concept.busy}
-          onClick={() => actions.ask(concept.id, "moreTopics")}
-        >
-          {concept.busy === "moreTopics" ? "Finding topics…" : "More topics"}
-        </button>
-      </div>
+      {actions.canEdit ? (
+        <div className="asks">
+          <QuestionBox
+            asking={concept.busy === "question"}
+            failed={concept.error !== null}
+            disabled={!reading || !!concept.busy}
+            onAsk={(question) => {
+              follow.current = sections.length;
+              actions.ask(concept.id, "question", { question });
+            }}
+          />
+          <button
+            disabled={!reading || !!concept.busy}
+            onClick={() => {
+              follow.current = sections.length;
+              actions.ask(concept.id, "tellMeMore");
+            }}
+          >
+            {concept.busy === "tellMeMore" ? "Adding more…" : "Tell me more"}
+          </button>
+          <button
+            disabled={!reading || !!concept.busy}
+            onClick={() => actions.ask(concept.id, "moreTopics")}
+          >
+            {concept.busy === "moreTopics" ? "Finding topics…" : "More topics"}
+          </button>
+        </div>
+      ) : (
+        <p className="asks read-only">
+          Shared with you to read, so it can’t be added to.
+        </p>
+      )}
 
       <div className="title-from-afar" aria-hidden="true">
         {concept.name}
@@ -560,17 +592,19 @@ function TextVersions({
   return (
     <div className="versions">
       <p>
-        <button
-          className="link"
-          disabled={busy}
-          onClick={() => actions.refresh(concept.id)}
-          title="Writes each part of the text again, with the model chosen now. The text it has now is kept, and can be brought back."
-        >
-          {concept.busy === "refresh" ? "Writing afresh…" : "Write afresh"}
-        </button>
+        {actions.canEdit && (
+          <button
+            className="link"
+            disabled={busy}
+            onClick={() => actions.refresh(concept.id)}
+            title="Writes each part of the text again, with the model chosen now. The text it has now is kept, and can be brought back."
+          >
+            {concept.busy === "refresh" ? "Writing afresh…" : "Write afresh"}
+          </button>
+        )}
         {earlier > 0 && (
           <>
-            {" · "}
+            {actions.canEdit && " · "}
             <button
               className="link"
               aria-expanded={showing}
@@ -597,7 +631,7 @@ function TextVersions({
               </span>
               {v.current ? (
                 <em>Showing now</em>
-              ) : (
+              ) : !actions.canEdit ? null : (
                 <button
                   className="link"
                   disabled={busy}

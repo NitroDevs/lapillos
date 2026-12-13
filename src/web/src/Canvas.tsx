@@ -15,7 +15,14 @@ import {
   type MiniMapNodeProps,
 } from "@xyflow/react";
 import { StoneActionsContext, type StoneActions } from "./actions";
-import { exportUrl, sameName, type JourneyView } from "./ai";
+import {
+  exportUrl,
+  ownerName,
+  sameName,
+  type JourneyView,
+  type Sharing,
+} from "./ai";
+import { ShareJourney } from "./ShareJourney";
 import { Connections } from "./Connections";
 import { DeleteJourney } from "./DeleteJourney";
 import { foregroundOf, hasCrossLinks, useHover } from "./focus";
@@ -100,6 +107,12 @@ function JourneyMap({
   const [models, setModels] = useState<RanOut | true | null>(null);
   const [showingCosts, setShowingCosts] = useState(false);
   const [showingShortcuts, setShowingShortcuts] = useState(false);
+  const [showingShare, setShowingShare] = useState(false);
+  const [sharing, setSharing] = useState<Sharing>(saved.sharing ?? "private");
+  const access = saved.access ?? "owner";
+  const isOwner = access === "owner";
+  /** Shared to read, a journey is only read: nothing in it can be explored, asked or written again. */
+  const canEdit = access !== "read";
   const {
     journey,
     explore,
@@ -293,6 +306,7 @@ function JourneyMap({
     moveCamera("card");
   };
   const open = (id: string) => {
+    if (!canEdit && concepts[id]?.status === "Unexplored") return;
     const target = explore(id); // May be an existing Concept with the same name.
     markOpened(target);
     replay.stop();
@@ -491,8 +505,11 @@ function JourneyMap({
   handlers.current = { open, openAsTopic, openHighlight, showWholeMap };
   const actions = useMemo<StoneActions>(
     () => ({
+      canEdit,
       open: (id) => handlers.current.open(id),
-      exploreInBackground: explore,
+      exploreInBackground: (id) => {
+        if (canEdit) explore(id);
+      },
       setCursor,
       setHover,
       pointAtLink: setPointedLink,
@@ -507,7 +524,7 @@ function JourneyMap({
       restore: (id, version) => void restore(id, version),
       versionsOf,
     }),
-    [ask, explore, refresh, restore, versionsOf, setCursor, setHover],
+    [ask, canEdit, explore, refresh, restore, versionsOf, setCursor, setHover],
   );
 
   const activeLinks = useCardLinks(
@@ -564,6 +581,7 @@ function JourneyMap({
           usesWikipedia: saved.useWikipedia,
           usesZotero: !!saved.useZotero,
           reader: saved.reader ?? null,
+          readerId: saved.readerId ?? null,
         },
       },
     ];
@@ -662,13 +680,24 @@ function JourneyMap({
 
         <Masthead
           onHome={onLeave}
+          note={
+            isOwner
+              ? sharing === "private"
+                ? null
+                : `Shared with everyone${sharing === "read" ? " to read" : " to add to"}`
+              : `${ownerName(saved.owner)}’s journey${canEdit ? ", shared to add to" : ", shared to read"}`
+          }
           items={[
             { label: "New journey", onSelect: onNew },
+            ...(isOwner
+              ? [{ label: "Share…", onSelect: () => setShowingShare(true) }]
+              : []),
             {
               label: "Export journey",
               download: exportUrl(journey.id),
-              title:
-                "Download it all, text and sources included, as one JSON file",
+              title: isOwner
+                ? "Download it all, text and sources included, as one JSON file"
+                : "Download it as one JSON file, without the owner's own Sources' text",
             },
             {
               label: "AI models",
@@ -683,24 +712,42 @@ function JourneyMap({
               label: "Keyboard shortcuts",
               onSelect: () => setShowingShortcuts(true),
             },
-            {
-              label: "Delete journey",
-              onSelect: () => setConfirmingDelete(true),
-              danger: true,
-            },
+            ...(isOwner
+              ? [
+                  {
+                    label: "Delete journey",
+                    onSelect: () => setConfirmingDelete(true),
+                    danger: true,
+                  },
+                ]
+              : []),
           ]}
         />
+        {showingShare && (
+          <ShareJourney
+            journeyId={journey.id}
+            name={concepts[journey.rootId].name}
+            sharing={sharing}
+            onShared={setSharing}
+            onClose={() => setShowingShare(false)}
+          />
+        )}
         {showingShortcuts && (
           <Shortcuts onClose={() => setShowingShortcuts(false)} />
         )}
         {showingCosts && (
           <Costs
             onClose={() => setShowingCosts(false)}
-            journey={{
-              id: journey.id,
-              name: concepts[journey.rootId].name,
-              nameOf: (id) => concepts[id]?.name,
-            }}
+            // Only its owner sees what a journey has cost.
+            journey={
+              isOwner
+                ? {
+                    id: journey.id,
+                    name: concepts[journey.rootId].name,
+                    nameOf: (id) => concepts[id]?.name,
+                  }
+                : null
+            }
           />
         )}
         {models && (

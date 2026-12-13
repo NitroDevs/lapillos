@@ -1,0 +1,167 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// Sharing, from the page's side. With no sign-in there is one Person, who owns everything, so another Person's journey
+// is made here by changing the server's answer about one: the server's own tests check who may do what.
+
+const unique = () => `x${Date.now().toString(36)}`;
+const menu = (page: Page) => page.getByRole("list", { name: "Menu" });
+const card = (page: Page) => page.locator('article.card[aria-hidden="false"]');
+
+async function startJourney(page: Page, concept: string) {
+  await page.goto("/");
+  await page.getByLabel("What are you curious about?").fill(concept);
+  await page.getByRole("button", { name: "Explore", exact: true }).click();
+  await expect(card(page).getByRole("status")).toHaveText("Reading");
+}
+
+/** Answers for the journey as if Ada owned it and shared it with `access`. */
+async function asAdas(page: Page, access: "read" | "edit") {
+  await page.route(/\/api\/journeys\/[0-9a-f-]{36}$/, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    const view = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        ...view,
+        owner: { id: "00000000-0000-0000-0000-0000000000ad", name: "Ada" },
+        access,
+        sharing: access,
+      },
+    });
+  });
+}
+
+test("a journey shared to read can be read, and nothing more", async ({
+  page,
+}) => {
+  await startJourney(page, `Basalt ${unique()}`);
+  await asAdas(page, "read");
+  await page.reload();
+  await expect(card(page).getByRole("status")).toHaveText("Reading");
+
+  await expect(page.getByText("Ada’s journey, shared to read")).toBeVisible();
+  await expect(
+    card(page).getByText("Shared with you to read, so it can’t be added to."),
+  ).toBeVisible();
+  for (const name of ["Tell me more", "More topics", "Write afresh"])
+    await expect(card(page).getByRole("button", { name })).toHaveCount(0);
+  await expect(
+    card(page).getByRole("button", { name: "Explore this as its own topic" }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /for later$/ })).toHaveCount(0);
+
+  // A Related Topic not yet explored stays as it is.
+  const topic = card(page)
+    .getByRole("navigation", { name: "Related topics" })
+    .getByRole("button")
+    .first();
+  if (await topic.count()) {
+    const name = await topic.locator("strong").textContent();
+    await topic.click();
+    await expect(card(page).getByRole("heading", { level: 1 })).not.toHaveText(
+      name!,
+    );
+  }
+
+  await page.getByRole("button", { name: "Menu" }).click();
+  await expect(menu(page).getByText("Export journey")).toBeVisible();
+  for (const name of ["Share…", "Delete journey"])
+    await expect(menu(page).getByText(name, { exact: true })).toHaveCount(0);
+});
+
+test("a journey shared to edit can be added to, but not shared or deleted", async ({
+  page,
+}) => {
+  await startJourney(page, `Gabbro ${unique()}`);
+  await asAdas(page, "edit");
+  await page.reload();
+  await expect(card(page).getByRole("status")).toHaveText("Reading");
+
+  await expect(page.getByText("Ada’s journey, shared to add to")).toBeVisible();
+  await expect(
+    card(page).getByRole("button", { name: "Tell me more" }),
+  ).toBeEnabled();
+  await page.getByRole("button", { name: "Menu" }).click();
+  for (const name of ["Share…", "Delete journey"])
+    await expect(menu(page).getByText(name, { exact: true })).toHaveCount(0);
+});
+
+test("the owner shares a journey a step at a time, asked each time", async ({
+  page,
+}) => {
+  const concept = `Diorite ${unique()}`;
+  await startJourney(page, concept);
+
+  await page.getByRole("button", { name: "Menu" }).click();
+  await menu(page).getByText("Share…").click();
+  const share = page.getByRole("dialog", { name: `Share “${concept}”` });
+  await expect(share).toContainText("Only you");
+  await share.getByRole("button", { name: "Everyone can read it…" }).click();
+
+  const ask = page.getByRole("dialog", {
+    name: `Let everyone read “${concept}”?`,
+  });
+  await expect(ask).toContainText("including those invited later");
+  await expect(ask).toContainText("never narrowed or undone");
+  // Not now asks nothing of the server.
+  await ask.getByRole("button", { name: "Not now" }).click();
+  await expect(share).toContainText("Only you");
+
+  await share.getByRole("button", { name: "Everyone can read it…" }).click();
+  await ask.getByRole("button", { name: "Share to read" }).click();
+  await expect(share).toContainText("Everyone can read it");
+  // Narrower is never offered.
+  await expect(
+    share.getByRole("button", { name: "Everyone can read it…" }),
+  ).toHaveCount(0);
+  await share.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByText("Shared with everyone to read")).toBeVisible();
+
+  // The server kept it: the library says so.
+  await page.goto("/journeys");
+  await expect(
+    page.getByRole("link", { name: new RegExp(concept) }),
+  ).toContainText("Shared with everyone to read");
+});
+
+test("the library lists journeys shared with you apart, with whose each is", async ({
+  page,
+}) => {
+  await page.route(/\/api\/journeys\?.*whose=shared/, (route) =>
+    route.fulfill({
+      json: {
+        total: 1,
+        subjects: [{ subject: "EarthAndSpace", count: 1 }],
+        journeys: [
+          {
+            id: "01a27121-0000-7000-8000-000000000001",
+            name: "Pumice",
+            summary: "A light volcanic rock.",
+            subject: "EarthAndSpace",
+            updatedAt: new Date().toISOString(),
+            explored: 3,
+            includes: ["Obsidian"],
+            owner: { id: "00000000-0000-0000-0000-0000000000ad", name: "Ada" },
+            access: "read",
+            sharing: "read",
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto("/journeys");
+  await page
+    .getByRole("navigation", { name: "Whose journeys" })
+    .getByRole("button", { name: "Shared with me" })
+    .click();
+  await expect(page).toHaveURL(/whose=shared/);
+  await expect(
+    page.getByRole("heading", { name: "Shared with you" }),
+  ).toBeVisible();
+  const pumice = page.getByRole("link", { name: /Pumice/ });
+  await expect(pumice).toContainText("Ada’s, to read");
+  await expect(page.getByRole("button", { name: "Delete Pumice" })).toHaveCount(
+    0,
+  );
+});

@@ -102,6 +102,13 @@ to 14 import.
 
 ## Sharing journeys
 
+With sign-in on, the owner of a journey can share it from Share… in its Menu: with everyone to read, or with everyone
+to read and add to. Everyone means every Person who can sign in, including those invited later. Sharing can be widened
+but never narrowed or undone, so Lapillos asks before each step. Under All journeys, Mine lists your own and Shared
+with me those others shared, with whose each is; search looks in both. On another Person's journey the Menu has no
+Share or Delete, and the masthead says whose it is. Shared to read, a journey can be read, its Versions and Replay
+seen and it can be exported, but nothing in it can be explored, asked or written again. Shared to add to, it works as
+your own, at your own cost. Each Person keeps their own place and Visits in it.
 A journey exported from one Lapillos can be imported into another, or into the same one. Import journey, under All
 journeys, takes the file and opens it as a new journey of its own. Nothing in it is written again, and the model is not
 asked. A file that isn't a journey, that is damaged, or that a newer version of Lapillos exported is refused, and the
@@ -113,7 +120,8 @@ Stones that a reader thought of, not the AI, carry that reader's name: the name 
 100 characters, as in [Sign-in and sharing](sign-in-and-sharing.md). With no sign-in, it is the name in `Reader:Name`
 (in Docker, `Reader__Name`) until a name is given in the app. Without a name, the stone keeps none. A stone shows
 "Yours" when its name is the reader's own, or has none, and shows the other reader's name otherwise. The name goes into
-the export and comes back on import.
+the export and comes back on import. In a shared journey, a stone made by a Person is Yours when you made it, and
+otherwise carries their name.
 
 ## People and signing in
 

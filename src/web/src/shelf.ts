@@ -1,6 +1,12 @@
 // What the Library shows, and the address that says so, so that Back, reload and bookmarks keep it.
 
-import type { JourneyAge, JourneySort, LibraryFilter, Subject } from "./ai";
+import type {
+  JourneyAge,
+  JourneySort,
+  LibraryFilter,
+  Subject,
+  Whose,
+} from "./ai";
 
 export const SUBJECTS: Record<Subject, string> = {
   EarthAndSpace: "Earth and space",
@@ -33,6 +39,7 @@ export const SORTS: Record<JourneySort, string> = {
 export interface LibraryView extends LibraryFilter {
   search: string;
   sort: JourneySort;
+  whose: Whose;
 }
 
 export const WHOLE_LIBRARY: LibraryView = {
@@ -40,6 +47,7 @@ export const WHOLE_LIBRARY: LibraryView = {
   subject: null,
   age: null,
   sort: "Latest",
+  whose: "mine",
 };
 
 const oneOf = <K extends string>(
@@ -59,11 +67,19 @@ export function libraryIn(where: {
     subject: oneOf(SUBJECTS, asked.get("subject")),
     age: oneOf(AGES, asked.get("age")),
     sort: oneOf(SORTS, asked.get("sort")) ?? "Latest",
+    whose: asked.get("whose") === "shared" ? "shared" : "mine",
   };
 }
 
-export function addressOfLibrary({ search, subject, age, sort }: LibraryView) {
+export function addressOfLibrary({
+  search,
+  subject,
+  age,
+  sort,
+  whose,
+}: LibraryView) {
   const asked = new URLSearchParams();
+  if (whose === "shared") asked.set("whose", whose);
   if (search) asked.set("q", search);
   if (subject) asked.set("subject", subject);
   if (age) asked.set("age", age);

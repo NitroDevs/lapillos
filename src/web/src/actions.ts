@@ -4,6 +4,8 @@ import type { Asking } from "./journey";
 
 // In its own file so that hot reloading a component doesn't replace the context.
 export interface StoneActions {
+  /** False on a journey shared to read: it can be read, but nothing explored, asked or written again. */
+  canEdit: boolean;
   open: (id: string) => void;
   exploreInBackground: (id: string) => void;
   setCursor: (id: string) => void;

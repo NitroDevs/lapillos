@@ -8,7 +8,9 @@ import {
   type JourneySummary,
   type LibraryPage,
   type SearchResult,
+  ownerName,
   type Subject,
+  type Whose,
 } from "./ai";
 import { DeleteJourney } from "./DeleteJourney";
 import { Masthead } from "./Masthead";
@@ -112,7 +114,7 @@ export function Library({
         />
       )}
       <header>
-        <h1>Your journeys</h1>
+        <h1>{view.whose === "shared" ? "Shared with you" : "Your journeys"}</h1>
         <input
           type="search"
           value={view.search}
@@ -122,8 +124,8 @@ export function Library({
             found?.[0] &&
             onOpen(found[0].journeyId, found[0].conceptId)
           }
-          placeholder="Search everything you’ve explored"
-          aria-label="Search your journeys"
+          placeholder="Search everything you can read"
+          aria-label="Search your journeys and those shared with you"
           autoComplete="off"
         />
         <label className="import" aria-disabled={importing || undefined}>
@@ -142,6 +144,25 @@ export function Library({
           New journey
         </button>
       </header>
+
+      {!searching && (
+        <nav className="whose" aria-label="Whose journeys">
+          {(
+            [
+              ["mine", "Mine"],
+              ["shared", "Shared with me"],
+            ] as [Whose, string][]
+          ).map(([whose, label]) => (
+            <button
+              key={whose}
+              aria-pressed={view.whose === whose}
+              onClick={() => change({ whose })}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+      )}
 
       <nav aria-label="Subjects">
         <button
@@ -313,7 +334,9 @@ function Shelves({ view, journeys, onOpen, onDelete }: ShelvesProps) {
       <p>
         {view.subject || view.age
           ? "No journeys here."
-          : "No journeys yet. Start one, and it is kept here."}
+          : view.whose === "shared"
+            ? "Nobody has shared a journey yet. Shared ones are listed here."
+            : "No journeys yet. Start one, and it is kept here."}
       </p>
     );
   }
@@ -344,17 +367,31 @@ function Shelves({ view, journeys, onOpen, onDelete }: ShelvesProps) {
                 , {ago(j.updatedAt)}
                 {j.subject && !view.subject && `, ${SUBJECTS[j.subject]}`}
               </small>
+              {(j.access === "read" || j.access === "edit") && (
+                <small className="whose">
+                  {ownerName(j.owner ?? undefined)}’s,{" "}
+                  {j.access === "read" ? "to read" : "to read and add to"}
+                </small>
+              )}
+              {j.access === "owner" && j.sharing && j.sharing !== "private" && (
+                <small className="whose">
+                  Shared with everyone
+                  {j.sharing === "read" ? " to read" : " to add to"}
+                </small>
+              )}
             </a>
-            <button
-              className="delete"
-              onClick={() => onDelete(j)}
-              aria-label={`Delete ${j.name}`}
-              title="Delete"
-            >
-              <svg viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5M6.8 7v3.8M9.2 7v3.8" />
-              </svg>
-            </button>
+            {(j.access ?? "owner") === "owner" && (
+              <button
+                className="delete"
+                onClick={() => onDelete(j)}
+                aria-label={`Delete ${j.name}`}
+                title="Delete"
+              >
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5M6.8 7v3.8M9.2 7v3.8" />
+                </svg>
+              </button>
+            )}
           </li>
         ))}
       </ul>
@@ -410,7 +447,7 @@ function More({
 }
 
 /** The journeys that fit the view so far. What was there stays until a new answer arrives. */
-function useJourneys({ subject, age, sort }: LibraryView) {
+function useJourneys({ subject, age, sort, whose }: LibraryView) {
   const [page, setPage] = useState<LibraryPage | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -421,7 +458,7 @@ function useJourneys({ subject, age, sort }: LibraryView) {
     const abort = (asked.current = new AbortController());
     setPageError(null);
     setLoadingMore(skip > 0);
-    findJourneys({ subject, age, sort, skip }, abort.signal).then(
+    findJourneys({ subject, age, sort, whose, skip }, abort.signal).then(
       (next) => {
         if (abort.signal.aborted) return;
         setLoadingMore(false);
@@ -450,7 +487,7 @@ function useJourneys({ subject, age, sort }: LibraryView) {
     return () => asked.current?.abort();
     // Loads again when the view changes; load itself is new each render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [subject, age, sort]);
+  }, [subject, age, sort, whose]);
 
   const remove = (gone: JourneySummary) =>
     setPage(
@@ -529,6 +566,8 @@ function Found({ text, narrowed, results, onOpen }: FoundProps) {
                 ? r.route.join(" › ")
                 : "Start of its journey"}
               , {ago(r.exploredAt)}
+              {r.whose === "shared" &&
+                `, in ${ownerName(r.owner ?? undefined)}’s ${r.journeyName}`}
             </small>
             <q>
               {excerptParts(r.excerpt).map((part, i) =>
