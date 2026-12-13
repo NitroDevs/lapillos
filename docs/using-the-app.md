@@ -36,7 +36,7 @@ See [CONTEXT.md](../CONTEXT.md) for what the words used here mean.
 
 ## Menu
 
-Menu, beside the mark at the top left of every page, holds what can be done from there. AI models is on every page,
+Menu, beside the mark at the top left of every page, holds what can be done from there. AI models and Costs are on every page,
 and New journey on the library and the map. On the map it also holds what acts on the whole journey:
 
 - **Export journey** downloads the open journey as one JSON file, `lapillos-<name>-<date>.json`: every Concept with all
@@ -44,9 +44,15 @@ and New journey on the library and the map. On the map it also holds what acts o
   without text. It is meant to be kept, read and shared.
 - **AI models** lists the providers that can write, and switches between them. See
   [AI providers](ai-providers.md#switching-while-it-runs).
+- **Costs** shows what the AI has cost: this journey so far, its dearest topics and each model's share, and below it
+  every journey's this month and in all. See [Knowing what it costs](costs-and-limits.md#knowing-what-it-costs).
 - **Delete journey** deletes the open journey and everything in it for good, after asking.
 
 ## Writing a Concept afresh
+
+Below each explored Concept's text, the card says when it was written and by which models, such as "Written on
+December 13, 2026 by OpenAI · gpt-6.2-sol." A text written a while ago, or by a model you'd rather not trust as much,
+may be worth writing again.
 
 A Concept explored a while ago, or with another model or other Sources, can be written again with what is known now.
 **Write afresh**, below an explored Concept's text, rewrites it with the model chosen now and the Sources the journey

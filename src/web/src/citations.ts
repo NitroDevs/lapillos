@@ -176,12 +176,23 @@ export function sourceLabel(sections: SectionView[]): string {
 export const dayOf = (date: string) =>
   new Date(date).toLocaleDateString('en', { day: 'numeric', month: 'long', year: 'numeric' });
 
-/** When a Concept's text was written, and when it last gained some on a later day. Null while nothing is finished. */
+/** A model as the reader knows it: its provider, where that was recorded, and its name. */
+export const writerLabel = (model: string, provider?: string | null) => (provider ? `${provider} · ${model}` : model);
+
+/**
+ * When a Concept's text was written, by which models, and when it last gained some on a later day. Null while nothing
+ * is finished.
+ */
 export function writtenLabel(sections: SectionView[]): string | null {
-  const days = sections.flatMap((s) => (s.writtenAt ? [dayOf(s.writtenAt)] : []));
-  if (!days.length) return null;
+  const done = sections.filter((s) => s.writtenAt);
+  if (!done.length) return null;
+  const days = done.map((s) => dayOf(s.writtenAt!));
   const last = days.at(-1)!;
-  return last === days[0] ? `Written on ${last}.` : `Written on ${days[0]}, and last added to on ${last}.`;
+  const when = last === days[0] ? `Written on ${days[0]}` : `Written on ${days[0]}, and last added to on ${last},`;
+  const writers = [...new Set(done.flatMap((s) => (s.model ? [writerLabel(s.model, s.provider)] : [])))];
+  if (!writers.length) return `${when.replace(/,$/, '')}.`;
+  const by = writers.length === 1 ? writers[0] : `${writers.slice(0, -1).join(', ')} and ${writers.at(-1)}`;
+  return `${when} by ${by}.`;
 }
 
 interface MdNode {

@@ -136,9 +136,9 @@ export function useJourney(saved: JourneyView, onOutOfQuota?: (error: OutOfQuota
               return { sections };
             });
           } else if (event.type === 'textComplete') {
-            const { writtenAt, wikipedia, zotero = 'Off', passages, asset } = event;
+            const { writtenAt, wikipedia, zotero = 'Off', passages, asset, model, provider } = event;
             patch(id, (c) => ({
-              sections: c.sections!.map((s, i) => (i === section ? { ...s, writtenAt, wikipedia, zotero, passages, asset } : s)),
+              sections: c.sections!.map((s, i) => (i === section ? { ...s, writtenAt, wikipedia, zotero, passages, asset, model, provider } : s)),
             }));
             // The text can be read while its Related Topics are still being worked out.
             if (kind === 'explore') patch(id, () => ({ status: 'Reading', exploredAt: writtenAt, busy: 'moreTopics' }));

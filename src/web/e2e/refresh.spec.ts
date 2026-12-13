@@ -15,6 +15,8 @@ test('a Concept written afresh keeps the text it had, which can be brought back'
   await expect(card(page)).toContainText(`${concept} is explained here by the scripted model`);
   await card(page).getByRole('button', { name: 'Tell me more' }).click();
   await expect(card(page).getByRole('heading', { name: `More about ${concept}` })).toBeVisible();
+  // Which model wrote it, to tell whether it is worth writing afresh.
+  await expect(card(page).locator('.written')).toContainText(/by Scripted( spare)? · scripted/);
 
   const versions = card(page).locator('.versions');
   await expect(versions.getByRole('button', { name: /earlier version/ })).toHaveCount(0);
@@ -32,4 +34,26 @@ test('a Concept written afresh keeps the text it had, which can be brought back'
   await expect(list.nth(1)).toContainText('Showing now');
   await expect(list.nth(0).getByRole('button', { name: 'Bring back' })).toBeVisible();
   await expect(card(page)).toContainText(`${concept} is explained here by the scripted model`);
+});
+
+test('the Menu shows what the AI has cost, for the journey open and for them all', async ({ page }) => {
+  const concept = `Tephra ${unique()}`;
+  await page.goto('/');
+  await page.getByLabel('What are you curious about?').fill(concept);
+  await page.getByRole('button', { name: 'Explore', exact: true }).click();
+  await expect(card(page)).toContainText(`${concept} is explained here by the scripted model`);
+
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('button', { name: 'Costs' }).click();
+  const costs = page.getByRole('dialog', { name: 'What the AI has cost' });
+  await expect(costs.getByRole('heading', { name: `This journey: ${concept}` })).toBeVisible();
+  await expect(costs.getByRole('heading', { name: 'All journeys' })).toBeVisible();
+  await expect(costs.getByText('This month')).toBeVisible();
+  await costs.getByRole('button', { name: 'Done' }).click();
+  await expect(costs).toHaveCount(0);
+
+  await page.getByRole('link', { name: 'Lapillos: all journeys' }).click();
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('button', { name: 'Costs' }).click();
+  await expect(costs.getByRole('heading', { name: 'Every journey' })).toBeVisible();
 });

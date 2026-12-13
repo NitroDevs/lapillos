@@ -255,7 +255,8 @@ public class JourneyWriter(
                             complete.Provider));
                         events.TryWrite(new WrittenEvent(
                             writtenAt, complete.Wikipedia, [.. complete.Cited.Select(View.Of)],
-                            complete.Asset is null ? null : View.Of(complete.Asset), complete.Zotero));
+                            complete.Asset is null ? null : View.Of(complete.Asset), complete.Zotero, complete.Model ?? model.Name,
+                            complete.Provider));
                         break;
                     case SummaryEvent s: about = s; break;
                     case CrossLinksEvent l: links = l.Links; break;

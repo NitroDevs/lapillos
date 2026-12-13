@@ -6,6 +6,7 @@ import {
 } from './ai';
 import { DeleteJourney } from './DeleteJourney';
 import { Masthead } from './Masthead';
+import { Costs } from './Costs';
 import { Models } from './Models';
 import { AGES, ago, byPeriod, conceptCount, SORTS, SUBJECTS, WHOLE_LIBRARY, type LibraryView } from './shelf';
 import { excerptParts } from './search';
@@ -35,6 +36,7 @@ export function Library({ view, onView, onOpen, onNew, onHome, leaving, error }:
   const [deleting, setDeleting] = useState<JourneySummary | null>(null);
   const [importing, setImporting] = useState(false);
   const [choosingModel, setChoosingModel] = useState(false);
+  const [showingCosts, setShowingCosts] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const importFile = async (file: File | undefined) => {
     if (!file) return;
@@ -66,6 +68,7 @@ export function Library({ view, onView, onOpen, onNew, onHome, leaving, error }:
           items={[
             { label: 'New journey', onSelect: onNew },
             { label: 'AI models', onSelect: () => setChoosingModel(true) },
+            { label: 'Costs', onSelect: () => setShowingCosts(true) },
           ]}
         />
       )}
@@ -158,6 +161,7 @@ export function Library({ view, onView, onOpen, onNew, onHome, leaving, error }:
         />
       )}
       {choosingModel && <Models onClose={() => setChoosingModel(false)} />}
+      {showingCosts && <Costs onClose={() => setShowingCosts(false)} />}
     </main>
   );
 }

@@ -7,6 +7,7 @@ import { Canvas } from './Canvas';
 import { StillGround } from './Ground';
 import { follow, Library } from './Library';
 import { Masthead } from './Masthead';
+import { Costs } from './Costs';
 import { Models } from './Models';
 import { addressOfLibrary, ago, conceptCount, libraryIn } from './shelf';
 import { prefersReducedMotion } from './motion';
@@ -170,6 +171,7 @@ function Start({ onStart, onOpen, onLibrary, leaving, opening, error }: StartPro
   /** The model that writes now, to name it. Left unnamed without an answer. */
   const [writer, setWriter] = useState<ModelView | null>(null);
   const [choosingModel, setChoosingModel] = useState(false);
+  const [showingCosts, setShowingCosts] = useState(false);
   const findWriter = () => getModels().then((m) => setWriter(m.models.find((x) => x.current) ?? null), () => setWriter(null));
   useEffect(() => {
     findJourneys({ take: LATEST }).then(setLatest, (e) => setLatestError(messageOf(e)));
@@ -275,7 +277,13 @@ function Start({ onStart, onOpen, onLibrary, leaving, opening, error }: StartPro
       </form>
       {/* Leaving, the map's own is already in its place. */}
       {!leaving && (
-        <Masthead onHome={onLibrary} items={[{ label: 'AI models', onSelect: () => setChoosingModel(true) }]} />
+        <Masthead
+          onHome={onLibrary}
+          items={[
+            { label: 'AI models', onSelect: () => setChoosingModel(true) },
+            { label: 'Costs', onSelect: () => setShowingCosts(true) },
+          ]}
+        />
       )}
       {choosingModel && (
         <Models
@@ -285,6 +293,7 @@ function Start({ onStart, onOpen, onLibrary, leaving, opening, error }: StartPro
           }}
         />
       )}
+      {showingCosts && <Costs onClose={() => setShowingCosts(false)} />}
     </main>
   );
 }

@@ -15,6 +15,16 @@ test('a text says when it was written, and when it last gained some on a later d
   );
 });
 
+test('a text says which models wrote it, so the reader can tell whether to write it afresh', () => {
+  const by = (model, provider, writtenAt = '2026-03-03T12:00:00Z') => ({ text: '', writtenAt, wikipedia: 'Off', passages: [], model, provider });
+  assert.equal(writtenLabel([by('gpt-6', 'OpenAI'), by('gpt-6', 'OpenAI')]), 'Written on March 3, 2026 by OpenAI · gpt-6.');
+  assert.equal(writtenLabel([by('old-model', null)]), 'Written on March 3, 2026 by old-model.');
+  assert.equal(
+    writtenLabel([by('gpt-6', 'OpenAI'), by('gemini-4', 'Gemini', '2026-12-12T12:00:00Z')]),
+    'Written on March 3, 2026, and last added to on December 12, 2026, by OpenAI · gpt-6 and Gemini · gemini-4.',
+  );
+});
+
 test('citations split from the text after punctuation or a space', () => {
   assert.deepEqual(citationParts('Green.[1] Wet,[2][3] and cold [4].'), [
     { text: 'Green.' },

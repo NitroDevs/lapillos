@@ -4,7 +4,7 @@ import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { StoneActionsContext } from './actions';
 import { LONGEST_QUESTION, type AssetView, type SectionView, type VersionView } from './ai';
-import { citedArticles, dayOf, numberOffsets, remarkCitations, sourceLabel, writtenLabel } from './citations';
+import { citedArticles, dayOf, numberOffsets, remarkCitations, sourceLabel, writerLabel, writtenLabel } from './citations';
 import { HighlightButton, HighlightLink } from './Highlight';
 import { rehypeHighlights } from './highlights';
 import { pick } from './layout';
@@ -433,7 +433,7 @@ function TextVersions({ concept, isOpen }: { concept: Concept; isOpen: boolean }
           {versions.map((v) => (
             <li key={v.version}>
               <span>
-                {dayOf(v.writtenAt)}, {timeOf(v.writtenAt)}, by {v.writers.map((w) => (w.provider ? `${w.provider} · ${w.model}` : w.model)).join(' and ')}
+                {dayOf(v.writtenAt)}, {timeOf(v.writtenAt)}, by {v.writers.map((w) => writerLabel(w.model, w.provider)).join(' and ')}
               </span>
               {v.current ? (
                 <em>Showing now</em>

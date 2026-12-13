@@ -30,6 +30,9 @@ When a provider stops because the account is out of credit, the app says so and 
 
 ## Knowing what it costs
 
+**Costs**, in the Menu on every page, shows what the AI has cost: on a map, that journey so far, its dearest topics and
+each model's share; and on every page, all journeys this month and in all, model by model.
+
 Every call to the AI is recorded with its provider, model, tokens in and out, and what it cost by the price set for
 the model at the time. The cost is an estimate: the provider's own bill is what counts. Prices are in US dollars for a
 million tokens, in `Prices` in `src/Lapillos/appsettings.json`, by the model's name as the provider names it:

@@ -1,4 +1,5 @@
 // The client side of /api. Asking about a Concept answers with one JSON event per line.
+import type { JourneyCostsView, SpendingView } from './spending';
 
 export type ExplorationStatus = 'Unexplored' | 'Loading' | 'Reading';
 export type RequestKind = 'explore' | 'tellMeMore' | 'moreTopics' | 'question' | 'ownTopic' | 'highlight';
@@ -116,6 +117,10 @@ export interface SectionView {
   topic?: TopicView | null;
   highlights?: HighlightView[];
   asset?: AssetView | null;
+  /** The model that wrote it, as its provider names it. Missing while it is being written. */
+  model?: string | null;
+  /** The provider that wrote it, where that was recorded. */
+  provider?: string | null;
 }
 
 /** A saved Knowledge Journey, without its text. */
@@ -199,6 +204,8 @@ export type ConceptEvent =
       zotero?: SourceUse;
       passages: PassageView[];
       asset: AssetView | null;
+      model?: string | null;
+      provider?: string | null;
     }
   | { type: 'connected'; summary: string; concepts: ConceptView[]; crossLinks: CrossLink[] }
   | { type: 'alreadyOnMap'; conceptId: string; crossLink: CrossLink | null };
@@ -313,6 +320,13 @@ type CallOptions = RequestInit & { json?: unknown };
 
 /** Calls the server at /api/journeys{path}. */
 const call = (path: string, init?: CallOptions) => request(`/api/journeys${path}`, init);
+
+/** What the AI has cost the whole app. */
+export const fetchSpending = async (): Promise<SpendingView> => (await request('/api/costs')).json();
+
+/** What one journey has cost so far. */
+export const fetchJourneyCosts = async (journeyId: string): Promise<JourneyCostsView> =>
+  (await call(`/${journeyId}/costs`)).json();
 
 async function request(url: string, init?: CallOptions): Promise<Response> {
   const { json, ...rest } = init ?? {};

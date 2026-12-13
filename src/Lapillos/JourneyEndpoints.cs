@@ -25,9 +25,12 @@ public record ConceptView(
     DateTime? ExploredAt, string? Reader = null);
 public record CrossLinkView(string Id, string From, string To, string Label);
 /// <param name="Topic">The Concept it was made into, if it was.</param>
+/// <param name="Model">The model that wrote it, as its provider names it.</param>
+/// <param name="Provider">The provider that wrote it, where it was recorded.</param>
 public record SectionView(
     string Text, DateTime WrittenAt, SourceUse Wikipedia, IReadOnlyList<PassageView> Passages, TopicView? Topic,
-    IReadOnlyList<HighlightView> Highlights, AssetView? Asset, SourceUse Zotero = SourceUse.Off);
+    IReadOnlyList<HighlightView> Highlights, AssetView? Asset, SourceUse Zotero = SourceUse.Off, string? Model = null,
+    string? Provider = null);
 /// <param name="PageUrl">Where Wikipedia says who made it and how it may be used.</param>
 public record AssetView(string Article, string Url, int Width, int Height, string? Author, string Licence, string PageUrl);
 public record HighlightView(string Words, int Start, TopicView Topic);
@@ -61,7 +64,7 @@ public record PicturedEvent(AssetView Asset) : JourneyEvent;
 /// <summary>The text is whole and saved, with the Passages it cites. Without an Asset, one sent before doesn't fit.</summary>
 public record WrittenEvent(
     DateTime WrittenAt, SourceUse Wikipedia, IReadOnlyList<PassageView> Passages, AssetView? Asset,
-    SourceUse Zotero = SourceUse.Off) : JourneyEvent;
+    SourceUse Zotero = SourceUse.Off, string? Model = null, string? Provider = null) : JourneyEvent;
 public record ConnectedEvent(
     string Summary, IReadOnlyList<ConceptView> Concepts, IReadOnlyList<CrossLinkView> CrossLinks) : JourneyEvent;
 /// <summary>The Related Topic was removed, because this Concept already has its name.</summary>
@@ -109,7 +112,7 @@ public static class View
     public static SectionView Of(Section s) => new(
         s.Text, s.WrittenAt, s.Wikipedia, [.. s.Passages.OrderBy(p => p.Number).Select(Of)], s.Topic is null ? null : Topic(s.Topic),
         [.. s.Highlights.OrderBy(h => h.Id).Select(h => new HighlightView(h.Words, h.Start, Topic(h.Topic)))],
-        s.Asset is null ? null : Of(s.Asset), s.Zotero);
+        s.Asset is null ? null : Of(s.Asset), s.Zotero, s.Model, s.Provider);
 
     public static AssetView Of(Asset a) => new(
         a.Article, a.Url, a.Width, a.Height, a.Author, a.Licence, WikipediaClient.ArticleUrl($"File:{a.FileName}"));

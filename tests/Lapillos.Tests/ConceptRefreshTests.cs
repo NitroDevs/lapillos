@@ -267,8 +267,10 @@ public sealed class ConceptRefreshTests : IDisposable
         Assert.Equal("application/x-ndjson", refreshed.Content.Headers.ContentType?.MediaType);
         var types = (await Lines(refreshed)).Select(e => e.GetProperty("type").GetString()).Distinct();
         Assert.Equal(["rewriting", "text", "rewritten", "refreshed", "done"], types);
-        var text = (await app.Client.GetFromJsonAsync<JsonElement>($"{concept}/sections"))[0].GetProperty("text").GetString();
+        var section = (await app.Client.GetFromJsonAsync<JsonElement>($"{concept}/sections"))[0];
+        var text = section.GetProperty("text").GetString();
         Assert.StartsWith("Lava is written afresh here by the scripted model", text);
+        Assert.Equal(("scripted", "Scripted"), (section.GetProperty("model").GetString(), section.GetProperty("provider").GetString()));
 
         var versions = await app.Client.GetFromJsonAsync<JsonElement>($"{concept}/versions");
         Assert.Equal(2, versions.GetArrayLength());

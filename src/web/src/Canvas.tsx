@@ -9,6 +9,7 @@ import { Ground } from './Ground';
 import { Masthead } from './Masthead';
 import { childrenOf, useJourney, type Concept, type CrossLink } from './journey';
 import { boundsOf, layOut, type Stone } from './layout';
+import { Costs } from './Costs';
 import { Models, type RanOut } from './Models';
 import { prefersReducedMotion, useSettling } from './motion';
 import { ReplayBar, useReplay } from './Replay';
@@ -66,6 +67,7 @@ export function Canvas(props: CanvasProps) {
 function Map_({ saved, startAt, onLeave, onNew, onDeleted }: CanvasProps) {
   /** The AI models dialog, when open: true when the reader opened it, or why writing ran out of credit. */
   const [models, setModels] = useState<RanOut | true | null>(null);
+  const [showingCosts, setShowingCosts] = useState(false);
   const { journey, explore, ask, refresh, restore, versionsOf, markOpened, loadText } = useJourney(saved, (e, conceptId) =>
     setModels({ provider: e.provider, message: e.message, conceptId }),
   );
@@ -488,9 +490,16 @@ function Map_({ saved, startAt, onLeave, onNew, onDeleted }: CanvasProps) {
               title: 'Download it all, text and sources included, as one JSON file',
             },
             { label: 'AI models', onSelect: () => setModels(true) },
+            { label: 'Costs', onSelect: () => setShowingCosts(true) },
             { label: 'Delete journey', onSelect: () => setConfirmingDelete(true), danger: true },
           ]}
         />
+        {showingCosts && (
+          <Costs
+            onClose={() => setShowingCosts(false)}
+            journey={{ id: journey.id, name: concepts[journey.rootId].name, nameOf: (id) => concepts[id]?.name }}
+          />
+        )}
         {models && (
           <Models
             ranOut={models === true ? null : models}
