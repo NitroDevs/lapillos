@@ -251,7 +251,7 @@ export class ConceptError extends Error {}
 /** We stopped hearing about a Concept, but the server may still be writing and will save it. */
 export class LostTouchError extends ConceptError {}
 
-/** The reader's Cloudflare Access sign-in has run out: loading the page again signs them in. */
+/** The reader's sign-in has run out, or was ended: loading the page again asks them to sign in. */
 export class SignInExpiredError extends ConceptError {}
 
 /** Where the server's database stands. 'held' when the server can't use it, and waits to be told what to do. */
@@ -269,6 +269,8 @@ export interface DatabaseStatus {
   modifiedAt: string | null;
   /** What was done since the server started, if anything. */
   replaced: { action: 'deleted' | 'renamed'; renamedTo: string | null; at: string; atStartup: boolean } | null;
+  /** With sign-in on, the choices need the code the server printed in its log. Missing from servers that don't say. */
+  codeRequired?: boolean;
 }
 
 const databaseHeld = new EventTarget();
@@ -281,25 +283,112 @@ export function onDatabaseHeld(listener: (status: DatabaseStatus) => void): () =
 
 export const fetchDatabase = async (): Promise<DatabaseStatus> => (await request('/api/database')).json();
 
-/** The held database as it is, zipped, to keep before it is replaced. */
-export const databaseCopyUrl = '/api/database/copy';
+/** The held database as it is, zipped, to keep before it is replaced. With sign-in on, it needs the server's code. */
+export const databaseCopyUrl = (code?: string) =>
+  `/api/database/copy${code?.trim() ? `?code=${encodeURIComponent(code.trim())}` : ''}`;
 
 /**
  * Replaces the held database with a new, empty one: renaming keeps it beside the new one, deleting doesn't. The server
- * asks for its file name, to be sure.
+ * asks for its file name, to be sure, and with sign-in on for the code it printed in its log.
  */
-export async function replaceDatabase(how: 'rename' | 'delete', file: string): Promise<DatabaseStatus> {
-  const response = await send(`/api/database/${how}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ confirm: file }),
+export const replaceDatabase = async (how: 'rename' | 'delete', file: string, code?: string): Promise<DatabaseStatus> =>
+  (await answer(`/api/database/${how}`, { method: 'POST', json: { confirm: file, code: code?.trim() || undefined } })).json();
+
+/** The server refused, with a code saying why, as `{ code, message }`. */
+export class RefusedError extends ConceptError {
+  readonly code: string;
+
+  constructor(message: string, code: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+/** A request whose refusals are shown as the server words them, with their code. */
+async function answer(url: string, init: CallOptions = {}): Promise<Response> {
+  const { json, ...rest } = init;
+  const response = await send(url, {
+    ...rest,
+    ...(json !== undefined && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(json) }),
   });
   if (!response.ok) {
-    const refused: { message?: string } | null = await response.json().catch(() => null);
-    throw new ConceptError(refused?.message ?? `The Lapillos server didn't answer properly (${response.status}).`);
+    const refused: { code?: string; message?: string } | null = await response.json().catch(() => null);
+    const message = refused?.message ?? `The Lapillos server didn't answer properly (${response.status}).`;
+    throw refused?.code ? new RefusedError(message, refused.code) : new ConceptError(message);
   }
-  return response.json();
+  return response;
 }
+
+// ---- Sign-in: see docs/sign-in-and-sharing.md
+
+export type SignInMode = 'none' | 'access' | 'links';
+export type Role = 'admin' | 'reader';
+
+/** Someone who can use the app. */
+export interface Person {
+  id: string;
+  name: string;
+  email: string | null;
+  emailConfirmed: boolean;
+  role: Role;
+}
+
+export interface SignInStatus {
+  mode: SignInMode;
+  /** Whether the server can email sign-in links. */
+  emailLinks: boolean;
+  /** Who is signed in, or null. */
+  person: Person | null;
+  /** In Access mode, the address Access let in, even when it isn't a Person's. */
+  accessEmail: string | null;
+}
+
+/** A browser someone is signed in on. */
+export interface SessionView {
+  id: string;
+  device: string;
+  createdAt: string;
+  lastSeenAt: string;
+  /** This browser. */
+  current: boolean;
+}
+
+/** What an invite or the setup link is, before it is used. */
+export interface InviteLook {
+  /** The setup link, which makes the first admin. */
+  setup: boolean;
+  role: Role;
+  invitedBy: string | null;
+  note: string | null;
+  expiresAt: string | null;
+  email: string | null;
+}
+
+export const fetchSignIn = async (): Promise<SignInStatus> => (await answer('/api/sign-in')).json();
+
+export const lookAtInvite = async (token: string): Promise<InviteLook> =>
+  (await answer('/api/invites/look', { method: 'POST', json: { token } })).json();
+
+/** Uses the invite: makes the Person and, with the app's own sign-in, signs this browser in as them. */
+export const acceptInvite = async (token: string, name: string, email?: string): Promise<Person> =>
+  (await answer('/api/invites/accept', { method: 'POST', json: { token, name, email: email?.trim() || undefined } })).json();
+
+export const signOut = async () => {
+  await answer('/api/sign-out', { method: 'POST' });
+};
+
+export const rename = async (name: string): Promise<Person> =>
+  (await answer('/api/me', { method: 'PUT', json: { name } })).json();
+
+export const fetchSessions = async (): Promise<SessionView[]> => (await answer('/api/me/sessions')).json();
+
+export const endSession = async (id: string) => {
+  await answer(`/api/me/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+};
+
+export const endOtherSessions = async () => {
+  await answer('/api/me/sessions/end-others', { method: 'POST' });
+};
 
 const signInExpired = new EventTarget();
 
@@ -337,7 +426,7 @@ async function send(url: string, init: RequestInit = {}): Promise<Response> {
   }
   if (response.status === 403 || response.status === 503) {
     const refused: { code?: string; message?: string } | null = await response.clone().json().catch(() => null);
-    if (refused?.code && refused.message) throw new ConceptError(refused.message);
+    if (refused?.code && refused.message) throw new RefusedError(refused.message, refused.code);
   }
   return response;
 }

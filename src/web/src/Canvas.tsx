@@ -489,8 +489,8 @@ function Map_({ saved, startAt, onLeave, onNew, onDeleted }: CanvasProps) {
               download: exportUrl(journey.id),
               title: 'Download it all, text and sources included, as one JSON file',
             },
-            { label: 'AI models', onSelect: () => setModels(true) },
-            { label: 'Costs', onSelect: () => setShowingCosts(true) },
+            { label: 'AI models', onSelect: () => setModels(true), adminOnly: true },
+            { label: 'Costs', onSelect: () => setShowingCosts(true), adminOnly: true },
             { label: 'Delete journey', onSelect: () => setConfirmingDelete(true), danger: true },
           ]}
         />

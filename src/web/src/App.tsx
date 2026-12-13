@@ -13,6 +13,7 @@ import { Costs } from './Costs';
 import { Models } from './Models';
 import { addressOfLibrary, ago, conceptCount, libraryIn } from './shelf';
 import { prefersReducedMotion } from './motion';
+import { useIsAdmin } from './SignIn';
 
 /** How many journeys the start page offers to pick up again. The rest are in the Library. */
 const LATEST = 4;
@@ -210,6 +211,7 @@ function Start({ onStart, onOpen, onLibrary, leaving, opening, error }: StartPro
   const [writer, setWriter] = useState<ModelView | null>(null);
   const [choosingModel, setChoosingModel] = useState(false);
   const [showingCosts, setShowingCosts] = useState(false);
+  const isAdmin = useIsAdmin();
   const findWriter = () => getModels().then((m) => setWriter(m.models.find((x) => x.current) ?? null), () => setWriter(null));
   useEffect(() => {
     findJourneys({ take: LATEST }).then(setLatest, (e) => setLatestError(messageOf(e)));
@@ -348,9 +350,11 @@ function Start({ onStart, onOpen, onLibrary, leaving, opening, error }: StartPro
         <small>
           Written by AI{writer && <> with <span className="writer">{writer.provider} · {writer.model}</span></>}. Check anything
           you plan to rely on.{' '}
-          <button type="button" className="link" onClick={() => setChoosingModel(true)}>
-            Change model
-          </button>
+          {isAdmin && (
+            <button type="button" className="link" onClick={() => setChoosingModel(true)}>
+              Change model
+            </button>
+          )}
         </small>
       </form>
       {/* Leaving, the map's own is already in its place. */}
@@ -358,8 +362,8 @@ function Start({ onStart, onOpen, onLibrary, leaving, opening, error }: StartPro
         <Masthead
           onHome={onLibrary}
           items={[
-            { label: 'AI models', onSelect: () => setChoosingModel(true) },
-            { label: 'Costs', onSelect: () => setShowingCosts(true) },
+            { label: 'AI models', onSelect: () => setChoosingModel(true), adminOnly: true },
+            { label: 'Costs', onSelect: () => setShowingCosts(true), adminOnly: true },
           ]}
         />
       )}
