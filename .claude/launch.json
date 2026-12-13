@@ -29,6 +29,27 @@
       "port": 5180
     },
     {
+      "name": "server-links",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": [
+        "run",
+        "--project",
+        "src/Lapillos",
+        "--",
+        "--LanguageModel",
+        "Scripted",
+        "--Wikipedia:Scripted",
+        "true",
+        "--SignIn:Mode",
+        "Links",
+        "--SignIn:PublicUrl",
+        "http://localhost:5183",
+        "--Database:Path",
+        "data/links.db"
+      ],
+      "port": 5180
+    },
+    {
       "name": "web",
       "runtimeExecutable": "npm",
       "runtimeArgs": [

@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Logo } from './Logo';
+import { signOutHere, useIsAdmin, useSignedIn, You } from './SignIn';
 
 /** One choice in the Menu: an action, or a file to download. */
 export interface MenuItem {
@@ -9,6 +11,8 @@ export interface MenuItem {
   download?: string;
   title?: string;
   danger?: boolean;
+  /** Offered to admins only, as the server refuses it to readers. */
+  adminOnly?: boolean;
 }
 
 interface Props {
@@ -22,6 +26,14 @@ interface Props {
  * be done from here.
  */
 export function Masthead({ onHome, items }: Props) {
+  const signedIn = useSignedIn();
+  const isAdmin = useIsAdmin();
+  const [showingYou, setShowingYou] = useState(false);
+  const all: MenuItem[] = [
+    ...items.filter((item) => isAdmin || !item.adminOnly),
+    ...(signedIn ? [{ label: 'You', onSelect: () => setShowingYou(true) }] : []),
+    ...(signedIn?.status.mode === 'links' ? [{ label: 'Sign out', onSelect: () => void signOutHere() }] : []),
+  ];
   return (
     // A div, so that styles for the library's list of subjects, a nav, leave it alone.
     <div className="masthead" role="navigation" aria-label="Lapillos">
@@ -41,7 +53,9 @@ export function Masthead({ onHome, items }: Props) {
         <Logo />
         <strong>Lapillos</strong>
       </a>
-      <Menu items={items} />
+      <Menu items={all} />
+      {/* Outside the masthead, whose styles aren't meant for a dialog. */}
+      {showingYou && createPortal(<You onClose={() => setShowingYou(false)} />, document.body)}
     </div>
   );
 }

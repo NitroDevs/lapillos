@@ -6,9 +6,12 @@ import './styles.css';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { DatabaseGate } from './DatabaseHeld';
+import { SignInGate } from './SignIn';
 
 createRoot(document.getElementById('root')!).render(
   <DatabaseGate>
-    <App />
+    <SignInGate>
+      <App />
+    </SignInGate>
   </DatabaseGate>,
 );

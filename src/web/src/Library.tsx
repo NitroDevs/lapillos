@@ -67,8 +67,8 @@ export function Library({ view, onView, onOpen, onNew, onHome, leaving, error }:
           onHome={onHome}
           items={[
             { label: 'New journey', onSelect: onNew },
-            { label: 'AI models', onSelect: () => setChoosingModel(true) },
-            { label: 'Costs', onSelect: () => setShowingCosts(true) },
+            { label: 'AI models', onSelect: () => setChoosingModel(true), adminOnly: true },
+            { label: 'Costs', onSelect: () => setShowingCosts(true), adminOnly: true },
           ]}
         />
       )}

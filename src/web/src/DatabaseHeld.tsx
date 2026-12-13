@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react';
-import { ConceptError, databaseCopyUrl, fetchDatabase, onDatabaseHeld, replaceDatabase, type DatabaseStatus } from './ai';
+import { useEffect, useRef, useState } from 'react';
+import {
+  ConceptError, databaseCopyUrl, fetchDatabase, onDatabaseHeld, RefusedError, replaceDatabase, type DatabaseStatus,
+} from './ai';
 import { Logo } from './Logo';
 
 const WHY: Record<NonNullable<DatabaseStatus['problem']>, string> = {
@@ -42,6 +44,10 @@ function DatabaseHeld({ status }: { status: DatabaseStatus }) {
   const [working, setWorking] = useState<'rename' | 'delete' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<DatabaseStatus | null>(null);
+  /** With sign-in on, the choices need the code from the server's log, as nobody can be looked up meanwhile. */
+  const [askingCode, setAskingCode] = useState(!!status.codeRequired);
+  const [code, setCode] = useState('');
+  const codeInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     document.title = 'Database · Lapillos';
@@ -51,8 +57,13 @@ function DatabaseHeld({ status }: { status: DatabaseStatus }) {
     setWorking(how);
     setError(null);
     try {
-      setDone(await replaceDatabase(how, status.file));
+      setDone(await replaceDatabase(how, status.file, code));
     } catch (e) {
+      // A server that doesn't say in its status that it needs the code says so now.
+      if (e instanceof RefusedError && e.code === 'codeRequired') {
+        setAskingCode(true);
+        requestAnimationFrame(() => codeInput.current?.focus());
+      }
       setError(e instanceof ConceptError ? e.message : 'Something went wrong.');
     } finally {
       setWorking(null);
@@ -62,8 +73,8 @@ function DatabaseHeld({ status }: { status: DatabaseStatus }) {
   if (done) {
     const renamedTo = done.replaced?.renamedTo;
     return (
-      <main className="database-held">
-        <div className="database-card">
+      <main className="gate-page">
+        <div className="gate-card">
           <Logo />
           <h1>Lapillos has a new database</h1>
           <p role="status">
@@ -86,8 +97,8 @@ function DatabaseHeld({ status }: { status: DatabaseStatus }) {
   }
 
   return (
-    <main className="database-held">
-      <div className="database-card">
+    <main className="gate-page">
+      <div className="gate-card">
         <Logo />
         <h1>Lapillos can't use its database</h1>
         <p>
@@ -116,13 +127,29 @@ function DatabaseHeld({ status }: { status: DatabaseStatus }) {
 
         <h2>To get going again</h2>
         <p>Either choice starts a new, empty database. Its journeys aren't carried over.</p>
+        {askingCode && (
+          <label className="database-code">
+            <span>
+              <strong>Code from the server's log</strong>
+              <span>Lapillos signs people in, but can't tell who is an admin while it can't use its database.</span>
+            </span>
+            <input
+              ref={codeInput}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="12 letters and digits"
+            />
+          </label>
+        )}
         <ul className="database-options">
           <li>
             <div>
               <strong>Download a copy</strong>
               <span>The database as it is, zipped, to keep wherever you like.</span>
             </div>
-            <a className="button" href={databaseCopyUrl} download>
+            <a className="button" href={databaseCopyUrl(code)} download>
               Download
             </a>
           </li>
