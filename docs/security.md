@@ -22,6 +22,11 @@ With sign-in on (`SignIn:Mode` `Access` or `Links`), every request to `/api` tha
 or `HEAD`, must also carry `X-Requested-With: XMLHttpRequest`, which the web app sends and which another site's page
 can't add without the browser asking the server first. Without it the answer is 403 `requestRefused`, also for `curl`.
 
+Passkeys, in Links mode, let a Person sign in again without a link. The server checks each with ASP.NET Core's own
+passkey handler, against `SignIn:PublicUrl`'s host and origin, with a fresh challenge it keeps for 5 minutes and
+accepts once. A session can add a passkey only in its first 10 minutes, so that a copied cookie can't leave one behind.
+See [Sign-in and sharing](sign-in-and-sharing.md#passkeys).
+
 Public links are the one way in without signing in: `GET` only, under `/api/public`, for the journey whose 256-bit
 token is in the address, with personal Sources' text left out, no names, and no call to the AI. They have their own
 limit per client, are never kept by shared caches (browsers ask again each load, by ETag) or indexed, and send no `Referer` on. With Access on, the server lets through

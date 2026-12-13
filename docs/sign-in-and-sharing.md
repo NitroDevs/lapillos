@@ -7,7 +7,7 @@ the end.
 
 ## What is built
 
-The server's first six slices. The first, the People, roles and modes, with the setup link and Links mode's sessions:
+The server's first seven slices. The first, the People, roles and modes, with the setup link and Links mode's sessions:
 
 - `SignIn:Mode`, `PublicUrl`, `AllowHttp` and `SessionDays`, and the refusals to start in [Settings](#settings).
   `Access:Enabled=true` now stops the server starting, with a message saying to use `SignIn:Mode=Access`.
@@ -199,7 +199,7 @@ What the routes do, for the web app:
   answers 429 `publicLimit` with `Retry-After`. Nothing under `/api/public` reaches the language model, and no other
   method than `GET` answers there.
 
-Still to build in the web app, with Claude Code:
+Still to build in the web app for public links, with Claude Code:
 
 - The public page at `/p/{token}`: the map and each Concept's text, read-only, from the two public routes, with no
   sign-in, no menu, and no Explore, Tell me more, Question, highlight, Versions, Replay, export or library. A Passage with
@@ -209,6 +209,52 @@ Still to build in the web app, with Claude Code:
   which asks first and says the old address stops working for good. While `personalText` is true, the switch says the
   page leaves out personal Sources' text, but the model's own words may still paraphrase it.
 - `ownerOnly` and `publicLimit` shown in the server's words.
+
+The seventh, passkeys, data version 16, as in [Passkeys](#passkeys):
+
+- The `Passkeys` table, `HowSignedIn` `Passkey`, and `passkeys` in `GET /api/sign-in` and in each Person of
+  `GET /api/admin/people`.
+- ASP.NET Core's `PasskeyHandler<Person>`, through `AddIdentityCore<Person>` and `PasskeyStore`, which reads Lapillos's own
+  tables. The relying party is `SignIn:PublicUrl`'s host, and the origin must be exactly that address's.
+- `/api/me/passkeys` and `/api/sign-in/passkey`, below, and `DELETE /api/admin/people/{id}/passkeys`.
+
+What the routes do, for the web app:
+
+- `GET /api/sign-in` has `passkeys`: true in Links mode at an `https://` address with a host name, or at
+  `http://localhost`. When it is false, every passkey route answers 409: `notInThisMode` in the None and Access modes,
+  else `passkeysUnavailable`.
+- **Adding one.** `POST /api/me/passkeys/options` answers `{ ceremony, options }`. Pass `options` to
+  `PublicKeyCredential.parseCreationOptionsFromJSON` and then `navigator.credentials.create({ publicKey })`, and post
+  `{ ceremony, credential: credential.toJSON() }` to `POST /api/me/passkeys`, within 5 minutes. That answers 201 with
+  the passkey, `{ id, name, createdAt, lastUsedAt, backedUp }`. A ceremony is used once, by the session that asked
+  for it. Both are 403 `signInAgain` more than 10 minutes after the session signed in, and 409 `tooManyPasskeys` at 10.
+  A credential that doesn't check out, a ceremony run out or used, or a passkey already added is 400 `passkeyRefused`.
+  If the person cancels the browser's own prompt, nothing is posted.
+- **Signing in.** `POST /api/sign-in/passkey/options` answers `{ ceremony, options }` for any passkey of this site, so
+  the browser offers them all and the page asks for no address. Pass `options` to
+  `PublicKeyCredential.parseRequestOptionsFromJSON` and `navigator.credentials.get({ publicKey })`, and post
+  `{ ceremony, credential: credential.toJSON() }` to `POST /api/sign-in/passkey`. That sets the session cookie and
+  answers the Person, as `POST /api/sign-in/link` does. Anything refused is 400 `passkeyRefused`, the same for a
+  passkey nobody has, a removed Person's and one that doesn't check out. Each client may make 20 such requests a
+  minute, then 429 `passkeyLimit` with `Retry-After`.
+- **Their own.** `GET /api/me/passkeys` lists them, oldest first. `PUT /api/me/passkeys/{id}` with `{ name }` renames
+  one, 400 `nameInvalid` for an empty name or one over 100 characters. `DELETE /api/me/passkeys/{id}` is 204. Another
+  Person's passkey is 404, as one that doesn't exist.
+- **Admin.** `DELETE /api/admin/people/{id}/passkeys` removes all of a Person's passkeys and answers `{ deleted }`, 404
+  for an unknown Person.
+
+Still to build in the web app for passkeys, with Claude Code:
+
+- On the sign-in page, when `passkeys` is true, "Sign in with a passkey", beside the email form or in place of it when
+  there is no email. Browser autofill (`mediation: "conditional"` on the email box) can come later.
+- In the devices list, the Person's passkeys, with when each was added and last used, and whether it is synced, with
+  Rename and Remove, which asks first. "Add a passkey", when `passkeys` is true, which on `signInAgain` says to sign in
+  again first. After signing in by an invite or a link, a one-time offer to add one, as that is when it is allowed.
+- The browser calls: `parseCreationOptionsFromJSON`, `parseRequestOptionsFromJSON`, `credentials.create`,
+  `credentials.get` and `toJSON`, with a plain message where the browser has none of them.
+- In People, each Person's passkey count, and "Remove their passkeys", which asks first and says how many.
+- `passkeyRefused`, `signInAgain`, `tooManyPasskeys`, `passkeyLimit` and `passkeysUnavailable` shown in the server's
+  words.
 
 The web app's side of slice 3: when `emailLinks` is true, the sign-in page asks for an address and emails a link, and
 People has "Email it to them" on a new invite with an address (on unless unticked), and "Email again" on an open
@@ -352,7 +398,7 @@ There is always at least one admin who isn't removed: the server refuses a chang
 | `TokenHash` | SHA-256 of the cookie's value |
 | `Device` | A short label made from the browser's `User-Agent`, such as "Safari on iPhone", at most 100 characters |
 | `CreatedAt`, `LastSeenAt`, `ExpiresAt` | `LastSeenAt` and `ExpiresAt` are written at most once an hour |
-| `HowSignedIn` | `Setup`, `Invite`, `EmailLink` or `CopiedLink` |
+| `HowSignedIn` | `Setup`, `Invite`, `EmailLink`, `CopiedLink` or `Passkey` |
 
 **Changes to journeys**
 
@@ -413,6 +459,50 @@ Set-Cookie: __Host-lapillos=<token>; Path=/; Secure; HttpOnly; SameSite=Strict; 
   request to `/api` that isn't `GET` or `HEAD` must also carry `X-Requested-With: XMLHttpRequest`, which the web app
   already sends, and which no other site's page can add without the browser asking the server first. Missing, it is 403
   `requestRefused`.
+
+## Passkeys
+
+A passkey lets a Person sign in again without an email or a link from an admin, which matters most where Lapillos
+can't send email. It is a way back in, not a way to join: a Person is still made only by accepting an invite.
+
+- **Adding one.** A Person signed in by an invite, a link or another passkey adds one from their devices list. The
+  server asks the browser to make a passkey for this site, with the Person's id as its user handle, their email as its
+  name and their name as its display name, and keeps its id and public key. A session may add a passkey only in its
+  first 10 minutes, so a session cookie copied from a device later can't add a passkey that outlives it: after that the
+  Person signs in again first. At most 10 per Person. Each is named from the device that added it, as sessions are,
+  and can be renamed.
+- **Signing in with one.** The sign-in page offers "Sign in with a passkey". The browser shows the passkeys it has for
+  this site, the Person picks one, and the server checks its signature and makes a session, as a link does, with
+  `HowSignedIn` `Passkey`. A removed Person's passkeys don't sign in, and an unknown or refused passkey gets the same
+  answer, so the answer says nothing about who has an account.
+- **Listing and removing.** Each Person sees their own passkeys, with when each was added and last used, and removes
+  any of them. Removing one doesn't end sessions it started; ending sessions is separate, as now. An admin sees how many
+  passkeys each Person has, and can remove all of a Person's, such as for a lost phone.
+- **Sessions stay as they are.** A passkey only starts a session. The cookie, its 30 days and ending sessions don't
+  change.
+
+**Modes.** Passkeys are for Links mode only. With no sign-in there is nothing to sign in to, and with Access, Access
+signs people in, with its own login methods, so the passkey routes answer 409 `notInThisMode` there.
+`GET /api/sign-in` says whether passkeys can be used, as `passkeys`.
+
+**Site and HTTPS.** A passkey belongs to one site, and browsers make and use passkeys only on HTTPS pages, or on plain
+HTTP at `localhost`. So the server takes the site from `SignIn:PublicUrl`: its host is the relying party id, and the
+browser's origin, as signed by the passkey, must be exactly that address's origin, scheme and port included. Passkeys
+can be used when `PublicUrl` is `https://`, or `http://localhost` with `SignIn:AllowHttp`. With any other plain HTTP
+address, or an IP address, which can't be a relying party id, `passkeys` is false and the routes answer 409
+`passkeysUnavailable`. Changing `PublicUrl` to another host makes the passkeys made for the old one useless: their
+Persons sign in by a link again and add new ones.
+
+**Code.** ASP.NET Core's own passkey handler, `PasskeyHandler<TUser>`, which ships with .NET 11 and checks the
+browser's answers: the challenge, origin, relying party, flags, signature and counter. It needs a `UserManager`, so the
+server registers `AddIdentityCore<Person>` with a small store over Lapillos's own `People` and `Passkeys` tables. No
+Identity tables, `SignInManager`, Identity cookies or password hashing come with it, and no package outside .NET is
+added. Each request for options keeps the handler's state on the server for 5 minutes, under a random `ceremony` id
+the browser posts back once. Asking for sign-in options is limited to 20 a minute per client.
+
+**Data.** A `Passkeys` table: `CredentialId` (unique), `PersonId`, `PublicKey`, `Name`, `CreatedAt`, `LastUsedAt`,
+`SignCount`, `Transports`, `IsUserVerified`, `IsBackupEligible`, `IsBackedUp`, `AttestationObject`, `ClientDataJson` and
+`Aaguid`, deleted with its Person. Journey files carry none of it.
 
 ## Email
 
@@ -519,7 +609,7 @@ limit, in slice 4. The 429 says which limit was reached, as `code`: `personLimit
 Every error is JSON with `code` and `message`, as the api's are now. New codes: `nameInvalid`, `emailInvalid`,
 `roleInvalid`, `daysInvalid`, `noteInvalid` (400), `signedOut` (401), `notInvited`, `adminOnly`, `requestRefused`
 (403), `linkUnknown` (404), `linkUsed`, `linkExpired`, `linkRevoked` (410), `lastAdmin`, `emailTaken`, `notInThisMode`
-(409), `personLimit`, `appLimit`, `tooManyEmails`, `publicLimit` (429).
+(409), `personLimit`, `appLimit`, `tooManyEmails`, `publicLimit` (429), and for passkeys `passkeyRefused` (400), `signInAgain` (403), `tooManyPasskeys`, `passkeysUnavailable` (409) and `passkeyLimit` (429).
 
 ### Signing in
 
@@ -528,6 +618,7 @@ Every error is JSON with `code` and `message`, as the api's are now. New codes: 
 | `GET /api/sign-in` | Anyone | `{ mode, emailLinks, person, accessEmail }`: the mode, whether email is set up, the signed-in Person or null, and in Access mode the address Access let in, so that a page can say who isn't invited. The web app asks this first |
 | `POST /api/sign-in/email` | Anyone, Links mode with email set up | `{ email }`. 202 for any valid address. Sends a link if the address is a Person's |
 | `POST /api/sign-in/link` | Anyone, Links mode | `{ token }`. Uses a sign-in link, makes a session, sets the cookie, returns the Person |
+| `POST /api/sign-in/passkey/options`, `POST /api/sign-in/passkey` | Anyone, Links mode with `passkeys` | Signs in with a passkey, as in [What is built](#what-is-built) |
 | `POST /api/sign-out` | Signed in, Links mode | Ends this session. 204 |
 | `POST /api/invites/look` | Anyone | `{ token }`. What the invite is, without using it: `{ setup, role, invitedBy, note, expiresAt, email }`. Setup links too, with `setup` true and no `expiresAt` |
 | `POST /api/invites/accept` | Anyone, or the Access email in Access mode | `{ token, name, email? }`. Makes the Person, uses the invite, and in Links mode signs in. Returns the Person, as `GET /api/me`. In Access mode, `email` is Access's, and must match the invite's if it has one. 409 `emailTaken` if a Person has it. The setup link names the owner and gives them the email, needed in Links mode, and is used once, even by two requests at the same time |
@@ -542,6 +633,9 @@ Every error is JSON with `code` and `message`, as the api's are now. New codes: 
 | `DELETE /api/me/sessions/{id}` | Ends one. Ending the current one signs out |
 | `POST /api/me/sessions/end-others` | Ends all but this one |
 | `GET /api/me/costs` | What their own requests have cost, this month and in all |
+| `GET /api/me/passkeys` | Their passkeys: `{ id, name, createdAt, lastUsedAt, backedUp }` |
+| `POST /api/me/passkeys/options`, `POST /api/me/passkeys` | Adds one, as in [What is built](#what-is-built) |
+| `PUT /api/me/passkeys/{id}`, `DELETE /api/me/passkeys/{id}` | Renames one, `{ name }`, or removes it |
 
 ### Admin
 
@@ -551,11 +645,12 @@ Every error is JSON with `code` and `message`, as the api's are now. New codes: 
 | `POST /api/admin/invites` | `{ role, days?, note?, email?, send? }`. Returns the invite and its `link`, shown this once. With `send` and email set up, emails it to `email` |
 | `POST /api/admin/invites/{id}/link` | `{ send? }`. A new link for an open invite, stopping the old one, emailed to its address with `send` |
 | `DELETE /api/admin/invites/{id}` | Revokes an open invite |
-| `GET /api/admin/people` | `{ id, name, email, emailConfirmed, role, createdAt, lastSeenAt, sessions, journeys, costThisMonth, removed, removedAt }` |
+| `GET /api/admin/people` | `{ id, name, email, emailConfirmed, role, createdAt, lastSeenAt, sessions, journeys, costThisMonth, removed, removedAt, privateJourneys, passkeys }` |
 | `PUT /api/admin/people/{id}` | `{ role?, email?, name? }`. 409 `lastAdmin` if it would leave no admin |
 | `POST /api/admin/people/{id}/sign-in-link` | Returns a one-time sign-in `link` for them, for 24 hours |
 | `POST /api/admin/people/{id}/sign-out` | Ends all their sessions |
 | `DELETE /api/admin/people/{id}` | Removes them: no sign-in, no sessions. Their journeys stay, as below |
+| `DELETE /api/admin/people/{id}/passkeys` | Removes all their passkeys. `{ deleted }` |
 | `GET /api/admin/costs` | What `GET /api/costs` returns now, with each Person's share. `GET /api/costs` goes |
 
 The admin-only routes that exist now keep their addresses and gain the role check: `PUT /api/models/current`,
@@ -669,7 +764,8 @@ database.
 5. **Sharing.** Built. Read and edit sharing, the library's `whose`, each Person's own Visits and reading place, `ReaderId`, and
    the access table above, tested route by route.
 6. **Public links.** Built. The token, the public routes and their limit, the headers, and Access's bypass in the docs.
-7. **Later, if wanted:** passkeys, OAuth as another way to accept an invite, locking a journey for editing.
+7. **Passkeys.** Built. As in [Passkeys](#passkeys).
+8. **Later, if wanted:** OAuth as another way to accept an invite, locking a journey for editing.
 
 The web app's pages for each slice (sign-in, setup and invite pages, devices, People and invites, the sharing and public
 link controls, and the public page) are built locally with Claude Code, against these contracts.

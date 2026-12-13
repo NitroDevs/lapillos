@@ -72,6 +72,10 @@ The Person a Knowledge Journey belongs to. With no sign-in, the one admin made w
 A journey's choice of private, shared to read, or shared to edit, with every Person, those invited later too. It only
 ever widens, and the Owner alone chooses it. Each Person keeps their own Visits and place to pick up again.
 
+**Passkey**:
+A way for a Person to sign in again on this site without an email or a link, kept by their device or password manager.
+Links mode only; a Person still joins by an invite.
+
 **Public link**:
 An address that shows a journey's public text to anyone, read-only, with no sign-in and no AI. The Owner turns it on
 and off; turning it on again makes a new address. Text from personal Sources is left out.
