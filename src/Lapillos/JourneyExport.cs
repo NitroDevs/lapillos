@@ -46,7 +46,9 @@ public record JourneyExport(
 
     /// <param name="Name">The starting Concept's name.</param>
     /// <param name="Subject">The broad field it belongs to. Empty until its starting Concept has been written.</param>
-    /// <param name="LastReadConceptId">Where reading last stopped. Empty until a Concept has been opened.</param>
+    /// <param name="LastReadConceptId">
+    /// Where the exporting Person's reading last stopped. Empty until they have opened a Concept.
+    /// </param>
     /// <param name="UseWikipedia">Whether <paramref name="Sources"/> holds Wikipedia. Kept for files before version 9.</param>
     /// <param name="UseZotero">Whether <paramref name="Sources"/> holds Zotero. Kept for files before version 9.</param>
     /// <param name="Sources">The ids of the Sources its Sections are written from, in order. Not before version 9.</param>
@@ -119,33 +121,38 @@ public record JourneyExport(
     /// <param name="Reads">The Cross-link as the sentence it stands for: from, label, to.</param>
     public record CrossLinkPart(string Id, string From, string To, string Label, string Reads, DateTime CreatedAt);
 
-    /// <summary>One time the reader opened a Concept.</summary>
+    /// <summary>One time the exporting Person opened a Concept. Other People's Visits stay theirs.</summary>
     public record VisitPart(string ConceptId, DateTime At);
 
-    /// <summary>Everything in one Owner's Knowledge Journey, or nothing if there is no such journey for them.</summary>
+    /// <summary>
+    /// Everything in a Knowledge Journey the Person may read, with their own Visits and place, or nothing if there is no such
+    /// journey for them.
+    /// </summary>
     /// <param name="personalText">
     /// False to leave out the text of Passages from the reader's own Sources, such as their Zotero library. Whoever exports
     /// decides: what those Passages are, and where they come from, stays.
     /// </param>
     public static async Task<JourneyExport?> FindAsync(
-        LapillosDb db, Guid journeyId, Guid ownerId, DateTime now, CancellationToken ct = default, bool personalText = true)
+        LapillosDb db, Guid journeyId, Guid personId, DateTime now, CancellationToken ct = default, bool personalText = true)
     {
-        var journey = await db.Journeys
+        var journey = await db.Journeys.ReadableBy(personId)
             .Include(j => j.Concepts.OrderBy(c => c.Id))
             .ThenInclude(c => c.Sections.OrderBy(s => s.Position))
             .ThenInclude(s => s.Passages.OrderBy(p => p.Number))
             .Include(j => j.Concepts).ThenInclude(c => c.Sections).ThenInclude(s => s.Highlights)
-            .Include(j => j.Visits)
+            .Include(j => j.Visits.Where(v => v.PersonId == personId))
+            .Include(j => j.Readings.Where(r => r.PersonId == personId))
             .Include(j => j.CrossLinks.OrderBy(l => l.Id))
             .AsSplitQuery()
-            .SingleOrDefaultAsync(j => j.Id == journeyId && j.OwnerId == ownerId, ct);
-        return journey is null ? null : Of(journey, now, personalText);
+            .SingleOrDefaultAsync(j => j.Id == journeyId, ct);
+        return journey is null ? null : Of(journey, now, personalText, personId);
     }
 
-    public static JourneyExport Of(KnowledgeJourney journey, DateTime now, bool personalText = true) => new(
+    /// <param name="personId">Whose Visits and place go in the file: the owner's when left out.</param>
+    public static JourneyExport Of(KnowledgeJourney journey, DateTime now, bool personalText = true, Guid? personId = null) => new(
         FormatName, CurrentVersion, now,
         new(journey.Id, journey.Root.Name, journey.StartedAt, journey.UpdatedAt, journey.Subject, journey.UseWikipedia,
-            journey.LastReadConceptId is { } id ? View.Id(id) : null, journey.UseZotero, journey.Sources),
+            journey.LastReadBy(personId ?? journey.OwnerId) is { } id ? View.Id(id) : null, journey.UseZotero, journey.Sources),
         [.. journey.Concepts.Select(c => new ConceptPart(
             View.Id(c), c.Name, c.Why, c.Parent is null ? null : View.Id(c.Parent), c.Origin, c.Side, c.Tone,
             c.ExploredAt is null ? ExplorationStatus.Unexplored : ExplorationStatus.Reading, c.Summary,
@@ -162,7 +169,7 @@ public record JourneyExport(
             c.Anchor))],
         [.. journey.CrossLinks.Select(l => new CrossLinkPart(
             $"l{l.Id}", View.Id(l.From), View.Id(l.To), l.Label, $"{l.From.Name} {l.Label} {l.To.Name}", l.CreatedAt))],
-        [.. journey.Visits.OrderBy(v => v.Id).Select(v => new VisitPart(View.Id(v.Concept), v.At))]);
+        [.. journey.Visits.Where(v => v.PersonId == (personId ?? journey.OwnerId)).OrderBy(v => v.Id).Select(v => new VisitPart(View.Id(v.Concept), v.At))]);
 
     /// <summary>
     /// A name for the downloaded file, from the starting Concept and the day, such as

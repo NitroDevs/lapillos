@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 using Microsoft.EntityFrameworkCore;
 
 namespace Lapillos;
@@ -6,11 +8,15 @@ namespace Lapillos;
 /// <param name="Excerpt">A piece of its text, with each matching word between the characters
 /// <see cref="ConceptSearch.MatchStart"/> and <see cref="ConceptSearch.MatchEnd"/>.</param>
 /// <param name="Route">Names from the root of its journey down to its parent. Empty for a root.</param>
+/// <param name="Whose"><c>mine</c> for the Person's own journey, <c>shared</c> for another Person's shared with everyone.</param>
+/// <param name="Owner">Whose journey it is.</param>
 public record SearchResult(
     Guid JourneyId, string JourneyName, string ConceptId, string Name, string Excerpt, IReadOnlyList<string> Route,
-    DateTime ExploredAt);
+    DateTime ExploredAt, [property: JsonConverter(typeof(CamelCaseEnum<Whose>))] Whose Whose = Whose.Mine, OwnerView? Owner = null);
 
-/// <summary>Keyword search across an Owner's Knowledge Journeys, with SQLite's FTS5.</summary>
+/// <summary>
+/// Keyword search across a Person's own Knowledge Journeys and those other People shared with everyone, with SQLite's FTS5.
+/// </summary>
 public static class ConceptSearch
 {
     public const char MatchStart = '\u0002';
@@ -38,7 +44,7 @@ public static class ConceptSearch
 
     /// <summary>The best matches first. A match in a name counts most, then the summary, then the text.</summary>
     public static async Task<List<SearchResult>> FindAsync(
-        LapillosDb db, Guid ownerId, string? text, Subject? subject = null, JourneyAge? age = null, CancellationToken ct = default)
+        LapillosDb db, Guid personId, string? text, Subject? subject = null, JourneyAge? age = null, CancellationToken ct = default)
     {
         if (QueryOf(text) is not { } query)
         {
@@ -46,6 +52,7 @@ public static class ConceptSearch
         }
 
         string subjectName = subject?.ToString() ?? "";
+        string privately = nameof(Sharing.Private);
         var (from, to) = JourneyLibrary.SpanOf(age, DateTime.UtcNow);
         var hits = await db.Database.SqlQuery<Hit>($"""
             SELECT ConceptSearch.rowid AS ConceptId,
@@ -53,7 +60,7 @@ public static class ConceptSearch
             FROM ConceptSearch
             JOIN Concepts ON Concepts.Id = ConceptSearch.rowid
             JOIN Journeys ON Journeys.Id = Concepts.JourneyId
-            WHERE ConceptSearch MATCH {query} AND Journeys.OwnerId = {ownerId}
+            WHERE ConceptSearch MATCH {query} AND (Journeys.OwnerId = {personId} OR Journeys.Sharing <> {privately})
               AND ({subjectName} = '' OR Journeys.Subject = {subjectName})
               AND Journeys.UpdatedAt >= {from} AND Journeys.UpdatedAt < {to}
             ORDER BY bm25(ConceptSearch, 10.0, 5.0, 1.0)
@@ -69,6 +76,9 @@ public static class ConceptSearch
         var concepts = db.Set<Concept>().AsNoTracking();
         var journeyIds = await concepts.Where(c => ids.Contains(c.Id))
             .Select(c => EF.Property<Guid>(c, "JourneyId")).Distinct().ToListAsync(ct);
+        var owners = await db.Journeys.AsNoTracking().Where(j => journeyIds.Contains(j.Id))
+            .ToDictionaryAsync(j => j.Id, j => j.OwnerId, ct);
+        var names = await JourneyAccessRules.NamesAsync(db, owners.Values, ct);
         var explored = await concepts
             .Where(c => journeyIds.Contains(EF.Property<Guid>(c, "JourneyId")) && c.ExploredAt != null)
             .Select(c => new
@@ -85,9 +95,12 @@ public static class ConceptSearch
         {
             var concept = explored[h.ConceptId];
             var route = new List<string>();
-            for (int? id = concept.ParentId; id is { } parent && explored.TryGetValue(parent, out var above); id = above.ParentId) { route.Insert(0, above.Name); } return new SearchResult(
+            for (int? id = concept.ParentId; id is { } parent && explored.TryGetValue(parent, out var above); id = above.ParentId) { route.Insert(0, above.Name); }
+            var owner = owners[concept.JourneyId];
+            return new SearchResult(
                 concept.JourneyId, route.FirstOrDefault() ?? concept.Name, View.Id(concept.Id), concept.Name, h.Excerpt,
-                route, concept.ExploredAt);
+                route, concept.ExploredAt, owner == personId ? Whose.Mine : Whose.Shared,
+                new OwnerView(owner, names.GetValueOrDefault(owner, "")));
         })];
     }
 

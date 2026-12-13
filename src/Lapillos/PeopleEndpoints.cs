@@ -39,9 +39,13 @@ public record InviteLinkRequest(bool Send = false);
 /// <param name="Sessions">How many sessions they have, in Links mode.</param>
 /// <param name="Journeys">How many journeys they own.</param>
 /// <param name="CostThisMonth">What their own requests have cost since the start of this calendar month, in UTC.</param>
+/// <param name="PrivateJourneys">How many of their journeys are private: what deleting a removed Person's would delete.</param>
 public record PersonAdminView(
     Guid Id, string Name, string? Email, bool EmailConfirmed, PersonRole Role, DateTime CreatedAt, DateTime? LastSeenAt,
-    int Sessions, int Journeys, CostView CostThisMonth, bool Removed, DateTime? RemovedAt);
+    int Sessions, int Journeys, CostView CostThisMonth, bool Removed, DateTime? RemovedAt, int PrivateJourneys = 0);
+
+/// <param name="Deleted">How many private journeys were deleted.</param>
+public record JourneysDeleted(int Deleted);
 
 /// <summary>What an admin changes about a Person. What is left out stays as it is.</summary>
 public record PersonChange(string? Role, string? Email, string? Name);
@@ -218,7 +222,8 @@ public static class PeopleEndpoints
                     db.Sessions.Where(s => s.PersonId == p.Id && s.ExpiresAt > now).Max(s => (DateTime?)s.LastSeenAt),
                     db.Sessions.Count(s => s.PersonId == p.Id && s.ExpiresAt > now),
                     db.Journeys.Count(j => j.OwnerId == p.Id),
-                    CostView.None, p.RemovedAt != null, p.RemovedAt))
+                    CostView.None, p.RemovedAt != null, p.RemovedAt,
+                    db.Journeys.Count(j => j.OwnerId == p.Id && j.Sharing == Sharing.Private)))
                 .ToListAsync(ct);
             return Results.Json(
                 people.Select(p => p with { CostThisMonth = costs.GetValueOrDefault(p.Id) ?? CostView.None }), SignIn.Json);
@@ -277,6 +282,24 @@ public static class PeopleEndpoints
         });
 
         admin.MapDelete("people/{id:guid}", RemoveAsync);
+
+        // A removed Person's private journeys, deleted unread. Their shared journeys stay, for everyone to read.
+        admin.MapDelete("people/{id:guid}/journeys", async (Guid id, LapillosDb db, JourneyWriter writer, CancellationToken ct) =>
+        {
+            var person = await db.People.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct);
+            if (person is null)
+            {
+                return Results.NotFound();
+            }
+
+            if (person.RemovedAt is null)
+            {
+                return SignIn.Problem(StatusCodes.Status409Conflict, SignInCodes.NotRemoved,
+                    "Only a removed Person's private journeys can be deleted. Remove them first.");
+            }
+
+            return Results.Json(new JourneysDeleted(await writer.DeletePrivateAsync(id)), SignIn.Json);
+        });
     }
 
     /// <summary>

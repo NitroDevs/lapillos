@@ -103,7 +103,7 @@ public sealed class KnowledgeJourneyTests : IDisposable
         {
             db.Add(journey);
             await db.SaveChangesAsync();
-            journey.Open(Get(journey, "History"), Later);
+            journey.Open(Get(journey, "History"), People.Owner, Later);
             await db.SaveChangesAsync();
         }
 
@@ -115,7 +115,7 @@ public sealed class KnowledgeJourneyTests : IDisposable
         Assert.Equal(["Leads", "History", "Costs", "Limits", "Origins", "People"], found.Concepts.Select(c => c.Name));
         var history = Get(found, "History");
         Assert.Equal([("About History", "model-a"), ("More", "model-b")], history.Sections.Select(s => (s.Text, s.Model)));
-        Assert.Equal(history.Id, found.LastReadConceptId);
+        Assert.Equal(history.Id, found.LastReadBy(People.Owner));
         Assert.Equal((Now, Later), (found.StartedAt, found.UpdatedAt));
         Assert.Equal(DateTimeKind.Utc, found.UpdatedAt.Kind);
         Assert.Equal("Costs", Assert.Single(found.CrossLinks).To.Name);
@@ -157,7 +157,7 @@ public sealed class KnowledgeJourneyTests : IDisposable
         {
             await using var db = Db();
             var journey = (await db.FindJourneyAsync(id, People.Owner))!;
-            journey.Open(Get(journey, name), at);
+            journey.Open(Get(journey, name), People.Owner, at);
             await db.SaveChangesAsync();
         }
 
@@ -213,6 +213,38 @@ public sealed class KnowledgeJourneyTests : IDisposable
         journey.AddSection(journey.Concepts[^1], "A second copy", "model-a", Now);
 
         await Assert.ThrowsAsync<DbUpdateException>(() => Save(journey));
+    }
+
+    [Fact]
+    public void Sharing_widens_and_never_narrows_and_remembers_when_it_last_widened()
+    {
+        var journey = Started("History");
+        Assert.Equal((Sharing.Private, null), (journey.Sharing, journey.SharedAt));
+
+        Assert.True(journey.Share(Sharing.Read, Now));
+        Assert.True(journey.Share(Sharing.Read, Later));
+        Assert.Equal((Sharing.Read, (DateTime?)Now), (journey.Sharing, journey.SharedAt));
+        Assert.True(journey.Share(Sharing.Edit, Later));
+        Assert.False(journey.Share(Sharing.Read, Later.AddDays(1)));
+        Assert.False(journey.Share(Sharing.Private, Later.AddDays(1)));
+
+        Assert.Equal((Sharing.Edit, (DateTime?)Later), (journey.Sharing, journey.SharedAt));
+    }
+
+    [Fact]
+    public void Each_Person_has_their_own_place_to_pick_up_again()
+    {
+        var journey = Started("History", "Costs");
+        var (ada, bea) = (Guid.NewGuid(), Guid.NewGuid());
+
+        journey.Open(Get(journey, "History"), ada, Now);
+        journey.Open(Get(journey, "Costs"), bea, Now);
+        journey.Open(Get(journey, "Costs"), bea, Now.AddMinutes(1));
+
+        Assert.Equal(Get(journey, "History").Id, journey.LastReadBy(ada));
+        Assert.Equal(Get(journey, "Costs").Id, journey.LastReadBy(bea));
+        Assert.Null(journey.LastReadBy(Guid.NewGuid()));
+        Assert.Equal([ada, bea], journey.Visits.Select(v => v.PersonId));
     }
 
     private static KnowledgeJourney Started(params string[] topics)

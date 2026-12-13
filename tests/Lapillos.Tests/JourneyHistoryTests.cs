@@ -30,16 +30,16 @@ public sealed class JourneyHistoryTests : IDisposable
     {
         var journey = KnowledgeJourney.Start("Leaf", People.Owner, Start);
         var leaf = journey.Root;
-        journey.Open(leaf, Start);
+        journey.Open(leaf, People.Owner, Start);
         journey.AddSection(leaf, "Green.", "fake", Start.AddSeconds(5));
         journey.Connect(leaf, "Green.", [], [new("Stomata", "w"), new("Wood", "w")], Start.AddSeconds(8));
         var stomata = journey.Concepts[1];
         var green = journey.MakeTopic(leaf, leaf.Sections[0], "Green", 0, new("Chlorophyll", "w"), Start.AddMinutes(1));
         journey.AddSection(green, "A pigment.", "fake", Start.AddMinutes(2));
-        journey.Open(stomata, Start.AddMinutes(3));
+        journey.Open(stomata, People.Owner, Start.AddMinutes(3));
         journey.AddSection(stomata, "Pores.", "fake", Start.AddMinutes(4));
         journey.Connect(stomata, "Pores.", [new("Stomata", "lies beside", "Chlorophyll")], [], Start.AddMinutes(5));
-        journey.Open(leaf, Start.AddMinutes(6));
+        journey.Open(leaf, People.Owner, Start.AddMinutes(6));
         await using (var db = Open())
         {
             db.Add(journey);

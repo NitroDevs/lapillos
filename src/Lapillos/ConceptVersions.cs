@@ -18,12 +18,12 @@ public static class ConceptVersions
 
     /// <summary>
     /// Every Version of a Concept's text, newest first. Empty for a Concept with no text yet, and nothing when there is no
-    /// such Concept for this Owner.
+    /// such Concept in a journey the Person may read.
     /// </summary>
     public static async Task<IReadOnlyList<VersionView>?> FindAsync(
-        LapillosDb db, Guid journeyId, Guid ownerId, int conceptId, CancellationToken ct = default)
+        LapillosDb db, Guid journeyId, Guid personId, int conceptId, CancellationToken ct = default)
     {
-        var concept = ConceptOf(db, journeyId, ownerId, conceptId);
+        var concept = ConceptOf(db, journeyId, personId, conceptId);
         if (!await concept.AnyAsync(ct))
         {
             return null;
@@ -45,17 +45,17 @@ public static class ConceptVersions
 
     /// <summary>The Sections of one Version of a Concept's text, in order, ready to show. Empty when there is no such Version.</summary>
     public static async Task<List<Section>> SectionsAsync(
-        LapillosDb db, Guid journeyId, Guid ownerId, int conceptId, int version, CancellationToken ct = default)
+        LapillosDb db, Guid journeyId, Guid personId, int conceptId, int version, CancellationToken ct = default)
     {
-        var concept = ConceptOf(db, journeyId, ownerId, conceptId);
+        var concept = ConceptOf(db, journeyId, personId, conceptId);
         var current = concept.SelectMany(c => c.Sections).Where(s => s.Version == version);
         var earlier = concept.SelectMany(c => c.EarlierSections).Where(s => s.Version == version);
         var sections = await Shown(current).ToListAsync(ct);
         return sections.Count > 0 ? sections : await Shown(earlier).ToListAsync(ct);
     }
 
-    private static IQueryable<Concept> ConceptOf(LapillosDb db, Guid journeyId, Guid ownerId, int conceptId) =>
-        db.Journeys.Where(j => j.Id == journeyId && j.OwnerId == ownerId).SelectMany(j => j.Concepts).Where(c => c.Id == conceptId);
+    private static IQueryable<Concept> ConceptOf(LapillosDb db, Guid journeyId, Guid personId, int conceptId) =>
+        db.Journeys.ReadableBy(personId).Where(j => j.Id == journeyId).SelectMany(j => j.Concepts).Where(c => c.Id == conceptId);
 
     private static IQueryable<Section> Shown(IQueryable<Section> sections) => sections
         .OrderBy(s => s.Position)

@@ -189,6 +189,9 @@ public static class SignInCodes
     /// <summary>403: Access let them in, but no Person has their address.</summary>
     public const string NotInvited = "notInvited";
 
+    /// <summary>409: the Person isn't removed, and the request is only for a removed Person.</summary>
+    public const string NotRemoved = "notRemoved";
+
     /// <summary>403: the route is for admins.</summary>
     public const string AdminOnly = "adminOnly";
 

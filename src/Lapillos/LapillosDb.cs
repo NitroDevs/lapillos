@@ -20,12 +20,14 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
     public DbSet<SignInLink> SignInLinks => Set<SignInLink>();
 
     /// <summary>
-    /// Loads the map of a Knowledge Journey, or nothing if it does not exist or belongs to someone else. Text can
-    /// be long, so only the Sections of the Concept <paramref name="withTextOf"/> are loaded, with its earlier text, and
-    /// those that lead to it. Of the Visits, only the latest is.
+    /// Loads the map of a Knowledge Journey, or nothing if it does not exist or the Person may not
+    /// <paramref name="need"/> it. Text can be long, so only the Sections of the Concept <paramref name="withTextOf"/> are
+    /// loaded, with its earlier text, and those that lead to it. Of the Visits, only the Person's latest is, and of where
+    /// reading stopped, only theirs.
     /// </summary>
-    public async Task<KnowledgeJourney?> FindJourneyAsync(Guid id, Guid ownerId, int? withTextOf = null) =>
-        await Journeys
+    public async Task<KnowledgeJourney?> FindJourneyAsync(
+        Guid id, Guid personId, int? withTextOf = null, JourneyAccess need = JourneyAccess.Read) =>
+        await Journeys.Allowing(personId, need)
             .Include(j => j.Concepts.OrderBy(c => c.Id))
             .ThenInclude(c => c.Sections
                 .Where(s => EF.Property<int?>(s, "ConceptId") == withTextOf || EF.Property<int?>(s, "TopicId") == withTextOf
@@ -38,10 +40,11 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
                     || s.Highlights.Any(h => EF.Property<int>(h, "TopicId") == withTextOf))
                 .OrderBy(s => s.Version).ThenBy(s => s.Position))
             .ThenInclude(s => s.Highlights.OrderBy(h => h.Id))
-            .Include(j => j.Visits.OrderByDescending(v => v.Id).Take(1))
+            .Include(j => j.Visits.Where(v => v.PersonId == personId).OrderByDescending(v => v.Id).Take(1))
+            .Include(j => j.Readings.Where(r => r.PersonId == personId))
             .Include(j => j.CrossLinks.OrderBy(l => l.Id))
             .AsSplitQuery()
-            .SingleOrDefaultAsync(j => j.Id == id && j.OwnerId == ownerId);
+            .SingleOrDefaultAsync(j => j.Id == id);
 
     /// <summary>
     /// Brings a Concept's row in the ConceptSearch table up to date with its name, summary and text. Only explored
@@ -74,7 +77,11 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             journey.HasMany(j => j.Concepts).WithOne().HasForeignKey("JourneyId").IsRequired();
             journey.HasMany(j => j.CrossLinks).WithOne().HasForeignKey("JourneyId").IsRequired();
             journey.HasMany(j => j.Visits).WithOne().HasForeignKey("JourneyId").IsRequired();
+            journey.HasMany(j => j.Readings).WithOne().HasForeignKey("JourneyId").IsRequired();
             journey.Property(j => j.Subject).HasConversion<string>();
+            journey.Property(j => j.Sharing).HasConversion<string>().HasMaxLength(10);
+            // The library's shared journeys, newest first.
+            journey.HasIndex(j => new { j.Sharing, j.UpdatedAt });
             journey.Ignore(j => j.Root);
         });
         model.Entity<Concept>(concept =>
@@ -86,6 +93,7 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             concept.HasMany(c => c.EarlierSections).WithOne().HasForeignKey("EarlierConceptId").OnDelete(DeleteBehavior.Cascade);
             concept.Property(c => c.Origin).HasConversion<string>();
             concept.Property(c => c.Reader).HasMaxLength(Readers.MaxName);
+            concept.HasOne<Person>().WithMany().HasForeignKey(c => c.ReaderId).OnDelete(DeleteBehavior.Restrict);
             concept.Property(c => c.AnchorSourceId).HasMaxLength(40);
             concept.Property(c => c.AnchorKey).HasMaxLength(1_000);
             concept.Ignore(c => c.Anchor);
@@ -124,6 +132,15 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
         {
             visit.ToTable("Visits");
             visit.HasOne(v => v.Concept).WithMany().HasForeignKey("ConceptId").IsRequired();
+            // People are never deleted, only removed, so their Visits stay theirs.
+            visit.HasOne<Person>().WithMany().HasForeignKey(v => v.PersonId).OnDelete(DeleteBehavior.Restrict);
+            visit.HasIndex("JourneyId", nameof(Visit.PersonId));
+        });
+        model.Entity<JourneyReading>(reading =>
+        {
+            reading.ToTable("JourneyReadings");
+            reading.HasKey("JourneyId", nameof(JourneyReading.PersonId));
+            reading.HasOne<Person>().WithMany().HasForeignKey(r => r.PersonId).OnDelete(DeleteBehavior.Restrict);
         });
         model.Entity<Passage>(passage =>
         {

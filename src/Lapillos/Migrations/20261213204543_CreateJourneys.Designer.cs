@@ -11,8 +11,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Lapillos.Migrations;
 
 [DbContext(typeof(LapillosDb))]
-[Migration("20261213164010_CreateJourneys")]
-partial class _20261213164010_CreateJourneys
+[Migration("20261213204543_CreateJourneys")]
+partial class _20261213204543_CreateJourneys
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -62,6 +62,9 @@ partial class _20261213164010_CreateJourneys
                     .HasMaxLength(100)
                     .HasColumnType("TEXT");
 
+                b.Property<Guid?>("ReaderId")
+                    .HasColumnType("TEXT");
+
                 b.Property<int>("Side")
                     .HasColumnType("INTEGER");
 
@@ -87,6 +90,8 @@ partial class _20261213164010_CreateJourneys
                     .HasFilter("ParentId IS NULL");
 
                 b.HasIndex("ParentId");
+
+                b.HasIndex("ReaderId");
 
                 b.HasIndex("JourneyId", "NameKey")
                     .IsUnique()
@@ -216,16 +221,39 @@ partial class _20261213164010_CreateJourneys
                 b.ToTable("Invites");
             });
 
+        modelBuilder.Entity("Lapillos.JourneyReading", b =>
+            {
+                b.Property<Guid>("JourneyId")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("PersonId")
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("ConceptId")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("JourneyId", "PersonId");
+
+                b.HasIndex("PersonId");
+
+                b.ToTable("JourneyReadings");
+            });
+
         modelBuilder.Entity("Lapillos.KnowledgeJourney", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
                     .HasColumnType("TEXT");
 
-                b.Property<int?>("LastReadConceptId")
-                    .HasColumnType("INTEGER");
-
                 b.Property<Guid>("OwnerId")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime?>("SharedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Sharing")
+                    .IsRequired()
+                    .HasMaxLength(10)
                     .HasColumnType("TEXT");
 
                 b.PrimitiveCollection<string>("Sources")
@@ -244,6 +272,8 @@ partial class _20261213164010_CreateJourneys
                 b.HasKey("Id");
 
                 b.HasIndex("OwnerId", "UpdatedAt");
+
+                b.HasIndex("Sharing", "UpdatedAt");
 
                 b.ToTable("Journeys");
             });
@@ -566,11 +596,16 @@ partial class _20261213164010_CreateJourneys
                 b.Property<Guid>("JourneyId")
                     .HasColumnType("TEXT");
 
+                b.Property<Guid>("PersonId")
+                    .HasColumnType("TEXT");
+
                 b.HasKey("Id");
 
                 b.HasIndex("ConceptId");
 
-                b.HasIndex("JourneyId");
+                b.HasIndex("PersonId");
+
+                b.HasIndex("JourneyId", "PersonId");
 
                 b.ToTable("Visits");
             });
@@ -587,6 +622,11 @@ partial class _20261213164010_CreateJourneys
                     .WithMany()
                     .HasForeignKey("ParentId")
                     .OnDelete(DeleteBehavior.Cascade);
+
+                b.HasOne("Lapillos.Person", null)
+                    .WithMany()
+                    .HasForeignKey("ReaderId")
+                    .OnDelete(DeleteBehavior.Restrict);
 
                 b.Navigation("Parent");
             });
@@ -644,6 +684,21 @@ partial class _20261213164010_CreateJourneys
                     .WithMany()
                     .HasForeignKey("UsedById")
                     .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("Lapillos.JourneyReading", b =>
+            {
+                b.HasOne("Lapillos.KnowledgeJourney", null)
+                    .WithMany("Readings")
+                    .HasForeignKey("JourneyId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Lapillos.Person", null)
+                    .WithMany()
+                    .HasForeignKey("PersonId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Lapillos.KnowledgeJourney", b =>
@@ -815,6 +870,12 @@ partial class _20261213164010_CreateJourneys
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
 
+                b.HasOne("Lapillos.Person", null)
+                    .WithMany()
+                    .HasForeignKey("PersonId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
                 b.Navigation("Concept");
             });
 
@@ -830,6 +891,8 @@ partial class _20261213164010_CreateJourneys
                 b.Navigation("Concepts");
 
                 b.Navigation("CrossLinks");
+
+                b.Navigation("Readings");
 
                 b.Navigation("Visits");
             });

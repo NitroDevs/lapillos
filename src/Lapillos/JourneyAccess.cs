@@ -1,0 +1,135 @@
+using System.Linq.Expressions;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+using Microsoft.EntityFrameworkCore;
+
+namespace Lapillos;
+
+/// <summary>
+/// What a Person may do with a Knowledge Journey: everything as its owner, read and ask for more where it is shared to
+/// edit, only read where it is shared to read, or nothing. An admin is no different: another Person's private journey is
+/// nothing to them.
+/// </summary>
+public enum JourneyAccess
+{
+    None,
+    Read,
+    Edit,
+    Owner,
+}
+
+/// <summary>A journey's owner, as the api shows them.</summary>
+public record OwnerView(Guid Id, string Name);
+
+/// <summary>Why a request about a journey the Person can see was refused, as the api answers it.</summary>
+public static class JourneyAccessCodes
+{
+    /// <summary>403: the journey is shared with them to read, and the request would change it.</summary>
+    public const string ReadOnly = "readOnly";
+
+    /// <summary>403: only the journey's owner may do that, such as share it, delete it or see its costs.</summary>
+    public const string OwnerOnly = "ownerOnly";
+
+    /// <summary>400: sharing asked for is neither <c>read</c> nor <c>edit</c>.</summary>
+    public const string SharingInvalid = "sharingInvalid";
+
+    /// <summary>400: <c>whose</c> is neither <c>mine</c> nor <c>shared</c>.</summary>
+    public const string WhoseInvalid = "whoseInvalid";
+
+    /// <summary>409: the journey is shared more widely than asked for, and sharing never narrows.</summary>
+    public const string CantNarrow = "cantNarrow";
+}
+
+/// <summary>
+/// Works out <see cref="JourneyAccess"/>. Every query of a journey goes through <see cref="Allowing"/>, so a journey a
+/// Person may not read is never found for them, and is answered 404 as one that doesn't exist.
+/// </summary>
+public static class JourneyAccessRules
+{
+    private static readonly object Key = new();
+
+    public static JourneyAccess Of(Guid ownerId, Sharing sharing, Guid personId) =>
+        ownerId == personId ? JourneyAccess.Owner
+        : sharing switch
+        {
+            Sharing.Edit => JourneyAccess.Edit,
+            Sharing.Read => JourneyAccess.Read,
+            _ => JourneyAccess.None,
+        };
+
+    public static JourneyAccess Of(KnowledgeJourney journey, Guid personId) => Of(journey.OwnerId, journey.Sharing, personId);
+
+    /// <summary>What the Person may do with the journey, or <see cref="JourneyAccess.None"/> when there is no such journey.</summary>
+    public static async Task<JourneyAccess> OfAsync(LapillosDb db, Guid journeyId, Guid personId, CancellationToken ct = default)
+    {
+        var found = await db.Journeys.AsNoTracking().Where(j => j.Id == journeyId)
+            .Select(j => new { j.OwnerId, j.Sharing }).FirstOrDefaultAsync(ct);
+        return found is null ? JourneyAccess.None : Of(found.OwnerId, found.Sharing, personId);
+    }
+
+    /// <summary>The journeys the Person may at least <paramref name="need"/>.</summary>
+    public static IQueryable<KnowledgeJourney> Allowing(this IQueryable<KnowledgeJourney> journeys, Guid personId, JourneyAccess need) =>
+        journeys.Where(Allows(personId, need));
+
+    /// <summary>The journeys the Person may at least read.</summary>
+    public static IQueryable<KnowledgeJourney> ReadableBy(this IQueryable<KnowledgeJourney> journeys, Guid personId) =>
+        journeys.Allowing(personId, JourneyAccess.Read);
+
+    public static Expression<Func<KnowledgeJourney, bool>> Allows(Guid personId, JourneyAccess need) => need switch
+    {
+        JourneyAccess.Owner => j => j.OwnerId == personId,
+        JourneyAccess.Edit => j => j.OwnerId == personId || j.Sharing == Sharing.Edit,
+        JourneyAccess.Read => j => j.OwnerId == personId || j.Sharing != Sharing.Private,
+        _ => j => true,
+    };
+
+    /// <summary>
+    /// Lets the route go on only for a journey, named by its <c>id</c>, that the signed-in Person may at least
+    /// <paramref name="need"/>. One they can't read is 404, as if it didn't exist; one they can read but not change is 403
+    /// <see cref="JourneyAccessCodes.ReadOnly"/>, and one that only its owner may do this to is 403
+    /// <see cref="JourneyAccessCodes.OwnerOnly"/>. Put it before the writing limit, so that a refused request costs nothing.
+    /// </summary>
+    public static RouteHandlerBuilder RequireJourney(this RouteHandlerBuilder endpoint, JourneyAccess need) =>
+        endpoint.AddEndpointFilter(async (context, next) =>
+        {
+            var http = context.HttpContext;
+            if (http.Request.RouteValues["id"] is not string text || !Guid.TryParse(text, out var id))
+            {
+                return Results.NotFound();
+            }
+
+            var access = await OfAsync(
+                http.RequestServices.GetRequiredService<LapillosDb>(), id, CurrentPerson.Of(http).Id, http.RequestAborted);
+            if (access == JourneyAccess.None)
+            {
+                return Results.NotFound();
+            }
+
+            if (access < need)
+            {
+                return need == JourneyAccess.Owner
+                    ? SignIn.Problem(StatusCodes.Status403Forbidden, JourneyAccessCodes.OwnerOnly, "Only the journey's owner can do that.")
+                    : SignIn.Problem(StatusCodes.Status403Forbidden, JourneyAccessCodes.ReadOnly,
+                        "This journey is shared with you to read, so it can't be changed.");
+            }
+
+            http.Items[Key] = access;
+            return await next(context);
+        });
+
+    /// <summary>What <see cref="RequireJourney"/> found the Person may do, on a route behind it.</summary>
+    public static JourneyAccess Found(HttpContext http) =>
+        http.Items.TryGetValue(Key, out object? found) && found is JourneyAccess access ? access : JourneyAccess.None;
+
+    /// <summary>The name of each Person among these ids, as the api shows owners. A Person with no name yet has "".</summary>
+    public static async Task<Dictionary<Guid, string>> NamesAsync(LapillosDb db, IEnumerable<Guid> ids, CancellationToken ct = default)
+    {
+        var wanted = ids.Distinct().ToList();
+        return await db.People.AsNoTracking().Where(p => wanted.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Name, ct);
+    }
+}
+
+/// <summary>Writes and reads an enum as a camelCase string, as the sign-in's api does, whatever the options say.</summary>
+public sealed class CamelCaseEnum<T>() : JsonStringEnumConverter<T>(JsonNamingPolicy.CamelCase, allowIntegerValues: false)
+    where T : struct, Enum;
