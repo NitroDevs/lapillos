@@ -11,8 +11,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Lapillos.Migrations;
 
 [DbContext(typeof(LapillosDb))]
-[Migration("20261213210717_CreateJourneys")]
-partial class _20261213210717_CreateJourneys
+[Migration("20261213211851_CreateJourneys")]
+partial class _20261213211851_CreateJourneys
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -401,6 +401,72 @@ partial class _20261213210717_CreateJourneys
                 b.ToTable("Passages");
             });
 
+        modelBuilder.Entity("Lapillos.Passkey", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<byte[]>("Aaguid")
+                    .HasColumnType("BLOB");
+
+                b.Property<byte[]>("AttestationObject")
+                    .IsRequired()
+                    .HasColumnType("BLOB");
+
+                b.Property<byte[]>("ClientDataJson")
+                    .IsRequired()
+                    .HasColumnType("BLOB");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<byte[]>("CredentialId")
+                    .IsRequired()
+                    .HasMaxLength(1023)
+                    .HasColumnType("BLOB");
+
+                b.Property<bool>("IsBackedUp")
+                    .HasColumnType("INTEGER");
+
+                b.Property<bool>("IsBackupEligible")
+                    .HasColumnType("INTEGER");
+
+                b.Property<bool>("IsUserVerified")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime?>("LastUsedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("PersonId")
+                    .HasColumnType("TEXT");
+
+                b.Property<byte[]>("PublicKey")
+                    .IsRequired()
+                    .HasColumnType("BLOB");
+
+                b.Property<uint>("SignCount")
+                    .HasColumnType("INTEGER");
+
+                b.PrimitiveCollection<string>("Transports")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CredentialId")
+                    .IsUnique();
+
+                b.HasIndex("PersonId");
+
+                b.ToTable("Passkeys");
+            });
+
         modelBuilder.Entity("Lapillos.Person", b =>
             {
                 b.Property<Guid>("Id")
@@ -744,6 +810,15 @@ partial class _20261213210717_CreateJourneys
                 b.HasOne("Lapillos.Section", null)
                     .WithMany("Passages")
                     .HasForeignKey("SectionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Lapillos.Passkey", b =>
+            {
+                b.HasOne("Lapillos.Person", null)
+                    .WithMany()
+                    .HasForeignKey("PersonId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });

@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Lapillos.Migrations;
 
 /// <inheritdoc />
-public partial class _20261213210717_CreateJourneys : Migration
+public partial class _20261213211851_CreateJourneys : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -92,6 +92,37 @@ public partial class _20261213210717_CreateJourneys : Migration
                     principalTable: "People",
                     principalColumn: "Id",
                     onDelete: ReferentialAction.Restrict);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "Passkeys",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "TEXT", nullable: false),
+                PersonId = table.Column<Guid>(type: "TEXT", nullable: false),
+                CredentialId = table.Column<byte[]>(type: "BLOB", maxLength: 1023, nullable: false),
+                PublicKey = table.Column<byte[]>(type: "BLOB", nullable: false),
+                Name = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
+                CreatedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
+                LastUsedAt = table.Column<DateTime>(type: "TEXT", nullable: true),
+                SignCount = table.Column<uint>(type: "INTEGER", nullable: false),
+                Transports = table.Column<string>(type: "TEXT", nullable: false),
+                IsUserVerified = table.Column<bool>(type: "INTEGER", nullable: false),
+                IsBackupEligible = table.Column<bool>(type: "INTEGER", nullable: false),
+                IsBackedUp = table.Column<bool>(type: "INTEGER", nullable: false),
+                AttestationObject = table.Column<byte[]>(type: "BLOB", nullable: false),
+                ClientDataJson = table.Column<byte[]>(type: "BLOB", nullable: false),
+                Aaguid = table.Column<byte[]>(type: "BLOB", nullable: true)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_Passkeys", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_Passkeys_People_PersonId",
+                    column: x => x.PersonId,
+                    principalTable: "People",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
             });
 
         migrationBuilder.CreateTable(
@@ -576,6 +607,17 @@ public partial class _20261213210717_CreateJourneys : Migration
             unique: true);
 
         migrationBuilder.CreateIndex(
+            name: "IX_Passkeys_CredentialId",
+            table: "Passkeys",
+            column: "CredentialId",
+            unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Passkeys_PersonId",
+            table: "Passkeys",
+            column: "PersonId");
+
+        migrationBuilder.CreateIndex(
             name: "IX_People_Email",
             table: "People",
             column: "Email",
@@ -659,7 +701,6 @@ public partial class _20261213210717_CreateJourneys : Migration
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.Sql("DROP TABLE ConceptSearch;");
-
         migrationBuilder.DropTable(
             name: "CrossLinks");
 
@@ -677,6 +718,9 @@ public partial class _20261213210717_CreateJourneys : Migration
 
         migrationBuilder.DropTable(
             name: "Passages");
+
+        migrationBuilder.DropTable(
+            name: "Passkeys");
 
         migrationBuilder.DropTable(
             name: "SectionSources");
