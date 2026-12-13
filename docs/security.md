@@ -76,10 +76,17 @@ The email address in the token names the reader: it is kept on every Concept the
 other readers of a shared journey see it on those stones. With Access off, the name comes from `Reader:Name` instead
 (see [Sharing journeys](using-the-app.md#sharing-journeys)).
 
+## Deleting the database
+
+When the server starts with a database from another version, the api can delete or rename it, as in
+[Database versions](database-versions.md). Those two requests go through the checks above, and have to name the
+database's file. They are refused while the server uses its database, so a database in use is never deleted this way.
+
 ## Refusing to start
 
 So that a forgotten setting stops a deploy rather than runs it open, the server won't start, and says which settings
 to fix, when `AllowedHosts` is empty or includes `*` (outside development, unless `AllowAnyHost` is `true`), or when
 Access is on without its settings. So the image won't start until `Access__TeamDomain` and `Access__Audience` are set,
 or Access is turned off with `Access__Enabled=false`, as the example of
-[trying the image on your own computer](deploying.md#trying-the-image) does.
+[trying the image on your own computer](deploying.md#trying-the-image) does. It won't start either with a
+`Database__WhenUnsupported` other than `Hold`, `Rename` or `Delete`.

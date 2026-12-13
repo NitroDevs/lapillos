@@ -60,7 +60,8 @@ public class BackupSettings
 /// database as it stood at one moment while the server goes on writing, and is compressed with gzip.
 /// </summary>
 public sealed partial class OffsiteBackup(
-    BackupSettings settings, StorageBucket bucket, DatabaseFile database, TimeProvider time, ILogger<OffsiteBackup> log)
+    BackupSettings settings, StorageBucket bucket, DatabaseFile database, DatabaseGate gate, TimeProvider time,
+    ILogger<OffsiteBackup> log)
     : BackgroundService
 {
     /// <summary>The key, among the services, of what sends requests to the storage.</summary>
@@ -111,6 +112,12 @@ public sealed partial class OffsiteBackup(
         // Counted from the newest copy in the bucket, rather than from when the server started, so that a server
         // restarted often doesn't make a copy each time.
         if (copies.Count > 0 && copies[^1].MadeAt + settings.Every - now is { Ticks: > 0 } left) return left;
+        // A database the server holds isn't opened, even to copy it: it is as it was when the copies before were made.
+        if (gate.IsHeld)
+        {
+            log.LogInformation("No copy of the database is made while Lapillos waits for it to be deleted or renamed");
+            return RetryAfter;
+        }
 
         var made = await BackUpAsync(ct);
         await DeleteOldAsync([.. copies.Select(c => c.Key), made], ct);
@@ -125,17 +132,7 @@ public sealed partial class OffsiteBackup(
         try
         {
             var snapshot = Path.Combine(folder.FullName, "lapillos.db");
-            await using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-            {
-                DataSource = database.Path, Mode = SqliteOpenMode.ReadOnly, Pooling = false,
-            }.ToString()))
-            {
-                await connection.OpenAsync(ct);
-                await using var vacuum = connection.CreateCommand();
-                vacuum.CommandText = "VACUUM INTO $path";
-                vacuum.Parameters.AddWithValue("$path", snapshot);
-                await vacuum.ExecuteNonQueryAsync(ct);
-            }
+            await SnapshotAsync(snapshot, ct);
             await CheckAsync(snapshot, ct);
 
             var compressed = snapshot + ".gz";
@@ -152,6 +149,31 @@ public sealed partial class OffsiteBackup(
         finally
         {
             folder.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Writes the database as it stands into <paramref name="snapshot"/>. Not while a database the server couldn't use is
+    /// being deleted or renamed.
+    /// </summary>
+    private async Task SnapshotAsync(string snapshot, CancellationToken ct)
+    {
+        await gate.FileLock.WaitAsync(ct);
+        try
+        {
+            await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = database.Path, Mode = SqliteOpenMode.ReadOnly, Pooling = false,
+            }.ToString());
+            await connection.OpenAsync(ct);
+            await using var vacuum = connection.CreateCommand();
+            vacuum.CommandText = "VACUUM INTO $path";
+            vacuum.Parameters.AddWithValue("$path", snapshot);
+            await vacuum.ExecuteNonQueryAsync(ct);
+        }
+        finally
+        {
+            gate.FileLock.Release();
         }
     }
 

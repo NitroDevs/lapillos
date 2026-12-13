@@ -58,8 +58,9 @@ rule for the prefix `lapillos/` that deletes objects after 14 days.
 
 When the server starts, it puts back a copy left in the database's folder as `restore.db.gz` or `restore.db`, before it
 opens the database. The database it replaces is kept beside it as `lapillos.db.before-restore`, until the next time a
-copy is put back. A copy made by an older version, with a different database layout, can't be read by a newer one (see
-[the database](development.md#database)).
+copy is put back. A copy made by a version of Lapillos that stored journeys differently can't be used by this one: the
+server leaves it as it is and waits for you to delete it or rename it, as in [Database versions](database-versions.md).
+No copies are made while it waits.
 
 1. Download the copy you want from the bucket, in the dashboard.
 2. On Fly, put it on the disk and restart:

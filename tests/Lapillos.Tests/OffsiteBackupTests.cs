@@ -43,6 +43,46 @@ public sealed class OffsiteBackupTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_copy_keeps_the_databases_version_so_that_putting_it_back_is_checked_too()
+    {
+        var app = await StartAsync();
+
+        await Backup(app).RunAsync(CancellationToken.None);
+
+        Assert.Equal((long)DataVersion.Current, await ReadAsync(Assert.Single(storage.Files).Value, "PRAGMA user_version"));
+    }
+
+    [Fact]
+    public async Task No_copy_is_made_of_a_database_the_server_holds()
+    {
+        var database = Path.Combine(Path.GetTempPath(), $"lapillos-held-{Guid.NewGuid()}.db");
+        try
+        {
+            await using (var connection = new SqliteConnection($"Data Source={database};Pooling=false"))
+            {
+                await connection.OpenAsync();
+                await using var command = connection.CreateCommand();
+                command.CommandText = "CREATE TABLE Journeys (Id TEXT)";
+                await command.ExecuteNonQueryAsync();
+            }
+            var app = await StartAsync("--Database:Path", database);
+
+            var wait = await Backup(app).RunAsync(CancellationToken.None);
+
+            Assert.Empty(storage.Files);
+            Assert.Equal(OffsiteBackup.RetryAfter, wait);
+            Assert.False(File.Exists(database + "-wal"));
+        }
+        finally
+        {
+            await DisposeAsync();
+            app = null;
+            SqliteConnection.ClearAllPools();
+            foreach (var file in Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(database) + "*")) File.Delete(file);
+        }
+    }
+
+    [Fact]
     public async Task The_next_copy_waits_until_the_newest_in_the_bucket_is_a_day_old()
     {
         var app = await StartAsync();
@@ -221,7 +261,9 @@ public sealed class OffsiteBackupTests : IAsyncDisposable
 
     private static OffsiteBackup Backup(RunningApp app) => app.Services.GetRequiredService<OffsiteBackup>();
 
-    private static async Task<long> CountJourneysAsync(byte[] compressed)
+    private static Task<long> CountJourneysAsync(byte[] compressed) => ReadAsync(compressed, "SELECT COUNT(*) FROM Journeys");
+
+    private static async Task<long> ReadAsync(byte[] compressed, string query)
     {
         var file = Path.Combine(Path.GetTempPath(), $"lapillos-copy-{Guid.NewGuid()}.db");
         try
@@ -232,7 +274,7 @@ public sealed class OffsiteBackupTests : IAsyncDisposable
             await using var connection = new SqliteConnection($"Data Source={file};Pooling=false");
             await connection.OpenAsync();
             await using var count = connection.CreateCommand();
-            count.CommandText = "SELECT COUNT(*) FROM Journeys";
+            count.CommandText = query;
             return (long)(await count.ExecuteScalarAsync())!;
         }
         finally

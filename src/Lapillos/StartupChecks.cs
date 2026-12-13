@@ -9,7 +9,7 @@ public static class StartupChecks
     public static void Check(IConfiguration config, IHostEnvironment environment, CloudflareAccess access)
     {
         var problems = AllowedHostsProblems(config, environment).Concat(access.Problems()).Concat(Readers.Problems(config))
-            .Concat(config.BackupSettings().Problems()).ToList();
+            .Concat(config.BackupSettings().Problems()).Concat(DatabaseEndpoints.Problems(config)).ToList();
         if (problems.Count > 0) throw new SettingsException(problems);
     }
 

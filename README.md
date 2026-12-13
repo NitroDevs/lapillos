@@ -68,6 +68,7 @@ Cross-links, which the AI finds between Concepts on different paths.
 | [Security](docs/security.md) | Keys, requests from other sites, text from outside, and the server's Access check |
 | [Deploying](docs/deploying.md) | One container on Fly.io behind Cloudflare Access |
 | [Hosting at home](docs/hosting-at-home.md) | Docker Compose on a home network, copies by hand, and upgrades |
+| [Database versions](docs/database-versions.md) | What the server does with a database from another version, and the setting for servers with nobody to ask |
 | [Copies of the database](docs/backups.md) | Daily copies in Cloudflare R2 or other S3-compatible storage, and putting one back |
 | [Development](docs/development.md) | The code's layout, the database, tests, and the rules for packages |
 

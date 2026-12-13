@@ -1,0 +1,425 @@
+using System.Buffers.Binary;
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+
+namespace Lapillos;
+
+/// <summary>
+/// The version of what Lapillos keeps: the layout of its database and the shape of the journey files it exports. One
+/// number for both, so that a database and a journey file can each be told apart from what this build reads. The database
+/// carries it in SQLite's <c>user_version</c>, and a journey file as its <c>version</c>.
+/// </summary>
+public static class DataVersion
+{
+    /// <summary>
+    /// Goes up with every change to the database's tables or to the journey file's shape. It goes on from the journey
+    /// file's own versions, 5 to 7, so that a file exported before keeps meaning what it did. Version 8 is the first that
+    /// stamps the database.
+    /// </summary>
+    public const int Current = 8;
+}
+
+/// <summary>One step from a version of the database to the next. It is run on a copy, which replaces the database only
+/// once every step has worked.</summary>
+public delegate Task DatabaseUpgrade(LapillosDb db, CancellationToken ct);
+
+/// <summary>
+/// The upgrades this build can run, by the version each starts from: the step from version N to N+1 is under N. None yet:
+/// until the app is deployed, a change to what is stored makes a new version with no way up from the one before it.
+/// </summary>
+public sealed class DatabaseUpgrades(IReadOnlyDictionary<int, DatabaseUpgrade> steps)
+{
+    public static DatabaseUpgrades None { get; } = new(new Dictionary<int, DatabaseUpgrade>());
+
+    public IReadOnlyDictionary<int, DatabaseUpgrade> Steps => steps;
+
+    /// <summary>Whether a database of this version can be brought to <see cref="DataVersion.Current"/>. A database with
+    /// no version was made before versions, so nothing says what is in it.</summary>
+    public bool CanUpgrade(int from)
+    {
+        if (from < 1 || from >= DataVersion.Current) return false;
+        for (var version = from; version < DataVersion.Current; version++)
+            if (!steps.ContainsKey(version)) return false;
+        return true;
+    }
+}
+
+/// <summary>Why the server can't use the database it found.</summary>
+public enum DatabaseProblem
+{
+    /// <summary>Made before databases had a version.</summary>
+    Unstamped,
+    /// <summary>An older version, with no upgrade from it.</summary>
+    Older,
+    /// <summary>Made by a newer build than this one.</summary>
+    Newer,
+    /// <summary>Not a database SQLite can read.</summary>
+    Unreadable,
+}
+
+/// <summary>What the server does at startup when it can't use the database: set by <c>Database:WhenUnsupported</c>.</summary>
+public enum WhenUnsupported
+{
+    /// <summary>Leaves the database as it is, and answers the api only with the database's status until someone chooses.</summary>
+    Hold,
+    /// <summary>Deletes it and starts a new one.</summary>
+    Delete,
+    /// <summary>Keeps it beside the new one under a name with its version and the time, and starts a new one.</summary>
+    Rename,
+}
+
+/// <summary>What the database file holds, as far as the version check goes.</summary>
+/// <param name="Version">Its <c>user_version</c>, or nothing when it can't be read.</param>
+public record DatabaseFound(bool Empty, int? Version, DatabaseProblem? Problem);
+
+/// <summary>What became of a database the server couldn't use.</summary>
+/// <param name="Action"><c>deleted</c> or <c>renamed</c>.</param>
+/// <param name="Version">The version it had, when it could be read.</param>
+/// <param name="RenamedTo">The file name it was given, beside the new one.</param>
+/// <param name="AtStartup">True when <c>Database:WhenUnsupported</c> chose, rather than a request.</param>
+public record DatabaseReplaced(string Action, int? Version, DatabaseProblem Problem, string? RenamedTo, DateTime At, bool AtStartup);
+
+/// <summary>The database the server uses, or the one it holds back from.</summary>
+/// <param name="State"><c>ready</c>, or <c>held</c> while the api waits for a choice.</param>
+/// <param name="File">The database's file name, which a request to delete or rename it must confirm.</param>
+/// <param name="Version">The version of the database in the file, when it could be read.</param>
+/// <param name="SupportedVersion">The version this build reads and writes.</param>
+/// <param name="Problem">Why it is held.</param>
+/// <param name="Message">The same, said for the reader.</param>
+/// <param name="Size">The held file's size, in bytes.</param>
+/// <param name="ModifiedAt">When the held file was last written.</param>
+/// <param name="Replaced">The database set aside or deleted since the server started, if one was.</param>
+public record DatabaseStatus(
+    string State, string File, int? Version, int SupportedVersion, DatabaseProblem? Problem, string? Message, long? Size,
+    DateTime? ModifiedAt, DatabaseReplaced? Replaced);
+
+/// <summary>A request to delete or rename the held database.</summary>
+/// <param name="Confirm">The database's file name, as <see cref="DatabaseStatus.File"/> gives it.</param>
+public record DatabaseChoiceRequest(string? Confirm);
+
+/// <summary>
+/// Opens the database at startup only when its version is one this build reads. A database with no file yet, or an empty
+/// one, is made new and stamped with <see cref="DataVersion.Current"/>. One that is older is upgraded, when there is a
+/// way up from its version. Any other is left exactly as it is, and the server is <em>held</em>: the api answers only
+/// with the database's status, until the reader deletes the database or renames it, each time starting a new one.
+/// </summary>
+public sealed class DatabaseGate(
+    DatabaseFile file, DatabaseUpgrades upgrades, TimeProvider time, ILogger<DatabaseGate> log)
+{
+    private static readonly string[] Parts = ["", "-wal", "-shm", "-journal"];
+
+    private DatabaseFound? _held;
+
+    /// <summary>Taken by whatever reads or replaces the file outside EF Core, such as a copy for a backup, so that it
+    /// isn't deleted or renamed mid-read.</summary>
+    public SemaphoreSlim FileLock { get; } = new(1, 1);
+
+    public bool IsHeld => Volatile.Read(ref _held) is not null;
+
+    public DatabaseReplaced? Replaced { get; private set; }
+
+    private string FileName => Path.GetFileName(file.Path);
+
+    /// <summary>Makes, upgrades or opens the database, or holds the server, as described on the class.</summary>
+    public async Task OpenAsync(WhenUnsupported when, CancellationToken ct)
+    {
+        await FileLock.WaitAsync(ct);
+        try
+        {
+            var found = Inspect(file.Path);
+            if (found.Empty)
+            {
+                DeleteParts(file.Path);
+                await CreateAsync(ct);
+                log.LogInformation("Made a new database, {File}, of version {Version}", FileName, DataVersion.Current);
+            }
+            else if (found.Version == DataVersion.Current)
+            {
+                // In use as it is.
+            }
+            else if (found.Version is { } version && upgrades.CanUpgrade(version))
+            {
+                await UpgradeAsync(version, ct);
+            }
+            else if (when == WhenUnsupported.Hold)
+            {
+                Volatile.Write(ref _held, found);
+                log.LogWarning("{Message} Lapillos is waiting for it to be deleted or renamed: GET /api/database says how. " +
+                    "Database:WhenUnsupported can choose at startup instead.", Explain(found));
+            }
+            else
+            {
+                await ReplaceAsync(found, when == WhenUnsupported.Rename, atStartup: true, ct);
+            }
+        }
+        finally
+        {
+            FileLock.Release();
+        }
+    }
+
+    /// <summary>Deletes the held database, or renames it, and starts a new one.</summary>
+    /// <returns>False when the server isn't held, and nothing was done.</returns>
+    public async Task<bool> ChooseAsync(bool rename, CancellationToken ct)
+    {
+        await FileLock.WaitAsync(ct);
+        try
+        {
+            if (Volatile.Read(ref _held) is not { } found) return false;
+            await ReplaceAsync(found, rename, atStartup: false, ct);
+            Volatile.Write(ref _held, null);
+            return true;
+        }
+        finally
+        {
+            FileLock.Release();
+        }
+    }
+
+    public DatabaseStatus Status()
+    {
+        if (Volatile.Read(ref _held) is not { } found)
+            return new("ready", FileName, DataVersion.Current, DataVersion.Current, null, null, null, null, Replaced);
+        var info = new FileInfo(file.Path);
+        return new("held", FileName, found.Version, DataVersion.Current, found.Problem, Explain(found),
+            info.Exists ? info.Length : null, info.Exists ? info.LastWriteTimeUtc : null, Replaced);
+    }
+
+    /// <summary>
+    /// Reads the version of the database in the file from SQLite's header, without opening it: opening it, even only to
+    /// read, can leave SQLite's <c>-wal</c> and <c>-shm</c> files beside it. The version is set only when a database is
+    /// made or upgraded, each time on a copy that is moved into place whole, so the header in the file is always up to
+    /// date with it.
+    /// </summary>
+    public static DatabaseFound Inspect(string path)
+    {
+        if (!File.Exists(path)) return new(true, null, null);
+        var header = new byte[100];
+        int read;
+        using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            read = stream.ReadAtLeast(header, header.Length, throwOnEndOfStream: false);
+        if (read == 0) return new(true, null, null);
+        if (read < header.Length || !header.AsSpan(0, 16).SequenceEqual("SQLite format 3\0"u8))
+            return new(false, null, DatabaseProblem.Unreadable);
+
+        // https://www.sqlite.org/fileformat.html: the schema cookie at 40, which changes with every change to the tables,
+        // and the user version at 60, both big-endian.
+        var schemaCookie = BinaryPrimitives.ReadUInt32BigEndian(header.AsSpan(40));
+        var version = BinaryPrimitives.ReadInt32BigEndian(header.AsSpan(60));
+        if (version == 0 && schemaCookie == 0) return new(true, 0, null);
+        if (version == DataVersion.Current) return new(false, version, null);
+        return new(false, version, version switch
+        {
+            0 => DatabaseProblem.Unstamped,
+            > DataVersion.Current => DatabaseProblem.Newer,
+            _ => DatabaseProblem.Older,
+        });
+    }
+
+    /// <summary>Why the database can't be used, and what can be done, for the logs and the reader.</summary>
+    public string Explain(DatabaseFound found) => found.Problem switch
+    {
+        DatabaseProblem.Unstamped =>
+            $"The database {FileName} was made by Lapillos before databases had a version, and this build reads only version " +
+            $"{DataVersion.Current}.",
+        DatabaseProblem.Older =>
+            $"The database {FileName} is version {found.Version}, and this build reads version {DataVersion.Current}, with no " +
+            $"way to upgrade from {found.Version}.",
+        DatabaseProblem.Newer =>
+            $"The database {FileName} is version {found.Version}, made by a newer build of Lapillos than this one, which reads " +
+            $"version {DataVersion.Current}.",
+        _ => $"The file {FileName} isn't a database Lapillos can read.",
+    };
+
+    private async Task ReplaceAsync(DatabaseFound found, bool rename, bool atStartup, CancellationToken ct)
+    {
+        SqliteConnection.ClearAllPools();
+        string? renamedTo = null;
+        if (rename && File.Exists(file.Path))
+        {
+            renamedTo = SetAside(found.Version);
+            log.LogWarning("{Message} Renamed it {RenamedTo}, beside the new one.", Explain(found), renamedTo);
+        }
+        else if (!rename)
+        {
+            DeleteParts(file.Path);
+            log.LogWarning("{Message} Deleted it.", Explain(found));
+        }
+        await CreateAsync(ct);
+        Replaced = new(rename ? "renamed" : "deleted", found.Version, found.Problem!.Value, renamedTo,
+            time.GetUtcNow().UtcDateTime, atStartup);
+        log.LogInformation("Made a new database, {File}, of version {Version}", FileName, DataVersion.Current);
+    }
+
+    /// <summary>
+    /// Makes the database beside the file, stamps it, and only then moves it into place, so that a database cut off
+    /// halfway is never taken for a whole one.
+    /// </summary>
+    private async Task CreateAsync(CancellationToken ct)
+    {
+        var making = file.Path + ".making";
+        DeleteParts(making);
+        await using (var db = Open(making))
+        {
+            await db.Database.MigrateAsync(ct);
+            await StampAsync(db, DataVersion.Current, ct);
+        }
+        MoveParts(making, file.Path);
+    }
+
+    /// <summary>
+    /// Upgrades a copy one version at a time, then puts it in the database's place, keeping the database it replaces
+    /// beside it as the reader would have if they had renamed it. If a step fails, the copy is deleted, and the database
+    /// is as it was.
+    /// </summary>
+    private async Task UpgradeAsync(int from, CancellationToken ct)
+    {
+        var upgrading = file.Path + ".upgrading";
+        DeleteParts(upgrading);
+        // Nothing has the database open, so its files are copied as they are, and the database itself is never opened.
+        foreach (var part in Parts)
+            if (File.Exists(file.Path + part)) File.Copy(file.Path + part, upgrading + part);
+        try
+        {
+            for (var version = from; version < DataVersion.Current; version++)
+            {
+                await using var db = Open(upgrading);
+                await upgrades.Steps[version](db, ct);
+                await StampAsync(db, version + 1, ct);
+            }
+        }
+        catch
+        {
+            DeleteParts(upgrading);
+            throw;
+        }
+        var kept = SetAside(from);
+        MoveParts(upgrading, file.Path);
+        log.LogInformation("Upgraded the database {File} from version {From} to {Version}. The database before is kept as {Kept}",
+            FileName, from, DataVersion.Current, kept);
+    }
+
+    /// <summary>Moves the database, with its other files, to a name beside it that says its version and when.</summary>
+    /// <returns>The new file name.</returns>
+    private string SetAside(int? version)
+    {
+        var folder = Path.GetDirectoryName(file.Path)!;
+        var stem = $"{Path.GetFileNameWithoutExtension(file.Path)}-{(version is { } v ? $"v{v}" : "unreadable")}-" +
+            $"{time.GetUtcNow():yyyyMMdd-HHmmss}Z";
+        var extension = Path.GetExtension(file.Path);
+        var name = stem + extension;
+        for (var n = 2; Parts.Any(part => File.Exists(Path.Combine(folder, name + part))); n++) name = $"{stem}-{n}{extension}";
+        MoveParts(file.Path, Path.Combine(folder, name));
+        return name;
+    }
+
+    /// <summary>A pragma takes no parameters, so the version, an int, is written into it.</summary>
+#pragma warning disable EF1003
+    private static Task StampAsync(LapillosDb db, int version, CancellationToken ct) =>
+        db.Database.ExecuteSqlRawAsync("PRAGMA user_version = " + version.ToString(CultureInfo.InvariantCulture), ct);
+#pragma warning restore EF1003
+
+    private static LapillosDb Open(string path) => new(new DbContextOptionsBuilder<LapillosDb>()
+        .UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString()).Options);
+
+    private static void MoveParts(string from, string to)
+    {
+        foreach (var part in Parts)
+            if (File.Exists(from + part)) File.Move(from + part, to + part, overwrite: true);
+    }
+
+    private static void DeleteParts(string path)
+    {
+        foreach (var part in Parts) File.Delete(path + part);
+    }
+}
+
+public static class DatabaseEndpoints
+{
+    /// <summary>The code an api request is refused with while the server is held.</summary>
+    public const string Unsupported = "databaseVersionUnsupported";
+
+    /// <summary>The code a request to delete or rename is refused with when the server isn't held.</summary>
+    public const string NotHeld = "databaseNotHeld";
+
+    /// <summary>The code a request to delete or rename is refused with when it doesn't confirm the file's name.</summary>
+    public const string NotConfirmed = "confirmationRequired";
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerOptions.Web)
+    {
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+    };
+
+    public static WhenUnsupported WhenUnsupportedSetting(this IConfiguration config) =>
+        Enum.TryParse<WhenUnsupported>(config["Database:WhenUnsupported"], ignoreCase: true, out var when) && Enum.IsDefined(when)
+            ? when
+            : Lapillos.WhenUnsupported.Hold;
+
+    /// <summary>What is wrong with <c>Database:WhenUnsupported</c>, if anything.</summary>
+    public static IEnumerable<string> Problems(IConfiguration config)
+    {
+        var value = config["Database:WhenUnsupported"];
+        if (string.IsNullOrEmpty(value)) yield break;
+        if (!Enum.TryParse<WhenUnsupported>(value, ignoreCase: true, out var when) || !Enum.IsDefined(when)
+            || int.TryParse(value, out _))
+            yield return $"Database:WhenUnsupported is \"{value}\". It is Hold, Delete or Rename.";
+    }
+
+    /// <summary>
+    /// While the server is held, answers every api request but those to <c>/api/database</c> with 409 and the code
+    /// <c>databaseVersionUnsupported</c>, with the database's status. Runs after Access's check and the refusal of
+    /// requests from other sites, so that both protect the choice too. The web app's pages are still served, so that it
+    /// can ask the reader.
+    /// </summary>
+    public static void UseDatabaseGate(this WebApplication app)
+    {
+        var gate = app.Services.GetRequiredService<DatabaseGate>();
+        app.Use(async (http, next) =>
+        {
+            if (gate.IsHeld && http.Request.Path.StartsWithSegments("/api") && !http.Request.Path.StartsWithSegments("/api/database"))
+            {
+                var status = gate.Status();
+                http.Response.StatusCode = StatusCodes.Status409Conflict;
+                http.Response.Headers.CacheControl = "no-store";
+                await http.Response.WriteAsJsonAsync(new { code = Unsupported, message = status.Message, database = status }, Json, http.RequestAborted);
+                return;
+            }
+            await next(http);
+        });
+    }
+
+    public static void MapDatabase(this IEndpointRouteBuilder app)
+    {
+        var database = app.MapGroup("/api/database");
+        database.MapGet("", (DatabaseGate gate, HttpContext http) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            return Results.Json(gate.Status(), Json);
+        });
+        database.MapPost("delete", (DatabaseChoiceRequest? request, DatabaseGate gate, CancellationToken ct) =>
+            ChooseAsync(request, rename: false, gate, ct));
+        database.MapPost("rename", (DatabaseChoiceRequest? request, DatabaseGate gate, CancellationToken ct) =>
+            ChooseAsync(request, rename: true, gate, ct));
+    }
+
+    private static async Task<IResult> ChooseAsync(DatabaseChoiceRequest? request, bool rename, DatabaseGate gate, CancellationToken ct)
+    {
+        var status = gate.Status();
+        if (status.State != "held")
+            return Results.Json(new { code = NotHeld, message = "Lapillos is using its database, so there is nothing to choose." },
+                Json, statusCode: StatusCodes.Status409Conflict);
+        if (request?.Confirm != status.File)
+            return Results.Json(new
+            {
+                code = NotConfirmed,
+                message = $"To {(rename ? "rename" : "delete")} the database, send its file name, {status.File}, as confirm.",
+            }, Json, statusCode: StatusCodes.Status400BadRequest);
+        if (!await gate.ChooseAsync(rename, ct))
+            return Results.Json(new { code = NotHeld, message = "Lapillos is using its database, so there is nothing to choose." },
+                Json, statusCode: StatusCodes.Status409Conflict);
+        return Results.Json(gate.Status(), Json);
+    }
+}

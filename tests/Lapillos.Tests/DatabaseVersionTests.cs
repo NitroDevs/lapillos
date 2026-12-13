@@ -1,0 +1,469 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Lapillos.Tests;
+
+/// <summary>
+/// The version stamped on the database and on journey files, and what the server does with a database of a version it
+/// doesn't read: nothing to the file, until the reader deletes or renames it.
+/// </summary>
+public sealed class DatabaseVersionTests : IAsyncDisposable
+{
+    /// <summary>
+    /// The layout of a new database at each version, as a hash of SQLite's own record of its tables. A change to the
+    /// tables has to come with a new <see cref="DataVersion.Current"/>, or a database made before it would be taken for one
+    /// of the new layout.
+    /// </summary>
+    private static readonly Dictionary<int, string> Layouts = new()
+    {
+        [8] = "762A3B59CADF9D1DB18F10CB953D1C8FC474060BAEDD7217EEAAA56E59388EBE",
+    };
+
+    private readonly string folder = Directory.CreateTempSubdirectory("lapillos-version-").FullName;
+    private readonly List<RunningApp> apps = [];
+
+    private string Database => Path.Combine(folder, "lapillos.db");
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var app in apps) await app.DisposeAsync();
+        SqliteConnection.ClearAllPools();
+        Directory.Delete(folder, recursive: true);
+    }
+
+    [Fact]
+    public async Task A_new_database_is_stamped_with_the_version_this_build_reads()
+    {
+        var app = await StartAsync();
+
+        Assert.Equal(DataVersion.Current, UserVersion(Database));
+        var status = await StatusAsync(app);
+        Assert.Equal("ready", status.GetProperty("state").GetString());
+        Assert.Equal(DataVersion.Current, status.GetProperty("version").GetInt32());
+        Assert.Equal(DataVersion.Current, status.GetProperty("supportedVersion").GetInt32());
+        Assert.Equal("lapillos.db", status.GetProperty("file").GetString());
+        Assert.Equal(["lapillos.db"], Files());
+    }
+
+    [Fact]
+    public async Task An_empty_file_is_made_into_a_new_database()
+    {
+        File.WriteAllBytes(Database, []);
+
+        var app = await StartAsync();
+
+        Assert.Equal("ready", (await StatusAsync(app)).GetProperty("state").GetString());
+        Assert.Equal(DataVersion.Current, UserVersion(Database));
+    }
+
+    [Fact]
+    public async Task A_database_of_this_version_is_used_as_it_is()
+    {
+        var first = await StartAsync();
+        Assert.Equal(HttpStatusCode.OK, (await first.Client.PostAsJsonAsync("/api/journeys", new { concept = "Lava" })).StatusCode);
+        await first.DisposeAsync();
+        apps.Remove(first);
+
+        var again = await StartAsync();
+
+        var library = await again.Client.GetFromJsonAsync<JsonElement>("/api/journeys");
+        Assert.Contains("Lava", library.GetRawText());
+    }
+
+    [Fact]
+    public async Task A_change_to_the_tables_comes_with_a_new_version()
+    {
+        await MakeAndStopAsync();
+
+        var layout = Layout(Database);
+
+        Assert.True(Layouts.TryGetValue(DataVersion.Current, out var known) && known == layout,
+            $"The database's tables are not those of version {DataVersion.Current}. If they changed, raise DataVersion.Current, " +
+            $"and add the new version to {nameof(Layouts)} with the hash {layout}.");
+    }
+
+    [Theory]
+    [InlineData(0, "unstamped", "before databases had a version")]
+    [InlineData(7, "older", "is version 7, and this build reads version 8, with no way to upgrade from 7")]
+    [InlineData(9, "newer", "is version 9, made by a newer build")]
+    public async Task A_database_of_another_version_is_left_as_it_is_and_the_api_waits(int version, string problem, string message)
+    {
+        MakeDatabase(Database, version);
+        var before = Fingerprint();
+
+        var app = await StartAsync();
+
+        var refused = await app.Client.GetAsync("/api/journeys");
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        var body = await refused.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("databaseVersionUnsupported", body.GetProperty("code").GetString());
+        Assert.Contains(message, body.GetProperty("message").GetString());
+        Assert.Equal(problem, body.GetProperty("database").GetProperty("problem").GetString());
+
+        var status = await StatusAsync(app);
+        Assert.Equal("held", status.GetProperty("state").GetString());
+        Assert.Equal(version, status.GetProperty("version").GetInt32());
+        Assert.Equal(DataVersion.Current, status.GetProperty("supportedVersion").GetInt32());
+        Assert.Equal(problem, status.GetProperty("problem").GetString());
+        Assert.Equal(new FileInfo(Database).Length, status.GetProperty("size").GetInt64());
+        Assert.Equal(before, Fingerprint());
+    }
+
+    [Fact]
+    public async Task A_file_that_isnt_a_database_is_held_too()
+    {
+        File.WriteAllText(Database, "not a database, but long enough for SQLite to look at its header and refuse it");
+        var before = Fingerprint();
+
+        var app = await StartAsync();
+
+        var status = await StatusAsync(app);
+        Assert.Equal("held", status.GetProperty("state").GetString());
+        Assert.Equal("unreadable", status.GetProperty("problem").GetString());
+        Assert.Equal(JsonValueKind.Null, status.GetProperty("version").ValueKind);
+        Assert.Equal(HttpStatusCode.Conflict, (await app.Client.GetAsync("/api/costs")).StatusCode);
+        Assert.Equal(before, Fingerprint());
+    }
+
+    [Fact]
+    public async Task While_held_every_api_request_but_the_databases_waits_and_the_web_app_is_still_served()
+    {
+        MakeDatabase(Database, 0);
+        var web = Directory.CreateDirectory(Path.Combine(folder, "web")).FullName;
+        File.WriteAllText(Path.Combine(web, "index.html"), "<!doctype html><title>Lapillos</title>");
+
+        var app = await StartAsync("--webroot", web);
+
+        Assert.Equal(HttpStatusCode.Conflict, (await app.Client.PostAsJsonAsync("/api/journeys", new { concept = "Lava" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await app.Client.GetAsync("/api/models")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await app.Client.GetAsync("/api/search?q=lava")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await app.Client.GetAsync("/api/database")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await app.Client.GetAsync("/")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Deleting_starts_a_new_database_once_the_file_name_is_confirmed()
+    {
+        MakeDatabase(Database, 0);
+        var app = await StartAsync();
+
+        foreach (var confirm in new object?[] { null, new { }, new { confirm = "" }, new { confirm = "other.db" }, new { confirm = "LAPILLOS.DB" } })
+        {
+            var refused = confirm is null
+                ? await app.Client.PostAsync("/api/database/delete", null)
+                : await app.Client.PostAsJsonAsync("/api/database/delete", confirm);
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.Equal("confirmationRequired", (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+            Assert.Equal(0, UserVersion(Database));
+        }
+
+        var deleted = await app.Client.PostAsJsonAsync("/api/database/delete", new { confirm = "lapillos.db" });
+
+        Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
+        var status = await deleted.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("ready", status.GetProperty("state").GetString());
+        var replaced = status.GetProperty("replaced");
+        Assert.Equal("deleted", replaced.GetProperty("action").GetString());
+        Assert.Equal(0, replaced.GetProperty("version").GetInt32());
+        Assert.Equal("unstamped", replaced.GetProperty("problem").GetString());
+        Assert.False(replaced.GetProperty("atStartup").GetBoolean());
+        Assert.Equal(DataVersion.Current, UserVersion(Database));
+        Assert.Equal(["lapillos.db"], Files());
+        Assert.Equal(HttpStatusCode.OK, (await app.Client.PostAsJsonAsync("/api/journeys", new { concept = "Lava" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Renaming_keeps_the_old_database_beside_the_new_one_with_its_version_and_the_time()
+    {
+        MakeDatabase(Database, 9);
+        var before = Hash(Database);
+        var clock = new Clock();
+        var app = await StartAsync(s => s.AddSingleton<TimeProvider>(clock));
+
+        var renamed = await app.Client.PostAsJsonAsync("/api/database/rename", new { confirm = "lapillos.db" });
+
+        Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);
+        var replaced = (await renamed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("replaced");
+        Assert.Equal("renamed", replaced.GetProperty("action").GetString());
+        Assert.Equal("lapillos-v9-20261213-054634Z.db", replaced.GetProperty("renamedTo").GetString());
+        Assert.Equal(["lapillos-v9-20261213-054634Z.db", "lapillos.db"], Files());
+        Assert.Equal(before, Hash(Path.Combine(folder, "lapillos-v9-20261213-054634Z.db")));
+        Assert.Equal(DataVersion.Current, UserVersion(Database));
+        Assert.Equal(HttpStatusCode.OK, (await app.Client.GetAsync("/api/journeys")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_name_already_taken_gets_a_number()
+    {
+        var clock = new Clock();
+        File.WriteAllText(Path.Combine(folder, "lapillos-v0-20261213-054634Z.db"), "kept from before");
+        MakeDatabase(Database, 0);
+        var app = await StartAsync(s => s.AddSingleton<TimeProvider>(clock));
+
+        var renamed = await app.Client.PostAsJsonAsync("/api/database/rename", new { confirm = "lapillos.db" });
+
+        Assert.Equal("lapillos-v0-20261213-054634Z-2.db",
+            (await renamed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("replaced").GetProperty("renamedTo").GetString());
+        Assert.Equal("kept from before", File.ReadAllText(Path.Combine(folder, "lapillos-v0-20261213-054634Z.db")));
+    }
+
+    [Theory]
+    [InlineData("delete")]
+    [InlineData("rename")]
+    public async Task A_database_in_use_is_never_deleted_or_renamed(string choice)
+    {
+        var app = await StartAsync();
+        Assert.Equal(HttpStatusCode.OK, (await app.Client.PostAsJsonAsync("/api/journeys", new { concept = "Lava" })).StatusCode);
+
+        var refused = await app.Client.PostAsJsonAsync($"/api/database/{choice}", new { confirm = "lapillos.db" });
+
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Equal("databaseNotHeld", (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        Assert.Equal(["lapillos.db"], Files());
+        Assert.Contains("Lava", (await app.Client.GetFromJsonAsync<JsonElement>("/api/journeys")).GetRawText());
+    }
+
+    [Theory]
+    [InlineData("delete")]
+    [InlineData("rename")]
+    public async Task Another_sites_page_cant_choose(string choice)
+    {
+        MakeDatabase(Database, 0);
+        var before = Fingerprint();
+        var app = await StartAsync();
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/database/{choice}")
+        {
+            Content = JsonContent.Create(new { confirm = "lapillos.db" }),
+        };
+        request.Headers.TryAddWithoutValidation("Sec-Fetch-Site", "cross-site");
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await app.Client.SendAsync(request)).StatusCode);
+        Assert.Equal(before, Fingerprint());
+        Assert.Equal("held", (await StatusAsync(app)).GetProperty("state").GetString());
+    }
+
+    [Fact]
+    public async Task The_setting_can_delete_at_startup_for_a_server_with_no_one_to_ask()
+    {
+        MakeDatabase(Database, 0);
+
+        var app = await StartAsync("--Database:WhenUnsupported", "Delete");
+
+        var status = await StatusAsync(app);
+        Assert.Equal("ready", status.GetProperty("state").GetString());
+        Assert.Equal("deleted", status.GetProperty("replaced").GetProperty("action").GetString());
+        Assert.True(status.GetProperty("replaced").GetProperty("atStartup").GetBoolean());
+        Assert.Equal(["lapillos.db"], Files());
+        Assert.Equal(DataVersion.Current, UserVersion(Database));
+    }
+
+    [Fact]
+    public async Task The_setting_can_rename_at_startup_for_a_server_with_no_one_to_ask()
+    {
+        MakeDatabase(Database, 7);
+        var clock = new Clock();
+
+        var app = await StartAsync(s => s.AddSingleton<TimeProvider>(clock), "--Database:WhenUnsupported", "rename");
+
+        var status = await StatusAsync(app);
+        Assert.Equal("ready", status.GetProperty("state").GetString());
+        Assert.Equal("lapillos-v7-20261213-054634Z.db", status.GetProperty("replaced").GetProperty("renamedTo").GetString());
+        Assert.Equal(["lapillos-v7-20261213-054634Z.db", "lapillos.db"], Files());
+        Assert.Equal(7, UserVersion(Path.Combine(folder, "lapillos-v7-20261213-054634Z.db")));
+    }
+
+    [Fact]
+    public async Task The_setting_leaves_a_database_of_this_version_alone()
+    {
+        var first = await StartAsync();
+        Assert.Equal(HttpStatusCode.OK, (await first.Client.PostAsJsonAsync("/api/journeys", new { concept = "Lava" })).StatusCode);
+        await first.DisposeAsync();
+        apps.Remove(first);
+
+        var app = await StartAsync("--Database:WhenUnsupported", "Delete");
+
+        Assert.Equal(JsonValueKind.Null, (await StatusAsync(app)).GetProperty("replaced").ValueKind);
+        Assert.Contains("Lava", (await app.Client.GetFromJsonAsync<JsonElement>("/api/journeys")).GetRawText());
+    }
+
+    [Theory]
+    [InlineData("Remove")]
+    [InlineData("1")]
+    public async Task A_setting_that_isnt_one_of_the_three_stops_the_server(string value)
+    {
+        var refused = await Assert.ThrowsAsync<SettingsException>(() => StartAsync("--Database:WhenUnsupported", value));
+
+        Assert.Contains($"Database:WhenUnsupported is \"{value}\". It is Hold, Delete or Rename.", refused.Message);
+    }
+
+    [Fact]
+    public async Task An_older_database_with_a_way_up_is_upgraded_on_a_copy_and_kept_as_it_was()
+    {
+        // A database of this layout, stamped as version 7, stands in for one a step behind.
+        await MakeAndStopAsync();
+        SetUserVersion(Database, 7);
+        var before = Hash(Database);
+        var ran = new List<int>();
+        var upgrades = new DatabaseUpgrades(new Dictionary<int, DatabaseUpgrade>
+        {
+            [7] = async (db, ct) =>
+            {
+                ran.Add(7);
+                // Run on the copy, not the database itself.
+                Assert.EndsWith(".upgrading", db.Database.GetDbConnection().DataSource);
+                await Task.CompletedTask;
+            },
+        });
+        var clock = new Clock();
+
+        var app = await StartAsync(s => s.AddSingleton(upgrades).AddSingleton<TimeProvider>(clock));
+
+        Assert.Equal([7], ran);
+        Assert.Equal("ready", (await StatusAsync(app)).GetProperty("state").GetString());
+        Assert.Equal(DataVersion.Current, UserVersion(Database));
+        Assert.Equal(["lapillos-v7-20261213-054634Z.db", "lapillos.db"], Files());
+        Assert.Equal(before, Hash(Path.Combine(folder, "lapillos-v7-20261213-054634Z.db")));
+        Assert.Equal(HttpStatusCode.OK, (await app.Client.GetAsync("/api/journeys")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_failed_upgrade_leaves_the_database_as_it_was()
+    {
+        await MakeAndStopAsync();
+        SetUserVersion(Database, 7);
+        var before = Fingerprint();
+        var upgrades = new DatabaseUpgrades(new Dictionary<int, DatabaseUpgrade>
+        {
+            [7] = (_, _) => throw new InvalidOperationException("The upgrade broke"),
+        });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => StartAsync(s => s.AddSingleton(upgrades)));
+
+        Assert.Equal(before, Fingerprint());
+    }
+
+    [Fact]
+    public void Upgrades_must_reach_this_version_one_step_at_a_time()
+    {
+        DatabaseUpgrade step = (_, _) => Task.CompletedTask;
+        var upgrades = new DatabaseUpgrades(new Dictionary<int, DatabaseUpgrade> { [6] = step, [7] = step });
+
+        Assert.True(upgrades.CanUpgrade(7));
+        Assert.True(upgrades.CanUpgrade(6));
+        Assert.False(upgrades.CanUpgrade(5));
+        Assert.False(upgrades.CanUpgrade(0));
+        Assert.False(upgrades.CanUpgrade(DataVersion.Current));
+        Assert.False(DatabaseUpgrades.None.CanUpgrade(7));
+    }
+
+    [Fact]
+    public async Task A_journey_file_carries_the_same_version_and_one_of_version_7_is_still_read()
+    {
+        var app = await StartAsync();
+        var started = await (await app.Client.PostAsJsonAsync("/api/journeys", new { concept = "Basalt" })).Content.ReadFromJsonAsync<JsonElement>();
+        var file = JsonNode.Parse(await app.Client.GetByteArrayAsync($"/api/journeys/{started.GetProperty("id").GetString()}/export"))!;
+        Assert.Equal(DataVersion.Current, (int)file["version"]!);
+
+        file["version"] = 7;
+        var imported = await app.Client.PostAsync("/api/journeys/import",
+            new ByteArrayContent(Encoding.UTF8.GetBytes(file.ToJsonString())) { Headers = { ContentType = new("application/json") } });
+
+        Assert.Equal(HttpStatusCode.OK, imported.StatusCode);
+    }
+
+    private Task<RunningApp> StartAsync(params string[] settings) => StartAsync(null, settings);
+
+    private async Task<RunningApp> StartAsync(Action<IServiceCollection>? services, params string[] settings)
+    {
+        var app = await RunningApp.StartAsync(services, ["--Database:Path", Database, .. settings]);
+        apps.Add(app);
+        return app;
+    }
+
+    /// <summary>Starts the server once, so that it makes a new database, and stops it.</summary>
+    private async Task MakeAndStopAsync()
+    {
+        var app = await StartAsync();
+        await app.DisposeAsync();
+        apps.Remove(app);
+    }
+
+    private static async Task<JsonElement> StatusAsync(RunningApp app) =>
+        await app.Client.GetFromJsonAsync<JsonElement>("/api/database");
+
+    /// <summary>
+    /// The files in the database's folder, but for the choice of model, which isn't the database's, and SQLite's own files
+    /// beside the database in use.
+    /// </summary>
+    private string[] Files() =>
+        [.. Directory.GetFiles(folder).Select(f => Path.GetFileName(f)!)
+            .Where(f => !f.EndsWith(".model-choice.json") && f is not ("lapillos.db-wal" or "lapillos.db-shm"))
+            .Order(StringComparer.Ordinal)];
+
+    /// <summary>Every file in the folder, with when it was written and its content, so that nothing can change unseen.</summary>
+    private string Fingerprint()
+    {
+        SqliteConnection.ClearAllPools();
+        return string.Join(";", Directory.GetFiles(folder).Order(StringComparer.Ordinal)
+            .Where(f => !f.EndsWith(".model-choice.json"))
+            .Select(f => $"{Path.GetFileName(f)}={File.GetLastWriteTimeUtc(f):O}={Hash(f)}"));
+    }
+
+    private static string Hash(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
+
+    /// <summary>A database with a table, as an earlier or later build might leave it, stamped with this version.</summary>
+    private static void MakeDatabase(string path, int version)
+    {
+        using var connection = new SqliteConnection($"Data Source={path};Pooling=false");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "CREATE TABLE Journeys (Id TEXT PRIMARY KEY, Name TEXT); INSERT INTO Journeys VALUES ('1', 'Lava');";
+        command.ExecuteNonQuery();
+        command.CommandText = $"PRAGMA user_version = {version}";
+        command.ExecuteNonQuery();
+    }
+
+    private static void SetUserVersion(string path, int version)
+    {
+        using var connection = new SqliteConnection($"Data Source={path};Pooling=false");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"PRAGMA user_version = {version}";
+        command.ExecuteNonQuery();
+    }
+
+    private static int UserVersion(string path)
+    {
+        using var connection = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=false");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA user_version";
+        return Convert.ToInt32(command.ExecuteScalar());
+    }
+
+    private static string Layout(string path)
+    {
+        using var connection = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=false");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY type, name";
+        using var reader = command.ExecuteReader();
+        var all = new StringBuilder();
+        while (reader.Read())
+            all.Append(reader.GetString(0)).Append('|').Append(reader.GetString(1)).Append('|').Append(reader.GetString(2)).Append('|')
+                .Append(reader.IsDBNull(3) ? "" : reader.GetString(3)).Append('\n');
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(all.ToString())));
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2026, 12, 13, 5, 46, 34, TimeSpan.Zero);
+    }
+}

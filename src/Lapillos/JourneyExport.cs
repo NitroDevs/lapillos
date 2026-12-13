@@ -12,17 +12,18 @@ namespace Lapillos;
 /// its children, and point to each other by id.
 /// </summary>
 /// <param name="Format">Says what the file is, for anyone who finds it later.</param>
-/// <param name="Version">Goes up when the shape changes.</param>
+/// <param name="Version">The <see cref="DataVersion"/> of the build that exported it.</param>
 public record JourneyExport(
     string Format, int Version, DateTime ExportedAt, JourneyExport.JourneyPart Journey,
     IReadOnlyList<JourneyExport.ConceptPart> Concepts, IReadOnlyList<JourneyExport.CrossLinkPart> CrossLinks,
     IReadOnlyList<JourneyExport.VisitPart> Visits)
 {
     public const string FormatName = "lapillos-journey";
-    public const int CurrentVersion = 7;
+    /// <summary>The version a file is exported with: the same number as the database's.</summary>
+    public const int CurrentVersion = DataVersion.Current;
     /// <summary>
     /// The oldest version an import still reads. Version 6 added who thought of a Concept, and 7 the provider of the model
-    /// that wrote a Section.
+    /// that wrote a Section. Version 8 changed only the database, so its files are shaped as 7's are.
     /// </summary>
     public const int OldestReadable = 5;
 

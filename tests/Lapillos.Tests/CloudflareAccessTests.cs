@@ -264,6 +264,31 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_held_database_is_deleted_only_by_someone_access_let_in()
+    {
+        Directory.CreateDirectory(webRoot);
+        var database = Path.Combine(webRoot, "held.db");
+        await using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={database};Pooling=false"))
+        {
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = "CREATE TABLE Journeys (Id TEXT)";
+            await command.ExecuteNonQueryAsync();
+        }
+        var app = await StartAsync("--Database:Path", database);
+
+        var refused = await app.Client.PostAsJsonAsync("/api/database/delete", new { confirm = "held.db" });
+        await AssertSignInAgainAsync(refused);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await app.Client.GetAsync("/api/database")).StatusCode);
+
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/database/delete") { Content = JsonContent.Create(new { confirm = "held.db" }) };
+        request.Headers.Add(CloudflareAccess.TokenHeader, Token(key));
+        var deleted = await app.Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
+    }
+
+    [Fact]
     public async Task Without_access_no_token_is_needed()
     {
         await using var app = await RunningApp.StartAsync();

@@ -73,28 +73,14 @@ docker compose start
 
 ## Getting a newer version
 
-Get the new code, and see whether it changes what is stored:
+Get the new code, then build and start it:
 
 ```bash
 git pull
-git diff --stat ORIG_HEAD HEAD -- src/Lapillos/Migrations
-```
-
-If that lists nothing, build and start the new version:
-
-```bash
 docker compose up --detach --build
 ```
 
-If it lists files, the saved journeys can't be kept. While Lapillos is a prototype, a change to what is stored
-replaces the database's single migration, with no way to upgrade a database made before it (see
-[the database](development.md#database)). With the old database, the new server stops as it starts, and Docker keeps
-restarting it. The old version is still running, so export any journey you want to read later now, then delete the
-database and start the new version:
-
-```bash
-docker compose down --volumes
-docker compose up --detach --build
-```
-
-Instructions for upgrading without losing journeys come once migrations are kept from one version to the next.
+If the new version stores journeys differently, it can't use the database the old one made. It leaves that database
+as it is, and the web app asks whether to delete it or rename it, starting a new one either way, as in
+[Database versions](database-versions.md). To have it rename the old one by itself, set `Database__WhenUnsupported=Rename`
+in `.env`. To keep journeys you want to read later, export them before you pull, while the old version is still running.

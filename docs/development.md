@@ -13,6 +13,7 @@ src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept
   JourneyExport       A whole journey as one readable JSON file
   JourneyImport       Reads an exported journey, checking everything in it, into a new journey
   ConceptVersions     The versions of a Concept's text, kept when it is written afresh
+  DatabaseVersion     The version stamped on the database and journey files, and what to do with a database of another
   Readers             Who the reader is: their Access sign-in, or Reader:Name
   LapillosApp         The whole server, built from configuration, so that tests can run it
   WritingLimit        How much the model may be asked to write, at once and in an hour
@@ -57,14 +58,13 @@ The server creates `src/Lapillos/data/lapillos.db` (SQLite, ignored by git), or 
 in `src/Lapillos/Migrations`. `--Database:Path` names another file. That file holds every journey, and nothing backs it
 up yet. To copy it, stop the server first.
 
-Until the app is deployed, saved journeys are disposable, and there is only ever one migration. A change to what is
-stored replaces it, with no way to upgrade an existing database. **After pulling a change to
-`src/Lapillos/Migrations`, stop the server and delete the database**, with its `-wal` and `-shm` files if they are
-there:
+The database is stamped with a version, the same number as an exported journey file's, and the server uses a
+database only of the version it reads. One of another version is left as it is until the reader deletes or renames it,
+as [Database versions](database-versions.md) describes. `DatabaseVersion.cs` holds the number, the check and the choice.
 
-```powershell
-Remove-Item src/Lapillos/data/lapillos.db*
-```
+Until the app is deployed, saved journeys are disposable, and there is only ever one migration. A change to what is
+stored replaces it, with no way to upgrade an existing database, and raises the version. After pulling such a change,
+the server waits for you to choose, in the web app or with the api, rather than you deleting the database by hand.
 
 To change what is stored, replace the migration:
 
@@ -73,6 +73,15 @@ dotnet tool restore
 Remove-Item -Recurse src/Lapillos/Migrations
 dotnet ef migrations add CreateJourneys --project src/Lapillos -- --LanguageModel Scripted
 ```
+
+Then raise `DataVersion.Current`, and add the new version to `Layouts` in `DatabaseVersionTests` with the hash the test
+gives. The test fails until both are done, so that a database of the old layout is never taken for one of the new. A
+change to the journey file's shape raises the version too, and `JourneyImport` has to read files of the versions before.
+
+Once databases have to be kept, a change gets a new migration beside the old ones, and an upgrade from the version
+before: a step in `DatabaseUpgrades`, under the version it starts from, registered in `LapillosApp`. The server runs
+the steps in turn on a copy of the database, stamps each version as it goes, and only then puts the copy in place,
+keeping the database before it renamed beside it.
 
 `--LanguageModel Scripted` lets the server be built without a provider's key.
 

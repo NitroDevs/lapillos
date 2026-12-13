@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Lapillos;
 
@@ -31,6 +32,8 @@ public static class LapillosApp
         var databasePath = Path.Combine(builder.Environment.ContentRootPath, builder.Configuration["Database:Path"]!);
         Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
         builder.Services.AddSingleton(new DatabaseFile(databasePath));
+        builder.Services.TryAddSingleton(DatabaseUpgrades.None);
+        builder.Services.AddSingleton<DatabaseGate>();
         builder.Services.AddOffsiteBackup(builder.Configuration.BackupSettings());
         builder.Services.AddSingleton(new ModelChoiceFile(Path.ChangeExtension(databasePath, ".model-choice.json")));
         builder.Services.AddDbContext<LapillosDb>(o =>
@@ -40,12 +43,14 @@ public static class LapillosApp
 
         var app = builder.Build();
 
-        await using (var scope = app.Services.CreateAsyncScope())
-            await scope.ServiceProvider.GetRequiredService<LapillosDb>().Database.MigrateAsync();
+        // Opens the database only if its version is one this build reads, and holds the api if not.
+        await app.Services.GetRequiredService<DatabaseGate>().OpenAsync(builder.Configuration.WhenUnsupportedSetting(), default);
 
         app.UseContentSecurityPolicy();
         app.UseCloudflareAccess();
         app.UseSameSiteApi();
+        app.UseDatabaseGate();
+        app.MapDatabase();
         app.MapJourneys();
         app.MapSources();
         app.MapModels();
