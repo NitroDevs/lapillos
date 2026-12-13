@@ -228,7 +228,7 @@ and returns it from `'self'`. That keeps the CSP unchanged.
 **Privacy.** Medium. What you own is personal; what you watched is more so. **Decided 13 December 2026:** read titles,
 summaries and metadata only, never watch history, ratings or play counts, and say so on the start page.
 
-**Links back to Plex.** Decided 13 December 2026: where possible, each Plex item links back to Plex, so a reader who
+**Links back to Plex.** Decided 13 December 2026: each Plex item links back to Plex, so a reader who
 reaches the Mamas and the Papas can click through and listen. A Plex Web link to an item has this shape, [confirmed by
 a Plex forum answer](https://forums.plex.tv/t/getting-an-app-plex-tv-url-from-python-plexapi/477359):
 
@@ -238,24 +238,23 @@ https://app.plex.tv/desktop#!/server/{machineIdentifier}/details?key=%2Flibrary%
 
 The link opens the item's page in Plex, where the reader presses play. It doesn't start playback by itself.
 
-A setting chooses where links go, `Sources:Plex:Links`:
+**Every Plex item gets this link.** It isn't a setting you switch on or off. The design uses Plex Web on
+`app.plex.tv` as the one target, because it works in any browser signed in to your Plex account, at home or away,
+while a link to the server's own web app would work only on your home network.
 
-| Value | Link goes to | Works |
-|---|---|---|
-| `None` | No link | Everywhere |
-| `PlexWeb` (default) | `https://app.plex.tv/desktop#!/server/...` | Any browser signed in to your Plex account, at home or away |
-| `Server` | Your own server's web app, `{Sources:Plex:Url}/web/index.html#!/server/...` | Only on your home network |
+**What builds the link.** The base, `https://app.plex.tv/desktop#!/server/`, is a fixed value in the code. The
+server's `machineIdentifier` is read from Plex's `/identity` when the Source starts, using the existing
+`Sources:Plex:Url`. If Plex is unreachable at start, an optional `Sources:Plex:ServerId` setting supplies it, and
+without either the Source doesn't start, as with any half-set Source. The item's `ratingKey` comes with each result.
 
 **How the links fit the content-safety rules:**
 
 - **Built by the server, from two IDs.** The link is made from the server's `machineIdentifier`, read once from
-  Plex's `/identity` at start and checked as hexadecimal, and the item's `ratingKey`, checked as digits only. Never
+  Plex's `/identity` at start (or `Sources:Plex:ServerId`) and checked as hexadecimal, and the item's `ratingKey`, checked as digits only. Never
   from the model's text, Plex's own text fields, or an imported file. Plex's text, such as an album title, is still
   material, not instructions, as `content-safety` marks it today.
-- **On the manifest's `LinkHosts`.** The Plex Source fills `LinkHosts` from the setting: `app.plex.tv`, or the host of
-  `Sources:Plex:Url`. The same rule that drops any link not on a Source's `LinkHosts` covers Plex with no special case.
-  `http` is allowed only when it is exactly the configured server URL, since a home Plex server usually has no
-  certificate.
+- **On the manifest's `LinkHosts`.** The Plex Source declares `app.plex.tv` as its one link host. The same rule that
+  drops any link not on a Source's `LinkHosts` covers Plex with no special case, and every link is `https`.
 - **No token in the link.** Plex Web uses the reader's own Plex sign-in in that browser. The token never reaches the
   page, a link, an export or the model.
 - **No CSP change.** A link is navigation, which the CSP doesn't govern: `img-src` and `connect-src` cover what the
@@ -353,7 +352,7 @@ Each Source describes itself once, and `GET /api/sources` returns every enabled 
 | `ModelDescription` | "Kentico's official documentation for Xperience by Kentico" | The prompt's "the passages come from" line |
 | `Roles` | Complements, Explorable | Which parts of the UI offer it |
 | `Presentations` | Prose, Code, Record, Image | Which renderers its Passages use |
-| `LinkHosts` | `docs.kentico.com` | Links are kept only on these hosts, as media is today. May come from settings, as Plex's do |
+| `LinkHosts` | `docs.kentico.com` | Links are kept only on these hosts, as media is today |
 | `MediaHosts` | `upload.wikimedia.org` | The CSP, as today. Empty for proxied media |
 | `Data` | see [Privacy](#privacy) | Start page note, hosting checks, export |
 | `Credit` | "Text from Wikipedia, CC BY-SA 4.0." | The line under the Sources list |
@@ -373,7 +372,7 @@ Each Source describes itself once, and `GET /api/sources` returns every enabled 
 | `Reference` | `Byline` | none | "Smith and Jones, 2024" | none | none | "1974, Roman Polanski" |
 | `CitationKey` | `Handle` | none | `smith2024concrete` | none | `src/Program.cs:12-40` | none |
 | none | `Presentation` | Prose | Prose | Prose | Code (language) | Record |
-| none | `Link` | Built from title and revision | none | Page URL on docs.kentico.com | On github.com at the commit; none for a folder | Plex Web or your server, per `Sources:Plex:Links` |
+| none | `Link` | Built from title and revision | none | Page URL on docs.kentico.com | On github.com at the commit; none for a folder | Plex Web on app.plex.tv, for every item |
 
 Links stay server-built: a Source builds them from IDs, and the server drops any link not on the Source's
 `LinkHosts`. Import still rebuilds or re-checks every link and never trusts the file.
@@ -402,7 +401,7 @@ plugin-supplied script this design rules out, and Lapillos's CSP sets `frame-anc
 
 Each Source reads its own configuration section, as Zotero does: `Sources:KenticoDocs`, `Sources:Git:Repositories`
 (GitHub `owner/repo@ref` entries or local folders), `Sources:Git:Token` (only for private repositories, read access to
-Contents), `Sources:Plex:Url`, `Sources:Plex:Token` and `Sources:Plex:Links`. Each validates at start and throws `SettingsException` when half set, so
+Contents), `Sources:Plex:Url`, `Sources:Plex:Token` and, only if Plex is unreachable at start, `Sources:Plex:ServerId`. Each validates at start and throws `SettingsException` when half set, so
 the server won't start in a broken state. Keys stay on the server, never reach the browser or the model, and are
 named in `.env.example`.
 
@@ -555,11 +554,11 @@ Decided on 13 December 2026:
 6. **Concept anchors** for the explore role: build them, then experiment with how they behave once built.
 7. **First repositories:** public GitHub ones first. `NitroDevs/lapillos` as an ordinary project, and
    `Kentico/xperience-by-kentico-lucene` as the Kentico one.
-8. **Plex:** titles, summaries and metadata only, never watch history. Where possible, each item links back to Plex,
-   with the target set by `Sources:Plex:Links`. See [Links back to Plex](#your-plex-library).
+8. **Plex:** titles, summaries and metadata only, never watch history. Every item links back to Plex Web on app.plex.tv;
+   settings only supply what builds a valid link. See [Links back to Plex](#your-plex-library).
 
 No decisions are open. Two things to settle while building: whether the model should pick Related Topics from a
-Source's own structure in the explore role, and the default for `Sources:Plex:Links`, proposed as `PlexWeb`.
+Source's own structure in the explore role, and how an item's Plex link reads on a phone.
 
 ## What this asks of storage and hosting
 
@@ -577,8 +576,7 @@ Source's own structure in the explore role, and the default for `Sources:Plex:Li
 
 - The shape of `kentico_docs_search` results, their speed, and whether they cover the guides.
 - Whether Plex's API needs a Plex Pass, and its rate limits. How poster URLs behave with a JWT token.
-- The link format for a server's own web app (`/web/index.html#!/server/...`), and whether an `app.plex.tv` link
-  opens the Plex app on a phone or stays in the browser.
+- Whether an `app.plex.tv` link opens the Plex app on a phone or stays in the browser.
 - `ModelContextProtocol.Core` 2.4.1's own dependencies, and whether they fit the package rules.
 - The host GitHub's archive redirect points to, which the fixed-host rule must allow, and real archive sizes for large
   repositories.
