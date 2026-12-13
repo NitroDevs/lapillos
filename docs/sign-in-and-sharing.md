@@ -2,7 +2,7 @@
 
 **Designed 13 December 2026, not built yet.** This is the plan agreed in [ADR 0008](adr/0008-invite-only-sign-in-with-one-time-links.md),
 with the server's contracts for the web app. As each slice is built, its part here becomes how it works, and the rest
-stays the plan. Open questions are at the end, each with a recommendation.
+stays the plan. What was settled after the first draft is at the end.
 
 ## Who uses it
 
@@ -404,33 +404,28 @@ database.
 The web app's pages for each slice (sign-in, setup and invite pages, devices, People and invites, the sharing and public
 link controls, and the public page) are built locally with Claude Code, against these contracts.
 
-## Open questions
+## Decided after the first draft
 
-Each with a recommendation; none blocks slice 1.
+Sean agreed to each of these on 13 December 2026:
 
-1. **Sharing with everyone, or with chosen People?** "Shared among the users in the app" reads as everyone. Recommend
-   everyone, including People invited later: the group is small and trusted, and picking People per journey can come
-   later.
-2. **Read to edit.** Can a journey shared to read later be shared to edit? Recommend yes, widening only; never edit back
-   to read, as that would be unsharing part of it.
-3. **Turning a public link off.** "Can't be unshared" was said of sharing with People. Recommend that a public link can
-   be turned off, since its address can travel far beyond the app.
-4. **Removing a Person.** Recommend they lose sign-in and sessions, and their journeys stay, private ones unseen by
-   anyone and shared ones still readable by others. An admin can delete their private journeys, unread, from the People
-   list. Deleting a Person outright can wait.
-5. **Who invites.** Recommend admins only.
-6. **Access mode without an invite.** Should a Person be made for any email Access lets in, as a reader, so the admin
-   doesn't invite twice (in Cloudflare and in the app)? Recommend an invite anyway, so roles and the People list have
-   one source, and Access's policy can stay broad.
-7. **Personal Sources for readers.** Recommend admins only by default, with `Sources:{id}:Everyone`, as above. The other
-   way is a per-Person setting in the People list.
-8. **Personal text in public links.** The model's text can still paraphrase a personal Passage, even with the Passage's
-   own text left out, as with an export now. Recommend saying so beside the public link switch, rather than refusing
-   public links for journeys that used personal Sources.
-9. **Plain HTTP at home with links.** Recommend refusing it unless `SignIn:AllowHttp` is set, as above. The other way is
-   to allow it with only a warning.
-10. **Where this document lives.** The repo keeps plans in `docs/ideas.md` and how things work in `docs/*.md`. This
-    design is long, so it has its own page, linked from Ideas, and becomes how it works as slices land.
+1. **Sharing is with everyone in the app**, including People invited later, not with chosen People. Picking People per
+   journey can come later.
+2. **Sharing only widens.** A journey shared to read can later be shared to edit, never edit back to read.
+3. **A public link can be turned off**, since its address can travel far beyond the app. "Can't be unshared" is about
+   sharing with People.
+4. **Removing a Person** ends their sign-in and sessions. Their journeys stay: private ones unseen by anyone, shared ones
+   still readable by others. An admin can delete their private journeys, unread, from the People list. Deleting a
+   Person outright can wait.
+5. **Only admins invite.**
+6. **Access mode still needs an invite.** No Person is made just because Access let an email in, so roles and the People
+   list have one source, and Access's policy can stay broad.
+7. **Personal Sources are admins' only** by default, with `Sources:{id}:Everyone` to open one to everyone.
+8. **Personal text and public links.** The model's text can still paraphrase a personal Passage, even with the Passage's
+   own text left out, as in an export now. The public link switch says so, rather than refusing public links for
+   journeys that used personal Sources.
+9. **Plain HTTP with links is refused** unless `SignIn:AllowHttp` is set.
+10. **This design has its own page**, linked from [Ideas](ideas.md#inviting-others), though the repo keeps plans in
+    `docs/ideas.md`, as it is long. It becomes how things work as slices land.
 
 ## Terms for CONTEXT.md, once built
 
