@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Lapillos/Lapillos.csproj" />
+    <Project Path="src/Lapillos.AppHost/Lapillos.AppHost.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Lapillos.Tests/Lapillos.Tests.csproj" />

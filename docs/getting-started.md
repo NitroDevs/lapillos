@@ -40,6 +40,17 @@ dotnet run --project src/Lapillos
 npm --prefix src/web run dev
 ```
 
+### Or both at once, with Aspire
+
+```powershell
+dotnet run --project src/Lapillos.AppHost
+```
+
+[Aspire](https://aspire.dev) starts the server and the web app together, on the same ports, and prints the address of
+its dashboard, http://localhost:15180 with a sign-in token, where each one's console log is. The server reads the same
+settings and user secrets as when it runs on its own. Aspire doesn't install the web packages on every start:
+`web-installer`, in the dashboard, runs `npm ci` when you start it. Stop both with Ctrl+C.
+
 Each explored Concept makes two paid API calls. Journeys are saved as they grow. A Concept that is being written is
 finished and saved even if you close the page. To keep spending in check, see [Costs and limits](costs-and-limits.md).
 

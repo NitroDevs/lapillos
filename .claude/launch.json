@@ -38,6 +38,17 @@
         "dev"
       ],
       "port": 5183
+    },
+    {
+      "name": "aspire",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": [
+        "run",
+        "--project",
+        "src/Lapillos.AppHost"
+      ],
+      "port": 15180,
+      "autoPort": false
     }
   ]
 }

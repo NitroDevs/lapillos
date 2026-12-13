@@ -25,6 +25,8 @@ dotnet run --project src/Lapillos
 npm --prefix src/web run dev
 ```
 
+Or run both at once with Aspire, which also shows their logs in a dashboard: `dotnet run --project src/Lapillos.AppHost`.
+
 Open http://localhost:5183. No key? Run the server with `-- --LanguageModel Scripted` to try it at no cost.
 
 [Getting started](docs/getting-started.md) goes through it step by step, with Anthropic or Gemini in place of OpenAI.
