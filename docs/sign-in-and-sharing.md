@@ -372,6 +372,7 @@ explain. In None mode nothing changes.
 | `SignIn:SessionDays` | 30 |
 | `SignIn:InviteDays` | 7, the default for a new invite |
 | `Email:Smtp:Host`, `Port`, `UserName`, `Password`, `From` | Optional. See [Email](#email) |
+| `Email:Smtp:Tls` | `StartTls`, or `None` for a test server on this computer, such as Mailpit. See [Testing email with Mailpit](#testing-email-with-mailpit) |
 | `WritingLimit:PerPerson:PerHour`, `WritingLimit:PerPerson:AtOnce` | 120 and 3. The app-wide `WritingLimit:PerHour` and `AtOnce` become 300 and 6 |
 | `Sources:{id}:Everyone` | `true` to let readers use a personal Source |
 | `Reader:Name` | Now only the name of None mode's owner, until it is changed in the app |
@@ -392,6 +393,27 @@ Starting points, not limits:
 - `UseCloudflareAccess` stays as the Access mode's check, skipping only the public paths.
 - Tests run every route in each mode with the scripted model, as the api tests do now.
 
+## Testing email with Mailpit
+
+Sean's suggestion, 13 December 2026: the invite and sign-in emails are tested end to end against
+[Mailpit](https://github.com/axllent/mailpit), a mail server for tests that keeps what it receives and shows it through
+a REST API. Its image is `axllent/mailpit`, with SMTP on port 1025 and the API on 8025 by default.
+
+- **In GitHub Actions**, the job that runs the Playwright tests starts Mailpit as a service container, its image pinned
+  by digest as the package rules say, and runs the server with `Email:Smtp:Host=localhost`, `Port=1025` and
+  `Tls=None`.
+- **The tests** make an invite with `send`, find the email to that address through Mailpit's API (`/api/v1`, as its
+  OpenAPI file describes), take the link from its text, open it in the browser, accept, and check that they are signed
+  in. The same for asking for a sign-in link, for a link used twice, for one that has run out, and for the limits on
+  asking. Each test sends to its own address, so tests don't read each other's mail.
+- **Locally**, the same with `docker run -p 1025:1025 -p 8025:8025 axllent/mailpit`, and Mailpit's own page on port
+  8025 shows what was sent.
+- **The .NET tests** keep a fake sender, as they keep a fake model, so `dotnet test` needs no container.
+
+Mailpit doesn't offer STARTTLS unless given a certificate, so `Email:Smtp:Tls` is `StartTls` by default and `None` for
+it. The server refuses to start with `None` unless the host is `localhost` or `127.0.0.1`, so real mail never goes out
+unencrypted.
+
 ## Build order
 
 Each slice is a branch from main, with its tests, and the version goes up in the first slice that changes the
@@ -403,7 +425,8 @@ database.
 2. **Invites and sessions.** Invites with the setup link in the log, Links mode's cookie and sessions, copied sign-in
    links, the People and invites routes, devices and signing out, `X-Requested-With` on changes, personal Sources for
    admins only.
-3. **Email.** SMTP, emailed sign-in links and invites, the email limits, and the docs for Resend and Postmark.
+3. **Email.** SMTP, emailed sign-in links and invites, the email limits, the docs for Resend and Postmark, and
+   end-to-end tests against Mailpit.
 4. **Per-Person writing and costs.** The per-Person limit and the app-wide limit's new defaults, `ModelCall.PersonId`,
    `/api/me/costs`, each Person's share in `/api/admin/costs`.
 5. **Sharing.** Read and edit sharing, the library's `whose`, each Person's own Visits and reading place, `ReaderId`, and
