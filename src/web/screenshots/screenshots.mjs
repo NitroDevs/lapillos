@@ -75,7 +75,7 @@ async function runApp(database, env) {
 
   // The browser's harmless "ResizeObserver loop" warnings, which the dev server repeats, are left out.
   const logger = createLogger("warn");
-  const error = logger.error;
+  const error = logger.error.bind(logger);
   logger.error = (message, options) =>
     message.includes("ResizeObserver loop") || error(message, options);
   const vite = await createServer({

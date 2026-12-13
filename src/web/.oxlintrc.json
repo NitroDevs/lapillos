@@ -29,7 +29,16 @@
     "prefer-template": "error",
     "typescript/consistent-type-imports": "error",
     "typescript/no-import-type-side-effects": "error",
-    "typescript/switch-exhaustiveness-check": "error"
+    // A switch's default covers the other cases on purpose, as in the server.
+    "typescript/switch-exhaustiveness-check": [
+      "error",
+      { "considerDefaultExhaustiveForUnions": true }
+    ],
+    // Event targets, elements found in the page and the server's JSON are asserted to what the app knows they are;
+    // checking each at run time would add code and catch nothing. Not in typescript-eslint's recommended rules.
+    "typescript/no-unsafe-type-assertion": "off",
+    // An effect returns its cleanup only on the paths that set something up, as React expects.
+    "typescript/consistent-return": "off"
   },
   "ignorePatterns": ["dist/**", "test-results/**", "playwright-report/**"],
   "overrides": [

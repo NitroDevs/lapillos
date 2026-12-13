@@ -158,7 +158,7 @@ npm --prefix src/web run format:check
   changes before keeping them, as some of its fixes change what code does (see the comments in `.editorconfig`). EF
   Core's migrations are generated code, which `src/Lapillos/Migrations/.editorconfig` leaves alone.
 - **TypeScript**: oxlint, with its rules in `src/web/.oxlintrc.json`, as ESLint's typescript-eslint doesn't yet work
-  with TypeScript 7 ([#5](https://github.com/NitroDevs/lapillos/issues/5)). `npm --prefix src/web run lint:fix` fixes
+  with TypeScript 7 ([#5](https://github.com/NitroDevs/lapillos/issues/5)). Its type-aware rules, which read the types as typescript-eslint's would, come from `oxlint-tsgolint`, built on TypeScript 7 itself. `npm --prefix src/web run lint:fix` fixes
   what it can. Prettier formats the web app: `npm --prefix src/web run format`.
 ## Screenshots
 

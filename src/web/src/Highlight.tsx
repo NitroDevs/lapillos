@@ -45,8 +45,8 @@ function highlightIn(body: HTMLElement): Highlighted | null {
   text
     .querySelectorAll("p, h1, h2, h3, h4, li, td, th")
     .forEach((e) => e.append(" "));
-  const words = text
-    .textContent!.replace(/\s+/g, " ")
+  const words = text.textContent
+    .replace(/\s+/g, " ")
     .trim()
     .slice(0, LONGEST_HIGHLIGHT);
   const last = [...range.getClientRects()].findLast((r) => r.width > 1);
@@ -55,7 +55,7 @@ function highlightIn(body: HTMLElement): Highlighted | null {
   const before = document.createRange();
   before.setStart(section, 0);
   before.setEnd(range.startContainer, range.startOffset);
-  const start = countCharacters(readable(before).textContent!);
+  const start = countCharacters(readable(before).textContent);
   const position = [...body.querySelectorAll(":scope > section")].indexOf(
     section,
   );

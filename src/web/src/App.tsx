@@ -259,7 +259,7 @@ function Start({
   );
   /** The Sources the server can read: only those are offered. */
   const [offered, setOffered] = useState<SourceManifest[]>([]);
-  const [wanted, setWanted] = useState<Record<string, boolean>>({});
+  const [wanted, setWanted] = useState<Partial<Record<string, boolean>>>({});
   /** The ticked Sources, in the server's order. */
   const chosen = offered.filter((s) => wanted[s.id]).map((s) => s.id);
   const [latest, setLatest] = useState<LibraryPage | null>(null);
@@ -385,7 +385,7 @@ function Start({
                 <label className="use-source" key={source.id}>
                   <input
                     type="checkbox"
-                    checked={!!wanted[source.id]}
+                    checked={wanted[source.id] ?? false}
                     onChange={(e) => {
                       const checked = e.target.checked;
                       setWanted((w) => ({ ...w, [source.id]: checked }));

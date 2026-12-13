@@ -76,7 +76,7 @@ function caughtUp(
 ): KnowledgeJourney {
   const concepts = { ...journey.concepts };
   for (const found of view.concepts) {
-    const known = concepts[found.id];
+    const known: (typeof concepts)[string] | undefined = concepts[found.id];
     if (
       known &&
       (listening.has(found.id) ||
@@ -90,7 +90,7 @@ function caughtUp(
     concepts[found.id] = {
       ...next,
       sections,
-      opened: found.opened || !!known?.opened,
+      opened: found.opened || (known?.opened ?? false),
     };
   }
   return {

@@ -74,7 +74,7 @@ test.beforeAll(async () => {
 
   // The first admin, from the setup link in the server's log. A retry, after the link is used, signs in by email instead.
   admin = await client();
-  const setup = readFileSync(process.env.LAPILLOS_E2E_LINKS_LOG!, "utf8")
+  const setup = readFileSync(process.env.LAPILLOS_E2E_LINKS_LOG ?? "", "utf8")
     .match(/\/setup#([A-Za-z0-9_-]{43})/g)
     ?.at(-1);
   const accepted = setup
