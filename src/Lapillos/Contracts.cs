@@ -48,7 +48,10 @@ public record AssetEvent(Asset Asset) : ConceptEvent;
 /// <param name="Cited">The Passages the text cites, with the numbers it cites them by.</param>
 /// <param name="Asset">Null when the text cites nothing of its article, which may then be about something else.</param>
 /// <param name="Zotero">What the reader's Zotero library gave the text.</param>
-public record TextCompleteEvent(SourceUse Wikipedia, IReadOnlyList<Passage> Cited, Asset? Asset = null, SourceUse Zotero = SourceUse.Off) : ConceptEvent;
+/// <param name="Model">The model that wrote it.</param>
+public record TextCompleteEvent(
+    SourceUse Wikipedia, IReadOnlyList<Passage> Cited, Asset? Asset = null, SourceUse Zotero = SourceUse.Off, string? Model = null)
+    : ConceptEvent;
 /// <param name="Subject">Null when the AI named none the app knows.</param>
 public record SummaryEvent(string Text, Subject? Subject) : ConceptEvent;
 public record CrossLinksEvent(IReadOnlyList<SuggestedCrossLink> Links) : ConceptEvent;

@@ -48,6 +48,6 @@ public sealed class RunningApp : IAsyncDisposable
         await app.StopAsync();
         await app.DisposeAsync();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        foreach (var file in new[] { database, database + "-wal", database + "-shm" }) File.Delete(file);
+        foreach (var file in new[] { database, database + "-wal", database + "-shm", Path.ChangeExtension(database, ".model-choice.json") }) File.Delete(file);
     }
 }

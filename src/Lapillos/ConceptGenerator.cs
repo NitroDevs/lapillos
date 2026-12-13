@@ -132,10 +132,12 @@ public partial class ConceptGenerator(
         ConceptRequest request, [EnumeratorCancellation] CancellationToken ct)
     {
         var text = CitationFilter.Strip(request.Text);
+        // One model writes the whole request, even if the reader switches to another meanwhile.
+        var writer = model.ForRequest();
 
         if (request.Kind is RequestKind.OwnTopic or RequestKind.Highlight)
         {
-            yield return new RelatedTopicsEvent([await NameAsync(request, ct)]);
+            yield return new RelatedTopicsEvent([await NameAsync(writer, request, ct)]);
             yield return new DoneEvent();
             yield break;
         }
@@ -157,7 +159,7 @@ public partial class ConceptGenerator(
                 ? wikipedia.ImageAsync(file, passages[0].Title, ct)
                 : null;
             Asset? asset = null;
-            await foreach (var chunk in model.StreamTextAsync(WritingRules, WritingTask(request, passages), ct))
+            await foreach (var chunk in writer.StreamTextAsync(WritingRules, WritingTask(request, passages), ct))
             {
                 if (lookup is not null)
                 {
@@ -182,7 +184,8 @@ public partial class ConceptGenerator(
                 Use(finding?.Failure, finding is not null, Source.Wikipedia),
                 cited,
                 cited.Any(p => p.Source == Source.Wikipedia && p.Title == asset?.Article) ? asset : null,
-                Use(library?.Failure, library is not null, Source.Zotero));
+                Use(library?.Failure, library is not null, Source.Zotero),
+                writer.Name);
 
             SourceUse Use(SourceUse? failure, bool read, Source source) =>
                 !read ? SourceUse.Off
@@ -192,7 +195,7 @@ public partial class ConceptGenerator(
         if (request.Kind is RequestKind.Explore or RequestKind.MoreTopics)
         {
             var count = request.Kind == RequestKind.Explore ? FirstTopics : MoreTopics;
-            var json = await model.GetJsonAsync(ConnectingRules, ConnectingTask(request, text, count), ConnectionsSchema, ct);
+            var json = await writer.GetJsonAsync(ConnectingRules, ConnectingTask(request, text, count), ConnectionsSchema, ct);
             var found = ReadJson<Connections>(json);
 
             yield return new SummaryEvent(MapLimits.Line(found.Summary, MapLimits.Summary) ?? "", SubjectNamed(found.Subject));
@@ -203,7 +206,7 @@ public partial class ConceptGenerator(
         yield return new DoneEvent();
     }
 
-    private async Task<RelatedTopic> NameAsync(ConceptRequest request, CancellationToken ct)
+    private static async Task<RelatedTopic> NameAsync(ILanguageModel model, ConceptRequest request, CancellationToken ct)
     {
         // A name the map already has needs no AI to find.
         if (request.Highlight is { } words && request.OnMap.Concat(request.Offered).FirstOrDefault(n => Same(n, words)) is { } known)

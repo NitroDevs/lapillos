@@ -98,13 +98,60 @@ public class LanguageModelsTests
         Assert.All(LanguageModels.Providers, p => Assert.False(ProviderSettings.Read(shipped, p).HasKey));
     }
 
-    private static ILanguageModel Chosen(Dictionary<string, string?> settings)
+    [Fact]
+    public void Every_provider_with_a_key_can_be_switched_to_and_the_setting_names_the_first()
+    {
+        var choice = Choice(new()
+        {
+            ["LanguageModel"] = "Gemini",
+            ["Gemini:ApiKey"] = "g", ["Gemini:Model"] = "gemini-3.8-flash",
+            ["OpenAI:ApiKey"] = "o", ["OpenAI:Model"] = "gpt-6.2-sol",
+            ["Anthropic:Model"] = "claude-sonnet-5-5",
+        });
+
+        Assert.Equal(["Gemini", "OpenAI"], choice.Providers.Select(p => p.Provider));
+        Assert.Equal("Gemini", choice.Current.Provider);
+    }
+
+    [Fact]
+    public void The_choice_is_the_model_that_writes()
+    {
+        var services = Services(new() { ["LanguageModel"] = "Scripted" });
+
+        Assert.Same(services.GetRequiredService<ModelChoice>(), services.GetRequiredService<ILanguageModel>());
+    }
+
+    [Fact]
+    public void A_provider_with_a_key_but_no_model_is_left_out()
+    {
+        var choice = Choice(new()
+        {
+            ["LanguageModel"] = "Gemini", ["Gemini:ApiKey"] = "g", ["Gemini:Model"] = "gemini-3.8-flash", ["OpenAI:ApiKey"] = "o",
+        });
+
+        Assert.Equal(["Gemini"], choice.Providers.Select(p => p.Provider));
+    }
+
+    [Fact]
+    public void Scripted_can_have_a_spare_to_switch_to()
+    {
+        Assert.Equal(["Scripted"], Choice(new() { ["LanguageModel"] = "Scripted" }).Providers.Select(p => p.Provider));
+        Assert.Equal(
+            ["Scripted", "Scripted spare"],
+            Choice(new() { ["LanguageModel"] = "Scripted", ["Scripted:Spare"] = "true" }).Providers.Select(p => p.Provider));
+    }
+
+    private static ILanguageModel Chosen(Dictionary<string, string?> settings) => Choice(settings).Current;
+
+    private static ModelChoice Choice(Dictionary<string, string?> settings) =>
+        Services(settings).GetRequiredService<ModelChoice>();
+
+    private static ServiceProvider Services(Dictionary<string, string?> settings)
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         return new ServiceCollection()
             .AddSingleton<IConfiguration>(config)
             .AddLanguageModel(config)
-            .BuildServiceProvider()
-            .GetRequiredService<ILanguageModel>();
+            .BuildServiceProvider();
     }
 }
