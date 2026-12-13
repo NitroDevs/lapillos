@@ -243,23 +243,30 @@ public class WikipediaClientTests
     public async Task An_image_comes_with_its_credit_as_plain_text()
     {
         var found = await Client(new Answers(Image(
-            "https://thumb.wikimedia.org/a/960px-Planet.jpg?utm_source=x",
+            "https://upload.wikimedia.org/a/960px-Planet.jpg?utm_source=x",
             """
             <p><a href=\"//x\">Ann &amp; Bo</a>\n</p><p><br></p>Something else
             """))).ImageAsync("Planet.jpg", "Mercury (planet)", CancellationToken.None);
 
         Assert.Equal(
-            ("Mercury (planet)", "https://thumb.wikimedia.org/a/960px-Planet.jpg", 960, 720, "Ann & Bo", "CC BY-SA 3.0"),
+            ("Mercury (planet)", "https://upload.wikimedia.org/a/960px-Planet.jpg", 960, 720, "Ann & Bo", "CC BY-SA 3.0"),
             (found!.Article, found.Url, found.Width, found.Height, found.Author, found.Licence));
     }
 
+    [Theory]
+    [InlineData("https://example.com/a.jpg")]
+    [InlineData("https://commons.wikimedia.org/a.jpg")]
+    [InlineData("http://upload.wikimedia.org/a.jpg")]
+    [InlineData("https://upload.wikimedia.org:8443/a.jpg")]
+    [InlineData("https://ann@upload.wikimedia.org/a.jpg")]
+    public async Task An_image_from_anywhere_but_wikimedias_image_host_is_left_out(string url) =>
+        Assert.Null(await Client(new Answers(Image(url, "Ann"))).ImageAsync("Planet.jpg", "Mercury", CancellationToken.None));
+
     [Fact]
-    public async Task An_image_from_elsewhere_or_not_found_is_left_out()
+    public async Task An_image_not_found_is_left_out()
     {
-        var elsewhere = Client(new Answers(Image("https://example.com/a.jpg", "Ann")));
         var missing = Client(new Answers("""{ "query": { "pages": [ { "title": "File:Planet.jpg", "missing": true } ] } }"""));
 
-        Assert.Null(await elsewhere.ImageAsync("Planet.jpg", "Mercury", CancellationToken.None));
         Assert.Null(await missing.ImageAsync("Planet.jpg", "Mercury", CancellationToken.None));
     }
 

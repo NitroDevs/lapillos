@@ -155,6 +155,9 @@ public static class JourneyImport
         foreach (var part in file.Concepts)
         {
             var name = Text(part.Name, Short, "A Concept's name", required: true);
+            var longest = part.Origin == ConceptOrigin.Start ? MapLimits.StartName : MapLimits.Name;
+            Require(MapLimits.Fits(name, longest),
+                $"A Concept's name in the file is longer than {longest} characters, runs over more than one line, or holds a web address.");
             Require(part.Id.Length is > 0 and <= 50 && !concepts.ContainsKey(part.Id), $"The Concept \"{name}\" has no id of its own in the file.");
             Require(Enum.IsDefined(part.Origin) && Enum.IsDefined(part.Status), $"The Concept \"{name}\" has an Origin or Status Lapillos doesn't know.");
 
@@ -174,16 +177,14 @@ public static class JourneyImport
                 $"The Concept \"{name}\" must have text if it was explored, and none if it wasn't.");
             Require(!reading || explored.Add(Concept.KeyOf(name)), $"The Concept \"{name}\" is explored twice in the file.");
 
-            var concept = new Concept(name, Text(part.Why, Short, "Why a Concept was suggested"), Utc(part.SuggestedAt))
+            var concept = new Concept(name, Line(part.Why, MapLimits.Why, $"Why \"{name}\" was suggested"), Utc(part.SuggestedAt))
             {
                 Parent = parent,
                 Origin = part.Origin,
                 Side = part.Side,
                 Tone = part.Tone,
-                Reader = Concept.IsReaders(part.Origin) && Readers.Tidy(part.Reader) is { } reader
-                    ? reader[..Math.Min(reader.Length, Readers.MaxName)]
-                    : null,
-                Summary = Text(part.Summary, Short * 5, "A Concept's summary"),
+                Reader = Concept.IsReaders(part.Origin) ? ReaderOf(part.Reader) : null,
+                Summary = Line(part.Summary, MapLimits.Summary, $"The summary of \"{name}\""),
                 OpenedAt = part.OpenedAt is { } opened ? Utc(opened) : null,
             };
             concepts[part.Id] = concept;
@@ -205,7 +206,7 @@ public static class JourneyImport
             var from = Find(concepts, link.From, "A Cross-link");
             var to = Find(concepts, link.To, "A Cross-link");
             Require(from != to && joined.Add((from, to)) && joined.Add((to, from)), "Two Concepts are joined by a Cross-link twice, or one to itself.");
-            journey.CrossLinks.Add(new CrossLink(Text(link.Label, Short, "A Cross-link's label", required: true), Utc(link.CreatedAt))
+            journey.CrossLinks.Add(new CrossLink(Line(link.Label, MapLimits.Label, "A Cross-link's label", required: true), Utc(link.CreatedAt))
             {
                 From = from, To = to,
             });
@@ -227,7 +228,7 @@ public static class JourneyImport
         var text = Text(part.Text, Long, about, required: true);
 
         var numbers = new HashSet<int>();
-        var section = new Section(position, text, Text(part.Model, 100, $"{about}'s model", required: true), Utc(part.WrittenAt))
+        var section = new Section(position, text, Line(part.Model, 100, $"{about}'s model", required: true), Utc(part.WrittenAt))
         {
             Wikipedia = part.Wikipedia,
             Zotero = part.Zotero,
@@ -274,9 +275,7 @@ public static class JourneyImport
     private static Asset AssetFrom(AssetView a, string about)
     {
         var problem = $"{about} shows an image that isn't one of Wikimedia's.";
-        Require(Uri.TryCreate(a.Url, UriKind.Absolute, out var url)
-            && url.Scheme == Uri.UriSchemeHttps && url.Host.EndsWith(".wikimedia.org", StringComparison.Ordinal)
-            && url.IsDefaultPort && url.UserInfo.Length == 0, problem);
+        Require(Uri.TryCreate(a.Url, UriKind.Absolute, out var url) && WikipediaClient.IsImageAddress(url), problem);
 
         var page = WikipediaClient.ArticleUrl("File:");
         Require(a.PageUrl.StartsWith(page, StringComparison.Ordinal), problem);
@@ -289,6 +288,12 @@ public static class JourneyImport
             Optional(a.Author, Short, "An image's author"), Text(a.Licence, 200, "An image's licence", required: true));
     }
 
+    /// <summary>A reader's name, cut to the longest kept. One that holds a web address names nobody.</summary>
+    private static string? ReaderOf(string? name) =>
+        Readers.Tidy(name) is { } tidy && tidy[..Math.Min(tidy.Length, Readers.MaxName)] is var kept && MapLimits.Fits(kept, Readers.MaxName)
+            ? kept
+            : null;
+
     private static Concept Find(Dictionary<string, Concept> concepts, string id, string what) =>
         concepts.TryGetValue(id, out var concept) ? concept : throw new ImportException($"{what} leads to a Concept that isn't in the file.");
 
@@ -297,6 +302,13 @@ public static class JourneyImport
         Require(value.Length <= max, $"{what} is longer than Lapillos keeps.");
         Require(!required || !string.IsNullOrWhiteSpace(value), $"{what} is empty.");
         return value;
+    }
+
+    /// <summary>Text that shows on the map, or names its model: one line within the map's limits, as the server keeps it.</summary>
+    private static string Line(string value, int max, string what, bool required = false)
+    {
+        Require(MapLimits.Fits(value, max), $"{what} is longer than {max} characters, runs over more than one line, or holds a web address.");
+        return Text(value, max, what, required);
     }
 
     private static string? Optional(string? value, int max, string what) => value is null ? null : Text(value, max, what);
