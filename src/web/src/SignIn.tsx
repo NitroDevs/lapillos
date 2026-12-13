@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
-  acceptInvite, ConceptError, endOtherSessions, endSession, fetchSessions, fetchSignIn, lookAtInvite, rename, signOut,
+  acceptInvite, ConceptError, endOtherSessions, endSession, fetchSessions, fetchSignIn, lookAtInvite, rename, signInWithLink, signOut,
   type InviteLook, type Person, type SessionView, type SignInStatus,
 } from './ai';
 import { Logo } from './Logo';
@@ -28,7 +28,7 @@ const messageOf = (error: unknown) => (error instanceof ConceptError ? error.mes
 
 /** The link a page was opened from, with its token after the #, which browsers never send to the server. */
 function linkIn(where: { pathname: string; hash: string }) {
-  const page = where.pathname === '/setup' ? 'setup' : where.pathname === '/invite' ? 'invite' : null;
+  const page = ({ '/setup': 'setup', '/invite': 'invite', '/sign-in': 'sign-in' } as const)[where.pathname] ?? null;
   return page ? { page, token: decodeURIComponent(where.hash.slice(1)) } : null;
 }
 
@@ -49,17 +49,19 @@ export function SignInGate({ children }: { children: React.ReactNode }) {
     void refresh();
   }, [refresh]);
 
+  const joined = async () => {
+    // Replaced, so that Back doesn't return to a link that is used up.
+    history.replaceState(null, '', '/');
+    await refresh();
+    setLink(null);
+  };
+  if (link?.page === 'sign-in') return <SignInLinkPage token={link.token} onSignedIn={joined} />;
   if (link)
     return (
       <InvitePage
         token={link.token}
         status={status ?? null}
-        onJoined={async () => {
-          // Replaced, so that Back doesn't return to a link that is used up.
-          history.replaceState(null, '', '/');
-          await refresh();
-          setLink(null);
-        }}
+        onJoined={joined}
       />
     );
   if (status === undefined) return null;
@@ -225,6 +227,43 @@ function InvitePage({ token, status, onJoined }: { token: string; status: SignIn
           </button>
         </div>
       </form>
+    </GatePage>
+  );
+}
+
+/** A sign-in link an admin copied: like an invite, nothing happens until its button is pressed. */
+function SignInLinkPage({ token, onSignedIn }: { token: string; onSignedIn: () => Promise<void> }) {
+  const [problem, setProblem] = useState<string | null>(
+    token ? null : 'This link is missing the part after its #. Copy the whole link, and open it again.',
+  );
+  const [signingIn, setSigningIn] = useState(false);
+  const signIn = async () => {
+    setSigningIn(true);
+    setProblem(null);
+    try {
+      await signInWithLink(token);
+      await onSignedIn();
+    } catch (error) {
+      setProblem(messageOf(error));
+      setSigningIn(false);
+    }
+  };
+  return (
+    <GatePage title="Sign in to Lapillos">
+      <p>This link signs you in on this browser. It works once.</p>
+      {problem && (
+        <>
+          <p role="alert">{problem}</p>
+          <p>Ask an admin for a new sign-in link.</p>
+        </>
+      )}
+      {token && (
+        <div className="database-choices">
+          <button className="primary" disabled={signingIn} onClick={() => void signIn()}>
+            {signingIn ? 'Signing in…' : 'Sign in'}
+          </button>
+        </div>
+      )}
     </GatePage>
   );
 }

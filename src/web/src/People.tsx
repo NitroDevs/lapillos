@@ -1,0 +1,459 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  changePerson, ConceptError, copySignInLink, fetchInvites, fetchPeople, makeInvite, newInviteLink, removePerson,
+  revokeInvite, signPersonOut, type Invite, type PersonListed, type Role,
+} from './ai';
+import { ago } from './shelf';
+import { useSignedIn } from './SignIn';
+
+// The admin's People and invites: who can use this Lapillos, and the links that let someone new in. See
+// docs/sign-in-and-sharing.md.
+
+const messageOf = (error: unknown) => (error instanceof ConceptError ? error.message : 'Something went wrong.');
+
+const until = (date: string) =>
+  new Date(date).toLocaleString('en', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+
+const roleName = (role: Role) => (role === 'admin' ? 'Admin' : 'Reader');
+
+/** How many days a new invite works, unless the admin chooses otherwise. The server's own default is in its settings. */
+const INVITE_DAYS = 7;
+
+/** A link shown this once, to copy and send. */
+function CopyLink({ link, children }: { link: string; children: React.ReactNode }) {
+  const [copied, setCopied] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+    } catch {
+      // Without the clipboard, as over plain HTTP, the link is selected for copying by hand.
+      input.current?.select();
+    }
+  };
+  return (
+    <div className="people-link">
+      <div className="people-link-row">
+        <input ref={input} readOnly value={link} aria-label="Link" onFocus={(e) => e.target.select()} />
+        <button type="button" onClick={() => void copy()}>
+          {copied ? 'Copied' : 'Copy'}
+        </button>
+      </div>
+      <p className="models-note">{children}</p>
+    </div>
+  );
+}
+
+/** The People of this Lapillos, and its invites, for admins. */
+export function People({ onClose }: { onClose: () => void }) {
+  const signedIn = useSignedIn()!;
+  const me = signedIn.person;
+  const mode = signedIn.status.mode;
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [people, setPeople] = useState<PersonListed[] | null>(null);
+  const [invites, setInvites] = useState<Invite[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+
+  const load = useCallback(async () => {
+    try {
+      const [p, i] = await Promise.all([fetchPeople(), fetchInvites()]);
+      setPeople(p);
+      setInvites(i);
+    } catch (e) {
+      setError(messageOf(e));
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const current = people?.filter((p) => !p.removed) ?? [];
+  const admins = current.filter((p) => p.role === 'admin').length;
+  const removed = people?.filter((p) => p.removed) ?? [];
+
+  return (
+    <dialog
+      ref={dialog}
+      className="models people"
+      aria-labelledby="people-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+    >
+      <h2 id="people-title">People</h2>
+      <p>
+        Who can use this Lapillos. Admins choose its AI models and settings, and invite others; readers make and read
+        their own journeys.
+      </p>
+      {error && <p role="alert">{error}</p>}
+
+      <section aria-labelledby="people-invite">
+        <h3 id="people-invite">Invite someone</h3>
+        <NewInvite onMade={() => void load()} access={mode === 'access'} />
+      </section>
+
+      <section aria-labelledby="people-list">
+        <h3 id="people-list">Everyone</h3>
+        {people ? (
+          <ul className="people-list">
+            {current.map((p) => (
+              <PersonRow
+                key={p.id}
+                person={p}
+                isMe={p.id === me.id}
+                lastAdmin={p.role === 'admin' && admins === 1}
+                links={mode === 'links'}
+                onChanged={load}
+              />
+            ))}
+          </ul>
+        ) : (
+          !error && <p className="models-loading">Looking…</p>
+        )}
+        {removed.length > 0 && (
+          <details className="people-removed">
+            <summary>Removed ({removed.length})</summary>
+            <ul className="people-list">
+              {removed.map((p) => (
+                <li key={p.id}>
+                  <div className="people-who">
+                    <strong>{p.name}</strong>
+                    <small>
+                      {[p.email, p.removedAt && `removed ${ago(p.removedAt)}`, journeysOf(p)].filter(Boolean).join(' · ')}
+                    </small>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </section>
+
+      {invites && invites.length > 0 && (
+        <section aria-labelledby="people-invites">
+          <h3 id="people-invites">Invites</h3>
+          <ul className="people-list">
+            {invites.map((i) => (
+              <InviteRow key={i.id} invite={i} onChanged={load} />
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <div className="models-actions">
+        <button onClick={onClose}>Done</button>
+      </div>
+    </dialog>
+  );
+}
+
+const journeysOf = (p: PersonListed) => (p.journeys === 1 ? '1 journey' : `${p.journeys} journeys`);
+
+/** Makes an invite, and shows its link the one time it can be. */
+function NewInvite({ onMade, access }: { onMade: () => void; access: boolean }) {
+  const [role, setRole] = useState<Role>('reader');
+  const [note, setNote] = useState('');
+  const [email, setEmail] = useState('');
+  const [days, setDays] = useState(INVITE_DAYS);
+  const [made, setMade] = useState<{ link: string; expiresAt: string; who: string } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [making, setMaking] = useState(false);
+
+  const make = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMaking(true);
+    setProblem(null);
+    try {
+      const answer = await makeInvite({ role, note, email, days });
+      setMade({ link: answer.link, expiresAt: answer.invite.expiresAt, who: note.trim() || email.trim() });
+      setNote('');
+      setEmail('');
+      onMade();
+    } catch (error) {
+      setProblem(messageOf(error));
+    } finally {
+      setMaking(false);
+    }
+  };
+
+  return (
+    <>
+      <form className="people-new" onSubmit={make}>
+        <fieldset className="people-role">
+          <legend>As</legend>
+          {(['reader', 'admin'] as const).map((r) => (
+            <label key={r}>
+              <input type="radio" name="invite-role" checked={role === r} onChange={() => setRole(r)} />
+              {roleName(r)}
+            </label>
+          ))}
+        </fieldset>
+        <label>
+          Note
+          <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={100} placeholder="Who it's for, such as Mum" />
+        </label>
+        <label>
+          Email address
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} placeholder="Optional" />
+        </label>
+        <label className="people-days">
+          Works for
+          <span>
+            <input
+              type="number"
+              min={1}
+              max={30}
+              value={days}
+              onChange={(e) => setDays(Number(e.target.value))}
+              aria-label="Days the invite works"
+            />{' '}
+            days
+          </span>
+        </label>
+        <button className="primary" disabled={making}>
+          {making ? 'Making…' : 'Make an invite link'}
+        </button>
+      </form>
+      <p className="models-note">
+        {access
+          ? 'With an address, only that address can accept it, once Cloudflare Access lets them in.'
+          : 'An address is where their sign-in links will go.'}
+      </p>
+      {problem && <p role="alert">{problem}</p>}
+      {made && (
+        <CopyLink link={made.link}>
+          Send this link{made.who && <> to {made.who}</>} however you like. It works once, until {until(made.expiresAt)}, and
+          is shown only now.
+        </CopyLink>
+      )}
+    </>
+  );
+}
+
+function InviteRow({ invite, onChanged }: { invite: Invite; onChanged: () => Promise<void> }) {
+  const [link, setLink] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const label = invite.note ?? invite.email ?? `${roleName(invite.role)} invite`;
+  const state = {
+    open: `works until ${until(invite.expiresAt)}`,
+    used: invite.usedBy ? `used by ${invite.usedBy.name} ${ago(invite.usedAt!)}` : `used ${ago(invite.usedAt!)}`,
+    expired: `ran out ${ago(invite.expiresAt)}`,
+    revoked: 'revoked',
+  }[invite.state];
+  const act = async (what: () => Promise<unknown>) => {
+    setProblem(null);
+    try {
+      await what();
+      await onChanged();
+    } catch (e) {
+      setProblem(messageOf(e));
+    }
+  };
+
+  return (
+    <li data-state={invite.state}>
+      <div className="people-row">
+        <div className="people-who">
+          <strong>{label}</strong>
+          <small>
+            {[roleName(invite.role), invite.note && invite.email, state, invite.createdBy && `from ${invite.createdBy.name}`]
+              .filter(Boolean)
+              .join(' · ')}
+          </small>
+        </div>
+        {invite.state === 'open' && (
+          <div className="people-buttons">
+            <button
+              className="quiet"
+              title="Makes a new link, and stops the old one working"
+              onClick={() => void act(async () => setLink((await newInviteLink(invite.id)).link))}
+            >
+              New link
+            </button>
+            <button className="quiet" onClick={() => void act(() => revokeInvite(invite.id))}>
+              Revoke
+            </button>
+          </div>
+        )}
+      </div>
+      {problem && <p role="alert">{problem}</p>}
+      {link && invite.state === 'open' && (
+        <CopyLink link={link}>The old link no longer works. This one is shown only now.</CopyLink>
+      )}
+    </li>
+  );
+}
+
+interface PersonRowProps {
+  person: PersonListed;
+  isMe: boolean;
+  /** The only admin left, who can't become a reader or be removed: Lapillos needs an admin. */
+  lastAdmin: boolean;
+  links: boolean;
+  onChanged: () => Promise<void>;
+}
+
+const LAST_ADMIN = 'Lapillos needs an admin. Make someone else an admin first.';
+
+function PersonRow({ person, isMe, lastAdmin, links, onChanged }: PersonRowProps) {
+  const { refresh } = useSignedIn()!;
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(person.name);
+  const [email, setEmail] = useState(person.email ?? '');
+  const [removing, setRemoving] = useState(false);
+  const [link, setLink] = useState<{ link: string; expiresAt: string } | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const act = async (what: () => Promise<unknown>) => {
+    setProblem(null);
+    setNote(null);
+    try {
+      await what();
+      await onChanged();
+    } catch (e) {
+      setProblem(messageOf(e));
+    }
+  };
+  // Removing or signing out oneself ends this browser's sign-in too.
+  const leaving = () => location.assign('/');
+
+  const facts = [
+    person.email && (person.emailConfirmed || !links ? person.email : `${person.email} (not confirmed)`),
+    links && (person.lastSeenAt ? `last here ${ago(person.lastSeenAt)}` : 'not signed in'),
+    links && person.sessions > 1 && `${person.sessions} browsers`,
+    journeysOf(person),
+  ].filter(Boolean);
+
+  return (
+    <li>
+      <div className="people-row">
+        <div className="people-who">
+          <strong>
+            {person.name}
+            {isMe && ' (you)'}
+          </strong>
+          <small>{facts.join(' · ')}</small>
+        </div>
+        <select
+          aria-label={`${person.name}'s role`}
+          value={person.role}
+          disabled={lastAdmin}
+          title={lastAdmin ? LAST_ADMIN : undefined}
+          onChange={(e) => {
+            const role = e.target.value as Role;
+            void act(async () => {
+              await changePerson(person.id, { role });
+              // A reader now: the admin's choices go.
+              if (isMe && role === 'reader') location.reload();
+            });
+          }}
+        >
+          <option value="reader">Reader</option>
+          <option value="admin">Admin</option>
+        </select>
+      </div>
+      <div className="people-buttons">
+        <button className="quiet" onClick={() => setEditing(!editing)} aria-expanded={editing}>
+          Change name or address
+        </button>
+        {links && !isMe && (
+          <button
+            className="quiet"
+            title="A link that signs them in once, for 24 hours"
+            onClick={() => void act(async () => setLink(await copySignInLink(person.id)))}
+          >
+            Sign-in link
+          </button>
+        )}
+        {links && person.sessions > 0 && (
+          <button
+            className="quiet"
+            onClick={() =>
+              void act(async () => {
+                await signPersonOut(person.id);
+                if (isMe) leaving();
+                else setNote(`${person.name} is signed out everywhere.`);
+              })}
+          >
+            Sign out everywhere
+          </button>
+        )}
+        <button
+          className="quiet danger"
+          disabled={lastAdmin}
+          title={lastAdmin ? LAST_ADMIN : undefined}
+          onClick={() => setRemoving(true)}
+        >
+          Remove
+        </button>
+      </div>
+      {lastAdmin && <p className="models-note">{isMe ? "You're" : `${person.name} is`} the only admin. Lapillos needs one, so make someone else an admin before changing this.</p>}
+      {editing && (
+        <form
+          className="people-edit"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void act(async () => {
+              await changePerson(person.id, {
+                name: name.trim() !== person.name ? name : undefined,
+                email: email.trim() && email.trim() !== person.email ? email : undefined,
+              });
+              setEditing(false);
+              if (isMe) await refresh();
+            });
+          }}
+        >
+          <label>
+            Name
+            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required />
+          </label>
+          <label>
+            Email address
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} />
+          </label>
+          <button>Save</button>
+        </form>
+      )}
+      {removing && (
+        <div className="people-confirm" role="group" aria-label={`Remove ${person.name}`}>
+          <p>
+            {isMe ? 'Remove yourself? ' : `Remove ${person.name}? `}
+            {isMe ? "You'll be signed out, and can't sign in again." : "They're signed out, and can't sign in again."} Their
+            journeys stay.
+          </p>
+          <div className="people-buttons">
+            <button className="quiet" onClick={() => setRemoving(false)}>
+              Keep
+            </button>
+            <button
+              className="danger"
+              onClick={() =>
+                void act(async () => {
+                  await removePerson(person.id);
+                  if (isMe) leaving();
+                  setRemoving(false);
+                })}
+            >
+              Remove
+            </button>
+          </div>
+        </div>
+      )}
+      {problem && <p role="alert">{problem}</p>}
+      {note && <p className="models-note">{note}</p>}
+      {link && (
+        <CopyLink link={link.link}>
+          Send this to {person.name}. It signs them in once, until {until(link.expiresAt)}, and is shown only now.
+        </CopyLink>
+      )}
+    </li>
+  );
+}
+

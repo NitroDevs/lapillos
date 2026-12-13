@@ -119,3 +119,81 @@ test('with sign-in on, choices about a held database need the code from the log'
   await expect(page.getByRole('heading', { name: 'Lapillos has a new database' })).toBeVisible();
   expect(asked).toEqual([{ confirm: 'lapillos.db', code: 'ABCD EFGH JKLM' }]);
 });
+
+const admin = { id: 'p1', name: 'Ada', email: 'ada@example.test', emailConfirmed: true, role: 'admin' };
+const listed = (person: typeof admin, more: object = {}) => ({
+  ...person, createdAt: '2026-12-13T08:00:00Z', lastSeenAt: '2026-12-13T09:00:00Z', sessions: 1, journeys: 2,
+  removed: false, removedAt: null, ...more,
+});
+
+test('an admin invites someone, and copies the link shown that once', async ({ page }) => {
+  const made: unknown[] = [];
+  const revoked: string[] = [];
+  const invite = {
+    id: 'i1', role: 'reader', note: 'Mum', email: null, state: 'open', createdBy: { id: 'p1', name: 'Ada' },
+    createdAt: '2026-12-13T09:00:00Z', expiresAt: '2026-12-20T09:00:00Z', usedBy: null, usedAt: null,
+  };
+  let invites: object[] = [];
+  await signInAs(page, { mode: 'links', person: admin });
+  await page.route('**/api/admin/people', (route) => route.fulfill({ json: [listed(admin)] }));
+  await page.route('**/api/admin/invites', async (route) => {
+    if (route.request().method() === 'POST') {
+      made.push(route.request().postDataJSON());
+      invites = [invite];
+      await route.fulfill({ json: { invite, link: 'http://localhost/invite#new-token', sent: false } });
+    } else await route.fulfill({ json: invites });
+  });
+  await page.route('**/api/admin/invites/i1', async (route) => {
+    revoked.push(route.request().method());
+    invites = [{ ...invite, state: 'revoked' }];
+    await route.fulfill({ status: 204 });
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await menu(page).getByRole('button', { name: 'People' }).click();
+  const people = page.getByRole('dialog', { name: 'People' });
+
+  // The only admin can't stop being one, or be removed: Lapillos needs an admin.
+  await expect(people.getByRole('combobox', { name: "Ada's role" })).toBeDisabled();
+  await expect(people.getByRole('button', { name: 'Remove' })).toBeDisabled();
+  await expect(people).toContainText("You're the only admin.");
+
+  await people.getByLabel('Note').fill('Mum');
+  await people.getByRole('button', { name: 'Make an invite link' }).click();
+  await expect(people.getByRole('textbox', { name: 'Link' })).toHaveValue('http://localhost/invite#new-token');
+  await expect(people).toContainText('Send this link to Mum');
+  expect(made).toEqual([{ role: 'reader', note: 'Mum', days: 7 }]);
+  await page.screenshot({ path: test.info().outputPath('people.png') });
+
+  await people.getByRole('button', { name: 'Revoke' }).click();
+  await expect(people.getByText(/revoked/)).toBeVisible();
+  expect(revoked).toEqual(['DELETE']);
+});
+
+test("with no sign-in there's nobody to invite, so no People", async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await expect(menu(page).getByRole('button', { name: 'You' })).toBeVisible();
+  await expect(menu(page).getByRole('button', { name: 'People' })).toHaveCount(0);
+});
+
+test('a copied sign-in link signs in only when its button is pressed', async ({ page }) => {
+  let signedIn = false;
+  const used: unknown[] = [];
+  await page.route('**/api/sign-in', (route) =>
+    route.fulfill({ json: { mode: 'links', emailLinks: false, accessEmail: null, person: signedIn ? reader : null } }));
+  await page.route('**/api/sign-in/link', async (route) => {
+    used.push(route.request().postDataJSON());
+    signedIn = true;
+    await route.fulfill({ json: reader });
+  });
+
+  await page.goto('/sign-in#a-sign-in-token');
+  await expect(page.getByRole('heading', { name: 'Sign in to Lapillos' })).toBeVisible();
+  expect(used).toEqual([]);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'What are you curious about?' })).toBeVisible();
+  await expect(page).toHaveURL('/');
+  expect(used).toEqual([{ token: 'a-sign-in-token' }]);
+});

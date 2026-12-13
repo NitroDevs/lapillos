@@ -390,6 +390,87 @@ export const endOtherSessions = async () => {
   await answer('/api/me/sessions/end-others', { method: 'POST' });
 };
 
+/** Uses a sign-in link an admin copied: signs this browser in as its Person. */
+export const signInWithLink = async (token: string): Promise<Person> =>
+  (await answer('/api/sign-in/link', { method: 'POST', json: { token } })).json();
+
+// ---- Admins' invites and People
+
+export type InviteState = 'open' | 'used' | 'expired' | 'revoked';
+
+/** A Person named on something, such as who made an invite. */
+export interface PersonName {
+  id: string;
+  name: string;
+}
+
+export interface Invite {
+  id: string;
+  role: Role;
+  /** The admin's own label for it, such as "Mum". */
+  note: string | null;
+  email: string | null;
+  state: InviteState;
+  createdBy: PersonName | null;
+  createdAt: string;
+  expiresAt: string;
+  usedBy: PersonName | null;
+  usedAt: string | null;
+}
+
+/** An invite just made, or given a new link, with the link shown this once. */
+export interface MadeInvite {
+  invite: Invite;
+  link: string;
+  /** Whether the server emailed it. */
+  sent: boolean;
+}
+
+/** A Person as admins see them. */
+export interface PersonListed extends Person {
+  createdAt: string;
+  /** When one of their sessions was last used, with the app's own sign-in. */
+  lastSeenAt: string | null;
+  sessions: number;
+  journeys: number;
+  removed: boolean;
+  removedAt: string | null;
+}
+
+export const fetchInvites = async (): Promise<Invite[]> => (await answer('/api/admin/invites')).json();
+
+export const makeInvite = async (invite: { role: Role; days?: number; note?: string; email?: string }): Promise<MadeInvite> =>
+  (await answer('/api/admin/invites', {
+    method: 'POST',
+    json: { ...invite, note: invite.note?.trim() || undefined, email: invite.email?.trim() || undefined },
+  })).json();
+
+/** A new link for an open invite. The old one stops working. */
+export const newInviteLink = async (id: string): Promise<MadeInvite> =>
+  (await answer(`/api/admin/invites/${encodeURIComponent(id)}/link`, { method: 'POST' })).json();
+
+export const revokeInvite = async (id: string) => {
+  await answer(`/api/admin/invites/${encodeURIComponent(id)}`, { method: 'DELETE' });
+};
+
+export const fetchPeople = async (): Promise<PersonListed[]> => (await answer('/api/admin/people')).json();
+
+export const changePerson = async (id: string, change: { role?: Role; name?: string; email?: string }): Promise<Person> =>
+  (await answer(`/api/admin/people/${encodeURIComponent(id)}`, { method: 'PUT', json: change })).json();
+
+/** A one-time sign-in link for someone, to send them. */
+export const copySignInLink = async (id: string): Promise<{ link: string; expiresAt: string }> =>
+  (await answer(`/api/admin/people/${encodeURIComponent(id)}/sign-in-link`, { method: 'POST' })).json();
+
+/** Ends all of someone's sessions. */
+export const signPersonOut = async (id: string) => {
+  await answer(`/api/admin/people/${encodeURIComponent(id)}/sign-out`, { method: 'POST' });
+};
+
+export const removePerson = async (id: string) => {
+  await answer(`/api/admin/people/${encodeURIComponent(id)}`, { method: 'DELETE' });
+};
+
 const signInExpired = new EventTarget();
 
 /** Calls back once a request finds the sign-in has run out. Returns a function that stops it. */

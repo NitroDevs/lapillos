@@ -108,3 +108,18 @@ Stones that a reader thought of, not the AI, carry that reader's name: the name 
 (in Docker, `Reader__Name`) until a name is given in the app. Without a name, the stone keeps none. A stone shows
 "Yours" when its name is the reader's own, or has none, and shows the other reader's name otherwise. The name goes into
 the export and comes back on import.
+
+## People and signing in
+
+With sign-in on (`SignIn:Mode` of `Access` or `Links`, as in [Sign-in and sharing](sign-in-and-sharing.md)), the app
+first asks the server who is signed in. Someone signed out is told to ask an admin for a link; someone Cloudflare Access
+let in, but who has no invite, is told which address that is. A setup, invite or sign-in link opens a page that says
+what the link is, and nothing happens until its button is pressed.
+
+Under the Menu, You changes the name others see and, with the app's own links, lists the browsers you are signed in on,
+to sign out of one or all the others. Sign out is beside it. Admins also have People: they make invite links, as a
+reader or an admin, with a note, an address and how many days they work; give an open invite a new link, which stops
+the old one, or revoke it; change someone's role, name or address; copy someone a sign-in link for 24 hours; sign them
+out everywhere; or remove them. A link is shown only once, when made. The only admin can't become a reader or be
+removed: Lapillos needs one. Readers don't see AI models, Costs or the choice of model. With no sign-in, there is only
+the owner, so there is no People.

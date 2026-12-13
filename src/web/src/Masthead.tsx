@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Logo } from './Logo';
+import { People } from './People';
 import { signOutHere, useIsAdmin, useSignedIn, You } from './SignIn';
 
 /** One choice in the Menu: an action, or a file to download. */
@@ -29,8 +30,12 @@ export function Masthead({ onHome, items }: Props) {
   const signedIn = useSignedIn();
   const isAdmin = useIsAdmin();
   const [showingYou, setShowingYou] = useState(false);
+  const [showingPeople, setShowingPeople] = useState(false);
+  // With no sign-in, everyone is the owner: there is nobody to invite.
+  const people = isAdmin && signedIn && signedIn.status.mode !== 'none';
   const all: MenuItem[] = [
     ...items.filter((item) => isAdmin || !item.adminOnly),
+    ...(people ? [{ label: 'People', onSelect: () => setShowingPeople(true) }] : []),
     ...(signedIn ? [{ label: 'You', onSelect: () => setShowingYou(true) }] : []),
     ...(signedIn?.status.mode === 'links' ? [{ label: 'Sign out', onSelect: () => void signOutHere() }] : []),
   ];
@@ -56,6 +61,7 @@ export function Masthead({ onHome, items }: Props) {
       <Menu items={all} />
       {/* Outside the masthead, whose styles aren't meant for a dialog. */}
       {showingYou && createPortal(<You onClose={() => setShowingYou(false)} />, document.body)}
+      {showingPeople && createPortal(<People onClose={() => setShowingPeople(false)} />, document.body)}
     </div>
   );
 }
