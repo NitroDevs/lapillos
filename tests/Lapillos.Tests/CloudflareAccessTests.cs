@@ -61,7 +61,7 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
             await AssertSignInAgainAsync(await GetAsync(app, address, token: null));
         }
 
-        foreach (string? address in new[] { "/", "/journeys", "/favicon.svg", "/nothing" })
+        foreach (string? address in new[] { "/", "/journeys", "/nothing" })
         {
             Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync(app, address, token: null)).StatusCode);
         }
@@ -70,6 +70,33 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
 
         var library = await GetAsync(app, "/api/journeys", Token(key));
         Assert.Equal(0, (await library.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("total").GetInt32());
+    }
+
+    [Fact]
+    public async Task A_public_link_and_the_files_its_page_needs_are_let_in_without_the_token()
+    {
+        var app = await StartAsync();
+        var journey = await (await SendAsync(app, HttpMethod.Post, "/api/journeys", new { concept = "Lava" }))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        var on = await SendAsync(app, HttpMethod.Put, $"/api/journeys/{journey.GetProperty("id").GetString()}/public", new { });
+        string link = (await on.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("link").GetString()!;
+        Assert.StartsWith("https://lapillos.example.com/p/", link);
+        string token = link[(link.LastIndexOf('/') + 1)..];
+
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync(app, $"/api/public/{token}", token: null)).StatusCode);
+        var page = await GetAsync(app, $"/p/{token}", token: null);
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        Assert.Equal("noindex", page.Headers.GetValues("X-Robots-Tag").Single());
+        Assert.Equal("no-referrer", page.Headers.GetValues("Referrer-Policy").Single());
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync(app, "/favicon.svg", token: null)).StatusCode);
+
+        // Nothing else is: not the rest of the api, the app's own pages, or a path that only starts like a public one.
+        await AssertSignInAgainAsync(await GetAsync(app, "/api/journeys", token: null));
+        await AssertSignInAgainAsync(await GetAsync(app, $"/api/publicx/{token}", token: null));
+        foreach (string address in new[] { "/", "/journeys", $"/px/{token}" })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync(app, address, token: null)).StatusCode);
+        }
     }
 
     [Fact]

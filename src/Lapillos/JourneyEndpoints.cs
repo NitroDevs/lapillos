@@ -48,12 +48,13 @@ public record HighlightRequest(string? Highlight, int Section, int Start);
 /// <param name="Owner">Whose journey it is.</param>
 /// <param name="Access">What the reading Person may do with it: <c>owner</c>, <c>edit</c> or <c>read</c>.</param>
 /// <param name="Sharing">Who else may read it: <c>private</c>, <c>read</c> or <c>edit</c>, with every Person.</param>
+/// <param name="PublicLink">Its public link, for its owner only, while it is on.</param>
 public record JourneyView(
     Guid Id, string RootId, string? LastReadId, bool UseWikipedia,
     IEnumerable<ConceptView> Concepts, IEnumerable<CrossLinkView> CrossLinks, bool UseZotero = false, string? Reader = null,
     IReadOnlyList<string>? Sources = null, Guid? ReaderId = null, OwnerView? Owner = null,
     [property: JsonConverter(typeof(CamelCaseEnum<JourneyAccess>))] JourneyAccess Access = JourneyAccess.Owner,
-    [property: JsonConverter(typeof(CamelCaseEnum<Sharing>))] Sharing Sharing = Sharing.Private);
+    [property: JsonConverter(typeof(CamelCaseEnum<Sharing>))] Sharing Sharing = Sharing.Private, PublicLinkView? PublicLink = null);
 /// <param name="Writing">True until everything asked for has been written and saved, Related Topics included.</param>
 /// <param name="Reader">The reader who thought of it, when one was named.</param>
 /// <param name="ReaderId">The Person who thought of it. Empty for the AI's, and in a journey imported from a file.</param>
@@ -92,11 +93,15 @@ public record TopicView(string Id, string Name);
 /// <param name="Presentation">How to draw it.</param>
 /// <param name="Link">Where it leads, when its Source gives links.</param>
 /// <param name="Locator">Which version of the item was read, such as a Wikipedia revision.</param>
+/// <param name="TextKeptBack">
+/// True on a public link for a Passage from the owner's own Sources, such as their Zotero library: its title shows, and its
+/// <paramref name="Text"/> is empty.
+/// </param>
 public record PassageView(
     int Number, string Title, string? Heading, string Text, string? ArticleUrl, string? RevisionUrl, string? Licence,
     string Source = "Wikipedia", string? Reference = null, string? CitationKey = null, string SourceId = WikipediaSource.Id,
     Presentation Presentation = Presentation.Prose, string? Link = null, string? Byline = null, string? Handle = null,
-    string? Locator = null);
+    string? Locator = null, bool TextKeptBack = false);
 
 /// <summary>What the browser hears while a Concept is being written.</summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
@@ -289,7 +294,8 @@ public static class JourneyEndpoints
                     which), Json)
                 : SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.WhoseInvalid, "Ask for whose=mine or whose=shared."));
 
-        journeys.MapGet("{id:guid}", async (Guid id, JourneyWriter writer, LapillosDb db, CurrentPerson me, CancellationToken ct) =>
+        journeys.MapGet("{id:guid}", async (
+            Guid id, JourneyWriter writer, LapillosDb db, CurrentPerson me, SignInSettings settings, CancellationToken ct) =>
         {
             if (await writer.FindAsync(id, me.Id) is not { } journey)
             {
@@ -297,7 +303,14 @@ public static class JourneyEndpoints
             }
 
             var names = await JourneyAccessRules.NamesAsync(db, [journey.OwnerId], ct);
-            return Results.Json(View.Of(journey, me, new OwnerView(journey.OwnerId, names.GetValueOrDefault(journey.OwnerId, ""))), Json);
+            var view = View.Of(journey, me, new OwnerView(journey.OwnerId, names.GetValueOrDefault(journey.OwnerId, "")));
+            // Only the owner sees the public link: it is theirs to give out or turn off.
+            if (journey.OwnerId == me.Id && journey is { PublicToken: { } token, PublicSince: { } since })
+            {
+                view = view with { PublicLink = await PublicLinks.ViewAsync(db, id, token, since, settings, ct) };
+            }
+
+            return Results.Json(view, Json);
         }).RequireJourney(JourneyAccess.Read);
 
         journeys.MapDelete("{id:guid}", async (Guid id, JourneyWriter writer, CurrentPerson me) =>
@@ -476,5 +489,5 @@ public static class JourneyEndpoints
     }
 
     /// <summary>0, which no Concept has, when it is not an id.</summary>
-    private static int IdOf(string id) => id.StartsWith('c') && int.TryParse(id.AsSpan(1), out int number) ? number : 0;
+    internal static int IdOf(string id) => id.StartsWith('c') && int.TryParse(id.AsSpan(1), out int number) ? number : 0;
 }

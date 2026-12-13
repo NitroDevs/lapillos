@@ -307,7 +307,8 @@ public static class SignIn
 
         app.Use(async (http, next) =>
         {
-            if (!http.Request.Path.StartsWithSegments("/api") || gate.IsHeld)
+            // Public links answer the same for everyone, so nobody is looked up, and no session renewed.
+            if (!http.Request.Path.StartsWithSegments("/api") || gate.IsHeld || http.Request.Path.StartsWithSegments(PublicLinks.Api))
             {
                 await next(http);
                 return;

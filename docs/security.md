@@ -22,6 +22,12 @@ With sign-in on (`SignIn:Mode` `Access` or `Links`), every request to `/api` tha
 or `HEAD`, must also carry `X-Requested-With: XMLHttpRequest`, which the web app sends and which another site's page
 can't add without the browser asking the server first. Without it the answer is 403 `requestRefused`, also for `curl`.
 
+Public links are the one way in without signing in: `GET` only, under `/api/public`, for the journey whose 256-bit
+token is in the address, with personal Sources' text left out, no names, and no call to the AI. They have their own
+limit per client, are never cached or indexed, and send no `Referer` on. With Access on, the server lets through
+only those paths and the web app's own files without a token. See
+[Sign-in and sharing](sign-in-and-sharing.md#public-links).
+
 ## Text from outside
 
 The model's text, Wikipedia's and Zotero's passages, and imported journeys can all carry words someone else wrote, so

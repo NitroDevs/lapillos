@@ -279,7 +279,8 @@ public static class CloudflareAccessServices
     /// web app's pages and files as well as the api. An api request is told why, as JSON with a <c>code</c> and a
     /// <c>message</c>: 401 <c>signInExpired</c> when the token is missing or has run out, so that the web app can ask the
     /// reader to sign in again, 403 <c>accessRefused</c>, or 503 <c>accessUnavailable</c>. A page or file is answered
-    /// with the status alone, and 403 rather than 401.
+    /// with the status alone, and 403 rather than 401. The paths a public link needs are let through, as
+    /// <see cref="PublicLinks.IsOpenToAll"/> says.
     /// </summary>
     public static void UseCloudflareAccess(this WebApplication app)
     {
@@ -292,6 +293,13 @@ public static class CloudflareAccessServices
         var log = app.Services.GetRequiredService<ILogger<AccessCheck>>();
         app.Use(async (http, next) =>
         {
+            // What a public link needs, which Access is set to let through to anyone. See docs/deploying.md.
+            if (PublicLinks.IsOpenToAll(http.Request.Path))
+            {
+                await next(http);
+                return;
+            }
+
             var result = await check.CheckAsync(http.Request.Headers[CloudflareAccess.TokenHeader].ToString(), http.RequestAborted);
             if (result.Refusal is { } refusal)
             {

@@ -72,6 +72,10 @@ The Person a Knowledge Journey belongs to. With no sign-in, the one admin made w
 A journey's choice of private, shared to read, or shared to edit, with every Person, those invited later too. It only
 ever widens, and the Owner alone chooses it. Each Person keeps their own Visits and place to pick up again.
 
+**Public link**:
+An address that shows a journey's public text to anyone, read-only, with no sign-in and no AI. The Owner turns it on
+and off; turning it on again makes a new address. Text from personal Sources is left out.
+
 **Person**:
 Someone who can use the app, an admin or a reader, with a name and, to sign in, an email address. With no sign-in
 there is one, the owner. See docs/sign-in-and-sharing.md.

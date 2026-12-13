@@ -24,9 +24,10 @@ public static class DataVersion
     /// code repository. Version 11 keeps People, their Invites and Sessions, and gives each journey a Person as its owner.
     /// Version 12 keeps the sign-in links an admin copies, and lets a removed Person's address be given to someone else.
     /// Version 13 records which Person asked for each call to the AI. Version 14 lets an owner share a journey with
-    /// everyone, to read or to change, and keeps each Person's own visits and reading place in it.
+    /// everyone, to read or to change, and keeps each Person's own visits and reading place in it. Version 15 keeps each
+    /// journey's public link.
     /// </summary>
-    public const int Current = 14;
+    public const int Current = 15;
 }
 
 /// <summary>One step from a version of the database to the next. It is run on a copy, which replaces the database only

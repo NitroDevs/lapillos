@@ -7,7 +7,7 @@ the end.
 
 ## What is built
 
-The server's first five slices. The first, the People, roles and modes, with the setup link and Links mode's sessions:
+The server's first six slices. The first, the People, roles and modes, with the setup link and Links mode's sessions:
 
 - `SignIn:Mode`, `PublicUrl`, `AllowHttp` and `SessionDays`, and the refusals to start in [Settings](#settings).
   `Access:Enabled=true` now stops the server starting, with a message saying to use `SignIn:Mode=Access`.
@@ -158,7 +158,55 @@ The web app's side of slice 5, built:
 - In People, for a removed Person with `privateJourneys`, "Delete their private journeys", which asks first and says how
   many.
 
-Not built yet: public links.
+The sixth, public links, data version 15:
+
+- `PublicToken` and `PublicSince` on each journey, as in [Data](#data), with a unique index on the token.
+- `PUT /api/journeys/{id}/public` and `DELETE /api/journeys/{id}/public`, owner only, and `publicLink` in the owner's
+  view of a journey.
+- `GET /api/public/{token}` and `GET /api/public/{token}/concepts/{conceptId}/sections`, open to anyone, with their own
+  limit, `PublicLinks:PerMinute`, and the headers in [Public links](#public-links).
+- The server's own Access check lets through `/p/…`, `/api/public/…`, `/assets/…` and `/favicon.svg`, and nothing else
+  without a token. [Deploying](deploying.md#public-links-with-access) gives Cloudflare's side.
+- `Referrer-Policy: same-origin` on every answer.
+
+What the routes do, for the web app:
+
+- `PUT /api/journeys/{id}/public` turns the link on and answers `{ link, since, personalText }`: the whole address
+  (`{PublicUrl}/p/{token}`, or `/p/{token}` with no sign-in, where there is no `PublicUrl`), when it was turned on, and
+  whether any of the journey's Passages or anchors come from a personal Source, so that the switch can say the model's
+  text may still paraphrase them. It is 200 with the same link when the link is already on. `DELETE` is 204, also when
+  it is already off. Turning it on again after that makes a new link, and the old one is 404 for good. Both are 403
+  `ownerOnly` for anyone else who can read the journey, and 404 for anyone who can't, as for sharing.
+- The owner's view of a journey, from `GET /api/journeys/{id}`, has `publicLink`, the same `{ link, since,
+  personalText }`, or null when it is off. It is always null for anyone but the owner.
+- `GET /api/public/{token}` answers `{ name, rootId, subject, sources, updatedAt, concepts, crossLinks }`. `concepts`
+  holds only explored Concepts that can be reached from the root, with the same fields as in a journey's view, but
+  `status` is always `reading`, `opened` and `writing` are false, `reader` and `readerId` are null, and an anchor on a
+  personal item is left out. There is no owner, access, sharing, Visits, place to pick up again, costs or Versions.
+- `GET /api/public/{token}/concepts/{conceptId}/sections` answers a Concept's current Sections as
+  `GET /api/journeys/{id}/concepts/{conceptId}/sections` does, for an explored Concept, and an empty list for any other.
+  A Passage from a personal Source keeps its title, reference and links, with `text` empty and `textKeptBack` true. A
+  Section's picture from a personal Source is left out. Every Passage gains `textKeptBack`, false elsewhere.
+  A Section's topic, or a highlight, that leads to an unexplored Concept is left out, as that Concept isn't on the
+  public map.
+- A token no link has, a link turned off, a deleted journey and a journey whose owner was removed are all 404
+  `linkUnknown`, so the address says nothing about which. Adding the owner back would bring the link back, as the token
+  is kept.
+- Both answer with `Cache-Control: no-store`, `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex`, as does the
+  page at `/p/{token}`. Past `PublicLinks:PerMinute` requests a minute from one client (60 by default), `/api/public`
+  answers 429 `publicLimit` with `Retry-After`. Nothing under `/api/public` reaches the language model, and no other
+  method than `GET` answers there.
+
+Still to build in the web app, with Claude Code:
+
+- The public page at `/p/{token}`: the map and each Concept's text, read-only, from the two public routes, with no
+  sign-in, no menu, and no Explore, Tell me more, Question, highlight, Versions, Replay, export or library. A Passage with
+  `textKeptBack` shows its title and reference and says its text is kept back. A 404 says the link isn't one Lapillos
+  made, or its owner turned it off, and a 429 says to wait, in the server's words.
+- On a journey the owner owns, in the Share panel: a public link switch, the link to copy while it is on, and Turn off,
+  which asks first and says the old address stops working for good. While `personalText` is true, the switch says the
+  page leaves out personal Sources' text, but the model's own words may still paraphrase it.
+- `ownerOnly` and `publicLimit` shown in the server's words.
 
 The web app's side of slice 3: when `emailLinks` is true, the sign-in page asks for an address and emails a link, and
 People has "Email it to them" on a new invite with an address (on unless unticked), and "Email again" on an open
@@ -452,20 +500,21 @@ limit, in slice 4. The 429 says which limit was reached, as `code`: `personLimit
 - **Web app.** `/p/{token}` is a page of the web app, which reads the token from the address. In Links mode the web app's
   files are open to all anyway. In Access mode, Cloudflare must let the public paths through: a second Access
   application for the same hostname with the paths `/p/*`, `/api/public/*`, `/assets/*` and `/favicon.svg`, and a
-  Bypass policy. The server skips its own Access check for exactly those paths. [Deploying](deploying.md) will give the
-  steps. The web app's files hold nothing private: they are built from this public repository.
+  Bypass policy. The server skips its own Access check for exactly those paths.
+  [Deploying](deploying.md#public-links-with-access) gives the steps. The web app's files hold nothing private: they are built from this public repository.
 - **Headers.** The content security policy stays as it is: images only from the hosts the Sources declare. Public
   answers also carry `Referrer-Policy: no-referrer`, so a click or an image never passes the link on,
   `X-Robots-Tag: noindex`, and `Cache-Control: no-store`, so a link turned off stops working at once, in Cloudflare
   too. The whole app gets `Referrer-Policy: same-origin`.
-- **Limit.** 60 requests a minute per client to `/api/public`, as it is open to anyone.
+- **Limit.** 60 requests a minute per client to `/api/public`, as it is open to anyone, set by `PublicLinks:PerMinute`.
+- **Owner removed.** A link stops working while its owner is removed, as the journey is then the owner's alone to keep.
 
 ## The api
 
 Every error is JSON with `code` and `message`, as the api's are now. New codes: `nameInvalid`, `emailInvalid`,
 `roleInvalid`, `daysInvalid`, `noteInvalid` (400), `signedOut` (401), `notInvited`, `adminOnly`, `requestRefused`
 (403), `linkUnknown` (404), `linkUsed`, `linkExpired`, `linkRevoked` (410), `lastAdmin`, `emailTaken`, `notInThisMode`
-(409), `personLimit`, `appLimit`, `tooManyEmails` (429).
+(409), `personLimit`, `appLimit`, `tooManyEmails`, `publicLimit` (429).
 
 ### Signing in
 
@@ -551,11 +600,12 @@ case don't matter. `GET /api/database` stays open, so the web app can explain. I
 | `Email:PerDay` | 100, the emails the whole app sends in 24 hours |
 | `WritingLimit:PerPerson:PerHour`, `WritingLimit:PerPerson:AtOnce` | 120 and 3. The app-wide `WritingLimit:PerHour` and `AtOnce` become 300 and 6 |
 | `Sources:{id}:Everyone` | `true` to let readers use a personal Source |
+| `PublicLinks:PerMinute` | 60, the requests a minute one client may make to `/api/public` |
 | `Reader:Name` | Now only the name of None mode's owner, until it is changed in the app |
 
 The server won't start in Links mode without an `https://` `PublicUrl` (or `AllowHttp`), in Access or Links mode
 without `PublicUrl`, with half the SMTP settings (a host with no `From`, or a user name with no password), port 465, a
-`Tls` of `None` to a host other than `localhost` or `127.0.0.1`, or an `Email:PerDay` below 1.
+`Tls` of `None` to a host other than `localhost` or `127.0.0.1`, an `Email:PerDay` below 1, or a `PublicLinks:PerMinute` below 1 or above 10000.
 
 ## Code
 
@@ -613,7 +663,7 @@ database.
    `/api/me/costs`, each Person's share in `/api/admin/costs`.
 5. **Sharing.** Built. Read and edit sharing, the library's `whose`, each Person's own Visits and reading place, `ReaderId`, and
    the access table above, tested route by route.
-6. **Public links.** The token, the public routes and their limit, the headers, and Access's bypass in the docs.
+6. **Public links.** Built. The token, the public routes and their limit, the headers, and Access's bypass in the docs.
 7. **Later, if wanted:** passkeys, OAuth as another way to accept an invite, locking a journey for editing.
 
 The web app's pages for each slice (sign-in, setup and invite pages, devices, People and invites, the sharing and public
