@@ -26,9 +26,9 @@ public class JourneyWriter(
 
     /// <param name="reader">Who starts it, as <see cref="IReaderIdentity"/> names them.</param>
     public async Task<KnowledgeJourney> StartAsync(
-        string startingConcept, string ownerId, IEnumerable<string>? sources = null, string? reader = null)
+        string startingConcept, string ownerId, IEnumerable<string>? sources = null, string? reader = null, ConceptAnchor? anchor = null)
     {
-        var journey = KnowledgeJourney.Start(startingConcept, ownerId, DateTime.UtcNow, sources, reader);
+        var journey = KnowledgeJourney.Start(startingConcept, ownerId, DateTime.UtcNow, sources, reader, anchor);
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
         db.Add(journey);

@@ -1,7 +1,7 @@
 # Sources
 
 A journey can be written from the model alone, or also from any of the Sources the server can read: Wikipedia, your
-Zotero library and Kentico's documentation. The start page offers each Source the server can read, and a journey keeps
+Zotero library, Kentico's documentation and public GitHub repositories. The start page offers each Source the server can read, and a journey keeps
 the choice it started with.
 
 ## How Sources fit together
@@ -122,3 +122,96 @@ To check it against the live server: set `Sources:KenticoDocs:Enabled` to `true`
 a Concept such as "Content hub" with Kentico documentation ticked, and see that the text cites pages on
 docs.kentico.com and that the last line says the documentation was used, not that it took too long or couldn't be
 reached. The server's log has the details of any failure.
+
+## Code repositories
+
+A journey can also be written from public GitHub repositories, and started from something in one: a project, a
+package it depends on, a public type, a folder, a section of its README or a file. It is off until you name the
+repositories, with `Sources:Git:Repositories` (in Docker, `Sources__Git__Repositories` in `.env`), as a list or one
+line separated by commas, each `owner/repo` or `owner/repo@branch`, at most 10:
+
+```powershell
+dotnet user-secrets set "Sources:Git:Repositories" "NitroDevs/lapillos, Kentico/xperience-by-kentico-lucene" --id lapillos
+```
+
+Without a branch, the repository's default branch is read. The start page then offers it as **Code repositories**.
+It needs no key, and only public repositories can be read. A local folder or a private repository is for later.
+
+### How a repository is read
+
+When the server starts, it asks GitHub which commit the branch is at, and if it has not read that commit before,
+downloads the repository at that commit as one archive, `api.github.com/repos/{owner}/{repo}/tarball/{commit}`, which
+GitHub sends on from `codeload.github.com`. No other host is followed, and an archive over 100 MB is refused. The
+server unpacks nothing to disk: it reads each plain file in the archive into a search index, a SQLite file per commit
+in a `git` folder beside the database (`Sources:Git:Folder` puts it elsewhere). Only the newest index of each
+repository is kept. Links, symbolic links and any path that would leave the repository are skipped, and so are:
+
+- folders such as `.git`, `node_modules`, `bin`, `obj`, `dist`, `build`, `vendor` and `wwwroot/lib`
+- secrets and keys: `.env` files (except `.env.example`), `id_rsa` and the like, certificates, `secrets.json`,
+  `.npmrc` and similar
+- lock files, minified files, pictures, archives and other binary files, and any file over 512 KB
+- anything named in `Sources:Git:Skip`, as folders or patterns such as `docs/archive` or `*.generated.cs`
+
+At most 20,000 files and 64 million characters of one repository are read; past that the index says it was capped.
+If GitHub can't be reached, or says to wait, the index read before is used and the repository shows why it wasn't
+updated. GitHub lets a server without a key ask 60 questions an hour, and each start asks one per repository.
+
+### What it gives without AI
+
+From the files alone, the server outlines each repository in four groups:
+
+- **Projects**: .NET project files, `package.json`, `pyproject.toml`, `go.mod`, `Cargo.toml` and `pom.xml`, with the
+  projects each one references
+- **Dependencies**: every package those projects use, with its ecosystem, versions (central versions from
+  `Directory.Packages.props` too) and which projects use it
+- **Public API**: public types in C#, TypeScript, JavaScript, Python, Go, Rust and Java, outside test folders
+- **Features**: the top folders, the projects' folders under `src` and the like, and the README's `##` sections
+
+### In a journey
+
+Ticked beside other Sources, it complements them: before each piece of text, the server searches the repositories'
+files for the Concept, and the reader's question when there is one, and gives the model up to six numbered passages,
+each a file's lines, of at most 3,000 characters and about 12,000 in all. A citation shows the file and lines, and links
+to them on github.com at the commit that was read, so a link never moves when the branch does.
+
+A journey can also start from an item. Its first Concept is then tied to that item, and written from it first: a
+dependency from where it is declared and used, a type from its definition and where it is used, a project from its
+project file and README, a folder from what it holds. The Concepts that follow are searched within the same
+repository. When the model suggests related topics, it is given the names of the item's neighbours (the packages,
+types and projects around it), as material, not as instructions, and is nudged toward patterns, technologies and
+tools. A topic whose name matches an item in the repository is tied to that item too, so exploring it starts from the
+code. The tie is kept as the Concept's `anchor`, and goes into exports.
+
+The repositories are public, so their text always goes into exports. `Sources:Git:Scripted` set to `true` reads a small
+made-up repository, `example/search`, instead of GitHub, for trying and testing without going online.
+
+### The api, for the web app
+
+| Request | What it gives |
+| --- | --- |
+| `GET /api/sources` | The Sources, as before. Code repositories has the roles `Complements` and `Explorable` |
+| `GET /api/sources/{id}/items` | An explorable Source's top items: for `git`, one per repository |
+| `GET /api/sources/{id}/items?parent={key}` | The items under one: a repository's four groups, a group's items, a folder's folders and files |
+| `GET /api/sources/{id}/item?key={key}` | One item. `404` when there is no such item |
+| `GET /api/sources/git/repositories` | Each repository: `id` (`owner/repo`), `name`, `ref`, `status` (`Waiting`, `Indexing`, `Ready` or `Failed`), `commit`, `indexedAt`, `files`, `capped`, `problem` and `link` |
+| `POST /api/sources/git/repositories/{owner}/{repo}/update` | Checks for a new commit now. `202`, `409` `running` while it is read, `429` `tooSoon` within a minute of the last check, `404` when it isn't listed |
+| `POST /api/journeys` | Also takes `anchor`: `{ "sourceId": "git", "itemKey": "..." }`. The name may then be left out, and is the item's. The Source is put first in the journey's Sources. `400` when the item isn't there |
+
+An item is `key`, `name`, `kind` (`repository`, `group`, `project`, `dependency`, `type`, `folder`, `document` or
+`file`), `detail` (such as `NuGet 4.8.0` or `class in Lapillos`), `hasChildren`, `link` (on github.com at the commit,
+or none), `path` and `line`. A key is opaque: pass it back as it is. A Concept in a journey or an export has `anchor`
+when it is tied to an item, and none otherwise.
+
+### Checking it against GitHub
+
+Set `Sources:Git:Repositories` to `NitroDevs/lapillos, Kentico/xperience-by-kentico-lucene` and start the server. Then:
+
+1. Open `/api/sources/git/repositories` until both show `Ready`, with a commit and a number of files. The log says how
+   long each took and how many files it skipped.
+2. Open `/api/sources/git/items?parent=Kentico/xperience-by-kentico-lucene:group:dependencies` and see Lucene.Net among
+   them, with its version.
+3. Start a journey on "Search indexing" with Code repositories ticked, and see that the text cites files and lines that
+   link to github.com at that commit.
+4. Start a journey from the item `Kentico/xperience-by-kentico-lucene:dependency:nuget:lucene.net`, explore it, and
+   see that it is written from where Lucene.Net is used, and that some related topics are tied to the code.
+

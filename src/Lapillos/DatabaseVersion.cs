@@ -19,9 +19,10 @@ public static class DataVersion
     /// Goes up with every change to the database's tables or to the journey file's shape. It goes on from the journey
     /// file's own versions, 5 to 7, so that a file exported before keeps meaning what it did. Version 8 is the first that
     /// stamps the database. Version 9 keeps each Section's Sources in a table of their own and gives every Passage the same
-    /// fields whatever its Source.
+    /// fields whatever its Source. Version 10 can tie a Concept to an item of an explorable Source, such as a project in a
+    /// code repository.
     /// </summary>
-    public const int Current = 9;
+    public const int Current = 10;
 }
 
 /// <summary>One step from a version of the database to the next. It is run on a copy, which replaces the database only

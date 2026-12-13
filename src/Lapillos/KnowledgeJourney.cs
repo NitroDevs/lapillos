@@ -79,14 +79,16 @@ public class KnowledgeJourney
 
     /// <param name="reader">Who started it, as <see cref="IReaderIdentity"/> names them.</param>
     /// <param name="sources">The ids of the Sources to write from, in order.</param>
+    /// <param name="anchor">The item of an explorable Source the journey starts from, if it does.</param>
     public static KnowledgeJourney Start(
-        string startingConcept, string ownerId, DateTime now, IEnumerable<string>? sources = null, string? reader = null)
+        string startingConcept, string ownerId, DateTime now, IEnumerable<string>? sources = null, string? reader = null,
+        ConceptAnchor? anchor = null)
     {
         var journey = new KnowledgeJourney
         {
             Id = Guid.CreateVersion7(), OwnerId = ownerId, StartedAt = now, UpdatedAt = now, Sources = [.. (sources ?? []).Distinct()],
         };
-        journey.Add(Tidy(startingConcept), "", null, ConceptOrigin.Start, now, reader);
+        journey.Add(Tidy(startingConcept), "", null, ConceptOrigin.Start, now, reader, anchor);
         return journey;
     }
 
@@ -140,7 +142,17 @@ public class KnowledgeJourney
         section?.Text ?? string.Join("\n\n", concept.Sections.Select(s => s.Text)),
         Sources,
         question,
-        highlight);
+        highlight,
+        Anchor: concept.Anchor,
+        Scope: ScopeOf(concept));
+
+    /// <summary>The tie of a Concept, or of its nearest tied ancestor.</summary>
+    public static ConceptAnchor? ScopeOf(Concept concept)
+    {
+        for (var c = concept; c is not null; c = c.Parent)
+            if (c.Anchor is { } anchor) return anchor;
+        return null;
+    }
 
     /// <summary>Adds finished text, with the Passages it cites. The first Section makes the Concept an explored one.</summary>
     /// <param name="provider">The provider of the model that wrote it, when it is known.</param>
@@ -221,7 +233,7 @@ public class KnowledgeJourney
         {
             if (FindOnMap(link.From) is { } from && FindOnMap(link.To) is { } to) Link(from, link.Label, to, now);
         }
-        foreach (var topic in topics) Add(topic.Name, topic.Why, concept, ConceptOrigin.Suggested, now);
+        foreach (var topic in topics) Add(topic.Name, topic.Why, concept, ConceptOrigin.Suggested, now, anchor: topic.Anchor);
         UpdatedAt = now;
     }
 
@@ -288,7 +300,8 @@ public class KnowledgeJourney
         return names;
     }
 
-    private Concept Add(string name, string why, Concept? parent, ConceptOrigin origin, DateTime now, string? reader = null)
+    private Concept Add(
+        string name, string why, Concept? parent, ConceptOrigin origin, DateTime now, string? reader = null, ConceptAnchor? anchor = null)
     {
         // Each child of the root starts a branch: branches alternate sides, and share one stone colour.
         var startsBranch = parent is { Parent: null };
@@ -301,6 +314,8 @@ public class KnowledgeJourney
             Side = startsBranch ? (onRight <= siblings.Count - onRight ? 1 : -1) : parent?.Side ?? 1,
             Tone = startsBranch ? siblings.Count % Tones + 1 : parent?.Tone ?? 0,
             Reader = Concept.IsReaders(origin) ? reader : null,
+            AnchorSourceId = anchor?.SourceId,
+            AnchorKey = anchor?.ItemKey,
         };
         Concepts.Add(concept);
         return concept;
@@ -335,6 +350,17 @@ public class Concept(string name, string why, DateTime suggestedAt)
     /// named them, or when the AI suggested it.
     /// </summary>
     public string? Reader { get; init; }
+    /// <summary>
+    /// The explorable Source whose item it is tied to, such as a project or a dependency in a repository, by the Source's
+    /// id. Empty for a Concept tied to nothing, which most are.
+    /// </summary>
+    public string? AnchorSourceId { get; init; }
+    /// <summary>The item it is tied to, as that Source knows it.</summary>
+    public string? AnchorKey { get; init; }
+
+    [NotMapped]
+    public ConceptAnchor? Anchor => AnchorSourceId is { } source && AnchorKey is { } key ? new(source, key) : null;
+
     /// <summary>The first is the original text; each "Tell me more" and each question adds one.</summary>
     public List<Section> Sections { get; private set; } = [];
     /// <summary>

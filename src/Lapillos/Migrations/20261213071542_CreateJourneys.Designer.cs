@@ -11,8 +11,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Lapillos.Migrations;
 
 [DbContext(typeof(LapillosDb))]
-[Migration("20261213062622_CreateJourneys")]
-partial class _20261213062622_CreateJourneys
+[Migration("20261213071542_CreateJourneys")]
+partial class _20261213071542_CreateJourneys
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -25,6 +25,14 @@ partial class _20261213062622_CreateJourneys
                 b.Property<int>("Id")
                     .ValueGeneratedOnAdd()
                     .HasColumnType("INTEGER");
+
+                b.Property<string>("AnchorKey")
+                    .HasMaxLength(1000)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("AnchorSourceId")
+                    .HasMaxLength(40)
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime?>("ExploredAt")
                     .HasColumnType("TEXT");

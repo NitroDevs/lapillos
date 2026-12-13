@@ -72,6 +72,9 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             concept.HasMany(c => c.EarlierSections).WithOne().HasForeignKey("EarlierConceptId").OnDelete(DeleteBehavior.Cascade);
             concept.Property(c => c.Origin).HasConversion<string>();
             concept.Property(c => c.Reader).HasMaxLength(Readers.MaxName);
+            concept.Property(c => c.AnchorSourceId).HasMaxLength(40);
+            concept.Property(c => c.AnchorKey).HasMaxLength(1_000);
+            concept.Ignore(c => c.Anchor);
             concept.Ignore(c => c.Status);
             concept.HasIndex("JourneyId", nameof(Concept.NameKey)).IsUnique()
                 .HasFilter("ExploredAt IS NOT NULL").HasDatabaseName("IX_Concepts_ExploredOnce");

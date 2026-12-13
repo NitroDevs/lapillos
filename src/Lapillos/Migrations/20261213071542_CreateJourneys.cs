@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Lapillos.Migrations;
 
 /// <inheritdoc />
-public partial class _20261213062622_CreateJourneys : Migration
+public partial class _20261213071542_CreateJourneys : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -43,6 +43,8 @@ public partial class _20261213062622_CreateJourneys : Migration
                 Tone = table.Column<int>(type: "INTEGER", nullable: false),
                 Summary = table.Column<string>(type: "TEXT", nullable: false),
                 Reader = table.Column<string>(type: "TEXT", maxLength: 100, nullable: true),
+                AnchorSourceId = table.Column<string>(type: "TEXT", maxLength: 40, nullable: true),
+                AnchorKey = table.Column<string>(type: "TEXT", maxLength: 1000, nullable: true),
                 SuggestedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
                 ExploredAt = table.Column<DateTime>(type: "TEXT", nullable: true),
                 OpenedAt = table.Column<DateTime>(type: "TEXT", nullable: true),

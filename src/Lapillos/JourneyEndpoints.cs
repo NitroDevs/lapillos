@@ -9,7 +9,12 @@ namespace Lapillos;
 /// The ids of the Sources to write from, in order, as <c>GET /api/sources</c> lists them. When given, it is used instead of
 /// <paramref name="UseWikipedia"/> and <paramref name="UseZotero"/>, which the web app sends today.
 /// </param>
-public record StartRequest(string? Concept, bool UseWikipedia = false, bool UseZotero = false, IReadOnlyList<string>? Sources = null)
+/// <param name="Anchor">
+/// An item of an explorable Source to start from, as that Source's items endpoint gives it. The Concept is then named for
+/// it unless named here, and that Source is put first among the journey's.
+/// </param>
+public record StartRequest(
+    string? Concept, bool UseWikipedia = false, bool UseZotero = false, IReadOnlyList<string>? Sources = null, ConceptAnchor? Anchor = null)
 {
     /// <summary>The Sources asked for that this server has, in order.</summary>
     public IReadOnlyList<string> SourcesIn(SourceRegistry registry) => registry.Usable(Sources ??
@@ -33,7 +38,7 @@ public record JourneyView(
 /// <param name="Reader">The reader who thought of it, when one was named.</param>
 public record ConceptView(
     string Id, string Name, string Why, string? ParentId, ConceptOrigin Origin, int Side, int Tone, ExplorationStatus Status, string Summary, bool Opened, bool Writing,
-    DateTime? ExploredAt, string? Reader = null);
+    DateTime? ExploredAt, string? Reader = null, ConceptAnchor? Anchor = null);
 public record CrossLinkView(string Id, string From, string To, string Label);
 /// <param name="Topic">The Concept it was made into, if it was.</param>
 /// <param name="Model">The model that wrote it, as its provider names it.</param>
@@ -135,7 +140,7 @@ public static class View
 
     public static ConceptView Of(Concept c) => new(
         Id(c), c.Name, c.Why, c.Parent is null ? null : Id(c.Parent), c.Origin, c.Side, c.Tone, c.Status, c.Summary, c.OpenedAt is not null, c.IsWriting,
-        c.ExploredAt, c.Reader);
+        c.ExploredAt, c.Reader, c.Anchor);
 
     public static CrossLinkView Of(CrossLink l) => new($"l{l.Id}", Id(l.From), Id(l.To), l.Label);
 
@@ -188,9 +193,20 @@ public static class JourneyEndpoints
         journeys.MapPost("", async (
             StartRequest request, JourneyWriter writer, SourceRegistry sources, IReaderIdentity readers, HttpContext http) =>
         {
-            if (string.IsNullOrWhiteSpace(request.Concept) || request.Concept.Length > 200) return Results.BadRequest();
+            var name = request.Concept;
+            var chosen = request.SourcesIn(sources);
+            if (request.Anchor is { } anchor)
+            {
+                // Only an item the Source has now, from a Source that can be explored, is a place to start.
+                if (anchor.ItemKey is not { Length: > 0 and <= 1_000 } || sources.Find(anchor.SourceId ?? "") is not IExplorableSource source
+                    || await source.ItemAsync(anchor.ItemKey, http.RequestAborted) is not { } item)
+                    return Results.BadRequest();
+                if (string.IsNullOrWhiteSpace(name)) name = MapLimits.Line(item.Name, MapLimits.StartName);
+                chosen = [source.Manifest.Id, .. chosen.Where(id => id != source.Manifest.Id)];
+            }
+            if (string.IsNullOrWhiteSpace(name) || name.Length > 200) return Results.BadRequest();
             var reader = readers.NameOf(http);
-            var journey = await writer.StartAsync(request.Concept, Me, request.SourcesIn(sources), reader);
+            var journey = await writer.StartAsync(name, Me, chosen, reader, request.Anchor);
             return Results.Json(View.Of(journey, reader), Json);
         });
 

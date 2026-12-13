@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Lapillos;
 
 public enum RequestKind
@@ -27,6 +29,8 @@ public enum RequestKind
 /// For <see cref="RequestKind.Refresh"/>, the Section being written afresh, as it was. <see cref="Text"/> is then what has
 /// been written afresh before it, empty for the first Section.
 /// </param>
+/// <param name="Anchor">The item of an explorable Source the Concept is tied to, if it is.</param>
+/// <param name="Scope">The tie of the Concept, or of its nearest tied ancestor, so that the Source keeps to that part of it.</param>
 public record ConceptRequest(
     RequestKind Kind,
     string Concept,
@@ -37,9 +41,19 @@ public record ConceptRequest(
     IReadOnlyList<string>? Sources = null,
     string? Question = null,
     string? Highlight = null,
-    string? Earlier = null);
+    string? Earlier = null,
+    ConceptAnchor? Anchor = null,
+    ConceptAnchor? Scope = null);
 
-public record RelatedTopic(string Name, string Why);
+public record RelatedTopic(string Name, string Why)
+{
+    /// <summary>
+    /// The item of an explorable Source the topic names, tied by the server when a name matches one of its items. Never
+    /// read from the model's answer.
+    /// </summary>
+    [JsonIgnore]
+    public ConceptAnchor? Anchor { get; init; }
+}
 
 /// <summary>Reads as a sentence: From, Label, To.</summary>
 public record SuggestedCrossLink(string From, string Label, string To);

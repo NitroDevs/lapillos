@@ -7,7 +7,7 @@ public enum SourceRole
 {
     /// <summary>Gives Passages about a Concept, for the model to write from and cite.</summary>
     Complements,
-    /// <summary>Can be browsed, and a journey started from one of its items. Not built yet.</summary>
+    /// <summary>Can be browsed, and a journey started from one of its items, which its Concepts are then tied to.</summary>
     Explorable,
 }
 
@@ -93,7 +93,12 @@ public record SourceView(
 /// <param name="Start">The journey's starting Concept, when it is another, to tell meanings of one name apart.</param>
 /// <param name="Question">What the text is to be about within the Concept, such as the reader's question.</param>
 /// <param name="MaxCharacters">Its share of the Section's passage budget. Passages beyond it are dropped.</param>
-public record SourceQuery(string Concept, string? Start, string? Question, int MaxCharacters);
+/// <param name="AnchorKey">The item of this Source the Concept is tied to, if it is tied to one of this Source's.</param>
+/// <param name="ScopeKey">
+/// The item of this Source that the Concept's nearest tied ancestor, or the Concept itself, is tied to, so that the Source
+/// can keep to the part of it the journey is about.
+/// </param>
+public record SourceQuery(string Concept, string? Start, string? Question, int MaxCharacters, string? AnchorKey = null, string? ScopeKey = null);
 
 /// <summary>What one Source gave for a Concept.</summary>
 /// <param name="Passages">Best match first. Empty when nothing suitable was found.</param>
@@ -129,11 +134,43 @@ public interface IMediaSource : ISource
     Task<Asset?> AssetAsync(SourceFinding finding, CancellationToken ct);
 }
 
+/// <summary>An item a Source can be browsed by, such as a repository, a project in it, or a package it depends on.</summary>
+/// <param name="Key">What the Source knows it by, to ask for it or its children. Never a web address.</param>
+/// <param name="Kind">What it is, in the Source's own words, such as <c>repository</c>, <c>project</c> or <c>dependency</c>.</param>
+/// <param name="Detail">A few words on it, such as a dependency's version.</param>
+/// <param name="HasChildren">It can be opened to list more items.</param>
+/// <param name="Link">Its page, built by the server from its key. Empty when it has none.</param>
+/// <param name="Path">Where it is within the item it belongs to, such as a file's path in a repository.</param>
+/// <param name="Line">The line it starts on in that file, from 1.</param>
+public record SourceItem(string Key, string Name, string Kind, string? Detail, bool HasChildren, string? Link, string? Path, int? Line);
+
+/// <summary>A Concept's tie to one item of an explorable Source.</summary>
+public record ConceptAnchor(string SourceId, string ItemKey);
+
+/// <summary>A Source whose items can be browsed and a journey started from, as <see cref="SourceRole.Explorable"/> says.</summary>
+public interface IExplorableSource : ISource
+{
+    /// <summary>The items listed under one, or the Source's top items when the key is empty. Empty for a key it doesn't know.</summary>
+    Task<IReadOnlyList<SourceItem>> ChildrenAsync(string? parentKey, CancellationToken ct);
+
+    /// <summary>One item, or nothing when the Source doesn't have it now.</summary>
+    Task<SourceItem?> ItemAsync(string key, CancellationToken ct);
+
+    /// <summary>
+    /// The items, among those under <paramref name="scopeKey"/>'s top item, whose names are among those given, by name,
+    /// so that topics the model suggests can be tied to them.
+    /// </summary>
+    IReadOnlyDictionary<string, SourceItem> Match(string scopeKey, IEnumerable<string> names);
+
+    /// <summary>The items near one that are worth suggesting as topics from it.</summary>
+    IReadOnlyList<SourceItem> Neighbours(string key);
+}
+
 /// <summary>Every Source this build knows, switched on or not, by id.</summary>
 public static partial class SourceCatalog
 {
     public static IReadOnlyList<SourceManifest> All { get; } =
-        [WikipediaSource.Manifest, ZoteroSource.Manifest, KenticoDocsSource.Manifest];
+        [WikipediaSource.Manifest, ZoteroSource.Manifest, KenticoDocsSource.Manifest, GitRepositorySource.Manifest];
 
     public static SourceManifest? Find(string? id) => All.FirstOrDefault(m => m.Id == id);
 
@@ -217,6 +254,18 @@ public static class SourceEndpoints
                     : new McpTools(kentico.Url, new HashSet<string> { KenticoDocsSource.SearchTool }, s.GetRequiredService<ILoggerFactory>()),
                 s.GetRequiredService<ILogger<KenticoDocsSource>>()));
 
+        if (GitSettings.From(config) is { } git)
+        {
+            services.AddSingleton(git);
+            services.AddSingleton<IGitHub>(git.Scripted ? new ScriptedGitHub() : new GitHubClient());
+            services.AddSingleton(s => new RepositoryLibrary(
+                git, s.GetRequiredService<IGitHub>(),
+                git.Folder ?? Path.Combine(Path.GetDirectoryName(s.GetRequiredService<DatabaseFile>().Path)!, "git"),
+                s.GetRequiredService<ILogger<RepositoryLibrary>>()));
+            services.AddHostedService(s => s.GetRequiredService<RepositoryLibrary>());
+            services.AddSingleton<ISource>(s => new GitRepositorySource(s.GetRequiredService<RepositoryLibrary>()));
+        }
+
         services.AddSingleton(s => new SourceRegistry(s.GetServices<ISource>()));
         return services;
     }
@@ -224,6 +273,34 @@ public static class SourceEndpoints
     public static AvailableSources Available(SourceRegistry registry) => new(
         registry.Has(ZoteroSource.Id), [.. registry.All.Select(s => SourceView.Of(s.Manifest))]);
 
-    public static void MapSources(this IEndpointRouteBuilder app) =>
+    public static void MapSources(this IEndpointRouteBuilder app)
+    {
         app.MapGet("/api/sources", (SourceRegistry sources) => Results.Json(Available(sources), JourneyEndpoints.Json));
+
+        // Browsing an explorable Source: its top items without a parent, and the items under one with it.
+        app.MapGet("/api/sources/{id}/items", async (string id, string? parent, SourceRegistry sources, CancellationToken ct) =>
+            sources.Find(id) is IExplorableSource source
+                ? Results.Json(await source.ChildrenAsync(string.IsNullOrEmpty(parent) ? null : parent, ct), JourneyEndpoints.Json)
+                : Results.NotFound());
+        app.MapGet("/api/sources/{id}/item", async (string id, string key, SourceRegistry sources, CancellationToken ct) =>
+            sources.Find(id) is IExplorableSource source && await source.ItemAsync(key, ct) is { } item
+                ? Results.Json(item, JourneyEndpoints.Json)
+                : Results.NotFound());
+
+        app.MapGet("/api/sources/git/repositories", (IServiceProvider services) =>
+            services.GetService<RepositoryLibrary>() is { } library ? Results.Json(library.Views(), JourneyEndpoints.Json) : Results.NotFound());
+        app.MapPost("/api/sources/git/repositories/{owner}/{repo}/update", (string owner, string repo, IServiceProvider services) =>
+        {
+            if (services.GetService<RepositoryLibrary>() is not { } library || RepositoryName.Parse($"{owner}/{repo}") is not { } name)
+                return Results.NotFound();
+            return library.AskUpdate(name, DateTime.UtcNow) switch
+            {
+                RepositoryLibrary.Asked.Started => Results.Accepted(),
+                RepositoryLibrary.Asked.Running => Results.Conflict(new { error = "running", message = "It is being read already." }),
+                RepositoryLibrary.Asked.TooSoon => Results.Json(
+                    new { error = "tooSoon", message = "It was checked less than a minute ago." }, statusCode: StatusCodes.Status429TooManyRequests),
+                _ => Results.NotFound(),
+            };
+        });
+    }
 }

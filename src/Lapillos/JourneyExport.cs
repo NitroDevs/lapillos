@@ -24,7 +24,8 @@ public record JourneyExport(
     /// <summary>
     /// The oldest version an import still reads. Version 6 added who thought of a Concept, and 7 the provider of the model
     /// that wrote a Section. Version 8 changed only the database, so its files are shaped as 7's are. Version 9 lists each
-    /// journey's and Section's Sources by id, and gives every Passage the same fields whatever its Source.
+    /// journey's and Section's Sources by id, and gives every Passage the same fields whatever its Source. Version 10 adds
+    /// the item of an explorable Source a Concept is tied to.
     /// </summary>
     public const int OldestReadable = 5;
 
@@ -57,7 +58,8 @@ public record JourneyExport(
     /// <param name="Reader">The reader who thought of it, when one was named. Not in version 5.</param>
     public record ConceptPart(
         string Id, string Name, string Why, string? ParentId, ConceptOrigin Origin, int Side, int Tone, ExplorationStatus Status, string Summary,
-        DateTime SuggestedAt, DateTime? ExploredAt, DateTime? OpenedAt, IReadOnlyList<SectionPart> Sections, string? Reader = null);
+        DateTime SuggestedAt, DateTime? ExploredAt, DateTime? OpenedAt, IReadOnlyList<SectionPart> Sections, string? Reader = null,
+        ConceptAnchor? Anchor = null);
 
     /// <param name="Model">The AI model that wrote it.</param>
     /// <param name="Wikipedia">What Wikipedia gave it.</param>
@@ -155,7 +157,8 @@ public record JourneyExport(
                 s.Zotero,
                 s.Provider,
                 s.Sources))],
-            c.Reader))],
+            c.Reader,
+            c.Anchor))],
         [.. journey.CrossLinks.Select(l => new CrossLinkPart(
             $"l{l.Id}", View.Id(l.From), View.Id(l.To), l.Label, $"{l.From.Name} {l.Label} {l.To.Name}", l.CreatedAt))],
         [.. journey.Visits.OrderBy(v => v.Id).Select(v => new VisitPart(View.Id(v.Concept), v.At))]);
