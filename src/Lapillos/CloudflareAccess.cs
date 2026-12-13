@@ -71,8 +71,18 @@ public class CloudflareAccess
     }
 }
 
-/// <summary>Why a request was refused, and the status it is answered with.</summary>
-public record AccessRefusal(int Status, string Reason);
+/// <summary>Why a request was refused, the status and code an api request is answered with, and what the reader is told.</summary>
+public record AccessRefusal(int Status, string Code, string Reason, string Message)
+{
+    /// <summary>The token is missing or has run out: signing in again lets the reader go on. Status 401.</summary>
+    public const string SignInExpired = "signInExpired";
+
+    /// <summary>The token is not one Access issued for this app, or names someone not let in. Status 403.</summary>
+    public const string AccessRefused = "accessRefused";
+
+    /// <summary>The server can't read Access's signing keys, so it can't check anyone. Status 503.</summary>
+    public const string AccessUnavailable = "accessUnavailable";
+}
 
 /// <summary>What the check found: why the request is refused, or else whose email address the token names.</summary>
 public record AccessResult(AccessRefusal? Refusal, string? Email);
@@ -98,35 +108,46 @@ public sealed class AccessCheck
     public async Task<AccessResult> CheckAsync(string? token, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(token))
-            return Refused(StatusCodes.Status403Forbidden, "it has no Access token, so it didn't come through Access");
+            return SignInAgain("it has no Access token, so it didn't come through Access");
 
         TokenValidationResult result;
         try
         {
-            result = await ValidateAsync(token, unknownKey: false, ct);
+            result = await ValidateAsync(token, unknownKey: false, lifetime: true, ct);
             // Cloudflare signs with a new key from time to time, so a token signed with a key not yet read has the
             // keys read again.
             if (result.Exception is SecurityTokenSignatureKeyNotFoundException)
-                result = await ValidateAsync(token, unknownKey: true, ct);
+                result = await ValidateAsync(token, unknownKey: true, lifetime: true, ct);
+            // A token that has run out is told apart from one Access didn't issue only when it is Access's own for this
+            // app in every other way, so that a made-up token never reads as an expired sign-in.
+            if (result.Exception is SecurityTokenExpiredException
+                && (await ValidateAsync(token, unknownKey: false, lifetime: false, ct)).IsValid)
+                return SignInAgain("its Access token has run out");
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             log.LogError(e, "Access's signing keys couldn't be read from {Address}", access.CertsAddress);
-            return Refused(StatusCodes.Status503ServiceUnavailable, "Access's signing keys couldn't be read");
+            return Refused(StatusCodes.Status503ServiceUnavailable, AccessRefusal.AccessUnavailable,
+                "Access's signing keys couldn't be read", "Lapillos can't check your sign-in just now. Try again in a minute.");
         }
 
         if (!result.IsValid)
-            return Refused(StatusCodes.Status403Forbidden, $"its Access token was refused: {result.Exception?.Message}");
+            return NotLetIn($"its Access token was refused: {result.Exception?.Message}");
 
         var email = ((JsonWebToken)result.SecurityToken).TryGetPayloadValue<string>("email", out var named) ? named : null;
         if (emails.Count > 0 && (email is null || !emails.Contains(email)))
-            return Refused(StatusCodes.Status403Forbidden, "its Access token is for an email address not in Access:AllowedEmails");
+            return NotLetIn("its Access token is for an email address not in Access:AllowedEmails");
         return new(null, email);
 
-        static AccessResult Refused(int status, string reason) => new(new(status, reason), null);
+        static AccessResult SignInAgain(string reason) => Refused(StatusCodes.Status401Unauthorized, AccessRefusal.SignInExpired,
+            reason, "Your sign-in has run out. Sign in again to go on.");
+        static AccessResult NotLetIn(string reason) => Refused(StatusCodes.Status403Forbidden, AccessRefusal.AccessRefused,
+            reason, "This sign-in isn't let in to Lapillos.");
+        static AccessResult Refused(int status, string code, string reason, string message) =>
+            new(new(status, code, reason, message), null);
     }
 
-    private async Task<TokenValidationResult> ValidateAsync(string token, bool unknownKey, CancellationToken ct) =>
+    private async Task<TokenValidationResult> ValidateAsync(string token, bool unknownKey, bool lifetime, CancellationToken ct) =>
         await tokens.ValidateTokenAsync(token, new TokenValidationParameters
         {
             ValidIssuer = access.Issuer,
@@ -135,7 +156,7 @@ public sealed class AccessCheck
             ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
             RequireSignedTokens = true,
             RequireExpirationTime = true,
-            ValidateLifetime = true,
+            ValidateLifetime = lifetime,
             ClockSkew = TimeSpan.FromMinutes(1),
         });
 
@@ -213,7 +234,10 @@ public static class CloudflareAccessServices
 
     /// <summary>
     /// When Access is on, refuses every request without a valid Access token, before anything else answers it: the
-    /// web app's pages and files as well as the api.
+    /// web app's pages and files as well as the api. An api request is told why, as JSON with a <c>code</c> and a
+    /// <c>message</c>: 401 <c>signInExpired</c> when the token is missing or has run out, so that the web app can ask the
+    /// reader to sign in again, 403 <c>accessRefused</c>, or 503 <c>accessUnavailable</c>. A page or file is answered
+    /// with the status alone, and 403 rather than 401.
     /// </summary>
     public static void UseCloudflareAccess(this WebApplication app)
     {
@@ -227,7 +251,17 @@ public static class CloudflareAccessServices
             if (result.Refusal is { } refusal)
             {
                 log.LogWarning("Refused {Method} {Path}: {Reason}", http.Request.Method, http.Request.Path, refusal.Reason);
+                if (!http.Request.Path.StartsWithSegments("/api"))
+                {
+                    http.Response.StatusCode = refusal.Status == StatusCodes.Status401Unauthorized ? StatusCodes.Status403Forbidden : refusal.Status;
+                    return;
+                }
                 http.Response.StatusCode = refusal.Status;
+                // 401 names how to authenticate. A scheme other than Basic or Digest keeps the browser from asking for a
+                // password itself.
+                if (refusal.Status == StatusCodes.Status401Unauthorized) http.Response.Headers.WWWAuthenticate = "CloudflareAccess";
+                http.Response.Headers.CacheControl = "no-store";
+                await http.Response.WriteAsJsonAsync(new { code = refusal.Code, message = refusal.Message }, http.RequestAborted);
                 return;
             }
             // Whom Access let in, for the reader's name on what they make.

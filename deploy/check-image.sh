@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Checks a built Lapillos image without deploying it: the server won't start without Cloudflare Access's settings, and
 # with them refuses a request that has no Access token. With Access turned off, it starts as the app user, serves the
-# web app and the api inside the container, refuses a host it doesn't know, and keeps its database on /data.
+# web app and the api inside the container, refuses a host it doesn't know, keeps its database on /data, and puts back
+# a copy of the database left there as restore.db.gz when it starts again.
 # Usage: deploy/check-image.sh [image], after: docker build -t lapillos .
 set -euo pipefail
 
@@ -15,11 +16,14 @@ grep -q 'Access:TeamDomain is not set' <<< "$refusal" || { echo "$refusal" >&2; 
 echo "Without Access's settings: refused to start"
 
 name=lapillos-check-$$
-docker run --detach --name "$name" --env LanguageModel=Scripted --env Access__Enabled=false --tmpfs /data "$image" > /dev/null
+# A volume rather than memory, so that the database is still there when the container starts again.
+docker volume create "$name" > /dev/null
+docker run --detach --name "$name" --env LanguageModel=Scripted --env Access__Enabled=false --volume "$name:/data" "$image" > /dev/null
 finish() {
   local status=$?
   (( status == 0 )) || docker logs "$name" 2>&1 | tail -40
   docker rm --force "$name" > /dev/null
+  docker volume rm "$name" > /dev/null
 }
 trap finish EXIT
 
@@ -51,15 +55,32 @@ expect 400 /api/journeys lapillos.example
 [[ "$(docker exec "$name" ps -o user= -C dotnet)" == app ]] || { echo "The server is not running as app" >&2; exit 1; }
 docker exec "$name" test -f /data/lapillos.db || { echo "No database in /data" >&2; exit 1; }
 
+# A copy left as restore.db.gz is put back when the container starts again, keeping the database it replaces.
+docker exec "$name" bash -c 'gzip --stdout /data/lapillos.db > /data/restore.db.gz'
+docker restart "$name" > /dev/null
+for _ in $(seq 30); do
+  [[ "$(status_of /api/journeys 2>/dev/null)" == 200 ]] && break
+  sleep 1
+done
+expect 200 /api/journeys
+docker exec "$name" test -f /data/lapillos.db.before-restore || { echo "The replaced database wasn't kept" >&2; exit 1; }
+if docker exec "$name" test -e /data/restore.db.gz -o -e /data/restore.db; then echo "The copy was left in /data" >&2; exit 1; fi
+[[ "$(docker exec "$name" stat -c %U /data/lapillos.db)" == app ]] || { echo "The restored database isn't the app's" >&2; exit 1; }
+# Read whole first: grep -q stops reading early, which pipefail would count as docker logs failing.
+logs=$(docker logs "$name" 2>&1)
+grep -q 'Put back the database from restore.db' <<< "$logs" || { echo "Nothing says the copy was put back" >&2; exit 1; }
+echo "A copy left as restore.db.gz: put back"
+
 # With Access's settings, a request without a token is refused, before Cloudflare's keys are even needed.
 docker rm --force "$name" > /dev/null
 docker run --detach --name "$name" --env LanguageModel=Scripted --env Access__TeamDomain=lapillos.cloudflareaccess.com \
   --env Access__Audience=check-image --tmpfs /data "$image" > /dev/null
 for _ in $(seq 30); do
-  [[ "$(status_of /api/journeys 2>/dev/null)" == 403 ]] && break
+  [[ "$(status_of /api/journeys 2>/dev/null)" == 401 ]] && break
   sleep 1
 done
-expect 403 /api/journeys
+# The api says to sign in again. A page is refused as before.
+expect 401 /api/journeys
 expect 403 /
 
 echo "The image works."

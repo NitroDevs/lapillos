@@ -52,8 +52,9 @@ computer, and unless you stopped it with `docker compose stop` or `down`. To use
 The database is in the Docker volume `lapillos_data`, mounted at `/data` in the container. It stays when the container
 is stopped, removed or rebuilt. `docker compose down --volumes` deletes it, and every journey with it.
 
-Nothing copies it anywhere else. To make a copy, stop the server first, so that the copy is complete, then copy the
-whole folder:
+Nothing copies it anywhere else, unless you turn on [Copies of the database](backups.md), which works at home as on
+Fly, with the same settings in `.env`. To make a copy by hand instead, stop the server first, so that the copy is
+complete, then copy the whole folder:
 
 ```bash
 docker compose stop

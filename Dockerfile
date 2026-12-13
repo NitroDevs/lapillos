@@ -32,6 +32,7 @@ COPY --from=cloudflared /usr/local/bin/cloudflared /usr/local/bin/cloudflared
 COPY --from=server /app ./
 COPY --from=web /src/web/dist ./wwwroot
 COPY --chmod=755 deploy/start.sh /usr/local/bin/lapillos-start
+COPY --chmod=755 deploy/restore.sh /usr/local/bin/lapillos-restore
 # localhost only: nothing outside the container can reach the server, except through the tunnel.
 # The database goes on the disk mounted at /data.
 # The server checks Cloudflare Access's token on every request, and won't start until Access__TeamDomain and

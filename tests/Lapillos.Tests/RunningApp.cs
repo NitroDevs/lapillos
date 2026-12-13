@@ -13,6 +13,9 @@ public sealed class RunningApp : IAsyncDisposable
 
     public HttpClient Client { get; }
 
+    /// <summary>The server's services, for what a test drives directly, such as a copy of the database.</summary>
+    public IServiceProvider Services => app.Services;
+
     private RunningApp(WebApplication app, string database)
     {
         this.app = app;

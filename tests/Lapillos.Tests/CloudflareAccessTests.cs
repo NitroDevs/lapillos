@@ -48,17 +48,41 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
     {
         var app = await StartAsync();
 
-        foreach (var address in new[] { "/api/journeys", "/api/search?q=lava", "/", "/journeys", "/favicon.svg", "/nothing" })
+        foreach (var address in new[] { "/api/journeys", "/api/search?q=lava", "/api/nothing" })
+            await AssertSignInAgainAsync(await GetAsync(app, address, token: null));
+        foreach (var address in new[] { "/", "/journeys", "/favicon.svg", "/nothing" })
             Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync(app, address, token: null)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await app.Client.PostAsJsonAsync("/api/journeys", new { concept = "Lava" })).StatusCode);
+        await AssertSignInAgainAsync(await app.Client.PostAsJsonAsync("/api/journeys", new { concept = "Lava" }));
 
         var library = await GetAsync(app, "/api/journeys", Token(key));
         Assert.Equal(0, (await library.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("total").GetInt32());
     }
 
+    [Fact]
+    public async Task An_api_request_whose_sign_in_has_run_out_is_told_to_sign_in_again()
+    {
+        var app = await StartAsync();
+
+        var response = await GetAsync(app, "/api/journeys", Token(key, expires: DateTime.UtcNow.AddMinutes(-5)));
+
+        await AssertSignInAgainAsync(response);
+    }
+
+    [Fact]
+    public async Task A_page_whose_sign_in_has_run_out_is_refused_as_before()
+    {
+        var app = await StartAsync();
+
+        var response = await GetAsync(app, "/", Token(key, expires: DateTime.UtcNow.AddMinutes(-5)));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Empty(await response.Content.ReadAsStringAsync());
+    }
+
     public static TheoryData<string, Func<RsaSecurityKey, string>> RefusedTokens => new()
     {
-        { "expired", k => Token(k, expires: DateTime.UtcNow.AddMinutes(-5)) },
+        { "expired, and signed with a key the team never published", _ => Token(NewKey("key-1"), expires: DateTime.UtcNow.AddMinutes(-5)) },
+        { "expired, and for another Access application", k => Token(k, audience: "another-application", expires: DateTime.UtcNow.AddMinutes(-5)) },
         { "for another Access application", k => Token(k, audience: "another-application") },
         { "without an audience", k => Token(k, audience: null) },
         { "from another team", k => Token(k, issuer: "https://someone-else.cloudflareaccess.com") },
@@ -77,7 +101,8 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
 
         var response = await GetAsync(app, "/api/journeys", token(key));
 
-        Assert.True(response.StatusCode == HttpStatusCode.Forbidden, $"A token {what} was let in.");
+        Assert.True(response.StatusCode == HttpStatusCode.Forbidden, $"A token {what} was answered {response.StatusCode}.");
+        Assert.Equal(AccessRefusal.AccessRefused, (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
     }
 
     [Fact]
@@ -160,6 +185,8 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
         var response = await GetAsync(app, "/api/journeys", Token(key));
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal(AccessRefusal.AccessUnavailable, (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await GetAsync(app, "/", Token(key))).StatusCode);
     }
 
     [Theory]
@@ -193,6 +220,18 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Requests_from_other_sites_without_a_token_are_refused_too()
+    {
+        var app = await StartAsync();
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/journeys") { Content = JsonContent.Create(new { concept = "Lava" }) };
+        request.Headers.Add("Sec-Fetch-Site", "cross-site");
+
+        Assert.False((await app.Client.SendAsync(request)).IsSuccessStatusCode);
+        var library = await GetAsync(app, "/api/journeys", Token(key));
+        Assert.Equal(0, (await library.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("total").GetInt32());
+    }
+
+    [Fact]
     public async Task The_reader_is_named_by_the_email_address_they_signed_in_with()
     {
         var app = await StartAsync("--Reader:Name", "Ada");
@@ -219,7 +258,7 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
         request.Headers.Add(CloudflareAccess.TokenHeader, Token(key));
         var read = await app.Client.SendAsync(request);
 
-        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
         // Let in, it is read, and found incomplete.
         Assert.Equal(HttpStatusCode.BadRequest, read.StatusCode);
     }
@@ -254,6 +293,17 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
             s => s.AddKeyedSingleton<IDocumentRetriever>(CloudflareAccess.Certs, published).AddSingleton<TimeProvider>(clock),
             ["--webroot", webRoot, "--Access:Enabled", "true", "--Access:TeamDomain", Team, "--Access:Audience", Audience, .. settings]);
         return app;
+    }
+
+    /// <summary>What the web app looks for to ask the reader to sign in again.</summary>
+    private static async Task AssertSignInAgainAsync(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("CloudflareAccess", response.Headers.WwwAuthenticate.Single().Scheme);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        var refusal = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("signInExpired", refusal.GetProperty("code").GetString());
+        Assert.Equal("Your sign-in has run out. Sign in again to go on.", refusal.GetProperty("message").GetString());
     }
 
     private static Task<HttpResponseMessage> GetAsync(RunningApp app, string address, string? token)

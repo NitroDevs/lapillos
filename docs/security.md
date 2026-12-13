@@ -46,11 +46,30 @@ team's Access keys, at addresses it builds itself, and never follows a redirect.
 
 Access stops strangers at Cloudflare. The server checks again on every request, so that a tunnel left without Access,
 or any other way in, still lets nobody through. Access adds a token to each request it lets through, in the
-`Cf-Access-Jwt-Assertion` header, signed with your team's keys and naming your Access application. The server refuses,
-with 403, any request whose token is missing, expired, for another application or another team, or not signed with a
-key that Cloudflare publishes at `https://<team domain>/cdn-cgi/access/certs`. It reads those keys when first needed,
-then each hour, and again when a token is signed with a key it hasn't seen, as Cloudflare changes keys every 6 weeks.
-If it has never been able to read them, it answers 503.
+`Cf-Access-Jwt-Assertion` header, signed with your team's keys and naming your Access application. The server refuses
+any request whose token is missing, expired, for another application or another team, or not signed with a key that
+Cloudflare publishes at `https://<team domain>/cdn-cgi/access/certs`. It reads those keys when first needed, then each
+hour, and again when a token is signed with a key it hasn't seen, as Cloudflare changes keys every 6 weeks. If it has
+never been able to read them, it refuses everything with 503.
+
+A refused request to the api is told why, as JSON with a `code` and a `message` the reader can be shown, and is never
+stored by the browser:
+
+| Status | `code` | When |
+| --- | --- | --- |
+| 401 | `signInExpired` | The token is missing, or has run out, and is otherwise Access's own for this app. Signing in again lets the reader go on. The response also has `WWW-Authenticate: CloudflareAccess` |
+| 403 | `accessRefused` | Access didn't issue the token for this app, or it names an address not in `Access__AllowedEmails`. Signing in again doesn't help |
+| 503 | `accessUnavailable` | The server can't read Access's keys, so it can't check anyone |
+
+A page or file of the web app is refused with the status alone, 403 in place of 401.
+
+**When the sign-in runs out while the app is open.** Usually Cloudflare, not the server, finds a sign-in that has run
+out, and by default it answers an api request by redirecting it to its login page on another address, which a script's
+request can't follow, so the request fails as if the network were down. Cloudflare answers 401 instead when the request
+has the header `X-Requested-With: XMLHttpRequest`, as its session management guide says. So the web app has to send that
+header with every api request, and take any 401 from `/api`, with the server's JSON or Cloudflare's own body, as "sign in
+again": a reload of the page goes through Cloudflare's login and comes back. Access's application session lasts 24 hours unless you
+change it.
 
 The email address in the token names the reader: it is kept on every Concept they start, ask about or highlight, and
 other readers of a shared journey see it on those stones. With Access off, the name comes from `Reader:Name` instead

@@ -32,6 +32,9 @@ src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept
   Zotero              Searches the reader's Zotero library and numbers the passages the model writes from
   ScriptedZotero      Gives one made-up paper for every Concept, for trying and testing without a library
   Sources             Which Sources the server can read, for the start page to offer
+  CloudflareAccess    Checks Access's token on every request, and says when the reader has to sign in again
+  OffsiteBackup       Copies of the database, kept in S3-compatible storage such as R2
+  StorageBucket       Just enough of S3's API for those copies, signed with Signature Version 4
 src/web/              React and React Flow
   src/ai.ts           Client for the endpoints
   src/citations.ts    Citations in the text, what they cite, and the line saying what was used

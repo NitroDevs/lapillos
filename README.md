@@ -67,7 +67,8 @@ Cross-links, which the AI finds between Concepts on different paths.
 | [Costs and limits](docs/costs-and-limits.md) | The writing limit, spend limits at the provider, and what each call cost |
 | [Security](docs/security.md) | Keys, requests from other sites, text from outside, and the server's Access check |
 | [Deploying](docs/deploying.md) | One container on Fly.io behind Cloudflare Access |
-| [Hosting at home](docs/hosting-at-home.md) | Docker Compose on a home network, backups and upgrades |
+| [Hosting at home](docs/hosting-at-home.md) | Docker Compose on a home network, copies by hand, and upgrades |
+| [Copies of the database](docs/backups.md) | Daily copies in Cloudflare R2 or other S3-compatible storage, and putting one back |
 | [Development](docs/development.md) | The code's layout, the database, tests, and the rules for packages |
 
 [CONTEXT.md](CONTEXT.md) explains the vocabulary used in the app, the code and these documents.

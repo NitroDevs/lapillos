@@ -34,6 +34,7 @@ The journeys are kept in the Docker volume `lapillos-try`, so they are still the
 | `Access__Enabled` | `true` in the image. Only a setup without Access, such as the one at home, sets it to `false` |
 | `WritingLimit__PerHour`, `WritingLimit__AtOnce` | The limits on writing, if not 60 and 4. See [Costs and limits](costs-and-limits.md) |
 | `Zotero__Library`, `Zotero__ApiKey`, `Zotero__FullText` | Optional. The Zotero library to write from, as in [Sources](sources.md#zotero). The key is a secret |
+| `Backup__Enabled`, `Backup__Endpoint`, `Backup__Bucket`, `Backup__AccessKeyId`, `Backup__SecretAccessKey` | Optional. Where to keep copies of the database, as in [Copies of the database](backups.md). The secret access key is a secret |
 
 How the server checks Access itself, and when it refuses to start, is in [Security](security.md).
 
@@ -71,6 +72,6 @@ These steps are yours: they need your accounts, your domain and your card.
    `fly logs` shows the server and the tunnel, including each request the server refused and why. If the app answers
    403 after you signed in, check the AUD tag and team domain against the dashboard.
 
-Fly keeps a daily snapshot of the disk for 5 days, which is not a backup kept anywhere else. Copying the database off
-Fly comes later. Not yet tested anywhere: the whole path through Fly, the tunnel and Access, the server's check of a
+Fly keeps a daily snapshot of the disk for 5 days, which is not a backup kept anywhere else. To keep copies off Fly
+too, see [Copies of the database](backups.md). Not yet tested anywhere: the whole path through Fly, the tunnel and Access, the server's check of a
 real Access token, streaming through it, and whether 512 MB is enough for both programs.
