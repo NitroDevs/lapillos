@@ -1,0 +1,83 @@
+import { useEffect, useRef } from "react";
+
+/** Every key the map answers to, in the order a reader would reach for them. */
+const MAP_KEYS: [keys: string[], what: string][] = [
+  [["←", "→", "↑", "↓"], "Point to the nearest Concept that way"],
+  [["Enter"], "Open the Concept pointed to"],
+  [["Esc"], "Step back: to the open Concept, then the whole map"],
+  [["Backspace"], "Back to the Concept read before"],
+  [["F"], "Show the whole map"],
+  [["C"], "Show or hide Cross-links"],
+  [["A"], "Show or hide how long ago each Concept was explored"],
+  [["?"], "Show this list"],
+];
+
+const READING_KEYS: [keys: string[], what: string][] = [
+  [["↑", "↓"], "Scroll the text"],
+  [["Esc"], "Leave the question box, back to the text"],
+];
+
+const REPLAY_KEYS: [keys: string[], what: string][] = [
+  [["←", "→"], "A step back or on"],
+  [["Space"], "Play or pause"],
+  [["Esc"], "Stop the Replay"],
+];
+
+/** Lists the map's keyboard shortcuts. */
+export function Shortcuts({ onClose }: { onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+
+  return (
+    <dialog
+      ref={dialog}
+      className="models shortcuts"
+      aria-labelledby="shortcuts-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+    >
+      <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+      <Keys caption="On the map" keys={MAP_KEYS} />
+      <Keys caption="While reading" keys={READING_KEYS} />
+      <Keys caption="During a Replay" keys={REPLAY_KEYS} />
+      <div className="models-actions">
+        <button onClick={onClose} autoFocus>
+          Done
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
+function Keys({
+  caption,
+  keys,
+}: {
+  caption: string;
+  keys: [keys: string[], what: string][];
+}) {
+  return (
+    <table>
+      <caption>{caption}</caption>
+      <tbody>
+        {keys.map(([k, what]) => (
+          <tr key={what}>
+            <th scope="row">
+              {k.map((key, i) => (
+                <span key={key}>
+                  {i > 0 && " "}
+                  <kbd>{key}</kbd>
+                </span>
+              ))}
+            </th>
+            <td>{what}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}

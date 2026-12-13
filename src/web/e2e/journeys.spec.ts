@@ -876,3 +876,41 @@ test.describe("on a phone", () => {
     await expectReading(page, "Obsidian");
   });
 });
+
+test("the map's keyboard shortcuts are listed, and typing a question doesn't set them off", async ({
+  page,
+}) => {
+  await startJourney(page, `Andesite ${unique()}`);
+  const crossLinks = page.getByRole("checkbox", { name: /^Cross-links/ });
+  await expect(crossLinks).toHaveAttribute("aria-keyshortcuts", "C");
+  await expect(crossLinks).toBeChecked();
+
+  // Letters, ? and Backspace typed in the question box stay there.
+  const question = card(page).getByRole("textbox", {
+    name: "Ask a question about this",
+  });
+  await question.click();
+  await page.keyboard.type("Is a c? ");
+  await page.keyboard.press("Backspace");
+  await expect(question).toHaveValue("Is a c?");
+  await expect(crossLinks).toBeChecked();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // On the map, ? lists them.
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("?");
+  const shortcuts = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(
+    shortcuts.getByRole("row", { name: /Show or hide Cross-links/ }),
+  ).toContainText("C");
+  // Keys typed while it's open are its own: C doesn't hide the Cross-links behind it.
+  await page.keyboard.press("c");
+  await expect(crossLinks).toBeChecked();
+  await shortcuts.getByRole("button", { name: "Done" }).click();
+  await expect(shortcuts).toHaveCount(0);
+
+  // And so does the Menu.
+  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("button", { name: "Keyboard shortcuts" }).click();
+  await expect(shortcuts).toBeVisible();
+});

@@ -29,6 +29,7 @@ import {
 } from "./journey";
 import { boundsOf, layOut, type Stone } from "./layout";
 import { Costs } from "./Costs";
+import { Shortcuts } from "./Shortcuts";
 import { Models, type RanOut } from "./Models";
 import { prefersReducedMotion, useSettling } from "./motion";
 import { ReplayBar, useReplay } from "./Replay";
@@ -98,6 +99,7 @@ function JourneyMap({
   /** The AI models dialog, when open: true when the reader opened it, or why writing ran out of credit. */
   const [models, setModels] = useState<RanOut | true | null>(null);
   const [showingCosts, setShowingCosts] = useState(false);
+  const [showingShortcuts, setShowingShortcuts] = useState(false);
   const {
     journey,
     explore,
@@ -226,7 +228,7 @@ function JourneyMap({
       const view =
         isSmall() && fit < SMALL_MAP_ZOOM
           ? viewportOn(stones.get(placeId)!, SMALL_MAP_ZOOM, below)
-          : viewportOn(middle, Math.max(0.2, fit), below);
+          : viewportOn(middle, Math.max(MIN_ZOOM, fit), below);
       void flow.setViewport(view, { duration: still ? 0 : 850, ease: glide });
     }
     setStrayed(false);
@@ -369,12 +371,20 @@ function JourneyMap({
   };
 
   const onKey = (e: KeyboardEvent) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || confirmingDelete) return;
-    // Letters and arrows belong to the question being typed. Escape goes back to the text.
-    if ((e.target as HTMLElement).matches?.("input[type=text]")) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    // A dialog over the map, such as People or Costs, has the keys to itself.
+    if (document.querySelector("dialog[open]")) return;
+    // Letters, arrows and Backspace belong to whatever is being typed. From the question box, Escape goes back to the
+    // text.
+    if (
+      (e.target as HTMLElement).closest?.(
+        "input:is(:not([type]), [type=text], [type=search], [type=email], [type=number], [type=url], [type=tel], [type=password]), textarea, select, [contenteditable]",
+      )
+    ) {
       if (e.key === "Escape") focusStone(activeId);
       return;
     }
+    if (e.key === "?") return setShowingShortcuts(true);
     if (isReplaying) {
       const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
       const isOnButton = !!(e.target as HTMLElement).closest?.("button");
@@ -434,8 +444,20 @@ function JourneyMap({
   }, []);
 
   // Closing the card removes the focused element, so hand focus to its pebble.
+  // React Flow draws the stones a frame or so later: until then the Concept's id is still on the closing card's text,
+  // which would take the focus and then lose it to the page as it hides.
   useEffect(() => {
-    if (!isOpen && !isReplaying) focusStone(activeId);
+    if (isOpen || isReplaying) return;
+    let wait = 0;
+    let tries = 0;
+    const focusWhenDrawn = () => {
+      const stone = document.querySelector(`[data-stone="${activeId}"]`);
+      if (stone?.closest(".card") && ++tries < 30)
+        wait = window.setTimeout(focusWhenDrawn, 20);
+      else focusStone(activeId);
+    };
+    focusWhenDrawn();
+    return () => clearTimeout(wait);
   }, [isOpen, activeId, isReplaying]);
 
   // ---- Rendering ----------------------------------------------------------------------------------
@@ -569,7 +591,7 @@ function JourneyMap({
           nodeTypes={nodeTypes}
           forceColorMode="light"
           defaultViewport={viewportOn(stones.get(startId)!)}
-          minZoom={0.2}
+          minZoom={MIN_ZOOM}
           maxZoom={1.6}
           nodesDraggable={false}
           nodesConnectable={false}
@@ -612,6 +634,13 @@ function JourneyMap({
             <MiniMap
               pannable
               zoomable
+              // A click goes there, as a drag does.
+              onClick={(_, at) =>
+                void flow.setCenter(at.x, at.y, {
+                  zoom: flow.getZoom(),
+                  duration: prefersReducedMotion() ? 0 : 380,
+                })
+              }
               nodeComponent={MiniStone}
               nodeClassName={(n) => {
                 const {
@@ -651,12 +680,19 @@ function JourneyMap({
               onSelect: () => setShowingCosts(true),
             },
             {
+              label: "Keyboard shortcuts",
+              onSelect: () => setShowingShortcuts(true),
+            },
+            {
               label: "Delete journey",
               onSelect: () => setConfirmingDelete(true),
               danger: true,
             },
           ]}
         />
+        {showingShortcuts && (
+          <Shortcuts onClose={() => setShowingShortcuts(false)} />
+        )}
         {showingCosts && (
           <Costs
             onClose={() => setShowingCosts(false)}
@@ -696,7 +732,12 @@ function JourneyMap({
 
         {isReplaying && <ReplayBar replay={replay} onDone={stopReplay} />}
         <nav className="toolbar" aria-label="Map" hidden={isReplaying}>
-          <button onClick={back} disabled={!previousConcept} title="Backspace">
+          <button
+            onClick={back}
+            disabled={!previousConcept}
+            title="Backspace"
+            aria-keyshortcuts="Backspace"
+          >
             {/* A small screen's toolbar has no room for the name once the map is showing. */}
             <span>
               {previousConcept && (isOpen || !card.small)
@@ -711,7 +752,11 @@ function JourneyMap({
           ) : (
             // A small screen's toolbar has no room for it once the map is showing.
             (isOpen || !card.small) && (
-              <button onClick={showWholeMap} title="F or Escape">
+              <button
+                onClick={showWholeMap}
+                title="F or Escape"
+                aria-keyshortcuts="F"
+              >
                 {card.small ? "Map" : "Whole map"}
               </button>
             )
@@ -727,6 +772,7 @@ function JourneyMap({
           <label title="C">
             <input
               type="checkbox"
+              aria-keyshortcuts="C"
               checked={showCrossLinks}
               onChange={(e) => setShowCrossLinks(e.target.checked)}
             />
@@ -735,6 +781,7 @@ function JourneyMap({
           <label title="A. Shows how long ago each Concept was explored">
             <input
               type="checkbox"
+              aria-keyshortcuts="A"
               checked={showAge}
               onChange={(e) => setShowAge(e.target.checked)}
             />
@@ -743,14 +790,28 @@ function JourneyMap({
           {replay.error && <p role="alert">{replay.error}</p>}
         </nav>
 
-        <p className="keys" hidden={isReplaying}>
+        <aside className="keys" aria-label="Keys" hidden={isReplaying}>
           <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> point,{" "}
-          <kbd>Enter</kbd> opens, <kbd>Esc</kbd> steps back
-        </p>
+          <kbd>Enter</kbd> opens, <kbd>Esc</kbd> steps back,{" "}
+          <button
+            type="button"
+            className="link"
+            onClick={() => setShowingShortcuts(true)}
+            aria-keyshortcuts="?"
+          >
+            <kbd>?</kbd> more
+          </button>
+        </aside>
       </div>
     </StoneActionsContext>
   );
 }
+
+/**
+ * How far out the map zooms. Stones are shapes without words by then, but a journey of 100 Concepts still fits whole on
+ * a laptop's screen: at 0.2, one of about 55 just did.
+ */
+const MIN_ZOOM = 0.1;
 
 function useCardLinks(
   crossLinks: CrossLink[],

@@ -26,6 +26,10 @@ browser can't read, such as an iPhone's HEIC in some browsers, is refused: save 
 - Arrow keys point, Enter opens, Esc steps back to the text and then to the whole map.
 - Backspace returns to the previous Concept, F shows the whole map, C toggles Cross-links, A toggles Age: how long ago
   you explored each Concept, in place of its summary.
+- ? lists every key, as does Keyboard shortcuts in the Menu. Keys typed in a field, or while a window such as Costs is
+  open, are that field's or window's own.
+- The MiniMap, bottom right while a Concept is open, moves the map where you click or drag in it. Zoomed right out, a
+  journey of about 100 Concepts fits on a laptop's screen.
 - The small arc and number on a Concept count its Cross-links. Point at it, by pointer or arrow keys, to bring them
   forward while the rest of the map dims.
 - Replay, on the whole map, shows how the map grew and where you were at each step. It plays by itself, unless your
@@ -51,6 +55,7 @@ browser can't read, such as an iPhone's HEIC in some browsers, is refused: save 
 Menu, beside the mark at the top left of every page, holds what can be done from there. AI models and Costs are on every page,
 and New journey on the library and the map. On the map it also holds what acts on the whole journey:
 
+- **Keyboard shortcuts** lists every key the map answers to.
 - **Export journey** downloads the open journey as one JSON file, `lapillos-<name>-<date>.json`: every Concept with all
   its text, the passages each Section cites, and the Cross-links. Related Topics not yet explored are in it too,
   without text. It is meant to be kept, read and shared.

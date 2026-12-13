@@ -772,7 +772,8 @@ button:disabled {
 }
 /* Another Concept is in focus. Colours sink towards the ground; names stay readable. */
 .stone[data-dimmed]:not(:has(:hover)) {
-  --on-stone-soft: #59625d;
+  /* Still 4.5:1 on the dimmest stone. */
+  --on-stone-soft: var(--ink-soft);
   scale: 0.97;
   color: var(--ink-soft);
   background: color-mix(in srgb, var(--stone) 38%, var(--ash));
@@ -886,7 +887,8 @@ button:disabled {
 .pebble .new {
   font-size: 13px;
   font-weight: 700;
-  color: var(--ember);
+  /* Ember, darkened to read at 4.5:1 on every stone's tone. */
+  color: #8f3412;
 }
 .marks {
   display: flex;
@@ -2063,6 +2065,48 @@ button:disabled {
 .keys kbd {
   font: inherit;
   font-weight: 700;
+}
+.keys button {
+  pointer-events: auto;
+  font: inherit;
+  color: inherit;
+}
+.shortcuts table {
+  width: 100%;
+  margin: 14px 0 0;
+  border-collapse: collapse;
+  font-size: 14.5px;
+}
+.shortcuts caption {
+  margin-bottom: 4px;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+.shortcuts th,
+.shortcuts td {
+  padding: 5px 0;
+  border-top: 1px solid rgb(141 150 144 / 0.3);
+  text-align: left;
+  font-weight: 400;
+  vertical-align: top;
+}
+.shortcuts th {
+  width: 9.5em;
+  white-space: nowrap;
+  padding-right: 12px;
+}
+.shortcuts kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 1px 5px;
+  border: 1px solid rgb(141 150 144 / 0.5);
+  border-radius: 5px;
+  font: inherit;
+  font-size: 13px;
+  text-align: center;
+  background: #fff;
 }
 @media (max-width: 1240px) {
   .keys {

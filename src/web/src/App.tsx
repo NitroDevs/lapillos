@@ -300,6 +300,23 @@ function Start({
   return (
     <main className="start" data-leaving={leaving || undefined} inert={leaving}>
       <StillGround />
+      {/* First, as it is at the top. Leaving, the map's own is already in its place. */}
+      {!leaving && (
+        <Masthead
+          onHome={onLibrary}
+          items={[
+            {
+              label: "AI models",
+              onSelect: () => setChoosingModel(true),
+              adminOnly: true,
+            },
+            {
+              label: "Costs",
+              onSelect: () => setShowingCosts(true),
+            },
+          ]}
+        />
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -474,23 +491,6 @@ function Start({
           )}
         </small>
       </form>
-      {/* Leaving, the map's own is already in its place. */}
-      {!leaving && (
-        <Masthead
-          onHome={onLibrary}
-          items={[
-            {
-              label: "AI models",
-              onSelect: () => setChoosingModel(true),
-              adminOnly: true,
-            },
-            {
-              label: "Costs",
-              onSelect: () => setShowingCosts(true),
-            },
-          ]}
-        />
-      )}
       {choosingModel && (
         <Models
           onClose={() => {
