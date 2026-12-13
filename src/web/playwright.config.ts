@@ -54,7 +54,7 @@ export default defineConfig({
       // Sign-in by links, with email sent to Mailpit, a mail server for tests, on this computer: e2e/email.spec.ts.
       // Started after the first server has built the project, so it only runs it. It serves the built web app, as the
       // links in its emails lead to its own address.
-      command: `dotnet run --project ../Lapillos --no-launch-profile --no-build -- --webroot "${fileURLToPath(new URL("dist", import.meta.url))}" 2>&1 | tee "${process.env.LAPILLOS_E2E_LINKS_LOG}"`,
+      command: `dotnet run --project ../Lapillos --no-launch-profile --no-build -- --webroot "${fileURLToPath(new URL("dist", import.meta.url))}" 2>&1 | node e2e/tee.mjs "${process.env.LAPILLOS_E2E_LINKS_LOG}"`,
       url: "http://localhost:5181/api/sign-in",
       env: {
         ASPNETCORE_URLS: "http://localhost:5181",

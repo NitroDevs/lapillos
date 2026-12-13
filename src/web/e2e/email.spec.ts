@@ -146,11 +146,15 @@ test("someone asks for a sign-in link by email, and it signs them in once", asyn
   ).toBe(true);
   await joining.dispose();
 
-  // The web app has no form to ask with yet, so the test asks through the api, as that form will.
-  const asking = await client();
-  expect(
-    (await asking.post("/api/sign-in/email", { data: { email: to } })).status(),
-  ).toBe(202);
+  // Asked for on the sign-in page, which answers the same for any address.
+  await page.goto(server);
+  await page.getByLabel("Email address").fill(to);
+  await page
+    .getByRole("button", { name: "Email me a sign-in link", exact: true })
+    .click();
+  await expect(page.getByRole("status")).toContainText(
+    "a sign-in link is on its way",
+  );
   const link = await linkIn(to);
   await page.goto(link);
   await expect(
@@ -166,6 +170,7 @@ test("someone asks for a sign-in link by email, and it signs them in once", asyn
   expect([me.name, me.emailConfirmed]).toEqual(["Hedy", true]);
 
   // Used once, the link is refused, in the browser and through the api.
+  const asking = await client();
   const again = await asking.post("/api/sign-in/link", {
     data: { token: token(link) },
   });

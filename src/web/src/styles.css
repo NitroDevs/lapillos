@@ -2655,6 +2655,19 @@ button:disabled {
   font-weight: 600;
   font-size: 15px;
 }
+.gate-card p.gate-quiet {
+  margin: 22px 0 0;
+  font-size: 14px;
+}
+.gate-sent {
+  margin: 18px 0 4px;
+  padding: 14px 16px;
+  border-radius: 18px 20px 16px 19px;
+  background: var(--ash);
+}
+.gate-sent p {
+  margin-bottom: 10px;
+}
 .gate-form small {
   font-weight: 400;
   font-size: 13.5px;
@@ -2871,6 +2884,15 @@ button:disabled {
 .people-days input {
   width: 64px;
 }
+.people-new label.people-send {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14.5px;
+  font-weight: 400;
+}
+
 .people .people-new + .models-note {
   margin: 8px 0 0;
 }

@@ -74,8 +74,11 @@ What the routes do that the tables below leave open, for the web app:
 - `DELETE /api/admin/people/{id}` is 204, also for one already removed, and 409 `lastAdmin` for the last admin. It ends
   their sessions and unused sign-in links. Their journeys stay, and invites they made stay open.
 
-Not built yet: per-Person limits and costs, sharing and public links. The web app has no form yet to ask for an emailed
-link, no way to choose `send` on an invite, and doesn't show `notSent`: Claude Code adds them.
+Not built yet: per-Person limits and costs, sharing and public links.
+
+The web app's side of slice 3: when `emailLinks` is true, the sign-in page asks for an address and emails a link, and
+People has "Email it to them" on a new invite with an address (on unless unticked), and "Email again" on an open
+invite with one. When an invite wasn't emailed, People says why, from `notSent`, and shows the link to copy instead.
 
 Enums in the api are camelCase strings: `mode` is `none`, `access` or `links`, and `role` is `admin` or `reader`.
 

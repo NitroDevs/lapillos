@@ -10,7 +10,9 @@ import {
   removePerson,
   revokeInvite,
   signPersonOut,
+  type EmailNotSent,
   type Invite,
+  type MadeInvite,
   type PersonListed,
   type Role,
 } from "./ai";
@@ -32,6 +34,22 @@ const until = (date: string) =>
   });
 
 const roleName = (role: Role) => (role === "admin" ? "Admin" : "Reader");
+
+/** Why the server didn't email a link it was asked to. */
+const notSentWhy: Record<EmailNotSent, string> = {
+  noEmail: "This Lapillos can't send email, so it wasn't emailed.",
+  tooManyEmails:
+    "Lapillos has sent all the emails it may today, so it wasn't emailed.",
+  sendFailed:
+    "The mail server didn't take it, so it wasn't emailed. The server's log says why.",
+};
+
+/** What became of a link that was to be emailed, said above the link to copy. */
+function Emailed({ made, to }: { made: MadeInvite; to: string | null }) {
+  if (made.sent) return <p role="status">Emailed to {to}.</p>;
+  if (made.notSent) return <p role="alert">{notSentWhy[made.notSent]}</p>;
+  return null;
+}
 
 /** How many days a new invite works, unless the admin chooses otherwise. The server's own default is in its settings. */
 const INVITE_DAYS = 7;
@@ -124,7 +142,11 @@ export function People({ onClose }: { onClose: () => void }) {
 
       <section aria-labelledby="people-invite">
         <h3 id="people-invite">Invite someone</h3>
-        <NewInvite onMade={() => void load()} access={mode === "access"} />
+        <NewInvite
+          onMade={() => void load()}
+          access={mode === "access"}
+          emailLinks={signedIn.status.emailLinks}
+        />
       </section>
 
       <section aria-labelledby="people-list">
@@ -175,7 +197,12 @@ export function People({ onClose }: { onClose: () => void }) {
           <h3 id="people-invites">Invites</h3>
           <ul className="people-list">
             {invites.map((i) => (
-              <InviteRow key={i.id} invite={i} onChanged={load} />
+              <InviteRow
+                key={i.id}
+                invite={i}
+                emailLinks={signedIn.status.emailLinks}
+                onChanged={load}
+              />
             ))}
           </ul>
         </section>
@@ -195,18 +222,22 @@ const journeysOf = (p: PersonListed) =>
 function NewInvite({
   onMade,
   access,
+  emailLinks,
 }: {
   onMade: () => void;
   access: boolean;
+  /** Whether the server can email the invite. */
+  emailLinks: boolean;
 }) {
   const [role, setRole] = useState<Role>("reader");
   const [note, setNote] = useState("");
   const [email, setEmail] = useState("");
   const [days, setDays] = useState(INVITE_DAYS);
+  const [send, setSend] = useState(true);
   const [made, setMade] = useState<{
-    link: string;
-    expiresAt: string;
+    answer: MadeInvite;
     who: string;
+    to: string | null;
   } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [making, setMaking] = useState(false);
@@ -216,11 +247,18 @@ function NewInvite({
     setMaking(true);
     setProblem(null);
     try {
-      const answer = await makeInvite({ role, note, email, days });
+      const sending = emailLinks && send && email.trim() !== "";
+      const answer = await makeInvite({
+        role,
+        note,
+        email,
+        days,
+        ...(sending && { send: true }),
+      });
       setMade({
-        link: answer.link,
-        expiresAt: answer.invite.expiresAt,
+        answer,
         who: note.trim() || email.trim(),
+        to: sending ? email.trim() : null,
       });
       setNote("");
       setEmail("");
@@ -282,8 +320,27 @@ function NewInvite({
             days
           </span>
         </label>
+        {emailLinks && (
+          <label className="people-send">
+            <input
+              type="checkbox"
+              checked={send}
+              disabled={email.trim() === ""}
+              onChange={(e) => {
+                setSend(e.target.checked);
+              }}
+            />
+            Email it to them
+          </label>
+        )}
         <button className="primary" disabled={making}>
-          {making ? "Making…" : "Make an invite link"}
+          {making
+            ? emailLinks && send && email.trim() !== ""
+              ? "Sending…"
+              : "Making…"
+            : emailLinks && send && email.trim() !== ""
+              ? "Email an invite"
+              : "Make an invite link"}
         </button>
       </form>
       <p className="models-note">
@@ -293,10 +350,21 @@ function NewInvite({
       </p>
       {problem && <p role="alert">{problem}</p>}
       {made && (
-        <CopyLink link={made.link}>
-          Send this link{made.who && <> to {made.who}</>} however you like. It
-          works once, until {until(made.expiresAt)}, and is shown only now.
-        </CopyLink>
+        <>
+          <Emailed made={made.answer} to={made.to} />
+          <CopyLink link={made.answer.link}>
+            {made.answer.sent ? (
+              "The same link, to send another way if need be."
+            ) : (
+              <>
+                Send this link{made.who && <> to {made.who}</>} however you
+                like.
+              </>
+            )}{" "}
+            It works once, until {until(made.answer.invite.expiresAt)}, and is
+            shown only now.
+          </CopyLink>
+        </>
       )}
     </>
   );
@@ -304,12 +372,14 @@ function NewInvite({
 
 function InviteRow({
   invite,
+  emailLinks,
   onChanged,
 }: {
   invite: Invite;
+  emailLinks: boolean;
   onChanged: () => Promise<void>;
 }) {
-  const [link, setLink] = useState<string | null>(null);
+  const [made, setMade] = useState<MadeInvite | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const label =
     invite.note ?? invite.email ?? `${roleName(invite.role)} invite`;
@@ -349,13 +419,26 @@ function InviteRow({
         </div>
         {invite.state === "open" && (
           <div className="people-buttons">
+            {emailLinks && invite.email && (
+              <button
+                className="quiet"
+                title={`Emails a new link to ${invite.email}, and stops the old one working`}
+                onClick={() =>
+                  void act(async () => {
+                    setMade(await newInviteLink(invite.id, true));
+                  })
+                }
+              >
+                Email again
+              </button>
+            )}
             <button
               className="quiet"
               title="Makes a new link, and stops the old one working"
               onClick={() =>
-                void act(async () =>
-                  setLink((await newInviteLink(invite.id)).link),
-                )
+                void act(async () => {
+                  setMade(await newInviteLink(invite.id));
+                })
               }
             >
               New link
@@ -370,10 +453,13 @@ function InviteRow({
         )}
       </div>
       {problem && <p role="alert">{problem}</p>}
-      {link && invite.state === "open" && (
-        <CopyLink link={link}>
-          The old link no longer works. This one is shown only now.
-        </CopyLink>
+      {made && invite.state === "open" && (
+        <>
+          <Emailed made={made} to={invite.email} />
+          <CopyLink link={made.link}>
+            The old link no longer works. This one is shown only now.
+          </CopyLink>
+        </>
       )}
     </li>
   );

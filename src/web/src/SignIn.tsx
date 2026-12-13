@@ -8,6 +8,7 @@ import {
 } from "react";
 import {
   acceptInvite,
+  askForSignInLink,
   ConceptError,
   endOtherSessions,
   endSession,
@@ -96,7 +97,7 @@ export function SignInGate({ children }: { children: React.ReactNode }) {
     return status.mode === "access" ? (
       <NotInvited email={status.accessEmail} />
     ) : (
-      <SignedOut />
+      <SignedOut emailLinks={status.emailLinks} />
     );
   return (
     <SignedInContext.Provider
@@ -128,18 +129,99 @@ function GatePage({
   );
 }
 
-function SignedOut() {
+function SignedOut({ emailLinks }: { emailLinks: boolean }) {
   return (
     <GatePage title="Sign in to Lapillos">
-      <p>
-        Lapillos signs people in with links that work once. Ask its admin for a
-        sign-in link, or open the invite you were sent.
-      </p>
-      <p>
-        If you set this Lapillos up, its server printed a setup link in its log
-        when it started.
-      </p>
+      {emailLinks ? (
+        <>
+          <p>
+            Lapillos signs people in with links that work once. Give your
+            address, and it emails you one.
+          </p>
+          <EmailMeALink />
+          <p className="gate-quiet">
+            New here? Open the invite you were sent. If you set this Lapillos
+            up, its server printed a setup link in its log when it started.
+          </p>
+        </>
+      ) : (
+        <>
+          <p>
+            Lapillos signs people in with links that work once. Ask its admin
+            for a sign-in link, or open the invite you were sent.
+          </p>
+          <p>
+            If you set this Lapillos up, its server printed a setup link in its
+            log when it started.
+          </p>
+        </>
+      )}
     </GatePage>
+  );
+}
+
+/** Asks for a sign-in link by email. The answer is the same whether or not the address is a Person's. */
+function EmailMeALink() {
+  const [email, setEmail] = useState("");
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+
+  const ask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAsking(true);
+    setProblem(null);
+    try {
+      await askForSignInLink(email);
+      setSentTo(email.trim());
+    } catch (error) {
+      setProblem(messageOf(error));
+    } finally {
+      setAsking(false);
+    }
+  };
+
+  if (sentTo)
+    return (
+      <div className="gate-sent" role="status">
+        <p>
+          If <strong>{sentTo}</strong> is one of this Lapillos's People, a
+          sign-in link is on its way to it. The link works once, for 15 minutes.
+        </p>
+        <div className="database-choices">
+          <button
+            type="button"
+            onClick={() => {
+              setSentTo(null);
+            }}
+          >
+            Use another address
+          </button>
+        </div>
+      </div>
+    );
+  return (
+    <form className="gate-form" onSubmit={ask}>
+      <label>
+        Email address
+        <input
+          type="email"
+          required
+          autoComplete="email"
+          value={email}
+          onChange={(e) => {
+            setEmail(e.target.value);
+          }}
+          maxLength={254}
+        />
+      </label>
+      {problem && <p role="alert">{problem}</p>}
+      <div className="database-choices">
+        <button className="primary" disabled={asking}>
+          {asking ? "Asking…" : "Email me a sign-in link"}
+        </button>
+      </div>
+    </form>
   );
 }
 

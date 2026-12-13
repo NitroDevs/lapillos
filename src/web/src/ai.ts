@@ -468,6 +468,17 @@ export const signInWithLink = async (token: string): Promise<Person> =>
     await answer("/api/sign-in/link", { method: "POST", json: { token } })
   ).json();
 
+/**
+ * Asks for a sign-in link by email. The server answers the same whether or not the address is a Person's, and sends
+ * the email afterwards.
+ */
+export const askForSignInLink = async (email: string) => {
+  await answer("/api/sign-in/email", {
+    method: "POST",
+    json: { email: email.trim() },
+  });
+};
+
 // ---- Admins' invites and People
 
 export type InviteState = "open" | "used" | "expired" | "revoked";
@@ -493,11 +504,16 @@ export interface Invite {
 }
 
 /** An invite just made, or given a new link, with the link shown this once. */
+/** Why an invite that was to be emailed wasn't: no mail server, the day's emails used up, or the mail server refused. */
+export type EmailNotSent = "noEmail" | "tooManyEmails" | "sendFailed";
+
 export interface MadeInvite {
   invite: Invite;
   link: string;
   /** Whether the server emailed it. */
   sent: boolean;
+  /** When it was to be emailed and wasn't, why not. The link can still be copied. */
+  notSent?: EmailNotSent | null;
 }
 
 /** A Person as admins see them. */
@@ -519,6 +535,8 @@ export const makeInvite = async (invite: {
   days?: number;
   note?: string;
   email?: string;
+  /** Emails the link to `email` too. */
+  send?: boolean;
 }): Promise<MadeInvite> =>
   (
     await answer("/api/admin/invites", {
@@ -531,11 +549,15 @@ export const makeInvite = async (invite: {
     })
   ).json();
 
-/** A new link for an open invite. The old one stops working. */
-export const newInviteLink = async (id: string): Promise<MadeInvite> =>
+/** A new link for an open invite, emailed to its address with `send`. The old one stops working. */
+export const newInviteLink = async (
+  id: string,
+  send = false,
+): Promise<MadeInvite> =>
   (
     await answer(`/api/admin/invites/${encodeURIComponent(id)}/link`, {
       method: "POST",
+      json: { send },
     })
   ).json();
 
