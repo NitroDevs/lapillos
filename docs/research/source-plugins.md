@@ -3,7 +3,8 @@
 Research and design, 13 December 2026. No application code was written. Code findings come from `main` at commit
 `fd175f8`, which includes cost tracking, Concept refresh, the hosting leftovers and Zotero ranking. Facts about other
 services come from the linked pages, read on 13 December 2026. Anything marked **Estimate** or **Judgement** is mine.
-Items marked **Sean decides** are open.
+Updated the same day with your answers: see [Decisions](#decisions). Google Photos is dropped, and a Git repository
+takes its place.
 
 ## Verdict
 
@@ -19,17 +20,17 @@ plugin system itself.**
   inside the container, until a real need appears.
 
 **First slice:** move Wikipedia and Zotero onto `ISource` without changing what the reader sees, then add **the
-Kentico documentation** as the first new Source, through `https://docs.kentico.com/mcp`. It needs no credentials,
-holds no personal data, works on Fly and at home, and matches your plan to try Lapillos for learning Xperience by
-Kentico.
+Kentico documentation and guides** as the first new Source, through `https://docs.kentico.com/mcp`. It needs no
+credentials, holds no personal data, works on Fly and at home, and matches your plan to try Lapillos for learning
+Xperience by Kentico. **The Git repository Source comes next**, and it is where exploring a Source directly starts.
 
 | Order | Source | Role | Mechanism | Hosting | Effort |
 |---|---|---|---|---|---|
 | 0 | Wikipedia and Zotero on `ISource` | Complements | In-process | Both | Medium: schema and export change |
-| 1 | **Kentico docs and API reference** | Complements | Remote MCP | Both | Small to medium |
-| 2 | A local codebase (yours, or Kentico's open source repos cloned) | Both, mainly explored | In-process, read-only folder | Home only | Medium |
+| 1 | **Kentico docs, guides and API reference** | Complements | Remote MCP | Both | Small to medium |
+| 2 | **A Git repository**, on GitHub or in a local folder | Both, mainly explored | In-process | GitHub: both. Local: home | Medium to large |
 | 3 | Your Plex library | Both, mainly explored | In-process, Plex's API | Home only | Medium, plus a media proxy |
-| 4 | Someone's Google Photos | Explored, picked photos only | In-process, Picker API | Both, with caveats | Large, and limited by Google |
+| n/a | Google Photos | Dropped: apps may read only photos the person picks | n/a | n/a | n/a |
 
 **Why not MCP for everything.** MCP gives one transport, but not one meaning. Every server's search tool returns
 different text, so each still needs a mapping onto Passages, and the server must still check every result. Running
@@ -95,7 +96,7 @@ Every one of these has to change for a third Source:
 - **Reader identity** (`IReaderIdentity`) is the seam a future per-person Source would hang on. Today every
   credential belongs to the server, not to a reader.
 
-## The four Sources
+## The Sources you named
 
 ### Kentico documentation, guides and open source projects
 
@@ -106,15 +107,14 @@ semantic and text search, taking a `question`), `kentico_docs_fetch` (a docs pag
 docs.kentico.com), `kentico_api_search` and `kentico_api_member` (the .NET API reference). It "requires no
 credentials, receives no project data", and allows up to 20 requests a second from one IP address.
 
-**Guides.** The guides live under [docs.kentico.com/guides](https://docs.kentico.com/guides). Whether
-`kentico_docs_search` covers them as well as the documentation is not stated. **Not verified.**
+**Guides.** The guides live under [docs.kentico.com/guides](https://docs.kentico.com/guides), on the same host, so
+`kentico_docs_fetch` can read them. Whether `kentico_docs_search` finds them as well as the documentation is not
+stated. **Not verified.**
 
 **Open source.** The [Kentico GitHub organisation](https://github.com/kentico) lists 104 repositories, including the
 training guides, the Community Portal, the migration tools and many MIT-licensed integrations (Lucene search,
-component registry, Zapier and others). These are code, so they fit the codebase Source below. GitHub's code search
-API [allows 10 requests a minute and covers only the default branch](https://docs.github.com/en/rest/search/search),
-which is too slow for every Concept. **Judgement:** clone the chosen repositories into a folder and read them as a
-local codebase.
+component registry, Zapier and others). These are code, so they belong to the [Git repository
+Source](#a-git-repository), which can read them straight from GitHub.
 
 **How to reach it.** Through `McpSource`: call `kentico_docs_search` with the Concept and question, read the results
 as Passages, and accept a link only if it is on `docs.kentico.com`. Add `kentico_api_search` when the Concept looks
@@ -123,36 +123,75 @@ result has, whether it includes the page URL and section, and how long a call ta
 
 **Privacy.** Public text. Only the Concept names and questions go to Kentico's server.
 
-**Licence.** I found no statement of the documentation's licence. **Judgement:** treat it as Zotero's text is
-treated today, quoted for your own reading with a link to the page, until Kentico says otherwise. **Sean decides**,
-and you may know whom to ask.
+**Licence.** Decided 13 December 2026: you work at Kentico, and the public documentation and guides may be used,
+through the docs MCP server. Each Passage links to its page, and the credit line names Kentico's documentation.
 
 **Hosting.** Fly and home.
 
-### A local codebase
+### A Git repository
 
-**What it offers.** Files, folders, READMEs, and with Git, history. Passages are excerpts with a path and line range,
-shown as code.
+**What you want from it.** A way to explore a large repository's APIs and features, and tie them to software
+patterns, technologies and tools, and dependencies. A journey could start at "the Kentico Community Portal", lead to
+its features, then to the patterns they use and the packages they depend on, with Wikipedia or the Kentico docs
+explaining each technology.
 
-**How to reach it.** Two options:
+**Where the code comes from.** One Source, two ways in:
 
-1. **In-process, read-only.** The server reads one or more folders named in settings (`Codebase:Roots`), mounted
-   read-only in Docker. It searches file names and contents by the Concept's words, ranks matches as Zotero ranking
-   does, and skips anything ignored by `.gitignore` plus a fixed deny list (`.env`, keys, `*.pfx`, `secrets.json`,
-   `node_modules`, build output). Every path is resolved, links included, and refused if it lands outside a root.
-2. **The reference [filesystem MCP server](https://cdn.jsdelivr.net/npm/@modelcontextprotocol/server-filesystem@2.3.0/README.md)**
-   over stdio. It has a `--read-only` mode, takes its allowed folders on the command line, and refuses links that
-   point outside them. But it needs Node in the runtime image, runs as a second process, and still returns text that
-   Lapillos must map onto Passages. It has no relevance ranking: `search_files` matches names.
+1. **A GitHub repository.** GitHub gives [a tar archive of any ref](https://docs.github.com/en/rest/repos/contents?from=20423)
+   at `GET /repos/{owner}/{repo}/tarball/{ref}`, as a 302 redirect to the download. Public repositories need no
+   token. A private one needs a token with read access to Contents, and its download link expires after five
+   minutes. Requests count against GitHub's [limit of 60 an hour without a token, or 5,000 with
+   one](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api), and one download covers a
+   whole ref. Works on Fly and at home.
+2. **A local folder.** A working copy named in settings and mounted read-only in Docker. Home only.
 
-**Judgement:** option 1. It is a few hundred lines, no new dependency, and Lapillos keeps control of what is sent to
-the model. The deny list is the part to get right, and should be tested.
+**Why not search GitHub for each Concept.** GitHub's code search [allows 10 requests a minute and covers only the
+default branch](https://docs.github.com/en/rest/search/search). Too slow for every Section.
 
-**Privacy.** High. Code is sent to the AI provider, as Zotero's full text is. Off by default, with a clear note on the
-start page. Secrets must never be read, which the deny list and `.gitignore` handle, and the reader can add patterns.
+**Judgement: download once, index locally.** The server downloads the archive for a pinned commit, unpacks it into
+its data folder with caps on size and file count (Fly's disk is small), and indexes it in SQLite's FTS5, which
+`ConceptSearch` already uses. A local folder is indexed the same way. Finding Passages for a Concept is then a ranked
+local search, well inside the 3-second wait. The index is rebuilt when the reader asks for a newer commit.
 
-**Hosting.** Home only. On Fly there is no local code. A GitHub-backed variant could work there, but GitHub's search
-limits make it a different Source.
+**Any Git host, and history.** Cloning from other hosts, or reading history and blame, needs Git in the runtime image
+or a Git library such as LibGit2Sharp. **Judgement:** wait for a concrete need. Files at one commit cover APIs,
+features, patterns and dependencies.
+
+**The structure, read without AI.** When the repository is indexed, the server also builds an outline for the explore
+role:
+
+| Item | Read from | Leads to |
+|---|---|---|
+| Projects and packages | `*.csproj`, `package.json`, `pyproject.toml`, `go.mod`, `Cargo.toml`, `pom.xml` | Their folders, APIs and dependencies |
+| Dependencies | The same files, with versions; lock files where present | The technology, explained by Wikipedia or the Kentico docs |
+| Public API | Public types and namespaces, by a light scan per language | The files that define and use them |
+| Features | Top-level folders, README and docs headings | Their code |
+
+**Patterns and tools aren't files.** The model names them from the code it reads, as Related Topics: "repository
+pattern", "options pattern", "Vite". The same Source then complements those Concepts: "options pattern" cites the
+places in this repository that use it. That is the tie between the code and the ideas you described.
+
+**A public API scan, how deep.** For C#, a scan for public types is simple. Roslyn would give exact symbols and
+references, but is a large dependency. **Judgement:** start with the scan, and measure what it misses on a real
+repository.
+
+**Passages.** Excerpts with a path, a line range and the commit, shown as Code. For GitHub, the link is built from
+owner, repository, commit and path on `github.com`. A local folder has no link.
+
+**Reading safely.** Every path is resolved, links included, and refused if it leaves the root. The Source skips what
+`.gitignore` ignores, plus a fixed deny list (`.env`, keys, `*.pfx`, `secrets.json`, `node_modules`, build output),
+and the reader can add patterns. Archive entries are checked the same way before they are written, so a crafted
+archive can't write outside its folder.
+
+**The filesystem MCP server.** The [reference
+server](https://cdn.jsdelivr.net/npm/@modelcontextprotocol/server-filesystem@2.3.0/README.md) has a `--read-only` mode
+and refuses links that leave its folders. But it needs Node in the runtime image, its `search_files` matches names
+only, and it can't read GitHub. **Not recommended** here.
+
+**Privacy.** A public repository is Public. A private repository or a local folder is Personal: code goes to the AI
+provider, so it is off by default with a note on the start page.
+
+**Hosting.** GitHub repositories on Fly and at home, within a disk cap. Local folders at home.
 
 ### Your Plex library
 
@@ -185,38 +224,13 @@ metadata only, never watch history, and say so on the start page.
 **Hosting.** Home only. The Plex server is on your network at `http://<host>:32400`. Reaching it from Fly would mean
 exposing it or using Plex's relay, which Plex says to use only as a last resort.
 
-### Someone's Google Photos library
+### Google Photos: dropped
 
-**What it offers, now.** Much less than before. Since [31 March
-2025](https://developers.googleblog.com/google-photos-picker-api-launch-and-library-api-updates/), the Library API
-"will no longer allow access to the elements in a user's library that were not uploaded by your app". Search moved to
-the **Picker API**: the person picks photos in Google Photos, and the app may then read only those.
-
-- A picking session sends the person to a `pickerUri`, which [can't be loaded in an
-  iframe](https://developers.google.com/photos/picker/reference/rest/v1/sessions). The app polls the session until
-  items are picked, up to 2,000 per session.
-- Picked items' `baseUrl`s [need an OAuth bearer token on every request and last 60
-  minutes](https://developers.google.com/photos/picker/guides/media-items). The scope is
-  `photospicker.mediaitems.readonly`.
-- Any app using the Google Photos APIs [must pass Google's OAuth verification
-  review](https://developers.google.com/photos/overview/authorization). Until then, a project in Testing [is limited
-  to 100 named test users, and their sign-ins expire after seven
-  days](https://support.google.com/cloud/answer/15549945?hl=en).
-
-**What that means here.** Lapillos can't search someone's library for a Concept. It can only explore a set of photos
-the person picked: an album, a trip. Photo metadata is thin (time, size, camera, file name, description if any), so
-the text would have to come from the pictures themselves, which means sending photos to the AI provider. Images can't
-be hot-linked, so they need the media proxy, and the 60-minute limit means Lapillos would either keep copies, which
-breaks the rule that it stores only addresses, or ask the person to pick again.
-
-**Alternative.** Google Takeout exports the library as files with JSON sidecars. At
-home, that folder could be read like a codebase: by date, place and album. **Not verified:** the sidecar format today.
-
-**Privacy.** The highest of the four: faces, places, other people. Never on Fly without Access, and never by default.
-
-**Hosting.** The Picker works from either, since it is OAuth. The Takeout route is home only.
-
-**Judgement:** last. Worth it only if "explore a trip's photos" proves to be something you want.
+Since [31 March 2025](https://developers.googleblog.com/google-photos-picker-api-launch-and-library-api-updates/),
+apps may read only photos the person picks through Google's [Picker
+API](https://developers.google.com/photos/picker/guides/media-items), with links that need a token and last 60
+minutes, and every app needs [Google's OAuth verification review](https://developers.google.com/photos/overview/authorization).
+A library can't be searched for a Concept. Dropped on 13 December 2026, in favour of the Git repository.
 
 ## The two roles
 
@@ -224,16 +238,16 @@ home, that folder could be read like a codebase: by date, place and album. **Not
 
 This is today's model, and the contract below is built on it. Before each Section, every Source the journey uses is
 asked for Passages about the Concept and the question, under one deadline. They are numbered in the journey's order of
-Sources, given to the model, and cited. Kentico docs fit this exactly. Plex and a codebase can too: "film noir" could
-cite the films you own, and "dependency injection" could cite how your own code does it.
+Sources, given to the model, and cited. Kentico docs fit this exactly. Plex and a repository can too: "film noir"
+could cite the films you own, and "dependency injection" could cite where the repository does it.
 
 ### Exploring a Source directly
 
-Here the journey starts from the Source: "my Plex library", "this codebase", "the Xperience docs". Three things are
+Here the journey starts from the Source: "my Plex library", "this repository", "the Xperience docs". Three things are
 new:
 
 1. **Browse.** A Source that can be explored lists its top level and the children of any item: Plex sections, genres
-   and collections; a codebase's folders; the docs' table of contents.
+   and collections; a repository's projects, dependencies, public API and features; the docs' table of contents.
 2. **Anchors.** A Concept can carry an anchor, `(sourceId, itemKey)`. A journey started from an item, or a Related
    Topic picked from the Source's own children, is anchored. When an anchored Concept is written, its Source is asked
    for that item exactly, not searched by name, so "Program.cs" means that file. Other Sources still complement it.
@@ -242,7 +256,7 @@ new:
    list carry their anchor. **Judgement:** add no new Origin; they are still Suggested, with an anchor.
 
 **Judgement:** anchors are the one schema change that the explore role needs. Without them, a journey "about" a
-codebase drifts into general knowledge after one step.
+repository drifts into general knowledge after one step.
 
 This also fits your future side-chat idea: a side chat that starts a new journey could start it anchored to an item.
 
@@ -302,17 +316,17 @@ Each Source describes itself once, and `GET /api/sources` returns every enabled 
 
 `Passage` becomes general. The Zotero-only fields become fields any Source may fill:
 
-| Today | Becomes | Wikipedia | Zotero | Kentico docs | Codebase | Plex |
+| Today | Becomes | Wikipedia | Zotero | Kentico docs | Git repository | Plex |
 |---|---|---|---|---|---|---|
-| `Source` (enum) | `SourceId` (string) | `wikipedia` | `zotero` | `kentico-docs` | `codebase` | `plex` |
+| `Source` (enum) | `SourceId` (string) | `wikipedia` | `zotero` | `kentico-docs` | `git` | `plex` |
 | `Title` | `Title` | Article | Reference title | Page title | File path | Film or show |
 | `Heading` | `Heading` | Section | Abstract, Full text, Web page | Page section | Symbol or lines | Summary |
 | `RevisionId` | `Locator` (string) | Revision ID | Item version | Page date, if given | Commit and line range | Rating key |
-| `ItemKey` | `ItemKey` | Article title | Item key | Page path | Path | Rating key |
+| `ItemKey` | `ItemKey` | Article title | Item key | Page path | Repository and path | Rating key |
 | `Reference` | `Byline` | none | "Smith and Jones, 2024" | none | none | "1974, Roman Polanski" |
 | `CitationKey` | `Handle` | none | `smith2024concrete` | none | `src/Program.cs:12-40` | none |
 | none | `Presentation` | Prose | Prose | Prose | Code (language) | Record |
-| none | `Link` | Built from title and revision | none | Page URL on docs.kentico.com | none | none |
+| none | `Link` | Built from title and revision | none | Page URL on docs.kentico.com | On github.com at the commit; none for a folder | none |
 
 Links stay server-built: a Source builds them from IDs, and the server drops any link not on the Source's
 `LinkHosts`. Import still rebuilds or re-checks every link and never trusts the file.
@@ -325,7 +339,7 @@ is, and the web app draws the kinds it knows:
 | Presentation | Drawn as | First user |
 |---|---|---|
 | Prose | Today's passage text | Wikipedia, Zotero, Kentico docs |
-| Code | A code block with the language, path and line numbers, highlighted in the browser | Codebase |
+| Code | A code block with the language, path and line numbers, highlighted in the browser | Git repository |
 | Record | A short list of label and value pairs, from a fixed set of up to 8 | Plex |
 | Image | Today's Asset card: picture, credit, licence, link | Wikipedia, Plex through the proxy |
 
@@ -339,8 +353,9 @@ plugin-supplied script this design rules out, and Lapillos's CSP sets `frame-anc
 
 ### Settings and credentials
 
-Each Source reads its own configuration section, as Zotero does: `Sources:KenticoDocs`, `Sources:Codebase:Roots`,
-`Sources:Plex:Url` and `Sources:Plex:Token`. Each validates at start and throws `SettingsException` when half set, so
+Each Source reads its own configuration section, as Zotero does: `Sources:KenticoDocs`, `Sources:Git:Repositories`
+(GitHub `owner/repo@ref` entries or local folders), `Sources:Git:Token` (only for private repositories, read access to
+Contents), `Sources:Plex:Url` and `Sources:Plex:Token`. Each validates at start and throws `SettingsException` when half set, so
 the server won't start in a broken state. Keys stay on the server, never reach the browser or the model, and are
 named in `.env.example`.
 
@@ -355,12 +370,13 @@ Each manifest's `Data` block says:
 | `Kind` | Public, Personal | Personal Sources are off by default and show a note on the start page |
 | `ToModel` | Text, Metadata only, Never | What reaches the AI provider. Zotero's `FullText` setting becomes this |
 | `Hosting` | Anywhere, Home only | A Home-only Source refuses to start in Production with Cloudflare Access off |
-| `InExport` | Passages, Titles only | What an export keeps. See below |
 
-**Export and backups. Sean decides:** should exports and off-site backups keep the text of Passages from Personal
-Sources? Today they keep Zotero's abstracts and full-text parts. **Judgement:** keep them in backups (they are your
-own copy), and let an export leave Personal Passages out, with a tick-box that is off by default, since exports are
-for sharing.
+**Exports.** Decided 13 December 2026: the reader chooses at export time. When a journey cites any Personal Source,
+the export asks whether to include those Passages' text. Left out, a Passage keeps its Source, title and locator, so
+its citation still reads, but not its text. Today an export always keeps Zotero's abstracts and full-text parts.
+
+**Backups** copy the whole database, Personal Passages included. **Judgement:** that is right, since they are your own
+copy.
 
 With Access on, Fly serves only the emails you allow, so a Personal Source there is a choice, not a leak. Hosting rules
 only need to stop a Personal Source on a server anyone can reach.
@@ -442,6 +458,16 @@ On one branch, two steps, each with its own commits.
 5. **Test before going further:** 20 Xperience Concepts. Continue if the docs answer within 3 seconds and at least 9
    in 10 citations, checked by hand, support their sentence.
 
+**Next slice: the Git repository.** Public GitHub repositories first, as they need no token and work on Fly, then
+local folders and private repositories:
+
+1. Download a pinned commit's archive, unpack it safely within caps, and index it in FTS5.
+2. Complement Concepts with ranked Code Passages.
+3. Build the outline: projects, dependencies, public types, features.
+4. Add Concept anchors and "Start from a Source", for the explore role.
+5. **Test:** explore one large repository you know, such as the Kentico Community Portal, and judge whether the
+   journey stays on that repository's code and names its patterns and dependencies correctly.
+
 **What Claude Code would build on the UI side:**
 
 - The start page lists Sources from `/api/sources`, each with a tick-box, its name and, for Personal Sources, the data
@@ -449,7 +475,8 @@ On one branch, two steps, each with its own commits.
 - `Sources.tsx` and `citations.ts` draw Passages by `presentation` and show each Source's name and credit from its
   manifest, with no `isFromZotero` branches. Links come only from the Passage's server-built `link`.
 - The line under the text, which says what was really used, lists each Source's `SourceUse`.
-- Later, with the codebase: the Code renderer, and a "Start from a Source" browser for anchored journeys.
+- With the Git repository: the Code renderer; a "Start from a Source" picker that browses projects, dependencies,
+  API and features; and the export question about Personal Sources.
 
 ## Risks
 
@@ -459,38 +486,49 @@ On one branch, two steps, each with its own commits.
   `McpSource` should log, and record Unreachable, when a result can't be read.
 - **Private text in prompts.** Code and libraries go to the AI provider. The data flags and defaults are the defence;
   the reader's choice is the decision.
-- **Secrets in a codebase.** The deny list must be right before the codebase Source ships.
-- **Google's limits** could make the Photos Source not worth building at all.
+- **Secrets in a repository.** The deny list must be right before the Git repository Source ships.
+- **Large repositories on Fly.** Disk is small. The caps on archive size and file count decide which repositories
+  fit.
+- **Hostile archives.** Paths in a tar archive can point outside their folder. Every entry is checked before it is
+  written.
 
-## Decisions for you
+## Decisions
 
-1. **In-process interface with `McpSource`, or MCP for every Source?** I recommend the first.
-2. **Kentico docs first?** I recommend it: public, no credentials, works on Fly, and it serves your Kentico learning
-   trial.
-3. **May Kentico documentation text be quoted in Passages and kept in journeys?** I found no licence statement.
-4. **Explore role: are anchors the right idea**, and should the model choose Related Topics from the Source's own
+Decided on 13 December 2026:
+
+1. **Plugin mechanism:** the in-process interface, with `McpSource` for remote MCP servers.
+2. **Kentico documentation and guides:** may be used, through Kentico's docs MCP server. You work at Kentico.
+3. **Exports:** the reader decides at export time whether Personal Sources' text goes in.
+4. **Google Photos:** dropped. A Git repository, from GitHub or a local folder, takes its place, aimed at exploring a
+   large repository's APIs and features alongside patterns, tools and dependencies.
+
+Still open:
+
+5. **Kentico docs first, then the Git repository?** I recommend that order: the docs are smaller and need no new
+   storage, and the repository brings the explore role with it.
+6. **Explore role: are anchors the right idea**, and should the model choose Related Topics from the Source's own
    structure?
-5. **Exports and Personal Sources:** keep their Passages, or leave them out by default?
-6. **Plex: titles and summaries only, never watch history?**
-7. **Google Photos: the Picker, Takeout, or not at all?**
-8. **Kentico's open source repos: cloned and read as a codebase at home, or through GitHub on Fly?** GitHub's code
-   search is 10 requests a minute.
+7. **Which repositories first?** Public GitHub ones such as Kentico's, or your local working copies?
+8. **Plex: titles and summaries only, never watch history?**
 
 ## What this asks of storage and hosting
 
 - One schema change, replacing the single migration: Source IDs on journeys, `SectionSource`, general Passage and
-  Asset fields, Concept anchors. Export v8.
+  Asset fields, Concept anchors. Export v8. The Git repository adds an FTS5 index of each repository's files and its
+  outline.
 - No new runtime in the image for the first slice. MCP over HTTPS is a .NET package.
 - A media proxy endpoint when Plex arrives, behind the same Access and cross-site checks as the rest of `/api`, with
   its own limit on requests.
 - `.env.example`, `docs/sources.md` and the README's hosting pages gain each Source's settings.
-- The codebase Source needs a read-only volume in `compose.yaml`.
+- The Git repository Source needs disk for archives and indexes, with caps, and a read-only volume in `compose.yaml`
+  for local folders.
 
 ## Not verified
 
 - The shape of `kentico_docs_search` results, their speed, and whether they cover the guides.
-- The licence of Kentico's documentation.
 - Whether Plex's API needs a Plex Pass, and its rate limits. How poster URLs behave with a JWT token.
 - `ModelContextProtocol.Core` 2.4.1's own dependencies, and whether they fit the package rules.
-- Google Takeout's sidecar format today.
-- Nothing was compiled or run, and no MCP server, Plex server or Google API was called.
+- The host GitHub's archive redirect points to, which the fixed-host rule must allow, and real archive sizes for large
+  repositories.
+- How much a light public-API scan misses compared with Roslyn.
+- Nothing was compiled or run, and no MCP server, Plex server or GitHub API was called.
