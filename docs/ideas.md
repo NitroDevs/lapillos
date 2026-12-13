@@ -1,0 +1,150 @@
+# Ideas not built yet
+
+Plans and ideas for Lapillos that are not built, with what was found when they were looked into. Facts about other
+services were checked in December 2026 and may have changed. An idea marked **Decided** has an agreed design; the rest
+are starting points.
+
+## Sources
+
+### Plex
+
+**Decided** (13 December 2026), and next after code repositories: the reader's Plex library as a Source, both to
+complement a Concept ("film noir" cites films in the library) and to explore directly (from Simon & Garfunkel to the
+Mamas and the Papas, through the artists in the library). Home only, since the Plex server is on the home network.
+
+- **What is read.** Titles, summaries and metadata (year, genres, cast, collections) only. Never watch history, ratings
+  or play counts, and the start page says so. Plex
+  [publishes its server's API](https://developer.plex.tv/pms/): library sections, items by `ratingKey`, and search.
+- **Settings.** `Sources:Plex:Url` and `Sources:Plex:Token`, and `Sources:Plex:ServerId` only when Plex can't be
+  reached at start. The token stays on the server. Its own text counts as the reader's, so an export can leave it out.
+- **Links back to Plex, for every item.** Not a setting: every Plex Passage and item links to Plex Web, where the reader
+  can press play. The link is built by the server, never taken from text:
+  `https://app.plex.tv/desktop#!/server/{machineIdentifier}/details?key=%2Flibrary%2Fmetadata%2F{ratingKey}`. The base is
+  fixed in the code. `machineIdentifier` comes from Plex's `/identity` at start (or `Sources:Plex:ServerId`), checked as
+  hexadecimal, and `ratingKey` from each result, checked as digits. `app.plex.tv` is the Source's one link host. No
+  token goes in the link. The web app opens it in a new tab under a fixed "Open in Plex" label. The Passage's locator is
+  its `ratingKey`, and import rebuilds the link from the importing server's own Plex settings, or drops it.
+- **Posters** need the token, so they come through a media proxy, `GET /api/media/{source}/{key}`, which fetches the
+  image, checks its type and size, and serves it from the app, behind the same checks as the rest of `/api` and with a
+  limit of its own. The content security policy stays as it is. Plex Passages are drawn as a `Record`.
+- **Not checked yet**: whether the API needs a Plex Pass, its rate limits, how posters behave with Plex's newer
+  expiring tokens, and whether an `app.plex.tv` link opens the Plex app on a phone.
+
+### More from code repositories
+
+- **Private GitHub repositories**, with `Sources:Git:Token`, read access to Contents only. GitHub allows 5,000 requests
+  an hour with a token, and a private archive's download link lasts five minutes.
+- **Other Git hosts, and history or blame**, would need Git in the image or a library such as LibGit2Sharp. Wait for a
+  real need: files at one commit cover APIs, features, patterns and dependencies.
+- **A deeper public API scan.** Roslyn would give exact C# symbols and references, but is a large dependency. Measure
+  what the light scan misses on a real repository first.
+
+### Trusted websites
+
+Text from a short list of trusted sites, through OpenAI's web search with allowed domains (up to 100, subdomains
+included). Deferred: it is OpenAI's only, starts text 5 to 10 seconds later, costs a few cents more per Concept, and
+gives a URL and title for each citation, not the passage ([ADR 0003](adr/0003-fetch-sources-before-writing.md)).
+
+- Start with cache-only mode (`external_web_access: false`), at most two searches per Concept, and the search in the
+  writing call only: reports say structured output empties its citations.
+- Keep the list in configuration, with one switch for the group. Accept only https addresses on the list that OpenAI
+  reports as consulted. Its citations must be prominent, clickable links.
+- A first list: `plato.stanford.edu`, `britannica.com`, `ourworldindata.org`, `quantamagazine.org`, `openstax.org`,
+  `nasa.gov`, `noaa.gov`, `usgs.gov`, `si.edu`. Leave out sites where the public can post, whole suffixes such as
+  `.edu`, and `nature.com`, which is partly paywalled and blocks OpenAI's fetcher.
+- If text starting late is a problem, offer it as a "Check trusted sites" button.
+- Time 20 requests before committing to it.
+
+### YouTube
+
+- **A "Search YouTube" link** for the Concept needs no key, quota or terms work.
+- **Videos found and played in the app** need a Google Cloud project and key, 100 searches a day by default, a published
+  privacy policy and YouTube's terms linked, each video's "made for kids" status, stored data refreshed or deleted within
+  30 days, and players of at least 200 by 200 pixels with nothing over them, so in a fixed panel, not on the map. Keep
+  YouTube's order; no scores of our own.
+- **Transcripts are out**: downloading them needs permission to edit the video. A video can be offered to watch, never
+  cited.
+- Openverse is not worth adding: its results repeat Wikimedia Commons, and it doesn't verify licences.
+
+### Checking that a citation supports its sentence
+
+After the text arrives, a separate call returns, for each cited sentence, an exact quote from its Passage that supports
+it, or none. The server checks the quote is in the Passage and removes citations that fail. About 1.5¢ more per
+Concept, and no delay to the text. Still "cited", never "verified": the model judges support.
+
+### Wikipedia's images through the server
+
+The browser loads a Concept's image from Wikimedia, which sees the reader's address. The server could fetch and serve
+it instead, as Plex's posters would be.
+
+### The reader's default Sources
+
+The start page could fill its Source tick-boxes from the reader's defaults, with "Make these my defaults". A journey
+copies them when it starts, so changing the defaults never changes a journey.
+
+### Markdown with citation keys
+
+A journey exported as Markdown, with `[@citekey]` citations from Zotero's citation keys, ready for notes or a paper
+that use the same `.bib` file.
+
+## Exploring
+
+### A side chat about a Concept
+
+Noted 13 December 2026. A chat beside the map about the open Concept, seeded with it and its nearest neighbours, where
+the reader can ask, go deeper or digress. A break from the focused, guided exploration. The chat is kept but not
+exported. It could:
+
+- add Concepts to the journey, where the model thinks they fit best;
+- start a new journey in the background, which takes the current journey's settings and shows as a link from one
+  journey to the other, "from the two dimensions of a journey into a third". Such a journey could start anchored to a
+  Source's item;
+- bring in a Concept with no link yet, joined to the journey later by a bridge.
+
+### More
+
+- **Archiving journeys**, from the first plan: an archived journey leaves the library's main list but keeps everything,
+  and can be resumed.
+- **Deleting one Concept.** Its branch goes with it, so it needs its own design.
+- **Searching by meaning.** Cost isn't the obstacle (about $0.10 to embed 10,000 Concepts), but it means a call per
+  search, vectors to keep current, and results that are hard to explain. If keyword search misses things, first have
+  the model give a few other names for each Concept, and index those.
+- **More kinds of Asset**: audio, video and PDFs, kept as addresses, never files.
+
+## AI providers
+
+- **A cheaper model for Related Topics only**, such as Claude Haiku or Gemini Flash-Lite, could about halve the cost
+  of a Concept.
+- **A provider per journey**, if it is ever asked for. Each Section already records its model.
+- **A key per person, entered in the app**, needs sign-in first, and keys stored encrypted, write-only and never shown
+  again.
+- **Tests against the real providers**, run only when a key is set, never in GitHub Actions unless secrets are added
+  on purpose: text streams and stops when cancelled, the Related Topics JSON reads, citations come in the `[n]` form,
+  and a wrong key's message doesn't contain the key.
+- **Prompt caching** isn't worth it while the fixed instructions are a few hundred tokens. Look again if they grow.
+
+## Hosting
+
+- **Installing it as an app.** An icon and a manifest with 192 and 512 pixel icons give a full-screen app on phones.
+  Skip the service worker: offline use is of little value when writing needs a provider, and one app's service worker
+  broke its Access sign-in. Access may block the manifest, which then needs loading with credentials. An installed app
+  on an iPhone keeps its storage apart from Safari, so it signs in once more. Test Access's sign-in there first.
+- **Losing less than a day.** [Litestream](https://litestream.io/) copies changes about every second, at the cost of a
+  second process.
+
+### Inviting others
+
+Before Lapillos holds other people's journeys:
+
+- Sign-in for each person, per-person spending limits, and every request checked against the journey's owner, with
+  tests. The owner is a stable id, not an email address.
+- Three promises, and what they take: that people can't see each other's journeys (easy); that whoever runs it doesn't
+  casually see them (no text in logs, few people with access, encrypted copies); and that whoever runs it can't see
+  them even if they try. The last isn't possible here, since the server reads every Concept to write the prompt. A
+  copy each person runs themselves is the honest route, so keep the app one self-contained container.
+- Decide between hosting for others and each person running their own copy before building sharing further.
+- Data protection law exempts purely personal or household use. Hosting other people's data may not be, and brings
+  duties such as answering access and deletion requests and reporting breaches. Get proper advice before inviting
+  people beyond family and friends.
+- Provider data policies apply to whatever is sent: OpenAI keeps abuse-monitoring logs for up to 30 days by default,
+  even with response storage off.

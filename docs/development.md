@@ -92,6 +92,12 @@ keeping the database before it renamed beside it.
 
 The search table is not part of EF Core's model, so the generated migration leaves it out. Put the `ConceptSearch`
 statements back, at the end of `Up` and the start of `Down`: `git diff` shows them. The search tests fail without them.
+`LapillosDb.IndexAsync` keeps the search table up to date, not triggers: some SQLite migrations rebuild a table by
+dropping it, and dropping a table drops its triggers.
+
+Store times as UTC `DateTime`, not `DateTimeOffset`: EF Core can't sort or compare `DateTimeOffset` in SQLite. The
+database has to be on a local disk, never a network share, as SQLite's write-ahead log doesn't work over one, and only
+one server may use it at a time ([ADR 0001](adr/0001-relational-sqlite-ef-core.md)).
 
 ## Tests
 
@@ -121,6 +127,17 @@ The test of the content security policy runs against the built web app, which th
 
 GitHub Actions runs every check, these included, on each push to any branch and on pull requests. Each run keeps the Playwright report
 and screenshots as an artifact named `playwright`.
+
+### Checking the writing by hand
+
+The tests can't tell whether a real model writes well. Before offering a new provider, model or Source, explore about
+20 Concepts with it, ambiguous and obscure names among them, and check by hand that:
+
+- text starts within about 3.5 seconds, and a Source answers within its 3 seconds;
+- the Related Topics read as well as with the provider used before;
+- citations keep the `[n]` form, and at least 9 in 10 of them support their sentence.
+
+**Costs**, in the Menu, then shows what those Concepts really cost.
 
 ## Screenshots
 

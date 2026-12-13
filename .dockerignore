@@ -2,7 +2,6 @@
 .github/
 .claude/
 docs/
-specs/
 tests/
 **/bin/
 **/obj/

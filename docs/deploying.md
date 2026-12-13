@@ -1,6 +1,6 @@
 # Deploying
 
-The plan, from [the hosting report](research/hosting.md): one container on Fly.io with a small disk, reached only
+The plan, from [ADR 0006](adr/0006-one-container-behind-cloudflare-access.md): one container on Fly.io with a small disk, reached only
 through a Cloudflare Tunnel, with Cloudflare Access letting in one email address. Nothing here has been deployed yet.
 To run it on a computer at home instead, see [Hosting at home](hosting-at-home.md).
 
