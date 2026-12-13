@@ -50,6 +50,9 @@ jobs:
       - name: Web build
         run: npm --prefix src/web run build
 
+      - name: Web formatting
+        run: npm --prefix src/web run format:check
+
       - name: Install Chromium for Playwright
         working-directory: src/web
         run: npx --no playwright install --with-deps chromium

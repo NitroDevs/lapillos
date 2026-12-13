@@ -46,4 +46,9 @@
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
   </ItemGroup>
 
+  <!-- Static analysis, in every project's build: see Directory.Build.props. -->
+  <ItemGroup Label="Analyzers">
+    <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.38.0.16364" />
+  </ItemGroup>
+
 </Project>
