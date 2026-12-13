@@ -35,6 +35,11 @@ An export always names each passage's Source. Whoever exports chooses whether te
 Zotero) goes in the file: `GET /api/journeys/{id}/export?personalText=false` leaves that text out and marks each such
 passage `textKeptBack`, and the file still imports. Public Sources' text is always kept.
 
+With sign-in on, personal Sources (Zotero, and folders on the server's disk) are for admins only: a reader isn't
+offered them, can't browse them, and a journey they write from doesn't use them. Setting `Sources:{id}:Everyone` to
+`true` opens one to everyone, such as `Sources:zotero:Everyone` or, for folders, `Sources:git:Everyone`. Public
+Sources are everyone's. See [Sign-in and sharing](sign-in-and-sharing.md#who-may-do-what).
+
 ## Wikipedia
 
 Tick **Use Wikipedia** when starting a journey to have its text written from Wikipedia. It is off by default. Before

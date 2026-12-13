@@ -49,7 +49,7 @@ public static class JourneyImport
     /// the same Access and other-site checks as the rest of the api.
     /// </summary>
     public static async Task<IResult> HandleAsync(
-        HttpRequest request, JourneyWriter writer, SourceRegistry sources, CurrentPerson me, CancellationToken ct)
+        HttpRequest request, JourneyWriter writer, SourceRegistry sources, SourceAccess access, CurrentPerson me, CancellationToken ct)
     {
         if (request.ContentLength > MaxBytes) return TooLarge();
         byte[] file;
@@ -68,7 +68,10 @@ public static class JourneyImport
 
         try
         {
-            var (journey, lastRead) = Build(Read(file), me.Id, DateTime.UtcNow, [.. sources.All.Select(s => s.Manifest.Id)]);
+            // A reader's journey goes on writing only from the Sources they may use.
+            var grant = access.For(me);
+            var (journey, lastRead) = Build(
+                Read(file), me.Id, DateTime.UtcNow, [.. sources.All.Select(s => s.Manifest.Id).Where(grant.MayUse)]);
             await writer.ImportAsync(journey, lastRead);
             return Results.Json(View.Of(journey, me.ReaderName), JourneyEndpoints.Json);
         }

@@ -55,6 +55,7 @@ public static class LapillosApp
         app.UseSignIn();
         app.MapDatabase();
         app.MapSignIn();
+        app.MapPeople();
         app.MapJourneys();
         app.MapSources();
         app.MapModels();

@@ -146,6 +146,7 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
         ConceptRequest request, [EnumeratorCancellation] CancellationToken ct, ILanguageModel? writer = null,
         Action<ModelUsage>? used = null)
     {
+        request = Granted(request);
         var text = CitationFilter.Strip(request.Text);
         // One model writes the whole request, even if the reader switches to another meanwhile.
         writer ??= model.ForRequest(used);
@@ -316,6 +317,8 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
         var query = new SourceQuery(request.Concept, request.Path.FirstOrDefault(), focus, share);
         var found = await Task.WhenAll(ids.Select(async id =>
         {
+            // A Source the one who asks may not use is left out, as if the journey didn't use it.
+            if (request.Grant?.MayUse(id) == false) return (id, (ISource?)null, SourceFinding.Failed(SourceUse.Off));
             if (sources.Find(id) is not { } source) return (id, (ISource?)null, SourceFinding.Failed(SourceUse.Unreachable));
             // A Concept tied to an item of this Source is written from that item, and one below it from that part of the Source.
             var asked = query with
@@ -327,7 +330,7 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
             waiting.CancelAfter(wait ?? source.Manifest.Wait);
             try
             {
-                return (id, source, Within(await source.FindAsync(asked, waiting.Token), id, share));
+                return (id, source, Within(Granted(await source.FindAsync(asked, waiting.Token), id, request.Grant), id, share));
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
@@ -343,6 +346,22 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
         ct.ThrowIfCancellationRequested();
         return found;
     }
+
+    /// <summary>
+    /// The request with the ties to items the one who asks may not use taken away, so that those items are neither read,
+    /// nor offered to the model, nor tied to new topics.
+    /// </summary>
+    private static ConceptRequest Granted(ConceptRequest request) => request.Grant is not { } grant ? request : request with
+    {
+        Anchor = request.Anchor is { } anchor && grant.MayUseItem(anchor.SourceId, anchor.ItemKey) ? anchor : null,
+        Scope = request.Scope is { } scope && grant.MayUseItem(scope.SourceId, scope.ItemKey) ? scope : null,
+    };
+
+    /// <summary>A Source's passages from the items the one who asks may use.</summary>
+    private static SourceFinding Granted(SourceFinding finding, string id, SourceGrant? grant) =>
+        grant is null || finding.Passages.All(p => grant.MayUseItem(id, p.ItemKey))
+            ? finding
+            : finding with { Passages = [.. finding.Passages.Where(p => grant.MayUseItem(id, p.ItemKey))], MediaKey = null };
 
     /// <summary>
     /// A Source's passages that are its own, have text, and fit its share, best first: a Source can't fill the prompt by

@@ -33,6 +33,10 @@ public enum RequestKind
 /// </param>
 /// <param name="Anchor">The item of an explorable Source the Concept is tied to, if it is.</param>
 /// <param name="Scope">The tie of the Concept, or of its nearest tied ancestor, so that the Source keeps to that part of it.</param>
+/// <param name="Grant">
+/// The Sources and items the one who asks may write from. A Source they may not use is recorded as Off, and an item they
+/// may not use is neither read nor tied to. Everything when left out.
+/// </param>
 public record ConceptRequest(
     RequestKind Kind,
     string Concept,
@@ -45,7 +49,8 @@ public record ConceptRequest(
     string? Highlight = null,
     string? Earlier = null,
     ConceptAnchor? Anchor = null,
-    ConceptAnchor? Scope = null);
+    ConceptAnchor? Scope = null,
+    SourceGrant? Grant = null);
 
 public record RelatedTopic(string Name, string Why)
 {

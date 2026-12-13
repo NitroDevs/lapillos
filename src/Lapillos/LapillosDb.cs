@@ -16,6 +16,8 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
 
     public DbSet<Session> Sessions => Set<Session>();
 
+    public DbSet<SignInLink> SignInLinks => Set<SignInLink>();
+
     /// <summary>
     /// Loads the map of a Knowledge Journey, or nothing if it does not exist or belongs to someone else. Text can
     /// be long, so only the Sections of the Concept <paramref name="withTextOf"/> are loaded, with its earlier text, and
@@ -138,9 +140,10 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
         {
             person.ToTable("People");
             person.Property(p => p.Name).HasMaxLength(Readers.MaxName);
-            // Unique whatever its case, as SQLite compares it.
+            // Unique whatever its case, as SQLite compares it, among People who aren't removed: a removed Person's address
+            // can be invited again.
             person.Property(p => p.Email).HasMaxLength(Lapillos.People.MaxEmail).UseCollation("NOCASE");
-            person.HasIndex(p => p.Email).IsUnique();
+            person.HasIndex(p => p.Email).IsUnique().HasFilter("RemovedAt IS NULL");
             person.Property(p => p.Role).HasConversion<string>().HasMaxLength(10);
             person.HasOne<Person>().WithMany().HasForeignKey(p => p.InvitedById).OnDelete(DeleteBehavior.Restrict);
             // The owner, made with the database. The database sets when, and SignInSetup their name.
@@ -169,6 +172,15 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             session.Property(s => s.Device).HasMaxLength(Lapillos.People.MaxDevice);
             session.Property(s => s.HowSignedIn).HasConversion<string>().HasMaxLength(20);
             session.HasOne<Person>().WithMany().HasForeignKey(s => s.PersonId).OnDelete(DeleteBehavior.Cascade);
+        });
+        model.Entity<SignInLink>(link =>
+        {
+            link.ToTable("SignInLinks");
+            link.Property(l => l.TokenHash).HasMaxLength(64);
+            link.HasIndex(l => l.TokenHash).IsUnique();
+            link.Property(l => l.Kind).HasConversion<string>().HasMaxLength(10);
+            link.HasOne<Person>().WithMany().HasForeignKey(l => l.PersonId).OnDelete(DeleteBehavior.Cascade);
+            link.HasOne<Person>().WithMany().HasForeignKey(l => l.CreatedById).OnDelete(DeleteBehavior.Restrict);
         });
         model.Entity<CrossLink>(link =>
         {

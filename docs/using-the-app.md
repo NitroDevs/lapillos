@@ -87,11 +87,12 @@ The web app uses these endpoints:
 | `GET /api/journeys/{id}/concepts/{conceptId}/versions/{version}/sections` | That version's Sections, as `sections` gives the current ones. |
 | `POST /api/journeys/{id}/concepts/{conceptId}/versions/{version}/restore` | Brings that version back, keeping the current one as another. Returns the versions. `409` while the Concept is being written. |
 
-Exports are now version 11. Version 7 added each Section's provider, version 9 names every passage's Source by its
+Exports are now version 12. Version 7 added each Section's provider, version 9 names every passage's Source by its
 id, keeps each Source's own fields (its locator, link, byline and handle) in the same shape for all of them, and can
 leave out text from the reader's own Sources, as in [Sources](sources.md#how-sources-fit-together), and version 10
-gives a Concept tied to an item in a Source, such as a file in a repository, its `anchor`. Version 11 changed only the
-database, for sign-in, so its files are written as version 10's are. Files of version 5 to 10 still import.
+gives a Concept tied to an item in a Source, such as a file in a repository, its `anchor`. Versions 11 and 12
+changed only the database, for sign-in, so their files are written as version 10's are. Files of version 5 to 11 still
+import.
 
 ## Sharing journeys
 

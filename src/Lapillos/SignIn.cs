@@ -188,6 +188,24 @@ public static class SignInCodes
 
     /// <summary>400: not an email address, or one missing where it is needed.</summary>
     public const string EmailInvalid = "emailInvalid";
+
+    /// <summary>400: a role that is neither <c>admin</c> nor <c>reader</c>.</summary>
+    public const string RoleInvalid = "roleInvalid";
+
+    /// <summary>400: an invite's days outside 1 to 30.</summary>
+    public const string DaysInvalid = "daysInvalid";
+
+    /// <summary>400: a note longer than the most kept, or on more than one line.</summary>
+    public const string NoteInvalid = "noteInvalid";
+
+    /// <summary>409: the change would leave no admin who isn't removed.</summary>
+    public const string LastAdmin = "lastAdmin";
+
+    /// <summary>409: what was asked doesn't exist in this sign-in mode, such as invites with no sign-in.</summary>
+    public const string NotInThisMode = "notInThisMode";
+
+    /// <summary>403: a change to the api without <c>X-Requested-With: XMLHttpRequest</c>, while sign-in is on.</summary>
+    public const string RequestRefused = "requestRefused";
 }
 
 public record PersonView(Guid Id, string Name, string? Email, bool EmailConfirmed, PersonRole Role)
@@ -233,6 +251,7 @@ public static class SignIn
     public static RouteHandlerBuilder OpenToAll(this RouteHandlerBuilder route) => route.WithMetadata(new OpenToAll());
     public static RouteGroupBuilder OpenToAll(this RouteGroupBuilder group) => group.WithMetadata(new OpenToAll());
     public static RouteHandlerBuilder AdminOnly(this RouteHandlerBuilder route) => route.WithMetadata(new AdminOnly());
+    public static RouteGroupBuilder AdminOnly(this RouteGroupBuilder group) => group.WithMetadata(new AdminOnly());
 
     /// <summary>
     /// Finds the Person for every request to <c>/api</c>, by the mode, after Access's check, the refusal of other sites'
@@ -377,6 +396,8 @@ public static class SignIn
             return Results.NoContent();
         });
 
+        app.MapPost("/api/sign-in/link", UseLinkAsync).OpenToAll();
+
         var me = app.MapGroup("/api/me");
         me.MapGet("", (CurrentPerson me) => Results.Json(PersonView.Of(me), Json));
 
@@ -466,7 +487,7 @@ public static class SignIn
                 .OrderBy(p => p.CreatedAt).ThenBy(p => p.Id).FirstOrDefaultAsync(ct)
             : null;
         var personId = person?.Id ?? Guid.CreateVersion7();
-        if (email is not null && await db.People.AnyAsync(p => p.Email == email && p.Id != personId, ct))
+        if (email is not null && await db.People.AnyAsync(p => p.Email == email && p.RemovedAt == null && p.Id != personId, ct))
             return Problem(StatusCodes.Status409Conflict, SignInCodes.EmailTaken, $"Someone in Lapillos already has {email}.");
 
         if (person is null)
@@ -514,11 +535,51 @@ public static class SignIn
         return Results.Json(PersonView.Of(current), Json);
     }
 
+    /// <summary>
+    /// Uses a sign-in link, in Links mode: makes a session for its Person and sets the cookie. The token is used once, even
+    /// when two requests arrive together. A link emailed to the Person confirms their address.
+    /// </summary>
+    private static async Task<IResult> UseLinkAsync(
+        TokenRequest request, HttpContext http, LapillosDb db, SignInSettings settings, TimeProvider time, CancellationToken ct)
+    {
+        if (settings.Mode != SignInMode.Links || !Tokens.LooksLikeOne(request.Token)) return LinkUnknown();
+        var now = time.GetUtcNow().UtcDateTime;
+        var hash = Tokens.Hash(request.Token!);
+        var found = await db.SignInLinks.AsNoTracking()
+            .Join(db.People.Where(p => p.RemovedAt == null), l => l.PersonId, p => p.Id, (l, p) => new { Link = l, Person = p })
+            .FirstOrDefaultAsync(f => f.Link.TokenHash == hash, ct);
+        if (found is null) return LinkUnknown();
+        if (found.Link.UsedAt is not null) return Problem(StatusCodes.Status410Gone, SignInCodes.LinkUsed, "This link has been used.");
+        if (found.Link.ExpiresAt <= now)
+            return Problem(StatusCodes.Status410Gone, SignInCodes.LinkExpired, "This link has run out. Ask for a new one.");
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var claimed = await db.SignInLinks
+            .Where(l => l.Id == found.Link.Id && l.UsedAt == null && l.ExpiresAt > now)
+            .ExecuteUpdateAsync(s => s.SetProperty(l => l.UsedAt, now), ct);
+        if (claimed == 0) return Problem(StatusCodes.Status410Gone, SignInCodes.LinkUsed, "This link has been used.");
+
+        var person = found.Person;
+        var emailed = found.Link.Kind == SignInLinkKind.Emailed;
+        if (emailed && !person.EmailConfirmed)
+        {
+            await db.People.Where(p => p.Id == person.Id).ExecuteUpdateAsync(s => s.SetProperty(p => p.EmailConfirmed, true), ct);
+            person.EmailConfirmed = true;
+        }
+        var sessionId = await Sessions.StartAsync(
+            db, http, settings, person.Id, emailed ? HowSignedIn.EmailLink : HowSignedIn.CopiedLink, now, ct);
+        await transaction.CommitAsync(ct);
+
+        var current = CurrentPerson.Of(person, sessionId);
+        CurrentPerson.Set(http, current);
+        return Results.Json(PersonView.Of(current), Json);
+    }
+
     /// <summary>An invite that can still be used, or why not, as the api answers it.</summary>
     private static async Task<(Invite? Invite, IResult? Problem)> FindInviteAsync(
         LapillosDb db, SignInSettings settings, string? token, DateTime now, CancellationToken ct)
     {
-        var unknown = Problem(StatusCodes.Status404NotFound, SignInCodes.LinkUnknown, "This link isn't one Lapillos made.");
+        var unknown = LinkUnknown();
         // There are no invites with no sign-in: everyone is the owner.
         if (settings.Mode == SignInMode.None || !Tokens.LooksLikeOne(token)) return (null, unknown);
         var hash = Tokens.Hash(token!);
@@ -534,9 +595,13 @@ public static class SignIn
         return (invite, null);
     }
 
-    private static string? Name(string? text) => Readers.Tidy(text) is { Length: <= Readers.MaxName } name ? name : null;
+    /// <summary>404 for a token no link has: never made, or replaced by a newer one, whose old token isn't kept.</summary>
+    public static IResult LinkUnknown() => Problem(StatusCodes.Status404NotFound, SignInCodes.LinkUnknown,
+        "This link isn't one Lapillos made, or a newer link has replaced it.");
 
-    private static IResult NameProblem() => Problem(StatusCodes.Status400BadRequest, SignInCodes.NameInvalid,
+    public static string? Name(string? text) => Readers.Tidy(text) is { Length: <= Readers.MaxName } name ? name : null;
+
+    public static IResult NameProblem() => Problem(StatusCodes.Status400BadRequest, SignInCodes.NameInvalid,
         $"Give a name, of {Readers.MaxName} characters at most.");
 }
 

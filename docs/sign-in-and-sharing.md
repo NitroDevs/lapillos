@@ -7,21 +7,52 @@ the end.
 
 ## What is built
 
-The server's first slice, the People, roles and modes, with the setup link and Links mode's sessions so that Access
-and Links modes can be used at all:
+The server's first two slices. The first, the People, roles and modes, with the setup link and Links mode's sessions:
 
 - `SignIn:Mode`, `PublicUrl`, `AllowHttp` and `SessionDays`, and the refusals to start in [Settings](#settings).
   `Access:Enabled=true` now stops the server starting, with a message saying to use `SignIn:Mode=Access`.
-- The People, Invites and Sessions tables, data version 11. Journeys belong to a Person: the owner, an admin with a fixed
-  id, is made with each new database, and what they made with no sign-in stays theirs when they take the setup link.
+- The People, Invites and Sessions tables. Journeys belong to a Person: the owner, an admin with a fixed id, is made with
+  each new database, and what they made with no sign-in stays theirs when they take the setup link.
 - Who each request is in every mode, `notInvited`, `signedOut` and `adminOnly`, and the role check on today's admin
   routes, `GET /api/costs` among them.
 - The setup link in the log, `GET /api/sign-in`, `POST /api/invites/look` and `accept`, `POST /api/sign-out`, `/api/me`
   with its sessions, and the held database's code.
 
-Not built yet: the admin's invites and People routes, copied and emailed sign-in links, `X-Requested-With` on
-changes, personal Sources for admins only, per-Person limits and costs, sharing and public links. Until the admin's
-invite routes exist, the setup link is the only way in for anyone but the owner.
+The second, invites and People, data version 12:
+
+- The admin's routes in [Admin](#admin): invites made, listed, copied again and revoked, and People listed, changed,
+  signed out and removed. `GET /api/admin/people` has no `costThisMonth` until slice 4.
+- Sign-in links an admin copies, and `POST /api/sign-in/link` to use one. The SignInLinks table; only `Copied` links
+  are made until slice 3 emails them.
+- `X-Requested-With: XMLHttpRequest` on every change to `/api` while sign-in is on, else 403 `requestRefused`.
+- Personal Sources for admins only, with `Sources:{id}:Everyone`, as in [Who may do what](#who-may-do-what).
+- A removed Person's address can be given to someone else: People's email is unique only among those not removed.
+
+What the routes do that the tables below leave open, for the web app:
+
+- `POST /api/admin/invites` answers `{ invite, link, sent }`, `invite` as one entry of the list. `sent` is always false
+  until slice 3: `send` is accepted and does nothing yet. In None mode it is 409 `notInThisMode`, as there is nobody to
+  invite. `role` is required. Refusals are 400 `roleInvalid`, `daysInvalid` (outside 1 to 30), `noteInvalid` (over 100
+  characters), `emailInvalid`, and 409 `emailTaken`.
+- `POST /api/admin/invites/{id}/link` answers as making one does. An invite that isn't open is 410 `linkUsed`,
+  `linkExpired` or `linkRevoked`. The old link then answers `linkUnknown`, saying a newer link may have replaced it.
+- `DELETE /api/admin/invites/{id}` is 204, also for one already revoked, and 410 `linkUsed` for a used one.
+- The setup link isn't listed: it is the log's, not an admin's. An unknown id is 404 on every route.
+- `GET /api/admin/people` lists removed People too, oldest first: `{ id, name, email, emailConfirmed, role, createdAt,
+  lastSeenAt, sessions, journeys, removed, removedAt }`. `lastSeenAt` and `sessions` count unexpired sessions, so they
+  are null and 0 in Access mode, which has none.
+- `PUT /api/admin/people/{id}` answers the Person as `GET /api/me` does. A new email isn't confirmed; it can't be
+  cleared. 404 for a removed Person, 400 `roleInvalid` or `nameInvalid`, 409 `emailTaken` or `lastAdmin`. Two admins
+  demoting each other at once can't both succeed.
+- `POST /api/admin/people/{id}/sign-in-link` answers `{ link, expiresAt }`, 24 hours, in Links mode only: elsewhere 409
+  `notInThisMode`. Each copy is its own link; a newer one doesn't stop an older one. Removing the Person stops them.
+- `POST /api/sign-in/link` with `{ token }` answers the Person and sets the cookie, as accepting an invite does, or
+  `linkUnknown`, `linkUsed` or `linkExpired`. A copied link doesn't confirm the address.
+- `POST /api/admin/people/{id}/sign-out` is 204, and signs the admin out too if it is them.
+- `DELETE /api/admin/people/{id}` is 204, also for one already removed, and 409 `lastAdmin` for the last admin. It ends
+  their sessions and unused sign-in links. Their journeys stay, and invites they made stay open.
+
+Not built yet: emailed sign-in links and invites, per-Person limits and costs, sharing and public links.
 
 Enums in the api are camelCase strings: `mode` is `none`, `access` or `links`, and `role` is `admin` or `reader`.
 
@@ -122,7 +153,7 @@ The data version goes up by one, with no upgrade: an older database is held, as 
 | --- | --- |
 | `Id` | A new `Guid` (version 7). What every other table refers to. Never an email address |
 | `Name` | Shown on the Concepts they make. At most 100 characters, on one line |
-| `Email` | Unique, case-insensitive, or empty. Where sign-in links go, and what Access's email is matched with |
+| `Email` | Unique among People not removed, case-insensitive, or empty. Where sign-in links go, and what Access's email is matched with |
 | `EmailConfirmed` | True once a link sent to the address has been used, or Access has named it |
 | `Role` | `Admin` or `Reader` |
 | `CreatedAt`, `InvitedById` | |
@@ -312,9 +343,10 @@ limit, in slice 4. The 429 says which limit was reached, as `code`: `personLimit
 
 ## The api
 
-Every error is JSON with `code` and `message`, as the api's are now. New codes: `signedOut` (401), `notInvited`,
-`adminOnly`, `requestRefused` (403), `linkUnknown` (404), `linkUsed`, `linkExpired`, `linkRevoked` (410), `lastAdmin`,
-`emailTaken` (409), `personLimit`, `appLimit`, `tooManyEmails` (429).
+Every error is JSON with `code` and `message`, as the api's are now. New codes: `nameInvalid`, `emailInvalid`,
+`roleInvalid`, `daysInvalid`, `noteInvalid` (400), `signedOut` (401), `notInvited`, `adminOnly`, `requestRefused`
+(403), `linkUnknown` (404), `linkUsed`, `linkExpired`, `linkRevoked` (410), `lastAdmin`, `emailTaken`, `notInThisMode`
+(409), `personLimit`, `appLimit`, `tooManyEmails` (429).
 
 ### Signing in
 
@@ -346,7 +378,7 @@ Every error is JSON with `code` and `message`, as the api's are now. New codes: 
 | `POST /api/admin/invites` | `{ role, days?, note?, email?, send? }`. Returns the invite and its `link`, shown this once. With `send` and email set up, emails it to `email` |
 | `POST /api/admin/invites/{id}/link` | A new link for an open invite, stopping the old one |
 | `DELETE /api/admin/invites/{id}` | Revokes an open invite |
-| `GET /api/admin/people` | `{ id, name, email, role, createdAt, lastSeenAt, sessions, journeys, costThisMonth, removed }` |
+| `GET /api/admin/people` | `{ id, name, email, emailConfirmed, role, createdAt, lastSeenAt, sessions, journeys, costThisMonth, removed, removedAt }` |
 | `PUT /api/admin/people/{id}` | `{ role?, email?, name? }`. 409 `lastAdmin` if it would leave no admin |
 | `POST /api/admin/people/{id}/sign-in-link` | Returns a one-time sign-in `link` for them, for 24 hours |
 | `POST /api/admin/people/{id}/sign-out` | Ends all their sessions |
@@ -419,10 +451,10 @@ Starting points, not limits:
 Each slice is a branch from main, with its tests, and the version goes up in the first slice that changes the
 database.
 
-1. **People, in every mode.** Built, with parts of slice 2: see [What is built](#what-is-built). The People table, `OwnerId` as a Person, `ICurrentPerson`, None mode's owner, Access mode
+1. **People, in every mode.** Built: see [What is built](#what-is-built). The People table, `OwnerId` as a Person, `ICurrentPerson`, None mode's owner, Access mode
    matched by email with `notInvited`, `SignIn:Mode` and `PublicUrl`, `GET /api/sign-in` and `/api/me`, the admin
    check on today's admin routes and the held database's code. Data version up.
-2. **Invites and sessions.** Invites with the setup link in the log, Links mode's cookie and sessions, copied sign-in
+2. **Invites and sessions.** Built. Invites with the setup link in the log, Links mode's cookie and sessions, copied sign-in
    links, the People and invites routes, devices and signing out, `X-Requested-With` on changes, personal Sources for
    admins only.
 3. **Email.** SMTP, emailed sign-in links and invites, the email limits, and the docs for Resend and Postmark.

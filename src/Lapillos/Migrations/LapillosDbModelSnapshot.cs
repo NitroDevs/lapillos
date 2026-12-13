@@ -15,7 +15,7 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261213161937_CreateJourneys";
+    public override string LastMigrationId => "20261213164010_CreateJourneys";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -393,7 +393,8 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.HasIndex("Email")
-                    .IsUnique();
+                    .IsUnique()
+                    .HasFilter("RemovedAt IS NULL");
 
                 b.HasIndex("InvitedById");
 
@@ -502,6 +503,49 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("Sessions");
+            });
+
+        modelBuilder.Entity("Lapillos.SignInLink", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid?>("CreatedById")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("ExpiresAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(10)
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("PersonId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("TokenHash")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime?>("UsedAt")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CreatedById");
+
+                b.HasIndex("PersonId");
+
+                b.HasIndex("TokenHash")
+                    .IsUnique();
+
+                b.ToTable("SignInLinks");
             });
 
         modelBuilder.Entity("Lapillos.Visit", b =>
@@ -728,6 +772,20 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Lapillos.Session", b =>
             {
+                b.HasOne("Lapillos.Person", null)
+                    .WithMany()
+                    .HasForeignKey("PersonId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Lapillos.SignInLink", b =>
+            {
+                b.HasOne("Lapillos.Person", null)
+                    .WithMany()
+                    .HasForeignKey("CreatedById")
+                    .OnDelete(DeleteBehavior.Restrict);
+
                 b.HasOne("Lapillos.Person", null)
                     .WithMany()
                     .HasForeignKey("PersonId")

@@ -21,6 +21,8 @@ public sealed class RunningApp : IAsyncDisposable
         this.app = app;
         this.database = database;
         Client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        // What the web app sends with every change, which the server asks for when sign-in is on.
+        Client.DefaultRequestHeaders.Add("X-Requested-With", "XMLHttpRequest");
     }
 
     /// <param name="settings">More settings, such as <c>"--WritingLimit:PerHour", "2"</c>.</param>

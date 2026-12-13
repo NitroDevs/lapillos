@@ -75,6 +75,34 @@ public class Invite
     public bool IsSetup => CreatedById is null;
 }
 
+/// <summary>How a sign-in link was given.</summary>
+public enum SignInLinkKind
+{
+    /// <summary>Emailed to the Person when they asked for it.</summary>
+    Emailed,
+    /// <summary>Copied by an admin, to send however they like.</summary>
+    Copied,
+}
+
+/// <summary>
+/// A one-time link that signs an existing Person in, in Links mode: emailed on request, or copied by an admin. Only the
+/// SHA-256 of its token is kept.
+/// </summary>
+public class SignInLink
+{
+    public Guid Id { get; set; }
+    public string TokenHash { get; set; } = "";
+    public Guid PersonId { get; set; }
+    public SignInLinkKind Kind { get; set; }
+
+    /// <summary>The admin who copied it, or empty when it was emailed.</summary>
+    public Guid? CreatedById { get; set; }
+
+    public DateTime CreatedAt { get; set; }
+    public DateTime ExpiresAt { get; set; }
+    public DateTime? UsedAt { get; set; }
+}
+
 /// <summary>A signed-in device in Links mode: the cookie's value is the token, and only its SHA-256 is kept.</summary>
 public class Session
 {
@@ -108,6 +136,12 @@ public static class People
     public const int MaxNote = 100;
     public const int MaxEmail = 254;
     public const int MaxDevice = 100;
+
+    /// <summary>How long a sign-in link an admin copies works.</summary>
+    public static readonly TimeSpan CopiedLinkLasts = TimeSpan.FromHours(24);
+
+    /// <summary>The most days an invite can last.</summary>
+    public const int MaxInviteDays = 30;
 
     /// <summary>An email address on its own, as people write one, or null when it isn't one.</summary>
     public static string? Email(string? text)

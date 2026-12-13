@@ -7,15 +7,38 @@ namespace Lapillos;
 /// </summary>
 public static class CrossSiteRequests
 {
-    public static void UseSameSiteApi(this WebApplication app) => app.Use(async (http, next) =>
+    /// <summary>
+    /// Refuses another site's requests to the api. With sign-in on, a request that changes something must also carry
+    /// <c>X-Requested-With: XMLHttpRequest</c>, which the web app sends and no other site's page can add without the browser
+    /// asking the server first.
+    /// </summary>
+    public static void UseSameSiteApi(this WebApplication app)
     {
-        if (http.Request.Path.StartsWithSegments("/api") && IsFromAnotherSite(http.Request))
+        var signIn = app.Services.GetRequiredService<SignInSettings>();
+        app.Use(async (http, next) =>
         {
-            http.Response.StatusCode = StatusCodes.Status403Forbidden;
-            return;
-        }
-        await next(http);
-    });
+            if (http.Request.Path.StartsWithSegments("/api"))
+            {
+                if (IsFromAnotherSite(http.Request))
+                {
+                    http.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    return;
+                }
+                if (signIn.Mode != SignInMode.None && !IsReadOrFromScript(http.Request))
+                {
+                    await SignIn.RefuseAsync(http, StatusCodes.Status403Forbidden, SignInCodes.RequestRefused,
+                        "Lapillos refused this request: it didn't come from the app.");
+                    return;
+                }
+            }
+            await next(http);
+        });
+    }
+
+    /// <summary>True for a request that only reads, or that says it comes from a script, as the web app's do.</summary>
+    public static bool IsReadOrFromScript(HttpRequest request) =>
+        HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method)
+        || string.Equals(request.Headers["X-Requested-With"].ToString(), "XMLHttpRequest", StringComparison.Ordinal);
 
     /// <summary>
     /// True when a browser says another page made the request. Browsers send <c>Sec-Fetch-Site</c> with every request,

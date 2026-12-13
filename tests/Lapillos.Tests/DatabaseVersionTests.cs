@@ -31,6 +31,7 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         [9] = "004CF7F531A6ABA94E79D3C911A366BFBEAF473487DF3134DDD1DC5C643D0453",
         [10] = "0A18D2A795ACD57FF1D1406EBBFEFE93A163D439466B5985833EF81C39940C66",
         [11] = "FC9B59CC38CD0BA1F6085C9D45101288915846170EAB866CF7D543C9FE9B7E01",
+        [12] = "42145FF20A34044F4BF7330F6E9549F88B03A75ECA827ECD6E310124CEDDB0BB",
     };
 
     private readonly string folder = Directory.CreateTempSubdirectory("lapillos-version-").FullName;
@@ -98,8 +99,8 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
 
     [Theory]
     [InlineData(0, "unstamped", "before databases had a version")]
-    [InlineData(10, "older", "is version 10, and this build reads version 11, with no way to upgrade from 10")]
-    [InlineData(12, "newer", "is version 12, made by a newer build")]
+    [InlineData(11, "older", "is version 11, and this build reads version 12, with no way to upgrade from 11")]
+    [InlineData(13, "newer", "is version 13, made by a newer build")]
     public async Task A_database_of_another_version_is_left_as_it_is_and_the_api_waits(int version, string problem, string message)
     {
         MakeDatabase(Database, version);
@@ -189,7 +190,7 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
     [Fact]
     public async Task Renaming_keeps_the_old_database_beside_the_new_one_with_its_version_and_the_time()
     {
-        MakeDatabase(Database, 12);
+        MakeDatabase(Database, 13);
         var before = Hash(Database);
         var clock = new Clock();
         var app = await StartAsync(s => s.AddSingleton<TimeProvider>(clock));
@@ -199,9 +200,9 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);
         var replaced = (await renamed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("replaced");
         Assert.Equal("renamed", replaced.GetProperty("action").GetString());
-        Assert.Equal("lapillos-v12-20261213-054634Z.db", replaced.GetProperty("renamedTo").GetString());
-        Assert.Equal(["lapillos-v12-20261213-054634Z.db", "lapillos.db"], Files());
-        Assert.Equal(before, Hash(Path.Combine(folder, "lapillos-v12-20261213-054634Z.db")));
+        Assert.Equal("lapillos-v13-20261213-054634Z.db", replaced.GetProperty("renamedTo").GetString());
+        Assert.Equal(["lapillos-v13-20261213-054634Z.db", "lapillos.db"], Files());
+        Assert.Equal(before, Hash(Path.Combine(folder, "lapillos-v13-20261213-054634Z.db")));
         Assert.Equal(DataVersion.Current, UserVersion(Database));
         Assert.Equal(HttpStatusCode.OK, (await app.Client.GetAsync("/api/journeys")).StatusCode);
     }

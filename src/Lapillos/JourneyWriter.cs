@@ -157,9 +157,11 @@ public class JourneyWriter(
     /// <param name="highlight">What the reader highlighted, for <see cref="RequestKind.Highlight"/>.</param>
     /// <param name="start">Where in the Section it starts, as <see cref="Highlight.Start"/> counts.</param>
     /// <param name="reader">Who asks, named on a topic they make.</param>
+    /// <param name="grant">The Sources and items the one who asks may write from. Everything when left out.</param>
     public async Task<Answer> AskAsync(
         Guid journeyId, Guid ownerId, int conceptId, RequestKind kind,
-        string? question = null, int? section = null, string? highlight = null, int start = 0, string? reader = null)
+        string? question = null, int? section = null, string? highlight = null, int start = 0, string? reader = null,
+        SourceGrant? grant = null)
     {
         ConceptRequest? request = null;
         Concept? existing = null;
@@ -199,6 +201,7 @@ public class JourneyWriter(
             request = journey.RequestFor(concept, kind, question, part, highlight);
         });
 
+        if (request is not null && grant is not null) request = request with { Grant = grant };
         var events = Channel.CreateUnbounded<JourneyEvent>();
         if (existing is not null)
         {
@@ -326,7 +329,8 @@ public class JourneyWriter(
     /// journey uses. The new text replaces the old only once all of it is written, and the old is kept as an earlier
     /// Version. If anything fails, nothing changes.
     /// </summary>
-    public async Task<Answer> RefreshAsync(Guid journeyId, Guid ownerId, int conceptId)
+    /// <param name="grant">The Sources and items the one who asks may write from. Everything when left out.</param>
+    public async Task<Answer> RefreshAsync(Guid journeyId, Guid ownerId, int conceptId, SourceGrant? grant = null)
     {
         ConceptRequest? basis = null;
         List<string> earlier = [];
@@ -338,6 +342,7 @@ public class JourneyWriter(
             earlier = [.. concept.Sections.OrderBy(s => s.Position).Select(s => s.Text)];
         });
         if (basis is null) return new(found, null);
+        if (grant is not null) basis = basis with { Grant = grant };
 
         var events = Channel.CreateUnbounded<JourneyEvent>();
         _ = Task.Run(() => RewriteAsync(journeyId, ownerId, conceptId, basis, earlier, events.Writer));

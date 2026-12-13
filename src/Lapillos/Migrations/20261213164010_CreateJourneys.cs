@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Lapillos.Migrations;
 
 /// <inheritdoc />
-public partial class _20261213161937_CreateJourneys : Migration
+public partial class _20261213164010_CreateJourneys : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -109,6 +109,36 @@ public partial class _20261213161937_CreateJourneys : Migration
                 table.PrimaryKey("PK_Sessions", x => x.Id);
                 table.ForeignKey(
                     name: "FK_Sessions_People_PersonId",
+                    column: x => x.PersonId,
+                    principalTable: "People",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "SignInLinks",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "TEXT", nullable: false),
+                TokenHash = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                PersonId = table.Column<Guid>(type: "TEXT", nullable: false),
+                Kind = table.Column<string>(type: "TEXT", maxLength: 10, nullable: false),
+                CreatedById = table.Column<Guid>(type: "TEXT", nullable: true),
+                CreatedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
+                ExpiresAt = table.Column<DateTime>(type: "TEXT", nullable: false),
+                UsedAt = table.Column<DateTime>(type: "TEXT", nullable: true)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_SignInLinks", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_SignInLinks_People_CreatedById",
+                    column: x => x.CreatedById,
+                    principalTable: "People",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
+                table.ForeignKey(
+                    name: "FK_SignInLinks_People_PersonId",
                     column: x => x.PersonId,
                     principalTable: "People",
                     principalColumn: "Id",
@@ -473,7 +503,8 @@ public partial class _20261213161937_CreateJourneys : Migration
             name: "IX_People_Email",
             table: "People",
             column: "Email",
-            unique: true);
+            unique: true,
+            filter: "RemovedAt IS NULL");
 
         migrationBuilder.CreateIndex(
             name: "IX_People_InvitedById",
@@ -505,6 +536,22 @@ public partial class _20261213161937_CreateJourneys : Migration
         migrationBuilder.CreateIndex(
             name: "IX_Sessions_TokenHash",
             table: "Sessions",
+            column: "TokenHash",
+            unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_SignInLinks_CreatedById",
+            table: "SignInLinks",
+            column: "CreatedById");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_SignInLinks_PersonId",
+            table: "SignInLinks",
+            column: "PersonId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_SignInLinks_TokenHash",
+            table: "SignInLinks",
             column: "TokenHash",
             unique: true);
 
@@ -552,6 +599,9 @@ public partial class _20261213161937_CreateJourneys : Migration
 
         migrationBuilder.DropTable(
             name: "Sessions");
+
+        migrationBuilder.DropTable(
+            name: "SignInLinks");
 
         migrationBuilder.DropTable(
             name: "Visits");

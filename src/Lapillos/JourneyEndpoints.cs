@@ -195,11 +195,13 @@ public static class JourneyEndpoints
         var journeys = app.MapGroup("/api/journeys");
 
         journeys.MapPost("", async (
-            StartRequest request, JourneyWriter writer, SourceRegistry sources, CurrentPerson me, HttpContext http,
+            StartRequest request, JourneyWriter writer, SourceRegistry sources, SourceAccess access, CurrentPerson me, HttpContext http,
             ILanguageModel model, Spending spending) =>
         {
             var name = request.Concept;
-            var chosen = request.SourcesIn(sources);
+            // A reader's journey can't use personal Sources, unless one is open to everyone.
+            var grant = access.For(me);
+            var chosen = request.SourcesIn(sources).Where(grant.MayUse).ToList();
             ConcurrentQueue<ModelUsage> used = [];
             if (request.Picture is { } upload)
             {
@@ -227,6 +229,7 @@ public static class JourneyEndpoints
             {
                 // Only an item the Source has now, from a Source that can be explored, is a place to start.
                 if (anchor.ItemKey is not { Length: > 0 and <= 1_000 } || sources.Find(anchor.SourceId ?? "") is not IExplorableSource source
+                    || !grant.MayUseItem(anchor.SourceId, anchor.ItemKey)
                     || await source.ItemAsync(anchor.ItemKey, http.RequestAborted) is not { } item)
                     return Results.BadRequest();
                 if (string.IsNullOrWhiteSpace(name)) name = MapLimits.Line(item.Name, MapLimits.StartName);
@@ -308,40 +311,42 @@ public static class JourneyEndpoints
 
         journeys.MapPost("{id:guid}/concepts/{conceptId}/question", async (
             Guid id, string conceptId, QuestionRequest request, JourneyWriter writer, HttpResponse response, CancellationToken ct,
-            CurrentPerson me) =>
+            CurrentPerson me, SourceAccess access) =>
         {
             var question = OnOneLine(request.Question);
             if (question.Length is 0 or > MaxQuestion) response.StatusCode = StatusCodes.Status400BadRequest;
-            else await StreamAsync(await writer.AskAsync(id, me.Id, IdOf(conceptId), RequestKind.Question, question), response, ct);
+            else await StreamAsync(await writer.AskAsync(
+                id, me.Id, IdOf(conceptId), RequestKind.Question, question, grant: access.For(me)), response, ct);
         }).LimitWriting();
 
         journeys.MapPost("{id:guid}/concepts/{conceptId}/ownTopic", async (
             Guid id, string conceptId, OwnTopicRequest request, JourneyWriter writer, HttpResponse response, CancellationToken ct,
-            CurrentPerson me) =>
+            CurrentPerson me, SourceAccess access) =>
             await StreamAsync(await writer.AskAsync(
-                id, me.Id, IdOf(conceptId), RequestKind.OwnTopic, section: request.Section, reader: me.ReaderName),
-                response, ct))
+                id, me.Id, IdOf(conceptId), RequestKind.OwnTopic, section: request.Section, reader: me.ReaderName,
+                grant: access.For(me)), response, ct))
             // A Section already made into a topic is answered with that topic, and the model is not asked.
             .LimitWriting(c => c.GetArgument<JourneyWriter>(3).HasTopicAsync(
                 c.GetArgument<Guid>(0), CurrentPerson.Of(c.HttpContext).Id, IdOf(c.GetArgument<string>(1)), c.GetArgument<OwnTopicRequest>(2).Section));
 
         journeys.MapPost("{id:guid}/concepts/{conceptId}/highlight", async (
             Guid id, string conceptId, HighlightRequest request, JourneyWriter writer, HttpResponse response, CancellationToken ct,
-            CurrentPerson me) =>
+            CurrentPerson me, SourceAccess access) =>
         {
             var highlight = OnOneLine(request.Highlight);
             if (highlight.Length is 0 or > MaxHighlight || request.Start < 0) response.StatusCode = StatusCodes.Status400BadRequest;
             else await StreamAsync(await writer.AskAsync(
                 id, me.Id, IdOf(conceptId), RequestKind.Highlight, section: request.Section, highlight: highlight, start: request.Start,
-                reader: me.ReaderName), response, ct);
+                reader: me.ReaderName, grant: access.For(me)), response, ct);
         })
             // Words highlighted before lead to the topic they were given, and the model is not asked.
             .LimitWriting(c => c.GetArgument<JourneyWriter>(3).HasHighlightTopicAsync(
                 c.GetArgument<Guid>(0), CurrentPerson.Of(c.HttpContext).Id, IdOf(c.GetArgument<string>(1)), OnOneLine(c.GetArgument<HighlightRequest>(2).Highlight)));
 
         journeys.MapPost("{id:guid}/concepts/{conceptId}/refresh", async (
-            Guid id, string conceptId, JourneyWriter writer, HttpResponse response, CancellationToken ct, CurrentPerson me) =>
-            await StreamAsync(await writer.RefreshAsync(id, me.Id, IdOf(conceptId)), response, ct))
+            Guid id, string conceptId, JourneyWriter writer, HttpResponse response, CancellationToken ct, CurrentPerson me,
+            SourceAccess access) =>
+            await StreamAsync(await writer.RefreshAsync(id, me.Id, IdOf(conceptId), access.For(me)), response, ct))
             // Each Section written afresh counts, as each Section that other requests write does.
             .LimitWriting(pieces: c => c.GetArgument<JourneyWriter>(2).SectionCountAsync(
                 c.GetArgument<Guid>(0), CurrentPerson.Of(c.HttpContext).Id, IdOf(c.GetArgument<string>(1))));
@@ -350,8 +355,9 @@ public static class JourneyEndpoints
             string.Join(' ', (text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
         void MapAsk(string path, RequestKind kind) => journeys.MapPost($"{{id:guid}}/concepts/{{conceptId}}/{path}", async (
-            Guid id, string conceptId, JourneyWriter writer, HttpResponse response, CancellationToken ct, CurrentPerson me) =>
-            await StreamAsync(await writer.AskAsync(id, me.Id, IdOf(conceptId), kind), response, ct)).LimitWriting();
+            Guid id, string conceptId, JourneyWriter writer, HttpResponse response, CancellationToken ct, CurrentPerson me,
+            SourceAccess access) =>
+            await StreamAsync(await writer.AskAsync(id, me.Id, IdOf(conceptId), kind, grant: access.For(me)), response, ct)).LimitWriting();
 
         // Streams one JSON event per line.
         static async Task StreamAsync(JourneyWriter.Answer answer, HttpResponse response, CancellationToken ct)

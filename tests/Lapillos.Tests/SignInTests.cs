@@ -382,11 +382,12 @@ public sealed class SignInTests : IAsyncDisposable
     private HttpClient NewClient(RunningApp app, bool cookies = true)
     {
         var client = new HttpClient(new HttpClientHandler { UseCookies = cookies }) { BaseAddress = app.Client.BaseAddress };
+        client.DefaultRequestHeaders.Add("X-Requested-With", "XMLHttpRequest");
         clients.Add(client);
         return client;
     }
 
-    /// <summary>An invite put straight in the database, as an admin's would be, until the slice with invites.</summary>
+    /// <summary>An invite put straight in the database, as an admin's would be.</summary>
     private async Task<string> AddInviteAsync(RunningApp app, PersonRole role)
     {
         var token = Tokens.New();

@@ -18,6 +18,10 @@ sign-in. It goes by the `Sec-Fetch-Site` header that browsers send, or by `Origi
 with neither, such as one from `curl`, didn't come from a page and is let in. Pages of the web app still open from a
 link anywhere.
 
+With sign-in on (`SignIn:Mode` `Access` or `Links`), every request to `/api` that changes something, anything but `GET`
+or `HEAD`, must also carry `X-Requested-With: XMLHttpRequest`, which the web app sends and which another site's page
+can't add without the browser asking the server first. Without it the answer is 403 `requestRefused`, also for `curl`.
+
 ## Text from outside
 
 The model's text, Wikipedia's and Zotero's passages, and imported journeys can all carry words someone else wrote, so

@@ -279,28 +279,46 @@ public static class SourceEndpoints
         }
 
         services.AddSingleton(s => new SourceRegistry(s.GetServices<ISource>()));
+        services.AddSingleton(new SourceAccess(config));
         return services;
     }
 
-    public static AvailableSources Available(SourceRegistry registry) => new(
-        registry.Has(ZoteroSource.Id), [.. registry.All.Select(s => SourceView.Of(s.Manifest))]);
+    /// <summary>The Sources switched on that a Person may use: a reader isn't offered personal Sources.</summary>
+    public static AvailableSources Available(SourceRegistry registry, SourceGrant? grant = null)
+    {
+        grant ??= SourceGrant.Everything;
+        var usable = registry.All.Where(s => grant.MayUse(s.Manifest.Id)).ToList();
+        return new(usable.Any(s => s.Manifest.Id == ZoteroSource.Id), [.. usable.Select(s => SourceView.Of(s.Manifest))]);
+    }
 
     public static void MapSources(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/sources", (SourceRegistry sources) => Results.Json(Available(sources), JourneyEndpoints.Json));
+        app.MapGet("/api/sources", (SourceRegistry sources, SourceAccess access, CurrentPerson me) =>
+            Results.Json(Available(sources, access.For(me)), JourneyEndpoints.Json));
 
-        // Browsing an explorable Source: its top items without a parent, and the items under one with it.
-        app.MapGet("/api/sources/{id}/items", async (string id, string? parent, SourceRegistry sources, CancellationToken ct) =>
-            sources.Find(id) is IExplorableSource source
-                ? Results.Json(await source.ChildrenAsync(string.IsNullOrEmpty(parent) ? null : parent, ct), JourneyEndpoints.Json)
-                : Results.NotFound());
-        app.MapGet("/api/sources/{id}/item", async (string id, string key, SourceRegistry sources, CancellationToken ct) =>
-            sources.Find(id) is IExplorableSource source && await source.ItemAsync(key, ct) is { } item
+        // Browsing an explorable Source: its top items without a parent, and the items under one with it. A reader sees
+        // only the items they may use: no folder on the server's disk, unless it is open to everyone.
+        app.MapGet("/api/sources/{id}/items", async (
+            string id, string? parent, SourceRegistry sources, SourceAccess access, CurrentPerson me, CancellationToken ct) =>
+        {
+            var grant = access.For(me);
+            var key = string.IsNullOrEmpty(parent) ? null : parent;
+            if (sources.Find(id) is not IExplorableSource source || (key is null ? !grant.MayUse(id) : !grant.MayUseItem(id, key)))
+                return Results.NotFound();
+            return Results.Json((await source.ChildrenAsync(key, ct)).Where(i => grant.MayUseItem(id, i.Key)), JourneyEndpoints.Json);
+        });
+        app.MapGet("/api/sources/{id}/item", async (
+            string id, string key, SourceRegistry sources, SourceAccess access, CurrentPerson me, CancellationToken ct) =>
+            sources.Find(id) is IExplorableSource source && access.For(me).MayUseItem(id, key) && await source.ItemAsync(key, ct) is { } item
                 ? Results.Json(item, JourneyEndpoints.Json)
                 : Results.NotFound());
 
-        app.MapGet("/api/sources/git/repositories", (IServiceProvider services) =>
-            services.GetService<RepositoryLibrary>() is { } library ? Results.Json(library.Views(), JourneyEndpoints.Json) : Results.NotFound());
+        app.MapGet("/api/sources/git/repositories", (IServiceProvider services, SourceAccess access, CurrentPerson me) =>
+        {
+            if (services.GetService<RepositoryLibrary>() is not { } library) return Results.NotFound();
+            var grant = access.For(me);
+            return Results.Json(library.Views().Where(v => grant.MayUseItem(GitRepositorySource.Id, v.Id)), JourneyEndpoints.Json);
+        });
         app.MapPost("/api/sources/git/repositories/{owner}/{repo}/update", (string owner, string repo, IServiceProvider services) =>
         {
             if (services.GetService<RepositoryLibrary>() is not { } library || RepositoryName.Parse($"{owner}/{repo}") is not { } name)
