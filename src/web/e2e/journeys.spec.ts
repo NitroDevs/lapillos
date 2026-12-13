@@ -439,6 +439,8 @@ test('a journey is exported as one JSON file, with its text and the passages it 
   await expect(page).not.toHaveURL(/\/journeys(\?.*)?$/);
   await expect(page).not.toHaveURL(`/journeys/${journeyId}`);
   await expectReading(page, 'Obsidian');
+  // The library fades out as the journey opens, and only a library opened afresh lists the new journey.
+  await expect(page.locator('main.library')).toHaveCount(0);
   await page.getByRole('button', { name: 'All journeys' }).click();
   await expect(page.getByRole('link', { name: root })).toHaveCount(2);
 });
