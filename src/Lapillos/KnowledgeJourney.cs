@@ -379,7 +379,8 @@ public class Passage(int number, string title, string? heading, string text, lon
     /// <summary>The Wikipedia article it comes from, or the title of the Zotero item.</summary>
     public string Title { get; private set; } = title;
     /// <summary>
-    /// The article's section it comes from, empty for the introduction. For Zotero, "Abstract" or "Full text".
+    /// The article's section it comes from, empty for the introduction. For Zotero, "Abstract", "Full text" (from a
+    /// PDF) or "Web page" (from a saved page).
     /// </summary>
     public string? Heading { get; private set; } = heading;
     public string Text { get; private set; } = text;

@@ -423,7 +423,11 @@ Then the start page offers **Use my Zotero library**, beside Use Wikipedia, and 
 with.
 
 Before each piece of text, the server searches the library for the Concept, as Zotero's own search box does in
-"Everything" mode, takes the three it lists first (the last changed, as Zotero has no order by relevance), and gives the model each one's abstract as a numbered passage.
+"Everything" mode. When the whole name finds nothing, it searches for a few of the name's words, each on its own, such
+as "predictive" and "churn" for "Predictive churn modeling". Zotero lists matches with the last changed first, as it has
+no order by relevance, so the server ranks them itself: by the words of the Concept and your question in each
+reference's title, abstract and tags, rarer words counting for more. It gives the model the best three's abstracts, each
+as a numbered passage.
 With both sources on, Wikipedia's passages come first and the library's follow, in one set of numbers. A citation of a
 reference shows its title, its authors and year, such as "Smith and Jones, 2024", and its citation key, so that you can
 find it in Zotero or cite it in LaTeX. References have no links. Notes and annotations are never read, and nothing is
@@ -451,9 +455,13 @@ stays on the server: no page shows it, and it is never sent to the model.
 Zotero, pin keys in Better BibTeX, which writes them in Extra as `Citation Key: smith2024concrete`, and Lapillos reads
 them from there. A reference without a key is still used, and shown without one.
 
-**Full text.** `Zotero:FullText` set to `true` also sends the model up to three short parts of each reference's PDF, as
-Zotero indexed it, picked by the words they share with the Concept and your question. It is off by default, because a
-paper's text is rarely openly licensed and goes to the AI provider. Turn it on only for papers you may share that way.
+**Full text.** `Zotero:FullText` set to `true` also sends the model up to three short parts of each reference's text,
+as Zotero indexed it, picked by the words they share with the Concept and your question. The text is the reference's
+PDF or, when it has none, the web page saved with it, as the Zotero Connector saves one. A saved web page usually has no
+abstract, only the page's one-line description, so its parts are given in place of that, shown as "Web page", and the
+page can be cited. With full text off, a web page is used only through its description, and one without a description
+is left out. It is off by default, because a paper's or a page's text is rarely openly licensed and goes to the AI
+provider. Turn it on only for what you may share that way.
 
 As with Wikipedia, if the library has not answered within 3 seconds the text is written without it, and the last line
 says why. Zotero is asked at most four questions at once, and when it says to wait, the server waits.

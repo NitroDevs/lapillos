@@ -35,7 +35,9 @@ public interface IZotero
 /// a number, shown on Zotero's API keys page; it is not the user name.
 /// </param>
 /// <param name="ApiKey">A key with read access to that library, and nothing more. A secret: never sent to the browser.</param>
-/// <param name="FullText">Also send parts of the items' indexed PDF text, not only their abstracts.</param>
+/// <param name="FullText">
+/// Also send parts of the items' indexed text, from a PDF or else from a saved web page, not only their abstracts.
+/// </param>
 public partial record ZoteroSettings(string Library, string ApiKey, bool FullText)
 {
     /// <summary>The settings, or nothing when neither the library nor the key is set.</summary>
@@ -77,6 +79,26 @@ public partial class ZoteroClient : IZotero, IDisposable
     /// <summary>Kept short, since papers are rarely openly licensed.</summary>
     private const int PassageLength = 800;
     private const int PassagesPerText = 3;
+    /// <summary>
+    /// Matches asked for in one search: enough for the best few to be among them. Also the most item keys Zotero takes
+    /// in one request.
+    /// </summary>
+    private const int Candidates = 50;
+    /// <summary>When the whole name finds nothing, at most this many of its words are searched for, each on its own.</summary>
+    private const int SearchWords = 4;
+    /// <summary>
+    /// A web page's abstract shorter than this is not a real one, but the page's one-line description. With full text
+    /// on, the closest parts of the saved page stand in its place.
+    /// </summary>
+    private const int ShortAbstract = 300;
+
+    /// <summary>Common words that say nothing about a subject, left out of searching and ranking.</summary>
+    private static readonly HashSet<string> CommonWords =
+    [
+        "about", "after", "also", "among", "before", "between", "does", "from", "have", "into", "more", "most", "over",
+        "than", "that", "their", "them", "then", "they", "this", "under", "using", "what", "when", "where", "which",
+        "while", "with", "within", "without", "your",
+    ];
 
     /// <summary>Item types that are the reader's own writing or a file, not a reference.</summary>
     private static readonly HashSet<string> NotReferences = ["note", "attachment", "annotation"];
@@ -114,12 +136,13 @@ public partial class ZoteroClient : IZotero, IDisposable
         var started = Stopwatch.GetTimestamp();
         try
         {
-            var items = await SearchAsync(concept, ct);
+            var wanted = $"{concept} {question}";
+            var items = Best(await SearchAsync(concept, ct), wanted);
             if (items.Count == 0) return new([]);
             var texts = _settings.FullText
                 ? await Task.WhenAll(items.Select(i => FullTextAsync(i, ct)))
-                : new string?[items.Count];
-            return new(Number(items, texts, $"{concept} {question}", DateTime.UtcNow));
+                : new IndexedText?[items.Count];
+            return new(Number(items, texts, wanted, DateTime.UtcNow));
         }
         catch (Exception e) when (IsZoterosFault(e))
         {
@@ -133,23 +156,43 @@ public partial class ZoteroClient : IZotero, IDisposable
 
     /// <summary>
     /// The references that could be used, in the order Zotero gives them: the last changed first, as Zotero's Web API
-    /// has no order by relevance and refuses one. Every one matches all the Concept's words. Zotero's quick search, in
-    /// the mode that includes full text, also finds attachments and notes: each stands for the reference it belongs to.
+    /// has no order by relevance and refuses one. Zotero's quick search, in the mode that includes full text, also finds
+    /// attachments and notes: each stands for the reference it belongs to. When the whole name finds nothing, a few of
+    /// its words are searched for each on its own, and a reference that more of them found comes first.
     /// </summary>
     private async Task<List<Item>> SearchAsync(string concept, CancellationToken ct)
     {
-        var found = ItemsIn(await GetAsync(
-            $"items?q={Uri.EscapeDataString(concept.Trim())}&qmode=everything&limit=25&include=data", ct));
-        var order = new List<string>();
-        var known = new Dictionary<string, Item>();
-        foreach (var item in found)
+        var name = concept.Trim();
+        List<List<Item>> found = [await FindAsync(name)];
+        if (found[0].Count == 0)
         {
-            var key = NotReferences.Contains(item.Type) ? item.Parent : item.Key;
-            if (key is null || order.Contains(key)) continue;
-            order.Add(key);
-            if (!NotReferences.Contains(item.Type)) known[key] = item;
+            var words = SearchWordsOf(name);
+            if (words.Count > 1 || (words.Count == 1 && !words[0].Equals(name, StringComparison.OrdinalIgnoreCase)))
+                found = [.. await Task.WhenAll(words.Select(FindAsync))];
         }
-        order = [.. order.Take(Items)];
+
+        // Each search's matches in turn, then those more searches found first.
+        var order = new List<string>();
+        var hits = new Dictionary<string, int>();
+        var known = new Dictionary<string, Item>();
+        var keysOf = found.Select(items => items
+            .Select(i => (Item: i, Key: NotReferences.Contains(i.Type) ? i.Parent : i.Key))
+            .Where(i => i.Key is not null)
+            .ToList()).ToList();
+        foreach (var list in keysOf)
+            foreach (var key in list.Select(i => i.Key!).Distinct())
+                hits[key] = hits.GetValueOrDefault(key) + 1;
+        for (var rank = 0; rank < keysOf.Max(l => l.Count); rank++)
+        {
+            foreach (var list in keysOf.Where(l => rank < l.Count))
+            {
+                var (item, key) = list[rank];
+                if (!order.Contains(key!)) order.Add(key!);
+                if (!NotReferences.Contains(item.Type)) known[key!] = item;
+            }
+        }
+        order = [.. order.OrderByDescending(k => hits[k]).Take(Candidates)];
+
         var missing = order.Where(k => !known.ContainsKey(k)).ToList();
         if (missing.Count > 0)
         {
@@ -157,25 +200,71 @@ public partial class ZoteroClient : IZotero, IDisposable
                 if (!NotReferences.Contains(item.Type)) known[item.Key] = item;
         }
         return [.. order.Where(known.ContainsKey).Select(k => known[k])];
+
+        async Task<List<Item>> FindAsync(string words) => ItemsIn(await GetAsync(
+            $"items?q={Uri.EscapeDataString(words)}&qmode=everything&limit={Candidates}&include=data", ct));
     }
 
-    /// <summary>The indexed text of the item's first PDF, or nothing.</summary>
-    private async Task<string?> FullTextAsync(Item item, CancellationToken ct)
+    /// <summary>
+    /// The best few references, by the words of the Concept and the question in each one's title, abstract and tags,
+    /// rarer words counting for more. Where they score the same, Zotero's order stands.
+    /// </summary>
+    private static List<Item> Best(List<Item> candidates, string wanted)
     {
-        var pdf = ItemsIn(await GetAsync($"items/{item.Key}/children?itemType=attachment&include=data", ct))
-            .FirstOrDefault(a => a.ContentType == "application/pdf");
-        if (pdf is null) return null;
-        var json = await GetAsync($"items/{pdf.Key}/fulltext", ct, missingIsEmpty: true);
+        var words = KeyWordsOf(wanted);
+        var found = candidates.Select(c => KeyWordsOf($"{c.Title} {c.Abstract} {string.Join(' ', c.Tags)}")).ToList();
+        var weights = words.ToDictionary(w => w, w => 1.0 / Math.Max(1, found.Count(f => f.Contains(w))));
+        return [.. Enumerable.Range(0, candidates.Count)
+            .OrderByDescending(i => found[i].Where(weights.ContainsKey).Sum(w => weights[w]))
+            .ThenBy(i => i)
+            .Take(Items)
+            .Select(i => candidates[i])];
+    }
+
+    /// <summary>
+    /// The words that say what a text is about, lower case and cut to their first six letters, so that "modeling" and
+    /// "models" meet. Words of four letters or more, and shorter ones written in capitals, such as AI or SEO.
+    /// </summary>
+    private static HashSet<string> KeyWordsOf(string text) =>
+        [.. Words(text).Select(w => w.Length > 6 ? w[..6] : w)];
+
+    /// <summary>The words of a name worth searching for on their own, longest first when there are too many.</summary>
+    private static List<string> SearchWordsOf(string name)
+    {
+        var words = Words(name).Distinct().ToList();
+        var kept = words.OrderByDescending(w => w.Length).Take(SearchWords).ToHashSet();
+        return [.. words.Where(kept.Contains)];
+    }
+
+    private static IEnumerable<string> Words(string text) => WholeWord().Matches(text)
+        .Select(m => m.Value)
+        .Where(w => w.Length >= 4 || (w.Length >= 2 && w.All(char.IsUpper)))
+        .Select(w => w.ToLowerInvariant())
+        .Where(w => !CommonWords.Contains(w));
+
+    /// <summary>
+    /// The indexed text of the item's first PDF or, when it has none, of the web page saved with it, as the Zotero
+    /// Connector saves one. Nothing when neither has been indexed.
+    /// </summary>
+    private async Task<IndexedText?> FullTextAsync(Item item, CancellationToken ct)
+    {
+        var attachments = ItemsIn(await GetAsync($"items/{item.Key}/children?itemType=attachment&include=data", ct));
+        var file = attachments.FirstOrDefault(a => a.ContentType == "application/pdf")
+            ?? attachments.FirstOrDefault(a => a.ContentType == "text/html");
+        if (file is null) return null;
+        var json = await GetAsync($"items/{file.Key}/fulltext", ct, missingIsEmpty: true);
         return json.ValueKind == JsonValueKind.Object && json.TryGetProperty("content", out var content)
-            ? content.GetString()
+            && content.ValueKind == JsonValueKind.String
+            ? new(content.GetString()!, file.ContentType == "text/html")
             : null;
     }
 
     /// <summary>
-    /// Each reference's abstract, then the parts of its PDF text that share most words with the Concept and the
-    /// question, in the order the text has them, under the cap.
+    /// Each reference's abstract, then the parts of its full text that share most words with the Concept and the
+    /// question, in the order the text has them, under the cap. A saved web page with no real abstract gives only those
+    /// parts, so that it can still be cited.
     /// </summary>
-    private static List<Passage> Number(List<Item> items, string?[] texts, string wanted, DateTime now)
+    private static List<Passage> Number(List<Item> items, IndexedText?[] texts, string wanted, DateTime now)
     {
         var passages = new List<Passage>();
         var room = MaxCharacters;
@@ -191,12 +280,15 @@ public partial class ZoteroClient : IZotero, IDisposable
         }
         for (var i = 0; i < items.Count && room > 0; i++)
         {
-            if (!string.IsNullOrWhiteSpace(items[i].Abstract))
-                Add(items[i], "Abstract", WikipediaClient.Shorten(items[i].Abstract!, MaxAbstract));
-            foreach (var piece in Closest(wanted, texts[i]))
+            var pieces = Closest(wanted, texts[i]?.Content).ToList();
+            var summary = items[i].Abstract?.Trim() ?? "";
+            var standsIn = texts[i] is { WebPage: true } && pieces.Count > 0 && summary.Length < ShortAbstract;
+            if (summary.Length > 0 && !standsIn)
+                Add(items[i], "Abstract", WikipediaClient.Shorten(summary, MaxAbstract));
+            foreach (var piece in pieces)
             {
                 if (room <= 0) break;
-                Add(items[i], "Full text", piece);
+                Add(items[i], texts[i]!.WebPage ? "Web page" : "Full text", piece);
             }
         }
         return passages;
@@ -220,7 +312,7 @@ public partial class ZoteroClient : IZotero, IDisposable
     }
 
     /// <summary>
-    /// PDF text comes with hard line breaks inside sentences. Paragraphs are joined up and cut into pieces of about
+    /// PDF text comes with hard line breaks inside sentences, and a web page's with a line for each block. Paragraphs are joined up and cut into pieces of about
     /// <see cref="PassageLength"/> characters, between sentences.
     /// </summary>
     private static IEnumerable<string> Pieces(string text)
@@ -300,7 +392,8 @@ public partial class ZoteroClient : IZotero, IDisposable
             data.TryGetProperty("version", out var version) && version.TryGetInt64(out var v) ? v : 0,
             CitationKeyOf(Text("citationKey"), Text("extra")),
             ReferenceOf(data, Text("date")),
-            Text("contentType"));
+            Text("contentType"),
+            TagsOf(data));
     }
 
     /// <summary>
@@ -339,6 +432,14 @@ public partial class ZoteroClient : IZotero, IDisposable
         };
     }
 
+    private static List<string> TagsOf(JsonElement data) =>
+        data.TryGetProperty("tags", out var tags) && tags.ValueKind == JsonValueKind.Array
+            ? [.. tags.EnumerateArray()
+                .Select(t => t.ValueKind == JsonValueKind.Object && t.TryGetProperty("tag", out var tag)
+                    && tag.ValueKind == JsonValueKind.String ? tag.GetString() : null)
+                .OfType<string>()]
+            : [];
+
     private static string OneLine(string text) => Spaces().Replace(text, " ").Trim();
 
     /// <summary>
@@ -363,7 +464,10 @@ public partial class ZoteroClient : IZotero, IDisposable
 
     private record Item(
         string Key, string Type, string? Parent, string Title, string? Abstract, long Version, string? CitationKey,
-        string? Reference, string? ContentType);
+        string? Reference, string? ContentType, List<string> Tags);
+
+    /// <summary>An attachment's indexed text, and whether it is a saved web page rather than a PDF.</summary>
+    private record IndexedText(string Content, bool WebPage);
 
     [GeneratedRegex(@"^[A-Z0-9]{8}$")]
     internal static partial Regex ItemKey();
@@ -376,4 +480,7 @@ public partial class ZoteroClient : IZotero, IDisposable
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex Spaces();
+
+    [GeneratedRegex(@"[\p{L}\p{N}]+")]
+    private static partial Regex WholeWord();
 }
