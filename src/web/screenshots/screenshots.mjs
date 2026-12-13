@@ -198,11 +198,13 @@ async function buildSample(sample, browser) {
 function shift(db, journeyId, seconds) {
   const by = `${seconds >= 0 ? '+' : ''}${seconds} seconds`;
   const move = (column) => `${column} = strftime('%Y-%m-%d %H:%M:%f', ${column}, '${by}')`;
-  const sections = 'SELECT s.Id FROM Sections s JOIN Concepts c ON c.Id = s.ConceptId WHERE c.JourneyId = $j';
+  const sections =
+    'SELECT s.Id FROM Sections s JOIN Concepts c ON c.Id IN (s.ConceptId, s.EarlierConceptId) WHERE c.JourneyId = $j';
   db.prepare(`UPDATE Journeys SET ${move('StartedAt')}, ${move('UpdatedAt')} WHERE Id = $j`).run({ j: journeyId });
   db.prepare(`UPDATE Concepts SET ${move('SuggestedAt')}, ${move('ExploredAt')}, ${move('OpenedAt')} WHERE JourneyId = $j`).run({ j: journeyId });
   db.prepare(`UPDATE CrossLinks SET ${move('CreatedAt')} WHERE JourneyId = $j`).run({ j: journeyId });
   db.prepare(`UPDATE Visits SET ${move('At')} WHERE JourneyId = $j`).run({ j: journeyId });
+  db.prepare(`UPDATE ModelCalls SET ${move('At')} WHERE JourneyId = $j`).run({ j: journeyId });
   db.prepare(`UPDATE Sections SET ${move('WrittenAt')} WHERE Id IN (${sections})`).run({ j: journeyId });
   db.prepare(`UPDATE Highlights SET ${move('CreatedAt')} WHERE SectionId IN (${sections})`).run({ j: journeyId });
   db.prepare(`UPDATE Passages SET ${move('RetrievedAt')} WHERE SectionId IN (${sections})`).run({ j: journeyId });

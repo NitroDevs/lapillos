@@ -5,7 +5,7 @@
 A local, single-user app for exploring topics on a map. Name a Concept, read about it, then follow what
 it touches: the map grows as you go.
 
-![The Concept "Coffee" open as a card of text, with Caffeine, Coffee roasting, Sufism and Shade-grown coffee as coloured stones around it](docs/screenshots/reading.png)
+![The Concept "Coffee" open as a card, with the Wikipedia article's photo of two cups of coffee above its text, and Caffeine, Shade-grown coffee, Coffee roasting, Sufism and Yemen as coloured stones around it](docs/screenshots/reading.png)
 
 ## Quick start
 
@@ -34,29 +34,41 @@ Open http://localhost:5183. No key? Run the server with `-- --LanguageModel Scri
 ## What it looks like
 
 **The whole map.** Each stone is a Concept you explored, joined to the one it came from. The dashed lines are
-Cross-links, which the AI finds between Concepts on different paths.
+Cross-links, which the AI finds between Concepts on different paths. Yemen says "Yours": it was highlighted in the
+text, not suggested by the AI.
 
-![The map of the Coffee journey: eight stones on two sides of Coffee, with Cross-links to Maillard reaction and Dhikr](docs/screenshots/map.png)
+![The map of the Coffee journey: eight stones on two sides of Coffee, with dashed Cross-links between Caffeine, Coffee roasting, Agroforestry, Coffee leaf rust and Coffee](docs/screenshots/map.png)
+
+**Asking a question.** The answer joins the text, under the question.
+
+![The Coffee card scrolled to the question "Why was coffee banned in some places?" and its answer, about Charles II and Frederick the Great](docs/screenshots/question.png)
 
 **Checking a source.** In a journey that uses Wikipedia, a number after a sentence shows what it draws on.
 
-![The Concept "Magna Carta" with a citation open: a short note below the sentence quotes the Wikipedia passage](docs/screenshots/citation.png)
+![The Concept "Magna Carta" with a citation open: a note below the sentence quotes the Wikipedia passage it draws on](docs/screenshots/citation.png)
+
+**Replay.** How the map grew, one step at a time.
+
+![The Coffee journey part way through its replay: five stones, and "You opened Shade-grown coffee, step 7 of 11"](docs/screenshots/replay.png)
 
 **The library.** Every journey is kept, by subject and by when you last added to it.
 
-![The library: twelve journeys under Today, Past week and earlier, with a list of subjects on the left](docs/screenshots/library.png)
+![The library: thirteen journeys under Today, Past week and earlier, with a list of subjects on the left](docs/screenshots/library.png)
 
 **On a phone.** The text fills the screen, and Related Topics follow it.
 
 <p>
   <img src="docs/screenshots/phone-reading.png" width="32%" alt="The Concept Black holes on a phone, filling the screen" />
-  <img src="docs/screenshots/phone-topics.png" width="32%" alt="The end of the same text, with Related Topics such as Quasars listed as buttons" />
+  <img src="docs/screenshots/phone-topics.png" width="32%" alt="The end of the same text, with Related Topics such as Stellar core collapse and Gravitational waves listed as buttons, some with For later" />
   <img src="docs/screenshots/phone-library.png" width="32%" alt="The library on a phone, with dropdowns for subject, age and order" />
 </p>
 
 <sub>The journeys are samples, written by the app. The passage quoted from Wikipedia's article
 [Magna Carta](https://en.wikipedia.org/wiki/Magna_Carta) is under
-[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).</sub>
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The photo of coffee, from Wikipedia's article
+[Coffee](https://en.wikipedia.org/wiki/Coffee), is by Bex Walton, under
+[CC BY 2.0](https://creativecommons.org/licenses/by/2.0/). [Development](docs/development.md#screenshots) says how to
+take them again.</sub>
 
 ## Documentation
 

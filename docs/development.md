@@ -49,6 +49,7 @@ src/web/              React and React Flow
   src/layout.ts       Where every Concept goes
   src/history.ts      The steps of a replay, and the journey as it was at each
   e2e/                End-to-end tests in a browser, with Playwright
+  screenshots/        Takes the README's screenshots, of sample journeys the AI writes
 tests/Lapillos.Tests  Server tests, using a fake model
 deploy/               What runs inside the container, and the check of a built image
 Dockerfile, fly.toml  The deployable image, and how Fly runs it
@@ -120,6 +121,30 @@ The test of the content security policy runs against the built web app, which th
 
 GitHub Actions runs every check, these included, on each push to any branch and on pull requests. Each run keeps the Playwright report
 and screenshots as an artifact named `playwright`.
+
+## Screenshots
+
+The README's screenshots are taken by a script, with Playwright:
+
+```powershell
+npm --prefix src/web run screenshots
+```
+
+It shows the sample journeys listed in `src/web/screenshots/samples.mjs`, and writes the pictures to `docs/screenshots`.
+The AI writes those journeys, with the provider and key the server is set up with, about 40 Concepts for a few cents.
+They are kept in `src/Lapillos/data/showcase.db`, which git ignores, so later runs reuse them and cost nothing. The
+script writes them again only when that file is missing, when the database's migration has changed, or when asked:
+
+```powershell
+npm --prefix src/web run screenshots -- --build
+```
+
+The screenshots are taken from a copy, with the scripted model, so nothing is written then. The copy's dates are moved
+so that the newest journey was last added to a minute ago. The script runs its own server and web app on ports 5190 and
+5193, so it doesn't disturb the ones you have running. It needs Chromium, installed as for the end-to-end tests.
+
+The AI writes different text each time, so after a new build, look at the pictures and update the README's
+descriptions and credits to match.
 
 ## Packages
 
