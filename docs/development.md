@@ -12,6 +12,7 @@ src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept
   ConceptSearch       Keyword search across journeys, with SQLite FTS5
   JourneyExport       A whole journey as one readable JSON file
   JourneyImport       Reads an exported journey, checking everything in it, into a new journey
+  ConceptVersions     The versions of a Concept's text, kept when it is written afresh
   Readers             Who the reader is: their Access sign-in, or Reader:Name
   LapillosApp         The whole server, built from configuration, so that tests can run it
   WritingLimit        How much the model may be asked to write, at once and in an hour
@@ -101,8 +102,7 @@ npm --prefix src/web run e2e
 The test of the content security policy runs against the built web app, which the server on port 5180 serves. Run
 `npm --prefix src/web run build` first, or that test is skipped.
 
-GitHub Actions runs every check, these included, on each push to `main`, `find-and-keep-safe`, `wikipedia-sources`,
-`export`, `hosting`, `self-hosting` and `gemini-provider`, and on pull requests. Each run keeps the Playwright report
+GitHub Actions runs every check, these included, on each push to any branch and on pull requests. Each run keeps the Playwright report
 and screenshots as an artifact named `playwright`.
 
 ## Packages

@@ -7,8 +7,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Lapillos;
 
 /// <summary>
-/// A whole Knowledge Journey in one file, readable on its own: every Concept with all its Sections and the Passages
-/// they cite, every Cross-link, and where the reader went. Concepts are listed in the order they were added, so a parent always comes before
+/// A whole Knowledge Journey in one file, readable on its own: every Concept with all the Sections of its text now (not
+/// the earlier Versions it had before it was written afresh) and the Passages they cite, every Cross-link, and where the reader went. Concepts are listed in the order they were added, so a parent always comes before
 /// its children, and point to each other by id.
 /// </summary>
 /// <param name="Format">Says what the file is, for anyone who finds it later.</param>
@@ -19,8 +19,11 @@ public record JourneyExport(
     IReadOnlyList<JourneyExport.VisitPart> Visits)
 {
     public const string FormatName = "lapillos-journey";
-    public const int CurrentVersion = 6;
-    /// <summary>The oldest version an import still reads. Version 6 added who thought of a Concept.</summary>
+    public const int CurrentVersion = 7;
+    /// <summary>
+    /// The oldest version an import still reads. Version 6 added who thought of a Concept, and 7 the provider of the model
+    /// that wrote a Section.
+    /// </summary>
     public const int OldestReadable = 5;
 
     /// <summary>
@@ -55,9 +58,11 @@ public record JourneyExport(
     /// <param name="Wikipedia">What Wikipedia gave it.</param>
     /// <param name="Zotero">What the reader's Zotero library gave it.</param>
     /// <param name="TopicId">The Concept it was made into, if it was.</param>
+    /// <param name="Provider">The provider of the model that wrote it, when it is known. Not before version 7.</param>
     public record SectionPart(
         int Position, string Text, string Model, DateTime WrittenAt, SourceUse Wikipedia, string? TopicId,
-        IReadOnlyList<HighlightPart> Highlights, IReadOnlyList<PassagePart> Passages, AssetView? Asset, SourceUse Zotero);
+        IReadOnlyList<HighlightPart> Highlights, IReadOnlyList<PassagePart> Passages, AssetView? Asset, SourceUse Zotero,
+        string? Provider = null);
 
     /// <param name="Start">How many characters of the Section come before it, not counting spaces or citations.</param>
     public record HighlightPart(string Words, int Start, string TopicId, DateTime CreatedAt);
@@ -115,7 +120,8 @@ public record JourneyExport(
                 [.. s.Highlights.OrderBy(h => h.Id).Select(h => new HighlightPart(h.Words, h.Start, View.Id(h.Topic), h.CreatedAt))],
                 [.. s.Passages.OrderBy(p => p.Number).Select(PassagePart.Of)],
                 s.Asset is null ? null : View.Of(s.Asset),
-                s.Zotero))],
+                s.Zotero,
+                s.Provider))],
             c.Reader))],
         [.. journey.CrossLinks.Select(l => new CrossLinkPart(
             $"l{l.Id}", View.Id(l.From), View.Id(l.To), l.Label, $"{l.From.Name} {l.Label} {l.To.Name}", l.CreatedAt))],

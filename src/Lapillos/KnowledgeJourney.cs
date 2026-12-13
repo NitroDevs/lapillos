@@ -114,8 +114,8 @@ public class KnowledgeJourney
         if (topic is not { Status: ExplorationStatus.Unexplored, Parent: { } parent }) return topic;
         if (FindOnMap(topic.Name) is not { } existing) return topic;
 
-        // A Section or Highlight that became this topic leads to the existing Concept from now on.
-        foreach (var section in Concepts.SelectMany(c => c.Sections))
+        // A Section or Highlight that became this topic leads to the existing Concept from now on, in earlier text too.
+        foreach (var section in Concepts.SelectMany(c => c.Sections.Concat(c.EarlierSections)))
         {
             if (section.Topic == topic) section.Topic = existing;
             foreach (var highlight in section.Highlights.Where(h => h.Topic == topic)) highlight.Topic = existing;
@@ -143,16 +143,71 @@ public class KnowledgeJourney
         UseZotero);
 
     /// <summary>Adds finished text, with the Passages it cites. The first Section makes the Concept an explored one.</summary>
+    /// <param name="provider">The provider of the model that wrote it, when it is known.</param>
     public void AddSection(
         Concept concept, string text, string model, DateTime now,
-        SourceUse wikipedia = SourceUse.Off, IEnumerable<Passage>? cited = null, Asset? asset = null, SourceUse zotero = SourceUse.Off)
+        SourceUse wikipedia = SourceUse.Off, IEnumerable<Passage>? cited = null, Asset? asset = null, SourceUse zotero = SourceUse.Off,
+        string? provider = null)
     {
         concept.Sections.Add(new Section(concept.Sections.Count, text, model, now)
         {
-            Wikipedia = wikipedia, Zotero = zotero, Passages = [.. cited ?? []], Asset = asset,
+            Wikipedia = wikipedia, Zotero = zotero, Passages = [.. cited ?? []], Asset = asset, Provider = provider,
+            // A Section added to text written afresh, or to text brought back, belongs to that Version.
+            Version = concept.Sections.FirstOrDefault()?.Version ?? 1,
         });
         concept.ExploredAt ??= now;
         UpdatedAt = now;
+    }
+
+    /// <summary>
+    /// Makes text written afresh the Concept's own, one Section for each it had, and keeps the text it had as an earlier
+    /// Version that <see cref="Restore"/> can bring back. A Section made into a topic still leads to it. Highlights stay
+    /// in the text they were made in. Related Topics, Connections, Cross-links and the summary are left as they are.
+    /// Needs the Concept's earlier Sections loaded.
+    /// </summary>
+    /// <returns>The new Version's number, or 0 when the text has gained or lost Sections since it was read.</returns>
+    public int Refresh(Concept concept, IReadOnlyList<RewrittenSection> rewritten, DateTime now)
+    {
+        if (concept.Status != ExplorationStatus.Reading || rewritten.Count != concept.Sections.Count) return 0;
+        var version = concept.Sections.Concat(concept.EarlierSections).Max(s => s.Version) + 1;
+        var earlier = concept.Sections.OrderBy(s => s.Position).ToList();
+        SetAside(concept);
+        foreach (var (part, position) in rewritten.Select((r, i) => (r, i)))
+        {
+            concept.Sections.Add(new Section(position, part.Text, part.Model, part.WrittenAt)
+            {
+                Version = version, Provider = part.Provider, Wikipedia = part.Wikipedia, Zotero = part.Zotero,
+                Passages = [.. part.Cited], Asset = part.Asset, Topic = earlier[position].Topic,
+            });
+        }
+        UpdatedAt = now;
+        return version;
+    }
+
+    /// <summary>
+    /// Brings back an earlier Version of a Concept's text, and keeps the text it had as an earlier Version in its turn.
+    /// Needs the Concept's earlier Sections loaded.
+    /// </summary>
+    /// <returns>False when the Concept has no such Version.</returns>
+    public bool Restore(Concept concept, int version, DateTime now)
+    {
+        if (concept.Sections.FirstOrDefault()?.Version == version) return true;
+        var chosen = concept.EarlierSections.Where(s => s.Version == version).ToList();
+        if (chosen.Count == 0) return false;
+        SetAside(concept);
+        foreach (var section in chosen)
+        {
+            concept.EarlierSections.Remove(section);
+            concept.Sections.Add(section);
+        }
+        UpdatedAt = now;
+        return true;
+    }
+
+    private static void SetAside(Concept concept)
+    {
+        concept.EarlierSections.AddRange(concept.Sections);
+        concept.Sections.Clear();
     }
 
     /// <summary>Adds what was worked out from a Concept's text.</summary>
@@ -282,6 +337,11 @@ public class Concept(string name, string why, DateTime suggestedAt)
     public string? Reader { get; init; }
     /// <summary>The first is the original text; each "Tell me more" and each question adds one.</summary>
     public List<Section> Sections { get; private set; } = [];
+    /// <summary>
+    /// The text it had before it was written afresh, one <see cref="Section.Version"/> after another, any of which can be
+    /// brought back. Not loaded unless asked for.
+    /// </summary>
+    public List<Section> EarlierSections { get; private set; } = [];
     public DateTime SuggestedAt { get; private set; } = suggestedAt;
     public DateTime? ExploredAt { get; set; }
     /// <summary>Empty until the reader has opened it, for Concepts explored in the background.</summary>
@@ -310,6 +370,13 @@ public class Section(int position, string text, string model, DateTime writtenAt
     public string Text { get; private set; } = text;
     /// <summary>Which AI model wrote it.</summary>
     public string Model { get; private set; } = model;
+    /// <summary>The provider of that model, such as Anthropic. Empty when it isn't known.</summary>
+    public string? Provider { get; init; }
+    /// <summary>
+    /// Which of its Concept's texts it belongs to: 1 for the text first written, and one more each time it is written
+    /// afresh.
+    /// </summary>
+    public int Version { get; init; } = 1;
     public DateTime WrittenAt { get; private set; } = writtenAt;
     public SourceUse Wikipedia { get; init; }
     public SourceUse Zotero { get; init; }
@@ -321,6 +388,11 @@ public class Section(int position, string text, string model, DateTime writtenAt
     /// <summary>The Concept it was made into, so that it always leads to the same one. Empty until the reader asks.</summary>
     public Concept? Topic { get; set; }
 }
+
+/// <summary>One Section of a Concept's text, written afresh but not yet saved.</summary>
+public record RewrittenSection(
+    string Text, string Model, string? Provider, DateTime WrittenAt, SourceUse Wikipedia, SourceUse Zotero,
+    IReadOnlyList<Passage> Cited, Asset? Asset);
 
 /// <summary>The main image of the Wikipedia article a Section draws on. The image itself is never stored.</summary>
 /// <param name="article">The article's title.</param>

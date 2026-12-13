@@ -46,6 +46,27 @@ and New journey on the library and the map. On the map it also holds what acts o
   [AI providers](ai-providers.md#switching-while-it-runs).
 - **Delete journey** deletes the open journey and everything in it for good, after asking.
 
+## Writing a Concept afresh
+
+A Concept explored a while ago, or with another model or other Sources, can be written again with what is known now.
+The web app has no control for this yet: these are the server's endpoints for it.
+
+Writing afresh rewrites an explored Concept's text with the model chosen now and the Sources the journey uses, Section
+by Section, keeping each heading and question as it was. Its map, summary, topics and Cross-links stay as they are. The
+server keeps the new text only once all of it is written; if anything fails, the text stays as it was. The text it had
+is kept as an earlier version, and any version can be brought back. Each version records the model and provider that
+wrote each of its Sections. Highlights stay with the version they were made in, and "Tell me more" and questions add to
+whichever version is current. An export holds only the text as it is now.
+
+| Request | What it does |
+| --- | --- |
+| `POST /api/journeys/{id}/concepts/{conceptId}/refresh` | Writes the Concept afresh, streamed as one JSON event per line: `rewriting` (the Section's position) before each Section, `text` and `pictured` as when exploring, `rewritten` after each (its Sources, passages and picture), then `refreshed` (the new version and when) and `done`, or `failed`, which leaves the text as it was. `409` when the Concept is unexplored or being written, `429` over the writing limit. |
+| `GET /api/journeys/{id}/concepts/{conceptId}/versions` | Every version of its text, newest first: `version`, `current`, how many `sections`, when it was written, and its `writers` (model and provider). |
+| `GET /api/journeys/{id}/concepts/{conceptId}/versions/{version}/sections` | That version's Sections, as `sections` gives the current ones. |
+| `POST /api/journeys/{id}/concepts/{conceptId}/versions/{version}/restore` | Brings that version back, keeping the current one as another. Returns the versions. `409` while the Concept is being written. |
+
+Exports are now version 7, which adds each Section's provider.
+
 ## Sharing journeys
 
 A journey exported from one Lapillos can be imported into another, or into the same one. Import journey, under All

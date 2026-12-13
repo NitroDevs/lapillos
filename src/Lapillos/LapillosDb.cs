@@ -12,16 +12,22 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
 
     /// <summary>
     /// Loads the map of a Knowledge Journey, or nothing if it does not exist or belongs to someone else. Text can
-    /// be long, so only the Sections of the Concept <paramref name="withTextOf"/> are loaded, and those that lead
-    /// to it. Of the Visits, only the latest is.
+    /// be long, so only the Sections of the Concept <paramref name="withTextOf"/> are loaded, with its earlier text, and
+    /// those that lead to it. Of the Visits, only the latest is.
     /// </summary>
     public async Task<KnowledgeJourney?> FindJourneyAsync(Guid id, string ownerId, int? withTextOf = null) =>
         await Journeys
             .Include(j => j.Concepts.OrderBy(c => c.Id))
             .ThenInclude(c => c.Sections
-                .Where(s => EF.Property<int>(s, "ConceptId") == withTextOf || EF.Property<int?>(s, "TopicId") == withTextOf
+                .Where(s => EF.Property<int?>(s, "ConceptId") == withTextOf || EF.Property<int?>(s, "TopicId") == withTextOf
                     || s.Highlights.Any(h => EF.Property<int>(h, "TopicId") == withTextOf))
                 .OrderBy(s => s.Position))
+            .ThenInclude(s => s.Highlights.OrderBy(h => h.Id))
+            .Include(j => j.Concepts)
+            .ThenInclude(c => c.EarlierSections
+                .Where(s => EF.Property<int?>(s, "EarlierConceptId") == withTextOf || EF.Property<int?>(s, "TopicId") == withTextOf
+                    || s.Highlights.Any(h => EF.Property<int>(h, "TopicId") == withTextOf))
+                .OrderBy(s => s.Version).ThenBy(s => s.Position))
             .ThenInclude(s => s.Highlights.OrderBy(h => h.Id))
             .Include(j => j.Visits.OrderByDescending(v => v.Id).Take(1))
             .Include(j => j.CrossLinks.OrderBy(l => l.Id))
@@ -61,7 +67,9 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
         {
             concept.ToTable("Concepts");
             concept.HasOne(c => c.Parent).WithMany().HasForeignKey("ParentId").OnDelete(DeleteBehavior.Cascade);
-            concept.HasMany(c => c.Sections).WithOne().HasForeignKey("ConceptId").IsRequired();
+            // A Section belongs to its Concept's text now, or to an earlier Version of it, and moves between the two.
+            concept.HasMany(c => c.Sections).WithOne().HasForeignKey("ConceptId").OnDelete(DeleteBehavior.Cascade);
+            concept.HasMany(c => c.EarlierSections).WithOne().HasForeignKey("EarlierConceptId").OnDelete(DeleteBehavior.Cascade);
             concept.Property(c => c.Origin).HasConversion<string>();
             concept.Property(c => c.Reader).HasMaxLength(Readers.MaxName);
             concept.Ignore(c => c.Status);
@@ -72,8 +80,10 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
         });
         model.Entity<Section>(section =>
         {
-            section.ToTable("Sections");
+            section.ToTable("Sections", t => t.HasCheckConstraint(
+                "CK_Sections_OneText", "(ConceptId IS NULL) <> (EarlierConceptId IS NULL)"));
             section.HasIndex("ConceptId", nameof(Section.Position)).IsUnique();
+            section.HasIndex("EarlierConceptId", nameof(Section.Version), nameof(Section.Position)).IsUnique();
             section.Property(s => s.Wikipedia).HasConversion<string>();
             section.Property(s => s.Zotero).HasConversion<string>();
             section.HasOne(s => s.Topic).WithMany().HasForeignKey("TopicId").OnDelete(DeleteBehavior.SetNull);

@@ -110,6 +110,8 @@ public partial class _20261212235000_CreateJourneys : Migration
                 Position = table.Column<int>(type: "INTEGER", nullable: false),
                 Text = table.Column<string>(type: "TEXT", nullable: false),
                 Model = table.Column<string>(type: "TEXT", nullable: false),
+                Provider = table.Column<string>(type: "TEXT", nullable: true),
+                Version = table.Column<int>(type: "INTEGER", nullable: false),
                 WrittenAt = table.Column<DateTime>(type: "TEXT", nullable: false),
                 Wikipedia = table.Column<string>(type: "TEXT", nullable: false),
                 Zotero = table.Column<string>(type: "TEXT", nullable: false),
@@ -121,14 +123,22 @@ public partial class _20261212235000_CreateJourneys : Migration
                 Asset_Author = table.Column<string>(type: "TEXT", nullable: true),
                 Asset_Licence = table.Column<string>(type: "TEXT", nullable: true),
                 TopicId = table.Column<int>(type: "INTEGER", nullable: true),
-                ConceptId = table.Column<int>(type: "INTEGER", nullable: false)
+                ConceptId = table.Column<int>(type: "INTEGER", nullable: true),
+                EarlierConceptId = table.Column<int>(type: "INTEGER", nullable: true)
             },
             constraints: table =>
             {
                 table.PrimaryKey("PK_Sections", x => x.Id);
+                table.CheckConstraint("CK_Sections_OneText", "(ConceptId IS NULL) <> (EarlierConceptId IS NULL)");
                 table.ForeignKey(
                     name: "FK_Sections_Concepts_ConceptId",
                     column: x => x.ConceptId,
+                    principalTable: "Concepts",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_Sections_Concepts_EarlierConceptId",
+                    column: x => x.EarlierConceptId,
                     principalTable: "Concepts",
                     principalColumn: "Id",
                     onDelete: ReferentialAction.Cascade);
@@ -203,12 +213,12 @@ public partial class _20261212235000_CreateJourneys : Migration
                 Id = table.Column<int>(type: "INTEGER", nullable: false)
                     .Annotation("Sqlite:Autoincrement", true),
                 Number = table.Column<int>(type: "INTEGER", nullable: false),
+                Source = table.Column<string>(type: "TEXT", nullable: false),
                 Title = table.Column<string>(type: "TEXT", nullable: false),
                 Heading = table.Column<string>(type: "TEXT", nullable: true),
                 Text = table.Column<string>(type: "TEXT", nullable: false),
                 RevisionId = table.Column<long>(type: "INTEGER", nullable: false),
                 RetrievedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
-                Source = table.Column<string>(type: "TEXT", nullable: false),
                 ItemKey = table.Column<string>(type: "TEXT", nullable: true),
                 CitationKey = table.Column<string>(type: "TEXT", nullable: true),
                 Reference = table.Column<string>(type: "TEXT", nullable: true),
@@ -285,6 +295,12 @@ public partial class _20261212235000_CreateJourneys : Migration
             name: "IX_Sections_ConceptId_Position",
             table: "Sections",
             columns: new[] { "ConceptId", "Position" },
+            unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Sections_EarlierConceptId_Version_Position",
+            table: "Sections",
+            columns: new[] { "EarlierConceptId", "Version", "Position" },
             unique: true);
 
         migrationBuilder.CreateIndex(

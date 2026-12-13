@@ -1,0 +1,377 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using Lapillos;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Lapillos.Tests;
+
+public sealed class ConceptRefreshTests : IDisposable
+{
+    private readonly string path = Path.Combine(Path.GetTempPath(), $"lapillos-{Guid.NewGuid()}.db");
+    private readonly ServiceProvider services;
+
+    public ConceptRefreshTests()
+    {
+        services = new ServiceCollection()
+            .AddDbContext<LapillosDb>(o => o.UseSqlite($"Data Source={path};Pooling=False"))
+            .BuildServiceProvider();
+        using var scope = services.CreateScope();
+        scope.ServiceProvider.GetRequiredService<LapillosDb>().Database.Migrate();
+    }
+
+    public void Dispose()
+    {
+        services.Dispose();
+        foreach (var file in new[] { path, path + "-wal", path + "-shm" }) File.Delete(file);
+    }
+
+    [Fact]
+    public async Task Every_Section_is_written_afresh_and_the_old_text_is_kept_as_an_earlier_Version()
+    {
+        var model = new Model();
+        var writer = Writer(model);
+        var journey = await writer.StartAsync("Lava", "me", useWikipedia: true);
+        var lava = journey.Root.Id;
+        await Finish(await writer.AskAsync(journey.Id, "me", lava, RequestKind.Explore));
+        await Finish(await writer.AskAsync(journey.Id, "me", lava, RequestKind.Question, "Why is it hot?"));
+        model.Refreshing = true;
+
+        var events = await Finish(await writer.RefreshAsync(journey.Id, "me", lava));
+
+        Assert.Equal(
+            [
+                // The first Section is pictured again, as when the Concept was first explored.
+                typeof(RewritingEvent), typeof(PicturedEvent), typeof(WritingEvent), typeof(RewrittenEvent),
+                typeof(RewritingEvent), typeof(WritingEvent), typeof(WritingEvent), typeof(RewrittenEvent),
+                typeof(RefreshedEvent), typeof(FinishedEvent),
+            ],
+            events.Select(e => e.GetType()));
+        Assert.Equal([0, 1], events.OfType<RewritingEvent>().Select(e => e.Section));
+        Assert.Equal(2, events.OfType<RefreshedEvent>().Single().Version);
+        var first = events.OfType<RewrittenEvent>().First();
+        Assert.Equal((0, SourceUse.Cited), (first.Section, first.Wikipedia));
+        Assert.Equal("Lava", Assert.Single(first.Passages).Title);
+        // The reader's question still heads its answer, word for word, and the model writes only what goes under it.
+        Assert.Equal(["Fresh.[1]", "### Why is it hot?\n\nFresh.[1]"], await TextOf(journey.Id, lava));
+        Assert.Contains("It goes under the heading \"Why is it hot?\"", model.Inputs[^1]);
+        Assert.Contains("Already written afresh, before this part:\nFresh.\n", model.Inputs[^1]);
+        // The earlier text is given without its citations, which name passages the model isn't given again.
+        Assert.Contains("<earlier>\nOld.\n</earlier>", model.Inputs[^1]);
+        Assert.DoesNotContain("Already written afresh", model.Inputs[^2]);
+
+        var versions = (await Versions(journey.Id, lava))!;
+        Assert.Equal([(2, true, 2), (1, false, 2)], versions.Select(v => (v.Version, v.Current, v.Sections)));
+        Assert.Equal([new WriterView("test", "Test")], versions[0].Writers);
+        Assert.Equal(["Old.[1]", "### Why is it hot?\n\nOld.[1]"], (await SectionsOf(journey.Id, lava, 1)).Select(s => s.Text));
+        // The Concept's map and summary are left as they were.
+        var saved = (await writer.FindAsync(journey.Id, "me"))!;
+        Assert.Equal(5, saved.Concepts.Count);
+        Assert.Equal("Green.", saved.Root.Summary);
+        Assert.False(saved.Root.IsWriting);
+    }
+
+    [Fact]
+    public async Task One_model_writes_the_whole_Concept_afresh()
+    {
+        var model = new Model();
+        var writer = Writer(model);
+        var journey = await writer.StartAsync("Lava", "me");
+        await Finish(await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.Explore));
+        await Finish(await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.TellMeMore));
+        await Finish(await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.TellMeMore));
+        var before = model.Chosen;
+        model.Refreshing = true;
+
+        await Finish(await writer.RefreshAsync(journey.Id, "me", journey.Root.Id));
+
+        Assert.Equal(before + 1, model.Chosen);
+    }
+
+    [Fact]
+    public async Task When_writing_afresh_fails_part_way_nothing_changes()
+    {
+        var model = new Model();
+        var writer = Writer(model);
+        var journey = await writer.StartAsync("Lava", "me");
+        await Finish(await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.Explore));
+        await Finish(await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.TellMeMore));
+        model.Refreshing = true;
+        model.FailAfter = 1;
+
+        var events = await Finish(await writer.RefreshAsync(journey.Id, "me", journey.Root.Id));
+
+        var failed = Assert.IsType<FailedEvent>(events[^1]);
+        Assert.Equal((FailedEvent.OutOfQuota, "Test"), (failed.Code, failed.Provider));
+        Assert.Single(events.OfType<RewrittenEvent>());
+        Assert.DoesNotContain(events, e => e is RefreshedEvent);
+        Assert.Equal(["Old.", "Old."], await TextOf(journey.Id, journey.Root.Id));
+        Assert.Equal([1], (await Versions(journey.Id, journey.Root.Id))!.Select(v => v.Version));
+
+        // The Concept is free again, so the reader can try again.
+        model.FailAfter = null;
+        Assert.IsType<FinishedEvent>((await Finish(await writer.RefreshAsync(journey.Id, "me", journey.Root.Id)))[^1]);
+    }
+
+    [Fact]
+    public async Task An_earlier_Version_comes_back_and_the_newer_one_is_kept()
+    {
+        var model = new Model();
+        var writer = Writer(model);
+        var journey = await writer.StartAsync("Lava", "me");
+        var lava = journey.Root.Id;
+        await Finish(await writer.AskAsync(journey.Id, "me", lava, RequestKind.Explore));
+        model.Refreshing = true;
+        await Finish(await writer.RefreshAsync(journey.Id, "me", lava));
+
+        Assert.Equal(JourneyWriter.Restored.Done, await writer.RestoreAsync(journey.Id, "me", lava, 1));
+
+        Assert.Equal(["Old."], await TextOf(journey.Id, lava));
+        Assert.Equal([(2, false), (1, true)], (await Versions(journey.Id, lava))!.Select(v => (v.Version, v.Current)));
+        Assert.Equal(1, await SearchCount("old"));
+        Assert.Equal(0, await SearchCount("fresh"));
+
+        // More asked for now joins the text brought back.
+        model.Refreshing = false;
+        await Finish(await writer.AskAsync(journey.Id, "me", lava, RequestKind.TellMeMore));
+        Assert.Equal([(2, false, 1), (1, true, 2)], (await Versions(journey.Id, lava))!.Select(v => (v.Version, v.Current, v.Sections)));
+
+        Assert.Equal(JourneyWriter.Restored.Done, await writer.RestoreAsync(journey.Id, "me", lava, 2));
+        Assert.Equal(["Fresh."], await TextOf(journey.Id, lava));
+        Assert.Equal(JourneyWriter.Restored.Done, await writer.RestoreAsync(journey.Id, "me", lava, 2));
+        Assert.Equal(JourneyWriter.Restored.NotFound, await writer.RestoreAsync(journey.Id, "me", lava, 3));
+        Assert.Equal(JourneyWriter.Restored.NotFound, await writer.RestoreAsync(journey.Id, "you", lava, 1));
+
+        // Writing it afresh again makes a third Version.
+        model.Refreshing = true;
+        Assert.Equal(3, (await Finish(await writer.RefreshAsync(journey.Id, "me", lava))).OfType<RefreshedEvent>().Single().Version);
+        Assert.Equal([3, 2, 1], (await Versions(journey.Id, lava))!.Select(v => v.Version));
+    }
+
+    [Fact]
+    public async Task A_Section_made_a_topic_still_leads_there_and_highlights_stay_in_the_text_they_were_made_in()
+    {
+        var model = new Model();
+        var writer = Writer(model);
+        var journey = await writer.StartAsync("Lava", "me");
+        var lava = journey.Root.Id;
+        await Finish(await writer.AskAsync(journey.Id, "me", lava, RequestKind.Explore));
+        await Finish(await writer.AskAsync(journey.Id, "me", lava, RequestKind.TellMeMore));
+        model.TopicName = "Magma";
+        await Finish(await writer.AskAsync(journey.Id, "me", lava, RequestKind.OwnTopic, section: 1));
+        model.TopicName = "Pumice";
+        await Finish(await writer.AskAsync(journey.Id, "me", lava, RequestKind.Highlight, section: 0, highlight: "Old", start: 0));
+        model.Refreshing = true;
+
+        await Finish(await writer.RefreshAsync(journey.Id, "me", lava));
+
+        var now = await SectionsOf(journey.Id, lava, 2);
+        Assert.Equal([null, "Magma"], now.Select(s => s.Topic?.Name));
+        Assert.All(now, s => Assert.Empty(s.Highlights));
+        var before = await SectionsOf(journey.Id, lava, 1);
+        Assert.Equal("Pumice", Assert.Single(before[0].Highlights).Topic.Name);
+        // Asking again for the topic of the rewritten Section names no new one.
+        Assert.True(await writer.HasTopicAsync(journey.Id, "me", lava, 1));
+
+        Assert.Equal(JourneyWriter.Restored.Done, await writer.RestoreAsync(journey.Id, "me", lava, 1));
+        Assert.True(await writer.HasHighlightTopicAsync(journey.Id, "me", lava, "Old"));
+    }
+
+    [Fact]
+    public async Task Only_an_explored_Concept_nobody_is_writing_can_be_written_afresh_or_brought_back()
+    {
+        var gate = new TaskCompletionSource();
+        var model = new Model();
+        var writer = Writer(model);
+        var journey = await writer.StartAsync("Lava", "me");
+        var lava = journey.Root.Id;
+
+        var unexplored = await writer.RefreshAsync(journey.Id, "me", lava);
+        Assert.Equal((true, null), (unexplored.Found, unexplored.Events));
+        Assert.False((await writer.RefreshAsync(journey.Id, "you", lava)).Found);
+        Assert.False((await writer.RefreshAsync(journey.Id, "me", 999)).Found);
+
+        await Finish(await writer.AskAsync(journey.Id, "me", lava, RequestKind.Explore));
+        model.Refreshing = true;
+        await Finish(await writer.RefreshAsync(journey.Id, "me", lava));
+        model.Gate = gate.Task;
+        var writing = await writer.RefreshAsync(journey.Id, "me", lava);
+
+        Assert.Null((await writer.RefreshAsync(journey.Id, "me", lava)).Events);
+        Assert.Null((await writer.AskAsync(journey.Id, "me", lava, RequestKind.TellMeMore)).Events);
+        Assert.Equal(JourneyWriter.Restored.Busy, await writer.RestoreAsync(journey.Id, "me", lava, 1));
+        Assert.Equal(ExplorationStatus.Reading, (await writer.FindAsync(journey.Id, "me"))!.Root.Status);
+        Assert.Equal(["Fresh."], await TextOf(journey.Id, lava));
+        gate.SetResult();
+        await Finish(writing);
+        Assert.Equal(JourneyWriter.Restored.Done, await writer.RestoreAsync(journey.Id, "me", lava, 1));
+    }
+
+    [Fact]
+    public async Task Deleting_a_journey_deletes_its_earlier_text_too()
+    {
+        var model = new Model();
+        var writer = Writer(model);
+        var journey = await writer.StartAsync("Lava", "me", useWikipedia: true);
+        await Finish(await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.Explore));
+        model.Refreshing = true;
+        await Finish(await writer.RefreshAsync(journey.Id, "me", journey.Root.Id));
+
+        Assert.True(await writer.DeleteAsync(journey.Id, "me"));
+
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+        Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT COUNT(*) AS Value FROM Sections").SingleAsync());
+        Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT COUNT(*) AS Value FROM Passages").SingleAsync());
+    }
+
+    [Fact]
+    public async Task An_export_holds_the_text_as_it_is_now_with_who_wrote_it_and_imports_again()
+    {
+        var model = new Model();
+        var writer = Writer(model);
+        var journey = await writer.StartAsync("Lava", "me");
+        await Finish(await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.Explore));
+        model.Refreshing = true;
+        await Finish(await writer.RefreshAsync(journey.Id, "me", journey.Root.Id));
+
+        await using var scope = services.CreateAsyncScope();
+        var export = (await JourneyExport.FindAsync(
+            scope.ServiceProvider.GetRequiredService<LapillosDb>(), journey.Id, "me", DateTime.UtcNow))!;
+
+        var section = Assert.Single(export.Concepts[0].Sections);
+        Assert.Equal(("Fresh.", "test", "Test"), (section.Text, section.Model, section.Provider));
+        var (imported, _) = JourneyImport.Build(JourneyImport.Read(export.ToJson()), "me", DateTime.UtcNow, useZotero: false);
+        await writer.ImportAsync(imported, null);
+        var version = Assert.Single((await Versions(imported.Id, imported.Root.Id))!);
+        Assert.Equal((1, true, 1), (version.Version, version.Current, version.Sections));
+        Assert.Equal([new WriterView("test", "Test")], version.Writers);
+    }
+
+    [Fact]
+    public async Task The_server_writes_afresh_lists_Versions_and_brings_one_back()
+    {
+        await using var app = await RunningApp.StartAsync();
+        var started = await (await app.Client.PostAsJsonAsync("/api/journeys", new { concept = "Lava" })).Content.ReadFromJsonAsync<JsonElement>();
+        var (id, root) = (started.GetProperty("id").GetString(), started.GetProperty("rootId").GetString());
+        var concept = $"/api/journeys/{id}/concepts/{root}";
+        Assert.Equal(HttpStatusCode.Conflict, (await app.Client.PostAsync($"{concept}/refresh", null)).StatusCode);
+        Assert.Equal("[]", await app.Client.GetStringAsync($"{concept}/versions"));
+        await Lines(await app.Client.PostAsync($"{concept}/explore", null));
+
+        var refreshed = await app.Client.PostAsync($"{concept}/refresh", null);
+
+        Assert.Equal("application/x-ndjson", refreshed.Content.Headers.ContentType?.MediaType);
+        var types = (await Lines(refreshed)).Select(e => e.GetProperty("type").GetString()).Distinct();
+        Assert.Equal(["rewriting", "text", "rewritten", "refreshed", "done"], types);
+        var text = (await app.Client.GetFromJsonAsync<JsonElement>($"{concept}/sections"))[0].GetProperty("text").GetString();
+        Assert.StartsWith("Lava is written afresh here by the scripted model", text);
+
+        var versions = await app.Client.GetFromJsonAsync<JsonElement>($"{concept}/versions");
+        Assert.Equal(2, versions.GetArrayLength());
+        Assert.Equal((2, true), (versions[0].GetProperty("version").GetInt32(), versions[0].GetProperty("current").GetBoolean()));
+        var writer = versions[0].GetProperty("writers")[0];
+        Assert.Equal(("scripted", "Scripted"), (writer.GetProperty("model").GetString(), writer.GetProperty("provider").GetString()));
+        var earlier = await app.Client.GetFromJsonAsync<JsonElement>($"{concept}/versions/1/sections");
+        Assert.StartsWith("Lava is explained here", earlier[0].GetProperty("text").GetString());
+
+        var restored = await app.Client.PostAsync($"{concept}/versions/1/restore", null);
+
+        Assert.Equal(HttpStatusCode.OK, restored.StatusCode);
+        Assert.True((await restored.Content.ReadFromJsonAsync<JsonElement>())[1].GetProperty("current").GetBoolean());
+        text = (await app.Client.GetFromJsonAsync<JsonElement>($"{concept}/sections"))[0].GetProperty("text").GetString();
+        Assert.StartsWith("Lava is explained here", text);
+        Assert.Equal(HttpStatusCode.NotFound, (await app.Client.PostAsync($"{concept}/versions/9/restore", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await app.Client.GetAsync($"{concept}/versions/9/sections")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await app.Client.GetAsync($"/api/journeys/{id}/concepts/c999/versions")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await app.Client.PostAsync($"/api/journeys/{id}/concepts/c999/refresh", null)).StatusCode);
+    }
+
+    private static async Task<List<JsonElement>> Lines(HttpResponseMessage response) =>
+        [.. (await response.Content.ReadAsStringAsync()).Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => JsonDocument.Parse(l).RootElement)];
+
+    private JourneyWriter Writer(Model model) => new(
+        services.GetRequiredService<IServiceScopeFactory>(), new ConceptGenerator(model, new ScriptedWikipedia()), model,
+        NullLogger<JourneyWriter>.Instance);
+
+    private static async Task<List<JourneyEvent>> Finish(JourneyWriter.Answer answer)
+    {
+        var events = new List<JourneyEvent>();
+        await foreach (var e in answer.Events!.ReadAllAsync()) events.Add(e);
+        return events;
+    }
+
+    private async Task<string[]> TextOf(Guid journeyId, int conceptId)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var journey = await scope.ServiceProvider.GetRequiredService<LapillosDb>().FindJourneyAsync(journeyId, "me", conceptId);
+        return [.. journey!.Concepts.Single(c => c.Id == conceptId).Sections.OrderBy(s => s.Position).Select(s => s.Text)];
+    }
+
+    private async Task<IReadOnlyList<VersionView>?> Versions(Guid journeyId, int conceptId)
+    {
+        await using var scope = services.CreateAsyncScope();
+        return await ConceptVersions.FindAsync(scope.ServiceProvider.GetRequiredService<LapillosDb>(), journeyId, "me", conceptId);
+    }
+
+    private async Task<List<SectionView>> SectionsOf(Guid journeyId, int conceptId, int version)
+    {
+        await using var scope = services.CreateAsyncScope();
+        return [.. (await ConceptVersions.SectionsAsync(
+            scope.ServiceProvider.GetRequiredService<LapillosDb>(), journeyId, "me", conceptId, version)).Select(View.Of)];
+    }
+
+    private async Task<int> SearchCount(string word)
+    {
+        await using var scope = services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<LapillosDb>().Database
+            .SqlQuery<int>($"SELECT COUNT(*) AS Value FROM ConceptSearch WHERE ConceptSearch MATCH {word}").SingleAsync();
+    }
+
+    /// <summary>
+    /// Writes "Old." until <see cref="Refreshing"/>, then "Fresh.", citing the first passage when given any. Counts the
+    /// models chosen for requests, and can run out of quota part way through writing afresh.
+    /// </summary>
+    private class Model : IProviderModel
+    {
+        public string Name => "test";
+        public string Provider => "Test";
+        public bool Refreshing { get; set; }
+        /// <summary>How many Sections it writes afresh before it runs out of quota.</summary>
+        public int? FailAfter { get; set; }
+        public Task Gate { get; set; } = Task.CompletedTask;
+        /// <summary>What it names a topic made from a Section or from highlighted words.</summary>
+        public string TopicName { get; set; } = "";
+        public List<string> Inputs { get; } = [];
+        public int Chosen { get; private set; }
+
+        public ILanguageModel ForRequest(Action<ModelUsage>? used = null)
+        {
+            Chosen++;
+            return this;
+        }
+
+        public Task CheckKeyAsync(CancellationToken ct) => Task.CompletedTask;
+
+        public Task CheckCreditAsync(Action<ModelUsage>? used, CancellationToken ct) => Task.CompletedTask;
+
+        public async IAsyncEnumerable<string> StreamTextAsync(
+            string instructions, string input, [EnumeratorCancellation] CancellationToken ct)
+        {
+            Inputs.Add(input);
+            await Gate;
+            if (FailAfter is { } after && Inputs.Count(i => i.Contains("<earlier>")) > after)
+                throw new LanguageModelException("Out of quota.", problem: ModelProblem.OutOfQuota, provider: Provider);
+            var cites = input.Contains("<passages>") ? "[1]" : "";
+            yield return Refreshing ? $"Fresh.{cites}" : $"Old.{cites}";
+        }
+
+        public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct) =>
+            Task.FromResult(input.Contains("Name the one topic")
+                ? JsonSerializer.Serialize(new { name = TopicName, why = "w" })
+                : ConceptGeneratorTests.Connections(topics: ["Basalt", "Tuff", "Ash", "Scoria"]));
+    }
+}

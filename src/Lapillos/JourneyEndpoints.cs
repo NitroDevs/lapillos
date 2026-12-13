@@ -48,6 +48,9 @@ public record PassageView(
 [JsonDerivedType(typeof(WrittenEvent), "textComplete")]
 [JsonDerivedType(typeof(ConnectedEvent), "connected")]
 [JsonDerivedType(typeof(AlreadyOnMapEvent), "alreadyOnMap")]
+[JsonDerivedType(typeof(RewritingEvent), "rewriting")]
+[JsonDerivedType(typeof(RewrittenEvent), "rewritten")]
+[JsonDerivedType(typeof(RefreshedEvent), "refreshed")]
 [JsonDerivedType(typeof(FinishedEvent), "done")]
 [JsonDerivedType(typeof(FailedEvent), "error")]
 public abstract record JourneyEvent;
@@ -63,6 +66,20 @@ public record ConnectedEvent(
     string Summary, IReadOnlyList<ConceptView> Concepts, IReadOnlyList<CrossLinkView> CrossLinks) : JourneyEvent;
 /// <summary>The Related Topic was removed, because this Concept already has its name.</summary>
 public record AlreadyOnMapEvent(string ConceptId, CrossLinkView? CrossLink) : JourneyEvent;
+/// <summary>
+/// The Section at this position is being written afresh: the text that follows, until it is <see cref="RewrittenEvent"/>,
+/// is its new text.
+/// </summary>
+public record RewritingEvent(int Section) : JourneyEvent;
+/// <summary>
+/// One Section's new text is whole, with the Passages it cites. It is not saved until the whole Concept is
+/// <see cref="RefreshedEvent"/>, and is thrown away if anything after it fails.
+/// </summary>
+public record RewrittenEvent(
+    int Section, SourceUse Wikipedia, IReadOnlyList<PassageView> Passages, AssetView? Asset, SourceUse Zotero) : JourneyEvent;
+/// <summary>The new text is saved, and is the Concept's text now. The text it replaced is kept as an earlier Version.</summary>
+/// <param name="Version">The new text's Version.</param>
+public record RefreshedEvent(int Version, DateTime WrittenAt) : JourneyEvent;
 /// <summary>Always last when nothing failed, so the browser can tell a finished stream from a dropped one.</summary>
 public record FinishedEvent : JourneyEvent;
 /// <param name="Code">What kind of failure, when the reader can do something about it, such as <see cref="OutOfQuota"/>.</param>
@@ -179,6 +196,24 @@ public static class JourneyEndpoints
         journeys.MapPut("{id:guid}/last-read", async (Guid id, LastReadRequest request, JourneyWriter writer) =>
             await writer.OpenAsync(id, Me, IdOf(request.ConceptId)) ? Results.NoContent() : Results.NotFound());
 
+        journeys.MapGet("{id:guid}/concepts/{conceptId}/versions", async (Guid id, string conceptId, LapillosDb db, CancellationToken ct) =>
+            await ConceptVersions.FindAsync(db, id, Me, IdOf(conceptId), ct) is { } versions ? Results.Json(versions, Json) : Results.NotFound());
+
+        journeys.MapGet("{id:guid}/concepts/{conceptId}/versions/{version:int}/sections", async (
+            Guid id, string conceptId, int version, LapillosDb db, CancellationToken ct) =>
+            await ConceptVersions.SectionsAsync(db, id, Me, IdOf(conceptId), version, ct) is { Count: > 0 } sections
+                ? Results.Json(sections.Select(View.Of), Json)
+                : Results.NotFound());
+
+        journeys.MapPost("{id:guid}/concepts/{conceptId}/versions/{version:int}/restore", async (
+            Guid id, string conceptId, int version, JourneyWriter writer, LapillosDb db, CancellationToken ct) =>
+            await writer.RestoreAsync(id, Me, IdOf(conceptId), version) switch
+            {
+                JourneyWriter.Restored.Done => Results.Json(await ConceptVersions.FindAsync(db, id, Me, IdOf(conceptId), ct), Json),
+                JourneyWriter.Restored.Busy => Results.Conflict(),
+                _ => Results.NotFound(),
+            });
+
         // The requests that ask the model to write, and cost money. Each counts against the writing limit.
         MapAsk("explore", RequestKind.Explore);
         MapAsk("tellMeMore", RequestKind.TellMeMore);
@@ -215,6 +250,13 @@ public static class JourneyEndpoints
             // Words highlighted before lead to the topic they were given, and the model is not asked.
             .LimitWriting(c => c.GetArgument<JourneyWriter>(3).HasHighlightTopicAsync(
                 c.GetArgument<Guid>(0), Me, IdOf(c.GetArgument<string>(1)), OnOneLine(c.GetArgument<HighlightRequest>(2).Highlight)));
+
+        journeys.MapPost("{id:guid}/concepts/{conceptId}/refresh", async (
+            Guid id, string conceptId, JourneyWriter writer, HttpResponse response, CancellationToken ct) =>
+            await StreamAsync(await writer.RefreshAsync(id, Me, IdOf(conceptId)), response, ct))
+            // Each Section written afresh counts, as each Section that other requests write does.
+            .LimitWriting(pieces: c => c.GetArgument<JourneyWriter>(2).SectionCountAsync(
+                c.GetArgument<Guid>(0), Me, IdOf(c.GetArgument<string>(1))));
 
         static string OnOneLine(string? text) =>
             string.Join(' ', (text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));

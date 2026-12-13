@@ -217,9 +217,16 @@ public class ModelChoice : ILanguageModel
 
     /// <summary>One request's model, which tells the choice what writing found out about its provider.</summary>
     /// <param name="writer">The provider's model for this request.</param>
-    private class Watched(ModelChoice choice, IProviderModel provider, ILanguageModel writer) : ILanguageModel
+    private class Watched(ModelChoice choice, IProviderModel provider, ILanguageModel writer) : IProviderModel
     {
         public string Name => writer.Name;
+
+        /// <summary>So that what it writes records its provider.</summary>
+        public string Provider => provider.Provider;
+
+        public Task CheckKeyAsync(CancellationToken ct) => provider.CheckKeyAsync(ct);
+
+        public Task CheckCreditAsync(Action<ModelUsage>? used, CancellationToken ct) => provider.CheckCreditAsync(used, ct);
 
         public async IAsyncEnumerable<string> StreamTextAsync(
             string instructions, string input, [EnumeratorCancellation] CancellationToken ct)

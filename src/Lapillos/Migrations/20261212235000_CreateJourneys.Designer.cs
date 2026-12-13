@@ -296,7 +296,10 @@ partial class _20261212235000_CreateJourneys
                     .ValueGeneratedOnAdd()
                     .HasColumnType("INTEGER");
 
-                b.Property<int>("ConceptId")
+                b.Property<int?>("ConceptId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int?>("EarlierConceptId")
                     .HasColumnType("INTEGER");
 
                 b.Property<string>("Model")
@@ -306,11 +309,17 @@ partial class _20261212235000_CreateJourneys
                 b.Property<int>("Position")
                     .HasColumnType("INTEGER");
 
+                b.Property<string>("Provider")
+                    .HasColumnType("TEXT");
+
                 b.Property<string>("Text")
                     .IsRequired()
                     .HasColumnType("TEXT");
 
                 b.Property<int?>("TopicId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Version")
                     .HasColumnType("INTEGER");
 
                 b.Property<string>("Wikipedia")
@@ -331,7 +340,13 @@ partial class _20261212235000_CreateJourneys
                 b.HasIndex("ConceptId", "Position")
                     .IsUnique();
 
-                b.ToTable("Sections");
+                b.HasIndex("EarlierConceptId", "Version", "Position")
+                    .IsUnique();
+
+                b.ToTable("Sections", t =>
+                    {
+                        t.HasCheckConstraint("CK_Sections_OneText", "(ConceptId IS NULL) <> (EarlierConceptId IS NULL)");
+                    });
             });
 
         modelBuilder.Entity("Lapillos.Visit", b =>
@@ -443,8 +458,12 @@ partial class _20261212235000_CreateJourneys
                 b.HasOne("Lapillos.Concept", null)
                     .WithMany("Sections")
                     .HasForeignKey("ConceptId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                b.HasOne("Lapillos.Concept", null)
+                    .WithMany("EarlierSections")
+                    .HasForeignKey("EarlierConceptId")
+                    .OnDelete(DeleteBehavior.Cascade);
 
                 b.HasOne("Lapillos.Concept", "Topic")
                     .WithMany()
@@ -513,6 +532,8 @@ partial class _20261212235000_CreateJourneys
 
         modelBuilder.Entity("Lapillos.Concept", b =>
             {
+                b.Navigation("EarlierSections");
+
                 b.Navigation("Sections");
             });
 
