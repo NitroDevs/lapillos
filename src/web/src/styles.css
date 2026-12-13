@@ -299,7 +299,8 @@ button:disabled {
   inset: 0;
   z-index: 10;
   display: grid;
-  grid-template: auto 1fr / 250px 1fr;
+  /* The masthead, the header, then the subjects and the shelves, which take whatever height is left. */
+  grid-template: auto auto 1fr / 250px 1fr;
   align-items: start;
   gap: 0 40px;
   padding: 0 max(32px, calc((100vw - 1400px) / 2));
@@ -603,7 +604,7 @@ button:disabled {
 
 @media (max-width: 900px) {
   .library {
-    grid-template: max-content 1fr / minmax(0, 1fr);
+    grid-template: max-content max-content 1fr / minmax(0, 1fr);
     padding: 0 18px;
   }
   .library header {
