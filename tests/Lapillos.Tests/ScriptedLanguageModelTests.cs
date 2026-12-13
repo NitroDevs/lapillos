@@ -29,6 +29,19 @@ public class ScriptedLanguageModelTests
         Assert.Equal(["Caldera", "Fumarole", "Basalt"], topics.Select(t => t.Name));
     }
 
+    [Theory]
+    [InlineData("molten rock", "molten rock")]
+    [InlineData("A whole paragraph of highlighted text, far longer than any name that fits on the map.", "Ignimbrite")]
+    public async Task Highlighted_words_are_named_as_the_map_can_take_them(string words, string name)
+    {
+        var request = new ConceptRequest(
+            RequestKind.Highlight, "Volcano", [], ["Volcano"], [], "Earlier text.", Highlight: words);
+
+        var topic = (await Run(request)).OfType<RelatedTopicsEvent>().Single().Topics.Single();
+
+        Assert.Equal(name, topic.Name);
+    }
+
     [Fact]
     public async Task Tell_me_more_adds_a_Section()
     {

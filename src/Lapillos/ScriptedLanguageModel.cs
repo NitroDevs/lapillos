@@ -61,11 +61,13 @@ public partial class ScriptedLanguageModel : ILanguageModel
         var concept = ConceptIn(input);
         var taken = Listed(input, "Already on the map").Concat(Listed(input, "Already offered"))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        // Whatever is highlighted is its own name.
-        if (Regex.Match(input, @"^\s*The reader highlighted: (.+)$", RegexOptions.Multiline) is { Success: true } highlighted)
+        // Words short enough to be a name on the map are their own name. Longer ones, such as a whole paragraph, are
+        // named from the list, as a real model would name what they are about.
+        if (Regex.Match(input, @"^\s*The reader highlighted: (.+)$", RegexOptions.Multiline) is { Success: true } highlighted
+            && MapLimits.Line(highlighted.Groups[1].Value, MapLimits.Name) is { } words)
         {
             return Task.FromResult(JsonSerializer.Serialize(
-                new RelatedTopic(highlighted.Groups[1].Value.Trim(), "You highlighted it"), JsonSerializerOptions.Web));
+                new RelatedTopic(words, "You highlighted it"), JsonSerializerOptions.Web));
         }
         if (input.Contains("Name the one topic"))
         {
