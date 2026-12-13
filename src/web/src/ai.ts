@@ -396,13 +396,27 @@ async function request(url: string, init?: CallOptions): Promise<Response> {
   if (response.status === 409) throw new LostTouchError('This is already being written.');
   if (response.status === 404) throw new ConceptError("This journey couldn't be found.");
   if (response.status === 429) throw new ConceptError("That's as much writing as Lapillos allows for now. Try again in a few minutes.");
+  // A Picture the AI couldn't name, or the AI failing at it, is said in the server's words.
+  if (response.status === 422 || response.status === 502) {
+    const said = await response.json().catch(() => null);
+    if (typeof said?.message === 'string') throw new ConceptError(said.message);
+  }
   if (!response.ok) throw new ConceptError(`The Lapillos server didn't answer properly (${response.status}). Is it running?`);
   return response;
 }
 
-/** Starts a journey written from the Sources named, by their ids, in the order the server lists them. */
-export const startJourney = async (concept: string, sources: string[] = []): Promise<JourneyView> =>
-  (await call('', { method: 'POST', json: { concept, sources } })).json();
+/** A Picture to start a journey from, in base64. */
+export interface PictureUpload {
+  mediaType: string;
+  data: string;
+}
+
+/**
+ * Starts a journey written from the Sources named, by their ids, in the order the server lists them. With a Picture,
+ * the AI names the starting Concept from it, and the concept given is the reader's question about it, if any.
+ */
+export const startJourney = async (concept: string, sources: string[] = [], picture?: PictureUpload): Promise<JourneyView> =>
+  (await call('', { method: 'POST', json: { concept, sources, picture } })).json();
 
 /** One Source this server can read, from its manifest. */
 export interface SourceManifest {

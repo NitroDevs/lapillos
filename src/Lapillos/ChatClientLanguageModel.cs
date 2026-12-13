@@ -46,6 +46,9 @@ public class ChatClientLanguageModel(
     public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct) =>
         GetJsonAsync(instructions, input, jsonSchema, null, ct);
 
+    public Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, CancellationToken ct) =>
+        GetJsonAsync(instructions, Messages(input, picture), jsonSchema, null, ct);
+
     public Task CheckKeyAsync(CancellationToken ct) => CallAsync(async () =>
     {
         await checkKey(ct);
@@ -84,12 +87,16 @@ public class ChatClientLanguageModel(
         Report(usage, used);
     }
 
+    private Task<string> GetJsonAsync(
+        string instructions, string input, string jsonSchema, Action<ModelUsage>? used, CancellationToken ct) =>
+        GetJsonAsync(instructions, Messages(input), jsonSchema, used, ct);
+
     private async Task<string> GetJsonAsync(
-        string instructions, string input, string jsonSchema, Action<ModelUsage>? used, CancellationToken ct)
+        string instructions, ChatMessage[] messages, string jsonSchema, Action<ModelUsage>? used, CancellationToken ct)
     {
         var options = Options(instructions);
         options.ResponseFormat = ChatResponseFormat.ForJsonSchema(JsonElement.Parse(jsonSchema), "result");
-        var response = await CallAsync(() => client.GetResponseAsync(Messages(input), options, ct), ct);
+        var response = await CallAsync(() => client.GetResponseAsync(messages, options, ct), ct);
         // Paid for even if the answer turns out to be no use.
         Report(response.Usage, used);
         CheckFinished(response.FinishReason, response.RawRepresentation, response.Messages.SelectMany(m => m.Contents));
@@ -111,6 +118,9 @@ public class ChatClientLanguageModel(
     }
 
     private static ChatMessage[] Messages(string input) => [new(ChatRole.User, input)];
+
+    private static ChatMessage[] Messages(string input, Picture picture) =>
+        [new(ChatRole.User, [new DataContent(picture.Bytes, picture.MediaType), new TextContent(input)])];
 
     private ChatOptions Options(string instructions)
     {
@@ -169,5 +179,8 @@ public class ChatClientLanguageModel(
 
         public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct) =>
             model.GetJsonAsync(instructions, input, jsonSchema, used, ct);
+
+        public Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, CancellationToken ct) =>
+            model.GetJsonAsync(instructions, Messages(input, picture), jsonSchema, used, ct);
     }
 }

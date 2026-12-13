@@ -13,6 +13,8 @@ public enum RequestKind
     Highlight,
     /// <summary>Writes one Section of a Concept afresh, from its earlier version, with the model and Sources used now.</summary>
     Refresh,
+    /// <summary>Names the starting Concept from the reader's Picture.</summary>
+    Picture,
 }
 
 /// <param name="Path">Names of the Concepts leading here, starting at the root. Excludes this one.</param>

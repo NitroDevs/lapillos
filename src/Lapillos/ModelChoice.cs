@@ -98,6 +98,9 @@ public class ModelChoice : ILanguageModel
     public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct) =>
         ForRequest().GetJsonAsync(instructions, input, jsonSchema, ct);
 
+    public Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, CancellationToken ct) =>
+        ForRequest().GetJsonAsync(instructions, input, picture, jsonSchema, ct);
+
     /// <summary>Checks every provider's key, which costs nothing. Run when the server starts.</summary>
     public Task CheckAllAsync(CancellationToken ct) => Task.WhenAll(Providers.Select(p => CheckAsync(p, credit: false, null, ct)));
 
@@ -247,11 +250,17 @@ public class ModelChoice : ILanguageModel
             }
         }
 
-        public async Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct)
+        public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct) =>
+            Heard(() => writer.GetJsonAsync(instructions, input, jsonSchema, ct));
+
+        public Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, CancellationToken ct) =>
+            Heard(() => writer.GetJsonAsync(instructions, input, picture, jsonSchema, ct));
+
+        private async Task<string> Heard(Func<Task<string>> call)
         {
             try
             {
-                return await writer.GetJsonAsync(instructions, input, jsonSchema, ct);
+                return await call();
             }
             catch (LanguageModelException e)
             {

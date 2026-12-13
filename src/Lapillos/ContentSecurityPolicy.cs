@@ -8,10 +8,13 @@ namespace Lapillos;
 /// </summary>
 public static class ContentSecurityPolicy
 {
-    /// <summary>Images may come from the hosts that the Sources declare in <see cref="MediaHosts"/>, and no others.</summary>
+    /// <summary>
+    /// Images may come from the hosts that the Sources declare in <see cref="MediaHosts"/>, and no others, besides the
+    /// blob: of a Picture the reader has chosen, which the start page previews before sending it.
+    /// </summary>
     public static readonly string Policy =
         "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; manifest-src 'self'; "
-        + $"img-src {string.Join(' ', ["'self'", .. MediaHosts.All.Select(host => $"https://{host}")])}; "
+        + $"img-src {string.Join(' ', ["'self'", "blob:", .. MediaHosts.All.Select(host => $"https://{host}")])}; "
         + "base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
     /// <summary>First in the pipeline, so that every answer carries it, a refusal as well.</summary>

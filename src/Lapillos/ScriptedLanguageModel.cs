@@ -45,6 +45,19 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
     public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct) =>
         Task.FromResult(Json(instructions, input, null));
 
+    /// <summary>The name every Picture is given: the scripted model doesn't look at it.</summary>
+    public const string PictureConcept = "Pumice";
+
+    public Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, CancellationToken ct) =>
+        Task.FromResult(PictureJson(instructions, input, null));
+
+    private string PictureJson(string instructions, string input, Action<ModelUsage>? used)
+    {
+        var json = JsonSerializer.Serialize(new { name = PictureConcept });
+        used?.Invoke(Counted(instructions + input, json));
+        return json;
+    }
+
     /// <summary>About as many tokens as a real model would count.</summary>
     private ModelUsage Counted(string sent, string written) =>
         new(provider, Name, (sent.Length + 3) / 4, (written.Length + 3) / 4);
@@ -161,5 +174,8 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
 
         public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct) =>
             Task.FromResult(model.Json(instructions, input, used));
+
+        public Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, CancellationToken ct) =>
+            Task.FromResult(model.PictureJson(instructions, input, used));
     }
 }

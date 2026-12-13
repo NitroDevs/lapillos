@@ -11,6 +11,11 @@ public interface ILanguageModel
     /// <summary>Returns JSON that matches <paramref name="jsonSchema"/>.</summary>
     Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct);
 
+    /// <summary>Returns JSON that matches <paramref name="jsonSchema"/>, from the input and a Picture sent with it.</summary>
+    /// <exception cref="LanguageModelException">The model can't look at pictures.</exception>
+    Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, CancellationToken ct) =>
+        throw new LanguageModelException($"{Name} can't look at pictures.");
+
     /// <summary>
     /// The model that writes one request from start to end. A choice among several gives the one chosen now, so that a
     /// switch while a request is being written doesn't finish it with another model.
@@ -75,3 +80,7 @@ public class LanguageModelException(
 
     public string? Provider => provider;
 }
+
+/// <summary>A Picture as the reader sent it, checked to be an image of a kind every provider reads.</summary>
+/// <param name="MediaType">image/jpeg, image/png, image/webp or image/gif.</param>
+public record Picture(byte[] Bytes, string MediaType);

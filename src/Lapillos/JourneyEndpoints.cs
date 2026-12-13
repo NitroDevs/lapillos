@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc;
@@ -13,13 +14,19 @@ namespace Lapillos;
 /// An item of an explorable Source to start from, as that Source's items endpoint gives it. The Concept is then named for
 /// it unless named here, and that Source is put first among the journey's.
 /// </param>
+/// <param name="Picture">
+/// A Picture to name the Concept from. <paramref name="Concept"/> is then the reader's question about it, if any.
+/// </param>
 public record StartRequest(
-    string? Concept, bool UseWikipedia = false, bool UseZotero = false, IReadOnlyList<string>? Sources = null, ConceptAnchor? Anchor = null)
+    string? Concept, bool UseWikipedia = false, bool UseZotero = false, IReadOnlyList<string>? Sources = null, ConceptAnchor? Anchor = null,
+    PictureUpload? Picture = null)
 {
     /// <summary>The Sources asked for that this server has, in order.</summary>
     public IReadOnlyList<string> SourcesIn(SourceRegistry registry) => registry.Usable(Sources ??
         [.. UseWikipedia ? [WikipediaSource.Id] : Array.Empty<string>(), .. UseZotero ? [ZoteroSource.Id] : Array.Empty<string>()]);
 }
+/// <summary>Why a Picture couldn't start a journey, for the reader.</summary>
+public record PictureProblem(string Message);
 public record LastReadRequest(string ConceptId);
 public record QuestionRequest(string? Question);
 public record OwnTopicRequest(int Section);
@@ -191,10 +198,34 @@ public static class JourneyEndpoints
         var journeys = app.MapGroup("/api/journeys");
 
         journeys.MapPost("", async (
-            StartRequest request, JourneyWriter writer, SourceRegistry sources, IReaderIdentity readers, HttpContext http) =>
+            StartRequest request, JourneyWriter writer, SourceRegistry sources, IReaderIdentity readers, HttpContext http,
+            ILanguageModel model, Spending spending) =>
         {
             var name = request.Concept;
             var chosen = request.SourcesIn(sources);
+            ConcurrentQueue<ModelUsage> used = [];
+            if (request.Picture is { } upload)
+            {
+                var question = name?.Trim();
+                if (request.Anchor is not null || question?.Length > PictureConcepts.MaxQuestion || PictureConcepts.Read(upload) is not { } picture)
+                    return Results.BadRequest();
+                try
+                {
+                    name = await PictureConcepts.NameAsync(model.ForRequest(used.Enqueue), picture, question, http.RequestAborted);
+                }
+                catch (LanguageModelException e)
+                {
+                    await spending.RecordAsync(used, kind: RequestKind.Picture);
+                    return Results.Json(new PictureProblem(e.Message), Json, statusCode: StatusCodes.Status502BadGateway);
+                }
+                if (name is null)
+                {
+                    await spending.RecordAsync(used, kind: RequestKind.Picture);
+                    return Results.Json(
+                        new PictureProblem("The AI couldn't tell what the picture shows. Try another, or type what you're curious about."),
+                        Json, statusCode: StatusCodes.Status422UnprocessableEntity);
+                }
+            }
             if (request.Anchor is { } anchor)
             {
                 // Only an item the Source has now, from a Source that can be explored, is a place to start.
@@ -207,8 +238,10 @@ public static class JourneyEndpoints
             if (string.IsNullOrWhiteSpace(name) || name.Length > 200) return Results.BadRequest();
             var reader = readers.NameOf(http);
             var journey = await writer.StartAsync(name, Me, chosen, reader, request.Anchor);
+            // What naming it cost goes with the starting Concept.
+            await spending.RecordAsync(used, journey.Id, journey.Root.Id, RequestKind.Picture);
             return Results.Json(View.Of(journey, reader), Json);
-        });
+        }).LimitWriting(c => Task.FromResult(c.GetArgument<StartRequest>(0).Picture is null));
 
         journeys.MapPost("import", JourneyImport.HandleAsync)
             .WithMetadata(new RequestSizeLimitAttribute(JourneyImport.MaxBytes));

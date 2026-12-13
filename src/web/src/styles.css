@@ -135,6 +135,46 @@ button:disabled {
 .seed button:disabled {
   opacity: 0.35;
 }
+.seed[data-picture] {
+  padding-left: 16px;
+}
+/* The Picture the journey will start from, at the start of the field. */
+.seed .picture {
+  position: relative;
+  flex: none;
+  margin-right: 16px;
+}
+.seed .picture img {
+  display: block;
+  width: 58px;
+  height: 58px;
+  object-fit: cover;
+  border-radius: 22px 19px 23px 20px;
+}
+.seed .drop-picture {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 16px;
+  line-height: 1;
+}
+.seed .add-picture {
+  width: 52px;
+  height: 52px;
+  margin-right: 10px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: none;
+  color: var(--ink-soft);
+}
+.seed .add-picture:hover {
+  color: var(--ink);
+}
 .start p {
   margin: 24px 0 44px;
   font-size: 18px;

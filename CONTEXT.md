@@ -107,6 +107,12 @@ A public image that goes with a Concept's text: the main image of the Wikipedia 
 one that may be used freely. The app stores only the URL, its author and its licence, never the file. Audio, video and
 PDFs may follow.
 
+**Picture**:
+An image the reader gives when starting a Knowledge Journey, alone or with a question about it, such as "What flower
+is this?". The AI names the starting Concept from it, and the journey goes on as if that name had been typed. The
+picture is not kept.
+_Avoid_: Asset (a Source's image), upload, photo
+
 **Model Call**:
 One call to an AI provider: its provider, model, tokens in and out, and its Cost. A request at a Concept can make
 several. Kept when its journey is deleted, so the app's totals still count it.

@@ -2,6 +2,18 @@
 
 See [CONTEXT.md](../CONTEXT.md) for what the words used here mean.
 
+## Starting from a picture
+
+On the start page, the picture button beside Explore starts a journey from a picture: choose one, paste it into the
+field, or drop it on the page. Ask about it, such as "What flower is this?", or leave the field empty, and Explore. The
+AI names the Concept the picture shows, or the one that answers your question, and the journey starts there, as if
+you had typed that name. Naming it is one more paid call, counted with the starting Concept's cost and against the
+[writing limit](costs-and-limits.md).
+
+The browser makes the picture smaller before sending it, with no side over 1,536 pixels, and leaves its metadata
+behind, such as where a photo was taken. It goes to the AI provider, but Lapillos doesn't keep it. A picture the
+browser can't read, such as an iPhone's HEIC in some browsers, is refused: save it as a JPEG or PNG first.
+
 ## Getting around
 
 - Click a Related Topic to explore it. Ctrl-click explores it while you keep reading. On a touch screen, and in the

@@ -45,6 +45,33 @@ test('the choice of Wikipedia is kept for the next journey', async ({ page }) =>
   await expect(page.getByLabel(/^Use Wikipedia/)).not.toBeChecked();
 });
 
+/** A one-pixel PNG: the scripted model names every Picture Pumice, whatever it shows. */
+const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+
+test('a picture, with a question about it, starts a journey at the Concept the AI names', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type="file"]').setInputFiles({ name: 'flower.png', mimeType: 'image/png', buffer: PIXEL });
+  await expect(page.getByRole('img', { name: 'Your picture, flower.png' })).toBeVisible();
+  const field = page.getByLabel('What are you curious about?');
+  await expect(field).toHaveAttribute('placeholder', 'Ask about it, or just Explore');
+  await field.fill('What flower is this?');
+
+  const sent = page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname === '/api/journeys');
+  await page.getByRole('button', { name: 'Explore', exact: true }).click();
+  const body = (await sent).postDataJSON();
+  expect([body.concept, body.picture.mediaType]).toEqual(['What flower is this?', 'image/jpeg']);
+  await expectReading(page, 'Pumice');
+});
+
+test('a picture can be taken away again, and the name typed is what starts the journey', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type="file"]').setInputFiles({ name: 'flower.png', mimeType: 'image/png', buffer: PIXEL });
+  await page.getByRole('button', { name: 'Remove the picture' }).click();
+  await expect(page.getByRole('img', { name: /^Your picture/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Explore', exact: true })).toBeDisabled();
+  await expect(page.getByLabel('What are you curious about?')).toHaveAttribute('placeholder', 'Name a concept');
+});
+
 test('a search result opens its journey at the Concept found', async ({ page }) => {
   const root = `Volcano ${unique()}`;
   await startJourney(page, root);

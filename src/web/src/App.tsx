@@ -5,6 +5,7 @@ import {
   type SourceManifest,
 } from './ai';
 import { Canvas } from './Canvas';
+import { choosePicture, pictureIn, type ChosenPicture } from './picture';
 import { StillGround } from './Ground';
 import { follow, Library } from './Library';
 import { Masthead } from './Masthead';
@@ -79,12 +80,12 @@ export function App() {
     void followAddress();
   };
 
-  const start = async (concept: string, sources: string[]) => {
-    if (!concept.trim() || opening) return;
+  const start = async (concept: string, sources: string[], picture?: ChosenPicture) => {
+    if ((!concept.trim() && !picture) || opening) return;
     setError(null);
     setOpening(true);
     try {
-      const started = await startJourney(concept, sources);
+      const started = await startJourney(concept.trim(), sources, picture?.upload);
       history.pushState(null, '', addressOf(started.id));
       show(started);
     } catch (e) {
@@ -160,7 +161,7 @@ const OFFERS: Record<string, { label: string; does: string }> = {
 const offerOf = (source: SourceManifest) => OFFERS[source.id] ?? { label: `Use ${source.name}`, does: 'write from it, and cite it' };
 
 interface StartProps {
-  onStart: (concept: string, sources: string[]) => void;
+  onStart: (concept: string, sources: string[], picture?: ChosenPicture) => void;
   onOpen: (journeyId: string) => void;
   onLibrary: () => void;
   leaving: boolean;
@@ -170,6 +171,34 @@ interface StartProps {
 
 function Start({ onStart, onOpen, onLibrary, leaving, opening, error }: StartProps) {
   const [concept, setConcept] = useState('');
+  /** A Picture to start from, alone or with a question about it in place of a name. */
+  const [picture, setPicture] = useState<ChosenPicture | null>(null);
+  const [pictureProblem, setPictureProblem] = useState<string | null>(null);
+  const pictureInput = useRef<HTMLInputElement>(null);
+  const take = async (file: File | undefined) => {
+    if (!file) return;
+    setPictureProblem(null);
+    try {
+      const chosen = await choosePicture(file);
+      setPicture((was) => {
+        if (was) URL.revokeObjectURL(was.preview);
+        return chosen;
+      });
+    } catch (e) {
+      setPictureProblem(messageOf(e));
+    }
+  };
+  const dropPicture = () => {
+    setPicture((was) => {
+      if (was) URL.revokeObjectURL(was.preview);
+      return null;
+    });
+    if (pictureInput.current) pictureInput.current.value = '';
+  };
+  // Lets go of the preview when the page does.
+  const shown = useRef(picture);
+  shown.current = picture;
+  useEffect(() => () => { if (shown.current) URL.revokeObjectURL(shown.current.preview); }, []);
   /** The Sources the server can read: only those are offered. */
   const [offered, setOffered] = useState<SourceManifest[]>([]);
   const [wanted, setWanted] = useState<Record<string, boolean>>({});
@@ -194,7 +223,7 @@ function Start({ onStart, onOpen, onLibrary, leaving, opening, error }: StartPro
       () => setOffered([]),
     );
   }, []);
-  const problem = error ?? latestError;
+  const problem = pictureProblem ?? error ?? latestError;
 
   return (
     <main className="start" data-leaving={leaving || undefined} inert={leaving}>
@@ -202,23 +231,62 @@ function Start({ onStart, onOpen, onLibrary, leaving, opening, error }: StartPro
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          onStart(concept, chosen);
+          onStart(concept, chosen, picture ?? undefined);
+        }}
+        onDragOver={(e) => {
+          if ([...e.dataTransfer.items].some((i) => i.type.startsWith('image/'))) e.preventDefault();
+        }}
+        onDrop={(e) => {
+          const file = pictureIn(e.dataTransfer.files);
+          if (!file) return;
+          e.preventDefault();
+          void take(file);
         }}
       >
         <h1>
           <label htmlFor="concept">What are you curious about?</label>
         </h1>
-        <div className="seed">
+        <div className="seed" data-picture={picture ? true : undefined}>
+          {picture && (
+            <span className="picture">
+              <img src={picture.preview} alt={`Your picture, ${picture.name}`} />
+              <button type="button" className="drop-picture" onClick={dropPicture} aria-label="Remove the picture">
+                ×
+              </button>
+            </span>
+          )}
           <input
             id="concept"
             value={concept}
             onChange={(e) => setConcept(e.target.value)}
-            placeholder="Name a concept"
-            maxLength={60}
+            onPaste={(e) => {
+              const file = pictureIn(e.clipboardData.files);
+              if (!file) return;
+              e.preventDefault();
+              void take(file);
+            }}
+            placeholder={picture ? 'Ask about it, or just Explore' : 'Name a concept'}
+            maxLength={picture ? 200 : 60}
             autoComplete="off"
             autoFocus
           />
-          <button disabled={!concept.trim() || opening}>Explore</button>
+          <input
+            ref={pictureInput}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(e) => void take(e.target.files?.[0])}
+          />
+          <button
+            type="button"
+            className="add-picture"
+            onClick={() => pictureInput.current?.click()}
+            aria-label={picture ? 'Choose another picture' : 'Start from a picture'}
+            title="Start from a picture: choose one, paste it or drop it here"
+          >
+            <PictureIcon />
+          </button>
+          <button disabled={(!concept.trim() && !picture) || opening}>{opening && picture ? 'Looking…' : 'Explore'}</button>
         </div>
         {offered.length > 0 && (
           <div className="use-sources">
@@ -305,5 +373,15 @@ function Start({ onStart, onOpen, onLibrary, leaving, opening, error }: StartPro
       )}
       {showingCosts && <Costs onClose={() => setShowingCosts(false)} />}
     </main>
+  );
+}
+
+function PictureIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+      <rect x="3" y="5" width="18" height="14" rx="3" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <circle cx="9" cy="10" r="1.8" fill="currentColor" />
+      <path d="M4.5 17.5 10 12.5l3.5 3 2.5-2 3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+    </svg>
   );
 }

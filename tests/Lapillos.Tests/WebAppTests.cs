@@ -74,7 +74,7 @@ public sealed class WebAppTests : IAsyncLifetime
         Assert.Equal(["'none'"], policy["default-src"]);
         Assert.Equal(["'self'"], policy["script-src"]);
         Assert.Equal(["'self'"], policy["connect-src"]);
-        Assert.Equal(["'self'", "https://upload.wikimedia.org", "https://thumb.wikimedia.org"], policy["img-src"]);
+        Assert.Equal(["'self'", "blob:", "https://upload.wikimedia.org", "https://thumb.wikimedia.org"], policy["img-src"]);
         Assert.Equal(["'none'"], policy["frame-ancestors"]);
         Assert.False(policy.ContainsKey("frame-src"));
         Assert.DoesNotContain(policy.Values.SelectMany(v => v), v => v.Contains("unsafe") || v is "data:" or "*" or "https:");
