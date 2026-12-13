@@ -430,7 +430,7 @@ test('a journey is exported as one JSON file, with its text and the passages it 
   const file = JSON.parse(await readFile(await download.path(), 'utf8'));
   expect(file).toMatchObject({
     format: 'lapillos-journey',
-    version: 11,
+    version: 12,
     journey: { id: journeyId, name: root, subject: 'EarthAndSpace', useWikipedia: true, useZotero: false, sources: ['wikipedia'] },
     crossLinks: [],
   });
