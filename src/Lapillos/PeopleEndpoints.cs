@@ -71,35 +71,66 @@ public static class PeopleEndpoints
             InviteRequest request, CurrentPerson me, LapillosDb db, SignInSettings settings, SignInEmails emails, TimeProvider time,
             CancellationToken ct) =>
         {
-            if (settings.Mode == SignInMode.None) return NoSignIn();
-            if (RoleOf(request.Role) is not { } role) return RoleProblem();
-            var days = request.Days ?? settings.InviteDays;
+            if (settings.Mode == SignInMode.None)
+            {
+                return NoSignIn();
+            }
+
+            if (RoleOf(request.Role) is not { } role)
+            {
+                return RoleProblem();
+            }
+
+            int days = request.Days ?? settings.InviteDays;
             if (days is < 1 or > People.MaxInviteDays)
+            {
                 return SignIn.Problem(StatusCodes.Status400BadRequest, SignInCodes.DaysInvalid,
                     $"An invite works for 1 to {People.MaxInviteDays} days.");
-            var note = Readers.Tidy(request.Note);
+            }
+
+            string? note = Readers.Tidy(request.Note);
             if (note is { Length: > People.MaxNote })
+            {
                 return SignIn.Problem(StatusCodes.Status400BadRequest, SignInCodes.NoteInvalid,
                     $"A note is {People.MaxNote} characters at most.");
+            }
+
             string? email = null;
             if (!string.IsNullOrWhiteSpace(request.Email))
             {
-                if (People.Email(request.Email) is not { } given) return EmailProblem();
-                if (await db.People.AnyAsync(p => p.Email == given && p.RemovedAt == null, ct)) return EmailTaken(given);
+                if (People.Email(request.Email) is not { } given)
+                {
+                    return EmailProblem();
+                }
+
+                if (await db.People.AnyAsync(p => p.Email == given && p.RemovedAt == null, ct))
+                {
+                    return EmailTaken(given);
+                }
+
                 email = given;
             }
-            if (request.Send && email is null) return SendWithoutEmail();
+            if (request.Send && email is null)
+            {
+                return SendWithoutEmail();
+            }
 
             var now = time.GetUtcNow().UtcDateTime;
-            var token = Tokens.New();
+            string token = Tokens.New();
             var invite = new Invite
             {
-                Id = Guid.CreateVersion7(), TokenHash = Tokens.Hash(token), Role = role, Email = email, Note = note,
-                CreatedById = me.Id, CreatedAt = now, ExpiresAt = now.AddDays(days),
+                Id = Guid.CreateVersion7(),
+                TokenHash = Tokens.Hash(token),
+                Role = role,
+                Email = email,
+                Note = note,
+                CreatedById = me.Id,
+                CreatedAt = now,
+                ExpiresAt = now.AddDays(days),
             };
             db.Invites.Add(invite);
             await db.SaveChangesAsync(ct);
-            var link = settings.Link("invite", token);
+            string link = settings.Link("invite", token);
             var notSent = request.Send ? await emails.SendInviteAsync(email!, link, role, me.Name, days, ct) : null;
             return Results.Json(new MadeInvite(
                 View(invite, new() { [me.Id] = me.Name }, now), link, request.Send && notSent is null, notSent), SignIn.Json);
@@ -111,14 +142,25 @@ public static class PeopleEndpoints
             TimeProvider time, CancellationToken ct) =>
         {
             var now = time.GetUtcNow().UtcDateTime;
-            var send = request?.Send == true;
+            bool send = request?.Send == true;
             var invite = await db.Invites.FirstOrDefaultAsync(i => i.Id == id && i.CreatedById != null, ct);
-            if (invite is null) return Results.NotFound();
-            if (NotOpen(invite, now) is { } problem) return problem;
-            if (send && invite.Email is null) return SendWithoutEmail();
+            if (invite is null)
+            {
+                return Results.NotFound();
+            }
 
-            var token = Tokens.New();
-            var hash = Tokens.Hash(token);
+            if (NotOpen(invite, now) is { } problem)
+            {
+                return problem;
+            }
+
+            if (send && invite.Email is null)
+            {
+                return SendWithoutEmail();
+            }
+
+            string token = Tokens.New();
+            string hash = Tokens.Hash(token);
             // Only an invite still open gets the new token, even if it was used meanwhile.
             if (await db.Invites.Where(i => i.Id == id && i.UsedAt == null && i.RevokedAt == null && i.ExpiresAt > now)
                     .ExecuteUpdateAsync(s => s.SetProperty(i => i.TokenHash, hash), ct) == 0)
@@ -127,10 +169,10 @@ public static class PeopleEndpoints
                 return NotOpen(invite, now) ?? Results.NotFound();
             }
             var names = await NamesAsync(db, [invite.CreatedById], ct);
-            var link = settings.Link("invite", token);
+            string link = settings.Link("invite", token);
             // Whole days left, rounded down, so that the email doesn't promise more than is left.
-            var daysLeft = Math.Max(1, (int)Math.Floor((invite.ExpiresAt - now).TotalDays));
-            var invitedBy = names.GetValueOrDefault(invite.CreatedById!.Value, me.Name);
+            int daysLeft = Math.Max(1, (int)Math.Floor((invite.ExpiresAt - now).TotalDays));
+            string invitedBy = names.GetValueOrDefault(invite.CreatedById!.Value, me.Name);
             var notSent = send ? await emails.SendInviteAsync(invite.Email!, link, invite.Role, invitedBy, daysLeft, ct) : null;
             return Results.Json(new MadeInvite(View(invite, names, now), link, send && notSent is null, notSent), SignIn.Json);
         });
@@ -139,12 +181,23 @@ public static class PeopleEndpoints
         {
             var now = time.GetUtcNow().UtcDateTime;
             var invite = await db.Invites.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id && i.CreatedById != null, ct);
-            if (invite is null) return Results.NotFound();
-            if (invite.RevokedAt is not null) return Results.NoContent();
+            if (invite is null)
+            {
+                return Results.NotFound();
+            }
+
+            if (invite.RevokedAt is not null)
+            {
+                return Results.NoContent();
+            }
+
             if (await db.Invites.Where(i => i.Id == id && i.UsedAt == null && i.RevokedAt == null)
                     .ExecuteUpdateAsync(s => s.SetProperty(i => i.RevokedAt, now), ct) == 0)
+            {
                 return Results.Json(new { code = SignInCodes.LinkUsed, message = "This invite has been used." }, SignIn.Json,
                     statusCode: StatusCodes.Status410Gone);
+            }
+
             return Results.NoContent();
         });
 
@@ -169,18 +222,29 @@ public static class PeopleEndpoints
             Guid id, CurrentPerson me, LapillosDb db, SignInSettings settings, TimeProvider time, CancellationToken ct) =>
         {
             if (settings.Mode != SignInMode.Links)
+            {
                 return SignIn.Problem(StatusCodes.Status409Conflict, SignInCodes.NotInThisMode,
                     settings.Mode == SignInMode.Access
                         ? "With Cloudflare Access, Access signs people in: there are no sign-in links."
                         : "With no sign-in, there are no sign-in links: everyone is the owner.");
-            if (!await db.People.AnyAsync(p => p.Id == id && p.RemovedAt == null, ct)) return Results.NotFound();
+            }
+
+            if (!await db.People.AnyAsync(p => p.Id == id && p.RemovedAt == null, ct))
+            {
+                return Results.NotFound();
+            }
 
             var now = time.GetUtcNow().UtcDateTime;
-            var token = Tokens.New();
+            string token = Tokens.New();
             var link = new SignInLink
             {
-                Id = Guid.CreateVersion7(), TokenHash = Tokens.Hash(token), PersonId = id, Kind = SignInLinkKind.Copied,
-                CreatedById = me.Id, CreatedAt = now, ExpiresAt = now + People.CopiedLinkLasts,
+                Id = Guid.CreateVersion7(),
+                TokenHash = Tokens.Hash(token),
+                PersonId = id,
+                Kind = SignInLinkKind.Copied,
+                CreatedById = me.Id,
+                CreatedAt = now,
+                ExpiresAt = now + People.CopiedLinkLasts,
             };
             db.SignInLinks.Add(link);
             await db.SaveChangesAsync(ct);
@@ -190,9 +254,17 @@ public static class PeopleEndpoints
         admin.MapPost("people/{id:guid}/sign-out", async (
             Guid id, CurrentPerson me, LapillosDb db, HttpContext http, SignInSettings settings, CancellationToken ct) =>
         {
-            if (!await db.People.AnyAsync(p => p.Id == id, ct)) return Results.NotFound();
+            if (!await db.People.AnyAsync(p => p.Id == id, ct))
+            {
+                return Results.NotFound();
+            }
+
             await db.Sessions.Where(s => s.PersonId == id).ExecuteDeleteAsync(ct);
-            if (id == me.Id && settings.Mode == SignInMode.Links) Sessions.ClearCookie(http, settings);
+            if (id == me.Id && settings.Mode == SignInMode.Links)
+            {
+                Sessions.ClearCookie(http, settings);
+            }
+
             return Results.NoContent();
         });
 
@@ -206,35 +278,60 @@ public static class PeopleEndpoints
     private static async Task<IResult> ChangeAsync(Guid id, PersonChange change, LapillosDb db, CancellationToken ct)
     {
         var person = await db.People.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id && p.RemovedAt == null, ct);
-        if (person is null) return Results.NotFound();
+        if (person is null)
+        {
+            return Results.NotFound();
+        }
 
         PersonRole? role = null;
-        if (change.Role is not null && (role = RoleOf(change.Role)) is null) return RoleProblem();
+        if (change.Role is not null && (role = RoleOf(change.Role)) is null)
+        {
+            return RoleProblem();
+        }
+
         string? name = null;
-        if (change.Name is not null && (name = SignIn.Name(change.Name)) is null) return SignIn.NameProblem();
+        if (change.Name is not null && (name = SignIn.Name(change.Name)) is null)
+        {
+            return SignIn.NameProblem();
+        }
+
         string? email = null;
         if (change.Email is not null)
         {
-            if (People.Email(change.Email) is not { } given) return EmailProblem();
-            if (await db.People.AnyAsync(p => p.Email == given && p.RemovedAt == null && p.Id != id, ct)) return EmailTaken(given);
+            if (People.Email(change.Email) is not { } given)
+            {
+                return EmailProblem();
+            }
+
+            if (await db.People.AnyAsync(p => p.Email == given && p.RemovedAt == null && p.Id != id, ct))
+            {
+                return EmailTaken(given);
+            }
+
             email = given;
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         if (role == PersonRole.Reader && person.Role == PersonRole.Admin)
         {
-            var demoted = await db.People
+            int demoted = await db.People
                 .Where(p => p.Id == id && p.RemovedAt == null
                     && db.People.Any(o => o.Id != id && o.Role == PersonRole.Admin && o.RemovedAt == null))
                 .ExecuteUpdateAsync(s => s.SetProperty(p => p.Role, PersonRole.Reader), ct);
-            if (demoted == 0) return LastAdmin();
+            if (demoted == 0)
+            {
+                return LastAdmin();
+            }
         }
         else if (role is { } given)
         {
             await db.People.Where(p => p.Id == id).ExecuteUpdateAsync(s => s.SetProperty(p => p.Role, given), ct);
         }
         if (name is not null)
+        {
             await db.People.Where(p => p.Id == id).ExecuteUpdateAsync(s => s.SetProperty(p => p.Name, name), ct);
+        }
+
         if (email is not null && !string.Equals(email, person.Email, StringComparison.Ordinal))
         {
             try
@@ -265,21 +362,36 @@ public static class PeopleEndpoints
         Guid id, CurrentPerson me, LapillosDb db, HttpContext http, SignInSettings settings, TimeProvider time, CancellationToken ct)
     {
         var person = await db.People.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct);
-        if (person is null) return Results.NotFound();
-        if (person.RemovedAt is not null) return Results.NoContent();
+        if (person is null)
+        {
+            return Results.NotFound();
+        }
+
+        if (person.RemovedAt is not null)
+        {
+            return Results.NoContent();
+        }
 
         var now = time.GetUtcNow().UtcDateTime;
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var removed = await db.People
+        int removed = await db.People
             .Where(p => p.Id == id && p.RemovedAt == null
                 && (p.Role != PersonRole.Admin || db.People.Any(o => o.Id != id && o.Role == PersonRole.Admin && o.RemovedAt == null)))
             .ExecuteUpdateAsync(s => s.SetProperty(p => p.RemovedAt, now), ct);
-        if (removed == 0) return LastAdmin();
+        if (removed == 0)
+        {
+            return LastAdmin();
+        }
+
         await db.Sessions.Where(s => s.PersonId == id).ExecuteDeleteAsync(ct);
         await db.SignInLinks.Where(l => l.PersonId == id && l.UsedAt == null).ExecuteDeleteAsync(ct);
         await transaction.CommitAsync(ct);
 
-        if (id == me.Id && settings.Mode == SignInMode.Links) Sessions.ClearCookie(http, settings);
+        if (id == me.Id && settings.Mode == SignInMode.Links)
+        {
+            Sessions.ClearCookie(http, settings);
+        }
+
         return Results.NoContent();
     }
 
@@ -288,7 +400,7 @@ public static class PeopleEndpoints
         return new(i.Id, i.Role, i.Note, i.Email, StateOf(i, now), NameOf(i.CreatedById), i.CreatedAt, i.ExpiresAt,
             NameOf(i.UsedById), i.UsedAt);
 
-        PersonName? NameOf(Guid? id) => id is { } known && names.TryGetValue(known, out var name) ? new(known, name) : null;
+        PersonName? NameOf(Guid? id) => id is { } known && names.TryGetValue(known, out string? name) ? new(known, name) : null;
     }
 
     private static InviteState StateOf(Invite i, DateTime now) =>

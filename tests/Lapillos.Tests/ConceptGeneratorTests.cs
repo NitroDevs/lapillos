@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using Lapillos;
 
 namespace Lapillos.Tests;
 
@@ -233,7 +232,10 @@ public class ConceptGeneratorTests
 
         var events = await Run(model, Explore with
         {
-            Kind = RequestKind.Question, Text = "Earlier text.", Question = "Why is *it* green? [1]", Sources = ["wikipedia"],
+            Kind = RequestKind.Question,
+            Text = "Earlier text.",
+            Question = "Why is *it* green? [1]",
+            Sources = ["wikipedia"],
         }, wikipedia);
 
         Assert.Equal(
@@ -409,7 +411,7 @@ public class ConceptGeneratorTests
         var complete = events.OfType<TextCompleteEvent>().Single();
         Assert.Equal((SourceUse.Cited, SourceUse.Cited), (complete.Wikipedia, complete.Zotero));
         Assert.Equal(
-            [(1, WikipediaSource.Id, (string?)null), (3, ZoteroSource.Id, "smith2024")],
+            [(1, WikipediaSource.Id, null), (3, ZoteroSource.Id, "smith2024")],
             complete.Cited.Select(p => (p.Number, p.SourceId, p.Handle)));
         Assert.Equal(1, zotero.Asked);
     }
@@ -474,7 +476,9 @@ public class ConceptGeneratorTests
         var events = new List<ConceptEvent>();
         await foreach (var e in new ConceptGenerator(model, registry).StreamAsync(
             Explore with { Sources = [KenticoDocsSource.Id, ZoteroSource.Id, WikipediaSource.Id, "plex"] }, CancellationToken.None))
+        {
             events.Add(e);
+        }
 
         // Four Sources share the budget, so each gets a quarter of it, which two of the documentation's passages fill.
         Assert.Equal(ConceptGenerator.PassageBudget / 4, docs.Asked!.MaxCharacters);
@@ -500,7 +504,11 @@ public class ConceptGeneratorTests
         public Task<SourceFinding> FindAsync(SourceQuery query, CancellationToken ct)
         {
             Asked = query;
-            if (Throws) throw new InvalidOperationException("Broken");
+            if (Throws)
+            {
+                throw new InvalidOperationException("Broken");
+            }
+
             return Task.FromResult(new SourceFinding(passages));
         }
     }
@@ -569,7 +577,10 @@ public class ConceptGeneratorTests
     {
         var events = new List<ConceptEvent>();
         await foreach (var e in new ConceptGenerator(model, wikipedia ?? new FakeWikipedia(), wait, zotero).StreamAsync(request, CancellationToken.None))
+        {
             events.Add(e);
+        }
+
         return events;
     }
 
@@ -588,7 +599,11 @@ public class ConceptGeneratorTests
         {
             Asked++;
             Question = question;
-            if (!Slow) return new(passages ?? [], ImageFile: ImageFile);
+            if (!Slow)
+            {
+                return new(passages ?? [], ImageFile: ImageFile);
+            }
+
             try
             {
                 await Task.Delay(Timeout.Infinite, ct);
@@ -627,7 +642,7 @@ public class ConceptGeneratorTests
             TextInput = input;
             TextInstructions = instructions;
             await Gate;
-            foreach (var chunk in Chunks)
+            foreach (string chunk in Chunks)
             {
                 await Task.Yield();
                 yield return chunk;

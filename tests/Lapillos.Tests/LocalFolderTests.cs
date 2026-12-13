@@ -1,9 +1,8 @@
 using System.Diagnostics;
 using System.Net;
-using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
-using Lapillos;
+
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -24,7 +23,10 @@ public sealed class LocalFolderTests : IDisposable
         indexes = Path.Combine(temp, "indexes");
         Directory.CreateDirectory(repo);
         Directory.CreateDirectory(indexes);
-        foreach (var (path, text) in ScriptedGitHub.Files) Write(path, text);
+        foreach (var (path, text) in ScriptedGitHub.Files)
+        {
+            Write(path, text);
+        }
     }
 
     public void Dispose()
@@ -37,16 +39,26 @@ public sealed class LocalFolderTests : IDisposable
     /// read-only file can't be deleted there, so the flag comes off first. Links aren't followed.</summary>
     private static void DeleteFolder(string path)
     {
-        if (!Directory.Exists(path)) return;
+        if (!Directory.Exists(path))
+        {
+            return;
+        }
+
         var everything = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 };
         foreach (var file in new DirectoryInfo(path).EnumerateFiles("*", everything))
-            if (file.Attributes.HasFlag(FileAttributes.ReadOnly)) file.Attributes &= ~FileAttributes.ReadOnly;
+        {
+            if (file.Attributes.HasFlag(FileAttributes.ReadOnly))
+            {
+                file.Attributes &= ~FileAttributes.ReadOnly;
+            }
+        }
+
         Directory.Delete(path, recursive: true);
     }
 
     private void Write(string path, string text)
     {
-        var full = Path.Combine(repo, path);
+        string full = Path.Combine(repo, path);
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
         File.WriteAllText(full, text);
     }
@@ -54,7 +66,7 @@ public sealed class LocalFolderTests : IDisposable
     private async Task<RepositoryIndex> IndexAsync(IReadOnlyList<string>? skip = null)
     {
         var scan = LocalFolder.Scan(repo, skip, CancellationToken.None);
-        var file = Path.Combine(indexes, $"{Guid.NewGuid()}.sqlite");
+        string file = Path.Combine(indexes, $"{Guid.NewGuid()}.sqlite");
         await RepositoryIndexer.BuildAsync(scan, file, Example, CancellationToken.None);
         return new RepositoryIndex(file);
     }
@@ -96,12 +108,14 @@ public sealed class LocalFolderTests : IDisposable
         Assert.Contains("keep.log", paths);
         Assert.Contains(".gitignore", paths);
         Assert.Contains("web/src/App.tsx", paths);
-        foreach (var gone in new[]
+        foreach (string? gone in new[]
                  {
                      "node_modules/react/index.js", ".env", "src/Example/obj/project.assets.json", "build.log", "generated/Big.cs",
                      "web/src/generated/Api.ts", "docs/notes.tmp", "docs/archive/old.md", "empty.txt",
                  })
+        {
             Assert.DoesNotContain(gone, paths);
+        }
     }
 
     [Theory]
@@ -151,7 +165,7 @@ public sealed class LocalFolderTests : IDisposable
     [FactWhenLinksCanBeMade]
     public void Links_to_folders_and_to_files_outside_are_not_followed_and_special_files_are_left_out()
     {
-        var outside = Path.Combine(temp, "outside");
+        string outside = Path.Combine(temp, "outside");
         Directory.CreateDirectory(outside);
         File.WriteAllText(Path.Combine(outside, "secret.md"), "# Not in the repository");
         File.CreateSymbolicLink(Path.Combine(repo, "outside.md"), Path.Combine(outside, "secret.md"));
@@ -159,7 +173,10 @@ public sealed class LocalFolderTests : IDisposable
         Directory.CreateSymbolicLink(Path.Combine(repo, "everything"), outside);
         Directory.CreateSymbolicLink(Path.Combine(repo, "loop"), repo);
         File.CreateSymbolicLink(Path.Combine(repo, "INTRO.md"), "README.md");
-        if (!OperatingSystem.IsWindows()) Process.Start("mkfifo", Path.Combine(repo, "pipe.md")).WaitForExit();
+        if (!OperatingSystem.IsWindows())
+        {
+            Process.Start("mkfifo", Path.Combine(repo, "pipe.md")).WaitForExit();
+        }
 
         var scan = LocalFolder.Scan(repo, null, CancellationToken.None);
 
@@ -192,7 +209,7 @@ public sealed class LocalFolderTests : IDisposable
     [Fact]
     public void A_clone_is_read_at_its_checked_out_commit_from_loose_or_packed_refs_without_running_git()
     {
-        var git = Path.Combine(repo, ".git");
+        string git = Path.Combine(repo, ".git");
         Directory.CreateDirectory(Path.Combine(git, "refs", "heads", "feature"));
         File.WriteAllText(Path.Combine(git, "HEAD"), "ref: refs/heads/feature/search\n");
         File.WriteAllText(Path.Combine(git, "refs", "heads", "feature", "search"), Head + "\n");
@@ -203,7 +220,7 @@ public sealed class LocalFolderTests : IDisposable
         Assert.DoesNotContain(Paths(loose), p => p.StartsWith(".git/", StringComparison.Ordinal));
 
         File.Delete(Path.Combine(git, "refs", "heads", "feature", "search"));
-        var other = new string('b', 40);
+        string other = new string('b', 40);
         File.WriteAllText(Path.Combine(git, "packed-refs"), $"# pack-refs with: peeled fully-peeled sorted\n{other} refs/heads/feature/search\n");
         var packed = LocalFolder.Scan(repo, null, CancellationToken.None);
         Assert.Equal((other, "feature/search"), (packed.Head, packed.Branch));
@@ -219,7 +236,7 @@ public sealed class LocalFolderTests : IDisposable
     [Fact]
     public void A_git_file_that_points_outside_the_folder_is_not_followed()
     {
-        var elsewhere = Path.Combine(temp, "elsewhere.git");
+        string elsewhere = Path.Combine(temp, "elsewhere.git");
         Directory.CreateDirectory(elsewhere);
         File.WriteAllText(Path.Combine(elsewhere, "HEAD"), Head);
         File.WriteAllText(Path.Combine(repo, ".git"), $"gitdir: {elsewhere}\n");
@@ -230,11 +247,15 @@ public sealed class LocalFolderTests : IDisposable
     [Fact]
     public async Task A_real_clone_gives_the_commit_git_gives_and_its_edits_not_yet_committed()
     {
-        if (!GitIsThere()) return;
+        if (!GitIsThere())
+        {
+            return;
+        }
+
         Git("init", "--quiet", "--initial-branch=main");
         Git("-c", "user.name=Test", "-c", "user.email=test@example.com", "add", ".");
         Git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--quiet", "-m", "First");
-        var commit = Git("rev-parse", "HEAD").Trim();
+        string commit = Git("rev-parse", "HEAD").Trim();
         Write("src/Example/SearchOptions.cs", "namespace Example; public sealed class UncommittedOptions { }");
 
         var index = await IndexAsync();
@@ -296,7 +317,8 @@ public sealed class LocalFolderTests : IDisposable
         Assert.True(JourneyExport.PassagePart.Of(passage, keepText: false).TextKeptBack);
         Assert.False(JourneyExport.PassagePart.Of(new Passage(1, "README.md", null, "# Example", ScriptedGitHub.Commit, DateTime.UtcNow)
         {
-            SourceId = GitRepositorySource.Id, ItemKey = "example/search:file:README.md",
+            SourceId = GitRepositorySource.Id,
+            ItemKey = "example/search:file:README.md",
         }, keepText: false).TextKeptBack);
         Assert.All(await source.ChildrenAsync(null, CancellationToken.None), i => Assert.Null(i.Link));
         Assert.All(await source.ChildrenAsync("~/example:folder:src", CancellationToken.None), i => Assert.Null(i.Link));
@@ -305,7 +327,7 @@ public sealed class LocalFolderTests : IDisposable
     [Fact]
     public void Folders_are_named_by_their_own_names_or_by_the_names_given()
     {
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var settings = GitSettings.From(Configure(("Sources:Git:Folders", $"{repo}; lapillos=~/code/lapillos ,{temp}/My Project")))!;
 
         Assert.Equal(
@@ -360,10 +382,14 @@ public sealed class LocalFolderTests : IDisposable
 
     private static async Task<JsonElement> WaitReadyAsync(RunningApp app)
     {
-        for (var i = 0; i < 100; i++)
+        for (int i = 0; i < 100; i++)
         {
             var views = await app.Client.GetFromJsonAsync<JsonElement>("/api/sources/git/repositories");
-            if (views[0].GetProperty("status").GetString() == "Ready") return views[0];
+            if (views[0].GetProperty("status").GetString() == "Ready")
+            {
+                return views[0];
+            }
+
             await Task.Delay(100);
         }
         throw new TimeoutException("The folder wasn't read.");
@@ -392,9 +418,13 @@ public sealed class LocalFolderTests : IDisposable
     private string Git(params string[] args)
     {
         var start = new ProcessStartInfo("git") { WorkingDirectory = repo, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var arg in args) start.ArgumentList.Add(arg);
+        foreach (string arg in args)
+        {
+            start.ArgumentList.Add(arg);
+        }
+
         using var git = Process.Start(start)!;
-        var output = git.StandardOutput.ReadToEnd();
+        string output = git.StandardOutput.ReadToEnd();
         git.WaitForExit();
         Assert.True(git.ExitCode == 0, git.StandardError.ReadToEnd());
         return output;
@@ -410,7 +440,7 @@ public sealed class FactWhenLinksCanBeMadeAttribute : FactAttribute
 {
     private static readonly Lazy<bool> CanMakeLinks = new(() =>
     {
-        var folder = Directory.CreateTempSubdirectory("lapillos-link-").FullName;
+        string folder = Directory.CreateTempSubdirectory("lapillos-link-").FullName;
         try
         {
             File.WriteAllText(Path.Combine(folder, "target"), "");
@@ -429,6 +459,9 @@ public sealed class FactWhenLinksCanBeMadeAttribute : FactAttribute
 
     public FactWhenLinksCanBeMadeAttribute()
     {
-        if (!CanMakeLinks.Value) Skip = "This user can't make symbolic links here: on Windows, turn on Developer Mode.";
+        if (!CanMakeLinks.Value)
+        {
+            Skip = "This user can't make symbolic links here: on Windows, turn on Developer Mode.";
+        }
     }
 }

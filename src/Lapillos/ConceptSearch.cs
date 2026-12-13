@@ -27,7 +27,11 @@ public static class ConceptSearch
         var words = (text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
             .Select(w => $"\"{w.Replace("\"", "\"\"")}\"")
             .ToList();
-        if (words.Count == 0) return null;
+        if (words.Count == 0)
+        {
+            return null;
+        }
+
         words[^1] += "*";
         return string.Join(' ', words);
     }
@@ -36,9 +40,12 @@ public static class ConceptSearch
     public static async Task<List<SearchResult>> FindAsync(
         LapillosDb db, Guid ownerId, string? text, Subject? subject = null, JourneyAge? age = null, CancellationToken ct = default)
     {
-        if (QueryOf(text) is not { } query) return [];
+        if (QueryOf(text) is not { } query)
+        {
+            return [];
+        }
 
-        var subjectName = subject?.ToString() ?? "";
+        string subjectName = subject?.ToString() ?? "";
         var (from, to) = JourneyLibrary.SpanOf(age, DateTime.UtcNow);
         var hits = await db.Database.SqlQuery<Hit>($"""
             SELECT ConceptSearch.rowid AS ConceptId,
@@ -52,7 +59,10 @@ public static class ConceptSearch
             ORDER BY bm25(ConceptSearch, 10.0, 5.0, 1.0)
             LIMIT {Limit}
             """).ToListAsync(ct);
-        if (hits.Count == 0) return [];
+        if (hits.Count == 0)
+        {
+            return [];
+        }
 
         // The routes need every Concept above each match. Those are all explored, so they are what gets loaded.
         var ids = hits.Select(h => h.ConceptId).ToList();
@@ -63,8 +73,11 @@ public static class ConceptSearch
             .Where(c => journeyIds.Contains(EF.Property<Guid>(c, "JourneyId")) && c.ExploredAt != null)
             .Select(c => new
             {
-                c.Id, c.Name, ExploredAt = c.ExploredAt!.Value,
-                JourneyId = EF.Property<Guid>(c, "JourneyId"), ParentId = EF.Property<int?>(c, "ParentId"),
+                c.Id,
+                c.Name,
+                ExploredAt = c.ExploredAt!.Value,
+                JourneyId = EF.Property<Guid>(c, "JourneyId"),
+                ParentId = EF.Property<int?>(c, "ParentId"),
             })
             .ToDictionaryAsync(c => c.Id, ct);
 
@@ -72,9 +85,7 @@ public static class ConceptSearch
         {
             var concept = explored[h.ConceptId];
             var route = new List<string>();
-            for (var id = concept.ParentId; id is { } parent && explored.TryGetValue(parent, out var above); id = above.ParentId)
-                route.Insert(0, above.Name);
-            return new SearchResult(
+            for (int? id = concept.ParentId; id is { } parent && explored.TryGetValue(parent, out var above); id = above.ParentId) { route.Insert(0, above.Name); } return new SearchResult(
                 concept.JourneyId, route.FirstOrDefault() ?? concept.Name, View.Id(concept.Id), concept.Name, h.Excerpt,
                 route, concept.ExploredAt);
         })];

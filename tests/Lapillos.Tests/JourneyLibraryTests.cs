@@ -1,4 +1,3 @@
-using Lapillos;
 using Microsoft.EntityFrameworkCore;
 
 namespace Lapillos.Tests;
@@ -19,7 +18,10 @@ public sealed class JourneyLibraryTests : IDisposable
     public void Dispose()
     {
         db.Dispose();
-        foreach (var file in new[] { path, path + "-wal", path + "-shm" }) File.Delete(file);
+        foreach (string? file in new[] { path, path + "-wal", path + "-shm" })
+        {
+            File.Delete(file);
+        }
     }
 
     [Fact]
@@ -133,7 +135,10 @@ public sealed class JourneyLibraryTests : IDisposable
         {
             Write(journey.Root);
             journey.Connect(journey.Root, $"About {name}.", [], others.Append("Never explored").Select(o => new RelatedTopic(o, "w")), at, subject);
-            foreach (var other in others) Write(journey.Concepts.Single(c => c.Name == other));
+            foreach (string other in others)
+            {
+                Write(journey.Concepts.Single(c => c.Name == other));
+            }
         }
         db.Add(journey);
         await db.SaveChangesAsync();

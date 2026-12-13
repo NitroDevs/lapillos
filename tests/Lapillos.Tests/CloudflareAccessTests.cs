@@ -1,7 +1,7 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
+
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Protocols;
@@ -31,8 +31,15 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        if (app is not null) await app.DisposeAsync();
-        if (Directory.Exists(webRoot)) Directory.Delete(webRoot, recursive: true);
+        if (app is not null)
+        {
+            await app.DisposeAsync();
+        }
+
+        if (Directory.Exists(webRoot))
+        {
+            Directory.Delete(webRoot, recursive: true);
+        }
     }
 
     [Fact]
@@ -49,10 +56,16 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
     {
         var app = await StartAsync();
 
-        foreach (var address in new[] { "/api/journeys", "/api/search?q=lava", "/api/nothing" })
+        foreach (string? address in new[] { "/api/journeys", "/api/search?q=lava", "/api/nothing" })
+        {
             await AssertSignInAgainAsync(await GetAsync(app, address, token: null));
-        foreach (var address in new[] { "/", "/journeys", "/favicon.svg", "/nothing" })
+        }
+
+        foreach (string? address in new[] { "/", "/journeys", "/favicon.svg", "/nothing" })
+        {
             Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync(app, address, token: null)).StatusCode);
+        }
+
         await AssertSignInAgainAsync(await app.Client.PostAsJsonAsync("/api/journeys", new { concept = "Lava" }));
 
         var library = await GetAsync(app, "/api/journeys", Token(key));
@@ -133,7 +146,7 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
     {
         var app = await StartAsync();
 
-        for (var i = 0; i < 5; i++)
+        for (int i = 0; i < 5; i++)
         {
             Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync(app, "/api/journeys", Token(NewKey($"made-up-{i}")))).StatusCode);
             clock.Now += TimeSpan.FromSeconds(5);
@@ -171,8 +184,10 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
     {
         var app = await StartAsync();
 
-        for (var i = 0; i < 5; i++)
+        for (int i = 0; i < 5; i++)
+        {
             Assert.Equal(HttpStatusCode.OK, (await GetAsync(app, "/api/journeys", Token(key))).StatusCode);
+        }
 
         Assert.Single(published.Addresses);
     }
@@ -265,7 +280,7 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
     public async Task The_setup_link_binds_the_access_email_to_the_first_admin()
     {
         var app = await StartAsync(becomeAdmin: false);
-        var token = SetupToken();
+        string? token = SetupToken();
 
         var accepted = await SendAsync(app, HttpMethod.Post, "/api/invites/accept", new { token, name = "Ada", email = "other@example.com" });
         var me = await (await GetAsync(app, "/api/me", Token(key))).Content.ReadFromJsonAsync<JsonElement>();
@@ -283,7 +298,7 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
     public async Task A_journey_file_is_imported_only_through_access()
     {
         var app = await StartAsync();
-        var file = """{ "format": "lapillos-journey", "version": 6 }""";
+        string file = """{ "format": "lapillos-journey", "version": 6 }""";
 
         var refused = await app.Client.PostAsync("/api/journeys/import", new StringContent(file, System.Text.Encoding.UTF8, "application/json"));
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/journeys/import")
@@ -302,7 +317,7 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
     public async Task A_held_database_is_deleted_only_by_someone_access_let_in_who_has_the_code_from_the_log()
     {
         Directory.CreateDirectory(webRoot);
-        var database = Path.Combine(webRoot, "held.db");
+        string database = Path.Combine(webRoot, "held.db");
         await using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={database};Pooling=false"))
         {
             await connection.OpenAsync();
@@ -311,7 +326,7 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
             await command.ExecuteNonQueryAsync();
         }
         var app = await StartAsync(becomeAdmin: false, "--Database:Path", database);
-        var code = logs.Newest("HeldDatabaseCode");
+        string? code = logs.Newest("HeldDatabaseCode");
 
         var refused = await app.Client.PostAsJsonAsync("/api/database/delete", new { confirm = "held.db", code });
         await AssertSignInAgainAsync(refused);
@@ -401,7 +416,11 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
     private static Task<HttpResponseMessage> GetAsync(RunningApp app, string address, string? token)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, address);
-        if (token is not null) request.Headers.Add(CloudflareAccess.TokenHeader, token);
+        if (token is not null)
+        {
+            request.Headers.Add(CloudflareAccess.TokenHeader, token);
+        }
+
         return app.Client.SendAsync(request);
     }
 
@@ -414,7 +433,11 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
     {
         var expiry = expires ?? DateTime.UtcNow.AddHours(1);
         var claims = new Dictionary<string, object> { ["email"] = email, ["type"] = "app", ["sub"] = "6a1bc9f1-0e1c-4f59-a3c2-2f6c0b1f0b6e" };
-        if (audience is not null) claims["aud"] = audienceList ? new[] { audience } : audience;
+        if (audience is not null)
+        {
+            claims["aud"] = audienceList ? new[] { audience } : audience;
+        }
+
         return new JsonWebTokenHandler { SetDefaultTimesOnTokenCreation = false }.CreateToken(new SecurityTokenDescriptor
         {
             Issuer = issuer,
@@ -452,15 +475,22 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
         public Task<string> GetDocumentAsync(string address, CancellationToken cancel)
         {
             Addresses.Add(address);
-            if (Unreachable) throw new IOException("The certs address can't be reached.");
+            if (Unreachable)
+            {
+                throw new IOException("The certs address can't be reached.");
+            }
 
             var keys = Keys.Select(k =>
             {
                 var p = k.Rsa.ExportParameters(false);
                 return new
                 {
-                    kid = k.KeyId, kty = "RSA", alg = "RS256", use = "sig",
-                    e = Base64UrlEncoder.Encode(p.Exponent), n = Base64UrlEncoder.Encode(p.Modulus),
+                    kid = k.KeyId,
+                    kty = "RSA",
+                    alg = "RS256",
+                    use = "sig",
+                    e = Base64UrlEncoder.Encode(p.Exponent),
+                    n = Base64UrlEncoder.Encode(p.Modulus),
                 };
             });
             // Cloudflare also publishes each key as a certificate, which the server doesn't need.

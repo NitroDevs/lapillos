@@ -31,13 +31,26 @@ public static class PictureConcepts
     /// <summary>The Picture, or nothing when it isn't one of the kinds every provider reads, or is too big.</summary>
     public static Picture? Read(PictureUpload upload)
     {
-        if (upload.Data is not { Length: > 0 } data || data.Length > (MaxBytes + 2) / 3 * 4) return null;
-        var bytes = new byte[data.Length * 3 / 4];
-        if (!Convert.TryFromBase64String(data, bytes, out var written) || written > MaxBytes) return null;
+        if (upload.Data is not { Length: > 0 } data || data.Length > (MaxBytes + 2) / 3 * 4)
+        {
+            return null;
+        }
+
+        byte[] bytes = new byte[data.Length * 3 / 4];
+        if (!Convert.TryFromBase64String(data, bytes, out int written) || written > MaxBytes)
+        {
+            return null;
+        }
+
         bytes = bytes[..written];
         foreach (var (mediaType, start) in Kinds)
+        {
             if (string.Equals(upload.MediaType, mediaType, StringComparison.OrdinalIgnoreCase) && Starts(bytes, start))
+            {
                 return new Picture(bytes, mediaType);
+            }
+        }
+
         return null;
     }
 
@@ -67,8 +80,8 @@ public static class PictureConcepts
     /// <exception cref="LanguageModelException">The model failed, or can't look at pictures.</exception>
     public static async Task<string?> NameAsync(ILanguageModel model, Picture picture, string? question, CancellationToken ct)
     {
-        var input = question is { Length: > 0 } ? $"The reader asks: {question}" : "The reader asks nothing: name what the picture shows.";
-        var json = await model.GetJsonAsync(Instructions, input, picture, Schema, ct);
+        string input = question is { Length: > 0 } ? $"The reader asks: {question}" : "The reader asks nothing: name what the picture shows.";
+        string json = await model.GetJsonAsync(Instructions, input, picture, Schema, ct);
         try
         {
             using var answer = JsonDocument.Parse(json);

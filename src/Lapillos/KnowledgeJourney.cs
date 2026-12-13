@@ -87,7 +87,11 @@ public class KnowledgeJourney
     {
         var journey = new KnowledgeJourney
         {
-            Id = Guid.CreateVersion7(), OwnerId = ownerId, StartedAt = now, UpdatedAt = now, Sources = [.. (sources ?? []).Distinct()],
+            Id = Guid.CreateVersion7(),
+            OwnerId = ownerId,
+            StartedAt = now,
+            UpdatedAt = now,
+            Sources = [.. (sources ?? []).Distinct()],
         };
         journey.Add(Tidy(startingConcept), "", null, ConceptOrigin.Start, now, reader, anchor);
         return journey;
@@ -99,10 +103,14 @@ public class KnowledgeJourney
     /// </summary>
     public static KnowledgeJourney Imported(
         Guid ownerId, DateTime startedAt, DateTime now, IEnumerable<string> sources, Subject? subject) => new()
-    {
-        Id = Guid.CreateVersion7(), OwnerId = ownerId, StartedAt = startedAt, UpdatedAt = now, Sources = [.. sources.Distinct()],
-        Subject = subject,
-    };
+        {
+            Id = Guid.CreateVersion7(),
+            OwnerId = ownerId,
+            StartedAt = startedAt,
+            UpdatedAt = now,
+            Sources = [.. sources.Distinct()],
+            Subject = subject,
+        };
 
     /// <summary>Where to pick up again, without counting as a Visit: for a journey just imported, once it is saved.</summary>
     public void PickUpAt(Concept concept) => LastReadConceptId = concept.Id;
@@ -115,14 +123,28 @@ public class KnowledgeJourney
     /// </summary>
     public Concept Resolve(Concept topic, DateTime now)
     {
-        if (topic is not { Status: ExplorationStatus.Unexplored, Parent: { } parent }) return topic;
-        if (FindOnMap(topic.Name) is not { } existing) return topic;
+        if (topic is not { Status: ExplorationStatus.Unexplored, Parent: { } parent })
+        {
+            return topic;
+        }
+
+        if (FindOnMap(topic.Name) is not { } existing)
+        {
+            return topic;
+        }
 
         // A Section or Highlight that became this topic leads to the existing Concept from now on, in earlier text too.
         foreach (var section in Concepts.SelectMany(c => c.Sections.Concat(c.EarlierSections)))
         {
-            if (section.Topic == topic) section.Topic = existing;
-            foreach (var highlight in section.Highlights.Where(h => h.Topic == topic)) highlight.Topic = existing;
+            if (section.Topic == topic)
+            {
+                section.Topic = existing;
+            }
+
+            foreach (var highlight in section.Highlights.Where(h => h.Topic == topic))
+            {
+                highlight.Topic = existing;
+            }
         }
         Concepts.Remove(topic);
         Link(parent, "also leads to", existing, now);
@@ -151,7 +173,13 @@ public class KnowledgeJourney
     public static ConceptAnchor? ScopeOf(Concept concept)
     {
         for (var c = concept; c is not null; c = c.Parent)
-            if (c.Anchor is { } anchor) return anchor;
+        {
+            if (c.Anchor is { } anchor)
+            {
+                return anchor;
+            }
+        }
+
         return null;
     }
 
@@ -164,7 +192,10 @@ public class KnowledgeJourney
     {
         concept.Sections.Add(new Section(concept.Sections.Count, text, model, now)
         {
-            Sources = [.. sources ?? []], Passages = [.. cited ?? []], Asset = asset, Provider = provider,
+            Sources = [.. sources ?? []],
+            Passages = [.. cited ?? []],
+            Asset = asset,
+            Provider = provider,
             // A Section added to text written afresh, or to text brought back, belongs to that Version.
             Version = concept.Sections.FirstOrDefault()?.Version ?? 1,
         });
@@ -181,16 +212,24 @@ public class KnowledgeJourney
     /// <returns>The new Version's number, or 0 when the text has gained or lost Sections since it was read.</returns>
     public int Refresh(Concept concept, IReadOnlyList<RewrittenSection> rewritten, DateTime now)
     {
-        if (concept.Status != ExplorationStatus.Reading || rewritten.Count != concept.Sections.Count) return 0;
-        var version = concept.Sections.Concat(concept.EarlierSections).Max(s => s.Version) + 1;
+        if (concept.Status != ExplorationStatus.Reading || rewritten.Count != concept.Sections.Count)
+        {
+            return 0;
+        }
+
+        int version = concept.Sections.Concat(concept.EarlierSections).Max(s => s.Version) + 1;
         var earlier = concept.Sections.OrderBy(s => s.Position).ToList();
         SetAside(concept);
         foreach (var (part, position) in rewritten.Select((r, i) => (r, i)))
         {
             concept.Sections.Add(new Section(position, part.Text, part.Model, part.WrittenAt)
             {
-                Version = version, Provider = part.Provider, Sources = [.. part.Sources],
-                Passages = [.. part.Cited], Asset = part.Asset, Topic = earlier[position].Topic,
+                Version = version,
+                Provider = part.Provider,
+                Sources = [.. part.Sources],
+                Passages = [.. part.Cited],
+                Asset = part.Asset,
+                Topic = earlier[position].Topic,
             });
         }
         UpdatedAt = now;
@@ -204,9 +243,17 @@ public class KnowledgeJourney
     /// <returns>False when the Concept has no such Version.</returns>
     public bool Restore(Concept concept, int version, DateTime now)
     {
-        if (concept.Sections.FirstOrDefault()?.Version == version) return true;
+        if (concept.Sections.FirstOrDefault()?.Version == version)
+        {
+            return true;
+        }
+
         var chosen = concept.EarlierSections.Where(s => s.Version == version).ToList();
-        if (chosen.Count == 0) return false;
+        if (chosen.Count == 0)
+        {
+            return false;
+        }
+
         SetAside(concept);
         foreach (var section in chosen)
         {
@@ -228,13 +275,28 @@ public class KnowledgeJourney
         Concept concept, string summary, IEnumerable<SuggestedCrossLink> links, IEnumerable<RelatedTopic> topics, DateTime now,
         Subject? subject = null)
     {
-        if (concept.Parent is null) Subject ??= subject;
-        if (concept.Summary.Length == 0) concept.Summary = summary;
+        if (concept.Parent is null)
+        {
+            Subject ??= subject;
+        }
+
+        if (concept.Summary.Length == 0)
+        {
+            concept.Summary = summary;
+        }
+
         foreach (var link in links)
         {
-            if (FindOnMap(link.From) is { } from && FindOnMap(link.To) is { } to) Link(from, link.Label, to, now);
+            if (FindOnMap(link.From) is { } from && FindOnMap(link.To) is { } to)
+            {
+                Link(from, link.Label, to, now);
+            }
         }
-        foreach (var topic in topics) Add(topic.Name, topic.Why, concept, ConceptOrigin.Suggested, now, anchor: topic.Anchor);
+        foreach (var topic in topics)
+        {
+            Add(topic.Name, topic.Why, concept, ConceptOrigin.Suggested, now, anchor: topic.Anchor);
+        }
+
         UpdatedAt = now;
     }
 
@@ -269,7 +331,11 @@ public class KnowledgeJourney
     private Concept TopicNamed(RelatedTopic named, Concept concept, ConceptOrigin origin, DateTime now, string? reader)
     {
         var topic = FindOnMap(named.Name);
-        if (topic is not null) Link(concept, "also leads to", topic, now);
+        if (topic is not null)
+        {
+            Link(concept, "also leads to", topic, now);
+        }
+
         topic ??= ChildrenOf(concept).FirstOrDefault(c => c.NameKey == Concept.KeyOf(named.Name))
             ?? Add(named.Name, named.Why, concept, origin, now, reader);
         UpdatedAt = now;
@@ -280,13 +346,16 @@ public class KnowledgeJourney
     {
         concept.OpenedAt ??= now;
         if (Visits.MaxBy(v => v.At) is not { } last || last.Concept != concept || now - last.At > SameVisit)
+        {
             Visits.Add(new Visit(now) { Concept = concept });
+        }
+
         LastReadConceptId = concept.Id;
     }
 
     private static string Tidy(string name)
     {
-        var clean = string.Join(' ', name.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        string clean = string.Join(' ', name.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         return clean.Length == 0 ? clean : char.ToUpperInvariant(clean[0]) + clean[1..];
     }
 
@@ -297,7 +366,11 @@ public class KnowledgeJourney
     private static IEnumerable<string> PathTo(Concept concept)
     {
         var names = new Stack<string>();
-        for (var c = concept.Parent; c is not null; c = c.Parent) names.Push(c.Name);
+        for (var c = concept.Parent; c is not null; c = c.Parent)
+        {
+            names.Push(c.Name);
+        }
+
         return names;
     }
 
@@ -305,15 +378,15 @@ public class KnowledgeJourney
         string name, string why, Concept? parent, ConceptOrigin origin, DateTime now, string? reader = null, ConceptAnchor? anchor = null)
     {
         // Each child of the root starts a branch: branches alternate sides, and share one stone colour.
-        var startsBranch = parent is { Parent: null };
+        bool startsBranch = parent is { Parent: null };
         var siblings = startsBranch ? ChildrenOf(parent!).ToList() : [];
-        var onRight = siblings.Count(c => c.Side == 1);
+        int onRight = siblings.Count(c => c.Side == 1);
         var concept = new Concept(name, why, now)
         {
             Parent = parent,
             Origin = origin,
             Side = startsBranch ? (onRight <= siblings.Count - onRight ? 1 : -1) : parent?.Side ?? 1,
-            Tone = startsBranch ? siblings.Count % Tones + 1 : parent?.Tone ?? 0,
+            Tone = startsBranch ? (siblings.Count % Tones) + 1 : parent?.Tone ?? 0,
             Reader = Concept.IsReaders(origin) ? reader : null,
             AnchorSourceId = anchor?.SourceId,
             AnchorKey = anchor?.ItemKey,
@@ -325,8 +398,12 @@ public class KnowledgeJourney
     /// <summary>Joins two Concepts unless a Connection or another Cross-link already does.</summary>
     private void Link(Concept from, string label, Concept to, DateTime now)
     {
-        var joined = CrossLinks.Any(l => (l.From == from && l.To == to) || (l.From == to && l.To == from));
-        if (joined || from == to || from.Parent == to || to.Parent == from) return;
+        bool joined = CrossLinks.Any(l => (l.From == from && l.To == to) || (l.From == to && l.To == from));
+        if (joined || from == to || from.Parent == to || to.Parent == from)
+        {
+            return;
+        }
+
         CrossLinks.Add(new CrossLink(label, now) { From = from, To = to });
     }
 }
@@ -524,12 +601,20 @@ public class Passage(int number, string title, string? heading, string text, str
     /// <summary>The same Passage under another number, for when two Sources' Passages are given to the model together.</summary>
     public Passage Numbered(int number) => new(number, Title, Heading, Text, Locator, RetrievedAt)
     {
-        SourceId = SourceId, ItemKey = ItemKey, Byline = Byline, Handle = Handle, Presentation = Presentation,
+        SourceId = SourceId,
+        ItemKey = ItemKey,
+        Byline = Byline,
+        Handle = Handle,
+        Presentation = Presentation,
     };
 
     /// <summary>The same Passage with its text left out, for an export that keeps the reader's own Sources' text back.</summary>
     public Passage WithoutText() => new(Number, Title, Heading, "", Locator, RetrievedAt)
     {
-        SourceId = SourceId, ItemKey = ItemKey, Byline = Byline, Handle = Handle, Presentation = Presentation,
+        SourceId = SourceId,
+        ItemKey = ItemKey,
+        Byline = Byline,
+        Handle = Handle,
+        Presentation = Presentation,
     };
 }

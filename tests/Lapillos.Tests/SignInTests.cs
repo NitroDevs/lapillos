@@ -1,6 +1,6 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
+
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -22,8 +22,16 @@ public sealed class SignInTests : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        foreach (var client in clients) client.Dispose();
-        foreach (var app in apps) await app.DisposeAsync();
+        foreach (var client in clients)
+        {
+            client.Dispose();
+        }
+
+        foreach (var app in apps)
+        {
+            await app.DisposeAsync();
+        }
+
         Directory.Delete(folder, recursive: true);
     }
 
@@ -49,7 +57,7 @@ public sealed class SignInTests : IAsyncDisposable
     [Fact]
     public async Task A_name_given_in_the_app_is_kept_over_the_setting()
     {
-        var database = Path.Combine(folder, "lapillos.db");
+        string database = Path.Combine(folder, "lapillos.db");
         var app = await StartAsync("--Reader:Name", "Ada", "--Database:Path", database);
 
         var renamed = await app.Client.PutAsJsonAsync("/api/me", new { name = "  Ada Lovelace " });
@@ -111,8 +119,8 @@ public sealed class SignInTests : IAsyncDisposable
     public async Task The_setup_link_in_the_log_makes_the_first_admin_and_signs_them_in()
     {
         var app = await StartAsync(Mode("Links"));
-        var link = logs.Newest("SetupLink");
-        var token = link!.Split('#')[1];
+        string? link = logs.Newest("SetupLink");
+        string token = link!.Split('#')[1];
 
         var looked = await GetJsonAsync(app.Client, "/api/invites/look", new { token });
         var noEmail = await app.Client.PostAsJsonAsync("/api/invites/accept", new { token, name = "Ada" });
@@ -124,7 +132,7 @@ public sealed class SignInTests : IAsyncDisposable
         Assert.Equal("admin", looked.GetProperty("role").GetString());
         Assert.Equal("emailInvalid", await CodeAsync(noEmail));
         Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
-        var cookie = accepted.Headers.GetValues("Set-Cookie").Single();
+        string cookie = accepted.Headers.GetValues("Set-Cookie").Single();
         Assert.StartsWith("lapillos=", cookie);
         Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("samesite=strict", cookie, StringComparison.OrdinalIgnoreCase);
@@ -139,7 +147,7 @@ public sealed class SignInTests : IAsyncDisposable
     public async Task The_setup_link_works_once_even_when_two_take_it_at_the_same_time()
     {
         var app = await StartAsync(Mode("Links"));
-        var token = SetupToken();
+        string token = SetupToken();
         var other = NewClient(app);
 
         var both = await Task.WhenAll(
@@ -160,9 +168,9 @@ public sealed class SignInTests : IAsyncDisposable
     [Fact]
     public async Task Each_start_replaces_the_setup_link_until_an_admin_can_sign_in()
     {
-        var database = Path.Combine(folder, "lapillos.db");
+        string database = Path.Combine(folder, "lapillos.db");
         var first = await StartAsync(Mode("Links", "--Database:Path", database));
-        var before = SetupToken();
+        string before = SetupToken();
         await first.DisposeAsync();
         apps.Remove(first);
 
@@ -171,7 +179,7 @@ public sealed class SignInTests : IAsyncDisposable
         var accepted = await app.Client.PostAsJsonAsync("/api/invites/accept", new { token = SetupToken(), name = "Ada", email = "ada@example.com" });
         await app.DisposeAsync();
         apps.Remove(app);
-        var signedUp = logs.Newest("SetupLink");
+        string? signedUp = logs.Newest("SetupLink");
         await StartAsync(Mode("Links", "--Database:Path", database));
 
         Assert.Equal("linkRevoked", await CodeAsync(replaced));
@@ -183,7 +191,7 @@ public sealed class SignInTests : IAsyncDisposable
     [Fact]
     public async Task What_the_owner_made_with_no_sign_in_stays_theirs_once_they_take_the_setup_link()
     {
-        var database = Path.Combine(folder, "lapillos.db");
+        string database = Path.Combine(folder, "lapillos.db");
         var open = await StartAsync("--Database:Path", database);
         var made = await (await open.Client.PostAsJsonAsync("/api/journeys", new { concept = "Lava" })).Content.ReadFromJsonAsync<JsonElement>();
         await open.DisposeAsync();
@@ -303,7 +311,7 @@ public sealed class SignInTests : IAsyncDisposable
     {
         var app = await StartAsync(Mode("Links"));
         await app.Client.PostAsJsonAsync("/api/invites/accept", new { token = SetupToken(), name = "Ada", email = "ada@example.com" });
-        var token = await AddInviteAsync(app, PersonRole.Reader);
+        string token = await AddInviteAsync(app, PersonRole.Reader);
 
         var taken = await NewClient(app).PostAsJsonAsync("/api/invites/accept", new { token, name = "Bea", email = "ADA@example.com" });
         var unknown = await NewClient(app).PostAsJsonAsync("/api/invites/accept", new { token = Tokens.New(), name = "Bea" });
@@ -320,7 +328,7 @@ public sealed class SignInTests : IAsyncDisposable
     public async Task An_invite_that_has_run_out_says_so()
     {
         var app = await StartAsync(Mode("Links"));
-        var token = await AddInviteAsync(app, PersonRole.Reader);
+        string token = await AddInviteAsync(app, PersonRole.Reader);
         clock.Now += TimeSpan.FromDays(8);
 
         var looked = await app.Client.PostAsJsonAsync("/api/invites/look", new { token });
@@ -370,7 +378,7 @@ public sealed class SignInTests : IAsyncDisposable
 
         var accepted = await app.Client.PostAsJsonAsync("/api/invites/accept", new { token = SetupToken(), name = "Ada", email = "ada@example.com" });
 
-        var cookie = accepted.Headers.GetValues("Set-Cookie").Single();
+        string cookie = accepted.Headers.GetValues("Set-Cookie").Single();
         Assert.StartsWith("__Host-lapillos=", cookie);
         Assert.Contains("secure", cookie, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("path=/", cookie, StringComparison.OrdinalIgnoreCase);
@@ -401,14 +409,18 @@ public sealed class SignInTests : IAsyncDisposable
     /// <summary>An invite put straight in the database, as an admin's would be.</summary>
     private async Task<string> AddInviteAsync(RunningApp app, PersonRole role)
     {
-        var token = Tokens.New();
+        string token = Tokens.New();
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
         var now = clock.GetUtcNow().UtcDateTime;
         db.Invites.Add(new Invite
         {
-            Id = Guid.CreateVersion7(), TokenHash = Tokens.Hash(token), Role = role, CreatedById = People.Owner,
-            CreatedAt = now, ExpiresAt = now.AddDays(7),
+            Id = Guid.CreateVersion7(),
+            TokenHash = Tokens.Hash(token),
+            Role = role,
+            CreatedById = People.Owner,
+            CreatedAt = now,
+            ExpiresAt = now.AddDays(7),
         });
         await db.SaveChangesAsync();
         return token;
@@ -416,7 +428,7 @@ public sealed class SignInTests : IAsyncDisposable
 
     private async Task<HttpClient> AcceptReaderInviteAsync(RunningApp app, string name, string email)
     {
-        var token = await AddInviteAsync(app, PersonRole.Reader);
+        string token = await AddInviteAsync(app, PersonRole.Reader);
         var client = NewClient(app);
         var accepted = await client.PostAsJsonAsync("/api/invites/accept", new { token, name, email });
         Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
@@ -428,14 +440,20 @@ public sealed class SignInTests : IAsyncDisposable
     {
         var client = NewClient(app, cookies: false);
         client.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent);
-        var token = Tokens.New();
+        string token = Tokens.New();
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
         var now = clock.GetUtcNow().UtcDateTime;
         db.Sessions.Add(new Session
         {
-            Id = Guid.CreateVersion7(), PersonId = personId, TokenHash = Tokens.Hash(token), Device = People.Device(userAgent),
-            CreatedAt = now, LastSeenAt = now.AddMinutes(-1), ExpiresAt = now.AddDays(30), HowSignedIn = HowSignedIn.CopiedLink,
+            Id = Guid.CreateVersion7(),
+            PersonId = personId,
+            TokenHash = Tokens.Hash(token),
+            Device = People.Device(userAgent),
+            CreatedAt = now,
+            LastSeenAt = now.AddMinutes(-1),
+            ExpiresAt = now.AddDays(30),
+            HowSignedIn = HowSignedIn.CopiedLink,
         });
         await db.SaveChangesAsync();
         client.DefaultRequestHeaders.Add("Cookie", $"{SignInSettings.PlainCookie}={token}");

@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 
 namespace Lapillos.Tests;
@@ -100,7 +99,7 @@ public class CrossSiteRequestTests
         await using var app = await RunningApp.StartAsync("--WritingLimit:PerHour", "1");
         var (id, root) = await StartAsync(app);
 
-        for (var i = 0; i < 3; i++)
+        for (int i = 0; i < 3; i++)
         {
             var refused = await app.Client.SendAsync(CrossSite(new(HttpMethod.Post, $"/api/journeys/{id}/concepts/{root}/{ask}")
             {
@@ -117,7 +116,7 @@ public class CrossSiteRequestTests
     [Fact]
     public async Task Pages_of_the_web_app_open_from_a_link_on_another_site()
     {
-        var webRoot = Path.Combine(Path.GetTempPath(), $"lapillos-web-{Guid.NewGuid()}");
+        string webRoot = Path.Combine(Path.GetTempPath(), $"lapillos-web-{Guid.NewGuid()}");
         Directory.CreateDirectory(webRoot);
         await File.WriteAllTextAsync(Path.Combine(webRoot, "index.html"), "<!doctype html><title>Lapillos</title>");
         try
@@ -139,7 +138,11 @@ public class CrossSiteRequestTests
     private static HttpRequestMessage Start(string concept, params (string Name, string Value)[] headers)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/journeys") { Content = JsonContent.Create(new { concept }) };
-        foreach (var (name, value) in headers) request.Headers.TryAddWithoutValidation(name, value);
+        foreach (var (name, value) in headers)
+        {
+            request.Headers.TryAddWithoutValidation(name, value);
+        }
+
         return request;
     }
 

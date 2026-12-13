@@ -25,10 +25,10 @@ public interface IWikipedia
     /// failures: those come back as the finding's Failure.
     /// </summary>
     /// <param name="question">What the reader asks about the Concept, to choose the passages that may answer it.</param>
-    Task<WikipediaFinding> FindAsync(string concept, string? start, string? question, CancellationToken ct);
+    public Task<WikipediaFinding> FindAsync(string concept, string? start, string? question, CancellationToken ct);
 
     /// <summary>Where an article's image is and whom to credit. Nothing if that can't be found out: never throws.</summary>
-    Task<Asset?> ImageAsync(string fileName, string article, CancellationToken ct);
+    public Task<Asset?> ImageAsync(string fileName, string article, CancellationToken ct);
 }
 
 /// <summary>
@@ -56,11 +56,12 @@ public partial class WikipediaClient : IWikipedia, IDisposable
     private const int PassageLength = 1_000;
 
     /// <summary>Sections that list other things rather than explain the subject.</summary>
-    private static readonly HashSet<string> SkippedSections = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> SkippedSections =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "See also", "References", "Notes", "Footnotes", "Citations", "Sources", "Bibliography", "Further reading",
         "External links", "Notes and references", "Works cited", "Gallery",
-    };
+    ];
 
     /// <summary>One of the widths Wikimedia keeps ready, sharp on a card at twice its size.</summary>
     private const int ImageWidth = 960;
@@ -94,13 +95,16 @@ public partial class WikipediaClient : IWikipedia, IDisposable
 
     public async Task<WikipediaFinding> FindAsync(string concept, string? start, string? question, CancellationToken ct)
     {
-        var started = Stopwatch.GetTimestamp();
+        long started = Stopwatch.GetTimestamp();
         List<Page> pages;
         List<Page> near = [];
         try
         {
             pages = await SearchAsync(concept, ct);
-            if (start is not null) near = await SearchAsync($"{concept} {start}", ct);
+            if (start is not null)
+            {
+                near = await SearchAsync($"{concept} {start}", ct);
+            }
         }
         catch (Exception e) when (IsWikipediasFault(e))
         {
@@ -111,7 +115,10 @@ public partial class WikipediaClient : IWikipedia, IDisposable
             return WikipediaFinding.Failed(failure);
         }
         var chosen = start is null ? pages.Take(Candidates).ToList() : Merge(concept, pages, near);
-        if (chosen.Count == 0) return new([]);
+        if (chosen.Count == 0)
+        {
+            return new([]);
+        }
 
         var best = chosen[0];
         try
@@ -148,7 +155,10 @@ public partial class WikipediaClient : IWikipedia, IDisposable
             var about = info.GetProperty("extmetadata");
             // Without a licence, nobody has said that it may be shown.
             if (!MediaHosts.Serves(WikipediaSource.Id, url) || ValueOf("LicenseShortName") is not { } licence)
+            {
                 return null;
+            }
+
             return new(
                 // The query only tells Wikimedia which app asked.
                 article, fileName, url.GetLeftPart(UriPartial.Path),
@@ -167,7 +177,7 @@ public partial class WikipediaClient : IWikipedia, IDisposable
     /// <summary>The first line with any text in it of a piece of HTML, such as a credit. Anyone may have written it.</summary>
     private static string? FirstLine(string html)
     {
-        var line = LineEnd().Split(html)
+        string? line = LineEnd().Split(html)
             .Select(l => WebUtility.HtmlDecode(Tag().Replace(l, "")).Trim())
             .FirstOrDefault(l => l.Length > 0);
         return line?.Length > LongestAuthor ? $"{line[..LongestAuthor].TrimEnd()}…" : line;
@@ -192,18 +202,29 @@ public partial class WikipediaClient : IWikipedia, IDisposable
         var introductions = others
             .Select(p => (Page: p, Text: Shorten(p.Extract!.Trim(), MaxIntroduction)))
             .ToList();
-        var room = MaxCharacters - introductions.Sum(i => i.Text.Length);
+        int room = MaxCharacters - introductions.Sum(i => i.Text.Length);
         var passages = new List<Passage>();
         foreach (var (heading, text) in Closest(question, [.. Pieces(best.Extract!)], room))
         {
-            if (room <= 0) break;
-            var piece = Shorten(text, room);
-            if (piece.Length == 0) break;
+            if (room <= 0)
+            {
+                break;
+            }
+
+            string piece = Shorten(text, room);
+            if (piece.Length == 0)
+            {
+                break;
+            }
+
             passages.Add(new(passages.Count + 1, best.Title, heading, piece, best.RevisionId.ToString(), now) { SourceId = WikipediaSource.Id });
             room -= piece.Length;
         }
         foreach (var (page, text) in introductions)
+        {
             passages.Add(new(passages.Count + 1, page.Title, null, text, page.RevisionId.ToString(), now) { SourceId = WikipediaSource.Id });
+        }
+
         return passages;
     }
 
@@ -215,15 +236,23 @@ public partial class WikipediaClient : IWikipedia, IDisposable
         string question, List<(string? Heading, string Text)> pieces, int room)
     {
         var wanted = WordsOf(question);
-        if (wanted.Count == 0) return pieces;
+        if (wanted.Count == 0)
+        {
+            return pieces;
+        }
+
         var words = pieces.Select(p => WordsOf($"{p.Heading} {p.Text}")).ToList();
         var weights = wanted.ToDictionary(w => w, w => 1.0 / Math.Max(1, words.Count(found => found.Contains(w))));
         var chosen = new SortedSet<int>();
-        foreach (var i in Enumerable.Range(0, pieces.Count)
+        foreach (int i in Enumerable.Range(0, pieces.Count)
             .OrderByDescending(i => i == 0 ? double.MaxValue : words[i].Where(weights.ContainsKey).Sum(w => weights[w])))
         {
             // Never cut one short: it may be the very piece that answers.
-            if (i > 0 && pieces[i].Text.Length > room) break;
+            if (i > 0 && pieces[i].Text.Length > room)
+            {
+                break;
+            }
+
             chosen.Add(i);
             room -= pieces[i].Text.Length;
         }
@@ -242,33 +271,52 @@ public partial class WikipediaClient : IWikipedia, IDisposable
     {
         string? heading = null;
         var piece = new StringBuilder();
-        var skipping = false;
-        foreach (var line in article.Split('\n'))
+        bool skipping = false;
+        foreach (string line in article.Split('\n'))
         {
-            var text = line.Trim();
+            string text = line.Trim();
             if (SectionHeading().Match(text) is { Success: true } m)
             {
-                if (piece.Length > 0) yield return (heading, piece.ToString());
+                if (piece.Length > 0)
+                {
+                    yield return (heading, piece.ToString());
+                }
+
                 piece.Clear();
                 // A subsection of a skipped section is skipped too.
-                var level = m.Groups[1].Length;
-                if (level == 2) skipping = SkippedSections.Contains(m.Groups[2].Value);
+                int level = m.Groups[1].Length;
+                if (level == 2)
+                {
+                    skipping = SkippedSections.Contains(m.Groups[2].Value);
+                }
+
                 heading = m.Groups[2].Value;
                 continue;
             }
-            if (skipping || text.Length == 0) continue;
-            foreach (var part in Sentences(text, PassageLength))
+            if (skipping || text.Length == 0)
+            {
+                continue;
+            }
+
+            foreach (string part in Sentences(text, PassageLength))
             {
                 if (piece.Length > 0 && piece.Length + part.Length > PassageLength)
                 {
                     yield return (heading, piece.ToString());
                     piece.Clear();
                 }
-                if (piece.Length > 0) piece.Append("\n\n");
+                if (piece.Length > 0)
+                {
+                    piece.Append("\n\n");
+                }
+
                 piece.Append(part);
             }
         }
-        if (piece.Length > 0) yield return (heading, piece.ToString());
+        if (piece.Length > 0)
+        {
+            yield return (heading, piece.ToString());
+        }
     }
 
     /// <summary>A paragraph, or pieces of it no longer than <paramref name="max"/> that end between sentences.</summary>
@@ -276,19 +324,30 @@ public partial class WikipediaClient : IWikipedia, IDisposable
     {
         while (paragraph.Length > max)
         {
-            var cut = Shorten(paragraph, max);
+            string cut = Shorten(paragraph, max);
             yield return cut;
             paragraph = paragraph[cut.Length..].TrimStart();
         }
-        if (paragraph.Length > 0) yield return paragraph;
+        if (paragraph.Length > 0)
+        {
+            yield return paragraph;
+        }
     }
 
     /// <summary>Cuts text to at most <paramref name="max"/> characters, at the end of a sentence where there is one.</summary>
     internal static string Shorten(string text, int max)
     {
-        if (text.Length <= max) return text;
-        var end = text.LastIndexOfAny(['.', '!', '?'], max - 1);
-        if (end < max / 3) end = text.LastIndexOf(' ', max - 1) - 1;
+        if (text.Length <= max)
+        {
+            return text;
+        }
+
+        int end = text.LastIndexOfAny(['.', '!', '?'], max - 1);
+        if (end < max / 3)
+        {
+            end = text.LastIndexOf(' ', max - 1) - 1;
+        }
+
         return end < 0 ? text[..max] : text[..(end + 1)].TrimEnd();
     }
 
@@ -332,7 +391,7 @@ public partial class WikipediaClient : IWikipedia, IDisposable
         parameters["action"] = "query";
         parameters["format"] = "json";
         parameters["formatversion"] = "2";
-        var query = string.Join('&', parameters.Select(p => $"{p.Key}={Uri.EscapeDataString(p.Value)}"));
+        string query = string.Join('&', parameters.Select(p => $"{p.Key}={Uri.EscapeDataString(p.Value)}"));
         await _oneAtATime.WaitAsync(ct);
         try
         {
@@ -341,7 +400,7 @@ public partial class WikipediaClient : IWikipedia, IDisposable
             var json = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
             if (json.TryGetProperty("error", out var error))
             {
-                var code = error.TryGetProperty("code", out var c) ? c.ToString() : "";
+                string code = error.TryGetProperty("code", out var c) ? c.ToString() : "";
                 throw new HttpRequestException(
                     $"Wikipedia answered with the error '{code}'.", null, code == "ratelimited" ? HttpStatusCode.TooManyRequests : null);
             }

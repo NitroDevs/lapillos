@@ -24,12 +24,16 @@ public static class ConceptVersions
         LapillosDb db, Guid journeyId, Guid ownerId, int conceptId, CancellationToken ct = default)
     {
         var concept = ConceptOf(db, journeyId, ownerId, conceptId);
-        if (!await concept.AnyAsync(ct)) return null;
+        if (!await concept.AnyAsync(ct))
+        {
+            return null;
+        }
+
         var current = await concept.SelectMany(c => c.Sections)
             .Select(s => new Row(s.Version, s.Position, s.WrittenAt, s.Model, s.Provider)).ToListAsync(ct);
         var earlier = await concept.SelectMany(c => c.EarlierSections)
             .Select(s => new Row(s.Version, s.Position, s.WrittenAt, s.Model, s.Provider)).ToListAsync(ct);
-        var now = current.FirstOrDefault()?.Version;
+        int? now = current.FirstOrDefault()?.Version;
         return [.. current.Concat(earlier)
             .GroupBy(r => r.Version)
             .OrderByDescending(v => v.Key)

@@ -1,6 +1,3 @@
-using Microsoft.AspNetCore.StaticFiles;
-using Microsoft.Net.Http.Headers;
-
 namespace Lapillos;
 
 /// <summary>
@@ -13,7 +10,9 @@ public static class WebApp
     public static void MapWebApp(this WebApplication app)
     {
         if (!app.Environment.WebRootFileProvider.GetFileInfo("index.html").Exists)
+        {
             return;
+        }
 
         // Vite names every file under assets/ by its content, so a file there never changes.
         app.UseStaticFiles(new StaticFileOptions

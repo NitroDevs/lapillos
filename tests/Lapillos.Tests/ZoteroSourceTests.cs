@@ -1,7 +1,5 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
-using Lapillos;
 
 namespace Lapillos.Tests;
 
@@ -25,7 +23,7 @@ public class ZoteroSourceTests
     {
         await using var app = await RunningApp.StartAsync("--Zotero:Library", "users/1234567", "--Zotero:ApiKey", "secret-key-123");
 
-        var sources = await app.Client.GetStringAsync("/api/sources");
+        string sources = await app.Client.GetStringAsync("/api/sources");
 
         Assert.Contains("\"zotero\":true", sources);
         Assert.DoesNotContain("secret-key-123", sources);
@@ -38,7 +36,7 @@ public class ZoteroSourceTests
     [InlineData("--Zotero:Library", "my-name")]
     public async Task Half_set_settings_stop_the_server_from_starting(string name, string value)
     {
-        var settings = name == "--Zotero:Library" && value == "my-name"
+        string[] settings = name == "--Zotero:Library" && value == "my-name"
             ? new[] { name, value, "--Zotero:ApiKey", "k" }
             : [name, value];
 
@@ -53,7 +51,7 @@ public class ZoteroSourceTests
         var (id, root) = (journey.GetProperty("id").GetString(), journey.GetProperty("rootId").GetString());
         Assert.True(journey.GetProperty("useZotero").GetBoolean());
 
-        var stream = await (await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/explore", null)).Content.ReadAsStringAsync();
+        string stream = await (await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/explore", null)).Content.ReadAsStringAsync();
         var sections = await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{id}/concepts/{root}/sections");
 
         Assert.Contains("\"zotero\":\"Cited\"", stream);
@@ -80,7 +78,7 @@ public class ZoteroSourceTests
         var journey = await StartAsync(app, useZotero: true, useWikipedia: true);
         var (id, root) = (journey.GetProperty("id").GetString(), journey.GetProperty("rootId").GetString());
 
-        var stream = await (await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/explore", null)).Content.ReadAsStringAsync();
+        string stream = await (await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/explore", null)).Content.ReadAsStringAsync();
 
         // The scripted model cites [1] only, which is Wikipedia's.
         Assert.Contains("\"wikipedia\":\"Cited\"", stream);
@@ -91,11 +89,11 @@ public class ZoteroSourceTests
     public async Task Whoever_exports_can_leave_the_librarys_text_out_and_the_file_still_imports()
     {
         await using var app = await RunningApp.StartAsync("--Zotero:Scripted", "true");
-        var library = await WrittenAsync(app, "zotero");
-        var wikipedia = await WrittenAsync(app, "wikipedia");
+        string library = await WrittenAsync(app, "zotero");
+        string wikipedia = await WrittenAsync(app, "wikipedia");
 
         var kept = Passages(await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{library}/export"));
-        var leftOut = await app.Client.GetByteArrayAsync($"/api/journeys/{library}/export?personalText=false");
+        byte[] leftOut = await app.Client.GetByteArrayAsync($"/api/journeys/{library}/export?personalText=false");
         var without = Passages(JsonDocument.Parse(leftOut).RootElement);
         var publicText = Passages(await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{wikipedia}/export?personalText=false"));
 

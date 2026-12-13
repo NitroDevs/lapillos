@@ -49,7 +49,10 @@ public class WritingLimit
         protected override RateLimitLease AttemptAcquireCore(int permitCount)
         {
             var place = _atOnce.AttemptAcquire(permitCount == 0 ? 0 : 1);
-            if (!place.IsAcquired) return place;
+            if (!place.IsAcquired)
+            {
+                return place;
+            }
             // More than the hour ever allows can never be written, so there is no time to say to try again.
             if (permitCount > limit.PerHour)
             {
@@ -57,7 +60,11 @@ public class WritingLimit
                 return new Refused();
             }
             var allowance = _hour.AttemptAcquire(permitCount);
-            if (allowance.IsAcquired) return new Both(place, allowance);
+            if (allowance.IsAcquired)
+            {
+                return new Both(place, allowance);
+            }
+
             place.Dispose();
             return allowance;
         }
@@ -112,7 +119,9 @@ public static class WritingLimitServices
     {
         var limit = config.GetSection("WritingLimit").Get<WritingLimit>() ?? new();
         if (limit.PerHour < 1 || limit.AtOnce < 1)
+        {
             throw new InvalidOperationException("WritingLimit:PerHour and WritingLimit:AtOnce must each be at least 1.");
+        }
 
         // One limiter, so the limit is the app's, whoever asks.
         return services.AddKeyedSingleton(WritingLimit.Limiter, (_, _) => limit.CreateLimiter());
@@ -135,15 +144,21 @@ public static class WritingLimitServices
         Func<EndpointFilterInvocationContext, Task<int>>? pieces = null) =>
         endpoint.AddEndpointFilter(async (context, next) =>
         {
-            if (writesNothing is not null && await writesNothing(context)) return await next(context);
+            if (writesNothing is not null && await writesNothing(context))
+            {
+                return await next(context);
+            }
 
             var http = context.HttpContext;
-            var count = pieces is null ? 1 : Math.Max(1, await pieces(context));
+            int count = pieces is null ? 1 : Math.Max(1, await pieces(context));
             using var lease = http.RequestServices.GetRequiredKeyedService<RateLimiter>(WritingLimit.Limiter).AttemptAcquire(count);
             if (!lease.IsAcquired)
             {
                 if (lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+                {
                     http.Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+                }
+
                 return Results.StatusCode(StatusCodes.Status429TooManyRequests);
             }
             return await next(context);

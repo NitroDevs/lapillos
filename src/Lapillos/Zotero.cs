@@ -23,7 +23,7 @@ public interface IZotero
     /// finding's Failure.
     /// </summary>
     /// <param name="question">What the reader asks about the Concept, to choose the passages that may answer it.</param>
-    Task<ZoteroFinding> FindAsync(string concept, string? question, CancellationToken ct);
+    public Task<ZoteroFinding> FindAsync(string concept, string? question, CancellationToken ct);
 }
 
 /// <summary>
@@ -44,17 +44,30 @@ public partial record ZoteroSettings(string Library, string ApiKey, bool FullTex
     /// <exception cref="SettingsException">Only one of them is set, or the library is in a shape Zotero doesn't know.</exception>
     public static ZoteroSettings? From(IConfiguration configuration)
     {
-        var library = configuration["Zotero:Library"]?.Trim() ?? "";
-        var key = configuration["Zotero:ApiKey"]?.Trim() ?? "";
-        if (library.Length == 0 && key.Length == 0) return null;
+        string library = configuration["Zotero:Library"]?.Trim() ?? "";
+        string key = configuration["Zotero:ApiKey"]?.Trim() ?? "";
+        if (library.Length == 0 && key.Length == 0)
+        {
+            return null;
+        }
+
         if (key.Length == 0)
+        {
             throw new SettingsException("Zotero:Library is set, but Zotero:ApiKey is not. docs/sources.md explains how to add it.");
+        }
+
         if (library.Length == 0)
+        {
             throw new SettingsException(
                 "Zotero:ApiKey is set, but Zotero:Library is not. Set it to users/<your user ID>, such as users/1234567.");
+        }
+
         if (!LibraryShape().IsMatch(library))
+        {
             throw new SettingsException(
                 $"Zotero:Library is \"{library}\". Set it to users/<your user ID> or groups/<group ID>, such as users/1234567.");
+        }
+
         return new(library, key, configuration.GetValue<bool>("Zotero:FullText"));
     }
 
@@ -133,12 +146,16 @@ public partial class ZoteroClient : IZotero, IDisposable
 
     public async Task<ZoteroFinding> FindAsync(string concept, string? question, CancellationToken ct)
     {
-        var started = Stopwatch.GetTimestamp();
+        long started = Stopwatch.GetTimestamp();
         try
         {
-            var wanted = $"{concept} {question}";
+            string wanted = $"{concept} {question}";
             var items = Best(await SearchAsync(concept, ct), wanted);
-            if (items.Count == 0) return new([]);
+            if (items.Count == 0)
+            {
+                return new([]);
+            }
+
             var texts = _settings.FullText
                 ? await Task.WhenAll(items.Select(i => FullTextAsync(i, ct)))
                 : new IndexedText?[items.Count];
@@ -162,13 +179,15 @@ public partial class ZoteroClient : IZotero, IDisposable
     /// </summary>
     private async Task<List<Item>> SearchAsync(string concept, CancellationToken ct)
     {
-        var name = concept.Trim();
+        string name = concept.Trim();
         List<List<Item>> found = [await FindAsync(name)];
         if (found[0].Count == 0)
         {
             var words = SearchWordsOf(name);
             if (words.Count > 1 || (words.Count == 1 && !words[0].Equals(name, StringComparison.OrdinalIgnoreCase)))
+            {
                 found = [.. await Task.WhenAll(words.Select(FindAsync))];
+            }
         }
 
         // Each search's matches in turn, then those more searches found first.
@@ -180,15 +199,27 @@ public partial class ZoteroClient : IZotero, IDisposable
             .Where(i => i.Key is not null)
             .ToList()).ToList();
         foreach (var list in keysOf)
-            foreach (var key in list.Select(i => i.Key!).Distinct())
+        {
+            foreach (string? key in list.Select(i => i.Key!).Distinct())
+            {
                 hits[key] = hits.GetValueOrDefault(key) + 1;
-        for (var rank = 0; rank < keysOf.Max(l => l.Count); rank++)
+            }
+        }
+
+        for (int rank = 0; rank < keysOf.Max(l => l.Count); rank++)
         {
             foreach (var list in keysOf.Where(l => rank < l.Count))
             {
                 var (item, key) = list[rank];
-                if (!order.Contains(key!)) order.Add(key!);
-                if (!NotReferences.Contains(item.Type)) known[key!] = item;
+                if (!order.Contains(key!))
+                {
+                    order.Add(key!);
+                }
+
+                if (!NotReferences.Contains(item.Type))
+                {
+                    known[key!] = item;
+                }
             }
         }
         order = [.. order.OrderByDescending(k => hits[k]).Take(Candidates)];
@@ -197,7 +228,12 @@ public partial class ZoteroClient : IZotero, IDisposable
         if (missing.Count > 0)
         {
             foreach (var item in ItemsIn(await GetAsync($"items?itemKey={string.Join(',', missing)}&include=data", ct)))
-                if (!NotReferences.Contains(item.Type)) known[item.Key] = item;
+            {
+                if (!NotReferences.Contains(item.Type))
+                {
+                    known[item.Key] = item;
+                }
+            }
         }
         return [.. order.Where(known.ContainsKey).Select(k => known[k])];
 
@@ -251,7 +287,11 @@ public partial class ZoteroClient : IZotero, IDisposable
         var attachments = ItemsIn(await GetAsync($"items/{item.Key}/children?itemType=attachment&include=data", ct));
         var file = attachments.FirstOrDefault(a => a.ContentType == "application/pdf")
             ?? attachments.FirstOrDefault(a => a.ContentType == "text/html");
-        if (file is null) return null;
+        if (file is null)
+        {
+            return null;
+        }
+
         var json = await GetAsync($"items/{file.Key}/fulltext", ct, missingIsEmpty: true);
         return json.ValueKind == JsonValueKind.Object && json.TryGetProperty("content", out var content)
             && content.ValueKind == JsonValueKind.String
@@ -267,27 +307,41 @@ public partial class ZoteroClient : IZotero, IDisposable
     private static List<Passage> Number(List<Item> items, IndexedText?[] texts, string wanted, DateTime now)
     {
         var passages = new List<Passage>();
-        var room = MaxCharacters;
+        int room = MaxCharacters;
         void Add(Item item, string heading, string text)
         {
-            var piece = WikipediaClient.Shorten(text.Trim(), room);
-            if (piece.Length == 0) return;
+            string piece = WikipediaClient.Shorten(text.Trim(), room);
+            if (piece.Length == 0)
+            {
+                return;
+            }
+
             passages.Add(new(passages.Count + 1, item.Title, heading, piece, item.Version.ToString(), now)
             {
-                SourceId = ZoteroSource.Id, ItemKey = item.Key, Handle = item.CitationKey, Byline = item.Reference,
+                SourceId = ZoteroSource.Id,
+                ItemKey = item.Key,
+                Handle = item.CitationKey,
+                Byline = item.Reference,
             });
             room -= piece.Length;
         }
-        for (var i = 0; i < items.Count && room > 0; i++)
+        for (int i = 0; i < items.Count && room > 0; i++)
         {
             var pieces = Closest(wanted, texts[i]?.Content).ToList();
-            var summary = items[i].Abstract?.Trim() ?? "";
-            var standsIn = texts[i] is { WebPage: true } && pieces.Count > 0 && summary.Length < ShortAbstract;
+            string summary = items[i].Abstract?.Trim() ?? "";
+            bool standsIn = texts[i] is { WebPage: true } && pieces.Count > 0 && summary.Length < ShortAbstract;
             if (summary.Length > 0 && !standsIn)
-                Add(items[i], "Abstract", WikipediaClient.Shorten(summary, MaxAbstract));
-            foreach (var piece in pieces)
             {
-                if (room <= 0) break;
+                Add(items[i], "Abstract", WikipediaClient.Shorten(summary, MaxAbstract));
+            }
+
+            foreach (string? piece in pieces)
+            {
+                if (room <= 0)
+                {
+                    break;
+                }
+
                 Add(items[i], texts[i]!.WebPage ? "Web page" : "Full text", piece);
             }
         }
@@ -297,7 +351,11 @@ public partial class ZoteroClient : IZotero, IDisposable
     /// <summary>A few pieces of a long text, chosen by shared words, rare ones counting for more.</summary>
     private static IEnumerable<string> Closest(string wanted, string? text)
     {
-        if (string.IsNullOrWhiteSpace(text)) return [];
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return [];
+        }
+
         var pieces = Pieces(text).ToList();
         var words = WikipediaClient.WordsOf(wanted);
         var found = pieces.Select(p => WikipediaClient.WordsOf(p)).ToList();
@@ -318,23 +376,30 @@ public partial class ZoteroClient : IZotero, IDisposable
     private static IEnumerable<string> Pieces(string text)
     {
         var piece = new StringBuilder();
-        foreach (var paragraph in Regex.Split(text, @"\n\s*\n"))
+        foreach (string paragraph in Regex.Split(text, @"\n\s*\n"))
         {
-            var rest = Spaces().Replace(paragraph, " ").Trim();
+            string rest = Spaces().Replace(paragraph, " ").Trim();
             while (rest.Length > 0)
             {
-                var part = WikipediaClient.Shorten(rest, PassageLength);
+                string part = WikipediaClient.Shorten(rest, PassageLength);
                 rest = rest[part.Length..].TrimStart();
                 if (piece.Length > 0 && piece.Length + part.Length + 1 > PassageLength)
                 {
                     yield return piece.ToString();
                     piece.Clear();
                 }
-                if (piece.Length > 0) piece.Append(' ');
+                if (piece.Length > 0)
+                {
+                    piece.Append(' ');
+                }
+
                 piece.Append(part);
             }
         }
-        if (piece.Length > 0) yield return piece.ToString();
+        if (piece.Length > 0)
+        {
+            yield return piece.ToString();
+        }
     }
 
     /// <param name="missingIsEmpty">An item with no indexed text answers 404, which is not a failure.</param>
@@ -345,12 +410,22 @@ public partial class ZoteroClient : IZotero, IDisposable
         {
             // Zotero said to wait: asking anyway may get the app blocked.
             if (_time.GetUtcNow() < _quietUntil)
+            {
                 throw new HttpRequestException("Zotero asked the app to wait.", null, HttpStatusCode.TooManyRequests);
+            }
+
             using var response = await _http.GetAsync(path, ct);
             WaitIfAsked(response);
-            if (missingIsEmpty && response.StatusCode == HttpStatusCode.NotFound) return default;
+            if (missingIsEmpty && response.StatusCode == HttpStatusCode.NotFound)
+            {
+                return default;
+            }
+
             if ((int)response.StatusCode is >= 300 and < 400)
+            {
                 throw new HttpRequestException($"Zotero redirected to elsewhere ({(int)response.StatusCode}).");
+            }
+
             response.EnsureSuccessStatusCode();
             return await response.Content.ReadFromJsonAsync<JsonElement>(ct);
         }
@@ -363,13 +438,24 @@ public partial class ZoteroClient : IZotero, IDisposable
     /// <summary>Zotero's Backoff and Retry-After headers both say how many seconds to leave it alone.</summary>
     private void WaitIfAsked(HttpResponseMessage response)
     {
-        var seconds = new[] { "Backoff", "Retry-After" }
-            .Select(h => response.Headers.TryGetValues(h, out var values) && int.TryParse(values.FirstOrDefault(), out var s) ? s : 0)
+        int seconds = new[] { "Backoff", "Retry-After" }
+            .Select(h => response.Headers.TryGetValues(h, out var values) && int.TryParse(values.FirstOrDefault(), out int s) ? s : 0)
             .Max();
-        if (seconds <= 0 && response.StatusCode == HttpStatusCode.TooManyRequests) seconds = 60;
-        if (seconds <= 0) return;
+        if (seconds <= 0 && response.StatusCode == HttpStatusCode.TooManyRequests)
+        {
+            seconds = 60;
+        }
+
+        if (seconds <= 0)
+        {
+            return;
+        }
+
         var until = _time.GetUtcNow().AddSeconds(Math.Min(seconds, 3_600));
-        if (until > _quietUntil) _quietUntil = until;
+        if (until > _quietUntil)
+        {
+            _quietUntil = until;
+        }
     }
 
     private static List<Item> ItemsIn(JsonElement json) =>
@@ -381,15 +467,19 @@ public partial class ZoteroClient : IZotero, IDisposable
     {
         string? Text(string name) =>
             data.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } s ? s : null;
-        if (Text("key") is not { } key || !ItemKey().IsMatch(key)) return null;
-        var parent = Text("parentItem");
+        if (Text("key") is not { } key || !ItemKey().IsMatch(key))
+        {
+            return null;
+        }
+
+        string? parent = Text("parentItem");
         return new Item(
             key,
             Text("itemType") ?? "",
             parent is not null && ItemKey().IsMatch(parent) ? parent : null,
             OneLine(Text("title") ?? "Untitled"),
             Text("abstractNote"),
-            data.TryGetProperty("version", out var version) && version.TryGetInt64(out var v) ? v : 0,
+            data.TryGetProperty("version", out var version) && version.TryGetInt64(out long v) ? v : 0,
             CitationKeyOf(Text("citationKey"), Text("extra")),
             ReferenceOf(data, Text("date")),
             Text("contentType"),
@@ -402,7 +492,7 @@ public partial class ZoteroClient : IZotero, IDisposable
     /// </summary>
     private static string? CitationKeyOf(string? field, string? extra)
     {
-        var key = field ?? (extra is null ? null : PinnedKey().Match(extra) is { Success: true } m ? m.Groups[1].Value : null);
+        string? key = field ?? (extra is null ? null : PinnedKey().Match(extra) is { Success: true } m ? m.Groups[1].Value : null);
         return key is not null && key.Length <= 100 && !key.Any(char.IsWhiteSpace) ? key : null;
     }
 
@@ -415,14 +505,14 @@ public partial class ZoteroClient : IZotero, IDisposable
                     : c.TryGetProperty("name", out var name) ? name.GetString() : null)
                 .OfType<string>().Select(OneLine).Where(n => n.Length > 0).ToList()
             : [];
-        var who = names.Count switch
+        string? who = names.Count switch
         {
             0 => null,
             1 => names[0],
             2 => $"{names[0]} and {names[1]}",
             _ => $"{names[0]} et al.",
         };
-        var year = date is null ? null : Year().Match(date) is { Success: true } y ? y.Value : null;
+        string? year = date is null ? null : Year().Match(date) is { Success: true } y ? y.Value : null;
         return (who, year) switch
         {
             (null, null) => null,

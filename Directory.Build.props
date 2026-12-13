@@ -9,11 +9,22 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <!-- A possible null is an error, not a warning. -->
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- The server's databases, as when run from its folder, are no part of any build, nor watched. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);data/**</DefaultItemExcludes>
+    <!-- Nullable reference types, which the compiler leaves off unless asked; and a possible null is an error. -->
+    <Nullable>enable</Nullable>
     <WarningsAsErrors>$(WarningsAsErrors);nullable</WarningsAsErrors>
-    <!-- Doc comments are checked as code: a <see cref> to nothing is a warning. Members needn't all have one. -->
+    <!-- Doc comments are checked as code: a <see cref> to nothing is a warning. Members needn't all have one (1591), and
+         a comment needn't describe every parameter, only those with something to say (1573). -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <NoWarn>$(NoWarn);1591</NoWarn>
+    <NoWarn>$(NoWarn);1591;1573</NoWarn>
+  </PropertyGroup>
+
+  <!-- The image's build is Release: the same source makes the same files, with no paths from the machine that built it. -->
+  <PropertyGroup Condition=" '$(Configuration)' == 'Release' ">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
   </PropertyGroup>
 
   <ItemGroup Label="StaticCodeAnalysis">

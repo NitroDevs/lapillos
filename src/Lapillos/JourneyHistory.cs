@@ -16,7 +16,10 @@ public record JourneyHistory(
     public static async Task<JourneyHistory?> FindAsync(LapillosDb db, Guid journeyId, Guid ownerId, CancellationToken ct = default)
     {
         var journey = db.Journeys.AsNoTracking().Where(j => j.Id == journeyId && j.OwnerId == ownerId);
-        if (!await journey.AnyAsync(ct)) return null;
+        if (!await journey.AnyAsync(ct))
+        {
+            return null;
+        }
 
         var explored = await journey.SelectMany(j => j.Concepts).Where(c => c.ExploredAt != null)
             .OrderBy(c => c.ExploredAt).Select(c => new { c.Id, At = c.ExploredAt!.Value }).ToListAsync(ct);

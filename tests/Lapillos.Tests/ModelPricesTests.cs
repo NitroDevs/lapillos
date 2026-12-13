@@ -1,4 +1,3 @@
-using Lapillos;
 using Microsoft.Extensions.Configuration;
 
 namespace Lapillos.Tests;
@@ -15,9 +14,9 @@ public class ModelPricesTests
     {
         var price = new ModelPrice(Input: 2m, Output: 10m, CachedInput: 0.5m);
 
-        var cost = price.CostOf(new ModelUsage("OpenAI", "gpt-6.2-sol", 1_000_000, 500_000, CachedInputTokens: 400_000, ReasoningTokens: 200_000));
+        decimal cost = price.CostOf(new ModelUsage("OpenAI", "gpt-6.2-sol", 1_000_000, 500_000, CachedInputTokens: 400_000, ReasoningTokens: 200_000));
 
-        Assert.Equal(0.6m * 2 + 0.4m * 0.5m + 0.5m * 10, cost);
+        Assert.Equal((0.6m * 2) + (0.4m * 0.5m) + (0.5m * 10), cost);
     }
 
     [Fact]
@@ -51,10 +50,7 @@ public class ModelPricesTests
     }
 
     [Fact]
-    public void A_model_with_no_price_has_none()
-    {
-        Assert.Null(Read().For("OpenAI", "gpt-6.2-sol", DateTime.UtcNow));
-    }
+    public void A_model_with_no_price_has_none() => Assert.Null(Read().For("OpenAI", "gpt-6.2-sol", DateTime.UtcNow));
 
     [Fact]
     public void The_prices_in_the_app_settings_can_be_read()
@@ -65,8 +61,10 @@ public class ModelPricesTests
 
         var prices = ModelPrices.Read(settings);
 
-        foreach (var provider in LanguageModels.Providers)
+        foreach (string provider in LanguageModels.Providers)
+        {
             Assert.NotNull(prices.For(provider, settings[$"{provider}:Model"]!, DateTime.UtcNow));
+        }
     }
 
     [Fact]

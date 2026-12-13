@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -164,8 +165,8 @@ public static class View
 
     public static PassageView Of(Passage p)
     {
-        var link = SourceCatalog.LinkOf(p);
-        var wikipedia = p.SourceId == WikipediaSource.Id;
+        string? link = SourceCatalog.LinkOf(p);
+        bool wikipedia = p.SourceId == WikipediaSource.Id;
         return new(
             p.Number, p.Title, p.Heading, p.Text, wikipedia ? WikipediaClient.ArticleUrl(p.Title) : link, wikipedia ? link : null,
             wikipedia ? WikipediaClient.Licence : null, SourceCatalog.LegacyNameOf(p.SourceId), p.Byline, p.Handle, p.SourceId,
@@ -198,16 +199,19 @@ public static class JourneyEndpoints
             StartRequest request, JourneyWriter writer, SourceRegistry sources, SourceAccess access, CurrentPerson me, HttpContext http,
             ILanguageModel model, Spending spending) =>
         {
-            var name = request.Concept;
+            string? name = request.Concept;
             // A reader's journey can't use personal Sources, unless one is open to everyone.
             var grant = access.For(me);
             var chosen = request.SourcesIn(sources).Where(grant.MayUse).ToList();
             ConcurrentQueue<ModelUsage> used = [];
             if (request.Picture is { } upload)
             {
-                var question = name?.Trim();
+                string? question = name?.Trim();
                 if (request.Anchor is not null || question?.Length > PictureConcepts.MaxQuestion || PictureConcepts.Read(upload) is not { } picture)
+                {
                     return Results.BadRequest();
+                }
+
                 try
                 {
                     name = await PictureConcepts.NameAsync(model.ForRequest(used.Enqueue), picture, question, http.RequestAborted);
@@ -231,12 +235,23 @@ public static class JourneyEndpoints
                 if (anchor.ItemKey is not { Length: > 0 and <= 1_000 } || sources.Find(anchor.SourceId ?? "") is not IExplorableSource source
                     || !grant.MayUseItem(anchor.SourceId, anchor.ItemKey)
                     || await source.ItemAsync(anchor.ItemKey, http.RequestAborted) is not { } item)
+                {
                     return Results.BadRequest();
-                if (string.IsNullOrWhiteSpace(name)) name = MapLimits.Line(item.Name, MapLimits.StartName);
+                }
+
+                if (string.IsNullOrWhiteSpace(name))
+                {
+                    name = MapLimits.Line(item.Name, MapLimits.StartName);
+                }
+
                 chosen = [source.Manifest.Id, .. chosen.Where(id => id != source.Manifest.Id)];
             }
-            if (string.IsNullOrWhiteSpace(name) || name.Length > 200) return Results.BadRequest();
-            var reader = me.ReaderName;
+            if (string.IsNullOrWhiteSpace(name) || name.Length > 200)
+            {
+                return Results.BadRequest();
+            }
+
+            string? reader = me.ReaderName;
             var journey = await writer.StartAsync(name, me.Id, chosen, reader, request.Anchor);
             // What naming it cost goes with the starting Concept.
             await spending.RecordAsync(used, journey.Id, journey.Root.Id, RequestKind.Picture);
@@ -313,10 +328,16 @@ public static class JourneyEndpoints
             Guid id, string conceptId, QuestionRequest request, JourneyWriter writer, HttpResponse response, CancellationToken ct,
             CurrentPerson me, SourceAccess access) =>
         {
-            var question = OnOneLine(request.Question);
-            if (question.Length is 0 or > MaxQuestion) response.StatusCode = StatusCodes.Status400BadRequest;
-            else await StreamAsync(await writer.AskAsync(
+            string question = OnOneLine(request.Question);
+            if (question.Length is 0 or > MaxQuestion)
+            {
+                response.StatusCode = StatusCodes.Status400BadRequest;
+            }
+            else
+            {
+                await StreamAsync(await writer.AskAsync(
                 id, me.Id, IdOf(conceptId), RequestKind.Question, question, grant: access.For(me)), response, ct);
+            }
         }).LimitWriting();
 
         journeys.MapPost("{id:guid}/concepts/{conceptId}/ownTopic", async (
@@ -333,11 +354,17 @@ public static class JourneyEndpoints
             Guid id, string conceptId, HighlightRequest request, JourneyWriter writer, HttpResponse response, CancellationToken ct,
             CurrentPerson me, SourceAccess access) =>
         {
-            var highlight = OnOneLine(request.Highlight);
-            if (highlight.Length is 0 or > MaxHighlight || request.Start < 0) response.StatusCode = StatusCodes.Status400BadRequest;
-            else await StreamAsync(await writer.AskAsync(
+            string highlight = OnOneLine(request.Highlight);
+            if (highlight.Length is 0 or > MaxHighlight || request.Start < 0)
+            {
+                response.StatusCode = StatusCodes.Status400BadRequest;
+            }
+            else
+            {
+                await StreamAsync(await writer.AskAsync(
                 id, me.Id, IdOf(conceptId), RequestKind.Highlight, section: request.Section, highlight: highlight, start: request.Start,
                 reader: me.ReaderName, grant: access.For(me)), response, ct);
+            }
         })
             // Words highlighted before lead to the topic they were given, and the model is not asked.
             .LimitWriting(c => c.GetArgument<JourneyWriter>(3).HasHighlightTopicAsync(
@@ -384,5 +411,5 @@ public static class JourneyEndpoints
     }
 
     /// <summary>0, which no Concept has, when it is not an id.</summary>
-    private static int IdOf(string id) => id.StartsWith('c') && int.TryParse(id.AsSpan(1), out var number) ? number : 0;
+    private static int IdOf(string id) => id.StartsWith('c') && int.TryParse(id.AsSpan(1), out int number) ? number : 0;
 }

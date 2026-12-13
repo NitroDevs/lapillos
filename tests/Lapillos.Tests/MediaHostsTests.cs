@@ -1,5 +1,3 @@
-using Lapillos;
-
 namespace Lapillos.Tests;
 
 public class MediaHostsTests
@@ -14,7 +12,10 @@ public class MediaHostsTests
     [Fact]
     public void Every_source_says_which_hosts_it_serves_media_from()
     {
-        foreach (var source in SourceCatalog.All) Assert.NotNull(MediaHosts.Of(source.Id));
+        foreach (var source in SourceCatalog.All)
+        {
+            Assert.NotNull(MediaHosts.Of(source.Id));
+        }
     }
 
     [Fact]

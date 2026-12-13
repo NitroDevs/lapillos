@@ -1,5 +1,3 @@
-using Lapillos;
-
 namespace Lapillos.Tests;
 
 public class MapLimitsTests

@@ -1,7 +1,7 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 using System.Threading.Channels;
+
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,8 +29,15 @@ public sealed class EmailTests : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        foreach (var client in clients) client.Dispose();
-        foreach (var app in apps) await app.DisposeAsync();
+        foreach (var client in clients)
+        {
+            client.Dispose();
+        }
+
+        foreach (var app in apps)
+        {
+            await app.DisposeAsync();
+        }
     }
 
     [Fact]
@@ -93,9 +100,9 @@ public sealed class EmailTests : IAsyncDisposable
         var app = await StartWithAdminAsync();
         var me = NewClient(app);
         await me.PostAsJsonAsync("/api/sign-in/email", new { email = "ada@example.com" });
-        var first = TokenIn((await mailbox.NextAsync()).Text);
+        string first = TokenIn((await mailbox.NextAsync()).Text);
         await me.PostAsJsonAsync("/api/sign-in/email", new { email = "ada@example.com" });
-        var second = TokenIn((await mailbox.NextAsync()).Text);
+        string second = TokenIn((await mailbox.NextAsync()).Text);
 
         var old = await me.PostAsJsonAsync("/api/sign-in/link", new { token = first });
         var newer = await me.PostAsJsonAsync("/api/sign-in/link", new { token = second });
@@ -111,9 +118,9 @@ public sealed class EmailTests : IAsyncDisposable
     {
         var app = await StartWithAdminAsync();
         await NewClient(app).PostAsJsonAsync("/api/sign-in/email", new { email = "ada@example.com" });
-        var emailed = TokenIn((await mailbox.NextAsync()).Text);
+        string emailed = TokenIn((await mailbox.NextAsync()).Text);
         var adaId = (await GetJsonAsync(app.Client, "/api/me")).GetProperty("id").GetGuid();
-        var copied = (await GetJsonAsync(app.Client, $"/api/admin/people/{adaId}/sign-in-link", new { }))
+        string copied = (await GetJsonAsync(app.Client, $"/api/admin/people/{adaId}/sign-in-link", new { }))
             .GetProperty("link").GetString()!.Split('#')[1];
         clock.Now += TimeSpan.FromMinutes(16);
 
@@ -130,8 +137,10 @@ public sealed class EmailTests : IAsyncDisposable
         var app = await StartWithAdminAsync();
         List<HttpResponseMessage> answers = [];
         // Each from its own visitor, through the tunnel, so that only the limit per address is reached.
-        for (var i = 0; i < 4; i++)
+        for (int i = 0; i < 4; i++)
+        {
             answers.Add(await AskAsync(app, "Ada@Example.com", $"203.0.113.{i + 1}"));
+        }
 
         Assert.Equal([HttpStatusCode.Accepted, HttpStatusCode.Accepted, HttpStatusCode.Accepted, HttpStatusCode.TooManyRequests],
             answers.Select(a => a.StatusCode));
@@ -144,8 +153,11 @@ public sealed class EmailTests : IAsyncDisposable
     {
         var app = await StartWithAdminAsync();
         List<HttpStatusCode> answers = [];
-        for (var i = 0; i < 11; i++)
+        for (int i = 0; i < 11; i++)
+        {
             answers.Add((await AskAsync(app, $"someone{i}@example.com", "198.51.100.7")).StatusCode);
+        }
+
         var elsewhere = await AskAsync(app, "someone@example.com", "198.51.100.8");
 
         Assert.Equal([.. Enumerable.Repeat(HttpStatusCode.Accepted, 10), HttpStatusCode.TooManyRequests], answers);
@@ -155,11 +167,15 @@ public sealed class EmailTests : IAsyncDisposable
     [Fact]
     public void The_visitors_address_from_the_tunnel_is_believed_only_from_this_computer()
     {
-        HttpContext Request(string remote, string? header)
+        static HttpContext Request(string remote, string? header)
         {
             var http = new DefaultHttpContext();
             http.Connection.RemoteIpAddress = IPAddress.Parse(remote);
-            if (header is not null) http.Request.Headers["CF-Connecting-IP"] = header;
+            if (header is not null)
+            {
+                http.Request.Headers["CF-Connecting-IP"] = header;
+            }
+
             return http;
         }
 
@@ -361,7 +377,7 @@ public sealed class EmailTests : IAsyncDisposable
 
     /// <summary>The token of the one link in an email's text.</summary>
     private static string TokenIn(string text) =>
-        text.Split((char[])['\n', ' '], StringSplitOptions.TrimEntries).Single(w => w.StartsWith(Links + "/", StringComparison.Ordinal))
+        text.Split(['\n', ' '], StringSplitOptions.TrimEntries).Single(w => w.StartsWith(Links + "/", StringComparison.Ordinal))
             .Split('#')[1];
 
     private async Task<RunningApp> StartAsync(params string[] settings)
@@ -379,7 +395,7 @@ public sealed class EmailTests : IAsyncDisposable
     private async Task<RunningApp> StartWithAdminAsync(bool smtp, params string[] more)
     {
         var app = await StartAsync(["--SignIn:Mode", "Links", "--SignIn:PublicUrl", Links, .. smtp ? Smtp : [], .. more]);
-        var token = logs.Newest("SetupLink")!.Split('#')[1];
+        string token = logs.Newest("SetupLink")!.Split('#')[1];
         await GetJsonAsync(app.Client, "/api/invites/accept", new { token, name = "Ada", email = "ada@example.com" });
         return app;
     }
@@ -418,8 +434,16 @@ public sealed class EmailTests : IAsyncDisposable
 
         public Task SendAsync(EmailMessage message, CancellationToken ct)
         {
-            if (Refuses) throw new System.Net.Mail.SmtpException("The mail server said no.");
-            lock (Sent) Sent.Add(message);
+            if (Refuses)
+            {
+                throw new System.Net.Mail.SmtpException("The mail server said no.");
+            }
+
+            lock (Sent)
+            {
+                Sent.Add(message);
+            }
+
             arrived.Writer.TryWrite(message);
             return Task.CompletedTask;
         }

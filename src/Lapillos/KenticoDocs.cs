@@ -19,16 +19,20 @@ public record KenticoDocsSettings(Uri Url, bool Scripted)
     /// <exception cref="SettingsException">A setting is not true or false.</exception>
     public static KenticoDocsSettings? From(IConfiguration configuration)
     {
-        var enabled = Flag(configuration, "Sources:KenticoDocs:Enabled");
-        var scripted = Flag(configuration, "Sources:KenticoDocs:Scripted");
+        bool enabled = Flag(configuration, "Sources:KenticoDocs:Enabled");
+        bool scripted = Flag(configuration, "Sources:KenticoDocs:Scripted");
         return enabled || scripted ? new(Server, scripted) : null;
     }
 
     private static bool Flag(IConfiguration configuration, string key)
     {
-        var value = configuration[key]?.Trim();
-        if (string.IsNullOrEmpty(value)) return false;
-        return bool.TryParse(value, out var flag) ? flag : throw new SettingsException($"{key} is \"{value}\". Set it to true or false.");
+        string? value = configuration[key]?.Trim();
+        if (string.IsNullOrEmpty(value))
+        {
+            return false;
+        }
+
+        return bool.TryParse(value, out bool flag) ? flag : throw new SettingsException($"{key} is \"{value}\". Set it to true or false.");
     }
 }
 
@@ -75,8 +79,8 @@ public sealed partial class KenticoDocsSource(IMcpTools tools, ILogger<KenticoDo
 
     public async Task<SourceFinding> FindAsync(SourceQuery query, CancellationToken ct)
     {
-        var started = Stopwatch.GetTimestamp();
-        var question = query.Question is null ? query.Concept : $"{query.Concept}: {query.Question}";
+        long started = Stopwatch.GetTimestamp();
+        string question = query.Question is null ? query.Concept : $"{query.Concept}: {query.Question}";
         McpToolResult result;
         try
         {
@@ -106,20 +110,37 @@ public sealed partial class KenticoDocsSource(IMcpTools tools, ILogger<KenticoDo
     public static IReadOnlyList<Passage> Read(McpToolResult result, DateTime retrievedAt, int maxCharacters)
     {
         var found = new List<Passage>();
-        var used = 0;
+        int used = 0;
         foreach (var item in Results(result))
         {
-            if (found.Count == MaxPassages) break;
-            var text = Tidy(item.Text);
-            if (text.Length == 0) continue;
-            if (text.Length > MaxPassageCharacters) text = text[..MaxPassageCharacters];
-            if (used + text.Length > maxCharacters) break;
+            if (found.Count == MaxPassages)
+            {
+                break;
+            }
 
-            var path = PathOf(item.Url);
-            var title = Line(item.Title, MaxTitle) ?? Line(TitleFromPath(path), MaxTitle) ?? "Kentico documentation";
+            string text = Tidy(item.Text);
+            if (text.Length == 0)
+            {
+                continue;
+            }
+
+            if (text.Length > MaxPassageCharacters)
+            {
+                text = text[..MaxPassageCharacters];
+            }
+
+            if (used + text.Length > maxCharacters)
+            {
+                break;
+            }
+
+            string? path = PathOf(item.Url);
+            string title = Line(item.Title, MaxTitle) ?? Line(TitleFromPath(path), MaxTitle) ?? "Kentico documentation";
             found.Add(new Passage(found.Count + 1, title, Line(item.Heading, MaxHeading), text, null, retrievedAt)
             {
-                SourceId = Id, ItemKey = path, Presentation = Presentation.Prose,
+                SourceId = Id,
+                ItemKey = path,
+                Presentation = Presentation.Prose,
             });
             used += text.Length;
         }
@@ -134,12 +155,15 @@ public sealed partial class KenticoDocsSource(IMcpTools tools, ILogger<KenticoDo
         if (result.Structured is { } structured)
         {
             var items = ItemsIn(structured).ToList();
-            if (items.Count > 0) return items;
+            if (items.Count > 0)
+            {
+                return items;
+            }
         }
         var all = new List<Item>();
-        foreach (var block in result.Texts)
+        foreach (string block in result.Texts)
         {
-            var trimmed = block.TrimStart();
+            string trimmed = block.TrimStart();
             if (trimmed.StartsWith('{') || trimmed.StartsWith('['))
             {
                 try
@@ -169,26 +193,51 @@ public sealed partial class KenticoDocsSource(IMcpTools tools, ILogger<KenticoDo
         if (json.ValueKind == JsonValueKind.Array)
         {
             foreach (var element in json.EnumerateArray().Take(50))
-                if (element.ValueKind == JsonValueKind.Object) yield return ItemOf(element);
+            {
+                if (element.ValueKind == JsonValueKind.Object)
+                {
+                    yield return ItemOf(element);
+                }
+            }
+
             yield break;
         }
-        if (json.ValueKind != JsonValueKind.Object) yield break;
-        foreach (var name in ListNames)
+        if (json.ValueKind != JsonValueKind.Object)
+        {
+            yield break;
+        }
+
+        foreach (string name in ListNames)
+        {
             if (json.TryGetProperty(name, out var list) && list.ValueKind == JsonValueKind.Array)
             {
-                foreach (var item in ItemsIn(list)) yield return item;
+                foreach (var item in ItemsIn(list))
+                {
+                    yield return item;
+                }
+
                 yield break;
             }
-        if (Field(json, TextNames) is not null) yield return ItemOf(json);
+        }
+
+        if (Field(json, TextNames) is not null)
+        {
+            yield return ItemOf(json);
+        }
     }
 
     private static Item ItemOf(JsonElement e) => new(Field(e, TitleNames), Field(e, HeadingNames), Field(e, TextNames), Field(e, UrlNames));
 
     private static string? Field(JsonElement e, string[] names)
     {
-        foreach (var name in names)
+        foreach (string name in names)
+        {
             if (e.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String)
+            {
                 return value.GetString();
+            }
+        }
+
         return null;
     }
 
@@ -198,13 +247,13 @@ public sealed partial class KenticoDocsSource(IMcpTools tools, ILogger<KenticoDo
     /// </summary>
     private static IEnumerable<Item> ItemsInText(string block)
     {
-        foreach (var part in Separator().Split(block).Take(50))
+        foreach (string? part in Separator().Split(block).Take(50))
         {
             string? title = null;
             var body = new StringBuilder();
-            foreach (var line in part.Split('\n'))
+            foreach (string line in part.Split('\n'))
             {
-                var trimmed = line.Trim();
+                string trimmed = line.Trim();
                 if (title is null && trimmed.StartsWith('#'))
                 {
                     title = trimmed.TrimStart('#').Trim();
@@ -212,7 +261,7 @@ public sealed partial class KenticoDocsSource(IMcpTools tools, ILogger<KenticoDo
                 }
                 body.AppendLine(line);
             }
-            var url = DocsAddress().Match(part) is { Success: true } m ? m.Value : null;
+            string? url = DocsAddress().Match(part) is { Success: true } m ? m.Value : null;
             yield return new(title, null, body.ToString(), url);
         }
     }
@@ -220,21 +269,40 @@ public sealed partial class KenticoDocsSource(IMcpTools tools, ILogger<KenticoDo
     /// <summary>The path of a page on docs.kentico.com, with its anchor, or nothing for an address anywhere else.</summary>
     public static string? PathOf(string? url)
     {
-        if (url is null || url.Length > MapLimits.Link) return null;
-        if (url.StartsWith('/') && !url.StartsWith("//")) url = $"https://{Host}{url}";
+        if (url is null || url.Length > MapLimits.Link)
+        {
+            return null;
+        }
+
+        if (url.StartsWith('/') && !url.StartsWith("//"))
+        {
+            url = $"https://{Host}{url}";
+        }
+
         if (!Uri.TryCreate(url, UriKind.Absolute, out var address) || address.Scheme != Uri.UriSchemeHttps
             || address.Host != Host || !address.IsDefaultPort || address.UserInfo.Length > 0)
+        {
             return null;
-        var path = address.AbsolutePath + (address.Fragment.Length > 1 ? address.Fragment : "");
+        }
+
+        string path = address.AbsolutePath + (address.Fragment.Length > 1 ? address.Fragment : "");
         return IsPath(path) ? path : null;
     }
 
     private static string? TitleFromPath(string? path)
     {
-        if (path is null) return null;
-        var last = path.Split('#')[0].TrimEnd('/').Split('/')[^1];
-        if (last.Length == 0) return null;
-        var words = Uri.UnescapeDataString(last).Replace('-', ' ').Replace('_', ' ');
+        if (path is null)
+        {
+            return null;
+        }
+
+        string last = path.Split('#')[0].TrimEnd('/').Split('/')[^1];
+        if (last.Length == 0)
+        {
+            return null;
+        }
+
+        string words = Uri.UnescapeDataString(last).Replace('-', ' ').Replace('_', ' ');
         return char.ToUpperInvariant(words[0]) + words[1..];
     }
 
@@ -244,8 +312,12 @@ public sealed partial class KenticoDocsSource(IMcpTools tools, ILogger<KenticoDo
     /// <summary>Text with nothing unprintable but line breaks and tabs, and no more than one empty line in a row.</summary>
     private static string Tidy(string? text)
     {
-        if (text is null) return "";
-        var kept = new string([.. text.Replace("\r\n", "\n").Where(c => !char.IsControl(c) || c is '\n' or '\t')]);
+        if (text is null)
+        {
+            return "";
+        }
+
+        string kept = new string([.. text.Replace("\r\n", "\n").Where(c => !char.IsControl(c) || c is '\n' or '\t')]);
         return EmptyLines().Replace(kept, "\n\n").Trim();
     }
 
@@ -272,7 +344,7 @@ public sealed class ScriptedKenticoDocs : IMcpTools
 {
     public Task<McpToolResult> CallAsync(string tool, IReadOnlyDictionary<string, object?> arguments, CancellationToken ct)
     {
-        var question = arguments.TryGetValue("question", out var q) ? q as string ?? "" : "";
+        string question = arguments.TryGetValue("question", out object? q) ? q as string ?? "" : "";
         var results = new[]
         {
             new

@@ -1,9 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <TargetFramework>net11.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
     <UserSecretsId>lapillos</UserSecretsId>
     <!-- The OpenAI SDK marks its Responses API types as experimental. -->
     <NoWarn>$(NoWarn);OPENAI001</NoWarn>

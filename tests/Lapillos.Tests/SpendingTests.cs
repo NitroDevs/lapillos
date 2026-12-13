@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 
 namespace Lapillos.Tests;
@@ -26,7 +25,7 @@ public class SpendingTests
         Assert.True(total.GetProperty("inputTokens").GetInt64() > 0);
         Assert.True(total.GetProperty("outputTokens").GetInt64() > 0);
         Assert.Equal(
-            (total.GetProperty("inputTokens").GetInt64() * 1m + total.GetProperty("outputTokens").GetInt64() * 2m) / 1_000_000m,
+            ((total.GetProperty("inputTokens").GetInt64() * 1m) + (total.GetProperty("outputTokens").GetInt64() * 2m)) / 1_000_000m,
             total.GetProperty("cost").GetDecimal());
         Assert.Equal(total.GetRawText(), concept.GetProperty("cost").GetRawText());
         var model = Assert.Single(costs.GetProperty("models").EnumerateArray());
@@ -92,10 +91,10 @@ public class SpendingTests
         await using var app = await RunningApp.StartAsync(Priced);
         var (id, root) = await StartAsync(app, "out of quota");
         await ExploreAsync(app, id, root);
-        var before = (await app.Client.GetFromJsonAsync<JsonElement>("/api/costs")).GetProperty("total").GetProperty("calls").GetInt32();
+        int before = (await app.Client.GetFromJsonAsync<JsonElement>("/api/costs")).GetProperty("total").GetProperty("calls").GetInt32();
 
         (await app.Client.PostAsync("/api/models/Scripted/test", null)).EnsureSuccessStatusCode();
-        var after = (await app.Client.GetFromJsonAsync<JsonElement>("/api/costs")).GetProperty("total").GetProperty("calls").GetInt32();
+        int after = (await app.Client.GetFromJsonAsync<JsonElement>("/api/costs")).GetProperty("total").GetProperty("calls").GetInt32();
 
         Assert.Equal(before + 1, after);
     }

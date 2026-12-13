@@ -1,0 +1,6 @@
+# EF Core writes these: keep dotnet format and the analyzers from rewriting or judging them.
+[*.cs]
+generated_code = true
+
+# Sonar judges them anyway, for one: its rules have no say here either.
+dotnet_analyzer_diagnostic.severity = none

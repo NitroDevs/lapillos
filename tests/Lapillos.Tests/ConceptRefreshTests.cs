@@ -1,8 +1,7 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using Lapillos;
+
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -26,7 +25,10 @@ public sealed class ConceptRefreshTests : IDisposable
     public void Dispose()
     {
         services.Dispose();
-        foreach (var file in new[] { path, path + "-wal", path + "-shm" }) File.Delete(file);
+        foreach (string? file in new[] { path, path + "-wal", path + "-shm" })
+        {
+            File.Delete(file);
+        }
     }
 
     [Fact]
@@ -35,7 +37,7 @@ public sealed class ConceptRefreshTests : IDisposable
         var model = new Model();
         var writer = Writer(model);
         var journey = await writer.StartAsync("Lava", People.Owner, [WikipediaSource.Id]);
-        var lava = journey.Root.Id;
+        int lava = journey.Root.Id;
         await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Explore));
         await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Question, "Why is it hot?"));
         model.Refreshing = true;
@@ -83,7 +85,7 @@ public sealed class ConceptRefreshTests : IDisposable
         await Finish(await writer.AskAsync(journey.Id, People.Owner, journey.Root.Id, RequestKind.Explore));
         await Finish(await writer.AskAsync(journey.Id, People.Owner, journey.Root.Id, RequestKind.TellMeMore));
         await Finish(await writer.AskAsync(journey.Id, People.Owner, journey.Root.Id, RequestKind.TellMeMore));
-        var before = model.Chosen;
+        int before = model.Chosen;
         model.Refreshing = true;
 
         await Finish(await writer.RefreshAsync(journey.Id, People.Owner, journey.Root.Id));
@@ -122,7 +124,7 @@ public sealed class ConceptRefreshTests : IDisposable
         var model = new Model();
         var writer = Writer(model);
         var journey = await writer.StartAsync("Lava", People.Owner);
-        var lava = journey.Root.Id;
+        int lava = journey.Root.Id;
         await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Explore));
         model.Refreshing = true;
         await Finish(await writer.RefreshAsync(journey.Id, People.Owner, lava));
@@ -157,7 +159,7 @@ public sealed class ConceptRefreshTests : IDisposable
         var model = new Model();
         var writer = Writer(model);
         var journey = await writer.StartAsync("Lava", People.Owner);
-        var lava = journey.Root.Id;
+        int lava = journey.Root.Id;
         await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Explore));
         await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.TellMeMore));
         model.TopicName = "Magma";
@@ -187,7 +189,7 @@ public sealed class ConceptRefreshTests : IDisposable
         var model = new Model();
         var writer = Writer(model);
         var journey = await writer.StartAsync("Lava", People.Owner);
-        var lava = journey.Root.Id;
+        int lava = journey.Root.Id;
 
         var unexplored = await writer.RefreshAsync(journey.Id, People.Owner, lava);
         Assert.Equal((true, null), (unexplored.Found, unexplored.Events));
@@ -257,7 +259,7 @@ public sealed class ConceptRefreshTests : IDisposable
         await using var app = await RunningApp.StartAsync();
         var started = await (await app.Client.PostAsJsonAsync("/api/journeys", new { concept = "Lava" })).Content.ReadFromJsonAsync<JsonElement>();
         var (id, root) = (started.GetProperty("id").GetString(), started.GetProperty("rootId").GetString());
-        var concept = $"/api/journeys/{id}/concepts/{root}";
+        string concept = $"/api/journeys/{id}/concepts/{root}";
         Assert.Equal(HttpStatusCode.Conflict, (await app.Client.PostAsync($"{concept}/refresh", null)).StatusCode);
         Assert.Equal("[]", await app.Client.GetStringAsync($"{concept}/versions"));
         await Lines(await app.Client.PostAsync($"{concept}/explore", null));
@@ -268,7 +270,7 @@ public sealed class ConceptRefreshTests : IDisposable
         var types = (await Lines(refreshed)).Select(e => e.GetProperty("type").GetString()).Distinct();
         Assert.Equal(["rewriting", "text", "rewritten", "refreshed", "done"], types);
         var section = (await app.Client.GetFromJsonAsync<JsonElement>($"{concept}/sections"))[0];
-        var text = section.GetProperty("text").GetString();
+        string? text = section.GetProperty("text").GetString();
         Assert.StartsWith("Lava is written afresh here by the scripted model", text);
         Assert.Equal(("scripted", "Scripted"), (section.GetProperty("model").GetString(), section.GetProperty("provider").GetString()));
 
@@ -302,7 +304,11 @@ public sealed class ConceptRefreshTests : IDisposable
     private static async Task<List<JourneyEvent>> Finish(JourneyWriter.Answer answer)
     {
         var events = new List<JourneyEvent>();
-        await foreach (var e in answer.Events!.ReadAllAsync()) events.Add(e);
+        await foreach (var e in answer.Events!.ReadAllAsync())
+        {
+            events.Add(e);
+        }
+
         return events;
     }
 
@@ -366,8 +372,11 @@ public sealed class ConceptRefreshTests : IDisposable
             Inputs.Add(input);
             await Gate;
             if (FailAfter is { } after && Inputs.Count(i => i.Contains("<earlier>")) > after)
+            {
                 throw new LanguageModelException("Out of quota.", problem: ModelProblem.OutOfQuota, provider: Provider);
-            var cites = input.Contains("<passages>") ? "[1]" : "";
+            }
+
+            string cites = input.Contains("<passages>") ? "[1]" : "";
             yield return Refreshing ? $"Fresh.{cites}" : $"Old.{cites}";
         }
 

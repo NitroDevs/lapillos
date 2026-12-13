@@ -147,7 +147,7 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
         Action<ModelUsage>? used = null)
     {
         request = Granted(request);
-        var text = CitationFilter.Strip(request.Text);
+        string text = CitationFilter.Strip(request.Text);
         // One model writes the whole request, even if the reader switches to another meanwhile.
         writer ??= model.ForRequest(used);
 
@@ -161,10 +161,16 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
         if (request.Kind != RequestKind.MoreTopics)
         {
             // The question heads its answer, so that the text still makes sense when read again later.
-            if (request.Question is { } question) yield return new TextEvent($"### {AsPlainText(question)}\n\n");
+            if (request.Question is { } question)
+            {
+                yield return new TextEvent($"### {AsPlainText(question)}\n\n");
+            }
             // A Section written afresh keeps its heading, the reader's question among them, word for word.
-            var heading = request.Kind == RequestKind.Refresh ? HeadingOf(request.Earlier) : null;
-            if (heading is not null) yield return new TextEvent($"{heading}\n\n");
+            string? heading = request.Kind == RequestKind.Refresh ? HeadingOf(request.Earlier) : null;
+            if (heading is not null)
+            {
+                yield return new TextEvent($"{heading}\n\n");
+            }
 
             var findings = await ReadSourcesAsync(request, heading is null ? request.Question : Unheaded(heading), ct);
             // One set of numbers for all, in the journey's order of Sources.
@@ -174,23 +180,29 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
             var written = new System.Text.StringBuilder();
             // Looked up while the model gets started, so that the text doesn't wait for it. One image a card is enough: from
             // the first Source, in the journey's order, that found something with a picture.
-            var first = request.Kind == RequestKind.Explore || (request.Kind == RequestKind.Refresh && request.Text.Length == 0);
-            var pictured = first
+            bool first = request.Kind == RequestKind.Explore || (request.Kind == RequestKind.Refresh && request.Text.Length == 0);
+            var (Id, Source, Finding) = first
                 ? findings.FirstOrDefault(f => f.Source is IMediaSource && f.Finding is { MediaKey: not null, Passages.Count: > 0 })
                 : default;
-            var lookup = pictured.Source is IMediaSource media ? media.AssetAsync(pictured.Finding, ct) : null;
+            var lookup = Source is IMediaSource media ? media.AssetAsync(Finding, ct) : null;
             Asset? asset = null;
-            await foreach (var chunk in writer.StreamTextAsync(WritingRules, WritingTask(request, passages), ct))
+            await foreach (string chunk in writer.StreamTextAsync(WritingRules, WritingTask(request, passages), ct))
             {
                 if (lookup is not null)
                 {
                     asset = await lookup;
                     lookup = null;
-                    if (asset is not null) yield return new AssetEvent(asset);
+                    if (asset is not null)
+                    {
+                        yield return new AssetEvent(asset);
+                    }
                 }
-                var passed = citations.Add(chunk);
+                string passed = citations.Add(chunk);
                 written.Append(passed);
-                if (passed.Length > 0) yield return new TextEvent(passed);
+                if (passed.Length > 0)
+                {
+                    yield return new TextEvent(passed);
+                }
             }
             if (citations.Finish() is { Length: > 0 } rest)
             {
@@ -198,7 +210,10 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
                 yield return new TextEvent(rest);
             }
             if (string.IsNullOrWhiteSpace(written.ToString()))
+            {
                 throw new LanguageModelException("The AI returned no text.");
+            }
+
             text = CitationFilter.Strip(written.ToString());
             Passage[] cited = [.. passages.Where(p => citations.Cited.Contains(p.Number))];
             yield return new TextCompleteEvent(
@@ -212,9 +227,9 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
 
         if (request.Kind is RequestKind.Explore or RequestKind.MoreTopics)
         {
-            var count = request.Kind == RequestKind.Explore ? FirstTopics : MoreTopics;
+            int count = request.Kind == RequestKind.Explore ? FirstTopics : MoreTopics;
             var explorable = Explorable(request);
-            var json = await writer.GetJsonAsync(
+            string json = await writer.GetJsonAsync(
                 ConnectingRules, ConnectingTask(request, text, count) + Nearby(request, explorable), ConnectionsSchema, ct);
             var found = ReadJson<Connections>(json);
 
@@ -238,12 +253,20 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
     /// </summary>
     private static string Nearby(ConceptRequest request, IExplorableSource? source)
     {
-        if (source is null || request.Scope is not { } scope) return "";
+        if (source is null || request.Scope is not { } scope)
+        {
+            return "";
+        }
+
         var items = source.Neighbours(request.Anchor?.SourceId == scope.SourceId ? request.Anchor.ItemKey : scope.ItemKey)
             .Select(i => MapLimits.Line(i.Name, MapLimits.Name) is { } name ? $"{name} ({i.Kind})" : null)
             .OfType<string>()
             .ToList();
-        if (items.Count == 0) return "";
+        if (items.Count == 0)
+        {
+            return "";
+        }
+
         return $"""
 
 
@@ -262,7 +285,11 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
     /// <summary>The topics, each tied to the item of the explorable Source its name matches, if one does.</summary>
     private static List<RelatedTopic> Tied(ConceptRequest request, IExplorableSource? source, List<RelatedTopic> topics)
     {
-        if (source is null || request.Scope is not { } scope || topics.Count == 0) return topics;
+        if (source is null || request.Scope is not { } scope || topics.Count == 0)
+        {
+            return topics;
+        }
+
         var matched = source.Match(scope.ItemKey, topics.Select(t => t.Name));
         return [.. topics.Select(t => matched.TryGetValue(t.Name, out var item)
             ? t with { Anchor = new ConceptAnchor(source.Manifest.Id, item.Key) }
@@ -273,10 +300,12 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
     {
         // A name the map already has needs no AI to find.
         if (request.Highlight is { } words && request.OnMap.Concat(request.Offered).FirstOrDefault(n => Same(n, words)) is { } known)
+        {
             return new(known, "");
+        }
 
-        var highlighted = request.Highlight is null ? "" : $"The reader highlighted: {request.Highlight}";
-        var json = await model.GetJsonAsync(NamingRules, $"""
+        string highlighted = request.Highlight is null ? "" : $"The reader highlighted: {request.Highlight}";
+        string json = await model.GetJsonAsync(NamingRules, $"""
             Concept: {request.Concept}
             {Route(request)}
 
@@ -292,8 +321,11 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
             """, NameSchema, ct);
         var found = ReadJson<RelatedTopic>(json);
         if (string.IsNullOrWhiteSpace(found.Name) || Same(found.Name, request.Concept))
+        {
             throw new LanguageModelException($"The AI found no topic here apart from {request.Concept} itself.");
-        var name = MapLimits.Line(found.Name, MapLimits.Name)
+        }
+
+        string name = MapLimits.Line(found.Name, MapLimits.Name)
             ?? throw new LanguageModelException("The AI named this topic in a way the map can't take. Try again.");
         return new RelatedTopic(name, MapLimits.Line(found.Why, MapLimits.Why) ?? "");
     }
@@ -312,14 +344,25 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
         ConceptRequest request, string? focus, CancellationToken ct)
     {
         var ids = (request.Sources ?? []).Distinct().ToList();
-        if (ids.Count == 0) return [];
-        var share = PassageBudget / ids.Count;
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        int share = PassageBudget / ids.Count;
         var query = new SourceQuery(request.Concept, request.Path.FirstOrDefault(), focus, share);
-        var found = await Task.WhenAll(ids.Select(async id =>
+        var found = await Task.WhenAll(ids.Select(async Task<(string Id, ISource? Source, SourceFinding Finding)> (id) =>
         {
             // A Source the one who asks may not use is left out, as if the journey didn't use it.
-            if (request.Grant?.MayUse(id) == false) return (id, (ISource?)null, SourceFinding.Failed(SourceUse.Off));
-            if (sources.Find(id) is not { } source) return (id, (ISource?)null, SourceFinding.Failed(SourceUse.Unreachable));
+            if (request.Grant?.MayUse(id) == false)
+            {
+                return (id, null, SourceFinding.Failed(SourceUse.Off));
+            }
+
+            if (sources.Find(id) is not { } source)
+            {
+                return (id, null, SourceFinding.Failed(SourceUse.Unreachable));
+            }
             // A Concept tied to an item of this Source is written from that item, and one below it from that part of the Source.
             var asked = query with
             {
@@ -369,11 +412,15 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
     /// </summary>
     private static SourceFinding Within(SourceFinding finding, string id, int share)
     {
-        var room = share;
+        int room = share;
         var kept = new List<Passage>();
         foreach (var passage in finding.Passages.Where(p => p.SourceId == id && !string.IsNullOrWhiteSpace(p.Text)))
         {
-            if (passage.Text.Length > room) break;
+            if (passage.Text.Length > room)
+            {
+                break;
+            }
+
             kept.Add(passage);
             room -= passage.Text.Length;
         }
@@ -459,15 +506,15 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
 
     private static string RefreshTask(ConceptRequest request)
     {
-        var earlier = request.Earlier ?? "";
-        var heading = HeadingOf(earlier);
-        var written = request.Text.Length == 0 ? "" : $"""
+        string earlier = request.Earlier ?? "";
+        string? heading = HeadingOf(earlier);
+        string written = request.Text.Length == 0 ? "" : $"""
 
             Already written afresh, before this part:
             {CitationFilter.Strip(request.Text)}
 
             """;
-        var form = request.Text.Length == 0
+        string form = request.Text.Length == 0
             ? "Begin with what it is. Do not use headings. If the name is ambiguous, take the meaning that fits the route."
             : heading is null
             ? "Do not use a heading, and do not repeat what is already written afresh."
@@ -520,7 +567,7 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
     /// </summary>
     private static T ReadJson<T>(string json) where T : class
     {
-        var trimmed = Regex.Replace(json.Trim(), @"\A```(?:json)?\s*(.*?)\s*```\z", "$1", RegexOptions.Singleline);
+        string trimmed = Regex.Replace(json.Trim(), @"\A```(?:json)?\s*(.*?)\s*```\z", "$1", RegexOptions.Singleline);
         try
         {
             return JsonSerializer.Deserialize<T>(trimmed, JsonSerializerOptions.Web)

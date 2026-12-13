@@ -1,4 +1,3 @@
-using Lapillos;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -34,7 +33,9 @@ public class LanguageModelsTests
     {
         var model = Chosen(new()
         {
-            ["LanguageModel"] = "Anthropic", ["Anthropic:ApiKey"] = "k", ["Anthropic:Model"] = "claude-sonnet-5-5",
+            ["LanguageModel"] = "Anthropic",
+            ["Anthropic:ApiKey"] = "k",
+            ["Anthropic:Model"] = "claude-sonnet-5-5",
         });
 
         var anthropic = Assert.IsType<ChatClientLanguageModel>(model);
@@ -43,10 +44,7 @@ public class LanguageModelsTests
     }
 
     [Fact]
-    public void Scripted_needs_no_key()
-    {
-        Assert.IsType<ScriptedLanguageModel>(Chosen(new() { ["LanguageModel"] = "Scripted" }));
-    }
+    public void Scripted_needs_no_key() => Assert.IsType<ScriptedLanguageModel>(Chosen(new() { ["LanguageModel"] = "Scripted" }));
 
     [Theory]
     [InlineData("Mistral", "LanguageModel is \"Mistral\", which Lapillos doesn't know. Set it to OpenAI, Anthropic, Gemini or Scripted.")]
@@ -104,8 +102,10 @@ public class LanguageModelsTests
         var choice = Choice(new()
         {
             ["LanguageModel"] = "Gemini",
-            ["Gemini:ApiKey"] = "g", ["Gemini:Model"] = "gemini-3.8-flash",
-            ["OpenAI:ApiKey"] = "o", ["OpenAI:Model"] = "gpt-6.2-sol",
+            ["Gemini:ApiKey"] = "g",
+            ["Gemini:Model"] = "gemini-3.8-flash",
+            ["OpenAI:ApiKey"] = "o",
+            ["OpenAI:Model"] = "gpt-6.2-sol",
             ["Anthropic:Model"] = "claude-sonnet-5-5",
         });
 
@@ -126,7 +126,10 @@ public class LanguageModelsTests
     {
         var choice = Choice(new()
         {
-            ["LanguageModel"] = "Gemini", ["Gemini:ApiKey"] = "g", ["Gemini:Model"] = "gemini-3.8-flash", ["OpenAI:ApiKey"] = "o",
+            ["LanguageModel"] = "Gemini",
+            ["Gemini:ApiKey"] = "g",
+            ["Gemini:Model"] = "gemini-3.8-flash",
+            ["OpenAI:ApiKey"] = "o",
         });
 
         Assert.Equal(["Gemini"], choice.Providers.Select(p => p.Provider));

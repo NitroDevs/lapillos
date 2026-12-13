@@ -53,7 +53,7 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
 
     private string PictureJson(string instructions, string input, Action<ModelUsage>? used)
     {
-        var json = JsonSerializer.Serialize(new { name = PictureConcept });
+        string json = JsonSerializer.Serialize(new { name = PictureConcept });
         used?.Invoke(Counted(instructions + input, json));
         return json;
     }
@@ -66,16 +66,18 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
     private void FailIfOutOfQuota(string concept)
     {
         if (provider == LanguageModels.Scripted && concept.Contains("out of quota", StringComparison.OrdinalIgnoreCase))
+        {
             throw new LanguageModelException(
                 $"{provider} says this account is out of credit or quota.", problem: ModelProblem.OutOfQuota, provider: provider);
+        }
     }
 
     private async IAsyncEnumerable<string> StreamTextAsync(
         string instructions, string input, Action<ModelUsage>? used, [EnumeratorCancellation] CancellationToken ct)
     {
-        var concept = ConceptIn(input);
+        string concept = ConceptIn(input);
         FailIfOutOfQuota(concept);
-        var text = input.Contains("is being written afresh")
+        string text = input.Contains("is being written afresh")
             ? $"{concept} is written afresh here by the scripted model, as a newer model or new Sources would write it again."
             : input.Contains("The reader asks:")
             ? "The scripted model answers every question with this sentence, whatever was asked."
@@ -102,7 +104,7 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
                     """;
         }
 
-        foreach (var word in WordsAndSpaces().Matches(text).Select(m => m.Value))
+        foreach (string? word in WordsAndSpaces().Matches(text).Select(m => m.Value))
         {
             await Task.Delay(5, ct);
             yield return word;
@@ -112,14 +114,14 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
 
     private string Json(string instructions, string input, Action<ModelUsage>? used)
     {
-        var json = JsonFor(input);
+        string json = JsonFor(input);
         used?.Invoke(Counted(instructions + input, json));
         return json;
     }
 
     private string JsonFor(string input)
     {
-        var concept = ConceptIn(input);
+        string concept = ConceptIn(input);
         FailIfOutOfQuota(concept);
         var taken = Listed(input, "Already on the map").Concat(Listed(input, "Already offered"))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);

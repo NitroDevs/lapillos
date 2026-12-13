@@ -10,7 +10,7 @@ public static class Readers
     /// <summary>On one line, or null when empty.</summary>
     public static string? Tidy(string? name)
     {
-        var clean = string.Join(' ', (name ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        string clean = string.Join(' ', (name ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         return clean.Length == 0 ? null : clean;
     }
 
@@ -18,7 +18,9 @@ public static class Readers
     public static IEnumerable<string> Problems(IConfiguration config)
     {
         if (Tidy(config["Reader:Name"]) is { Length: > MaxName })
+        {
             yield return $"Reader:Name is longer than {MaxName} characters.";
+        }
     }
 
     /// <summary>Whom Access let in, once its token has been checked, for the sign-in to find their Person.</summary>

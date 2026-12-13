@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Lapillos;
 
 namespace Lapillos.Tests;
 
@@ -53,8 +52,13 @@ public class ModelUsageTests
         var anthropic = AnthropicProvider.Create(new ProviderSettings("Anthropic", "claude-sonnet-5-5", "key"), new Recorder(
             Recorder.Json(JsonSerializer.Serialize(new
             {
-                id = "msg_1", type = "message", role = "assistant", model = "claude-sonnet-5-5",
-                content = new[] { new { type = "text", text = "{}" } }, stop_reason = "end_turn", stop_sequence = (string?)null,
+                id = "msg_1",
+                type = "message",
+                role = "assistant",
+                model = "claude-sonnet-5-5",
+                content = new[] { new { type = "text", text = "{}" } },
+                stop_reason = "end_turn",
+                stop_sequence = (string?)null,
                 usage = new { input_tokens = 100, output_tokens = 80, cache_read_input_tokens = 10, cache_creation_input_tokens = 0 },
             })),
             Recorder.Sse(
@@ -63,8 +67,13 @@ public class ModelUsageTests
                     type = "message_start",
                     message = new
                     {
-                        id = "msg_1", type = "message", role = "assistant", model = "claude-sonnet-5-5", content = Array.Empty<object>(),
-                        stop_reason = (string?)null, stop_sequence = (string?)null,
+                        id = "msg_1",
+                        type = "message",
+                        role = "assistant",
+                        model = "claude-sonnet-5-5",
+                        content = Array.Empty<object>(),
+                        stop_reason = (string?)null,
+                        stop_sequence = (string?)null,
                         usage = new { input_tokens = 100, output_tokens = 1, cache_read_input_tokens = 10 },
                     },
                 }),
@@ -74,7 +83,8 @@ public class ModelUsageTests
                 // Anthropic's count of output so far, not what is new since the start.
                 Event(new
                 {
-                    type = "message_delta", delta = new { stop_reason = "end_turn", stop_sequence = (string?)null },
+                    type = "message_delta",
+                    delta = new { stop_reason = "end_turn", stop_sequence = (string?)null },
                     usage = new { output_tokens = 80 },
                 }),
                 Event(new { type = "message_stop" }))));
@@ -113,12 +123,12 @@ public class ModelUsageTests
         List<ModelUsage> used = [];
         var model = new ScriptedLanguageModel().ForRequest(used.Add);
 
-        var text = await Recorder.TextOf(model);
-        var json = await model.GetJsonAsync("rules", "Concept: Basalt", "{}", CancellationToken.None);
+        string text = await Recorder.TextOf(model);
+        string json = await model.GetJsonAsync("rules", "Concept: Basalt", "{}", CancellationToken.None);
 
         Assert.Equal(
             [
-                new ModelUsage("Scripted", "scripted", ("rules" + "input").Length / 4 + 1, (text.Length + 3) / 4),
+                new ModelUsage("Scripted", "scripted", (("rules" + "input").Length / 4) + 1, (text.Length + 3) / 4),
                 new ModelUsage("Scripted", "scripted", ("rules" + "Concept: Basalt").Length / 4, (json.Length + 3) / 4),
             ],
             used);

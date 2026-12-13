@@ -1,7 +1,8 @@
 using System.Net.Mail;
+
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Protocols;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
 
 namespace Lapillos;
@@ -37,8 +38,12 @@ public class CloudflareAccess
     {
         get
         {
-            var host = (TeamDomain ?? "").Trim();
-            if (host.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) host = host["https://".Length..];
+            string host = (TeamDomain ?? "").Trim();
+            if (host.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                host = host["https://".Length..];
+            }
+
             return host.TrimEnd('/').ToLowerInvariant();
         }
     }
@@ -56,19 +61,32 @@ public class CloudflareAccess
     /// <summary>What stops the server checking Access, when it is on.</summary>
     public IEnumerable<string> Problems()
     {
-        if (!Enabled) yield break;
+        if (!Enabled)
+        {
+            yield break;
+        }
 
         if (string.IsNullOrWhiteSpace(TeamDomain))
+        {
             yield return "Access:TeamDomain is not set. It is the Zero Trust team domain, such as myteam.cloudflareaccess.com.";
+        }
         else if (Uri.CheckHostName(TeamHost) != UriHostNameType.Dns || !TeamHost.Contains('.'))
+        {
             yield return $"Access:TeamDomain \"{TeamDomain}\" is not a domain, such as myteam.cloudflareaccess.com.";
+        }
 
         if (string.IsNullOrWhiteSpace(Audience))
+        {
             yield return "Access:Audience is not set. It is the Access application's Application Audience (AUD) tag.";
+        }
 
-        foreach (var email in Emails)
+        foreach (string email in Emails)
+        {
             if (!MailAddress.TryCreate(email, out var address) || address.Address != email)
+            {
                 yield return $"Access:AllowedEmails has \"{email}\", which is not an email address.";
+            }
+        }
     }
 }
 
@@ -109,7 +127,9 @@ public sealed class AccessCheck
     public async Task<AccessResult> CheckAsync(string? token, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(token))
+        {
             return SignInAgain("it has no Access token, so it didn't come through Access");
+        }
 
         TokenValidationResult result;
         try
@@ -118,12 +138,16 @@ public sealed class AccessCheck
             // Cloudflare signs with a new key from time to time, so a token signed with a key not yet read has the
             // keys read again.
             if (result.Exception is SecurityTokenSignatureKeyNotFoundException)
+            {
                 result = await ValidateAsync(token, unknownKey: true, lifetime: true, ct);
+            }
             // A token that has run out is told apart from one Access didn't issue only when it is Access's own for this
             // app in every other way, so that a made-up token never reads as an expired sign-in.
             if (result.Exception is SecurityTokenExpiredException
                 && (await ValidateAsync(token, unknownKey: false, lifetime: false, ct)).IsValid)
+            {
                 return SignInAgain("its Access token has run out");
+            }
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -133,11 +157,16 @@ public sealed class AccessCheck
         }
 
         if (!result.IsValid)
+        {
             return NotLetIn($"its Access token was refused: {result.Exception?.Message}");
+        }
 
-        var email = ((JsonWebToken)result.SecurityToken).TryGetPayloadValue<string>("email", out var named) ? named : null;
+        string? email = ((JsonWebToken)result.SecurityToken).TryGetPayloadValue<string>("email", out string? named) ? named : null;
         if (emails.Count > 0 && (email is null || !emails.Contains(email)))
+        {
             return NotLetIn("its Access token is for an email address not in Access:AllowedEmails");
+        }
+
         return new(null, email);
 
         static AccessResult SignInAgain(string reason) => Refused(StatusCodes.Status401Unauthorized, AccessRefusal.SignInExpired,
@@ -181,13 +210,20 @@ public sealed class AccessCheck
 
         public async Task<IReadOnlyList<SecurityKey>> GetAsync(bool unknownKey, CancellationToken ct)
         {
-            if (Fresh(unknownKey) is { } current) return current;
+            if (Fresh(unknownKey) is { } current)
+            {
+                return current;
+            }
 
             await reading.WaitAsync(ct);
             try
             {
                 // Another request may have read them while this one waited.
-                if (Fresh(unknownKey) is { } meanwhile) return meanwhile;
+                if (Fresh(unknownKey) is { } meanwhile)
+                {
+                    return meanwhile;
+                }
+
                 try
                 {
                     keys = Read(await certs.GetDocumentAsync(address, ct));
@@ -230,7 +266,8 @@ public static class CloudflareAccessServices
         services.AddSingleton(access);
         // The keys are read from the team's own address, built from the settings, and never from where it redirects.
         services.AddKeyedSingleton<IDocumentRetriever>(CloudflareAccess.Certs, (_, _) => new HttpDocumentRetriever(
-            new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false })) { RequireHttps = true });
+            new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false }))
+        { RequireHttps = true });
         services.TryAddSingleton(TimeProvider.System);
         return services.AddSingleton(s => new AccessCheck(
             access, s.GetRequiredKeyedService<IDocumentRetriever>(CloudflareAccess.Certs), s.GetRequiredService<TimeProvider>(),
@@ -246,7 +283,10 @@ public static class CloudflareAccessServices
     /// </summary>
     public static void UseCloudflareAccess(this WebApplication app)
     {
-        if (!app.Services.GetRequiredService<CloudflareAccess>().Enabled) return;
+        if (!app.Services.GetRequiredService<CloudflareAccess>().Enabled)
+        {
+            return;
+        }
 
         var check = app.Services.GetRequiredService<AccessCheck>();
         var log = app.Services.GetRequiredService<ILogger<AccessCheck>>();
@@ -264,13 +304,21 @@ public static class CloudflareAccessServices
                 http.Response.StatusCode = refusal.Status;
                 // 401 names how to authenticate. A scheme other than Basic or Digest keeps the browser from asking for a
                 // password itself.
-                if (refusal.Status == StatusCodes.Status401Unauthorized) http.Response.Headers.WWWAuthenticate = "CloudflareAccess";
+                if (refusal.Status == StatusCodes.Status401Unauthorized)
+                {
+                    http.Response.Headers.WWWAuthenticate = "CloudflareAccess";
+                }
+
                 http.Response.Headers.CacheControl = "no-store";
                 await http.Response.WriteAsJsonAsync(new { code = refusal.Code, message = refusal.Message }, http.RequestAborted);
                 return;
             }
             // Whom Access let in, for the sign-in to find their Person.
-            if (result.Email is { Length: > 0 } email) http.User = Readers.SignedIn(email, "CloudflareAccess");
+            if (result.Email is { Length: > 0 } email)
+            {
+                http.User = Readers.SignedIn(email, "CloudflareAccess");
+            }
+
             await next(http);
         });
     }

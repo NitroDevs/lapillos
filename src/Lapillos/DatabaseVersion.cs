@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
@@ -44,9 +45,19 @@ public sealed class DatabaseUpgrades(IReadOnlyDictionary<int, DatabaseUpgrade> s
     /// no version was made before versions, so nothing says what is in it.</summary>
     public bool CanUpgrade(int from)
     {
-        if (from < 1 || from >= DataVersion.Current) return false;
-        for (var version = from; version < DataVersion.Current; version++)
-            if (!steps.ContainsKey(version)) return false;
+        if (from is < 1 or >= DataVersion.Current)
+        {
+            return false;
+        }
+
+        for (int version = from; version < DataVersion.Current; version++)
+        {
+            if (!steps.ContainsKey(version))
+            {
+                return false;
+            }
+        }
+
         return true;
     }
 }
@@ -173,7 +184,11 @@ public sealed class DatabaseGate(
         await FileLock.WaitAsync(ct);
         try
         {
-            if (Volatile.Read(ref _held) is not { } found) return false;
+            if (Volatile.Read(ref _held) is not { } found)
+            {
+                return false;
+            }
+
             await ReplaceAsync(found, rename, atStartup: false, ct);
             Volatile.Write(ref _held, null);
             return true;
@@ -195,7 +210,11 @@ public sealed class DatabaseGate(
         await FileLock.WaitAsync(ct);
         try
         {
-            if (Volatile.Read(ref _held) is not { } found) return null;
+            if (Volatile.Read(ref _held) is not { } found)
+            {
+                return null;
+            }
+
             var zip = new FileStream(
                 Path.GetTempFileName(), FileMode.Create, FileAccess.ReadWrite, FileShare.None, 81920,
                 FileOptions.DeleteOnClose | FileOptions.Asynchronous);
@@ -203,9 +222,13 @@ public sealed class DatabaseGate(
             {
                 await using (var archive = new ZipArchive(zip, ZipArchiveMode.Create, leaveOpen: true))
                 {
-                    foreach (var part in Parts)
+                    foreach (string part in Parts)
                     {
-                        if (!File.Exists(file.Path + part)) continue;
+                        if (!File.Exists(file.Path + part))
+                        {
+                            continue;
+                        }
+
                         await using var entry = await archive.CreateEntry(FileName + part, CompressionLevel.Optimal).OpenAsync(ct);
                         await using var source = new FileStream(
                             file.Path + part, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -219,7 +242,7 @@ public sealed class DatabaseGate(
                 await zip.DisposeAsync();
                 throw;
             }
-            var stem = Path.GetFileNameWithoutExtension(file.Path);
+            string stem = Path.GetFileNameWithoutExtension(file.Path);
             return (zip, $"{stem}-{(found.Version is { } v ? $"v{v}" : "unreadable")}-{time.GetUtcNow():yyyyMMdd-HHmmss}Z.zip");
         }
         finally
@@ -231,7 +254,10 @@ public sealed class DatabaseGate(
     public DatabaseStatus Status()
     {
         if (Volatile.Read(ref _held) is not { } found)
+        {
             return new("ready", FileName, DataVersion.Current, DataVersion.Current, null, null, null, null, Replaced);
+        }
+
         var info = new FileInfo(file.Path);
         return new("held", FileName, found.Version, DataVersion.Current, found.Problem, Explain(found),
             info.Exists ? info.Length : null, info.Exists ? info.LastWriteTimeUtc : null, Replaced);
@@ -245,21 +271,42 @@ public sealed class DatabaseGate(
     /// </summary>
     public static DatabaseFound Inspect(string path)
     {
-        if (!File.Exists(path)) return new(true, null, null);
-        var header = new byte[100];
+        if (!File.Exists(path))
+        {
+            return new(true, null, null);
+        }
+
+        byte[] header = new byte[100];
         int read;
         using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        {
             read = stream.ReadAtLeast(header, header.Length, throwOnEndOfStream: false);
-        if (read == 0) return new(true, null, null);
+        }
+
+        if (read == 0)
+        {
+            return new(true, null, null);
+        }
+
         if (read < header.Length || !header.AsSpan(0, 16).SequenceEqual("SQLite format 3\0"u8))
+        {
             return new(false, null, DatabaseProblem.Unreadable);
+        }
 
         // https://www.sqlite.org/fileformat.html: the schema cookie at 40, which changes with every change to the tables,
         // and the user version at 60, both big-endian.
-        var schemaCookie = BinaryPrimitives.ReadUInt32BigEndian(header.AsSpan(40));
-        var version = BinaryPrimitives.ReadInt32BigEndian(header.AsSpan(60));
-        if (version == 0 && schemaCookie == 0) return new(true, 0, null);
-        if (version == DataVersion.Current) return new(false, version, null);
+        uint schemaCookie = BinaryPrimitives.ReadUInt32BigEndian(header.AsSpan(40));
+        int version = BinaryPrimitives.ReadInt32BigEndian(header.AsSpan(60));
+        if (version == 0 && schemaCookie == 0)
+        {
+            return new(true, 0, null);
+        }
+
+        if (version == DataVersion.Current)
+        {
+            return new(false, version, null);
+        }
+
         return new(false, version, version switch
         {
             0 => DatabaseProblem.Unstamped,
@@ -309,7 +356,7 @@ public sealed class DatabaseGate(
     /// </summary>
     private async Task CreateAsync(CancellationToken ct)
     {
-        var making = file.Path + ".making";
+        string making = file.Path + ".making";
         DeleteParts(making);
         await using (var db = Open(making))
         {
@@ -329,14 +376,20 @@ public sealed class DatabaseGate(
     /// </summary>
     private async Task UpgradeAsync(int from, CancellationToken ct)
     {
-        var upgrading = file.Path + ".upgrading";
+        string upgrading = file.Path + ".upgrading";
         DeleteParts(upgrading);
         // Nothing has the database open, so its files are copied as they are, and the database itself is never opened.
-        foreach (var part in Parts)
-            if (File.Exists(file.Path + part)) File.Copy(file.Path + part, upgrading + part);
+        foreach (string part in Parts)
+        {
+            if (File.Exists(file.Path + part))
+            {
+                File.Copy(file.Path + part, upgrading + part);
+            }
+        }
+
         try
         {
-            for (var version = from; version < DataVersion.Current; version++)
+            for (int version = from; version < DataVersion.Current; version++)
             {
                 await using var db = Open(upgrading);
                 await upgrades.Steps[version](db, ct);
@@ -348,7 +401,7 @@ public sealed class DatabaseGate(
             DeleteParts(upgrading);
             throw;
         }
-        var kept = SetAside(from);
+        string kept = SetAside(from);
         MoveParts(upgrading, file.Path);
         log.LogInformation("Upgraded the database {File} from version {From} to {Version}. The database before is kept as {Kept}",
             FileName, from, DataVersion.Current, kept);
@@ -358,12 +411,16 @@ public sealed class DatabaseGate(
     /// <returns>The new file name.</returns>
     private string SetAside(int? version)
     {
-        var folder = Path.GetDirectoryName(file.Path)!;
-        var stem = $"{Path.GetFileNameWithoutExtension(file.Path)}-{(version is { } v ? $"v{v}" : "unreadable")}-" +
+        string folder = Path.GetDirectoryName(file.Path)!;
+        string stem = $"{Path.GetFileNameWithoutExtension(file.Path)}-{(version is { } v ? $"v{v}" : "unreadable")}-" +
             $"{time.GetUtcNow():yyyyMMdd-HHmmss}Z";
-        var extension = Path.GetExtension(file.Path);
-        var name = stem + extension;
-        for (var n = 2; Parts.Any(part => File.Exists(Path.Combine(folder, name + part))); n++) name = $"{stem}-{n}{extension}";
+        string extension = Path.GetExtension(file.Path);
+        string name = stem + extension;
+        for (int n = 2; Parts.Any(part => File.Exists(Path.Combine(folder, name + part))); n++)
+        {
+            name = $"{stem}-{n}{extension}";
+        }
+
         MoveParts(file.Path, Path.Combine(folder, name));
         return name;
     }
@@ -379,13 +436,21 @@ public sealed class DatabaseGate(
 
     private static void MoveParts(string from, string to)
     {
-        foreach (var part in Parts)
-            if (File.Exists(from + part)) File.Move(from + part, to + part, overwrite: true);
+        foreach (string part in Parts)
+        {
+            if (File.Exists(from + part))
+            {
+                File.Move(from + part, to + part, overwrite: true);
+            }
+        }
     }
 
     private static void DeleteParts(string path)
     {
-        foreach (var part in Parts) File.Delete(path + part);
+        foreach (string part in Parts)
+        {
+            File.Delete(path + part);
+        }
     }
 }
 
@@ -408,16 +473,22 @@ public static class DatabaseEndpoints
     public static WhenUnsupported WhenUnsupportedSetting(this IConfiguration config) =>
         Enum.TryParse<WhenUnsupported>(config["Database:WhenUnsupported"], ignoreCase: true, out var when) && Enum.IsDefined(when)
             ? when
-            : Lapillos.WhenUnsupported.Hold;
+            : WhenUnsupported.Hold;
 
     /// <summary>What is wrong with <c>Database:WhenUnsupported</c>, if anything.</summary>
     public static IEnumerable<string> Problems(IConfiguration config)
     {
-        var value = config["Database:WhenUnsupported"];
-        if (string.IsNullOrEmpty(value)) yield break;
+        string? value = config["Database:WhenUnsupported"];
+        if (string.IsNullOrEmpty(value))
+        {
+            yield break;
+        }
+
         if (!Enum.TryParse<WhenUnsupported>(value, ignoreCase: true, out var when) || !Enum.IsDefined(when)
             || int.TryParse(value, out _))
+        {
             yield return $"Database:WhenUnsupported is \"{value}\". It is Hold, Delete or Rename.";
+        }
     }
 
     /// <summary>
@@ -456,10 +527,17 @@ public static class DatabaseEndpoints
         });
         database.MapGet("copy", async (string? code, DatabaseGate gate, HeldDatabaseCode heldCode, HttpContext http, CancellationToken ct) =>
         {
-            if (gate.IsHeld && !heldCode.Accepts(code)) return CodeRequired("download");
+            if (gate.IsHeld && !heldCode.Accepts(code))
+            {
+                return CodeRequired("download");
+            }
+
             if (await gate.CopyAsync(ct) is not var (zip, name))
+            {
                 return Results.Json(new { code = NotHeld, message = "Lapillos is using its database, so there is no held database to copy." },
                     Json, statusCode: StatusCodes.Status409Conflict);
+            }
+
             http.Response.Headers.CacheControl = "no-store";
             return Results.File(zip, "application/zip", name);
         });
@@ -480,18 +558,30 @@ public static class DatabaseEndpoints
     {
         var status = gate.Status();
         if (status.State != "held")
+        {
             return Results.Json(new { code = NotHeld, message = "Lapillos is using its database, so there is nothing to choose." },
                 Json, statusCode: StatusCodes.Status409Conflict);
-        if (!code.Accepts(request?.Code)) return CodeRequired(rename ? "rename" : "delete");
+        }
+
+        if (!code.Accepts(request?.Code))
+        {
+            return CodeRequired(rename ? "rename" : "delete");
+        }
+
         if (request?.Confirm != status.File)
+        {
             return Results.Json(new
             {
                 code = NotConfirmed,
                 message = $"To {(rename ? "rename" : "delete")} the database, send its file name, {status.File}, as confirm.",
             }, Json, statusCode: StatusCodes.Status400BadRequest);
+        }
+
         if (!await gate.ChooseAsync(rename, ct))
+        {
             return Results.Json(new { code = NotHeld, message = "Lapillos is using its database, so there is nothing to choose." },
                 Json, statusCode: StatusCodes.Status409Conflict);
+        }
         // The new database has only the owner: name them, and make the setup link if sign-in needs one.
         await setup.PrepareAsync(ct);
         return Results.Json(gate.Status(), Json);

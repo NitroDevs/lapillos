@@ -32,7 +32,7 @@ public sealed class RunningApp : IAsyncDisposable
     /// <param name="settings">More settings, such as <c>"--WritingLimit:PerHour", "2"</c>.</param>
     public static async Task<RunningApp> StartAsync(Action<IServiceCollection>? services, params string[] settings)
     {
-        var database = Path.Combine(Path.GetTempPath(), $"lapillos-{Guid.NewGuid()}.db");
+        string database = Path.Combine(Path.GetTempPath(), $"lapillos-{Guid.NewGuid()}.db");
         var app = await LapillosApp.BuildAsync(
         [
             "--urls", "http://127.0.0.1:0",
@@ -53,6 +53,9 @@ public sealed class RunningApp : IAsyncDisposable
         await app.StopAsync();
         await app.DisposeAsync();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        foreach (var file in new[] { database, database + "-wal", database + "-shm", Path.ChangeExtension(database, ".model-choice.json") }) File.Delete(file);
+        foreach (string? file in new[] { database, database + "-wal", database + "-shm", Path.ChangeExtension(database, ".model-choice.json") })
+        {
+            File.Delete(file);
+        }
     }
 }

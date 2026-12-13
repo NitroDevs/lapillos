@@ -1,4 +1,3 @@
-using Lapillos;
 using Microsoft.EntityFrameworkCore;
 
 namespace Lapillos.Tests;
@@ -17,7 +16,10 @@ public sealed class JourneyHistoryTests : IDisposable
 
     public void Dispose()
     {
-        foreach (var file in new[] { path, path + "-wal", path + "-shm" }) File.Delete(file);
+        foreach (string? file in new[] { path, path + "-wal", path + "-shm" })
+        {
+            File.Delete(file);
+        }
     }
 
     private LapillosDb Open() =>

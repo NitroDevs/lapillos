@@ -1,6 +1,6 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
+
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -21,8 +21,15 @@ public sealed class PeopleTests : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        foreach (var client in clients) client.Dispose();
-        foreach (var app in apps) await app.DisposeAsync();
+        foreach (var client in clients)
+        {
+            client.Dispose();
+        }
+
+        foreach (var app in apps)
+        {
+            await app.DisposeAsync();
+        }
     }
 
     [Fact]
@@ -31,7 +38,7 @@ public sealed class PeopleTests : IAsyncDisposable
         var app = await StartWithAdminAsync();
 
         var made = await GetJsonAsync(app.Client, "/api/admin/invites", new { role = "reader", note = "  Mum ", days = 3 });
-        var link = made.GetProperty("link").GetString()!;
+        string link = made.GetProperty("link").GetString()!;
         var invite = made.GetProperty("invite");
         var listed = await GetJsonAsync(app.Client, "/api/admin/invites");
         var reader = NewClient(app);
@@ -56,10 +63,10 @@ public sealed class PeopleTests : IAsyncDisposable
         var app = await StartWithAdminAsync();
         var made = await GetJsonAsync(app.Client, "/api/admin/invites", new { role = "admin" });
         var id = made.GetProperty("invite").GetProperty("id").GetGuid();
-        var old = made.GetProperty("link").GetString()!.Split('#')[1];
+        string old = made.GetProperty("link").GetString()!.Split('#')[1];
 
         var again = await GetJsonAsync(app.Client, $"/api/admin/invites/{id}/link", new { });
-        var token = again.GetProperty("link").GetString()!.Split('#')[1];
+        string token = again.GetProperty("link").GetString()!.Split('#')[1];
         var oldLooked = await app.Client.PostAsJsonAsync("/api/invites/look", new { token = old });
         var looked = await GetJsonAsync(app.Client, "/api/invites/look", new { token });
 
@@ -150,7 +157,10 @@ public sealed class PeopleTests : IAsyncDisposable
         };
 
         foreach (var response in refused)
+        {
             Assert.Equal((HttpStatusCode.Forbidden, "adminOnly"), (response.StatusCode, await CodeAsync(response)));
+        }
+
         Assert.Equal("reader", (await GetJsonAsync(reader, "/api/me")).GetProperty("role").GetString());
     }
 
@@ -222,7 +232,7 @@ public sealed class PeopleTests : IAsyncDisposable
         var reader = await AddReaderAsync(app, "Bea", "bea@example.com");
         var bea = (await GetJsonAsync(reader, "/api/me")).GetProperty("id").GetGuid();
         await GetJsonAsync(reader, "/api/journeys", new { concept = "Lava" });
-        var link = (await GetJsonAsync(app.Client, $"/api/admin/people/{bea}/sign-in-link", new { })).GetProperty("link").GetString()!;
+        string link = (await GetJsonAsync(app.Client, $"/api/admin/people/{bea}/sign-in-link", new { })).GetProperty("link").GetString()!;
 
         var removed = await app.Client.DeleteAsync($"/api/admin/people/{bea}");
         var again = await app.Client.DeleteAsync($"/api/admin/people/{bea}");
@@ -252,11 +262,11 @@ public sealed class PeopleTests : IAsyncDisposable
         var bea = (await GetJsonAsync(reader, "/api/me")).GetProperty("id").GetGuid();
 
         var copied = await GetJsonAsync(app.Client, $"/api/admin/people/{bea}/sign-in-link", new { });
-        var token = copied.GetProperty("link").GetString()!.Split('#')[1];
+        string token = copied.GetProperty("link").GetString()!.Split('#')[1];
         var device = NewClient(app);
         var signedIn = await GetJsonAsync(device, "/api/sign-in/link", new { token });
         var twice = await NewClient(app).PostAsJsonAsync("/api/sign-in/link", new { token });
-        var late = (await GetJsonAsync(app.Client, $"/api/admin/people/{bea}/sign-in-link", new { })).GetProperty("link").GetString()!;
+        string late = (await GetJsonAsync(app.Client, $"/api/admin/people/{bea}/sign-in-link", new { })).GetProperty("link").GetString()!;
         clock.Now += TimeSpan.FromHours(25);
         var expired = await NewClient(app).PostAsJsonAsync("/api/sign-in/link", new { token = late.Split('#')[1] });
         var unknown = await NewClient(app).PostAsJsonAsync("/api/sign-in/link", new { token = Tokens.New() });
@@ -312,8 +322,8 @@ public sealed class PeopleTests : IAsyncDisposable
         var app = await StartWithAdminAsync("--Zotero:Scripted", "true");
         var reader = await AddReaderAsync(app, "Bea", "bea@example.com");
 
-        var adminSources = Ids(await GetJsonAsync(app.Client, "/api/sources"));
-        var readerSources = Ids(await GetJsonAsync(reader, "/api/sources"));
+        string?[] adminSources = Ids(await GetJsonAsync(app.Client, "/api/sources"));
+        string?[] readerSources = Ids(await GetJsonAsync(reader, "/api/sources"));
         var journey = await GetJsonAsync(reader, "/api/journeys", new { concept = "Lava", useZotero = true });
         var items = await reader.GetAsync("/api/sources/zotero/items");
 
@@ -371,7 +381,7 @@ public sealed class PeopleTests : IAsyncDisposable
     private async Task<RunningApp> StartWithAdminAsync(params string[] more)
     {
         var app = await StartAsync(["--SignIn:Mode", "Links", "--SignIn:PublicUrl", Links, .. more]);
-        var token = logs.Newest("SetupLink")!.Split('#')[1];
+        string token = logs.Newest("SetupLink")!.Split('#')[1];
         await GetJsonAsync(app.Client, "/api/invites/accept", new { token, name = "Ada", email = "ada@example.com" });
         return app;
     }

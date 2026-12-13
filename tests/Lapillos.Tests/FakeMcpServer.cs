@@ -33,13 +33,27 @@ public sealed class FakeMcpServer : HttpMessageHandler
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         var body = request.Content is null ? null : JsonNode.Parse(await request.Content.ReadAsStringAsync(ct)) as JsonObject;
-        var method = body?["method"]?.GetValue<string>();
+        string? method = body?["method"]?.GetValue<string>();
         Requests.Add((request.Method, request.RequestUri!, method, body));
-        if (Instead is { } instead) return instead;
+        if (Instead is { } instead)
+        {
+            return instead;
+        }
 
-        if (request.Method == HttpMethod.Delete) return new(HttpStatusCode.OK);
-        if (request.Method != HttpMethod.Post) return new(HttpStatusCode.MethodNotAllowed);
-        if (body?["id"] is null) return new(HttpStatusCode.Accepted);
+        if (request.Method == HttpMethod.Delete)
+        {
+            return new(HttpStatusCode.OK);
+        }
+
+        if (request.Method != HttpMethod.Post)
+        {
+            return new(HttpStatusCode.MethodNotAllowed);
+        }
+
+        if (body?["id"] is null)
+        {
+            return new(HttpStatusCode.Accepted);
+        }
 
         JsonNode result;
         switch (method)
@@ -53,7 +67,7 @@ public sealed class FakeMcpServer : HttpMessageHandler
                 };
                 break;
             case "tools/call":
-                var name = body["params"]!["name"]!.GetValue<string>();
+                string name = body["params"]!["name"]!.GetValue<string>();
                 var arguments = body["params"]!["arguments"] as JsonObject ?? [];
                 Calls.Add((name, arguments));
                 result = Tool(name, arguments);
@@ -61,19 +75,24 @@ public sealed class FakeMcpServer : HttpMessageHandler
             default:
                 return Json(new JsonObject
                 {
-                    ["jsonrpc"] = "2.0", ["id"] = body["id"]!.DeepClone(),
+                    ["jsonrpc"] = "2.0",
+                    ["id"] = body["id"]!.DeepClone(),
                     ["error"] = new JsonObject { ["code"] = -32601, ["message"] = "Method not found" },
                 });
         }
 
         var response = Json(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = body["id"]!.DeepClone(), ["result"] = result });
-        if (method == "initialize") response.Headers.Add("Mcp-Session-Id", "session-1");
+        if (method == "initialize")
+        {
+            response.Headers.Add("Mcp-Session-Id", "session-1");
+        }
+
         return response;
     }
 
     private HttpResponseMessage Json(JsonObject message)
     {
-        var json = message.ToJsonString();
+        string json = message.ToJsonString();
         return new(HttpStatusCode.OK)
         {
             Content = AsEvents

@@ -1,7 +1,7 @@
-using Lapillos;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+
 using FakeModel = Lapillos.Tests.ConceptGeneratorTests.FakeModel;
 
 namespace Lapillos.Tests;
@@ -23,7 +23,10 @@ public sealed class ConceptSearchTests : IDisposable
     public void Dispose()
     {
         services.Dispose();
-        foreach (var file in new[] { path, path + "-wal", path + "-shm" }) File.Delete(file);
+        foreach (string? file in new[] { path, path + "-wal", path + "-shm" })
+        {
+            File.Delete(file);
+        }
     }
 
     [Theory]
@@ -134,7 +137,7 @@ public sealed class ConceptSearchTests : IDisposable
         var writer = Writer("Leaves hold chlorophyll.", "Stomata");
         var journey = await writer.StartAsync("Leaf", People.Owner);
         await Explore(writer, journey.Id, journey.Root.Id);
-        var stomata = await Explore(Writer("Pores that let air into a leaf.", "Guard cells"), journey.Id, await ChildOf(journey.Root.Id));
+        int stomata = await Explore(Writer("Pores that let air into a leaf.", "Guard cells"), journey.Id, await ChildOf(journey.Root.Id));
         await Explore(Writer("They open and close the pores of the stomata."), journey.Id, await ChildOf(stomata));
         return journey.Id;
 
@@ -165,6 +168,7 @@ public sealed class ConceptSearchTests : IDisposable
 
     private static async Task Finish(JourneyWriter.Answer answer)
     {
-        await foreach (var _ in answer.Events!.ReadAllAsync()) { }
+        await foreach (var _ in answer.Events!.ReadAllAsync())
+        { }
     }
 }

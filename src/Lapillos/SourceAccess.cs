@@ -25,7 +25,7 @@ public sealed record SourceGrant(bool All, IReadOnlySet<string> Everyone)
 public sealed class SourceAccess(IConfiguration config)
 {
     private readonly SourceGrant readers = new(false, new HashSet<string>(
-        SourceCatalog.All.Select(m => m.Id).Where(id => bool.TryParse(config[Key(id)], out var open) && open), StringComparer.Ordinal));
+        SourceCatalog.All.Select(m => m.Id).Where(id => bool.TryParse(config[Key(id)], out bool open) && open), StringComparer.Ordinal));
 
     /// <summary>The ids of the personal Sources opened to everyone.</summary>
     public IReadOnlySet<string> Everyone => readers.Everyone;

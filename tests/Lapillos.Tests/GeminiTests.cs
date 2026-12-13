@@ -2,7 +2,6 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Lapillos;
 
 namespace Lapillos.Tests;
 
@@ -30,7 +29,9 @@ public class GeminiTests
         var events = new List<ConceptEvent>();
         await foreach (var e in new ConceptGenerator(gemini.Model, new ConceptGeneratorTests.FakeWikipedia())
                            .StreamAsync(Explore, CancellationToken.None))
+        {
             events.Add(e);
+        }
 
         Assert.Equal("A green pigment.", string.Concat(events.OfType<TextEvent>().Select(t => t.Chunk)));
         Assert.Equal(new SummaryEvent("Green.", Subject.LivingThings), events.OfType<SummaryEvent>().Single());
@@ -72,7 +73,7 @@ public class GeminiTests
 
         var e = await Assert.ThrowsAsync<LanguageModelException>(async () =>
         {
-            await foreach (var _ in gemini.Model.StreamTextAsync("rules", "input", CancellationToken.None))
+            await foreach (string _ in gemini.Model.StreamTextAsync("rules", "input", CancellationToken.None))
             {
             }
         });
@@ -85,11 +86,14 @@ public class GeminiTests
     {
         string[] names = ["GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENAI_USE_VERTEXAI", "GOOGLE_GENAI_USE_ENTERPRISE",
             "GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_LOCATION"];
-        var before = names.ToDictionary(n => n, System.Environment.GetEnvironmentVariable);
+        var before = names.ToDictionary(n => n, Environment.GetEnvironmentVariable);
         try
         {
-            foreach (var name in names)
-                System.Environment.SetEnvironmentVariable(name, name.StartsWith("GOOGLE_GENAI") ? "true" : "from-environment");
+            foreach (string name in names)
+            {
+                Environment.SetEnvironmentVariable(name, name.StartsWith("GOOGLE_GENAI") ? "true" : "from-environment");
+            }
+
             var gemini = new RecordedGemini(Json(Candidate("{}")));
 
             await gemini.Model.GetJsonAsync("rules", "input", "{}", CancellationToken.None);
@@ -100,7 +104,10 @@ public class GeminiTests
         }
         finally
         {
-            foreach (var (name, value) in before) System.Environment.SetEnvironmentVariable(name, value);
+            foreach (var (name, value) in before)
+            {
+                Environment.SetEnvironmentVariable(name, value);
+            }
         }
     }
 
@@ -122,7 +129,7 @@ public class GeminiTests
 
         var text = await Assert.ThrowsAsync<LanguageModelException>(async () =>
         {
-            await foreach (var _ in new RecordedGemini(error).Model.StreamTextAsync("rules", "input", CancellationToken.None))
+            await foreach (string _ in new RecordedGemini(error).Model.StreamTextAsync("rules", "input", CancellationToken.None))
             {
             }
         });
@@ -176,7 +183,7 @@ public class GeminiTests
 
         var text = await Assert.ThrowsAsync<LanguageModelException>(async () =>
         {
-            await foreach (var _ in new RecordedGemini(error).Model.StreamTextAsync("rules", "input", CancellationToken.None))
+            await foreach (string _ in new RecordedGemini(error).Model.StreamTextAsync("rules", "input", CancellationToken.None))
             {
             }
         });
@@ -250,7 +257,7 @@ public class GeminiTests
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
-            var body = request.Content is null ? "{}" : await request.Content.ReadAsStringAsync(ct);
+            string body = request.Content is null ? "{}" : await request.Content.ReadAsStringAsync(ct);
             Requests.Add(new(
                 request.Method.Method,
                 request.RequestUri!.ToString(),

@@ -1,4 +1,5 @@
 using System.Globalization;
+
 using Microsoft.EntityFrameworkCore;
 
 namespace Lapillos;
@@ -9,8 +10,8 @@ public record ModelPrice(decimal Input, decimal Output, decimal? CachedInput = n
 {
     /// <summary>An estimate: the provider's own bill is what counts.</summary>
     public decimal CostOf(ModelUsage used) =>
-        ((used.InputTokens - used.CachedInputTokens) * Input + used.CachedInputTokens * (CachedInput ?? Input)
-            + used.OutputTokens * Output) / 1_000_000m;
+        (((used.InputTokens - used.CachedInputTokens) * Input) + (used.CachedInputTokens * (CachedInput ?? Input))
+            + (used.OutputTokens * Output)) / 1_000_000m;
 }
 
 /// <summary>
@@ -36,25 +37,43 @@ public class ModelPrices
         foreach (var model in config.GetSection("Prices").GetChildren())
         {
             List<(DateTime, ModelPrice)> prices = [];
-            if (PriceIn(model, problems) is { } price) prices.Add((DateTime.MinValue, price));
+            if (PriceIn(model, problems) is { } price)
+            {
+                prices.Add((DateTime.MinValue, price));
+            }
+
             foreach (var change in model.GetSection("Changes").GetChildren())
             {
                 if (!DateTime.TryParseExact(change.Key, "yyyy-MM-dd", CultureInfo.InvariantCulture,
                         DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var from))
+                {
                     problems.Add($"{change.Path} is not a day. Write it as yyyy-MM-dd, such as 2027-01-01.");
+                }
                 else if (PriceIn(change, problems) is { } changed)
+                {
                     prices.Add((from, changed));
+                }
             }
-            if (prices.Count > 0) byModel[model.Key] = [.. prices.OrderBy(p => p.Item1)];
+            if (prices.Count > 0)
+            {
+                byModel[model.Key] = [.. prices.OrderBy(p => p.Item1)];
+            }
         }
 
         var byProvider = new Dictionary<string, ModelPrice>(StringComparer.OrdinalIgnoreCase);
-        foreach (var provider in LanguageModels.Providers.Append(LanguageModels.Scripted))
+        foreach (string? provider in LanguageModels.Providers.Append(LanguageModels.Scripted))
         {
-            if (PriceIn(config.GetSection($"{provider}:Prices"), problems) is { } price) byProvider[provider] = price;
+            if (PriceIn(config.GetSection($"{provider}:Prices"), problems) is { } price)
+            {
+                byProvider[provider] = price;
+            }
         }
 
-        if (problems.Count > 0) throw new SettingsException(problems);
+        if (problems.Count > 0)
+        {
+            throw new SettingsException(problems);
+        }
+
         return new(byModel, byProvider);
     }
 
@@ -68,16 +87,27 @@ public class ModelPrices
     {
         decimal? Read(string name)
         {
-            var value = section[name];
-            if (string.IsNullOrWhiteSpace(value)) return null;
-            if (decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out var number) && number >= 0)
+            string? value = section[name];
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return null;
+            }
+
+            if (decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal number) && number >= 0)
+            {
                 return number;
+            }
+
             problems.Add($"{section.Path}:{name} is \"{value}\". Set it to the price in US dollars for a million tokens, such as 0.75.");
             return null;
         }
 
         var (input, output, cached) = (Read("Input"), Read("Output"), Read("CachedInput"));
-        if (input is null && output is null && cached is null) return null;
+        if (input is null && output is null && cached is null)
+        {
+            return null;
+        }
+
         if (input is null || output is null)
         {
             problems.Add($"{section.Path} needs both Input and Output, in US dollars for a million tokens.");
@@ -145,7 +175,11 @@ public class Spending(IServiceScopeFactory scopes, ModelPrices prices, TimeProvi
         {
             Kind = kind, JourneyId = journeyId, ConceptId = conceptId,
         })];
-        if (rows.Count == 0) return;
+        if (rows.Count == 0)
+        {
+            return;
+        }
+
         try
         {
             await SaveAsync(rows);
@@ -153,7 +187,11 @@ public class Spending(IServiceScopeFactory scopes, ModelPrices prices, TimeProvi
         catch (DbUpdateException)
         {
             // The journey was deleted while it was being written. The money was spent all the same.
-            foreach (var row in rows) (row.JourneyId, row.ConceptId) = (null, null);
+            foreach (var row in rows)
+            {
+                (row.JourneyId, row.ConceptId) = (null, null);
+            }
+
             try
             {
                 await SaveAsync(rows);
@@ -176,7 +214,11 @@ public class Spending(IServiceScopeFactory scopes, ModelPrices prices, TimeProvi
     /// <summary>What one Owner's Knowledge Journey has cost, or nothing if there is no such journey for them.</summary>
     public static async Task<JourneyCostsView?> ForJourneyAsync(LapillosDb db, Guid id, Guid ownerId, CancellationToken ct)
     {
-        if (!await db.Journeys.AnyAsync(j => j.Id == id && j.OwnerId == ownerId, ct)) return null;
+        if (!await db.Journeys.AnyAsync(j => j.Id == id && j.OwnerId == ownerId, ct))
+        {
+            return null;
+        }
+
         var calls = db.ModelCalls.Where(c => c.JourneyId == id);
         var concepts = await calls.Where(c => c.ConceptId != null).GroupBy(c => c.ConceptId!.Value)
             .Select(g => new

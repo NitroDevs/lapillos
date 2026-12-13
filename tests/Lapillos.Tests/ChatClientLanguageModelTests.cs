@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using Lapillos;
+
 using Microsoft.Extensions.AI;
 
 namespace Lapillos.Tests;
@@ -38,7 +38,7 @@ public class ChatClientLanguageModelTests
     {
         var client = new FakeChatClient { Answer = new(new ChatMessage(ChatRole.Assistant, """{ "name": "Leaf" }""")) };
 
-        var json = await Model(client).GetJsonAsync("rules", "input", Schema, CancellationToken.None);
+        string json = await Model(client).GetJsonAsync("rules", "input", Schema, CancellationToken.None);
 
         Assert.Equal("""{ "name": "Leaf" }""", json);
         var format = Assert.IsType<ChatResponseFormatJson>(client.Options!.ResponseFormat);
@@ -136,7 +136,7 @@ public class ChatClientLanguageModelTests
     [Fact]
     public async Task A_key_that_works_passes_the_check()
     {
-        var checkedKey = false;
+        bool checkedKey = false;
 
         await Model(new FakeChatClient(), checkKey: _ =>
         {
@@ -156,7 +156,11 @@ public class ChatClientLanguageModelTests
     private static async Task<List<string>> Text(ILanguageModel model)
     {
         var chunks = new List<string>();
-        await foreach (var chunk in model.StreamTextAsync("rules", "input", CancellationToken.None)) chunks.Add(chunk);
+        await foreach (string chunk in model.StreamTextAsync("rules", "input", CancellationToken.None))
+        {
+            chunks.Add(chunk);
+        }
+
         return chunks;
     }
 
@@ -181,8 +185,15 @@ public class ChatClientLanguageModelTests
         {
             (Messages, Options) = ([.. messages], options);
             await Task.Yield();
-            if (Failure is not null) throw Failure;
-            foreach (var update in Updates) yield return update;
+            if (Failure is not null)
+            {
+                throw Failure;
+            }
+
+            foreach (var update in Updates)
+            {
+                yield return update;
+            }
         }
 
         public object? GetService(Type serviceType, object? serviceKey = null) => null;

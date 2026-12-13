@@ -43,22 +43,29 @@ public static class LanguageModels
     /// <summary>The providers that can write, the one the <c>LanguageModel</c> setting names first.</summary>
     public static IReadOnlyList<IProviderModel> Configured(IConfiguration config)
     {
-        var name = config["LanguageModel"]?.Trim();
+        string? name = config["LanguageModel"]?.Trim();
         if (string.Equals(name, Scripted, StringComparison.OrdinalIgnoreCase))
+        {
             return config.GetValue<bool>("Scripted:Spare")
                 ? [new ScriptedLanguageModel(), new ScriptedLanguageModel("Scripted spare")]
                 : [new ScriptedLanguageModel()];
+        }
 
-        var chosen = Providers.FirstOrDefault(p => string.Equals(p, name, StringComparison.OrdinalIgnoreCase))
+        string chosen = Providers.FirstOrDefault(p => string.Equals(p, name, StringComparison.OrdinalIgnoreCase))
             ?? throw new SettingsException(
                 $"LanguageModel is {(string.IsNullOrEmpty(name) ? "not set" : $"\"{name}\", which Lapillos doesn't know")}. " +
                 $"Set it to {string.Join(", ", Providers)} or {Scripted}.");
         var settings = ProviderSettings.Read(config, chosen);
         if (settings.Model.Length == 0)
+        {
             throw new SettingsException($"{chosen}:Model is not set. Set it to the model to write with.");
+        }
+
         if (!settings.HasKey)
+        {
             throw new SettingsException(
                 $"LanguageModel is {chosen}, but {chosen}:ApiKey is not set. docs/ai-providers.md explains how to add it.");
+        }
 
         return
         [

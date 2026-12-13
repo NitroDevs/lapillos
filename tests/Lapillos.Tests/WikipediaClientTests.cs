@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text;
-using Lapillos;
+
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Lapillos.Tests;
@@ -71,7 +71,7 @@ public class WikipediaClientTests
         Assert.Null(found.Failure);
         Assert.Equal(
             [
-                (1, "Mercury (planet)", (string?)null, "Mercury is the first planet from the Sun and the smallest in the Solar System.", 2010L),
+                (1, "Mercury (planet)", null, "Mercury is the first planet from the Sun and the smallest in the Solar System.", 2010L),
                 (2, "Mercury (planet)", "Physical characteristics", "Mercury has a large iron core.", 2010L),
                 (3, "Mercury (planet)", "Interior", "The core is partly molten.", 2010L),
                 (4, "Mercury (planet)", "Exploration", "Two spacecraft have visited Mercury.", 2010L),
@@ -85,7 +85,7 @@ public class WikipediaClientTests
     [Fact]
     public async Task The_start_of_the_journey_picks_the_meaning_of_a_name()
     {
-        var nearStart = """
+        string nearStart = """
             { "query": { "pages": [
               { "pageid": 60, "title": "Vulcan (mythology)", "index": 1, "lastrevid": 6, "extract": "Vulcan is the god of fire." },
               { "pageid": 50, "title": "Mercury (mythology)", "index": 2, "lastrevid": 5, "extract": "Mercury is a Roman god." } ] } }
@@ -104,7 +104,7 @@ public class WikipediaClientTests
     [Fact]
     public async Task Without_an_article_of_that_name_near_the_start_the_name_alone_decides()
     {
-        var nearStart = """
+        string nearStart = """
             { "query": { "pages": [
               { "pageid": 60, "title": "Vulcan (mythology)", "index": 1, "lastrevid": 6, "extract": "Vulcan is the god of fire." } ] } }
             """;
@@ -131,8 +131,8 @@ public class WikipediaClientTests
     [Fact]
     public async Task Keeps_all_passages_under_the_cap()
     {
-        var paragraph = string.Concat(Enumerable.Repeat("Mercury has a thin exosphere. ", 30)).Trim();
-        var longArticle = string.Join("\n\n", Enumerable.Repeat(paragraph, 40));
+        string paragraph = string.Concat(Enumerable.Repeat("Mercury has a thin exosphere. ", 30)).Trim();
+        string longArticle = string.Join("\n\n", Enumerable.Repeat(paragraph, 40));
 
         var found = await Client(new Answers(Search, Article(longArticle))).FindAsync("Mercury", null, null, CancellationToken.None);
 
@@ -145,8 +145,8 @@ public class WikipediaClientTests
     [Fact]
     public async Task A_question_brings_the_part_of_a_long_article_that_may_answer_it()
     {
-        var filler = string.Concat(Enumerable.Repeat("Mercury has a thin exosphere. ", 30)).Trim();
-        var article = string.Join("\n\n", Enumerable.Repeat(filler, 40)) + "\n\n== Exploration ==\nTwo spacecraft have visited it.";
+        string filler = string.Concat(Enumerable.Repeat("Mercury has a thin exosphere. ", 30)).Trim();
+        string article = string.Join("\n\n", Enumerable.Repeat(filler, 40)) + "\n\n== Exploration ==\nTwo spacecraft have visited it.";
 
         var plain = await Client(new Answers(Search, Article(article))).FindAsync("Mercury", null, null, CancellationToken.None);
         var asked = await Client(new Answers(Search, Article(article)))
@@ -161,7 +161,7 @@ public class WikipediaClientTests
     [Fact]
     public async Task Only_disambiguation_pages_is_nothing_suitable()
     {
-        var search = """
+        string search = """
             { "query": { "pages": [
               { "pageid": 10, "title": "Mercury", "index": 1, "lastrevid": 1,
                 "extract": "Mercury may refer to:", "pageprops": { "disambiguation": "" } } ] } }
@@ -256,7 +256,7 @@ public class WikipediaClientTests
     [Fact]
     public async Task A_thumbnail_from_wikimedias_thumbnail_host_is_kept()
     {
-        var url = "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Planet.jpg/960px-Planet.jpg";
+        string url = "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Planet.jpg/960px-Planet.jpg";
 
         var found = await Client(new Answers(Image(url, "Ann"))).ImageAsync("Planet.jpg", "Mercury", CancellationToken.None);
 
@@ -319,7 +319,11 @@ public class WikipediaClientTests
                 await Task.Delay(Delay, ct);
                 var (status, body) = replies[Math.Min(_next++, replies.Length - 1)];
                 var response = new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
-                if (Location is not null) response.Headers.Location = Location;
+                if (Location is not null)
+                {
+                    response.Headers.Location = Location;
+                }
+
                 return response;
             }
             finally

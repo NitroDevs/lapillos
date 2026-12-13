@@ -146,7 +146,7 @@ public static class People
     /// <summary>An email address on its own, as people write one, or null when it isn't one.</summary>
     public static string? Email(string? text)
     {
-        var email = text?.Trim() ?? "";
+        string email = text?.Trim() ?? "";
         return email.Length is > 0 and <= MaxEmail && System.Net.Mail.MailAddress.TryCreate(email, out var address)
             && address.Address == email && address.DisplayName.Length == 0
             ? email
@@ -156,15 +156,15 @@ public static class People
     /// <summary>A short name for the browser and system a <c>User-Agent</c> names, such as "Firefox on Windows".</summary>
     public static string Device(string? userAgent)
     {
-        var ua = userAgent ?? "";
-        var browser =
+        string ua = userAgent ?? "";
+        string browser =
             ua.Contains("Edg/") ? "Edge" :
             ua.Contains("Firefox/") || ua.Contains("FxiOS/") ? "Firefox" :
             ua.Contains("OPR/") ? "Opera" :
             ua.Contains("Chrome/") || ua.Contains("CriOS/") ? "Chrome" :
             ua.Contains("Safari/") ? "Safari" :
             "A browser";
-        var system =
+        string? system =
             ua.Contains("iPhone") ? "iPhone" :
             ua.Contains("iPad") ? "iPad" :
             ua.Contains("Android") ? "Android" :

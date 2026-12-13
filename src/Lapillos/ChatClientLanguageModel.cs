@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+
 using Microsoft.Extensions.AI;
 
 namespace Lapillos;
@@ -75,7 +76,10 @@ public class ChatClientLanguageModel(
         while (await CallAsync(async () => await updates.MoveNextAsync(), ct))
         {
             // Text holds only the answer: the model's thinking arrives as other content.
-            if (updates.Current.Text is { Length: > 0 } text) yield return text;
+            if (updates.Current.Text is { Length: > 0 } text)
+            {
+                yield return text;
+            }
             // Each part of a stream counts only what is new, so the parts add up to the whole.
             foreach (var part in updates.Current.Contents.OfType<UsageContent>())
             {
@@ -105,9 +109,13 @@ public class ChatClientLanguageModel(
 
     private void Report(UsageDetails? usage, Action<ModelUsage>? used)
     {
-        if (usage is null || used is null) return;
-        var reasoning = usage.ReasoningTokenCount ?? 0;
-        var output = usage.OutputTokenCount ?? 0;
+        if (usage is null || used is null)
+        {
+            return;
+        }
+
+        long reasoning = usage.ReasoningTokenCount ?? 0;
+        long output = usage.OutputTokenCount ?? 0;
         used(new ModelUsage(
             provider,
             model,
@@ -139,11 +147,19 @@ public class ChatClientLanguageModel(
     {
         // Some adapters report a reason they don't know as a content filter, so both read the same.
         if (reason == ChatFinishReason.Length || reason == ChatFinishReason.ContentFilter)
+        {
             throw new LanguageModelException($"{provider} stopped before the text was finished.", provider: provider);
+        }
+
         if (stopped?.Invoke(raw) is { } described)
+        {
             throw new LanguageModelException(described.Message, problem: described.Problem, provider: provider);
+        }
+
         if (contents.OfType<ErrorContent>().FirstOrDefault() is { } error)
+        {
             throw new LanguageModelException($"{provider} stopped with an error: {error.Message}", provider: provider);
+        }
     }
 
     private async Task<T> CallAsync<T>(Func<Task<T>> call, CancellationToken ct)
@@ -159,10 +175,16 @@ public class ChatClientLanguageModel(
         catch (Exception e) when (e is not (LanguageModelException or OperationCanceledException))
         {
             if (describe(e) is { } described)
+            {
                 throw new LanguageModelException(described.Message, e, described.Problem, provider);
+            }
+
             if (e is HttpRequestException or IOException)
+            {
                 throw new LanguageModelException(
                     $"Couldn't reach {provider}. Check the internet connection.", e, ModelProblem.Unavailable, provider);
+            }
+
             throw;
         }
     }

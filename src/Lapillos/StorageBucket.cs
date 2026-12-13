@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Xml.Linq;
@@ -22,7 +21,10 @@ public sealed class StorageBucket(HttpClient http, Uri endpoint, string bucket, 
     public async Task PutAsync(string key, string path, string contentType, CancellationToken ct)
     {
         string hash;
-        await using (var read = File.OpenRead(path)) hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(read, ct));
+        await using (var read = File.OpenRead(path))
+        {
+            hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(read, ct));
+        }
 
         await using var file = File.OpenRead(path);
         var content = new StreamContent(file);
@@ -40,7 +42,11 @@ public sealed class StorageBucket(HttpClient http, Uri endpoint, string bucket, 
         do
         {
             var query = new List<(string, string)> { ("list-type", "2"), ("prefix", prefix) };
-            if (next is not null) query.Add(("continuation-token", next));
+            if (next is not null)
+            {
+                query.Add(("continuation-token", next));
+            }
+
             using var response = await SendAsync(HttpMethod.Get, BucketPath, query, EmptyHash, null, ct);
             await EnsureAsync(response, $"list {prefix}", ct);
 
@@ -72,8 +78,8 @@ public sealed class StorageBucket(HttpClient http, Uri endpoint, string bucket, 
         HttpMethod method, string path, List<(string Name, string Value)> query, string payloadHash, HttpContent? content,
         CancellationToken ct)
     {
-        var basePath = endpoint.AbsolutePath.TrimEnd('/');
-        var canonicalQuery = SigV4.CanonicalQuery(query);
+        string basePath = endpoint.AbsolutePath.TrimEnd('/');
+        string canonicalQuery = SigV4.CanonicalQuery(query);
         var address = new UriBuilder(endpoint) { Path = basePath + path, Query = canonicalQuery }.Uri;
         var request = new HttpRequestMessage(method, address) { Content = content };
 
@@ -84,7 +90,7 @@ public sealed class StorageBucket(HttpClient http, Uri endpoint, string bucket, 
             ["x-amz-content-sha256"] = payloadHash,
             ["x-amz-date"] = now.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture),
         };
-        var authorization = SigV4.Authorization(
+        string authorization = SigV4.Authorization(
             method.Method, basePath + path, canonicalQuery, headers, payloadHash, now, region, accessKeyId, secretAccessKey);
 
         request.Headers.Add("x-amz-content-sha256", payloadHash);
@@ -95,11 +101,16 @@ public sealed class StorageBucket(HttpClient http, Uri endpoint, string bucket, 
 
     private static async Task EnsureAsync(HttpResponseMessage response, string what, CancellationToken ct)
     {
-        if (response.IsSuccessStatusCode) return;
+        if (response.IsSuccessStatusCode)
+        {
+            return;
+        }
         // Storage answers with an XML error naming its code, such as AccessDenied or NoSuchBucket.
-        var body = await response.Content.ReadAsStringAsync(ct);
+        string body = await response.Content.ReadAsStringAsync(ct);
         string? code = null;
-        try { code = (string?)XDocument.Parse(body).Root?.Element("Code"); } catch (System.Xml.XmlException) { }
+        try
+        { code = (string?)XDocument.Parse(body).Root?.Element("Code"); }
+        catch (System.Xml.XmlException) { }
         throw new HttpRequestException(
             $"Storage refused to {what}: {(int)response.StatusCode} {code ?? response.ReasonPhrase}", null, response.StatusCode);
     }
@@ -118,8 +129,8 @@ public static class SigV4
         string method, string path, string canonicalQuery, SortedDictionary<string, string> headers, string payloadHash,
         DateTimeOffset at, string region, string accessKeyId, string secretAccessKey)
     {
-        var signedHeaders = string.Join(';', headers.Keys);
-        var canonicalRequest = string.Join('\n',
+        string signedHeaders = string.Join(';', headers.Keys);
+        string canonicalRequest = string.Join('\n',
             method,
             path.Length == 0 ? "/" : path,
             canonicalQuery,
@@ -127,17 +138,21 @@ public static class SigV4
             signedHeaders,
             payloadHash);
 
-        var day = at.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
-        var scope = $"{day}/{region}/s3/aws4_request";
-        var stringToSign = string.Join('\n',
+        string day = at.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+        string scope = $"{day}/{region}/s3/aws4_request";
+        string stringToSign = string.Join('\n',
             "AWS4-HMAC-SHA256",
             at.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture),
             scope,
             Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonicalRequest))));
 
-        var key = Encoding.UTF8.GetBytes("AWS4" + secretAccessKey);
-        foreach (var part in new[] { day, region, "s3", "aws4_request" }) key = HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(part));
-        var signature = Convert.ToHexStringLower(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(stringToSign)));
+        byte[] key = Encoding.UTF8.GetBytes("AWS4" + secretAccessKey);
+        foreach (string? part in new[] { day, region, "s3", "aws4_request" })
+        {
+            key = HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(part));
+        }
+
+        string signature = Convert.ToHexStringLower(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(stringToSign)));
 
         return $"AWS4-HMAC-SHA256 Credential={accessKeyId}/{scope},SignedHeaders={signedHeaders},Signature={signature}";
     }
@@ -153,11 +168,17 @@ public static class SigV4
     public static string Escape(string text)
     {
         var escaped = new StringBuilder();
-        foreach (var b in Encoding.UTF8.GetBytes(text))
+        foreach (byte b in Encoding.UTF8.GetBytes(text))
         {
-            var c = (char)b;
-            if (char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' or '~') escaped.Append(c);
-            else escaped.Append('%').Append(b.ToString("X2", CultureInfo.InvariantCulture));
+            char c = (char)b;
+            if (char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' or '~')
+            {
+                escaped.Append(c);
+            }
+            else
+            {
+                escaped.Append('%').Append(b.ToString("X2", CultureInfo.InvariantCulture));
+            }
         }
         return escaped.ToString();
     }

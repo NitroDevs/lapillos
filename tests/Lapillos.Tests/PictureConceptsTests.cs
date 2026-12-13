@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 
 namespace Lapillos.Tests;
@@ -48,7 +47,7 @@ public class PictureConceptsTests
     public async Task A_picture_too_big_or_a_question_too_long_is_turned_away()
     {
         await using var app = await RunningApp.StartAsync();
-        var big = new byte[PictureConcepts.MaxBytes + 1];
+        byte[] big = new byte[PictureConcepts.MaxBytes + 1];
         Png.CopyTo(big, 0);
 
         var tooBig = await app.Client.PostAsJsonAsync("/api/journeys", new { picture = Upload(big) });
@@ -78,7 +77,7 @@ public class PictureConceptsTests
         var model = new Looking("""{"name":"Common sunflower"}""");
         var picture = new Picture(Png, "image/png");
 
-        var name = await PictureConcepts.NameAsync(model, picture, "What flower is this?", CancellationToken.None);
+        string? name = await PictureConcepts.NameAsync(model, picture, "What flower is this?", CancellationToken.None);
 
         Assert.Equal("Common sunflower", name);
         Assert.Same(picture, model.Picture);
@@ -89,10 +88,7 @@ public class PictureConceptsTests
     [InlineData("""{"name":""}""")]
     [InlineData("""{"name":"   "}""")]
     [InlineData("""{"other":"x"}""")]
-    public async Task A_picture_the_model_cant_name_names_nothing(string answer)
-    {
-        Assert.Null(await PictureConcepts.NameAsync(new Looking(answer), new Picture(Png, "image/png"), null, CancellationToken.None));
-    }
+    public async Task A_picture_the_model_cant_name_names_nothing(string answer) => Assert.Null(await PictureConcepts.NameAsync(new Looking(answer), new Picture(Png, "image/png"), null, CancellationToken.None));
 
     [Fact]
     public async Task A_model_that_cant_look_at_pictures_says_so()

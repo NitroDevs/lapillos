@@ -1,9 +1,7 @@
 using System.Net;
-using System.Net.Http.Json;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Lapillos;
+
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -33,7 +31,7 @@ public class KenticoDocsSourceTests
             [
                 (1, "Content types", "Reusable content", "Reusable content types hold content for many channels.",
                     "https://docs.kentico.com/developers-and-admins/development/content-types#reusable"),
-                (2, "Create content types", (string?)null, "A guide to making one.", "https://docs.kentico.com/guides/content-types"),
+                (2, "Create content types", null, "A guide to making one.", "https://docs.kentico.com/guides/content-types"),
             ],
             found.Passages.Select(p => (p.Number, p.Title, p.Heading, p.Text, SourceCatalog.LinkOf(p))));
         Assert.All(found.Passages, p => Assert.Equal((KenticoDocsSource.Id, Presentation.Prose), (p.SourceId, p.Presentation)));
@@ -139,7 +137,7 @@ public class KenticoDocsSourceTests
         Assert.Equal(
             [
                 ("Page builder", "https://docs.kentico.com/developers/page-builder"),
-                ("Forms", (string?)null),
+                ("Forms", null),
                 ("Kentico documentation", null),
             ],
             found.Passages.Select(p => (p.Title, SourceCatalog.LinkOf(p))));
@@ -158,7 +156,9 @@ public class KenticoDocsSourceTests
                 {
                     ["items"] = new JsonArray(new JsonObject
                     {
-                        ["name"] = "Taxonomies", ["link"] = "/developers/taxonomies", ["snippet"] = "Tags for content.",
+                        ["name"] = "Taxonomies",
+                        ["link"] = "/developers/taxonomies",
+                        ["snippet"] = "Tags for content.",
                     }),
                 },
             },
@@ -178,7 +178,8 @@ public class KenticoDocsSourceTests
         {
             Tool = (_, _) => new JsonObject
             {
-                ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = "Search is down." }), ["isError"] = true,
+                ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = "Search is down." }),
+                ["isError"] = true,
             },
         }).FindAsync(Query, CancellationToken.None);
         var down = await Source(new FakeMcpServer { Instead = new(HttpStatusCode.ServiceUnavailable) }).FindAsync(Query, CancellationToken.None);
@@ -281,7 +282,7 @@ public class KenticoDocsSourceTests
         Assert.False(journey.GetProperty("useWikipedia").GetBoolean());
         var (id, root) = (journey.GetProperty("id").GetString(), journey.GetProperty("rootId").GetString());
 
-        var stream = await (await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/explore", null)).Content.ReadAsStringAsync();
+        string stream = await (await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/explore", null)).Content.ReadAsStringAsync();
 
         Assert.Contains("{\"sourceId\":\"kentico-docs\",\"use\":\"Cited\"}", stream);
         var sections = await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{id}/concepts/{root}/sections");

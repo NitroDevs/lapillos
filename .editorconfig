@@ -341,3 +341,33 @@ dotnet_naming_style.member_style.capitalization                           = pasc
 dotnet_naming_rule.members_are_pascal_case.severity                       = error
 dotnet_naming_rule.members_are_pascal_case.symbols                        = member_symbol
 dotnet_naming_rule.members_are_pascal_case.style                          = member_style
+
+# Lapillos: rules that clash with how this code is written on purpose.
+[*.cs]
+# Chained conditionals, one condition to a line, read as a table here (as in People.Device).
+dotnet_diagnostic.S3358.severity = none
+# Cancellation tokens are `ct` throughout, overrides included.
+dotnet_diagnostic.S927.severity = none
+# An outside service's expected failure is logged in one line, without its stack trace.
+dotnet_diagnostic.S6667.severity = none
+# Members are ordered by what they are about, overloads included.
+dotnet_diagnostic.S4136.severity = none
+# A switch's `_` or `default` covers the other cases on purpose. (These rules' fixes add each case, throwing.)
+dotnet_diagnostic.IDE0010.severity = none
+dotnet_diagnostic.IDE0072.severity = none
+# A property may return a copy: a snapshot, taken under a lock.
+dotnet_diagnostic.S2365.severity = none
+
+# Private fields are camelCase, but may keep a _ where it tells them from a parameter or local of the same name, so
+# this one only suggests.
+dotnet_naming_rule.private_fields_are_camel_case.severity                 = suggestion# (Each naming rule keeps its own severity: the template sets them all to error with IDE1006.)
+dotnet_diagnostic.IDE1006.severity                                        = default
+
+# Private static readonly fields are PascalCase, as constants are.
+dotnet_naming_symbols.private_static_readonly_field_symbol.applicable_kinds           = field
+dotnet_naming_symbols.private_static_readonly_field_symbol.applicable_accessibilities = private
+dotnet_naming_symbols.private_static_readonly_field_symbol.required_modifiers         = static, readonly
+dotnet_naming_rule.private_static_readonly_fields_are_pascal_case.severity           = error
+dotnet_naming_rule.private_static_readonly_fields_are_pascal_case.symbols            = private_static_readonly_field_symbol
+dotnet_naming_rule.private_static_readonly_fields_are_pascal_case.style              = non_private_field_style
+

@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using Lapillos;
 
 namespace Lapillos.Tests;
 
@@ -26,7 +25,7 @@ public class ModelChoiceTests
         await choice.CheckAllAsync(CancellationToken.None);
 
         Assert.Equal(
-            [("Gemini", ModelState.Ready, (string?)null), ("OpenAI", ModelState.NotAccepted, "Fake rejected the API key.")],
+            [("Gemini", ModelState.Ready, null), ("OpenAI", ModelState.NotAccepted, "Fake rejected the API key.")],
             choice.Statuses.Select(s => (s.Provider, s.State, s.Problem)));
         Assert.Equal([1, 1], new[] { gemini.KeyChecks, openAi.KeyChecks });
         Assert.Equal([0, 0], new[] { gemini.CreditChecks, openAi.CreditChecks });
@@ -192,8 +191,12 @@ public class ModelChoiceTests
 
     private static async Task<string> Text(ILanguageModel model)
     {
-        var text = "";
-        await foreach (var chunk in model.StreamTextAsync("rules", "input", CancellationToken.None)) text += chunk;
+        string text = "";
+        await foreach (string chunk in model.StreamTextAsync("rules", "input", CancellationToken.None))
+        {
+            text += chunk;
+        }
+
         return text;
     }
 
@@ -240,7 +243,11 @@ public class ModelChoiceTests
         {
             Writes++;
             await Task.Yield();
-            if (WritingFails is not null) throw WritingFails;
+            if (WritingFails is not null)
+            {
+                throw WritingFails;
+            }
+
             yield return $"{provider} wrote ";
             yield return "this.";
         }

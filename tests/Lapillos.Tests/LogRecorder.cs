@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+
 using Microsoft.Extensions.Logging;
 
 namespace Lapillos.Tests;
@@ -26,7 +27,10 @@ public sealed class LogRecorder : ILoggerProvider
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
-            if (state is IReadOnlyList<KeyValuePair<string, object?>> values) recorder.entries.Enqueue(values);
+            if (state is IReadOnlyList<KeyValuePair<string, object?>> values)
+            {
+                recorder.entries.Enqueue(values);
+            }
         }
     }
 }

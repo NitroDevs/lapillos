@@ -35,19 +35,34 @@ public partial class CitationFilter(IReadOnlyCollection<int> issued)
 
     private string Release(bool final)
     {
-        var text = _held.ToString();
+        string text = _held.ToString();
         var output = new StringBuilder();
-        var i = 0;
+        int i = 0;
         while (i < text.Length)
         {
-            var c = text[i];
+            char c = text[i];
             if (c == '`')
             {
-                var run = 1;
-                while (i + run < text.Length && text[i + run] == '`') run++;
-                if (i + run == text.Length && !final && run < 3) break;
-                if (run >= 3) _inFence = !_inFence;
-                else if (!_inFence) _inCode = !_inCode;
+                int run = 1;
+                while (i + run < text.Length && text[i + run] == '`')
+                {
+                    run++;
+                }
+
+                if (i + run == text.Length && !final && run < 3)
+                {
+                    break;
+                }
+
+                if (run >= 3)
+                {
+                    _inFence = !_inFence;
+                }
+                else if (!_inFence)
+                {
+                    _inCode = !_inCode;
+                }
+
                 Emit(output, text.AsSpan(i, run));
                 i += run;
                 continue;
@@ -60,21 +75,30 @@ public partial class CitationFilter(IReadOnlyCollection<int> issued)
             }
 
             // A space, or a bracket: perhaps the start of a citation.
-            var start = i;
-            while (i < text.Length && char.IsWhiteSpace(text[i]) && text[i] != '\n') i++;
-            var spaced = i > start;
-            if (i == text.Length && !final) { i = start; break; }
+            int start = i;
+            while (i < text.Length && char.IsWhiteSpace(text[i]) && text[i] != '\n')
+            {
+                i++;
+            }
+
+            bool spaced = i > start;
+            if (i == text.Length && !final)
+            { i = start; break; }
             if (i < text.Length && text[i] == '[' && (spaced || CanPrecede(_before)))
             {
                 var (state, numbers, end) = Parse(text, i);
-                if (state == Citation.Unfinished && !final && text.Length - start < MaxHeld) { i = start; break; }
+                if (state == Citation.Unfinished && !final && text.Length - start < MaxHeld)
+                { i = start; break; }
                 if (state == Citation.Complete)
                 {
                     var kept = numbers.Where(_issued.Contains).Distinct().ToList();
                     Cited.UnionWith(kept);
                     // A citation that keeps nothing goes with the space before it.
                     if (kept.Count > 0)
+                    {
                         Emit(output, text.AsSpan(start, i - start).ToString() + string.Concat(kept.Select(n => $"[{n}]")));
+                    }
+
                     i = end;
                     continue;
                 }
@@ -95,7 +119,11 @@ public partial class CitationFilter(IReadOnlyCollection<int> issued)
 
     private void Emit(StringBuilder output, ReadOnlySpan<char> text)
     {
-        if (text.IsEmpty) return;
+        if (text.IsEmpty)
+        {
+            return;
+        }
+
         output.Append(text);
         _before = text[^1];
     }
@@ -106,19 +134,51 @@ public partial class CitationFilter(IReadOnlyCollection<int> issued)
     private static (Citation, List<int>, int End) Parse(string text, int at)
     {
         var numbers = new List<int>();
-        var i = at + 1;
+        int i = at + 1;
         while (true)
         {
-            while (i < text.Length && text[i] == ' ') i++;
-            var digits = i;
-            while (i < text.Length && char.IsAsciiDigit(text[i]) && i - digits < 3) i++;
-            if (i == text.Length) return (Citation.Unfinished, numbers, i);
-            if (i == digits || char.IsAsciiDigit(text[i])) return (Citation.NotOne, numbers, i);
+            while (i < text.Length && text[i] == ' ')
+            {
+                i++;
+            }
+
+            int digits = i;
+            while (i < text.Length && char.IsAsciiDigit(text[i]) && i - digits < 3)
+            {
+                i++;
+            }
+
+            if (i == text.Length)
+            {
+                return (Citation.Unfinished, numbers, i);
+            }
+
+            if (i == digits || char.IsAsciiDigit(text[i]))
+            {
+                return (Citation.NotOne, numbers, i);
+            }
+
             numbers.Add(int.Parse(text.AsSpan(digits, i - digits)));
-            while (i < text.Length && text[i] == ' ') i++;
-            if (i == text.Length) return (Citation.Unfinished, numbers, i);
-            if (text[i] == ']') return (Citation.Complete, numbers, i + 1);
-            if (text[i] != ',') return (Citation.NotOne, numbers, i);
+            while (i < text.Length && text[i] == ' ')
+            {
+                i++;
+            }
+
+            if (i == text.Length)
+            {
+                return (Citation.Unfinished, numbers, i);
+            }
+
+            if (text[i] == ']')
+            {
+                return (Citation.Complete, numbers, i + 1);
+            }
+
+            if (text[i] != ',')
+            {
+                return (Citation.NotOne, numbers, i);
+            }
+
             i++;
         }
     }

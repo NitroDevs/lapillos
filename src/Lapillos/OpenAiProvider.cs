@@ -1,7 +1,9 @@
 using System.ClientModel;
 using System.ClientModel.Primitives;
 using System.Text.Json;
+
 using Microsoft.Extensions.AI;
+
 using OpenAI;
 using OpenAI.Responses;
 
@@ -17,7 +19,11 @@ public static class OpenAiProvider
     public static ChatClientLanguageModel Create(ProviderSettings settings, HttpMessageHandler? connection = null)
     {
         var options = new OpenAIClientOptions { Endpoint = Endpoint };
-        if (connection is not null) options.Transport = new HttpClientPipelineTransport(new HttpClient(connection, false));
+        if (connection is not null)
+        {
+            options.Transport = new HttpClientPipelineTransport(new HttpClient(connection, false));
+        }
+
         var client = new OpenAIClient(new ApiKeyCredential(settings.ApiKey!), options);
 
         return new ChatClientLanguageModel(
@@ -70,7 +76,11 @@ public static class OpenAiProvider
         try
         {
             var body = e.GetRawResponse()?.Content;
-            if (body is null) return null;
+            if (body is null)
+            {
+                return null;
+            }
+
             using var json = JsonDocument.Parse(body.ToMemory());
             return json.RootElement.TryGetProperty("error", out var error)
                 && error.ValueKind == JsonValueKind.Object

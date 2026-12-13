@@ -29,7 +29,7 @@ public static class LapillosApp
         builder.Services.AddEmail(email);
         builder.Services.AddHealthChecks();
 
-        var databasePath = Path.Combine(builder.Environment.ContentRootPath, builder.Configuration["Database:Path"]!);
+        string databasePath = Path.Combine(builder.Environment.ContentRootPath, builder.Configuration["Database:Path"]!);
         Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
         builder.Services.AddSingleton(new DatabaseFile(databasePath));
         builder.Services.TryAddSingleton(DatabaseUpgrades.None);
@@ -48,8 +48,14 @@ public static class LapillosApp
         await gate.OpenAsync(builder.Configuration.WhenUnsupportedSetting(), default);
         // While it is held, nobody can be looked up, so its choices need a code from the log; otherwise the sign-in is
         // got ready, and the setup link made if no admin can sign in.
-        if (gate.IsHeld) app.Services.GetRequiredService<HeldDatabaseCode>().Make();
-        else await app.Services.GetRequiredService<SignInSetup>().PrepareAsync(default);
+        if (gate.IsHeld)
+        {
+            app.Services.GetRequiredService<HeldDatabaseCode>().Make();
+        }
+        else
+        {
+            await app.Services.GetRequiredService<SignInSetup>().PrepareAsync(default);
+        }
 
         app.UseContentSecurityPolicy();
         // Whether the server answers, for Aspire and the like: before Access and sign-in, which would refuse it. It says

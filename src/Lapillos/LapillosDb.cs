@@ -1,4 +1,5 @@
 using System.Text.Json;
+
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
@@ -49,8 +50,12 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
     public async Task IndexAsync(Concept concept)
     {
         await Database.ExecuteSqlAsync($"DELETE FROM ConceptSearch WHERE rowid = {concept.Id}");
-        if (concept.ExploredAt is null) return;
-        var body = CitationFilter.Strip(string.Join("\n\n", concept.Sections.OrderBy(s => s.Position).Select(s => s.Text)));
+        if (concept.ExploredAt is null)
+        {
+            return;
+        }
+
+        string body = CitationFilter.Strip(string.Join("\n\n", concept.Sections.OrderBy(s => s.Position).Select(s => s.Text)));
         await Database.ExecuteSqlAsync(
             $"INSERT INTO ConceptSearch (rowid, Name, Summary, Body) VALUES ({concept.Id}, {concept.Name}, {concept.Summary}, {body})");
     }
@@ -149,7 +154,10 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             // The owner, made with the database. The database sets when, and SignInSetup their name.
             person.HasData(new Person
             {
-                Id = Lapillos.People.Owner, Name = "", Role = PersonRole.Admin, CreatedAt = Lapillos.People.OwnerMadeAt,
+                Id = Lapillos.People.Owner,
+                Name = "",
+                Role = PersonRole.Admin,
+                CreatedAt = Lapillos.People.OwnerMadeAt,
             });
         });
         model.Entity<Invite>(invite =>

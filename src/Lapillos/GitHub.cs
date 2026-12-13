@@ -1,5 +1,5 @@
-using System.IO.Compression;
 using System.Formats.Tar;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -36,7 +36,11 @@ public sealed partial record RepositoryName(string Owner, string Repo)
     /// </summary>
     public static RepositoryName? Parse(string? text)
     {
-        if (text?.Split('/') is not [var owner, var repo]) return null;
+        if (text?.Split('/') is not [var owner, var repo])
+        {
+            return null;
+        }
+
         return (owner == LocalOwner || OwnerShape().IsMatch(owner)) && IsName(repo)
             ? new(owner, repo)
             : null;
@@ -68,11 +72,11 @@ public interface IGitHub
 {
     /// <summary>The commit a branch, tag or commit names now, as 40 hexadecimal digits.</summary>
     /// <exception cref="GitHubException">GitHub couldn't say.</exception>
-    Task<string> CommitOfAsync(RepositoryName repository, string gitRef, CancellationToken ct);
+    public Task<string> CommitOfAsync(RepositoryName repository, string gitRef, CancellationToken ct);
 
     /// <summary>The repository's files at one commit, as a gzipped tar archive, cut off past <see cref="GitHubClient.MaxArchiveBytes"/>.</summary>
     /// <exception cref="GitHubException">GitHub couldn't give it.</exception>
-    Task<Stream> ArchiveAsync(RepositoryName repository, string commit, CancellationToken ct);
+    public Task<Stream> ArchiveAsync(RepositoryName repository, string commit, CancellationToken ct);
 }
 
 /// <summary>
@@ -113,21 +117,29 @@ public sealed partial class GitHubClient : IGitHub
 
     public async Task<string> CommitOfAsync(RepositoryName repository, string gitRef, CancellationToken ct)
     {
-        if (!IsRef(gitRef)) throw new GitHubException($"\"{gitRef}\" isn't a branch, tag or commit name.");
-        var escaped = string.Join('/', gitRef.Split('/').Select(Uri.EscapeDataString));
+        if (!IsRef(gitRef))
+        {
+            throw new GitHubException($"\"{gitRef}\" isn't a branch, tag or commit name.");
+        }
+
+        string escaped = string.Join('/', gitRef.Split('/').Select(Uri.EscapeDataString));
         using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
         wait.CancelAfter(AskWait);
         using var request = new HttpRequestMessage(HttpMethod.Get, Api(repository, $"commits/{escaped}"));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github.sha"));
         using var response = await SendAsync(request, wait.Token, ct);
         await ThrowUnlessOkAsync(response, repository, gitRef, wait.Token);
-        var body = (await ReadShortAsync(response, wait.Token)).Trim();
+        string body = (await ReadShortAsync(response, wait.Token)).Trim();
         return IsCommit(body) ? body.ToLowerInvariant() : throw new GitHubException("GitHub's answer wasn't a commit.");
     }
 
     public async Task<Stream> ArchiveAsync(RepositoryName repository, string commit, CancellationToken ct)
     {
-        if (!IsCommit(commit)) throw new GitHubException("An archive is read only for one commit.");
+        if (!IsCommit(commit))
+        {
+            throw new GitHubException("An archive is read only for one commit.");
+        }
+
         var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
         wait.CancelAfter(ArchiveWait);
         try
@@ -190,13 +202,24 @@ public sealed partial class GitHubClient : IGitHub
 
     private static async Task ThrowUnlessOkAsync(HttpResponseMessage response, RepositoryName repository, string gitRef, CancellationToken ct)
     {
-        if (response.StatusCode == HttpStatusCode.OK) return;
-        var limited = response.StatusCode == HttpStatusCode.TooManyRequests
+        if (response.StatusCode == HttpStatusCode.OK)
+        {
+            return;
+        }
+
+        bool limited = response.StatusCode == HttpStatusCode.TooManyRequests
             || (response.StatusCode == HttpStatusCode.Forbidden
                 && response.Headers.TryGetValues("x-ratelimit-remaining", out var left) && left.FirstOrDefault() == "0");
-        if (limited) throw new GitHubException("GitHub has been asked too much from here lately. It allows 60 requests an hour without a token.", limited: true);
-        var notFound = response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.UnprocessableEntity;
-        if (notFound) throw new GitHubException($"GitHub has no public repository {repository} with \"{gitRef}\" in it.", notFound: true);
+        if (limited)
+        {
+            throw new GitHubException("GitHub has been asked too much from here lately. It allows 60 requests an hour without a token.", limited: true);
+        }
+
+        bool notFound = response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.UnprocessableEntity;
+        if (notFound)
+        {
+            throw new GitHubException($"GitHub has no public repository {repository} with \"{gitRef}\" in it.", notFound: true);
+        }
         // What GitHub said is left out: the reason shows in the app, and only the status is ours to word.
         await Task.CompletedTask;
         throw new GitHubException($"GitHub answered {(int)response.StatusCode}.");
@@ -206,9 +229,13 @@ public sealed partial class GitHubClient : IGitHub
     private static async Task<string> ReadShortAsync(HttpResponseMessage response, CancellationToken ct)
     {
         await using var body = await response.Content.ReadAsStreamAsync(ct);
-        var buffer = new byte[4096];
-        var read = 0;
-        while (read < buffer.Length && await body.ReadAsync(buffer.AsMemory(read), ct) is var n and > 0) read += n;
+        byte[] buffer = new byte[4096];
+        int read = 0;
+        while (read < buffer.Length && await body.ReadAsync(buffer.AsMemory(read), ct) is var n and > 0)
+        {
+            read += n;
+        }
+
         return Encoding.UTF8.GetString(buffer, 0, read);
     }
 
@@ -283,10 +310,12 @@ public sealed class ScriptedGitHub : IGitHub
         {
             tar.WriteEntry(new PaxTarEntry(TarEntryType.Directory, $"{top}/"));
             foreach (var (path, text) in files)
+            {
                 tar.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, $"{top}/{path}")
                 {
                     DataStream = new MemoryStream(Encoding.UTF8.GetBytes(text)),
                 });
+            }
         }
         return gzipped.ToArray();
     }

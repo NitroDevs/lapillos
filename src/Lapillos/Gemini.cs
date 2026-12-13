@@ -1,7 +1,9 @@
-using Google.GenAI;
-using Google.GenAI.Types;
 using System.Net;
 using System.Text.Json;
+
+using Google.GenAI;
+using Google.GenAI.Types;
+
 using Microsoft.Extensions.AI;
 
 namespace Lapillos;
@@ -58,11 +60,18 @@ public static class Gemini
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var response = await base.SendAsync(request, ct);
-            if (response.StatusCode != HttpStatusCode.TooManyRequests) return response;
+            if (response.StatusCode != HttpStatusCode.TooManyRequests)
+            {
+                return response;
+            }
 
             // Kept, so that the SDK can still read it.
             await response.Content.LoadIntoBufferAsync(ct);
-            if (OnlyPerMinute(await response.Content.ReadAsStringAsync(ct))) return response;
+            if (OnlyPerMinute(await response.Content.ReadAsStringAsync(ct)))
+            {
+                return response;
+            }
+
             response.Dispose();
             throw new LanguageModelException(
                 "Gemini says this key is out of quota or credit for now.", problem: ModelProblem.OutOfQuota, provider: "Gemini");
@@ -79,12 +88,20 @@ public static class Gemini
                     && details.ValueKind == JsonValueKind.Array)
                 {
                     foreach (var detail in details.EnumerateArray())
+                    {
                         if (detail.ValueKind == JsonValueKind.Object && detail.TryGetProperty("violations", out var violations)
                             && violations.ValueKind == JsonValueKind.Array)
+                        {
                             foreach (var violation in violations.EnumerateArray())
+                            {
                                 if (violation.ValueKind == JsonValueKind.Object && violation.TryGetProperty("quotaId", out var id)
                                     && id.ValueKind == JsonValueKind.String)
+                                {
                                     quotas.Add(id.GetString()!);
+                                }
+                            }
+                        }
+                    }
                 }
                 return quotas.Count > 0 && quotas.All(q => q.Contains("PerMinute", StringComparison.OrdinalIgnoreCase));
             }

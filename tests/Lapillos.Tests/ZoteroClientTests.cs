@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
-using Lapillos;
+
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -16,23 +16,23 @@ public class ZoteroClientTests
         string key, string title, string? abstractNote = null, string? citationKey = null, string? extra = null,
         string date = "2024-03-01", string itemType = "journalArticle", string[]? tags = null,
         params string[] lastNames) => new
-    {
-        key,
-        version = 7,
-        data = new
         {
             key,
             version = 7,
-            itemType,
-            title,
-            abstractNote,
-            citationKey,
-            extra,
-            date,
-            creators = lastNames.Select(n => new { creatorType = "author", firstName = "A.", lastName = n }),
-            tags = (tags ?? []).Select(t => new { tag = t }),
-        },
-    };
+            data = new
+            {
+                key,
+                version = 7,
+                itemType,
+                title,
+                abstractNote,
+                citationKey,
+                extra,
+                date,
+                creators = lastNames.Select(n => new { creatorType = "author", firstName = "A.", lastName = n }),
+                tags = (tags ?? []).Select(t => new { tag = t }),
+            },
+        };
 
     private static object Child(string key, string type, string parent, string? contentType = null, string? note = null) => new
     {
@@ -93,8 +93,8 @@ public class ZoteroClientTests
     [Fact]
     public async Task With_full_text_on_the_parts_of_the_pdf_about_the_question_follow_the_abstract()
     {
-        var filler = string.Join(" ", Enumerable.Repeat("Unrelated words about the weather and the sea.", 20));
-        var text = $"{filler}\n\nSpores of Bacillus survive for decades inside the cement paste.\n\n{filler}";
+        string filler = string.Join(" ", Enumerable.Repeat("Unrelated words about the weather and the sea.", 20));
+        string text = $"{filler}\n\nSpores of Bacillus survive for decades inside the cement paste.\n\n{filler}";
         var library = new Library
         {
             ["items?q="] = Json(Reference("AAAA1111", "Concrete that heals itself", "Bacteria close cracks.", lastNames: ["Smith"])),
@@ -202,7 +202,7 @@ public class ZoteroClientTests
     /// </summary>
     private static Library SavedPage(string? description)
     {
-        var filler = string.Join(" ", Enumerable.Repeat("Cookie settings, newsletter sign-up and the site's menu.", 20));
+        string filler = string.Join(" ", Enumerable.Repeat("Cookie settings, newsletter sign-up and the site's menu.", 20));
         return new Library
         {
             ["items?q="] = Json(Reference(
@@ -281,17 +281,11 @@ public class ZoteroClientTests
     [InlineData("items?q=x&limit=101")]
     [InlineData("items?q=x&include=everything")]
     [InlineData("items?q=x&direction=up")]
-    public void The_fake_library_refuses_what_Zotero_refuses(string request)
-    {
-        Assert.NotNull(Library.Refusal(new Uri($"https://api.zotero.org/users/1234567/{request}")));
-    }
+    public void The_fake_library_refuses_what_Zotero_refuses(string request) => Assert.NotNull(Library.Refusal(new Uri($"https://api.zotero.org/users/1234567/{request}")));
 
     [Fact]
-    public void The_fake_library_takes_what_Zotero_takes()
-    {
-        Assert.Null(Library.Refusal(new Uri(
+    public void The_fake_library_takes_what_Zotero_takes() => Assert.Null(Library.Refusal(new Uri(
             "https://api.zotero.org/users/1234567/items?q=x&qmode=everything&limit=50&include=data&sort=dateModified&direction=desc")));
-    }
 
     [Fact]
     public async Task A_reference_whose_pdf_has_no_indexed_text_still_gives_its_abstract()
@@ -314,7 +308,7 @@ public class ZoteroClientTests
     {
         var found = await Client(new Library { ["items?q="] = "[]" }).FindAsync("basalt", null, CancellationToken.None);
 
-        Assert.Equal((0, (SourceUse?)null), (found.Passages.Count, found.Failure));
+        Assert.Equal((0, null), (found.Passages.Count, found.Failure));
     }
 
     [Fact]
@@ -446,16 +440,28 @@ public class ZoteroClientTests
             Keys.Add(string.Join(",", request.Headers.GetValues("Zotero-API-Key")));
             Versions.Add(string.Join(",", request.Headers.GetValues("Zotero-API-Version")));
             await Task.Delay(Delay, ct);
-            var asked = request.RequestUri!.PathAndQuery["/users/1234567/".Length..];
+            string asked = request.RequestUri!.PathAndQuery["/users/1234567/".Length..];
             var (status, body) = Refusal(request.RequestUri) is { } refusal
                 ? (HttpStatusCode.BadRequest, refusal)
                 : _answers.Where(a => asked.StartsWith(a.Key)).MaxBy(a => a.Key.Length).Value is { Body: not null } a
                     ? a
                     : (HttpStatusCode.NotFound, "Not found");
-            if (status == HttpStatusCode.BadRequest) Refused.Add(body);
+            if (status == HttpStatusCode.BadRequest)
+            {
+                Refused.Add(body);
+            }
+
             var response = new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
-            if (Backoff > 0) response.Headers.Add("Backoff", Backoff.ToString());
-            if ((int)status is >= 300 and < 400) response.Headers.Location = new Uri("https://elsewhere.example/");
+            if (Backoff > 0)
+            {
+                response.Headers.Add("Backoff", Backoff.ToString());
+            }
+
+            if ((int)status is >= 300 and < 400)
+            {
+                response.Headers.Location = new Uri("https://elsewhere.example/");
+            }
+
             return response;
         }
 
@@ -472,22 +478,41 @@ public class ZoteroClientTests
                 "journalAbbreviation", "language", "accessDate", "libraryCatalog", "callNumber", "rights", "addedBy",
                 "numItems",
             ];
-            if (query["sort"] is { } sort && !sorts.Contains(sort)) return $"Invalid 'sort' value '{sort}'";
+            if (query["sort"] is { } sort && !sorts.Contains(sort))
+            {
+                return $"Invalid 'sort' value '{sort}'";
+            }
+
             if (query["direction"] is { } direction && direction is not ("asc" or "desc"))
+            {
                 return $"Invalid 'direction' value '{direction}'";
+            }
+
             if (query["qmode"] is { } qmode && qmode is not ("titleCreatorYear" or "everything"))
+            {
                 return $"Invalid 'qmode' value '{qmode}'";
+            }
+
             string[] includes =
             [
                 "bib", "citation", "data", "bibtex", "biblatex", "bookmarks", "coins", "csljson", "csv", "mods", "refer",
                 "rdf_bibliontology", "rdf_dc", "rdf_zotero", "ris", "tei", "wikipedia",
             ];
             if (query["include"] is { } include && include.Split(',').FirstOrDefault(i => !includes.Contains(i)) is { } odd)
+            {
                 return $"Invalid 'include' value '{odd}'";
-            if (query["limit"] is { } limit && (!int.TryParse(limit, out var n) || n is < 1 or > 100))
+            }
+
+            if (query["limit"] is { } limit && (!int.TryParse(limit, out int n) || n is < 1 or > 100))
+            {
                 return $"Invalid 'limit' value '{limit}'";
+            }
+
             if (query["itemKey"] is { } keys && keys.Split(',').Length > 50)
+            {
                 return "Cannot specify more than 50 item keys";
+            }
+
             return null;
         }
 

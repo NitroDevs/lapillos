@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Text.RegularExpressions;
+
 using Microsoft.Data.Sqlite;
 
 namespace Lapillos;
@@ -37,20 +38,50 @@ public class BackupSettings
     /// <summary>What stops the copies being made, when they are on.</summary>
     public IEnumerable<string> Problems()
     {
-        if (!Enabled) yield break;
+        if (!Enabled)
+        {
+            yield break;
+        }
 
         if (string.IsNullOrWhiteSpace(Endpoint))
+        {
             yield return "Backup:Endpoint is not set. It is the storage's S3 address, such as https://<account id>.r2.cloudflarestorage.com.";
+        }
         else if (!Uri.TryCreate(Endpoint, UriKind.Absolute, out var endpoint) || endpoint.Scheme != Uri.UriSchemeHttps
             || endpoint.Query.Length > 0 || endpoint.UserInfo.Length > 0)
+        {
             yield return $"Backup:Endpoint \"{Endpoint}\" is not an https address, such as https://<account id>.r2.cloudflarestorage.com.";
+        }
 
-        if (string.IsNullOrWhiteSpace(Bucket)) yield return "Backup:Bucket is not set. It is the name of the bucket to keep the copies in.";
-        if (string.IsNullOrWhiteSpace(Region)) yield return "Backup:Region is empty. For R2 it is auto.";
-        if (string.IsNullOrWhiteSpace(AccessKeyId)) yield return "Backup:AccessKeyId is not set. It comes with the storage's API token.";
-        if (string.IsNullOrWhiteSpace(SecretAccessKey)) yield return "Backup:SecretAccessKey is not set. It comes with the storage's API token.";
-        if (Every < TimeSpan.FromHours(1)) yield return $"Backup:Every is {Every}, less than an hour, as 01:00:00.";
-        if (Keep < 1) yield return $"Backup:Keep is {Keep}. At least one copy has to be kept.";
+        if (string.IsNullOrWhiteSpace(Bucket))
+        {
+            yield return "Backup:Bucket is not set. It is the name of the bucket to keep the copies in.";
+        }
+
+        if (string.IsNullOrWhiteSpace(Region))
+        {
+            yield return "Backup:Region is empty. For R2 it is auto.";
+        }
+
+        if (string.IsNullOrWhiteSpace(AccessKeyId))
+        {
+            yield return "Backup:AccessKeyId is not set. It comes with the storage's API token.";
+        }
+
+        if (string.IsNullOrWhiteSpace(SecretAccessKey))
+        {
+            yield return "Backup:SecretAccessKey is not set. It comes with the storage's API token.";
+        }
+
+        if (Every < TimeSpan.FromHours(1))
+        {
+            yield return $"Backup:Every is {Every}, less than an hour, as 01:00:00.";
+        }
+
+        if (Keep < 1)
+        {
+            yield return $"Backup:Keep is {Keep}. At least one copy has to be kept.";
+        }
     }
 }
 
@@ -111,7 +142,10 @@ public sealed partial class OffsiteBackup(
         var now = time.GetUtcNow();
         // Counted from the newest copy in the bucket, rather than from when the server started, so that a server
         // restarted often doesn't make a copy each time.
-        if (copies.Count > 0 && copies[^1].MadeAt + settings.Every - now is { Ticks: > 0 } left) return left;
+        if (copies.Count > 0 && copies[^1].MadeAt + settings.Every - now is { Ticks: > 0 } left)
+        {
+            return left;
+        }
         // A database the server holds isn't opened, even to copy it: it is as it was when the copies before were made.
         if (gate.IsHeld)
         {
@@ -119,7 +153,7 @@ public sealed partial class OffsiteBackup(
             return RetryAfter;
         }
 
-        var made = await BackUpAsync(ct);
+        string made = await BackUpAsync(ct);
         await DeleteOldAsync([.. copies.Select(c => c.Key), made], ct);
         return settings.Every;
     }
@@ -131,17 +165,19 @@ public sealed partial class OffsiteBackup(
         var folder = Directory.CreateTempSubdirectory("lapillos-backup-");
         try
         {
-            var snapshot = Path.Combine(folder.FullName, "lapillos.db");
+            string snapshot = Path.Combine(folder.FullName, "lapillos.db");
             await SnapshotAsync(snapshot, ct);
             await CheckAsync(snapshot, ct);
 
-            var compressed = snapshot + ".gz";
+            string compressed = snapshot + ".gz";
             await using (var source = File.OpenRead(snapshot))
             await using (var target = File.Create(compressed))
             await using (var gzip = new GZipStream(target, CompressionLevel.SmallestSize))
+            {
                 await source.CopyToAsync(gzip, ct);
+            }
 
-            var key = settings.Prefix + $"lapillos-{time.GetUtcNow():yyyyMMdd-HHmmss}Z.db.gz";
+            string key = settings.Prefix + $"lapillos-{time.GetUtcNow():yyyyMMdd-HHmmss}Z.db.gz";
             await bucket.PutAsync(key, compressed, "application/gzip", ct);
             log.LogInformation("Copied the database to {Bucket}/{Key}: {Size:N0} bytes", settings.Bucket, key, new FileInfo(compressed).Length);
             return key;
@@ -163,7 +199,9 @@ public sealed partial class OffsiteBackup(
         {
             await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
             {
-                DataSource = database.Path, Mode = SqliteOpenMode.ReadOnly, Pooling = false,
+                DataSource = database.Path,
+                Mode = SqliteOpenMode.ReadOnly,
+                Pooling = false,
             }.ToString());
             await connection.OpenAsync(ct);
             await using var vacuum = connection.CreateCommand();
@@ -182,12 +220,17 @@ public sealed partial class OffsiteBackup(
     {
         await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
         {
-            DataSource = snapshot, Mode = SqliteOpenMode.ReadOnly, Pooling = false,
+            DataSource = snapshot,
+            Mode = SqliteOpenMode.ReadOnly,
+            Pooling = false,
         }.ToString());
         await connection.OpenAsync(ct);
         await using var check = connection.CreateCommand();
         check.CommandText = "PRAGMA quick_check";
-        if (await check.ExecuteScalarAsync(ct) is not "ok") throw new InvalidOperationException("The copy of the database failed SQLite's check.");
+        if (await check.ExecuteScalarAsync(ct) is not "ok")
+        {
+            throw new InvalidOperationException("The copy of the database failed SQLite's check.");
+        }
     }
 
     private async Task<List<(string Key, DateTimeOffset MadeAt)>> CopiesAsync(CancellationToken ct) =>
@@ -201,7 +244,7 @@ public sealed partial class OffsiteBackup(
 
     private async Task DeleteOldAsync(IReadOnlyList<string> keys, CancellationToken ct)
     {
-        foreach (var old in keys.Distinct().Order(StringComparer.Ordinal).SkipLast(settings.Keep))
+        foreach (string? old in keys.Distinct().Order(StringComparer.Ordinal).SkipLast(settings.Keep))
         {
             try
             {
@@ -227,7 +270,10 @@ public static class OffsiteBackupServices
     public static IServiceCollection AddOffsiteBackup(this IServiceCollection services, BackupSettings settings)
     {
         services.AddSingleton(settings);
-        if (!settings.Enabled) return services;
+        if (!settings.Enabled)
+        {
+            return services;
+        }
 
         services.AddKeyedSingleton<HttpMessageHandler>(OffsiteBackup.Storage, (_, _) => new SocketsHttpHandler { AllowAutoRedirect = false });
         services.AddSingleton(s => new StorageBucket(

@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Mail;
 using System.Threading.Channels;
 using System.Threading.RateLimiting;
+
 using Microsoft.EntityFrameworkCore;
 
 namespace Lapillos;
@@ -47,13 +48,13 @@ public sealed class EmailSettings
         var smtp = config.GetSection("Email:Smtp");
         string? Text(string key) => string.IsNullOrWhiteSpace(smtp[key]) ? null : smtp[key]!.Trim();
 
-        var host = Text("Host");
-        var userName = Text("UserName");
+        string? host = Text("Host");
+        string? userName = Text("UserName");
         // A password is kept as it is: spaces at its ends may be part of it.
-        var password = string.IsNullOrEmpty(smtp["Password"]) ? null : smtp["Password"];
-        var fromText = Text("From");
+        string? password = string.IsNullOrEmpty(smtp["Password"]) ? null : smtp["Password"];
+        string? fromText = Text("From");
 
-        var port = 587;
+        int port = 587;
         if (Text("Port") is { } portText)
         {
             if (!int.TryParse(portText, NumberStyles.None, CultureInfo.InvariantCulture, out port) || port is < 1 or > 65535)
@@ -76,9 +77,8 @@ public sealed class EmailSettings
             tls = SmtpTls.StartTls;
         }
 
-        var perDay = 100;
-        if (string.IsNullOrWhiteSpace(config["Email:PerDay"]) is false
-            && (!int.TryParse(config["Email:PerDay"], NumberStyles.None, CultureInfo.InvariantCulture, out perDay) || perDay < 1))
+        int perDay = 100;
+        if (!string.IsNullOrWhiteSpace(config["Email:PerDay"]) && (!int.TryParse(config["Email:PerDay"], NumberStyles.None, CultureInfo.InvariantCulture, out perDay) || perDay < 1))
         {
             problems.Add($"Email:PerDay is \"{config["Email:PerDay"]}\". It is the most emails a day, at least 1.");
             perDay = 100;
@@ -91,29 +91,50 @@ public sealed class EmailSettings
             var set = new[] { ("UserName", userName), ("Password", password), ("From", fromText) }
                 .Where(s => s.Item2 is not null).Select(s => $"Email:Smtp:{s.Item1}").ToList();
             if (set.Count > 0)
+            {
                 problems.Add($"{string.Join(", ", set)} {(set.Count == 1 ? "is" : "are")} set, but Email:Smtp:Host is not. " +
                     "Set the mail server's host too, or take the others out to send no email.");
+            }
         }
         else
         {
             if (host.Contains("://", StringComparison.Ordinal) || Uri.CheckHostName(host) == UriHostNameType.Unknown)
+            {
                 problems.Add($"Email:Smtp:Host is \"{host}\". It is the mail server's name alone, such as smtp.resend.com.");
+            }
+
             if (fromText is null)
+            {
                 problems.Add("Email:Smtp:From is not set. It is the address emails come from, such as " +
                     "Lapillos <lapillos@example.com>.");
+            }
             else if (!MailAddress.TryCreate(fromText, out from))
+            {
                 problems.Add($"Email:Smtp:From is \"{fromText}\". It is an address, such as Lapillos <lapillos@example.com>.");
+            }
+
             if ((userName is null) != (password is null))
+            {
                 problems.Add("Email:Smtp:UserName and Email:Smtp:Password go together: set both, or neither for a mail " +
                     "server that needs no sign-in.");
+            }
+
             if (tls == SmtpTls.None && !IsThisComputer(host))
+            {
                 problems.Add($"Email:Smtp:Tls is None, so mail to {host} would go unencrypted. None is only for a test mail " +
                     "server on this computer, at localhost or 127.0.0.1. Use StartTls.");
+            }
         }
 
         return new EmailSettings
         {
-            Host = host, Port = port, UserName = userName, Password = password, From = from, Tls = tls, PerDay = perDay,
+            Host = host,
+            Port = port,
+            UserName = userName,
+            Password = password,
+            From = from,
+            Tls = tls,
+            PerDay = perDay,
         }.WithProblems(problems);
     }
 
@@ -133,7 +154,7 @@ public sealed record EmailMessage(string To, string Subject, string Text);
 /// <summary>What sends email. The server's tests use one that keeps what it is given.</summary>
 public interface IEmailSender
 {
-    Task SendAsync(EmailMessage message, CancellationToken ct);
+    public Task SendAsync(EmailMessage message, CancellationToken ct);
 }
 
 /// <summary>
@@ -144,14 +165,21 @@ public sealed class SmtpEmailSender(EmailSettings settings) : IEmailSender
 {
     public async Task SendAsync(EmailMessage message, CancellationToken ct)
     {
-        if (!settings.Enabled) throw new InvalidOperationException("Email:Smtp:Host is not set, so no email can be sent.");
+        if (!settings.Enabled)
+        {
+            throw new InvalidOperationException("Email:Smtp:Host is not set, so no email can be sent.");
+        }
+
         using var client = new SmtpClient(settings.Host, settings.Port)
         {
             DeliveryMethod = SmtpDeliveryMethod.Network,
             EnableSsl = settings.Tls == SmtpTls.StartTls,
             Timeout = 30_000,
         };
-        if (settings.UserName is not null) client.Credentials = new NetworkCredential(settings.UserName, settings.Password);
+        if (settings.UserName is not null)
+        {
+            client.Credentials = new NetworkCredential(settings.UserName, settings.Password);
+        }
 
         using var mail = new MailMessage(settings.From!, new MailAddress(message.To))
         {
@@ -206,9 +234,21 @@ public sealed class EmailLimits : IDisposable
     public (EmailLimitReached Reached, TimeSpan RetryAfter) Ask(string address, string client)
     {
         using (var lease = clients.AttemptAcquire(client))
-            if (!lease.IsAcquired) return (EmailLimitReached.Client, RetryAfter(lease, ClientWindow / 6));
+        {
+            if (!lease.IsAcquired)
+            {
+                return (EmailLimitReached.Client, RetryAfter(lease, ClientWindow / 6));
+            }
+        }
+
         using (var lease = addresses.AttemptAcquire(address.ToLowerInvariant()))
-            if (!lease.IsAcquired) return (EmailLimitReached.Address, RetryAfter(lease, AddressWindow / 3));
+        {
+            if (!lease.IsAcquired)
+            {
+                return (EmailLimitReached.Address, RetryAfter(lease, AddressWindow / 3));
+            }
+        }
+
         return DayHasRoom() ? (EmailLimitReached.None, TimeSpan.Zero) : (EmailLimitReached.Day, TimeSpan.FromHours(1));
     }
 
@@ -225,7 +265,11 @@ public sealed class EmailLimits : IDisposable
 
     private static SlidingWindowRateLimiterOptions Window(int permits, TimeSpan window, int segments) => new()
     {
-        PermitLimit = permits, Window = window, SegmentsPerWindow = segments, QueueLimit = 0, AutoReplenishment = true,
+        PermitLimit = permits,
+        Window = window,
+        SegmentsPerWindow = segments,
+        QueueLimit = 0,
+        AutoReplenishment = true,
     };
 
     private static TimeSpan RetryAfter(RateLimitLease lease, TimeSpan fallback) =>
@@ -253,12 +297,14 @@ public sealed class EmailOutbox(IServiceScopeFactory scopes, ILogger<EmailOutbox
     public void AskForSignInLink(string address)
     {
         if (!signInRequests.Writer.TryWrite(address))
+        {
             log.LogWarning("Too many sign-in links asked for at once: one was dropped");
+        }
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await foreach (var address in signInRequests.Reader.ReadAllAsync(stoppingToken))
+        await foreach (string address in signInRequests.Reader.ReadAllAsync(stoppingToken))
         {
             try
             {
@@ -306,9 +352,17 @@ public sealed class SignInEmails(
     /// <returns>Whether an email was sent.</returns>
     public async Task<bool> SendSignInLinkAsync(string address, CancellationToken ct)
     {
-        if (settings.Mode != SignInMode.Links || !email.Enabled) return false;
+        if (settings.Mode != SignInMode.Links || !email.Enabled)
+        {
+            return false;
+        }
+
         var person = await db.People.AsNoTracking().FirstOrDefaultAsync(p => p.Email == address && p.RemovedAt == null, ct);
-        if (person is null) return false;
+        if (person is null)
+        {
+            return false;
+        }
+
         if (!limits.TakeOneForTheDay())
         {
             log.LogWarning("A sign-in link wasn't emailed: the app has sent its {PerDay} emails for the day", email.PerDay);
@@ -316,15 +370,19 @@ public sealed class SignInEmails(
         }
 
         var now = time.GetUtcNow().UtcDateTime;
-        var token = Tokens.New();
+        string token = Tokens.New();
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
             await db.SignInLinks.Where(l => l.PersonId == person.Id && l.Kind == SignInLinkKind.Emailed && l.UsedAt == null)
                 .ExecuteDeleteAsync(ct);
             db.SignInLinks.Add(new SignInLink
             {
-                Id = Guid.CreateVersion7(), TokenHash = Tokens.Hash(token), PersonId = person.Id, Kind = SignInLinkKind.Emailed,
-                CreatedAt = now, ExpiresAt = now + EmailedLinkLasts,
+                Id = Guid.CreateVersion7(),
+                TokenHash = Tokens.Hash(token),
+                PersonId = person.Id,
+                Kind = SignInLinkKind.Emailed,
+                CreatedAt = now,
+                ExpiresAt = now + EmailedLinkLasts,
             });
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
@@ -339,8 +397,16 @@ public sealed class SignInEmails(
     public async Task<EmailNotSent?> SendInviteAsync(
         string to, string link, PersonRole role, string invitedBy, int days, CancellationToken ct)
     {
-        if (!email.Enabled) return EmailNotSent.NoEmail;
-        if (!limits.TakeOneForTheDay()) return EmailNotSent.TooManyEmails;
+        if (!email.Enabled)
+        {
+            return EmailNotSent.NoEmail;
+        }
+
+        if (!limits.TakeOneForTheDay())
+        {
+            return EmailNotSent.TooManyEmails;
+        }
+
         try
         {
             await sender.SendAsync(InviteMessage(to, link, role, invitedBy, days), ct);
@@ -368,9 +434,9 @@ public sealed class SignInEmails(
     /// <summary>The invite's email: who invited them, as what, how long it works, and that it can be ignored.</summary>
     public static EmailMessage InviteMessage(string to, string link, PersonRole role, string invitedBy, int days)
     {
-        var who = Readers.Tidy(invitedBy) ?? "An admin";
-        var asWhat = role == PersonRole.Admin ? "an admin" : "a reader";
-        var lasts = days == 1 ? "the next day" : $"the next {days} days";
+        string who = Readers.Tidy(invitedBy) ?? "An admin";
+        string asWhat = role == PersonRole.Admin ? "an admin" : "a reader";
+        string lasts = days == 1 ? "the next day" : $"the next {days} days";
         return new(to, $"{who} invited you to Lapillos",
             $"""
             {who} invited you to Lapillos as {asWhat}. Open this link, then press the button on the page to join:
@@ -405,10 +471,17 @@ public static class EmailServices
     public static string ClientOf(HttpContext http)
     {
         var remote = http.Connection.RemoteIpAddress;
-        if (remote is { IsIPv4MappedToIPv6: true }) remote = remote.MapToIPv4();
+        if (remote is { IsIPv4MappedToIPv6: true })
+        {
+            remote = remote.MapToIPv4();
+        }
+
         if (remote is not null && IPAddress.IsLoopback(remote)
             && IPAddress.TryParse(http.Request.Headers["CF-Connecting-IP"].ToString().Trim(), out var visitor))
+        {
             return visitor.ToString();
+        }
+
         return remote?.ToString() ?? "unknown";
     }
 }

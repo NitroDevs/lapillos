@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
@@ -13,7 +14,7 @@ public record McpToolResult(bool IsError, IReadOnlyList<string> Texts, JsonEleme
 public interface IMcpTools
 {
     /// <summary>Calls one tool. Throws when the server can't be reached or breaks the protocol.</summary>
-    Task<McpToolResult> CallAsync(string tool, IReadOnlyDictionary<string, object?> arguments, CancellationToken ct);
+    public Task<McpToolResult> CallAsync(string tool, IReadOnlyDictionary<string, object?> arguments, CancellationToken ct);
 }
 
 /// <summary>
@@ -47,7 +48,10 @@ public sealed class McpTools(Uri endpoint, IReadOnlySet<string> allowed, ILogger
 
     public async Task<McpToolResult> CallAsync(string tool, IReadOnlyDictionary<string, object?> arguments, CancellationToken ct)
     {
-        if (!allowed.Contains(tool)) throw new InvalidOperationException($"The tool {tool} is not one this server is asked for.");
+        if (!allowed.Contains(tool))
+        {
+            throw new InvalidOperationException($"The tool {tool} is not one this server is asked for.");
+        }
 
         var transport = new HttpClientTransport(new()
         {
@@ -83,7 +87,11 @@ public sealed class McpTools(Uri endpoint, IReadOnlySet<string> allowed, ILogger
             }
             var content = response.Content;
             var limited = new StreamContent(new LimitedStream(await content.ReadAsStreamAsync(ct)));
-            foreach (var header in content.Headers) limited.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            foreach (var header in content.Headers)
+            {
+                limited.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            }
+
             response.Content = limited;
             return response;
         }
@@ -114,13 +122,21 @@ public sealed class McpTools(Uri endpoint, IReadOnlySet<string> allowed, ILogger
         private int Count(int n)
         {
             read += n;
-            if (read > MaxResponseBytes) throw new IOException("The MCP server's answer is larger than Lapillos takes.");
+            if (read > MaxResponseBytes)
+            {
+                throw new IOException("The MCP server's answer is larger than Lapillos takes.");
+            }
+
             return n;
         }
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) inner.Dispose();
+            if (disposing)
+            {
+                inner.Dispose();
+            }
+
             base.Dispose(disposing);
         }
     }

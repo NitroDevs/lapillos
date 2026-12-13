@@ -1,10 +1,10 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Net;
-using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Web;
+
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -25,7 +25,10 @@ public sealed class OffsiteBackupTests : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        if (app is not null) await app.DisposeAsync();
+        if (app is not null)
+        {
+            await app.DisposeAsync();
+        }
     }
 
     [Fact]
@@ -49,13 +52,13 @@ public sealed class OffsiteBackupTests : IAsyncDisposable
 
         await Backup(app).RunAsync(CancellationToken.None);
 
-        Assert.Equal((long)DataVersion.Current, await ReadAsync(Assert.Single(storage.Files).Value, "PRAGMA user_version"));
+        Assert.Equal(DataVersion.Current, await ReadAsync(Assert.Single(storage.Files).Value, "PRAGMA user_version"));
     }
 
     [Fact]
     public async Task No_copy_is_made_of_a_database_the_server_holds()
     {
-        var database = Path.Combine(Path.GetTempPath(), $"lapillos-held-{Guid.NewGuid()}.db");
+        string database = Path.Combine(Path.GetTempPath(), $"lapillos-held-{Guid.NewGuid()}.db");
         try
         {
             await using (var connection = new SqliteConnection($"Data Source={database};Pooling=false"))
@@ -78,7 +81,10 @@ public sealed class OffsiteBackupTests : IAsyncDisposable
             await DisposeAsync();
             app = null;
             SqliteConnection.ClearAllPools();
-            foreach (var file in Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(database) + "*")) File.Delete(file);
+            foreach (string file in Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(database) + "*"))
+            {
+                File.Delete(file);
+            }
         }
     }
 
@@ -109,7 +115,7 @@ public sealed class OffsiteBackupTests : IAsyncDisposable
         var app = await StartAsync("--Backup:Keep", "2");
 
         var made = new List<string>();
-        for (var i = 0; i < 4; i++)
+        for (int i = 0; i < 4; i++)
         {
             await Backup(app).RunAsync(CancellationToken.None);
             made.Add($"lapillos/lapillos-{clock.Now:yyyyMMdd-HHmmss}Z.db.gz");
@@ -197,7 +203,7 @@ public sealed class OffsiteBackupTests : IAsyncDisposable
     [Fact]
     public void Signs_as_awss_example_of_getting_an_object()
     {
-        var authorization = SigV4.Authorization("GET", "/test.txt", "", Headers(("range", "bytes=0-9")), Empty,
+        string authorization = SigV4.Authorization("GET", "/test.txt", "", Headers(("range", "bytes=0-9")), Empty,
             ExampleDate, "us-east-1", ExampleKeyId, ExampleSecret);
 
         Assert.Equal("AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20130524/us-east-1/s3/aws4_request,"
@@ -208,9 +214,9 @@ public sealed class OffsiteBackupTests : IAsyncDisposable
     [Fact]
     public void Signs_as_awss_example_of_listing_objects()
     {
-        var query = SigV4.CanonicalQuery([("prefix", "J"), ("max-keys", "2")]);
+        string query = SigV4.CanonicalQuery([("prefix", "J"), ("max-keys", "2")]);
 
-        var authorization = SigV4.Authorization("GET", "/", query, Headers(), Empty, ExampleDate, "us-east-1", ExampleKeyId, ExampleSecret);
+        string authorization = SigV4.Authorization("GET", "/", query, Headers(), Empty, ExampleDate, "us-east-1", ExampleKeyId, ExampleSecret);
 
         Assert.Equal("max-keys=2&prefix=J", query);
         Assert.EndsWith("Signature=34b48302e7b5fa45bde8084f4b7868a86f0a534bc59db6670ed5711ef69dc6f7", authorization);
@@ -223,7 +229,7 @@ public sealed class OffsiteBackupTests : IAsyncDisposable
         var headers = Headers(("date", "Fri, 24 May 2013 00:00:00 GMT"), ("x-amz-storage-class", "REDUCED_REDUNDANCY"));
         headers["x-amz-content-sha256"] = hash;
 
-        var authorization = SigV4.Authorization("PUT", "/" + SigV4.Escape("test$file.text"), "", headers, hash, ExampleDate,
+        string authorization = SigV4.Authorization("PUT", "/" + SigV4.Escape("test$file.text"), "", headers, hash, ExampleDate,
             "us-east-1", ExampleKeyId, ExampleSecret);
 
         Assert.Equal(
@@ -246,7 +252,11 @@ public sealed class OffsiteBackupTests : IAsyncDisposable
             ["x-amz-content-sha256"] = Empty,
             ["x-amz-date"] = "20130524T000000Z",
         };
-        foreach (var (name, value) in more) headers[name] = value;
+        foreach (var (name, value) in more)
+        {
+            headers[name] = value;
+        }
+
         return headers;
     }
 
@@ -265,12 +275,15 @@ public sealed class OffsiteBackupTests : IAsyncDisposable
 
     private static async Task<long> ReadAsync(byte[] compressed, string query)
     {
-        var file = Path.Combine(Path.GetTempPath(), $"lapillos-copy-{Guid.NewGuid()}.db");
+        string file = Path.Combine(Path.GetTempPath(), $"lapillos-copy-{Guid.NewGuid()}.db");
         try
         {
             await using (var target = File.Create(file))
             await using (var gzip = new GZipStream(new MemoryStream(compressed), CompressionMode.Decompress))
+            {
                 await gzip.CopyToAsync(target);
+            }
+
             await using var connection = new SqliteConnection($"Data Source={file};Pooling=false");
             await connection.OpenAsync();
             await using var count = connection.CreateCommand();
@@ -292,7 +305,7 @@ public sealed class OffsiteBackupTests : IAsyncDisposable
     /// <summary>A bucket in memory, answering path-style requests as S3's API does.</summary>
     private sealed class FakeStorage : HttpMessageHandler
     {
-        public SortedDictionary<string, byte[]> Files { get; } = new(StringComparer.Ordinal);
+        public SortedDictionary<string, byte[]> Files { get; } = [with(StringComparer.Ordinal)];
         public List<(string Method, string Address, byte[] Body, string ContentHash, string Authorization)> Requests { get; } = [];
         public int PageSize { get; set; } = 1000;
         public string? Refuse { get; set; }
@@ -300,16 +313,18 @@ public sealed class OffsiteBackupTests : IAsyncDisposable
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
-            var body = request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(ct);
+            byte[] body = request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(ct);
             Requests.Add((request.Method.Method, request.RequestUri!.AbsoluteUri, body,
                 request.Headers.GetValues("x-amz-content-sha256").Single(), request.Headers.GetValues("Authorization").Single()));
 
             if (Refuse is not null || (RefuseDeletes && request.Method == HttpMethod.Delete))
+            {
                 return Error(HttpStatusCode.Forbidden, Refuse ?? "AccessDenied");
+            }
 
-            var path = request.RequestUri.AbsolutePath;
+            string path = request.RequestUri.AbsolutePath;
             Assert.StartsWith($"/{Bucket}", path);
-            var key = Uri.UnescapeDataString(path[(Bucket.Length + 1)..].TrimStart('/'));
+            string key = Uri.UnescapeDataString(path[(Bucket.Length + 1)..].TrimStart('/'));
 
             if (request.Method == HttpMethod.Put)
             {
@@ -327,17 +342,24 @@ public sealed class OffsiteBackupTests : IAsyncDisposable
         private HttpResponseMessage List(System.Collections.Specialized.NameValueCollection query)
         {
             Assert.Equal("2", query["list-type"]);
-            var prefix = query["prefix"] ?? "";
-            var after = query["continuation-token"];
+            string prefix = query["prefix"] ?? "";
+            string? after = query["continuation-token"];
             var matching = Files.Where(f => f.Key.StartsWith(prefix, StringComparison.Ordinal))
                 .Where(f => after is null || string.CompareOrdinal(f.Key, after) > 0).ToList();
             var page = matching.Take(PageSize).ToList();
-            var truncated = matching.Count > page.Count;
+            bool truncated = matching.Count > page.Count;
 
             var xml = new StringBuilder($"""<?xml version="1.0" encoding="UTF-8"?><ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Name>{Bucket}</Name><Prefix>{prefix}</Prefix><KeyCount>{page.Count}</KeyCount><IsTruncated>{(truncated ? "true" : "false")}</IsTruncated>""");
-            if (truncated) xml.Append($"<NextContinuationToken>{page[^1].Key}</NextContinuationToken>");
+            if (truncated)
+            {
+                xml.Append($"<NextContinuationToken>{page[^1].Key}</NextContinuationToken>");
+            }
+
             foreach (var (key, bytes) in page)
+            {
                 xml.Append($"<Contents><Key>{key}</Key><LastModified>{DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture)}</LastModified><Size>{bytes.Length}</Size></Contents>");
+            }
+
             xml.Append("</ListBucketResult>");
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(xml.ToString(), Encoding.UTF8, "application/xml") };
         }

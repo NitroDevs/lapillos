@@ -49,7 +49,7 @@ public class StartupCheckTests
     [Fact]
     public async Task Nothing_is_written_to_disk_before_the_settings_are_checked()
     {
-        var folder = Path.Combine(Path.GetTempPath(), $"lapillos-unstarted-{Guid.NewGuid()}");
+        string folder = Path.Combine(Path.GetTempPath(), $"lapillos-unstarted-{Guid.NewGuid()}");
 
         await Assert.ThrowsAsync<SettingsException>(() =>
             RunningApp.StartAsync("--AllowedHosts", "*", "--Database:Path", Path.Combine(folder, "lapillos.db")));

@@ -12,7 +12,10 @@ public static class StartupChecks
         var problems = AllowedHostsProblems(config, environment).Concat(signIn.Problems()).Concat(email.Problems()).Concat(access.Problems()).Concat(Readers.Problems(config))
             .Concat(config.BackupSettings().Problems()).Concat(DatabaseEndpoints.Problems(config)).Concat(SourceAccess.Problems(config))
             .ToList();
-        if (problems.Count > 0) throw new SettingsException(problems);
+        if (problems.Count > 0)
+        {
+            throw new SettingsException(problems);
+        }
     }
 
     /// <summary>
@@ -21,15 +24,22 @@ public static class StartupChecks
     /// </summary>
     private static IEnumerable<string> AllowedHostsProblems(IConfiguration config, IHostEnvironment environment)
     {
-        if (!environment.IsProduction() || config.GetValue<bool>("AllowAnyHost")) yield break;
+        if (!environment.IsProduction() || config.GetValue<bool>("AllowAnyHost"))
+        {
+            yield break;
+        }
 
-        var hosts = (config["AllowedHosts"] ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        string[] hosts = (config["AllowedHosts"] ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (hosts.Length == 0)
+        {
             yield return "AllowedHosts is not set. Set it to the addresses people use, such as lapillos.example.com, " +
                 "separated by semicolons.";
+        }
         else if (hosts.Contains("*"))
+        {
             yield return "AllowedHosts includes \"*\", so the server would answer any address. Set it to the addresses " +
                 "people use, such as lapillos.example.com, separated by semicolons, or set AllowAnyHost=true to allow any " +
                 "address on purpose.";
+        }
     }
 }

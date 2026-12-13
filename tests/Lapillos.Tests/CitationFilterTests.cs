@@ -1,5 +1,3 @@
-using Lapillos;
-
 namespace Lapillos.Tests;
 
 public class CitationFilterTests
@@ -36,11 +34,11 @@ public class CitationFilterTests
     [InlineData("Many spaces before      [7] and   [1].")]
     public void Streaming_gives_the_same_text_as_all_at_once(string written)
     {
-        var whole = Filter(written, [1, 2]);
-        for (var size = 1; size < 6; size++)
+        string whole = Filter(written, [1, 2]);
+        for (int size = 1; size < 6; size++)
         {
             var filter = new CitationFilter([1, 2]);
-            var streamed = string.Concat(written.Chunk(size).Select(c => filter.Add(new string(c)))) + filter.Finish();
+            string streamed = string.Concat(written.Chunk(size).Select(c => filter.Add(new string(c)))) + filter.Finish();
             Assert.Equal(whole, streamed);
         }
     }

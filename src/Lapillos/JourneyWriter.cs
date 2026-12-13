@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text;
 using System.Threading.Channels;
+
 using Microsoft.EntityFrameworkCore;
 
 namespace Lapillos;
@@ -55,7 +56,11 @@ public class JourneyWriter(
             journey.Concepts.Clear();
             journey.CrossLinks.Clear();
             journey.Visits.Clear();
-            foreach (var concept in concepts) concept.Sections.Clear();
+            foreach (var concept in concepts)
+            {
+                concept.Sections.Clear();
+            }
+
             db.Add(journey);
             await db.SaveChangesAsync();
             foreach (var concept in concepts)
@@ -78,7 +83,11 @@ public class JourneyWriter(
                 journey.PickUpAt(lastRead);
                 await db.SaveChangesAsync();
             }
-            foreach (var concept in concepts) await db.IndexAsync(concept);
+            foreach (var concept in concepts)
+            {
+                await db.IndexAsync(concept);
+            }
+
             await transaction.CommitAsync();
         }
         finally
@@ -109,7 +118,7 @@ public class JourneyWriter(
             await using var transaction = await db.Database.BeginTransactionAsync();
             await db.RemoveFromSearchAsync(await journey.SelectMany(j => j.Concepts).Select(c => c.Id).ToListAsync());
             // Its Concepts, Sections and Cross-links go with it, by the database's cascading deletes.
-            var deleted = await journey.ExecuteDeleteAsync() > 0;
+            bool deleted = await journey.ExecuteDeleteAsync() > 0;
             await transaction.CommitAsync();
             return deleted;
         }
@@ -167,28 +176,37 @@ public class JourneyWriter(
         Concept? existing = null;
         Concept? topic = null;
         CrossLink? link = null;
-        var found = await ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) =>
+        bool found = await ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) =>
         {
             var expected = kind == RequestKind.Explore ? ExplorationStatus.Unexplored : ExplorationStatus.Reading;
-            if (concept.Status != expected || _writing.ContainsKey(concept.Id)) return;
+            if (concept.Status != expected || _writing.ContainsKey(concept.Id))
+            {
+                return;
+            }
 
             var part = section is null ? null : concept.Sections.Find(s => s.Position == section);
             if (kind is RequestKind.OwnTopic or RequestKind.Highlight)
             {
-                if (part is null) return;
+                if (part is null)
+                {
+                    return;
+                }
                 // Named before, so it is never named again.
                 topic = highlight is null ? part.Topic : journey.FindHighlighted(concept, highlight);
                 if (topic is not null)
                 {
                     if (highlight is not null)
+                    {
                         journey.MakeTopic(concept, part, highlight, start, new(topic.Name, ""), DateTime.UtcNow);
+                    }
+
                     return;
                 }
             }
 
             if (kind == RequestKind.Explore)
             {
-                var linksBefore = journey.CrossLinks.Count;
+                int linksBefore = journey.CrossLinks.Count;
                 var shown = journey.Resolve(concept, DateTime.UtcNow);
                 if (shown != concept)
                 {
@@ -201,7 +219,11 @@ public class JourneyWriter(
             request = journey.RequestFor(concept, kind, question, part, highlight);
         });
 
-        if (request is not null && grant is not null) request = request with { Grant = grant };
+        if (request is not null && grant is not null)
+        {
+            request = request with { Grant = grant };
+        }
+
         var events = Channel.CreateUnbounded<JourneyEvent>();
         if (existing is not null)
         {
@@ -261,8 +283,12 @@ public class JourneyWriter(
                             complete.Asset is null ? null : View.Of(complete.Asset), complete.Zotero, complete.Model ?? model.Name,
                             complete.Provider, complete.Sources));
                         break;
-                    case SummaryEvent s: about = s; break;
-                    case CrossLinksEvent l: links = l.Links; break;
+                    case SummaryEvent s:
+                        about = s;
+                        break;
+                    case CrossLinksEvent l:
+                        links = l.Links;
+                        break;
                     case RelatedTopicsEvent named when section is { } position:
                         events.TryWrite(await MakeTopicAsync(
                             journeyId, ownerId, conceptId, position, request.Highlight, start, named.Topics.Single(), reader));
@@ -287,8 +313,16 @@ public class JourneyWriter(
     private async Task RecordAsync(Guid journeyId, int conceptId, RequestKind kind, ConcurrentQueue<ModelUsage> used)
     {
         List<ModelUsage> calls = [];
-        while (used.TryDequeue(out var call)) calls.Add(call);
-        if (spending is null || calls.Count == 0) return;
+        while (used.TryDequeue(out var call))
+        {
+            calls.Add(call);
+        }
+
+        if (spending is null || calls.Count == 0)
+        {
+            return;
+        }
+
         try
         {
             await spending.RecordAsync(calls, journeyId, conceptId, kind);
@@ -334,15 +368,26 @@ public class JourneyWriter(
     {
         ConceptRequest? basis = null;
         List<string> earlier = [];
-        var found = await ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) =>
+        bool found = await ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) =>
         {
-            if (concept.Status != ExplorationStatus.Reading || _writing.ContainsKey(concept.Id)) return;
+            if (concept.Status != ExplorationStatus.Reading || _writing.ContainsKey(concept.Id))
+            {
+                return;
+            }
+
             _writing[concept.Id] = RequestKind.Refresh;
             basis = journey.RequestFor(concept, RequestKind.Refresh);
             earlier = [.. concept.Sections.OrderBy(s => s.Position).Select(s => s.Text)];
         });
-        if (basis is null) return new(found, null);
-        if (grant is not null) basis = basis with { Grant = grant };
+        if (basis is null)
+        {
+            return new(found, null);
+        }
+
+        if (grant is not null)
+        {
+            basis = basis with { Grant = grant };
+        }
 
         var events = Channel.CreateUnbounded<JourneyEvent>();
         _ = Task.Run(() => RewriteAsync(journeyId, ownerId, conceptId, basis, earlier, events.Writer));
@@ -390,7 +435,7 @@ public class JourneyWriter(
                 await RecordAsync(journeyId, conceptId, RequestKind.Refresh, used);
             }
 
-            var version = 0;
+            int version = 0;
             var refreshedAt = DateTime.UtcNow;
             await ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) => version = journey.Refresh(concept, rewritten, refreshedAt));
             last = version > 0
@@ -405,7 +450,11 @@ public class JourneyWriter(
         await RecordAsync(journeyId, conceptId, RequestKind.Refresh, used);
         _writing.TryRemove(conceptId, out _);
         events.TryWrite(last);
-        if (last is RefreshedEvent) events.TryWrite(new FinishedEvent());
+        if (last is RefreshedEvent)
+        {
+            events.TryWrite(new FinishedEvent());
+        }
+
         events.Complete();
     }
 
@@ -417,8 +466,14 @@ public class JourneyWriter(
         var result = Restored.NotFound;
         await ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) =>
         {
-            if (_writing.ContainsKey(concept.Id)) result = Restored.Busy;
-            else if (journey.Restore(concept, version, DateTime.UtcNow)) result = Restored.Done;
+            if (_writing.ContainsKey(concept.Id))
+            {
+                result = Restored.Busy;
+            }
+            else if (journey.Restore(concept, version, DateTime.UtcNow))
+            {
+                result = Restored.Done;
+            }
         });
         return result;
     }
@@ -448,7 +503,7 @@ public class JourneyWriter(
         List<CrossLink> newLinks = [];
         await ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) =>
         {
-            var crossLinks = journey.CrossLinks.Count;
+            int crossLinks = journey.CrossLinks.Count;
             var section = concept.Sections.Single(s => s.Position == position);
             topics = [highlight is null
                 ? journey.MakeTopic(concept, section, named, DateTime.UtcNow, reader)
@@ -467,7 +522,11 @@ public class JourneyWriter(
             await using var scope = scopes.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
             var journey = await LoadAsync(db, journeyId, ownerId, conceptId);
-            if (journey?.Concepts.Find(c => c.Id == conceptId) is not { } concept) return false;
+            if (journey?.Concepts.Find(c => c.Id == conceptId) is not { } concept)
+            {
+                return false;
+            }
+
             await using var transaction = await db.Database.BeginTransactionAsync();
             change(journey, concept);
             await db.SaveChangesAsync();
@@ -484,7 +543,11 @@ public class JourneyWriter(
     private async Task<KnowledgeJourney?> LoadAsync(LapillosDb db, Guid journeyId, Guid ownerId, int? withTextOf)
     {
         var journey = await db.FindJourneyAsync(journeyId, ownerId, withTextOf);
-        foreach (var concept in journey?.Concepts ?? []) concept.IsWriting = _writing.ContainsKey(concept.Id);
+        foreach (var concept in journey?.Concepts ?? [])
+        {
+            concept.IsWriting = _writing.ContainsKey(concept.Id);
+        }
+
         return journey;
     }
 }

@@ -127,20 +127,20 @@ public record SourceFinding(IReadOnlyList<Passage> Passages, SourceUse? Failure 
 /// </summary>
 public interface ISource
 {
-    SourceManifest Manifest { get; }
+    public SourceManifest Manifest { get; }
 
     /// <summary>
     /// Passages about a Concept, each with <see cref="Passage.SourceId"/> set to this Source's id. Never throws for the
     /// Source's own failures: those come back as the finding's Failure. Throws only when <paramref name="ct"/> is cancelled.
     /// </summary>
-    Task<SourceFinding> FindAsync(SourceQuery query, CancellationToken ct);
+    public Task<SourceFinding> FindAsync(SourceQuery query, CancellationToken ct);
 }
 
 /// <summary>A Source that can give a picture to go with its first Passage.</summary>
 public interface IMediaSource : ISource
 {
     /// <summary>The picture for a finding's <see cref="SourceFinding.MediaKey"/>. Nothing if there is none: never throws.</summary>
-    Task<Asset?> AssetAsync(SourceFinding finding, CancellationToken ct);
+    public Task<Asset?> AssetAsync(SourceFinding finding, CancellationToken ct);
 }
 
 /// <summary>An item a Source can be browsed by, such as a repository, a project in it, or a package it depends on.</summary>
@@ -160,19 +160,19 @@ public record ConceptAnchor(string SourceId, string ItemKey);
 public interface IExplorableSource : ISource
 {
     /// <summary>The items listed under one, or the Source's top items when the key is empty. Empty for a key it doesn't know.</summary>
-    Task<IReadOnlyList<SourceItem>> ChildrenAsync(string? parentKey, CancellationToken ct);
+    public Task<IReadOnlyList<SourceItem>> ChildrenAsync(string? parentKey, CancellationToken ct);
 
     /// <summary>One item, or nothing when the Source doesn't have it now.</summary>
-    Task<SourceItem?> ItemAsync(string key, CancellationToken ct);
+    public Task<SourceItem?> ItemAsync(string key, CancellationToken ct);
 
     /// <summary>
     /// The items, among those under <paramref name="scopeKey"/>'s top item, whose names are among those given, by name,
     /// so that topics the model suggests can be tied to them.
     /// </summary>
-    IReadOnlyDictionary<string, SourceItem> Match(string scopeKey, IEnumerable<string> names);
+    public IReadOnlyDictionary<string, SourceItem> Match(string scopeKey, IEnumerable<string> names);
 
     /// <summary>The items near one that are worth suggesting as topics from it.</summary>
-    IReadOnlyList<SourceItem> Neighbours(string key);
+    public IReadOnlyList<SourceItem> Neighbours(string key);
 }
 
 /// <summary>Every Source this build knows, switched on or not, by id.</summary>
@@ -194,7 +194,11 @@ public static partial class SourceCatalog
     /// <summary>The address a Passage leads to, when its Source builds one and it is https on one of its link hosts.</summary>
     public static string? LinkOf(Passage passage)
     {
-        if (Find(passage.SourceId) is not { } manifest || manifest.Link(passage) is not { } link) return null;
+        if (Find(passage.SourceId) is not { } manifest || manifest.Link(passage) is not { } link)
+        {
+            return null;
+        }
+
         return link.Length <= MapLimits.Link && Uri.TryCreate(link, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps
             && manifest.LinkHosts.Contains(url.Host, StringComparer.Ordinal) && url.IsDefaultPort && url.UserInfo.Length == 0
             ? link
@@ -246,25 +250,39 @@ public static class SourceEndpoints
     public static IServiceCollection AddSources(this IServiceCollection services, IConfiguration config)
     {
         if (config.GetValue<bool>("Wikipedia:Scripted"))
+        {
             services.AddSingleton<IWikipedia, ScriptedWikipedia>();
+        }
         else
+        {
             services.AddSingleton<IWikipedia>(s => new WikipediaClient(
                 config["Wikipedia:Contact"]!, s.GetRequiredService<ILogger<WikipediaClient>>()));
+        }
+
         services.AddSingleton<ISource>(s => new WikipediaSource(s.GetRequiredService<IWikipedia>()));
 
         if (config.GetValue<bool>("Zotero:Scripted"))
+        {
             services.AddSingleton<IZotero, ScriptedZotero>();
+        }
         else if (ZoteroSettings.From(config) is { } zotero)
+        {
             services.AddSingleton<IZotero>(s => new ZoteroClient(zotero, s.GetRequiredService<ILogger<ZoteroClient>>()));
+        }
+
         if (services.Any(d => d.ServiceType == typeof(IZotero)))
+        {
             services.AddSingleton<ISource>(s => new ZoteroSource(s.GetRequiredService<IZotero>()));
+        }
 
         if (KenticoDocsSettings.From(config) is { } kentico)
+        {
             services.AddSingleton<ISource>(s => new KenticoDocsSource(
                 kentico.Scripted
                     ? new ScriptedKenticoDocs()
                     : new McpTools(kentico.Url, new HashSet<string> { KenticoDocsSource.SearchTool }, s.GetRequiredService<ILoggerFactory>()),
                 s.GetRequiredService<ILogger<KenticoDocsSource>>()));
+        }
 
         if (GitSettings.From(config) is { } git)
         {
@@ -302,9 +320,12 @@ public static class SourceEndpoints
             string id, string? parent, SourceRegistry sources, SourceAccess access, CurrentPerson me, CancellationToken ct) =>
         {
             var grant = access.For(me);
-            var key = string.IsNullOrEmpty(parent) ? null : parent;
+            string? key = string.IsNullOrEmpty(parent) ? null : parent;
             if (sources.Find(id) is not IExplorableSource source || (key is null ? !grant.MayUse(id) : !grant.MayUseItem(id, key)))
+            {
                 return Results.NotFound();
+            }
+
             return Results.Json((await source.ChildrenAsync(key, ct)).Where(i => grant.MayUseItem(id, i.Key)), JourneyEndpoints.Json);
         });
         app.MapGet("/api/sources/{id}/item", async (
@@ -315,14 +336,21 @@ public static class SourceEndpoints
 
         app.MapGet("/api/sources/git/repositories", (IServiceProvider services, SourceAccess access, CurrentPerson me) =>
         {
-            if (services.GetService<RepositoryLibrary>() is not { } library) return Results.NotFound();
+            if (services.GetService<RepositoryLibrary>() is not { } library)
+            {
+                return Results.NotFound();
+            }
+
             var grant = access.For(me);
             return Results.Json(library.Views().Where(v => grant.MayUseItem(GitRepositorySource.Id, v.Id)), JourneyEndpoints.Json);
         });
         app.MapPost("/api/sources/git/repositories/{owner}/{repo}/update", (string owner, string repo, IServiceProvider services) =>
         {
             if (services.GetService<RepositoryLibrary>() is not { } library || RepositoryName.Parse($"{owner}/{repo}") is not { } name)
+            {
                 return Results.NotFound();
+            }
+
             return library.AskUpdate(name, DateTime.UtcNow) switch
             {
                 RepositoryLibrary.Asked.Started => Results.Accepted(),

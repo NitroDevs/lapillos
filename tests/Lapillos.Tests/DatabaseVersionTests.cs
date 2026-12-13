@@ -1,10 +1,10 @@
 using System.IO.Compression;
 using System.Net;
-using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -42,7 +42,11 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        foreach (var app in apps) await app.DisposeAsync();
+        foreach (var app in apps)
+        {
+            await app.DisposeAsync();
+        }
+
         SqliteConnection.ClearAllPools();
         Directory.Delete(folder, recursive: true);
     }
@@ -91,9 +95,9 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
     {
         await MakeAndStopAsync();
 
-        var layout = Layout(Database);
+        string layout = Layout(Database);
 
-        Assert.True(Layouts.TryGetValue(DataVersion.Current, out var known) && known == layout,
+        Assert.True(Layouts.TryGetValue(DataVersion.Current, out string? known) && known == layout,
             $"The database's tables are not those of version {DataVersion.Current}. If they changed, raise DataVersion.Current, " +
             $"and add the new version to {nameof(Layouts)} with the hash {layout}.");
     }
@@ -105,7 +109,7 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
     public async Task A_database_of_another_version_is_left_as_it_is_and_the_api_waits(int version, string problem, string message)
     {
         MakeDatabase(Database, version);
-        var before = Fingerprint();
+        string before = Fingerprint();
 
         var app = await StartAsync();
 
@@ -131,7 +135,7 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
     public async Task A_file_that_isnt_a_database_is_held_too()
     {
         File.WriteAllText(Database, "not a database, but long enough for SQLite to look at its header and refuse it");
-        var before = Fingerprint();
+        string before = Fingerprint();
 
         var app = await StartAsync();
 
@@ -147,7 +151,7 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
     public async Task While_held_every_api_request_but_the_databases_waits_and_the_web_app_is_still_served()
     {
         MakeDatabase(Database, 0);
-        var web = Directory.CreateDirectory(Path.Combine(folder, "web")).FullName;
+        string web = Directory.CreateDirectory(Path.Combine(folder, "web")).FullName;
         File.WriteAllText(Path.Combine(web, "index.html"), "<!doctype html><title>Lapillos</title>");
 
         var app = await StartAsync("--webroot", web);
@@ -165,7 +169,7 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         MakeDatabase(Database, 0);
         var app = await StartAsync();
 
-        foreach (var confirm in new object?[] { null, new { }, new { confirm = "" }, new { confirm = "other.db" }, new { confirm = "LAPILLOS.DB" } })
+        foreach (object? confirm in new object?[] { null, new { }, new { confirm = "" }, new { confirm = "other.db" }, new { confirm = "LAPILLOS.DB" } })
         {
             var refused = confirm is null
                 ? await app.Client.PostAsync("/api/database/delete", null)
@@ -194,7 +198,7 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
     public async Task Renaming_keeps_the_old_database_beside_the_new_one_with_its_version_and_the_time()
     {
         MakeDatabase(Database, 13);
-        var before = Hash(Database);
+        string before = Hash(Database);
         var clock = new Clock();
         var app = await StartAsync(s => s.AddSingleton<TimeProvider>(clock));
 
@@ -214,7 +218,7 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
     public async Task A_held_database_can_be_downloaded_as_it_is_to_keep_it_elsewhere()
     {
         MakeDatabase(Database, 7);
-        var before = Fingerprint();
+        string before = Fingerprint();
         var app = await StartAsync(s => s.AddSingleton<TimeProvider>(new Clock()));
 
         var copy = await app.Client.GetAsync("/api/database/copy");
@@ -226,7 +230,11 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         var entry = Assert.Single(zip.Entries);
         Assert.Equal("lapillos.db", entry.FullName);
         using var copied = new MemoryStream();
-        await using (var opened = await entry.OpenAsync()) await opened.CopyToAsync(copied);
+        await using (var opened = await entry.OpenAsync())
+        {
+            await opened.CopyToAsync(copied);
+        }
+
         Assert.Equal(Hash(Database), Convert.ToHexString(SHA256.HashData(copied.ToArray())));
         Assert.Equal(before, Fingerprint());
 
@@ -271,7 +279,7 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
     public async Task Another_sites_page_cant_choose(string choice)
     {
         MakeDatabase(Database, 0);
-        var before = Fingerprint();
+        string before = Fingerprint();
         var app = await StartAsync();
         var request = new HttpRequestMessage(HttpMethod.Post, $"/api/database/{choice}")
         {
@@ -344,7 +352,7 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         // A database of this layout, stamped as the version before, stands in for one a step behind.
         await MakeAndStopAsync();
         SetUserVersion(Database, Behind);
-        var before = Hash(Database);
+        string before = Hash(Database);
         var ran = new List<int>();
         var upgrades = new DatabaseUpgrades(new Dictionary<int, DatabaseUpgrade>
         {
@@ -373,7 +381,7 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
     {
         await MakeAndStopAsync();
         SetUserVersion(Database, Behind);
-        var before = Fingerprint();
+        string before = Fingerprint();
         var upgrades = new DatabaseUpgrades(new Dictionary<int, DatabaseUpgrade>
         {
             [Behind] = (_, _) => throw new InvalidOperationException("The upgrade broke"),
@@ -494,8 +502,11 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         using var reader = command.ExecuteReader();
         var all = new StringBuilder();
         while (reader.Read())
+        {
             all.Append(reader.GetString(0)).Append('|').Append(reader.GetString(1)).Append('|').Append(reader.GetString(2)).Append('|')
                 .Append(reader.IsDBNull(3) ? "" : reader.GetString(3).ReplaceLineEndings("\n")).Append('\n');
+        }
+
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(all.ToString())));
     }
 

@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Lapillos;
 
 namespace Lapillos.Tests;
 
@@ -170,8 +169,11 @@ public class OpenAiProviderTests
         var before = names.ToDictionary(n => n, Environment.GetEnvironmentVariable);
         try
         {
-            foreach (var name in names)
+            foreach (string name in names)
+            {
                 Environment.SetEnvironmentVariable(name, name == "OPENAI_BASE_URL" ? "https://elsewhere.example/v1" : "from-environment");
+            }
+
             var recorder = Answer("{}");
 
             await New(recorder).GetJsonAsync("rules", "input", Schema, CancellationToken.None);
@@ -184,7 +186,10 @@ public class OpenAiProviderTests
         }
         finally
         {
-            foreach (var (name, value) in before) Environment.SetEnvironmentVariable(name, value);
+            foreach (var (name, value) in before)
+            {
+                Environment.SetEnvironmentVariable(name, value);
+            }
         }
     }
 
@@ -218,7 +223,11 @@ public class OpenAiProviderTests
             sequence_number = 0,
             response = new
             {
-                id = "resp_1", @object = "response", created_at = 1765000000, status, model = Model,
+                id = "resp_1",
+                @object = "response",
+                created_at = 1765000000,
+                status,
+                model = Model,
                 output = JsonNode.Parse(output),
                 incomplete_details = incomplete is null ? null : JsonNode.Parse(incomplete),
                 error = error is null ? null : JsonNode.Parse(error),

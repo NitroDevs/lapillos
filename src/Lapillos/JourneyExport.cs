@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+
 using Microsoft.EntityFrameworkCore;
 
 namespace Lapillos;
@@ -106,8 +107,8 @@ public record JourneyExport(
         public static PassagePart Of(Passage p, bool keepText = true)
         {
             var shown = View.Of(p);
-            var keptBack = !keepText && SourceCatalog.IsPersonal(p.SourceId, p.ItemKey);
-            var wikipedia = p.SourceId == WikipediaSource.Id;
+            bool keptBack = !keepText && SourceCatalog.IsPersonal(p.SourceId, p.ItemKey);
+            bool wikipedia = p.SourceId == WikipediaSource.Id;
             return new(
                 p.Number, p.SourceId, p.Title, p.Heading, keptBack ? "" : p.Text, p.RetrievedAt, p.Locator, p.ItemKey, p.Byline,
                 p.Handle, p.Presentation, shown.Link, keptBack,
@@ -171,13 +172,23 @@ public record JourneyExport(
     public static string FileName(string journeyName, DateTime day)
     {
         var name = new StringBuilder();
-        foreach (var c in journeyName.Normalize(NormalizationForm.FormC))
+        foreach (char c in journeyName.Normalize(NormalizationForm.FormC))
         {
-            if (char.IsLetterOrDigit(c)) name.Append(char.ToLowerInvariant(c));
-            else if (name.Length > 0 && name[^1] != '-') name.Append('-');
+            if (char.IsLetterOrDigit(c))
+            {
+                name.Append(char.ToLowerInvariant(c));
+            }
+            else if (name.Length > 0 && name[^1] != '-')
+            {
+                name.Append('-');
+            }
         }
-        var slug = name.ToString().Trim('-');
-        if (slug.Length > 60) slug = slug[..60].TrimEnd('-');
+        string slug = name.ToString().Trim('-');
+        if (slug.Length > 60)
+        {
+            slug = slug[..60].TrimEnd('-');
+        }
+
         return $"lapillos-{(slug.Length == 0 ? "journey" : slug)}-{day:yyyy-MM-dd}.json";
     }
 }

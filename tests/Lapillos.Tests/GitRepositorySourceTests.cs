@@ -1,10 +1,9 @@
 using System.Formats.Tar;
 using System.IO.Compression;
 using System.Net;
-using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
-using Lapillos;
+
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -26,7 +25,7 @@ public sealed class GitRepositorySourceTests : IDisposable
 
     private async Task<RepositoryIndex> IndexAsync(byte[] archive, IReadOnlyList<string>? skip = null)
     {
-        var file = Path.Combine(folder, $"{Guid.NewGuid()}.sqlite");
+        string file = Path.Combine(folder, $"{Guid.NewGuid()}.sqlite");
         await RepositoryIndexer.BuildAsync(new MemoryStream(archive), file, Example, ScriptedGitHub.Commit, skip, CancellationToken.None);
         return new RepositoryIndex(file);
     }
@@ -175,8 +174,8 @@ public sealed class GitRepositorySourceTests : IDisposable
     [Fact]
     public void Each_passage_links_to_its_file_and_lines_at_its_commit_and_nowhere_else()
     {
-        Passage Of(string key, string locator) => new(1, "t", null, "x", locator, DateTime.UnixEpoch) { SourceId = "git", ItemKey = key };
-        var commit = ScriptedGitHub.Commit;
+        static Passage Of(string key, string locator) => new(1, "t", null, "x", locator, DateTime.UnixEpoch) { SourceId = "git", ItemKey = key };
+        string commit = ScriptedGitHub.Commit;
 
         Assert.Equal($"https://github.com/example/search/blob/{commit}/src/A%20b.cs#L3-L9",
             SourceCatalog.LinkOf(Of("example/search:file:src/A b.cs", $"{commit}:3-9")));
@@ -252,7 +251,7 @@ public sealed class GitRepositorySourceTests : IDisposable
     public async Task An_index_read_before_is_kept_while_github_cant_be_reached_and_not_read_again_for_the_same_commit()
     {
         var (_, library) = await LibraryAsync();
-        var file = library.Ready.Single().File;
+        string file = library.Ready.Single().File;
         var written = File.GetLastWriteTimeUtc(file);
 
         var failing = new RepositoryLibrary(Settings(), new FailingGitHub(), folder, NullLogger<RepositoryLibrary>.Instance);
@@ -284,7 +283,7 @@ public sealed class GitRepositorySourceTests : IDisposable
     [Fact]
     public async Task The_client_asks_only_githubs_api_and_follows_the_archive_only_to_codeload()
     {
-        var commit = ScriptedGitHub.Commit;
+        string commit = ScriptedGitHub.Commit;
         var asked = new List<Uri>();
         var handler = new Handler(request =>
         {
@@ -307,7 +306,10 @@ public sealed class GitRepositorySourceTests : IDisposable
 
         Assert.Equal(commit, await client.CommitOfAsync(Example, "release/1.0", CancellationToken.None));
         await using (var archive = await client.ArchiveAsync(Example, commit, CancellationToken.None))
+        {
             Assert.True((await RepositoryIndexer.BuildAsync(archive, Path.Combine(folder, "x.sqlite"), Example, commit, null, CancellationToken.None)).Files > 0);
+        }
+
         Assert.All(asked, u => Assert.Contains(u.Host, new[] { "api.github.com", "codeload.github.com" }));
 
         Assert.True((await Assert.ThrowsAsync<GitHubException>(() => client.CommitOfAsync(new("other", "gone"), "HEAD", CancellationToken.None))).NotFound);
@@ -346,14 +348,14 @@ public sealed class GitRepositorySourceTests : IDisposable
         Assert.Equal("Example", concept.GetProperty("name").GetString());
         Assert.Equal("example/search:project:src/Example/Example.csproj", concept.GetProperty("anchor").GetProperty("itemKey").GetString());
 
-        var stream = await (await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/explore", null)).Content.ReadAsStringAsync();
+        string stream = await (await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/explore", null)).Content.ReadAsStringAsync();
         Assert.Contains("\"sourceId\":\"git\"", stream);
         var sections = await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{id}/concepts/{root}/sections");
         Assert.Contains(sections[0].GetProperty("passages").EnumerateArray(), p =>
             p.GetProperty("sourceId").GetString() == "git" && p.GetProperty("presentation").GetString() is "Code" or "Prose"
             && p.GetProperty("link").GetString()!.StartsWith("https://github.com/example/search/", StringComparison.Ordinal));
 
-        var export = await app.Client.GetStringAsync($"/api/journeys/{id}/export");
+        string export = await app.Client.GetStringAsync($"/api/journeys/{id}/export");
         Assert.Contains("\"anchor\"", export);
         var imported = await (await app.Client.PostAsync("/api/journeys/import", new StringContent(export, Encoding.UTF8, "application/json")))
             .Content.ReadFromJsonAsync<JsonElement>();
@@ -365,10 +367,14 @@ public sealed class GitRepositorySourceTests : IDisposable
 
     private static async Task<JsonElement> WaitReadyAsync(RunningApp app)
     {
-        for (var i = 0; i < 100; i++)
+        for (int i = 0; i < 100; i++)
         {
             var views = await app.Client.GetFromJsonAsync<JsonElement>("/api/sources/git/repositories");
-            if (views[0].GetProperty("status").GetString() == "Ready") return views;
+            if (views[0].GetProperty("status").GetString() == "Ready")
+            {
+                return views;
+            }
+
             await Task.Delay(100);
         }
         throw new TimeoutException("The scripted repository wasn't read.");

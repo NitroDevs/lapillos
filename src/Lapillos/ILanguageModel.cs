@@ -4,16 +4,16 @@ namespace Lapillos;
 public interface ILanguageModel
 {
     /// <summary>Recorded with everything it writes.</summary>
-    string Name { get; }
+    public string Name { get; }
 
-    IAsyncEnumerable<string> StreamTextAsync(string instructions, string input, CancellationToken ct);
+    public IAsyncEnumerable<string> StreamTextAsync(string instructions, string input, CancellationToken ct);
 
     /// <summary>Returns JSON that matches <paramref name="jsonSchema"/>.</summary>
-    Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct);
+    public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct);
 
     /// <summary>Returns JSON that matches <paramref name="jsonSchema"/>, from the input and a Picture sent with it.</summary>
     /// <exception cref="LanguageModelException">The model can't look at pictures.</exception>
-    Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, CancellationToken ct) =>
+    public Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, CancellationToken ct) =>
         throw new LanguageModelException($"{Name} can't look at pictures.");
 
     /// <summary>
@@ -24,7 +24,7 @@ public interface ILanguageModel
     /// Told what each call to the provider used, once the call has finished, where the provider says. Calls that fail or
     /// are stopped part way may go untold.
     /// </param>
-    ILanguageModel ForRequest(Action<ModelUsage>? used = null) => this;
+    public ILanguageModel ForRequest(Action<ModelUsage>? used = null) => this;
 }
 
 /// <summary>What one call to an AI provider used, as the provider counted it.</summary>
@@ -39,19 +39,19 @@ public record ModelUsage(
 public interface IProviderModel : ILanguageModel
 {
     /// <summary>The provider's name, as the reader knows it and the settings name it, such as Gemini.</summary>
-    string Provider { get; }
+    public string Provider { get; }
 
     /// <summary>
     /// Fails with a <see cref="LanguageModelException"/> if the key isn't accepted or the model isn't offered. Costs
     /// nothing, and doesn't show that the account has credit left.
     /// </summary>
-    Task CheckKeyAsync(CancellationToken ct);
+    public Task CheckKeyAsync(CancellationToken ct);
 
     /// <summary>
     /// Asks for a few words, which costs a small fraction of a cent, to show that the account has credit or quota again.
     /// </summary>
     /// <param name="used">Told what the words used, where the provider says.</param>
-    Task CheckCreditAsync(Action<ModelUsage>? used, CancellationToken ct);
+    public Task CheckCreditAsync(Action<ModelUsage>? used, CancellationToken ct);
 }
 
 /// <summary>What kind of failure a <see cref="LanguageModelException"/> is, for what can be done about it.</summary>

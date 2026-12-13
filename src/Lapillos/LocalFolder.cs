@@ -38,7 +38,10 @@ public static class LocalFolder
     private static readonly EnumerationOptions Listing = new()
     {
         // Hidden files, such as .gitignore and .github, are read as GitHub's archives have them.
-        AttributesToSkip = 0, IgnoreInaccessible = true, RecurseSubdirectories = false, ReturnSpecialDirectories = false,
+        AttributesToSkip = 0,
+        IgnoreInaccessible = true,
+        RecurseSubdirectories = false,
+        ReturnSpecialDirectories = false,
     };
 
     /// <summary>Finds what to read in a folder, without reading it, within the same caps as an archive.</summary>
@@ -49,21 +52,27 @@ public static class LocalFolder
         try
         {
             root = RealPath(folder);
-            if (!Directory.Exists(root)) throw new LocalFolderException("The folder isn't there, or the server can't open it.");
+            if (!Directory.Exists(root))
+            {
+                throw new LocalFolderException("The folder isn't there, or the server can't open it.");
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
         {
             throw new LocalFolderException("The folder isn't there, or the server can't open it.", e);
         }
 
-        var git = GitFolder(root);
+        string? git = GitFolder(root);
         var (head, branch) = git is null ? (null, null) : HeadOf(git, root);
         var top = new IgnoreRules("");
-        if (git is not null && ReadSmall(Path.Combine(git, "info", "exclude"), 64 * 1024) is { } exclude) top.Add(exclude);
+        if (git is not null && ReadSmall(Path.Combine(git, "info", "exclude"), 64 * 1024) is { } exclude)
+        {
+            top.Add(exclude);
+        }
 
         var files = new List<FoundFile>();
         int skipped = 0, entries = 0;
-        var capped = false;
+        bool capped = false;
         var pending = new Stack<(string Path, string Full, IReadOnlyList<IgnoreRules> Rules)>();
         pending.Push(("", root, [top]));
         while (pending.Count > 0 && !capped)
@@ -97,8 +106,8 @@ public static class LocalFolder
                     capped = true;
                     break;
                 }
-                var path = dir.Length == 0 ? entry.Name : $"{dir}/{entry.Name}";
-                var isFolder = entry is DirectoryInfo;
+                string path = dir.Length == 0 ? entry.Name : $"{dir}/{entry.Name}";
+                bool isFolder = entry is DirectoryInfo;
                 if (RepositoryIndexer.PathOf("x/" + path) is null || IgnoreRules.Ignored(here, path, isFolder))
                 {
                     skipped++;
@@ -106,8 +115,15 @@ public static class LocalFolder
                 }
                 if (isFolder)
                 {
-                    if (entry.LinkTarget is not null || IsSkippedFolder(path, skip)) skipped++;
-                    else folders.Add((path, entry.FullName, here));
+                    if (entry.LinkTarget is not null || IsSkippedFolder(path, skip))
+                    {
+                        skipped++;
+                    }
+                    else
+                    {
+                        folders.Add((path, entry.FullName, here));
+                    }
+
                     continue;
                 }
                 if (RepositoryIndexer.IsSkipped(path, skip) || FileOf(entry, root) is not { } file
@@ -125,13 +141,19 @@ public static class LocalFolder
                 files.Add(new FoundFile(path, file.FullName, file.Length, file.LastWriteTimeUtc.Ticks));
             }
             // Popped in order, so that files are read folder by folder, as an archive gives them.
-            foreach (var next in Enumerable.Reverse(folders)) pending.Push(next);
+            foreach (var next in Enumerable.Reverse(folders))
+            {
+                pending.Push(next);
+            }
         }
 
         var fingerprint = new StringBuilder(head ?? "").Append('\n');
         foreach (var f in files.OrderBy(f => f.Path, StringComparer.Ordinal))
+        {
             fingerprint.Append(f.Path).Append('\0').Append(f.Length).Append('\0').Append(f.Written).Append('\n');
-        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(fingerprint.ToString())));
+        }
+
+        string hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(fingerprint.ToString())));
         return new FolderScan(files, skipped, capped, hash, head, branch);
     }
 
@@ -144,11 +166,19 @@ public static class LocalFolder
         try
         {
             var info = new FileInfo(file.FullPath);
-            if (!info.Exists || info.LinkTarget is not null || info.Length is 0 or > RepositoryIndexer.MaxFileBytes) return null;
+            if (!info.Exists || info.LinkTarget is not null || info.Length is 0 or > RepositoryIndexer.MaxFileBytes)
+            {
+                return null;
+            }
+
             using var stream = new FileStream(file.FullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.SequentialScan);
-            var buffer = new byte[RepositoryIndexer.MaxFileBytes + 1];
-            var length = 0;
-            while (length < buffer.Length && stream.Read(buffer, length, buffer.Length - length) is var read and > 0) length += read;
+            byte[] buffer = new byte[RepositoryIndexer.MaxFileBytes + 1];
+            int length = 0;
+            while (length < buffer.Length && stream.Read(buffer, length, buffer.Length - length) is var read and > 0)
+            {
+                length += read;
+            }
+
             return length is 0 or > RepositoryIndexer.MaxFileBytes ? null : buffer[..length];
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -165,9 +195,17 @@ public static class LocalFolder
     {
         try
         {
-            if (entry.LinkTarget is null) return entry as FileInfo;
-            if (entry.ResolveLinkTarget(returnFinalTarget: true) is not FileInfo { Exists: true } target) return null;
-            var real = RealPath(target.FullName);
+            if (entry.LinkTarget is null)
+            {
+                return entry as FileInfo;
+            }
+
+            if (entry.ResolveLinkTarget(returnFinalTarget: true) is not FileInfo { Exists: true } target)
+            {
+                return null;
+            }
+
+            string real = RealPath(target.FullName);
             return IsInside(real, root) && new FileInfo(real) is { Exists: true, LinkTarget: null } file ? file : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
@@ -189,25 +227,40 @@ public static class LocalFolder
     public static string RealPath(string path)
     {
         var rest = new Queue<string>();
-        var full = Path.GetFullPath(path);
-        var current = Path.GetPathRoot(full)!;
-        foreach (var part in full[current.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries)) rest.Enqueue(part);
-        var hops = 0;
-        while (rest.TryDequeue(out var part))
+        string full = Path.GetFullPath(path);
+        string current = Path.GetPathRoot(full)!;
+        foreach (string part in full[current.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
         {
-            var next = Path.Combine(current, part);
+            rest.Enqueue(part);
+        }
+
+        int hops = 0;
+        while (rest.TryDequeue(out string? part))
+        {
+            string next = Path.Combine(current, part);
             if (new FileInfo(next).LinkTarget is not { } target)
             {
                 current = next;
                 continue;
             }
-            if (++hops > 40) throw new IOException($"{path} has links that go round in a circle.");
-            var resolved = Path.GetFullPath(target, current);
+            if (++hops > 40)
+            {
+                throw new IOException($"{path} has links that go round in a circle.");
+            }
+
+            string resolved = Path.GetFullPath(target, current);
             var remaining = rest.ToList();
             rest.Clear();
             current = Path.GetPathRoot(resolved)!;
-            foreach (var p in resolved[current.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries)) rest.Enqueue(p);
-            foreach (var p in remaining) rest.Enqueue(p);
+            foreach (string p in resolved[current.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+            {
+                rest.Enqueue(p);
+            }
+
+            foreach (string? p in remaining)
+            {
+                rest.Enqueue(p);
+            }
         }
         return current;
     }
@@ -217,12 +270,24 @@ public static class LocalFolder
     {
         try
         {
-            var dotGit = Path.Combine(root, ".git");
+            string dotGit = Path.Combine(root, ".git");
             var info = new FileInfo(dotGit);
-            if (info.LinkTarget is not null) return null;
-            if (Directory.Exists(dotGit)) return dotGit;
-            if (ReadSmall(dotGit, 4096) is not { } text || !text.StartsWith("gitdir:", StringComparison.Ordinal)) return null;
-            var real = RealPath(Path.GetFullPath(text[7..].Trim(), root));
+            if (info.LinkTarget is not null)
+            {
+                return null;
+            }
+
+            if (Directory.Exists(dotGit))
+            {
+                return dotGit;
+            }
+
+            if (ReadSmall(dotGit, 4096) is not { } text || !text.StartsWith("gitdir:", StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            string real = RealPath(Path.GetFullPath(text[7..].Trim(), root));
             return IsInside(real, root) && Directory.Exists(real) ? real : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
@@ -236,23 +301,48 @@ public static class LocalFolder
     {
         try
         {
-            if (ReadSmall(Path.Combine(git, "HEAD"), 4096)?.Trim() is not { } head) return (null, null);
-            if (GitHubClient.IsCommit(head)) return (head.ToLowerInvariant(), null);
-            if (!head.StartsWith("ref: ", StringComparison.Ordinal)) return (null, null);
-            var name = head[5..].Trim();
-            if (!name.StartsWith("refs/", StringComparison.Ordinal) || !GitHubClient.IsRef(name)) return (null, null);
-            var branch = name.StartsWith("refs/heads/", StringComparison.Ordinal) ? name[11..] : null;
+            if (ReadSmall(Path.Combine(git, "HEAD"), 4096)?.Trim() is not { } head)
+            {
+                return (null, null);
+            }
+
+            if (GitHubClient.IsCommit(head))
+            {
+                return (head.ToLowerInvariant(), null);
+            }
+
+            if (!head.StartsWith("ref: ", StringComparison.Ordinal))
+            {
+                return (null, null);
+            }
+
+            string name = head[5..].Trim();
+            if (!name.StartsWith("refs/", StringComparison.Ordinal) || !GitHubClient.IsRef(name))
+            {
+                return (null, null);
+            }
+
+            string? branch = name.StartsWith("refs/heads/", StringComparison.Ordinal) ? name[11..] : null;
 
             // A worktree keeps its branches in the clone it was made from, which its commondir file names.
             var places = new List<string> { git };
             if (ReadSmall(Path.Combine(git, "commondir"), 4096)?.Trim() is { Length: > 0 } common
                 && RealPath(Path.GetFullPath(common, git)) is var shared && IsInside(shared, root))
+            {
                 places.Add(shared);
-            foreach (var place in places)
+            }
+
+            foreach (string place in places)
             {
                 if (ReadSmall(Path.Combine([place, .. name.Split('/')]), 4096)?.Trim() is { } loose && GitHubClient.IsCommit(loose))
+                {
                     return (loose.ToLowerInvariant(), branch);
-                if (PackedRef(Path.Combine(place, "packed-refs"), name) is { } packed) return (packed, branch);
+                }
+
+                if (PackedRef(Path.Combine(place, "packed-refs"), name) is { } packed)
+                {
+                    return (packed, branch);
+                }
             }
             return (null, branch);
         }
@@ -265,10 +355,19 @@ public static class LocalFolder
     private static string? PackedRef(string file, string name)
     {
         var info = new FileInfo(file);
-        if (!info.Exists || info.LinkTarget is not null || info.Length > 32 * 1024 * 1024) return null;
-        foreach (var line in File.ReadLines(file))
+        if (!info.Exists || info.LinkTarget is not null || info.Length > 32 * 1024 * 1024)
+        {
+            return null;
+        }
+
+        foreach (string line in File.ReadLines(file))
+        {
             if (line.Length > 41 && line[40] == ' ' && line[41..] == name && GitHubClient.IsCommit(line[..40]))
+            {
                 return line[..40].ToLowerInvariant();
+            }
+        }
+
         return null;
     }
 
@@ -278,7 +377,11 @@ public static class LocalFolder
         try
         {
             var info = new FileInfo(file);
-            if (!info.Exists || info.LinkTarget is not null || info.Length is 0 || info.Length > max) return null;
+            if (!info.Exists || info.LinkTarget is not null || info.Length is 0 || info.Length > max)
+            {
+                return null;
+            }
+
             return File.ReadAllText(file);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -309,27 +412,45 @@ public sealed class IgnoreRules(string folder)
     /// <summary>Adds the patterns in a file's text. A pattern that can't be read is passed over.</summary>
     public void Add(string text)
     {
-        foreach (var raw in text.Split('\n'))
+        foreach (string raw in text.Split('\n'))
         {
-            if (_rules.Count >= MaxRules) return;
-            if (RuleOf(raw.TrimEnd('\r')) is { } rule) _rules.Add(rule);
+            if (_rules.Count >= MaxRules)
+            {
+                return;
+            }
+
+            if (RuleOf(raw.TrimEnd('\r')) is { } rule)
+            {
+                _rules.Add(rule);
+            }
         }
     }
 
     /// <summary>Whether the patterns, shallowest first, leave out a path in the folder read.</summary>
     public static bool Ignored(IEnumerable<IgnoreRules> levels, string path, bool isFolder)
     {
-        var ignored = false;
+        bool ignored = false;
         foreach (var level in levels)
         {
-            if (level.Folder.Length > 0 && !path.StartsWith(level.Folder + "/", StringComparison.Ordinal)) continue;
-            var relative = level.Folder.Length == 0 ? path : path[(level.Folder.Length + 1)..];
+            if (level.Folder.Length > 0 && !path.StartsWith(level.Folder + "/", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            string relative = level.Folder.Length == 0 ? path : path[(level.Folder.Length + 1)..];
             foreach (var rule in level._rules)
             {
-                if (rule.FoldersOnly && !isFolder) continue;
+                if (rule.FoldersOnly && !isFolder)
+                {
+                    continue;
+                }
+
                 try
                 {
-                    if (rule.Pattern.IsMatch(relative)) ignored = !rule.Negated;
+                    if (rule.Pattern.IsMatch(relative))
+                    {
+                        ignored = !rule.Negated;
+                    }
                 }
                 catch (RegexMatchTimeoutException)
                 {
@@ -341,30 +462,58 @@ public sealed class IgnoreRules(string folder)
 
     private static Rule? RuleOf(string line)
     {
-        if (line.Length == 0 || line[0] == '#' || line.Length > 1_000) return null;
+        if (line.Length == 0 || line[0] == '#' || line.Length > 1_000)
+        {
+            return null;
+        }
         // Spaces at the end don't count, unless the last is written with a backslash before it.
-        var end = line.Length;
-        while (end > 0 && line[end - 1] == ' ' && !(end > 1 && line[end - 2] == '\\')) end--;
+        int end = line.Length;
+        while (end > 0 && line[end - 1] == ' ' && !(end > 1 && line[end - 2] == '\\'))
+        {
+            end--;
+        }
+
         line = line[..end];
-        var negated = line.StartsWith('!');
-        if (negated) line = line[1..];
-        else if (line.StartsWith("\\!", StringComparison.Ordinal) || line.StartsWith("\\#", StringComparison.Ordinal)) line = line[1..];
-        var foldersOnly = line.EndsWith('/');
+        bool negated = line.StartsWith('!');
+        if (negated)
+        {
+            line = line[1..];
+        }
+        else if (line.StartsWith("\\!", StringComparison.Ordinal) || line.StartsWith("\\#", StringComparison.Ordinal))
+        {
+            line = line[1..];
+        }
+
+        bool foldersOnly = line.EndsWith('/');
         line = line.TrimEnd('/');
-        if (line.Length == 0) return null;
-        var anchored = line.Contains('/');
+        if (line.Length == 0)
+        {
+            return null;
+        }
+
+        bool anchored = line.Contains('/');
         line = line.TrimStart('/');
-        if (line.Length == 0) return null;
+        if (line.Length == 0)
+        {
+            return null;
+        }
 
         var regex = new StringBuilder(anchored ? "^" : "^(?:.*/)?");
-        for (var i = 0; i < line.Length; i++)
+        for (int i = 0; i < line.Length; i++)
         {
-            var c = line[i];
+            char c = line[i];
             if (c == '*' && i + 1 < line.Length && line[i + 1] == '*'
                 && (i == 0 || line[i - 1] == '/') && (i + 2 == line.Length || line[i + 2] == '/'))
             {
-                if (i + 2 == line.Length) regex.Append(".*");
-                else regex.Append("(?:.*/)?");
+                if (i + 2 == line.Length)
+                {
+                    regex.Append(".*");
+                }
+                else
+                {
+                    regex.Append("(?:.*/)?");
+                }
+
                 i += 2;
                 continue;
             }
@@ -380,9 +529,13 @@ public sealed class IgnoreRules(string folder)
                     regex.Append(Regex.Escape(line[++i].ToString()));
                     break;
                 case '[' when line.IndexOf(']', i + 2) is var close and > 0:
-                    var inside = line[(i + 1)..close];
-                    var negate = inside.StartsWith('!') || inside.StartsWith('^');
-                    if (negate) inside = inside[1..];
+                    string inside = line[(i + 1)..close];
+                    bool negate = inside.StartsWith('!') || inside.StartsWith('^');
+                    if (negate)
+                    {
+                        inside = inside[1..];
+                    }
+
                     regex.Append('[').Append(negate ? "^/" : "")
                         .Append(inside.Replace("\\", "\\\\").Replace("[", "\\[").Replace("^", "\\^")).Append(']');
                     i = close;

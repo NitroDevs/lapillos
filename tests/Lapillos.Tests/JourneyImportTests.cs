@@ -1,13 +1,13 @@
 using System.Net;
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Lapillos;
+
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+
 using FakeModel = Lapillos.Tests.ConceptGeneratorTests.FakeModel;
 
 namespace Lapillos.Tests;
@@ -31,7 +31,10 @@ public sealed class JourneyImportTests : IDisposable
     public void Dispose()
     {
         services.Dispose();
-        foreach (var file in new[] { path, path + "-wal", path + "-shm" }) File.Delete(file);
+        foreach (string? file in new[] { path, path + "-wal", path + "-shm" })
+        {
+            File.Delete(file);
+        }
     }
 
     [Fact]
@@ -95,7 +98,10 @@ public sealed class JourneyImportTests : IDisposable
         var (journey, _) = await SharedJourney();
         var file = Node((await Export(journey))!.ToJson());
         file["version"] = 5;
-        foreach (var concept in file["concepts"]!.AsArray()) concept!.AsObject().Remove("reader");
+        foreach (var concept in file["concepts"]!.AsArray())
+        {
+            concept!.AsObject().Remove("reader");
+        }
 
         var (imported, _) = await Import(Bytes(file));
 
@@ -134,7 +140,7 @@ public sealed class JourneyImportTests : IDisposable
     public async Task A_journey_that_wrote_from_Zotero_goes_on_without_it_where_there_is_no_library()
     {
         var journey = await Writer(new()).StartAsync("Basalt", People.Owner, [ZoteroSource.Id]);
-        var bytes = (await Export(journey.Id))!.ToJson();
+        byte[] bytes = (await Export(journey.Id))!.ToJson();
 
         Assert.True(JourneyImport.Build(JourneyImport.Read(bytes), People.Owner, Now, usable: [WikipediaSource.Id, ZoteroSource.Id]).Journey.UseZotero);
         Assert.False(JourneyImport.Build(JourneyImport.Read(bytes), People.Owner, Now, usable: [WikipediaSource.Id]).Journey.UseZotero);
@@ -156,7 +162,10 @@ public sealed class JourneyImportTests : IDisposable
                 var p = passage!.AsObject();
                 p["source"] = "Wikipedia";
                 p["revisionId"] = long.Parse(p["locator"]!.GetValue<string>());
-                foreach (var gone in new[] { "locator", "link", "textKeptBack", "presentation", "byline", "handle" }) p.Remove(gone);
+                foreach (string? gone in new[] { "locator", "link", "textKeptBack", "presentation", "byline", "handle" })
+                {
+                    p.Remove(gone);
+                }
             }
         }
 
@@ -268,8 +277,8 @@ public sealed class JourneyImportTests : IDisposable
     {
         await using var app = await RunningApp.StartAsync("--Reader:Name", "Ada");
         var started = await (await app.Client.PostAsJsonAsync("/api/journeys", new { concept = "Basalt" })).Content.ReadFromJsonAsync<JsonElement>();
-        var id = started.GetProperty("id").GetString();
-        var file = await app.Client.GetByteArrayAsync($"/api/journeys/{id}/export");
+        string? id = started.GetProperty("id").GetString();
+        byte[] file = await app.Client.GetByteArrayAsync($"/api/journeys/{id}/export");
 
         var response = await app.Client.PostAsync("/api/journeys/import", Json(file));
 
@@ -314,7 +323,7 @@ public sealed class JourneyImportTests : IDisposable
     {
         await using var app = await RunningApp.StartAsync();
         var started = await (await app.Client.PostAsJsonAsync("/api/journeys", new { concept = "Basalt" })).Content.ReadFromJsonAsync<JsonElement>();
-        var file = await app.Client.GetByteArrayAsync($"/api/journeys/{started.GetProperty("id").GetString()}/export");
+        byte[] file = await app.Client.GetByteArrayAsync($"/api/journeys/{started.GetProperty("id").GetString()}/export");
 
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/journeys/import") { Content = Json(file) };
         request.Headers.Add("Sec-Fetch-Site", "cross-site");
@@ -352,7 +361,7 @@ public sealed class JourneyImportTests : IDisposable
     {
         var writer = Writer(new() { Chunks = ["Green.[1]"], Json = ConceptGeneratorTests.Connections(topics: ["Stomata", "Sap"]) });
         var journey = await writer.StartAsync("Leaf", People.Owner, [WikipediaSource.Id], reader: "Ada");
-        var leaf = journey.Root.Id;
+        int leaf = journey.Root.Id;
         await Ask(writer, journey.Id, leaf, RequestKind.Explore);
         await Ask(writer, journey.Id, leaf, RequestKind.Question, question: "Why green?");
         var concepts = (await writer.FindAsync(journey.Id, People.Owner))!.Concepts;
@@ -385,15 +394,37 @@ public sealed class JourneyImportTests : IDisposable
         string? Name(string? id) => id is null ? null : names[id];
         return JsonSerializer.Serialize(new
         {
-            e.Journey.Name, e.Journey.StartedAt, e.Journey.Subject, e.Journey.UseWikipedia, e.Journey.UseZotero,
+            e.Journey.Name,
+            e.Journey.StartedAt,
+            e.Journey.Subject,
+            e.Journey.UseWikipedia,
+            e.Journey.UseZotero,
             LastRead = Name(e.Journey.LastReadConceptId),
             Concepts = e.Concepts.Select(c => new
             {
-                c.Name, c.Why, Parent = Name(c.ParentId), c.Origin, c.Side, c.Tone, c.Status, c.Summary, c.SuggestedAt, c.ExploredAt,
-                c.OpenedAt, c.Reader,
+                c.Name,
+                c.Why,
+                Parent = Name(c.ParentId),
+                c.Origin,
+                c.Side,
+                c.Tone,
+                c.Status,
+                c.Summary,
+                c.SuggestedAt,
+                c.ExploredAt,
+                c.OpenedAt,
+                c.Reader,
                 Sections = c.Sections.Select(s => new
                 {
-                    s.Position, s.Text, s.Model, s.WrittenAt, s.Wikipedia, s.Zotero, Topic = Name(s.TopicId), s.Asset, s.Passages,
+                    s.Position,
+                    s.Text,
+                    s.Model,
+                    s.WrittenAt,
+                    s.Wikipedia,
+                    s.Zotero,
+                    Topic = Name(s.TopicId),
+                    s.Asset,
+                    s.Passages,
                     Highlights = s.Highlights.Select(h => new { h.Words, h.Start, Topic = Name(h.TopicId), h.CreatedAt }),
                 }),
             }),
@@ -417,7 +448,8 @@ public sealed class JourneyImportTests : IDisposable
         string? question = null, int? section = null, string? highlight = null, int start = 0, string? reader = null)
     {
         var answer = await writer.AskAsync(journeyId, People.Owner, conceptId, kind, question, section, highlight, start, reader);
-        await foreach (var _ in answer.Events!.ReadAllAsync()) { }
+        await foreach (var _ in answer.Events!.ReadAllAsync())
+        { }
     }
 
     private static JsonNode Node(byte[] json) => JsonNode.Parse(json)!;

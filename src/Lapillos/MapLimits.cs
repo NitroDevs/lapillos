@@ -28,8 +28,12 @@ public static partial class MapLimits
     /// </summary>
     public static string? Line(string? words, int max)
     {
-        if (words is null) return null;
-        var line = string.Join(' ', words.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (words is null)
+        {
+            return null;
+        }
+
+        string line = string.Join(' ', words.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         return Fits(line, max) ? line : null;
     }
 

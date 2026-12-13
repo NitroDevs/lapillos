@@ -46,7 +46,6 @@ public class ModelChoice : ILanguageModel
     private readonly ModelChoiceFile? _file;
     private readonly TimeProvider _time;
     private readonly ILogger? _log;
-    private IProviderModel _current;
 
     /// <param name="providers">Every provider with a key. The first is the one the <c>LanguageModel</c> setting names.</param>
     /// <param name="file">Where the reader's choice is kept, so that it lasts after a restart.</param>
@@ -60,7 +59,7 @@ public class ModelChoice : ILanguageModel
         _setting = providers[0].Provider;
         _status = providers.ToDictionary(
             p => p.Provider, p => new ModelStatus(p.Provider, p.Name, ModelState.Checking, null, null), StringComparer.OrdinalIgnoreCase);
-        _current = Saved() ?? providers[0];
+        Current = Saved() ?? providers[0];
     }
 
     public IReadOnlyList<IProviderModel> Providers { get; }
@@ -68,14 +67,28 @@ public class ModelChoice : ILanguageModel
     /// <summary>The provider that writes now.</summary>
     public IProviderModel Current
     {
-        get { lock (_lock) return _current; }
+        get
+        {
+            lock (_lock)
+            {
+                return field;
+            }
+        }
+
+        private set;
     }
 
     public string Name => Current.Name;
 
     public IReadOnlyList<ModelStatus> Statuses
     {
-        get { lock (_lock) return [.. Providers.Select(p => _status[p.Provider])]; }
+        get
+        {
+            lock (_lock)
+            {
+                return [.. Providers.Select(p => _status[p.Provider])];
+            }
+        }
     }
 
     public IProviderModel? Find(string provider) =>
@@ -83,7 +96,10 @@ public class ModelChoice : ILanguageModel
 
     public ModelStatus StatusOf(IProviderModel provider)
     {
-        lock (_lock) return _status[provider.Provider];
+        lock (_lock)
+        {
+            return _status[provider.Provider];
+        }
     }
 
     public ILanguageModel ForRequest(Action<ModelUsage>? used = null)
@@ -121,12 +137,26 @@ public class ModelChoice : ILanguageModel
     public async Task<bool> SwitchAsync(IProviderModel provider, CancellationToken ct)
     {
         var status = StatusOf(provider);
-        if (status.State is ModelState.OutOfQuota or ModelState.NotAccepted) return false;
-        if (status.State != ModelState.Ready || status.CheckedAt is not { } at || _time.GetUtcNow().UtcDateTime - at > CheckKeptFor)
-            status = await CheckAsync(provider, credit: false, null, ct);
-        if (status.State != ModelState.Ready) return false;
+        if (status.State is ModelState.OutOfQuota or ModelState.NotAccepted)
+        {
+            return false;
+        }
 
-        lock (_lock) _current = provider;
+        if (status.State != ModelState.Ready || status.CheckedAt is not { } at || _time.GetUtcNow().UtcDateTime - at > CheckKeptFor)
+        {
+            status = await CheckAsync(provider, credit: false, null, ct);
+        }
+
+        if (status.State != ModelState.Ready)
+        {
+            return false;
+        }
+
+        lock (_lock)
+        {
+            Current = provider;
+        }
+
         Save(provider);
         return true;
     }
@@ -140,7 +170,11 @@ public class ModelChoice : ILanguageModel
         try
         {
             await provider.CheckKeyAsync(limit.Token);
-            if (credit) await provider.CheckCreditAsync(used, limit.Token);
+            if (credit)
+            {
+                await provider.CheckCreditAsync(used, limit.Token);
+            }
+
             return Set(provider, ModelState.Ready, null);
         }
         catch (LanguageModelException e)
@@ -175,14 +209,21 @@ public class ModelChoice : ILanguageModel
         var status = new ModelStatus(
             provider.Provider, provider.Name, state, problem,
             state == ModelState.Checking ? StatusOf(provider).CheckedAt : _time.GetUtcNow().UtcDateTime);
-        lock (_lock) _status[provider.Provider] = status;
+        lock (_lock)
+        {
+            _status[provider.Provider] = status;
+        }
+
         return status;
     }
 
     /// <summary>What writing found out: an account out of quota, or a key no longer accepted.</summary>
     private void Heard(IProviderModel provider, LanguageModelException e)
     {
-        if (e.Problem is ModelProblem.OutOfQuota or ModelProblem.NotAccepted) Set(provider, StateFor(e.Problem), e.Message);
+        if (e.Problem is ModelProblem.OutOfQuota or ModelProblem.NotAccepted)
+        {
+            Set(provider, StateFor(e.Problem), e.Message);
+        }
     }
 
     private record SavedChoice(string Setting, string Chosen);
@@ -190,7 +231,11 @@ public class ModelChoice : ILanguageModel
     /// <summary>The reader's last choice, while the setting it was made under hasn't changed.</summary>
     private IProviderModel? Saved()
     {
-        if (_file is null || !File.Exists(_file.Path)) return null;
+        if (_file is null || !File.Exists(_file.Path))
+        {
+            return null;
+        }
+
         try
         {
             var saved = JsonSerializer.Deserialize<SavedChoice>(File.ReadAllText(_file.Path), JsonSerializerOptions.Web);
@@ -207,7 +252,11 @@ public class ModelChoice : ILanguageModel
 
     private void Save(IProviderModel chosen)
     {
-        if (_file is null) return;
+        if (_file is null)
+        {
+            return;
+        }
+
         try
         {
             File.WriteAllText(_file.Path, JsonSerializer.Serialize(new SavedChoice(_setting, chosen.Provider), JsonSerializerOptions.Web));
@@ -239,7 +288,10 @@ public class ModelChoice : ILanguageModel
             {
                 try
                 {
-                    if (!await chunks.MoveNextAsync()) yield break;
+                    if (!await chunks.MoveNextAsync())
+                    {
+                        yield break;
+                    }
                 }
                 catch (LanguageModelException e)
                 {

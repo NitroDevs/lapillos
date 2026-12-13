@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 
 namespace Lapillos.Tests;
@@ -51,11 +50,13 @@ public class WritingLimitTests
         var (id, root) = await StartAsync(app, "Lava");
         await AskAsync(app, id, root, "explore");
         await AskAsync(app, id, root, "question", """{ "question": "Why is it hot?" }""");
-        var first = await AskAsync(app, id, root, "ownTopic", """{ "section": 1 }""");
+        string? first = await AskAsync(app, id, root, "ownTopic", """{ "section": 1 }""");
         Assert.NotNull(first);
 
-        for (var i = 0; i < 3; i++)
+        for (int i = 0; i < 3; i++)
+        {
             Assert.Equal(first, await AskAsync(app, id, root, "ownTopic", """{ "section": 1 }"""));
+        }
 
         // Three paid requests so far, so one more is allowed, and no more.
         await AskAsync(app, id, root, "tellMeMore");
@@ -69,7 +70,7 @@ public class WritingLimitTests
         await using var app = await RunningApp.StartAsync("--WritingLimit:PerHour", "3");
         var (id, root) = await StartAsync(app, "Lava");
         await AskAsync(app, id, root, "explore");
-        var first = await AskAsync(app, id, root, "highlight", Highlight("molten rock", 0));
+        string? first = await AskAsync(app, id, root, "highlight", Highlight("molten rock", 0));
         Assert.NotNull(first);
 
         // The same words, anywhere in the Concept, and however they are spaced or capitalised.
@@ -92,7 +93,7 @@ public class WritingLimitTests
         var (id, _) = await StartAsync(app, "Lava");
         await app.Client.PostAsync($"/api/journeys/{id}/concepts/c999/explore", null);
 
-        for (var i = 0; i < 3; i++)
+        for (int i = 0; i < 3; i++)
         {
             await StartAsync(app, $"Ash {i}");
             Assert.Equal(HttpStatusCode.OK, (await app.Client.GetAsync($"/api/journeys/{id}")).StatusCode);
@@ -113,7 +114,10 @@ public class WritingLimitTests
             Assert.False(meanwhile.IsAcquired);
         }
         using (var second = limiter.AttemptAcquire())
+        {
             Assert.True(second.IsAcquired);
+        }
+
         using var third = limiter.AttemptAcquire();
 
         Assert.False(third.IsAcquired);
@@ -181,10 +185,7 @@ public class WritingLimitTests
     [Theory]
     [InlineData("PerHour")]
     [InlineData("AtOnce")]
-    public async Task A_limit_below_one_stops_the_server_starting(string setting)
-    {
-        await Assert.ThrowsAsync<InvalidOperationException>(() => RunningApp.StartAsync($"--WritingLimit:{setting}", "0"));
-    }
+    public async Task A_limit_below_one_stops_the_server_starting(string setting) => await Assert.ThrowsAsync<InvalidOperationException>(() => RunningApp.StartAsync($"--WritingLimit:{setting}", "0"));
 
     private static async Task<(string Id, string Root)> StartAsync(RunningApp app, string concept)
     {

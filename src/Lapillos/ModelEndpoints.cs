@@ -29,7 +29,11 @@ public static class ModelEndpoints
         // Refused unless the provider's key has been accepted; a missing or old check is made again first, at no cost.
         models.MapPut("current", async (SwitchModelRequest request, ModelChoice choice, CancellationToken ct) =>
         {
-            if (choice.Find(request.Provider ?? "") is not { } provider) return Results.NotFound();
+            if (choice.Find(request.Provider ?? "") is not { } provider)
+            {
+                return Results.NotFound();
+            }
+
             return await choice.SwitchAsync(provider, ct)
                 ? Results.Json(View(choice), JourneyEndpoints.Json)
                 : Results.Json(View(choice), JourneyEndpoints.Json, statusCode: StatusCodes.Status409Conflict);
@@ -40,7 +44,11 @@ public static class ModelEndpoints
         models.MapPost("{provider}/test", async (
             string provider, ModelChoice choice, TimeProvider time, HttpResponse response, Spending spending, CancellationToken ct) =>
         {
-            if (choice.Find(provider) is not { } found) return Results.NotFound();
+            if (choice.Find(provider) is not { } found)
+            {
+                return Results.NotFound();
+            }
+
             var now = time.GetUtcNow().UtcDateTime;
             var last = lastRetry.GetOrAdd(found.Provider, DateTime.MinValue);
             if (now - last < RetryEvery || !lastRetry.TryUpdate(found.Provider, now, last))

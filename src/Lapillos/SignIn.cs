@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+
 using Microsoft.EntityFrameworkCore;
 
 namespace Lapillos;
@@ -49,7 +50,7 @@ public sealed class SignInSettings
         List<string> problems = [];
         var section = config.GetSection("SignIn");
 
-        var modeText = section["Mode"];
+        string? modeText = section["Mode"];
         var mode = SignInMode.None;
         if (!string.IsNullOrWhiteSpace(modeText)
             && (!Enum.TryParse(modeText.Trim(), ignoreCase: true, out mode) || !Enum.IsDefined(mode) || int.TryParse(modeText, out _)))
@@ -60,20 +61,26 @@ public sealed class SignInSettings
 
         // Access:Enabled turned Access on before sign-in had modes. Taking it for None would leave the app open.
         if (config.GetValue<bool?>("Access:Enabled") == true && mode != SignInMode.Access)
+        {
             problems.Add("Access:Enabled is replaced by SignIn:Mode. Set SignIn:Mode=Access (SignIn__Mode=Access in the " +
                 "container's settings), and take Access:Enabled out.");
+        }
 
         string? publicUrl = null;
-        var urlText = section["PublicUrl"]?.Trim();
+        string? urlText = section["PublicUrl"]?.Trim();
         if (!string.IsNullOrEmpty(urlText))
         {
             if (Uri.TryCreate(urlText, UriKind.Absolute, out var url) && url.Scheme is "https" or "http"
                 && url.AbsolutePath == "/" && url.Query.Length == 0 && url.Fragment.Length == 0 && url.UserInfo.Length == 0
                 && !urlText.Contains('#') && !urlText.Contains('?'))
+            {
                 publicUrl = url.GetLeftPart(UriPartial.Authority);
+            }
             else
+            {
                 problems.Add($"SignIn:PublicUrl is \"{urlText}\". It is the address people use, such as " +
                     "https://lapillos.example.com, with no path after it.");
+            }
         }
         else if (mode != SignInMode.None)
         {
@@ -81,26 +88,40 @@ public sealed class SignInSettings
                 "https://lapillos.example.com, to build the links the server makes.");
         }
 
-        var allowHttp = section.GetValue<bool>("AllowHttp");
+        bool allowHttp = section.GetValue<bool>("AllowHttp");
         if (mode == SignInMode.Links && publicUrl is not null && publicUrl.StartsWith("http://", StringComparison.Ordinal)
             && !allowHttp && !IsLocal(new Uri(publicUrl)))
+        {
             problems.Add($"SignIn:PublicUrl is {publicUrl}, over plain HTTP, where anyone on the network could read the " +
                 "sign-in cookie. Use an https:// address, such as the tunnel's, or set SignIn:AllowHttp=true to allow it on " +
                 "a network you trust.");
+        }
 
-        var sessionDays = Days("SessionDays", 30, 365);
-        var inviteDays = Days("InviteDays", 7, 30);
+        int sessionDays = Days("SessionDays", 30, 365);
+        int inviteDays = Days("InviteDays", 7, 30);
 
         return new SignInSettings
         {
-            Mode = mode, PublicUrl = publicUrl, AllowHttp = allowHttp, SessionDays = sessionDays, InviteDays = inviteDays,
+            Mode = mode,
+            PublicUrl = publicUrl,
+            AllowHttp = allowHttp,
+            SessionDays = sessionDays,
+            InviteDays = inviteDays,
         }.WithProblems(problems);
 
         int Days(string key, int fallback, int most)
         {
-            var text = section[key];
-            if (string.IsNullOrWhiteSpace(text)) return fallback;
-            if (int.TryParse(text, out var days) && days >= 1 && days <= most) return days;
+            string? text = section[key];
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return fallback;
+            }
+
+            if (int.TryParse(text, out int days) && days >= 1 && days <= most)
+            {
+                return days;
+            }
+
             problems.Add($"SignIn:{key} is \"{text}\". It is a number of days, from 1 to {most}.");
             return fallback;
         }
@@ -139,7 +160,7 @@ public sealed record CurrentPerson(Guid Id, string Name, string? Email, bool Ema
         new(person.Id, person.Name, person.Email, person.EmailConfirmed, person.Role, sessionId);
 
     /// <summary>The Person making the request, or null when nobody has signed in.</summary>
-    public static CurrentPerson? Find(HttpContext http) => http.Items.TryGetValue(Key, out var found) ? (CurrentPerson?)found : null;
+    public static CurrentPerson? Find(HttpContext http) => http.Items.TryGetValue(Key, out object? found) ? (CurrentPerson?)found : null;
 
     /// <summary>The Person making the request, behind the sign-in, where there always is one.</summary>
     public static CurrentPerson Of(HttpContext http) =>
@@ -273,9 +294,11 @@ public static class SignIn
         var gate = app.Services.GetRequiredService<DatabaseGate>();
         var time = app.Services.GetRequiredService<TimeProvider>();
         if (settings.PlainHttpOnPurpose)
+        {
             app.Services.GetRequiredService<ILogger<SignInSettings>>().LogWarning(
                 "Sign-in links and cookies go over plain HTTP to {PublicUrl}, as SignIn:AllowHttp allows: anyone on the " +
                 "network can read them", settings.PublicUrl);
+        }
 
         app.Use(async (http, next) =>
         {
@@ -285,7 +308,7 @@ public static class SignIn
                 return;
             }
             var endpoint = http.GetEndpoint();
-            var open = endpoint?.Metadata.GetMetadata<OpenToAll>() is not null;
+            bool open = endpoint?.Metadata.GetMetadata<OpenToAll>() is not null;
             var db = http.RequestServices.GetRequiredService<LapillosDb>();
             var now = time.GetUtcNow().UtcDateTime;
 
@@ -325,7 +348,10 @@ public static class SignIn
     private static async Task<(CurrentPerson?, Refusal?)> ByAccessEmailAsync(LapillosDb db, HttpContext http)
     {
         if (AccessEmail(http) is not { } email)
+        {
             return (null, new(StatusCodes.Status401Unauthorized, SignInCodes.SignedOut, "Sign in again to go on."));
+        }
+
         var person = await db.People.AsNoTracking()
             .FirstOrDefaultAsync(p => p.Email == email && p.RemovedAt == null, http.RequestAborted);
         return person is null
@@ -341,10 +367,13 @@ public static class SignIn
         LapillosDb db, HttpContext http, SignInSettings settings, DateTime now)
     {
         var signedOut = new Refusal(StatusCodes.Status401Unauthorized, SignInCodes.SignedOut, "Sign in to go on.");
-        var token = http.Request.Cookies[settings.CookieName];
-        if (!Tokens.LooksLikeOne(token)) return (null, signedOut);
+        string? token = http.Request.Cookies[settings.CookieName];
+        if (!Tokens.LooksLikeOne(token))
+        {
+            return (null, signedOut);
+        }
 
-        var hash = Tokens.Hash(token!);
+        string hash = Tokens.Hash(token!);
         var found = await db.Sessions
             .Where(s => s.TokenHash == hash && s.ExpiresAt > now)
             .Join(db.People.Where(p => p.RemovedAt == null), s => s.PersonId, p => p.Id, (s, p) => new { Session = s, Person = p })
@@ -376,7 +405,11 @@ public static class SignIn
     {
         http.Response.StatusCode = status;
         // A scheme other than Basic or Digest keeps the browser from asking for a password itself.
-        if (status == StatusCodes.Status401Unauthorized) http.Response.Headers.WWWAuthenticate = "Lapillos";
+        if (status == StatusCodes.Status401Unauthorized)
+        {
+            http.Response.Headers.WWWAuthenticate = "Lapillos";
+        }
+
         http.Response.Headers.CacheControl = "no-store";
         return http.Response.WriteAsJsonAsync(new { code, message }, http.RequestAborted);
     }
@@ -399,8 +432,16 @@ public static class SignIn
 
         app.MapPost("/api/sign-out", async (HttpContext http, SignInSettings settings, LapillosDb db, CurrentPerson me) =>
         {
-            if (me.SessionId is { } id) await db.Sessions.Where(s => s.Id == id).ExecuteDeleteAsync(http.RequestAborted);
-            if (settings.Mode == SignInMode.Links) Sessions.ClearCookie(http, settings);
+            if (me.SessionId is { } id)
+            {
+                await db.Sessions.Where(s => s.Id == id).ExecuteDeleteAsync(http.RequestAborted);
+            }
+
+            if (settings.Mode == SignInMode.Links)
+            {
+                Sessions.ClearCookie(http, settings);
+            }
+
             return Results.NoContent();
         });
 
@@ -412,7 +453,11 @@ public static class SignIn
 
         me.MapPut("", async (NameRequest request, CurrentPerson me, LapillosDb db, CancellationToken ct) =>
         {
-            if (Name(request.Name) is not { } name) return NameProblem();
+            if (Name(request.Name) is not { } name)
+            {
+                return NameProblem();
+            }
+
             var person = await db.People.SingleAsync(p => p.Id == me.Id, ct);
             person.Name = name;
             await db.SaveChangesAsync(ct);
@@ -429,8 +474,15 @@ public static class SignIn
         me.MapDelete("sessions/{id:guid}", async (Guid id, CurrentPerson me, LapillosDb db, HttpContext http, SignInSettings settings) =>
         {
             if (await db.Sessions.Where(s => s.Id == id && s.PersonId == me.Id).ExecuteDeleteAsync(http.RequestAborted) == 0)
+            {
                 return Results.NotFound();
-            if (id == me.SessionId) Sessions.ClearCookie(http, settings);
+            }
+
+            if (id == me.SessionId)
+            {
+                Sessions.ClearCookie(http, settings);
+            }
+
             return Results.NoContent();
         });
 
@@ -444,8 +496,12 @@ public static class SignIn
         invites.MapPost("look", async (TokenRequest request, LapillosDb db, SignInSettings settings, TimeProvider time, CancellationToken ct) =>
         {
             var (invite, problem) = await FindInviteAsync(db, settings, request.Token, time.GetUtcNow().UtcDateTime, ct);
-            if (invite is null) return problem!;
-            var invitedBy = invite.CreatedById is { } by
+            if (invite is null)
+            {
+                return problem!;
+            }
+
+            string? invitedBy = invite.CreatedById is { } by
                 ? await db.People.Where(p => p.Id == by).Select(p => p.Name).FirstOrDefaultAsync(ct)
                 : null;
             return Results.Json(new InviteLook(invite.IsSetup, invite.Role, invitedBy, invite.Note,
@@ -464,26 +520,40 @@ public static class SignIn
     {
         var now = time.GetUtcNow().UtcDateTime;
         var (invite, problem) = await FindInviteAsync(db, settings, request.Token, now, ct);
-        if (invite is null) return problem!;
+        if (invite is null)
+        {
+            return problem!;
+        }
 
-        if (Name(request.Name) is not { } name) return NameProblem();
+        if (Name(request.Name) is not { } name)
+        {
+            return NameProblem();
+        }
 
         string? email;
         if (settings.Mode == SignInMode.Access)
         {
             email = AccessEmail(http);
             if (email is null)
+            {
                 return Problem(StatusCodes.Status401Unauthorized, SignInCodes.SignedOut, "Sign in with Access to accept the invite.");
+            }
+
             if (invite.Email is { } meant && !string.Equals(meant, email, StringComparison.OrdinalIgnoreCase))
+            {
                 return Problem(StatusCodes.Status403Forbidden, SignInCodes.NotInvited,
                     $"This invite is for another address, not {email}. Sign in to Access with the address it was sent to.");
+            }
         }
         else
         {
             email = string.IsNullOrWhiteSpace(request.Email) ? null : People.Email(request.Email);
             if (email is null && (!string.IsNullOrWhiteSpace(request.Email) || invite.IsSetup))
+            {
                 return Problem(StatusCodes.Status400BadRequest, SignInCodes.EmailInvalid,
                     invite.IsSetup ? "Give your email address: the first admin needs one." : "That isn't an email address.");
+            }
+
             email ??= invite.Email;
         }
 
@@ -497,13 +567,18 @@ public static class SignIn
             : null;
         var personId = person?.Id ?? Guid.CreateVersion7();
         if (email is not null && await db.People.AnyAsync(p => p.Email == email && p.RemovedAt == null && p.Id != personId, ct))
+        {
             return Problem(StatusCodes.Status409Conflict, SignInCodes.EmailTaken, $"Someone in Lapillos already has {email}.");
+        }
 
         if (person is null)
         {
             person = new Person
             {
-                Id = personId, Role = invite.Role, CreatedAt = now, InvitedById = invite.CreatedById,
+                Id = personId,
+                Role = invite.Role,
+                CreatedAt = now,
+                InvitedById = invite.CreatedById,
             };
             db.People.Add(person);
         }
@@ -522,7 +597,7 @@ public static class SignIn
             return Problem(StatusCodes.Status409Conflict, SignInCodes.EmailTaken, $"Someone in Lapillos already has {email}.");
         }
 
-        var claimed = await db.Invites
+        int claimed = await db.Invites
             .Where(i => i.Id == invite.Id && i.UsedAt == null && i.RevokedAt == null && i.ExpiresAt > now)
             .ExecuteUpdateAsync(s => s.SetProperty(i => i.UsedAt, now).SetProperty(i => i.UsedById, (Guid?)personId), ct);
         if (claimed == 0)
@@ -536,7 +611,10 @@ public static class SignIn
 
         Guid? sessionId = null;
         if (settings.Mode == SignInMode.Links)
+        {
             sessionId = await Sessions.StartAsync(db, http, settings, person.Id, invite.IsSetup ? HowSignedIn.Setup : HowSignedIn.Invite, now, ct);
+        }
+
         await transaction.CommitAsync(ct);
 
         var current = CurrentPerson.Of(person, sessionId);
@@ -551,25 +629,42 @@ public static class SignIn
     private static async Task<IResult> UseLinkAsync(
         TokenRequest request, HttpContext http, LapillosDb db, SignInSettings settings, TimeProvider time, CancellationToken ct)
     {
-        if (settings.Mode != SignInMode.Links || !Tokens.LooksLikeOne(request.Token)) return LinkUnknown();
+        if (settings.Mode != SignInMode.Links || !Tokens.LooksLikeOne(request.Token))
+        {
+            return LinkUnknown();
+        }
+
         var now = time.GetUtcNow().UtcDateTime;
-        var hash = Tokens.Hash(request.Token!);
+        string hash = Tokens.Hash(request.Token!);
         var found = await db.SignInLinks.AsNoTracking()
             .Join(db.People.Where(p => p.RemovedAt == null), l => l.PersonId, p => p.Id, (l, p) => new { Link = l, Person = p })
             .FirstOrDefaultAsync(f => f.Link.TokenHash == hash, ct);
-        if (found is null) return LinkUnknown();
-        if (found.Link.UsedAt is not null) return Problem(StatusCodes.Status410Gone, SignInCodes.LinkUsed, "This link has been used.");
+        if (found is null)
+        {
+            return LinkUnknown();
+        }
+
+        if (found.Link.UsedAt is not null)
+        {
+            return Problem(StatusCodes.Status410Gone, SignInCodes.LinkUsed, "This link has been used.");
+        }
+
         if (found.Link.ExpiresAt <= now)
+        {
             return Problem(StatusCodes.Status410Gone, SignInCodes.LinkExpired, "This link has run out. Ask for a new one.");
+        }
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var claimed = await db.SignInLinks
+        int claimed = await db.SignInLinks
             .Where(l => l.Id == found.Link.Id && l.UsedAt == null && l.ExpiresAt > now)
             .ExecuteUpdateAsync(s => s.SetProperty(l => l.UsedAt, now), ct);
-        if (claimed == 0) return Problem(StatusCodes.Status410Gone, SignInCodes.LinkUsed, "This link has been used.");
+        if (claimed == 0)
+        {
+            return Problem(StatusCodes.Status410Gone, SignInCodes.LinkUsed, "This link has been used.");
+        }
 
         var person = found.Person;
-        var emailed = found.Link.Kind == SignInLinkKind.Emailed;
+        bool emailed = found.Link.Kind == SignInLinkKind.Emailed;
         if (emailed && !person.EmailConfirmed)
         {
             await db.People.Where(p => p.Id == person.Id).ExecuteUpdateAsync(s => s.SetProperty(p => p.EmailConfirmed, true), ct);
@@ -593,14 +688,22 @@ public static class SignIn
         EmailRequest request, HttpContext http, SignInSettings settings, EmailSettings email, EmailLimits limits, EmailOutbox outbox)
     {
         if (settings.Mode != SignInMode.Links)
+        {
             return Problem(StatusCodes.Status409Conflict, SignInCodes.NotInThisMode, settings.Mode == SignInMode.Access
                 ? "With Cloudflare Access, Access signs people in: there are no sign-in links."
                 : "With no sign-in, there are no sign-in links: everyone is the owner.");
+        }
+
         if (!email.Enabled)
+        {
             return Problem(StatusCodes.Status409Conflict, SignInCodes.NotInThisMode,
                 "This Lapillos can't send email. Ask its admin for a sign-in link.");
+        }
+
         if (People.Email(request.Email) is not { } address)
+        {
             return Problem(StatusCodes.Status400BadRequest, SignInCodes.EmailInvalid, "That isn't an email address.");
+        }
 
         var (reached, retryAfter) = limits.Ask(address, EmailServices.ClientOf(http));
         if (reached != EmailLimitReached.None)
@@ -623,17 +726,34 @@ public static class SignIn
     {
         var unknown = LinkUnknown();
         // There are no invites with no sign-in: everyone is the owner.
-        if (settings.Mode == SignInMode.None || !Tokens.LooksLikeOne(token)) return (null, unknown);
-        var hash = Tokens.Hash(token!);
+        if (settings.Mode == SignInMode.None || !Tokens.LooksLikeOne(token))
+        {
+            return (null, unknown);
+        }
+
+        string hash = Tokens.Hash(token!);
         var invite = await db.Invites.AsNoTracking().FirstOrDefaultAsync(i => i.TokenHash == hash, ct);
-        if (invite is null) return (null, unknown);
+        if (invite is null)
+        {
+            return (null, unknown);
+        }
+
         if (invite.RevokedAt is not null)
+        {
             return (null, Problem(StatusCodes.Status410Gone, SignInCodes.LinkRevoked,
                 invite.IsSetup ? "This setup link has been replaced. The server's log has the newest." : "This link has been revoked."));
+        }
+
         if (invite.UsedAt is not null)
+        {
             return (null, Problem(StatusCodes.Status410Gone, SignInCodes.LinkUsed, "This link has been used."));
+        }
+
         if (invite.ExpiresAt <= now)
+        {
             return (null, Problem(StatusCodes.Status410Gone, SignInCodes.LinkExpired, "This link has run out."));
+        }
+
         return (invite, null);
     }
 
@@ -654,12 +774,17 @@ public static class Sessions
     public static async Task<Guid> StartAsync(
         LapillosDb db, HttpContext http, SignInSettings settings, Guid personId, HowSignedIn how, DateTime now, CancellationToken ct)
     {
-        var token = Tokens.New();
+        string token = Tokens.New();
         var session = new Session
         {
-            Id = Guid.CreateVersion7(), PersonId = personId, TokenHash = Tokens.Hash(token),
-            Device = People.Device(http.Request.Headers.UserAgent.ToString()), CreatedAt = now, LastSeenAt = now,
-            ExpiresAt = now + settings.SessionLength, HowSignedIn = how,
+            Id = Guid.CreateVersion7(),
+            PersonId = personId,
+            TokenHash = Tokens.Hash(token),
+            Device = People.Device(http.Request.Headers.UserAgent.ToString()),
+            CreatedAt = now,
+            LastSeenAt = now,
+            ExpiresAt = now + settings.SessionLength,
+            HowSignedIn = how,
         };
         db.Sessions.Add(session);
         await db.SaveChangesAsync(ct);
@@ -673,12 +798,18 @@ public static class Sessions
     public static void ClearCookie(HttpContext http, SignInSettings settings)
     {
         if (http.Request.Cookies.ContainsKey(settings.CookieName))
+        {
             http.Response.Cookies.Append(settings.CookieName, "", Options(settings, TimeSpan.Zero));
+        }
     }
 
     private static CookieOptions Options(SignInSettings settings, TimeSpan maxAge) => new()
     {
-        Path = "/", HttpOnly = true, SameSite = SameSiteMode.Strict, Secure = settings.CookieIsSecure, MaxAge = maxAge,
+        Path = "/",
+        HttpOnly = true,
+        SameSite = SameSiteMode.Strict,
+        Secure = settings.CookieIsSecure,
+        MaxAge = maxAge,
         IsEssential = true,
     };
 }
@@ -698,8 +829,10 @@ public sealed class SignInSetup(
         var now = time.GetUtcNow().UtcDateTime;
 
         if (Readers.Tidy(config["Reader:Name"]) is { } readerName)
+        {
             await db.People.Where(p => p.Id == People.Owner && p.Name == "")
                 .ExecuteUpdateAsync(s => s.SetProperty(p => p.Name, readerName), ct);
+        }
 
         // Each start ends the setup link before, so that only the newest in the log works.
         await db.Invites.Where(i => i.CreatedById == null && i.UsedAt == null && i.RevokedAt == null)
@@ -708,17 +841,22 @@ public sealed class SignInSetup(
         // In None mode everyone is the owner. Elsewhere, an admin with an email can sign in, and invite others.
         if (settings.Mode == SignInMode.None
             || await db.People.AnyAsync(p => p.Role == PersonRole.Admin && p.RemovedAt == null && p.Email != null, ct))
+        {
             return null;
+        }
 
-        var token = Tokens.New();
+        string token = Tokens.New();
         db.Invites.Add(new Invite
         {
-            Id = Guid.CreateVersion7(), TokenHash = Tokens.Hash(token), Role = PersonRole.Admin, CreatedAt = now,
+            Id = Guid.CreateVersion7(),
+            TokenHash = Tokens.Hash(token),
+            Role = PersonRole.Admin,
+            CreatedAt = now,
             // Until it is used, or the next start replaces it.
             ExpiresAt = now.AddYears(100),
         });
         await db.SaveChangesAsync(ct);
-        var link = settings.Link("setup", token);
+        string link = settings.Link("setup", token);
         log.LogWarning("Open {SetupLink} to become the first admin. It works once.", link);
         return link;
     }
@@ -744,7 +882,11 @@ public sealed class HeldDatabaseCode(SignInSettings settings, ILogger<HeldDataba
     /// <returns>The code, or null with no sign-in.</returns>
     public string? Make()
     {
-        if (!Needed) return null;
+        if (!Needed)
+        {
+            return null;
+        }
+
         code = RandomNumberGenerator.GetString(Alphabet, 12);
         log.LogWarning("To download, delete or rename the held database from the web app, give the code {HeldDatabaseCode}.", code);
         return code;
@@ -752,9 +894,17 @@ public sealed class HeldDatabaseCode(SignInSettings settings, ILogger<HeldDataba
 
     public bool Accepts(string? given)
     {
-        if (!Needed) return true;
-        if (code is null || given is null) return false;
-        var tidy = given.Trim().Replace("-", "").Replace(" ", "").ToUpperInvariant();
+        if (!Needed)
+        {
+            return true;
+        }
+
+        if (code is null || given is null)
+        {
+            return false;
+        }
+
+        string tidy = given.Trim().Replace("-", "").Replace(" ", "").ToUpperInvariant();
         return CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(tidy), Encoding.ASCII.GetBytes(code));
     }
 }

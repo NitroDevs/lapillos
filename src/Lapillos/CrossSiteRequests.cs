@@ -49,11 +49,17 @@ public static class CrossSiteRequests
     {
         // same-origin: this app's own page. none: the reader typed the address, or opened a bookmark.
         // same-site and cross-site: a page of another address, even one under the same domain.
-        var site = request.Headers["Sec-Fetch-Site"].ToString();
-        if (site.Length > 0) return site is not ("same-origin" or "none");
+        string site = request.Headers["Sec-Fetch-Site"].ToString();
+        if (site.Length > 0)
+        {
+            return site is not ("same-origin" or "none");
+        }
 
-        var origin = request.Headers.Origin.ToString();
-        if (origin.Length == 0) return false;
+        string origin = request.Headers.Origin.ToString();
+        if (origin.Length == 0)
+        {
+            return false;
+        }
         // Behind the tunnel the server hears plain http, so the host and port are compared, not the scheme.
         return !Uri.TryCreate(origin, UriKind.Absolute, out var from)
             || !string.Equals(from.Authority, request.Host.Value, StringComparison.OrdinalIgnoreCase);

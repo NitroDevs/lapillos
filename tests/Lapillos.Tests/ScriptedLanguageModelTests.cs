@@ -1,5 +1,3 @@
-using Lapillos;
-
 namespace Lapillos.Tests;
 
 public class ScriptedLanguageModelTests
@@ -47,7 +45,7 @@ public class ScriptedLanguageModelTests
     {
         var request = new ConceptRequest(RequestKind.TellMeMore, "Volcano", [], ["Volcano"], [], "Earlier text.");
 
-        var text = string.Concat((await Run(request)).OfType<TextEvent>().Select(e => e.Chunk));
+        string text = string.Concat((await Run(request)).OfType<TextEvent>().Select(e => e.Chunk));
 
         Assert.Contains("### More about Volcano", text);
     }
@@ -59,7 +57,7 @@ public class ScriptedLanguageModelTests
 
         var events = await Run(request);
 
-        var text = string.Concat(events.OfType<TextEvent>().Select(e => e.Chunk));
+        string text = string.Concat(events.OfType<TextEvent>().Select(e => e.Chunk));
         Assert.Contains("drawn from Wikipedia.[1] This one cites a passage that was never given.", text);
         Assert.DoesNotContain("[99]", text);
         var complete = events.OfType<TextCompleteEvent>().Single();
@@ -92,7 +90,10 @@ public class ScriptedLanguageModelTests
     {
         var events = new List<ConceptEvent>();
         await foreach (var e in new ConceptGenerator(model ?? new ScriptedLanguageModel(), new ScriptedWikipedia()).StreamAsync(request, CancellationToken.None))
+        {
             events.Add(e);
+        }
+
         return events;
     }
 }

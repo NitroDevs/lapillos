@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using Lapillos;
 
 namespace Lapillos.Tests;
 
@@ -13,9 +12,13 @@ public class AnthropicProviderTests
 
     private static string Message(string text, string stopReason = "end_turn") => JsonSerializer.Serialize(new
     {
-        id = "msg_1", type = "message", role = "assistant", model = Model,
+        id = "msg_1",
+        type = "message",
+        role = "assistant",
+        model = Model,
         content = new[] { new { type = "text", text } },
-        stop_reason = stopReason, stop_sequence = (string?)null,
+        stop_reason = stopReason,
+        stop_sequence = (string?)null,
         usage = new { input_tokens = 10, output_tokens = 5 },
     });
 
@@ -103,8 +106,14 @@ public class AnthropicProviderTests
                 type = "message_start",
                 message = new
                 {
-                    id = "msg_1", type = "message", role = "assistant", model = Model, content = Array.Empty<object>(),
-                    stop_reason = (string?)null, stop_sequence = (string?)null, usage = new { input_tokens = 10, output_tokens = 1 },
+                    id = "msg_1",
+                    type = "message",
+                    role = "assistant",
+                    model = Model,
+                    content = Array.Empty<object>(),
+                    stop_reason = (string?)null,
+                    stop_sequence = (string?)null,
+                    usage = new { input_tokens = 10, output_tokens = 1 },
                 },
             }),
             Event(new { type = "error", error = new { type = "overloaded_error", message = "Overloaded" } })));
@@ -161,7 +170,10 @@ public class AnthropicProviderTests
     {
         var recorder = new Recorder(Recorder.Json(new
         {
-            type = "model", id = Model, display_name = "Claude Sonnet 5.5", created_at = "2026-11-01T00:00:00Z",
+            type = "model",
+            id = Model,
+            display_name = "Claude Sonnet 5.5",
+            created_at = "2026-11-01T00:00:00Z",
         }));
 
         await New(recorder).CheckKeyAsync(CancellationToken.None);
@@ -202,13 +214,16 @@ public class AnthropicProviderTests
         var before = names.ToDictionary(n => n, Environment.GetEnvironmentVariable);
         try
         {
-            foreach (var name in names)
+            foreach (string name in names)
+            {
                 Environment.SetEnvironmentVariable(name, name switch
                 {
                     "ANTHROPIC_BASE_URL" => "https://elsewhere.example",
                     "ANTHROPIC_CUSTOM_HEADERS" => "x-from-environment: yes",
                     _ => "from-environment",
                 });
+            }
+
             var recorder = Answer("{}");
 
             await New(recorder).GetJsonAsync("rules", "input", Schema, CancellationToken.None);
@@ -221,7 +236,10 @@ public class AnthropicProviderTests
         }
         finally
         {
-            foreach (var (name, value) in before) Environment.SetEnvironmentVariable(name, value);
+            foreach (var (name, value) in before)
+            {
+                Environment.SetEnvironmentVariable(name, value);
+            }
         }
     }
 

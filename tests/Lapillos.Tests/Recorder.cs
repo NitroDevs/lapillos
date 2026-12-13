@@ -19,7 +19,7 @@ public class Recorder(params Func<HttpResponseMessage>[] answers) : HttpMessageH
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
-        var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(ct);
+        string body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(ct);
         Requests.Add(new(
             request.Method.Method,
             request.RequestUri!.ToString(),
@@ -46,7 +46,11 @@ public class Recorder(params Func<HttpResponseMessage>[] answers) : HttpMessageH
     public static async Task<string> TextOf(ILanguageModel model)
     {
         var text = new StringBuilder();
-        await foreach (var chunk in model.StreamTextAsync("rules", "input", CancellationToken.None)) text.Append(chunk);
+        await foreach (string chunk in model.StreamTextAsync("rules", "input", CancellationToken.None))
+        {
+            text.Append(chunk);
+        }
+
         return text.ToString();
     }
 }

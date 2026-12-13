@@ -55,16 +55,17 @@ public sealed partial class OutlineBuilder
     private const int MaxName = 120;
 
     /// <summary>Folders whose subfolders are each a feature or project of their own.</summary>
-    private static readonly HashSet<string> Containers = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> Containers =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "src", "source", "sources", "lib", "libs", "packages", "apps", "app", "modules", "services", "examples", "samples",
         "tools", "components", "plugins", "projects",
-    };
+    ];
 
     private readonly Dictionary<string, OutlineItem> _items = [];
     private readonly List<OutlineLink> _links = [];
-    private readonly Dictionary<string, (string Version, string Path, int Line)> _centralVersions = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _folders = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (string Version, string Path, int Line)> _centralVersions = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly HashSet<string> _folders = [with(StringComparer.Ordinal)];
     private readonly Dictionary<RepositoryItemKind, int> _counts = [];
 
     public IEnumerable<OutlineItem> Items => _items.Values;
@@ -73,9 +74,9 @@ public sealed partial class OutlineBuilder
     /// <summary>Notes what one file says about the repository's structure.</summary>
     public void Read(string path, string text)
     {
-        var slash = path.LastIndexOf('/');
-        var folder = slash < 0 ? "" : path[..slash];
-        var name = path[(slash + 1)..];
+        int slash = path.LastIndexOf('/');
+        string folder = slash < 0 ? "" : path[..slash];
+        string name = path[(slash + 1)..];
         NoteFolders(folder);
         try
         {
@@ -111,30 +112,42 @@ public sealed partial class OutlineBuilder
         {
             // A project file that can't be read adds nothing to the outline. Its text is still searched.
         }
-        if (!IsTestPath(path)) ReadTypes(path, text);
+        if (!IsTestPath(path))
+        {
+            ReadTypes(path, text);
+        }
     }
 
     /// <summary>Fills in what needs every file read: central package versions, folders and the groups.</summary>
     public void Finish()
     {
         foreach (var (link, i) in _links.Select((l, i) => (l, i)).ToList())
+        {
             if (link.Detail is null && _centralVersions.TryGetValue(NameOfDependency(link.To), out var central))
+            {
                 _links[i] = link with { Detail = central.Version };
+            }
+        }
+
         foreach (var dependency in _items.Values.Where(i => i.Kind == RepositoryItemKind.Dependency).ToList())
         {
             var versions = _links.Where(l => l.To == dependency.Key && l.Detail is not null).Select(l => l.Detail!).Distinct().ToList();
-            var ecosystem = dependency.Detail;
+            string? ecosystem = dependency.Detail;
             _items[dependency.Key] = dependency with
             {
                 Detail = versions.Count == 0 ? ecosystem : $"{ecosystem} {string.Join(", ", versions.Take(3))}",
             };
         }
 
-        foreach (var folder in _folders.Order(StringComparer.Ordinal))
+        foreach (string? folder in _folders.Order(StringComparer.Ordinal))
         {
-            var parts = folder.Split('/');
-            var feature = parts.Length == 1 || (parts.Length == 2 && Containers.Contains(parts[0]));
-            if (!feature || parts.Any(p => p.StartsWith('.'))) continue;
+            string[] parts = folder.Split('/');
+            bool feature = parts.Length == 1 || (parts.Length == 2 && Containers.Contains(parts[0]));
+            if (!feature || parts.Any(p => p.StartsWith('.')))
+            {
+                continue;
+            }
+
             Add(new($"folder:{folder}", RepositoryItemKind.Folder, parts[^1], parts.Length == 1 ? Features : $"folder:{parts[0]}",
                 folder, folder, null));
         }
@@ -148,16 +161,23 @@ public sealed partial class OutlineBuilder
 
     private string Count(RepositoryItemKind kind, string one, string many, RepositoryItemKind? also = null)
     {
-        var n = _items.Values.Count(i => i.Kind == kind || i.Kind == also);
+        int n = _items.Values.Count(i => i.Kind == kind || i.Kind == also);
         return $"{n} {(n == 1 ? one : many)}";
     }
 
     private void NoteFolders(string folder)
     {
-        if (folder.Length == 0) return;
-        var parts = folder.Split('/');
+        if (folder.Length == 0)
+        {
+            return;
+        }
+
+        string[] parts = folder.Split('/');
         _folders.Add(parts[0]);
-        if (parts.Length > 1) _folders.Add($"{parts[0]}/{parts[1]}");
+        if (parts.Length > 1)
+        {
+            _folders.Add($"{parts[0]}/{parts[1]}");
+        }
     }
 
     /// <summary>Tests use the public API rather than make it, so their types would only crowd the list.</summary>
@@ -166,10 +186,22 @@ public sealed partial class OutlineBuilder
 
     private void Add(OutlineItem item, bool force = false)
     {
-        if (_items.ContainsKey(item.Key)) return;
-        _counts.TryGetValue(item.Kind, out var count);
-        if (!force && count >= MaxOfKind) return;
-        if (item.Name.Length > MaxName) item = item with { Name = item.Name[..MaxName] };
+        if (_items.ContainsKey(item.Key))
+        {
+            return;
+        }
+
+        _counts.TryGetValue(item.Kind, out int count);
+        if (!force && count >= MaxOfKind)
+        {
+            return;
+        }
+
+        if (item.Name.Length > MaxName)
+        {
+            item = item with { Name = item.Name[..MaxName] };
+        }
+
         _items[item.Key] = item;
         _counts[item.Kind] = count + 1;
     }
@@ -180,10 +212,17 @@ public sealed partial class OutlineBuilder
     private void Depends(string projectPath, string ecosystem, string name, string? version, string path, int line)
     {
         name = OneLine(name) ?? "";
-        if (name.Length is 0 or > MaxName) return;
-        var key = $"dependency:{ecosystem.ToLowerInvariant()}:{name.ToLowerInvariant()}";
+        if (name.Length is 0 or > MaxName)
+        {
+            return;
+        }
+
+        string key = $"dependency:{ecosystem.ToLowerInvariant()}:{name.ToLowerInvariant()}";
         Add(new(key, RepositoryItemKind.Dependency, name, Dependencies, ecosystem, null, null));
-        if (_items.ContainsKey(key)) _links.Add(new($"project:{projectPath}", key, OneLine(version), path, line));
+        if (_items.ContainsKey(key))
+        {
+            _links.Add(new($"project:{projectPath}", key, OneLine(version), path, line));
+        }
     }
 
     private static string NameOfDependency(string key) => key.Split(':', 3) is [_, _, var name] ? name : key;
@@ -192,7 +231,9 @@ public sealed partial class OutlineBuilder
     {
         var settings = new XmlReaderSettings
         {
-            DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 4_000_000,
+            DtdProcessing = DtdProcessing.Prohibit,
+            XmlResolver = null,
+            MaxCharactersInDocument = 4_000_000,
             IgnoreComments = true,
         };
         using var reader = XmlReader.Create(new StringReader(text), settings);
@@ -208,48 +249,74 @@ public sealed partial class OutlineBuilder
     private void ReadMsBuildProject(string path, string folder, string file, string text)
     {
         var xml = Xml(text);
-        var language = file.EndsWith(".fsproj", StringComparison.OrdinalIgnoreCase) ? "F#"
+        string language = file.EndsWith(".fsproj", StringComparison.OrdinalIgnoreCase) ? "F#"
             : file.EndsWith(".vbproj", StringComparison.OrdinalIgnoreCase) ? "Visual Basic" : "C#";
-        var framework = Value(xml, "TargetFramework") ?? Value(xml, "TargetFrameworks");
-        var name = Value(xml, "PackageId") ?? Value(xml, "AssemblyName") ?? Path.GetFileNameWithoutExtension(file);
-        if (name.Contains("$(")) name = Path.GetFileNameWithoutExtension(file);
+        string? framework = Value(xml, "TargetFramework") ?? Value(xml, "TargetFrameworks");
+        string name = Value(xml, "PackageId") ?? Value(xml, "AssemblyName") ?? Path.GetFileNameWithoutExtension(file);
+        if (name.Contains("$("))
+        {
+            name = Path.GetFileNameWithoutExtension(file);
+        }
+
         Project(path, name, framework is null ? $"{language} project" : $"{language} project, {OneLine(framework)}");
 
         foreach (var reference in Named(xml, "PackageReference"))
         {
-            var package = (string?)reference.Attribute("Include") ?? (string?)reference.Attribute("Update");
-            if (package is null) continue;
-            var version = (string?)reference.Attribute("Version") ?? reference.Elements().FirstOrDefault(e => e.Name.LocalName == "Version")?.Value;
+            string? package = (string?)reference.Attribute("Include") ?? (string?)reference.Attribute("Update");
+            if (package is null)
+            {
+                continue;
+            }
+
+            string? version = (string?)reference.Attribute("Version") ?? reference.Elements().FirstOrDefault(e => e.Name.LocalName == "Version")?.Value;
             Depends(path, "NuGet", package, version, path, LineOf(reference));
         }
         foreach (var reference in Named(xml, "ProjectReference"))
         {
-            if ((string?)reference.Attribute("Include") is not { } include) continue;
+            if ((string?)reference.Attribute("Include") is not { } include)
+            {
+                continue;
+            }
+
             if (Resolve(folder, include.Replace('\\', '/')) is { } target)
+            {
                 _links.Add(new($"project:{path}", $"project:{target}", "project", path, LineOf(reference)));
+            }
         }
     }
 
     private void ReadCentralVersions(string path, string text)
     {
         foreach (var version in Named(Xml(text), "PackageVersion"))
+        {
             if ((string?)version.Attribute("Include") is { } package && (string?)version.Attribute("Version") is { } number)
+            {
                 _centralVersions.TryAdd(package, (number, path, LineOf(version)));
+            }
+        }
     }
 
     private void ReadPom(string path, string text)
     {
         var xml = Xml(text);
         var root = xml.Root;
-        if (root is null) return;
-        var name = root.Elements().FirstOrDefault(e => e.Name.LocalName == "artifactId")?.Value.Trim() ?? path;
+        if (root is null)
+        {
+            return;
+        }
+
+        string name = root.Elements().FirstOrDefault(e => e.Name.LocalName == "artifactId")?.Value.Trim() ?? path;
         Project(path, name, "Maven project");
         foreach (var dependency in Named(xml, "dependency"))
         {
-            var group = dependency.Elements().FirstOrDefault(e => e.Name.LocalName == "groupId")?.Value.Trim();
-            var artifact = dependency.Elements().FirstOrDefault(e => e.Name.LocalName == "artifactId")?.Value.Trim();
-            var version = dependency.Elements().FirstOrDefault(e => e.Name.LocalName == "version")?.Value.Trim();
-            if (artifact is null) continue;
+            string? group = dependency.Elements().FirstOrDefault(e => e.Name.LocalName == "groupId")?.Value.Trim();
+            string? artifact = dependency.Elements().FirstOrDefault(e => e.Name.LocalName == "artifactId")?.Value.Trim();
+            string? version = dependency.Elements().FirstOrDefault(e => e.Name.LocalName == "version")?.Value.Trim();
+            if (artifact is null)
+            {
+                continue;
+            }
+
             Depends(path, "Maven", group is null ? artifact : $"{group}:{artifact}", version, path, LineOf(dependency));
         }
     }
@@ -257,17 +324,25 @@ public sealed partial class OutlineBuilder
     private void ReadPackageJson(string path, string text)
     {
         using var json = JsonDocument.Parse(text, new JsonDocumentOptions { MaxDepth = 32, AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
-        if (json.RootElement.ValueKind != JsonValueKind.Object) return;
+        if (json.RootElement.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+
         var root = json.RootElement;
-        var name = root.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
+        string? name = root.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
         Project(path, name ?? path, "npm package");
-        var lines = text.Split('\n');
+        string[] lines = text.Split('\n');
         foreach (var (list, label) in new[] { ("dependencies", null), ("devDependencies", "development"), ("peerDependencies", "peer") })
         {
-            if (!root.TryGetProperty(list, out var dependencies) || dependencies.ValueKind != JsonValueKind.Object) continue;
+            if (!root.TryGetProperty(list, out var dependencies) || dependencies.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
             foreach (var dependency in dependencies.EnumerateObject().Take(500))
             {
-                var version = dependency.Value.ValueKind == JsonValueKind.String ? dependency.Value.GetString() : null;
+                string? version = dependency.Value.ValueKind == JsonValueKind.String ? dependency.Value.GetString() : null;
                 Depends(path, "npm", dependency.Name, label is null ? version : $"{version} ({label})", path,
                     LineContaining(lines, $"\"{dependency.Name}\""));
             }
@@ -276,34 +351,51 @@ public sealed partial class OutlineBuilder
 
     private void ReadPyproject(string path, string text)
     {
-        var lines = text.Split('\n');
+        string[] lines = text.Split('\n');
         string? section = null;
         string? name = null;
-        var inList = false;
-        for (var i = 0; i < lines.Length; i++)
+        bool inList = false;
+        for (int i = 0; i < lines.Length; i++)
         {
-            var line = lines[i].Trim();
+            string line = lines[i].Trim();
             if (line.StartsWith('[') && !inList)
             {
                 section = line.Trim('[', ']').Trim();
                 continue;
             }
             if (section == "project" && name is null && TomlString().Match(line) is { Success: true } m && m.Groups[1].Value == "name")
+            {
                 name = m.Groups[2].Value;
+            }
+
             if (section == "project" && line.StartsWith("dependencies") && line.Contains('['))
             {
                 inList = !line.Contains(']');
-                foreach (Match spec in Quoted().Matches(line[line.IndexOf('[')..])) PythonDependency(path, spec.Groups[1].Value, i + 1);
+                foreach (Match spec in Quoted().Matches(line[line.IndexOf('[')..]))
+                {
+                    PythonDependency(path, spec.Groups[1].Value, i + 1);
+                }
+
                 continue;
             }
             if (inList)
             {
-                foreach (Match spec in Quoted().Matches(line)) PythonDependency(path, spec.Groups[1].Value, i + 1);
-                if (line.Contains(']')) inList = false;
+                foreach (Match spec in Quoted().Matches(line))
+                {
+                    PythonDependency(path, spec.Groups[1].Value, i + 1);
+                }
+
+                if (line.Contains(']'))
+                {
+                    inList = false;
+                }
+
                 continue;
             }
             if (section is "tool.poetry.dependencies" && TomlKey().Match(line) is { Success: true } key && key.Groups[1].Value != "python")
+            {
                 Depends(path, "PyPI", key.Groups[1].Value, null, path, i + 1);
+            }
         }
         Project(path, name ?? path, "Python project");
     }
@@ -311,18 +403,21 @@ public sealed partial class OutlineBuilder
     private void PythonDependency(string path, string spec, int line)
     {
         var name = PythonName().Match(spec);
-        if (name.Success) Depends(path, "PyPI", name.Value, spec.Length > name.Length ? spec[name.Length..].Trim() : null, path, line);
+        if (name.Success)
+        {
+            Depends(path, "PyPI", name.Value, spec.Length > name.Length ? spec[name.Length..].Trim() : null, path, line);
+        }
     }
 
     private void ReadGoMod(string path, string text)
     {
-        var lines = text.Split('\n');
-        var module = lines.Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("module "))?[7..].Trim();
+        string[] lines = text.Split('\n');
+        string? module = lines.Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("module "))?[7..].Trim();
         Project(path, module ?? path, "Go module");
-        var block = false;
-        for (var i = 0; i < lines.Length; i++)
+        bool block = false;
+        for (int i = 0; i < lines.Length; i++)
         {
-            var line = lines[i].Trim();
+            string line = lines[i].Trim();
             if (line.StartsWith("require ("))
             {
                 block = true;
@@ -333,30 +428,35 @@ public sealed partial class OutlineBuilder
                 block = false;
                 continue;
             }
-            var spec = block ? line : line.StartsWith("require ") ? line[8..].Trim() : null;
+            string? spec = block ? line : line.StartsWith("require ") ? line[8..].Trim() : null;
             if (spec?.Split(' ', StringSplitOptions.RemoveEmptyEntries) is [var name, var version, ..] && !name.StartsWith("//"))
+            {
                 Depends(path, "Go", name, version, path, i + 1);
+            }
         }
     }
 
     private void ReadCargo(string path, string text)
     {
-        var lines = text.Split('\n');
+        string[] lines = text.Split('\n');
         string? section = null;
         string? name = null;
-        for (var i = 0; i < lines.Length; i++)
+        for (int i = 0; i < lines.Length; i++)
         {
-            var line = lines[i].Trim();
+            string line = lines[i].Trim();
             if (line.StartsWith('['))
             {
                 section = line.Trim('[', ']').Trim();
                 continue;
             }
             if (section == "package" && name is null && TomlString().Match(line) is { Success: true } m && m.Groups[1].Value == "name")
+            {
                 name = m.Groups[2].Value;
+            }
+
             if (section is "dependencies" or "dev-dependencies" or "build-dependencies" && TomlKey().Match(line) is { Success: true } key)
             {
-                var version = TomlString().Match(line) is { Success: true } v && v.Groups[1].Value == key.Groups[1].Value ? v.Groups[2].Value : null;
+                string? version = TomlString().Match(line) is { Success: true } v && v.Groups[1].Value == key.Groups[1].Value ? v.Groups[2].Value : null;
                 Depends(path, "crates.io", key.Groups[1].Value, version, path, i + 1);
             }
         }
@@ -365,57 +465,91 @@ public sealed partial class OutlineBuilder
 
     private void ReadReadme(string path, string text)
     {
-        var lines = text.Split('\n');
-        var fenced = false;
-        for (var i = 0; i < lines.Length; i++)
+        string[] lines = text.Split('\n');
+        bool fenced = false;
+        for (int i = 0; i < lines.Length; i++)
         {
-            var line = lines[i].TrimEnd();
-            if (line.TrimStart().StartsWith("```")) fenced = !fenced;
-            if (fenced || !line.StartsWith("## ")) continue;
-            var heading = OneLine(MarkdownLink().Replace(line[3..], "$1").Trim('#', ' '));
+            string line = lines[i].TrimEnd();
+            if (line.TrimStart().StartsWith("```"))
+            {
+                fenced = !fenced;
+            }
+
+            if (fenced || !line.StartsWith("## "))
+            {
+                continue;
+            }
+
+            string? heading = OneLine(MarkdownLink().Replace(line[3..], "$1").Trim('#', ' '));
             if (heading is { Length: > 0 })
+            {
                 Add(new($"doc:{path}#{Slug(heading)}", RepositoryItemKind.Document, heading, Features, "A section of the README", path, i + 1));
+            }
         }
     }
 
     private void ReadTypes(string path, string text)
     {
-        var language = CodeLanguage.Of(path);
-        if (language is null) return;
-        var lines = text.Split('\n');
-        string? ns = null;
-        for (var i = 0; i < lines.Length && i < 20_000; i++)
+        string? language = CodeLanguage.Of(path);
+        if (language is null)
         {
-            var line = lines[i];
+            return;
+        }
+
+        string[] lines = text.Split('\n');
+        string? ns = null;
+        for (int i = 0; i < lines.Length && i < 20_000; i++)
+        {
+            string line = lines[i];
             switch (language)
             {
                 case "csharp":
-                    if (CSharpNamespace().Match(line) is { Success: true } n) ns = n.Groups[1].Value;
+                    if (CSharpNamespace().Match(line) is { Success: true } n)
+                    {
+                        ns = n.Groups[1].Value;
+                    }
                     else if (CSharpType().Match(line) is { Success: true } t)
                     {
-                        var kind = t.Groups[1].Value.Split(' ')[0];
-                        var full = ns is null ? t.Groups[2].Value : $"{ns}.{t.Groups[2].Value}";
+                        string kind = t.Groups[1].Value.Split(' ')[0];
+                        string full = ns is null ? t.Groups[2].Value : $"{ns}.{t.Groups[2].Value}";
                         Add(new($"type:{full}", RepositoryItemKind.Type, t.Groups[2].Value, Api,
                             ns is null ? kind : $"{kind} in {ns}", path, i + 1));
                     }
                     break;
                 case "typescript" or "tsx" or "javascript":
                     if (TypeScriptExport().Match(line) is { Success: true } e)
+                    {
                         TypeAt(path, e.Groups[2].Value, e.Groups[1].Value, i + 1);
+                    }
+
                     break;
                 case "python":
                     if (PythonTop().Match(line) is { Success: true } p && !p.Groups[2].Value.StartsWith('_'))
+                    {
                         TypeAt(path, p.Groups[2].Value, p.Groups[1].Value == "def" ? "function" : "class", i + 1);
+                    }
+
                     break;
                 case "go":
                     if (GoExport().Match(line) is { Success: true } g)
+                    {
                         TypeAt(path, g.Groups[2].Value, g.Groups[1].Value == "func" ? "function" : "type", i + 1);
+                    }
+
                     break;
                 case "java":
-                    if (JavaType().Match(line) is { Success: true } j) TypeAt(path, j.Groups[2].Value, j.Groups[1].Value, i + 1);
+                    if (JavaType().Match(line) is { Success: true } j)
+                    {
+                        TypeAt(path, j.Groups[2].Value, j.Groups[1].Value, i + 1);
+                    }
+
                     break;
                 case "rust":
-                    if (RustPublic().Match(line) is { Success: true } r) TypeAt(path, r.Groups[2].Value, r.Groups[1].Value, i + 1);
+                    if (RustPublic().Match(line) is { Success: true } r)
+                    {
+                        TypeAt(path, r.Groups[2].Value, r.Groups[1].Value, i + 1);
+                    }
+
                     break;
             }
         }
@@ -427,25 +561,46 @@ public sealed partial class OutlineBuilder
     /// <summary>A path a project names, from its folder, kept only when it stays inside the repository.</summary>
     public static string? Resolve(string folder, string relative)
     {
-        if (relative.StartsWith('/') || relative.Contains(':')) return null;
-        var parts = new List<string>(folder.Length == 0 ? [] : folder.Split('/'));
-        foreach (var part in relative.Split('/'))
+        if (relative.StartsWith('/') || relative.Contains(':'))
         {
-            if (part is "" or ".") continue;
+            return null;
+        }
+
+        var parts = new List<string>(folder.Length == 0 ? [] : folder.Split('/'));
+        foreach (string part in relative.Split('/'))
+        {
+            if (part is "" or ".")
+            {
+                continue;
+            }
+
             if (part == "..")
             {
-                if (parts.Count == 0) return null;
+                if (parts.Count == 0)
+                {
+                    return null;
+                }
+
                 parts.RemoveAt(parts.Count - 1);
             }
-            else parts.Add(part);
+            else
+            {
+                parts.Add(part);
+            }
         }
         return parts.Count == 0 ? null : string.Join('/', parts);
     }
 
     private static int LineContaining(string[] lines, string text)
     {
-        for (var i = 0; i < lines.Length; i++)
-            if (lines[i].Contains(text, StringComparison.Ordinal)) return i + 1;
+        for (int i = 0; i < lines.Length; i++)
+        {
+            if (lines[i].Contains(text, StringComparison.Ordinal))
+            {
+                return i + 1;
+            }
+        }
+
         return 1;
     }
 
@@ -454,7 +609,7 @@ public sealed partial class OutlineBuilder
         Regex.Replace(new string([.. heading.ToLowerInvariant().Where(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_')]), " ", "-");
 
     private static string? OneLine(string? text) =>
-        text is null ? null : string.Join(' ', new string([.. text.Where(c => !char.IsControl(c)) ]).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) is { Length: > 0 } line ? line : null;
+        text is null ? null : string.Join(' ', new string([.. text.Where(c => !char.IsControl(c))]).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) is { Length: > 0 } line ? line : null;
 
     [GeneratedRegex(@"^(?:\.?test|\.?tests|__tests__|e2e|spec|specs|testing|.*\.tests?|.*\.specs?|.*tests)$", RegexOptions.IgnoreCase)]
     private static partial Regex TestFolder();
@@ -504,20 +659,57 @@ public static class CodeLanguage
 {
     private static readonly Dictionary<string, string> ByExtension = new(StringComparer.OrdinalIgnoreCase)
     {
-        [".cs"] = "csharp", [".fs"] = "fsharp", [".vb"] = "vb", [".ts"] = "typescript", [".tsx"] = "tsx", [".mts"] = "typescript",
-        [".js"] = "javascript", [".jsx"] = "javascript", [".mjs"] = "javascript", [".cjs"] = "javascript", [".py"] = "python",
-        [".go"] = "go", [".rs"] = "rust", [".java"] = "java", [".kt"] = "kotlin", [".rb"] = "ruby", [".php"] = "php",
-        [".swift"] = "swift", [".c"] = "c", [".h"] = "c", [".cpp"] = "cpp", [".hpp"] = "cpp", [".css"] = "css", [".scss"] = "scss",
-        [".html"] = "html", [".cshtml"] = "razor", [".razor"] = "razor", [".json"] = "json", [".xml"] = "xml", [".csproj"] = "xml",
-        [".props"] = "xml", [".targets"] = "xml", [".yml"] = "yaml", [".yaml"] = "yaml", [".toml"] = "toml", [".md"] = "markdown",
-        [".sql"] = "sql", [".sh"] = "shell", [".ps1"] = "powershell", [".dockerfile"] = "dockerfile",
+        [".cs"] = "csharp",
+        [".fs"] = "fsharp",
+        [".vb"] = "vb",
+        [".ts"] = "typescript",
+        [".tsx"] = "tsx",
+        [".mts"] = "typescript",
+        [".js"] = "javascript",
+        [".jsx"] = "javascript",
+        [".mjs"] = "javascript",
+        [".cjs"] = "javascript",
+        [".py"] = "python",
+        [".go"] = "go",
+        [".rs"] = "rust",
+        [".java"] = "java",
+        [".kt"] = "kotlin",
+        [".rb"] = "ruby",
+        [".php"] = "php",
+        [".swift"] = "swift",
+        [".c"] = "c",
+        [".h"] = "c",
+        [".cpp"] = "cpp",
+        [".hpp"] = "cpp",
+        [".css"] = "css",
+        [".scss"] = "scss",
+        [".html"] = "html",
+        [".cshtml"] = "razor",
+        [".razor"] = "razor",
+        [".json"] = "json",
+        [".xml"] = "xml",
+        [".csproj"] = "xml",
+        [".props"] = "xml",
+        [".targets"] = "xml",
+        [".yml"] = "yaml",
+        [".yaml"] = "yaml",
+        [".toml"] = "toml",
+        [".md"] = "markdown",
+        [".sql"] = "sql",
+        [".sh"] = "shell",
+        [".ps1"] = "powershell",
+        [".dockerfile"] = "dockerfile",
     };
 
     /// <summary>A short name such as <c>csharp</c>, or nothing when the file's kind isn't known.</summary>
     public static string? Of(string path)
     {
-        var name = path[(path.LastIndexOf('/') + 1)..];
-        if (name.Equals("Dockerfile", StringComparison.OrdinalIgnoreCase)) return "dockerfile";
-        return ByExtension.TryGetValue(Path.GetExtension(name), out var language) ? language : null;
+        string name = path[(path.LastIndexOf('/') + 1)..];
+        if (name.Equals("Dockerfile", StringComparison.OrdinalIgnoreCase))
+        {
+            return "dockerfile";
+        }
+
+        return ByExtension.TryGetValue(Path.GetExtension(name), out string? language) ? language : null;
     }
 }

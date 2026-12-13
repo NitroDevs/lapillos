@@ -31,48 +31,81 @@ public record GitSettings(IReadOnlyList<RepositorySpec> Repositories, IReadOnlyL
     public static GitSettings? From(IConfiguration configuration)
     {
         var section = configuration.GetSection("Sources:Git");
-        var scripted = section["Scripted"]?.Trim() is { Length: > 0 } flag
-            ? bool.TryParse(flag, out var value) ? value : throw new SettingsException($"Sources:Git:Scripted is \"{flag}\". Set it to true or false.")
-            : false;
+        bool scripted = section["Scripted"]?.Trim() is { Length: > 0 } flag && (bool.TryParse(flag, out bool value) ? value : throw new SettingsException($"Sources:Git:Scripted is \"{flag}\". Set it to true or false."));
         var names = List(section, "Repositories");
         var folders = List(section, "Folders", [',', ';', '\n']);
-        if (names.Count == 0 && folders.Count == 0 && !scripted) return null;
-        if (names.Count == 0 && folders.Count == 0) names = ["example/search@main"];
+        if (names.Count == 0 && folders.Count == 0 && !scripted)
+        {
+            return null;
+        }
+
+        if (names.Count == 0 && folders.Count == 0)
+        {
+            names = ["example/search@main"];
+        }
+
         if (names.Count > MaxRepositories)
+        {
             throw new SettingsException($"Sources:Git:Repositories names {names.Count} repositories. Lapillos reads {MaxRepositories} at most.");
+        }
+
         if (folders.Count > MaxFolders)
+        {
             throw new SettingsException($"Sources:Git:Folders names {folders.Count} folders. Lapillos reads {MaxFolders} at most.");
+        }
 
         var problems = new List<string>();
         var repositories = new List<RepositorySpec>();
-        foreach (var text in names)
+        foreach (string text in names)
         {
-            var at = text.IndexOf('@');
+            int at = text.IndexOf('@');
             var name = RepositoryName.Parse(at < 0 ? text : text[..at]);
-            var gitRef = at < 0 ? "HEAD" : text[(at + 1)..];
+            string gitRef = at < 0 ? "HEAD" : text[(at + 1)..];
             if (name is null || name.IsLocal || !GitHubClient.IsRef(gitRef))
+            {
                 problems.Add($"Sources:Git:Repositories has \"{text}\". Write each as owner/repo or owner/repo@branch, such as NitroDevs/lapillos@main.");
+            }
             else if (repositories.Any(r => r.Name == name))
+            {
                 problems.Add($"Sources:Git:Repositories names {name} twice.");
-            else repositories.Add(new(name, gitRef));
+            }
+            else
+            {
+                repositories.Add(new(name, gitRef));
+            }
         }
-        foreach (var text in folders)
+        foreach (string text in folders)
         {
-            var equals = text.IndexOf('=');
-            var path = FullPath(equals < 0 ? text : text[(equals + 1)..].Trim());
-            var own = equals < 0 ? NameOf(path) : text[..equals].Trim();
+            int equals = text.IndexOf('=');
+            string? path = FullPath(equals < 0 ? text : text[(equals + 1)..].Trim());
+            string? own = equals < 0 ? NameOf(path) : text[..equals].Trim();
             if (path is null)
+            {
                 problems.Add($"Sources:Git:Folders has \"{text}\". Write each folder's full path, such as /repos/lapillos or ~/code/lapillos.");
+            }
             else if (own is null || !RepositoryName.IsName(own))
+            {
                 problems.Add($"Sources:Git:Folders has \"{text}\", whose name can't be used. Name it before its path, as lapillos={path}, with letters, digits, dots, dashes and underscores.");
+            }
             else if (repositories.Any(r => r.Name == RepositoryName.Local(own)))
+            {
                 problems.Add($"Sources:Git:Folders has two folders named {own}. Give one another name before its path, as {own}-2={path}.");
-            else repositories.Add(new(RepositoryName.Local(own), "", path));
+            }
+            else
+            {
+                repositories.Add(new(RepositoryName.Local(own), "", path));
+            }
         }
         var skip = List(section, "Skip");
-        foreach (var pattern in skip.Where(p => p.Length > 200 || p.Contains("..") || p.Any(char.IsControl)))
+        foreach (string? pattern in skip.Where(p => p.Length > 200 || p.Contains("..") || p.Any(char.IsControl)))
+        {
             problems.Add($"Sources:Git:Skip has \"{pattern}\", which isn't a path. Write paths in the repository, such as docs/archive or *.generated.cs.");
-        if (problems.Count > 0) throw new SettingsException(problems);
+        }
+
+        if (problems.Count > 0)
+        {
+            throw new SettingsException(problems);
+        }
 
         return new(repositories, skip, section["Folder"]?.Trim() is { Length: > 0 } folder ? folder : null, scripted);
     }
@@ -81,24 +114,39 @@ public record GitSettings(IReadOnlyList<RepositorySpec> Repositories, IReadOnlyL
     private static List<string> List(IConfigurationSection section, string key, char[]? separators = null)
     {
         var list = section.GetSection(key).GetChildren().Select(c => c.Value).OfType<string>().ToList();
-        if (section[key] is { } joined) list.Add(joined);
+        if (section[key] is { } joined)
+        {
+            list.Add(joined);
+        }
+
         return [.. list.SelectMany(v => v.Split(separators ?? [',', ' ', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))];
     }
 
     /// <summary>A folder's full path, with <c>~</c> at the start for the home folder, or nothing when it isn't a full path.</summary>
     private static string? FullPath(string text)
     {
-        if (text.Length is 0 or > 1_000 || text.Any(char.IsControl)) return null;
+        if (text.Length is 0 or > 1_000 || text.Any(char.IsControl))
+        {
+            return null;
+        }
+
         if (text == "~" || text.StartsWith("~/", StringComparison.Ordinal))
+        {
             text = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + text[1..];
+        }
+
         return Path.IsPathFullyQualified(text) ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(text)) : null;
     }
 
     /// <summary>A folder's own name, as a name may be written, or nothing when it can't be made one.</summary>
     private static string? NameOf(string? path)
     {
-        if (path is null) return null;
-        var name = new string([.. Path.GetFileName(path).Select(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-' ? c : '-')]).Trim('-', '.');
+        if (path is null)
+        {
+            return null;
+        }
+
+        string name = new string([.. Path.GetFileName(path).Select(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-' ? c : '-')]).Trim('-', '.');
         return name.Length is > 0 and <= 100 ? name : null;
     }
 }
@@ -159,26 +207,34 @@ public sealed class RepositoryLibrary(GitSettings settings, IGitHub github, stri
     {
         get
         {
-            lock (_lock) return [.. settings.Repositories.Select(r => _states[r.Name].Index).OfType<RepositoryIndex>()];
+            lock (_lock)
+            {
+                return [.. settings.Repositories.Select(r => _states[r.Name].Index).OfType<RepositoryIndex>()];
+            }
         }
     }
 
     public RepositoryIndex? IndexOf(RepositoryName name)
     {
-        lock (_lock) return _states.GetValueOrDefault(name)?.Index;
+        lock (_lock)
+        {
+            return _states.GetValueOrDefault(name)?.Index;
+        }
     }
 
     public IReadOnlyList<RepositoryView> Views()
     {
         lock (_lock)
+        {
             return [.. settings.Repositories.Select(r =>
             {
                 var s = _states[r.Name];
-                var local = r.Folder is not null;
+                bool local = r.Folder is not null;
                 return new RepositoryView(r.Name.ToString(), r.Name.Repo, local ? s.Index?.Branch ?? "" : r.Ref, s.Status,
                     s.Index is { HasCommit: true } i ? i.Commit : null, s.Index?.IndexedAt, s.Index?.Files ?? 0, s.Index?.Capped ?? false,
                     s.Problem, local ? null : $"https://{GitRepositorySource.Host}/{r.Name}", local, r.Folder);
             })];
+        }
     }
 
     public enum Asked { Started, NotListed, TooSoon, Running }
@@ -188,9 +244,21 @@ public sealed class RepositoryLibrary(GitSettings settings, IGitHub github, stri
     {
         lock (_lock)
         {
-            if (!_states.TryGetValue(name, out var state)) return Asked.NotListed;
-            if (state.Status is RepositoryStatus.Indexing or RepositoryStatus.Waiting) return Asked.Running;
-            if (state.LastAsked is { } last && now - last < UpdateGap) return Asked.TooSoon;
+            if (!_states.TryGetValue(name, out var state))
+            {
+                return Asked.NotListed;
+            }
+
+            if (state.Status is RepositoryStatus.Indexing or RepositoryStatus.Waiting)
+            {
+                return Asked.Running;
+            }
+
+            if (state.LastAsked is { } last && now - last < UpdateGap)
+            {
+                return Asked.TooSoon;
+            }
+
             state.LastAsked = now;
             state.Status = RepositoryStatus.Waiting;
         }
@@ -205,15 +273,28 @@ public sealed class RepositoryLibrary(GitSettings settings, IGitHub github, stri
         Directory.CreateDirectory(folder);
         foreach (var spec in settings.Repositories)
         {
-            foreach (var stale in Directory.EnumerateFiles(folder, $"{Prefix(spec.Name)}*.building")) TryDelete(stale);
-            var newest = Directory.EnumerateFiles(folder, $"{Prefix(spec.Name)}*.sqlite")
+            foreach (string stale in Directory.EnumerateFiles(folder, $"{Prefix(spec.Name)}*.building"))
+            {
+                TryDelete(stale);
+            }
+
+            string? newest = Directory.EnumerateFiles(folder, $"{Prefix(spec.Name)}*.sqlite")
                 .OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
-            if (newest is null) continue;
+            if (newest is null)
+            {
+                continue;
+            }
+
             try
             {
                 var index = new RepositoryIndex(newest);
                 if (index.Repository == spec.Name)
-                    lock (_lock) _states[spec.Name].Index = index;
+                {
+                    lock (_lock)
+                    {
+                        _states[spec.Name].Index = index;
+                    }
+                }
             }
             catch (Exception e)
             {
@@ -225,11 +306,18 @@ public sealed class RepositoryLibrary(GitSettings settings, IGitHub github, stri
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
-        foreach (var spec in settings.Repositories) await UpdateAsync(spec, ct);
+        foreach (var spec in settings.Repositories)
+        {
+            await UpdateAsync(spec, ct);
+        }
+
         while (!ct.IsCancellationRequested)
         {
             await _wake.WaitAsync(ct);
-            if (_asked.TryDequeue(out var name) && _states.TryGetValue(name, out var state)) await UpdateAsync(state.Spec, ct);
+            if (_asked.TryDequeue(out var name) && _states.TryGetValue(name, out var state))
+            {
+                await UpdateAsync(state.Spec, ct);
+            }
         }
     }
 
@@ -241,10 +329,10 @@ public sealed class RepositoryLibrary(GitSettings settings, IGitHub github, stri
     {
         await _one.WaitAsync(ct);
         var state = _states[spec.Name];
-        var building = "";
+        string building = "";
         try
         {
-            var started = Stopwatch.GetTimestamp();
+            long started = Stopwatch.GetTimestamp();
             IndexSummary summary;
             string file, version;
             if (spec.Folder is { } folderPath)
@@ -253,13 +341,21 @@ public sealed class RepositoryLibrary(GitSettings settings, IGitHub github, stri
                 var scan = await Task.Run(() => LocalFolder.Scan(folderPath, settings.Skip, ct), ct);
                 if (state.Index?.Fingerprint == scan.Fingerprint)
                 {
-                    lock (_lock) (state.Status, state.Problem) = (RepositoryStatus.Ready, null);
+                    lock (_lock)
+                    {
+                        (state.Status, state.Problem) = (RepositoryStatus.Ready, null);
+                    }
+
                     return;
                 }
-                lock (_lock) state.Status = RepositoryStatus.Indexing;
+                lock (_lock)
+                {
+                    state.Status = RepositoryStatus.Indexing;
+                }
+
                 (file, version) = (Path.Combine(folder, $"{Prefix(spec.Name)}{scan.Fingerprint[..40]}.sqlite"), scan.Version);
                 building = file + ".building";
-                var into = building;
+                string into = building;
                 summary = await Task.Run(() => RepositoryIndexer.BuildAsync(scan, into, spec.Name, ct), ct);
             }
             else
@@ -267,10 +363,18 @@ public sealed class RepositoryLibrary(GitSettings settings, IGitHub github, stri
                 version = await github.CommitOfAsync(spec.Name, spec.Ref, ct);
                 if (state.Index?.Commit == version)
                 {
-                    lock (_lock) (state.Status, state.Problem) = (RepositoryStatus.Ready, null);
+                    lock (_lock)
+                    {
+                        (state.Status, state.Problem) = (RepositoryStatus.Ready, null);
+                    }
+
                     return;
                 }
-                lock (_lock) state.Status = RepositoryStatus.Indexing;
+                lock (_lock)
+                {
+                    state.Status = RepositoryStatus.Indexing;
+                }
+
                 file = Path.Combine(folder, $"{Prefix(spec.Name)}{version}.sqlite");
                 building = file + ".building";
                 await using var archive = await github.ArchiveAsync(spec.Name, version, ct);
@@ -278,16 +382,28 @@ public sealed class RepositoryLibrary(GitSettings settings, IGitHub github, stri
             }
             File.Move(building, file, overwrite: true);
             var index = new RepositoryIndex(file);
-            lock (_lock) (state.Index, state.Status, state.Problem) = (index, RepositoryStatus.Ready, null);
-            foreach (var other in Directory.EnumerateFiles(folder, $"{Prefix(spec.Name)}*.sqlite").Where(f => f != file)) TryDelete(other);
+            lock (_lock)
+            {
+                (state.Index, state.Status, state.Problem) = (index, RepositoryStatus.Ready, null);
+            }
+
+            foreach (string? other in Directory.EnumerateFiles(folder, $"{Prefix(spec.Name)}*.sqlite").Where(f => f != file))
+            {
+                TryDelete(other);
+            }
+
             log.LogInformation("Read {Repository} at {Version}: {Files} files, {Skipped} left out{Capped}, in {Elapsed:0} s",
                 spec.Name, version[..7], summary.Files, summary.Skipped, summary.Capped ? ", stopped at the cap" : "",
                 Stopwatch.GetElapsedTime(started).TotalSeconds);
         }
         catch (Exception e) when (!ct.IsCancellationRequested)
         {
-            if (building.Length > 0) TryDelete(building);
-            var problem = e switch
+            if (building.Length > 0)
+            {
+                TryDelete(building);
+            }
+
+            string problem = e switch
             {
                 LocalFolderException l => l.Message,
                 _ when spec.Folder is not null => "The folder couldn't be read.",
@@ -298,7 +414,10 @@ public sealed class RepositoryLibrary(GitSettings settings, IGitHub github, stri
                 _ => "The repository couldn't be read.",
             };
             log.LogWarning(e, "Couldn't read {Repository}: {Problem}", spec, problem);
-            lock (_lock) (state.Status, state.Problem) = (RepositoryStatus.Failed, problem);
+            lock (_lock)
+            {
+                (state.Status, state.Problem) = (RepositoryStatus.Failed, problem);
+            }
         }
         finally
         {
@@ -359,11 +478,19 @@ public sealed partial class GitRepositorySource(RepositoryLibrary library) : IEx
     /// <summary>The repository and its own key in a full item key, or nothing when it isn't one.</summary>
     public static (RepositoryName Repository, string Local)? Split(string? key)
     {
-        if (key is null || key.Length > 1_000 || key.Any(char.IsControl)) return null;
-        var colon = key.IndexOf(':');
+        if (key is null || key.Length > 1_000 || key.Any(char.IsControl))
+        {
+            return null;
+        }
+
+        int colon = key.IndexOf(':');
         var name = RepositoryName.Parse(colon < 0 ? key : key[..colon]);
-        if (name is null) return null;
-        var local = colon < 0 ? "" : key[(colon + 1)..];
+        if (name is null)
+        {
+            return null;
+        }
+
+        string local = colon < 0 ? "" : key[(colon + 1)..];
         return colon >= 0 && local.Length == 0 ? null : (name, local);
     }
 
@@ -379,13 +506,22 @@ public sealed partial class GitRepositorySource(RepositoryLibrary library) : IEx
     {
         if (Split(p.ItemKey) is not var (repository, local) || repository.IsLocal || p.Locator is null
             || Locator().Match(p.Locator) is not { Success: true } m)
+        {
             return null;
-        var commit = m.Groups[1].Value;
-        var root = $"https://{Host}/{repository.Owner}/{repository.Repo}";
+        }
+
+        string commit = m.Groups[1].Value;
+        string root = $"https://{Host}/{repository.Owner}/{repository.Repo}";
         if (local.StartsWith("file:", StringComparison.Ordinal) && RepositoryIndexer.PathOf("x/" + local[5..]) is { } path)
+        {
             return $"{root}/blob/{commit}/{Escape(path)}" + (m.Groups[2].Success ? $"#L{m.Groups[2].Value}-L{m.Groups[3].Value}" : "");
+        }
+
         if (local.StartsWith("folder:", StringComparison.Ordinal) && RepositoryIndexer.PathOf("x/" + local[7..]) is { } folder)
+        {
             return $"{root}/tree/{commit}/{Escape(folder)}";
+        }
+
         return $"{root}/tree/{commit}";
     }
 
@@ -396,28 +532,41 @@ public sealed partial class GitRepositorySource(RepositoryLibrary library) : IEx
 
     public Task<SourceFinding> FindAsync(SourceQuery query, CancellationToken ct)
     {
-        var budget = Math.Min(query.MaxCharacters, MaxCharacters);
+        int budget = Math.Min(query.MaxCharacters, MaxCharacters);
         var found = new List<Passage>();
         var anchor = query.AnchorKey is { } a && Split(a) is var (anchored, local) ? (anchored, local) : ((RepositoryName, string)?)null;
         var scope = Split(query.ScopeKey)?.Repository ?? anchor?.Item1;
         var indexes = library.Ready.Where(i => scope is null || i.Repository == scope).ToList();
-        if (indexes.Count == 0) return Task.FromResult(new SourceFinding([]));
+        if (indexes.Count == 0)
+        {
+            return Task.FromResult(new SourceFinding([]));
+        }
 
         var now = DateTime.UtcNow;
         if (anchor is var (repository, item) && library.IndexOf(repository) is { } index)
         {
             foreach (var passage in ItemPassages(index, item, now))
+            {
                 Add(found, passage, budget / (query.Question is null ? 1 : 2));
-            if (query.Question is null) return Task.FromResult(new SourceFinding(Numbered(found)));
+            }
+
+            if (query.Question is null)
+            {
+                return Task.FromResult(new SourceFinding(Numbered(found)));
+            }
         }
 
-        var words = query.Question is null ? query.Concept : $"{query.Concept} {query.Question}";
-        var within = anchor is var (_, l) && FolderOf(l) is { } folder ? folder : null;
+        string words = query.Question is null ? query.Concept : $"{query.Concept} {query.Question}";
+        string? within = anchor is var (_, l) && FolderOf(l) is { } folder ? folder : null;
         var hits = indexes.SelectMany(i =>
                 (within is null ? [] : i.Search(words, MaxPassages, within)).Concat(i.Search(words, MaxPassages)).Select(h => (i, h)))
             .DistinctBy(x => (x.i.Repository, x.h.Path, x.h.StartLine))
             .Take(MaxPassages * 2);
-        foreach (var (i, hit) in hits) Add(found, Chunk(i, hit.Path, hit.StartLine, hit.EndLine, hit.Text, now), budget);
+        foreach (var (i, hit) in hits)
+        {
+            Add(found, Chunk(i, hit.Path, hit.StartLine, hit.EndLine, hit.Text, now), budget);
+        }
+
         return Task.FromResult(new SourceFinding(Numbered(found)));
     }
 
@@ -425,8 +574,16 @@ public sealed partial class GitRepositorySource(RepositoryLibrary library) : IEx
 
     private static void Add(List<Passage> found, Passage passage, int budget)
     {
-        if (found.Count >= MaxPassages || found.Sum(p => p.Text.Length) + passage.Text.Length > budget) return;
-        if (found.Any(p => p.ItemKey == passage.ItemKey && p.Locator == passage.Locator)) return;
+        if (found.Count >= MaxPassages || found.Sum(p => p.Text.Length) + passage.Text.Length > budget)
+        {
+            return;
+        }
+
+        if (found.Any(p => p.ItemKey == passage.ItemKey && p.Locator == passage.Locator))
+        {
+            return;
+        }
+
         found.Add(passage);
     }
 
@@ -442,15 +599,18 @@ public sealed partial class GitRepositorySource(RepositoryLibrary library) : IEx
     {
         if (text.Length > MaxPassageCharacters)
         {
-            var kept = text[..MaxPassageCharacters];
+            string kept = text[..MaxPassageCharacters];
             kept = kept[..Math.Max(kept.LastIndexOf('\n'), 1)];
             to = from + kept.Count(c => c == '\n');
             text = kept;
         }
         return new Passage(0, path, $"Lines {from} to {to}", text, $"{index.Commit}:{from}-{to}", now)
         {
-            SourceId = Id, ItemKey = KeyOf(index.Repository, $"file:{path}"), Byline = index.Label,
-            Handle = $"{path}:{from}-{to}", Presentation = Presentation.Code,
+            SourceId = Id,
+            ItemKey = KeyOf(index.Repository, $"file:{path}"),
+            Byline = index.Label,
+            Handle = $"{path}:{from}-{to}",
+            Presentation = Presentation.Code,
         };
     }
 
@@ -463,39 +623,60 @@ public sealed partial class GitRepositorySource(RepositoryLibrary library) : IEx
     private static Passage Summary(RepositoryIndex index, string local, string title, string text, DateTime now) =>
         new(0, title, null, text, index.Commit, now)
         {
-            SourceId = Id, ItemKey = KeyOf(index.Repository, local), Byline = index.Label,
+            SourceId = Id,
+            ItemKey = KeyOf(index.Repository, local),
+            Byline = index.Label,
             Presentation = Presentation.Prose,
         };
 
     /// <summary>The Passages that show one item: its own lines, what it is listed with, and where it is used.</summary>
     public static IEnumerable<Passage> ItemPassages(RepositoryIndex index, string local, DateTime now)
     {
-        var kind = local.Split(':')[0];
+        string kind = local.Split(':')[0];
         var item = index.Item(local);
         switch (kind)
         {
             case "" or "group":
                 var groups = local.Length == 0 ? index.Children("") : [.. index.Item(local) is { } g ? [g] : Array.Empty<OutlineItem>()];
                 var text = new StringBuilder();
-                if (local.Length == 0) text.AppendLine($"{(index.Repository.IsLocal ? index.Label : $"{index.Repository} at commit {index.Commit[..7]}")}: {index.Files} files read.");
+                if (local.Length == 0)
+                {
+                    text.AppendLine($"{(index.Repository.IsLocal ? index.Label : $"{index.Repository} at commit {index.Commit[..7]}")}: {index.Files} files read.");
+                }
+
                 foreach (var group in groups)
                 {
                     var children = index.Children(group.Key, MaxListed);
                     text.AppendLine($"{group.Name} ({group.Detail}): {string.Join(", ", children.Select(c => c.Detail is null || c.Kind is RepositoryItemKind.Type or RepositoryItemKind.Folder ? c.Name : $"{c.Name} ({c.Detail})"))}.");
                 }
                 yield return Summary(index, local, local.Length == 0 ? index.Repository.ToString() : groups.FirstOrDefault()?.Name ?? local, text.ToString().Trim(), now);
-                if (local.Length == 0 && Lines(index, "README.md", 1, 60, now) is { } readme) yield return readme;
+                if (local.Length == 0 && Lines(index, "README.md", 1, 60, now) is { } readme)
+                {
+                    yield return readme;
+                }
+
                 break;
 
             case "project" when item?.Path is { } path:
                 var uses = index.LinksFrom(local);
                 if (uses.Count > 0)
+                {
                     yield return Summary(index, local, item.Name,
                         $"{item.Name}, {item.Detail}, uses: " + string.Join(", ", uses.Take(MaxListed).Select(u =>
                             (index.Item(u.To)?.Name ?? u.To) + (u.Detail is null ? "" : $" {u.Detail}"))) + ".", now);
-                if (Lines(index, path, 1, 60, now) is { } project) yield return project;
-                var folder = path.Contains('/') ? path[..path.LastIndexOf('/')] : "";
-                if (Lines(index, folder.Length == 0 ? "README.md" : $"{folder}/README.md", 1, 40, now) is { } projectReadme) yield return projectReadme;
+                }
+
+                if (Lines(index, path, 1, 60, now) is { } project)
+                {
+                    yield return project;
+                }
+
+                string folder = path.Contains('/') ? path[..path.LastIndexOf('/')] : "";
+                if (Lines(index, folder.Length == 0 ? "README.md" : $"{folder}/README.md", 1, 40, now) is { } projectReadme)
+                {
+                    yield return projectReadme;
+                }
+
                 break;
 
             case "dependency" when item is not null:
@@ -504,35 +685,67 @@ public sealed partial class GitRepositorySource(RepositoryLibrary library) : IEx
                     $"{item.Name} ({item.Detail}) is used by " + (users.Count == 0 ? "no project the outline found" : string.Join(", ",
                         users.Take(MaxListed).Select(u => (index.Item(u.From)?.Name ?? u.From) + (u.Detail is null ? "" : $" at {u.Detail}")))) + ".", now);
                 foreach (var use in users.Take(2))
-                    if (Lines(index, use.Path, use.Line - 2, use.Line + 2, now) is { } declared) yield return declared;
+                {
+                    if (Lines(index, use.Path, use.Line - 2, use.Line + 2, now) is { } declared)
+                    {
+                        yield return declared;
+                    }
+                }
+
                 foreach (var hit in index.Search(item.Name, 3).Where(h => !users.Any(u => u.Path == h.Path)))
+                {
                     yield return Chunk(index, hit.Path, hit.StartLine, hit.EndLine, hit.Text, now);
+                }
+
                 break;
 
             case "type" when item?.Path is { } path:
-                if (Lines(index, path, item.Line ?? 1, (item.Line ?? 1) + 40, now) is { } definition) yield return definition;
+                if (Lines(index, path, item.Line ?? 1, (item.Line ?? 1) + 40, now) is { } definition)
+                {
+                    yield return definition;
+                }
+
                 foreach (var hit in index.Search(item.Name, 3, notIn: path))
+                {
                     yield return Chunk(index, hit.Path, hit.StartLine, hit.EndLine, hit.Text, now);
+                }
+
                 break;
 
             case "folder":
-                var folderPath = local[7..];
-                if (!index.HasFolder(folderPath)) break;
+                string folderPath = local[7..];
+                if (!index.HasFolder(folderPath))
+                {
+                    break;
+                }
+
                 var listing = index.Listing(folderPath, MaxListed);
                 yield return Summary(index, local, folderPath,
                     $"{folderPath} holds: " + string.Join(", ", listing.Select(e => e.Path[(e.Path.LastIndexOf('/') + 1)..] + (e.IsFolder ? "/" : ""))) + ".", now);
-                if (Lines(index, $"{folderPath}/README.md", 1, 60, now) is { } folderReadme) yield return folderReadme;
+                if (Lines(index, $"{folderPath}/README.md", 1, 60, now) is { } folderReadme)
+                {
+                    yield return folderReadme;
+                }
+
                 break;
 
             case "doc" when item?.Path is { } path:
-                var start = item.Line ?? 1;
-                var lines = index.Lines(path, start, start + 80)?.Text.Split('\n') ?? [];
-                var end = Array.FindIndex(lines, 1, l => l.StartsWith("## ", StringComparison.Ordinal));
-                if (Lines(index, path, start, start + (end < 0 ? lines.Length : end) - 1, now) is { } section) yield return section;
+                int start = item.Line ?? 1;
+                string[] lines = index.Lines(path, start, start + 80)?.Text.Split('\n') ?? [];
+                int end = Array.FindIndex(lines, 1, l => l.StartsWith("## ", StringComparison.Ordinal));
+                if (Lines(index, path, start, start + (end < 0 ? lines.Length : end) - 1, now) is { } section)
+                {
+                    yield return section;
+                }
+
                 break;
 
             case "file":
-                if (Lines(index, local[5..], 1, 60, now) is { } file) yield return file;
+                if (Lines(index, local[5..], 1, 60, now) is { } file)
+                {
+                    yield return file;
+                }
+
                 break;
         }
     }
@@ -540,12 +753,18 @@ public sealed partial class GitRepositorySource(RepositoryLibrary library) : IEx
     public Task<IReadOnlyList<SourceItem>> ChildrenAsync(string? parentKey, CancellationToken ct)
     {
         if (parentKey is null)
+        {
             return Task.FromResult<IReadOnlyList<SourceItem>>([.. library.Ready.Select(i => RepositoryItem(i))]);
+        }
+
         if (Split(parentKey) is not var (repository, local) || library.IndexOf(repository) is not { } index)
+        {
             return Task.FromResult<IReadOnlyList<SourceItem>>([]);
+        }
+
         if (local.StartsWith("folder:", StringComparison.Ordinal) || local.Length > 0 && index.Item(local)?.Kind == RepositoryItemKind.Folder)
         {
-            var folder = local[7..];
+            string folder = local[7..];
             return Task.FromResult<IReadOnlyList<SourceItem>>([.. index.Listing(folder).Select(e => e.IsFolder
                 ? View(index, new OutlineItem($"folder:{e.Path}", RepositoryItemKind.Folder, e.Path[(e.Path.LastIndexOf('/') + 1)..], local, e.Path, e.Path, null))
                 : View(index, new OutlineItem($"file:{e.Path}", RepositoryItemKind.File, e.Path[(e.Path.LastIndexOf('/') + 1)..], local, CodeLanguage.Of(e.Path), e.Path, 1)))]);
@@ -555,17 +774,28 @@ public sealed partial class GitRepositorySource(RepositoryLibrary library) : IEx
 
     public Task<SourceItem?> ItemAsync(string key, CancellationToken ct)
     {
-        if (Split(key) is not var (repository, local) || library.IndexOf(repository) is not { } index) return Task.FromResult<SourceItem?>(null);
+        if (Split(key) is not var (repository, local) || library.IndexOf(repository) is not { } index)
+        {
+            return Task.FromResult<SourceItem?>(null);
+        }
+
         return Task.FromResult(Find(index, local) is { } item ? (local.Length == 0 ? RepositoryItem(index) : View(index, item)) : null);
     }
 
     /// <summary>The items that names match exactly, in the repository given, for tying a journey's topics to the code.</summary>
     public IReadOnlyDictionary<string, SourceItem> Match(string scopeKey, IEnumerable<string> names)
     {
-        if (Split(scopeKey) is not var (repository, _) || library.IndexOf(repository) is not { } index) return new Dictionary<string, SourceItem>();
+        if (Split(scopeKey) is not var (repository, _) || library.IndexOf(repository) is not { } index)
+        {
+            return new Dictionary<string, SourceItem>();
+        }
+
         var found = new Dictionary<string, SourceItem>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in index.Named(names).OrderBy(i => i.Kind == RepositoryItemKind.Type ? 1 : 0))
+        {
             found.TryAdd(item.Name, View(index, item));
+        }
+
         return found;
     }
 
@@ -575,7 +805,11 @@ public sealed partial class GitRepositorySource(RepositoryLibrary library) : IEx
     /// </summary>
     public IReadOnlyList<SourceItem> Neighbours(string key)
     {
-        if (Split(key) is not var (repository, local) || library.IndexOf(repository) is not { } index) return [];
+        if (Split(key) is not var (repository, local) || library.IndexOf(repository) is not { } index)
+        {
+            return [];
+        }
+
         var near = local.Split(':')[0] switch
         {
             "project" => index.LinksFrom(local).Select(l => index.Item(l.To)),
@@ -590,11 +824,21 @@ public sealed partial class GitRepositorySource(RepositoryLibrary library) : IEx
 
     private static OutlineItem? Find(RepositoryIndex index, string local)
     {
-        if (local.Length == 0) return new OutlineItem("", RepositoryItemKind.Repository, index.Repository.Repo, "", null, null, null);
+        if (local.Length == 0)
+        {
+            return new OutlineItem("", RepositoryItemKind.Repository, index.Repository.Repo, "", null, null, null);
+        }
+
         if (local.StartsWith("file:", StringComparison.Ordinal))
+        {
             return index.HasFile(local[5..]) ? new OutlineItem(local, RepositoryItemKind.File, local[(local.LastIndexOf('/') + 1)..].Replace("file:", ""), "", CodeLanguage.Of(local), local[5..], 1) : null;
+        }
+
         if (local.StartsWith("folder:", StringComparison.Ordinal) && index.Item(local) is null)
+        {
             return index.HasFolder(local[7..]) ? new OutlineItem(local, RepositoryItemKind.Folder, local[(local.LastIndexOf('/') + 1)..].Replace("folder:", ""), "", local[7..], local[7..], null) : null;
+        }
+
         return index.Item(local);
     }
 
@@ -604,13 +848,14 @@ public sealed partial class GitRepositorySource(RepositoryLibrary library) : IEx
 
     private static SourceItem View(RepositoryIndex index, OutlineItem item)
     {
-        var key = KeyOf(index.Repository, item.Key);
-        var link = item.Path is null ? null : LinkOf(new Passage(0, "", null, "",
+        string key = KeyOf(index.Repository, item.Key);
+        string? link = item.Path is null ? null : LinkOf(new Passage(0, "", null, "",
             item.Kind == RepositoryItemKind.Folder ? index.Commit : item.Line is { } line ? $"{index.Commit}:{line}-{line}" : index.Commit, DateTime.UnixEpoch)
         {
-            SourceId = Id, ItemKey = KeyOf(index.Repository, item.Kind == RepositoryItemKind.Folder ? $"folder:{item.Path}" : $"file:{item.Path}"),
+            SourceId = Id,
+            ItemKey = KeyOf(index.Repository, item.Kind == RepositoryItemKind.Folder ? $"folder:{item.Path}" : $"file:{item.Path}"),
         });
-        var hasChildren = item.Kind is RepositoryItemKind.Group or RepositoryItemKind.Folder;
+        bool hasChildren = item.Kind is RepositoryItemKind.Group or RepositoryItemKind.Folder;
         return new SourceItem(key, item.Name, item.Kind.ToString().ToLowerInvariant(), item.Detail, hasChildren, link, item.Path, item.Line);
     }
 }

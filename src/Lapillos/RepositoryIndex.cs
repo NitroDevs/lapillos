@@ -2,6 +2,7 @@ using System.Formats.Tar;
 using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
+
 using Microsoft.Data.Sqlite;
 
 namespace Lapillos;
@@ -30,55 +31,83 @@ public static partial class RepositoryIndexer
     public const int ChunkLines = 40;
     public const int ChunkStep = 30;
 
-    private static readonly HashSet<string> SkippedFolders = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> SkippedFolders =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         ".git", "node_modules", "bin", "obj", "dist", "build", "out", "target", "vendor", "packages", ".vs", ".idea",
         "coverage", ".next", ".nuget", "__pycache__", ".venv", "venv", ".gradle", ".terraform",
-    };
+    ];
 
-    private static readonly HashSet<string> SkippedExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> SkippedExtensions =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         ".pem", ".key", ".pfx", ".p12", ".jks", ".keystore", ".kdbx", ".publishsettings", ".snk",
         ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".bmp", ".svg", ".tif", ".tiff", ".avif", ".psd",
         ".woff", ".woff2", ".ttf", ".otf", ".eot", ".zip", ".gz", ".tgz", ".7z", ".rar", ".tar", ".jar", ".nupkg",
         ".dll", ".exe", ".pdb", ".so", ".dylib", ".a", ".lib", ".o", ".class", ".wasm", ".pdf", ".mp3", ".mp4", ".mov",
         ".wav", ".db", ".sqlite", ".sqlite3", ".bin", ".map",
-    };
+    ];
 
     /// <summary>Files that hold secrets more often than not, by name.</summary>
-    private static readonly HashSet<string> SecretNames = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "secrets.json", ".npmrc", ".netrc", ".git-credentials", ".pypirc", ".htpasswd", ".pgpass",
-    };
+    private static readonly HashSet<string> SecretNames =
+    [
+with(StringComparer.OrdinalIgnoreCase),         "secrets.json", ".npmrc", ".netrc", ".git-credentials", ".pypirc", ".htpasswd", ".pgpass",
+    ];
 
     /// <summary>Lock files list every package at every version: true, and of no use to search.</summary>
-    private static readonly HashSet<string> LockFiles = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> LockFiles =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "packages.lock.json", "Cargo.lock", "poetry.lock", "go.sum",
         "composer.lock", "Gemfile.lock", "bun.lockb", "npm-shrinkwrap.json",
-    };
+    ];
 
     /// <summary>Whether a path in a repository is left out of its index, by the rules above and the extra patterns given.</summary>
     public static bool IsSkipped(string path, IReadOnlyList<string>? skip = null)
     {
-        var parts = path.Split('/');
-        var name = parts[^1];
-        if (parts.SkipLast(1).Any(SkippedFolders.Contains)) return true;
-        for (var i = 1; i < parts.Length - 1; i++)
-            if (parts[i] == "lib" && parts[i - 1] == "wwwroot") return true;
-        if (SkippedExtensions.Contains(Path.GetExtension(name)) || SecretNames.Contains(name) || LockFiles.Contains(name)) return true;
-        if (name.StartsWith(".env", StringComparison.OrdinalIgnoreCase) && name != ".env.example" && name != ".env.sample") return true;
+        string[] parts = path.Split('/');
+        string name = parts[^1];
+        if (parts.SkipLast(1).Any(SkippedFolders.Contains))
+        {
+            return true;
+        }
+
+        for (int i = 1; i < parts.Length - 1; i++)
+        {
+            if (parts[i] == "lib" && parts[i - 1] == "wwwroot")
+            {
+                return true;
+            }
+        }
+
+        if (SkippedExtensions.Contains(Path.GetExtension(name)) || SecretNames.Contains(name) || LockFiles.Contains(name))
+        {
+            return true;
+        }
+
+        if (name.StartsWith(".env", StringComparison.OrdinalIgnoreCase) && name != ".env.example" && name != ".env.sample")
+        {
+            return true;
+        }
+
         if (name.StartsWith("id_rsa", StringComparison.Ordinal) || name.StartsWith("id_ed25519", StringComparison.Ordinal)
             || name.StartsWith("id_ecdsa", StringComparison.Ordinal) || name.StartsWith("credentials", StringComparison.OrdinalIgnoreCase))
+        {
             return true;
-        if (name.Contains(".min.", StringComparison.OrdinalIgnoreCase)) return true;
+        }
+
+        if (name.Contains(".min.", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
         return skip?.Any(pattern => Matches(pattern, path)) == true;
     }
 
     /// <summary>A pattern with <c>*</c> for any characters but a slash, matched against the whole path or a folder in it.</summary>
     public static bool Matches(string pattern, string path)
     {
-        var regex = "^" + Regex.Escape(pattern.Trim('/')).Replace(@"\*", "[^/]*") + "(/.*)?$";
+        string regex = "^" + Regex.Escape(pattern.Trim('/')).Replace(@"\*", "[^/]*") + "(/.*)?$";
         return Regex.IsMatch(path, regex, RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100))
             || path.Split('/').Any(p => Regex.IsMatch(p, regex, RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100)));
     }
@@ -86,10 +115,18 @@ public static partial class RepositoryIndexer
     /// <summary>The path an archive's entry names, without GitHub's top folder, or nothing when it is not a plain path.</summary>
     public static string? PathOf(string name)
     {
-        var slash = name.IndexOf('/');
-        if (slash <= 0 || name[..slash] is "." or "..") return null;
-        var path = name[(slash + 1)..];
-        if (path.Length is 0 or > MaxPath || path.StartsWith('/') || path.Contains('\\') || path.Any(char.IsControl)) return null;
+        int slash = name.IndexOf('/');
+        if (slash <= 0 || name[..slash] is "." or "..")
+        {
+            return null;
+        }
+
+        string path = name[(slash + 1)..];
+        if (path.Length is 0 or > MaxPath || path.StartsWith('/') || path.Contains('\\') || path.Any(char.IsControl))
+        {
+            return null;
+        }
+
         return path.Split('/').Any(p => p is "" or "." or "..") ? null : path;
     }
 
@@ -100,9 +137,9 @@ public static partial class RepositoryIndexer
         await using var writer = await IndexWriter.CreateAsync(file, ct);
         await using var unpacked = new CappedStream(new GZipStream(archive, CompressionMode.Decompress), MaxUnpackedBytes);
         await using var reader = new TarReader(unpacked);
-        var buffer = new byte[MaxFileBytes];
+        byte[] buffer = new byte[MaxFileBytes];
         string? top = null;
-        var entries = 0;
+        int entries = 0;
         while (await reader.GetNextEntryAsync(copyData: false, ct) is { } entry)
         {
             if (++entries > MaxEntries)
@@ -110,7 +147,11 @@ public static partial class RepositoryIndexer
                 writer.Capped = true;
                 break;
             }
-            if (entry.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile)) continue;
+            if (entry.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile))
+            {
+                continue;
+            }
+
             top ??= entry.Name.Split('/')[0];
             if (!entry.Name.StartsWith(top + "/", StringComparison.Ordinal)
                 || PathOf(entry.Name) is not { } path || IsSkipped(path, skip) || entry.Length > MaxFileBytes || entry.DataStream is null)
@@ -124,9 +165,12 @@ public static partial class RepositoryIndexer
                 continue;
             }
 
-            var length = 0;
+            int length = 0;
             while (length < entry.Length && await entry.DataStream.ReadAsync(buffer.AsMemory(length, (int)entry.Length - length), ct) is var read and > 0)
+            {
                 length += read;
+            }
+
             await writer.AddAsync(path, buffer.AsMemory(0, length), ct);
         }
         return await writer.FinishAsync(repository, commit, [], ct);
@@ -191,7 +235,11 @@ public static partial class RepositoryIndexer
 
         public static async Task<IndexWriter> CreateAsync(string file, CancellationToken ct)
         {
-            if (File.Exists(file)) File.Delete(file);
+            if (File.Exists(file))
+            {
+                File.Delete(file);
+            }
+
             var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = file, Pooling = false }.ToString());
             await connection.OpenAsync(ct);
             Execute(connection, """
@@ -224,17 +272,24 @@ public static partial class RepositoryIndexer
                 Skipped++;
                 return;
             }
-            var lines = text.Split('\n');
+            string[] lines = text.Split('\n');
             Set(_addFile, path, CodeLanguage.Of(path), lines.Length, text);
-            var id = (long)(await _addFile.ExecuteScalarAsync(ct))!;
-            for (var start = 0; start < lines.Length; start += ChunkStep)
+            long id = (long)(await _addFile.ExecuteScalarAsync(ct))!;
+            for (int start = 0; start < lines.Length; start += ChunkStep)
             {
-                var end = Math.Min(lines.Length, start + ChunkLines);
-                var chunk = string.Join('\n', lines[start..end]);
-                if (string.IsNullOrWhiteSpace(chunk)) continue;
+                int end = Math.Min(lines.Length, start + ChunkLines);
+                string chunk = string.Join('\n', lines[start..end]);
+                if (string.IsNullOrWhiteSpace(chunk))
+                {
+                    continue;
+                }
+
                 Set(_addChunk, path, WordsOf(path, chunk), chunk, id, start + 1, end);
                 await _addChunk.ExecuteNonQueryAsync(ct);
-                if (end == lines.Length) break;
+                if (end == lines.Length)
+                {
+                    break;
+                }
             }
             _outline.Read(path, text);
             _files++;
@@ -249,7 +304,7 @@ public static partial class RepositoryIndexer
             var addItem = Command(_connection, _transaction,
                 "INSERT INTO Items(Key, Kind, Name, Parent, Detail, Path, Line, Position) VALUES ($key, $kind, $name, $parent, $detail, $path, $line, $position)",
                 "$key", "$kind", "$name", "$parent", "$detail", "$path", "$line", "$position");
-            var position = 0;
+            int position = 0;
             foreach (var item in _outline.Items.OrderBy(i => i.Parent, StringComparer.Ordinal).ThenBy(i => i.Kind)
                          .ThenBy(i => Array.IndexOf(OutlineBuilder.Groups, i.Key))
                          .ThenBy(i => IsAside(i.Path)).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase))
@@ -286,7 +341,11 @@ public static partial class RepositoryIndexer
 
         public async ValueTask DisposeAsync()
         {
-            if (!_finished) await _transaction.DisposeAsync();
+            if (!_finished)
+            {
+                await _transaction.DisposeAsync();
+            }
+
             await _addFile.DisposeAsync();
             await _addChunk.DisposeAsync();
             await _connection.DisposeAsync();
@@ -306,10 +365,18 @@ public static partial class RepositoryIndexer
     /// <summary>The text of a file, or nothing when it looks binary or minified.</summary>
     public static string? TextOf(ReadOnlySpan<byte> bytes)
     {
-        if (bytes[..Math.Min(bytes.Length, 8000)].Contains((byte)0)) return null;
-        var text = Encoding.UTF8.GetString(bytes.StartsWith(Encoding.UTF8.Preamble) ? bytes[3..] : bytes).Replace("\r\n", "\n");
-        var lines = text.Count(c => c == '\n') + 1;
-        if (text.Length > 20_000 && text.Length / lines > 400) return null;
+        if (bytes[..Math.Min(bytes.Length, 8000)].Contains((byte)0))
+        {
+            return null;
+        }
+
+        string text = Encoding.UTF8.GetString(bytes.StartsWith(Encoding.UTF8.Preamble) ? bytes[3..] : bytes).Replace("\r\n", "\n");
+        int lines = text.Count(c => c == '\n') + 1;
+        if (text.Length > 20_000 && text.Length / lines > 400)
+        {
+            return null;
+        }
+
         return text;
     }
 
@@ -324,8 +391,17 @@ public static partial class RepositoryIndexer
         {
             var parts = CaseChange().Split(name.Value).Where(p => p.Length > 1).ToList();
             if (parts.Count > 1)
-                foreach (var part in parts) words.Add(part.ToLowerInvariant());
-            if (words.Count > 400) break;
+            {
+                foreach (string? part in parts)
+                {
+                    words.Add(part.ToLowerInvariant());
+                }
+            }
+
+            if (words.Count > 400)
+            {
+                break;
+            }
         }
         return string.Join(' ', words);
     }
@@ -342,13 +418,20 @@ public static partial class RepositoryIndexer
         var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = sql;
-        foreach (var name in names) command.Parameters.Add(new SqliteParameter { ParameterName = name });
+        foreach (string name in names)
+        {
+            command.Parameters.Add(new SqliteParameter { ParameterName = name });
+        }
+
         return command;
     }
 
     private static void Set(SqliteCommand command, params object?[] values)
     {
-        for (var i = 0; i < values.Length; i++) command.Parameters[i].Value = values[i] ?? DBNull.Value;
+        for (int i = 0; i < values.Length; i++)
+        {
+            command.Parameters[i].Value = values[i] ?? DBNull.Value;
+        }
     }
 
     [GeneratedRegex(@"[A-Za-z_][A-Za-z0-9_]{2,63}")]
@@ -369,7 +452,10 @@ public sealed class RepositoryIndex
         if (meta.GetValueOrDefault("schema") != RepositoryIndexer.SchemaVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)
             || RepositoryName.Parse(meta.GetValueOrDefault("repository")) is not { } repository
             || !GitHubClient.IsCommit(meta.GetValueOrDefault("commit") ?? ""))
+        {
             throw new InvalidDataException($"{file} isn't a repository index this build can read.");
+        }
+
         Repository = repository;
         Commit = meta["commit"];
         IndexedAt = DateTime.Parse(meta["indexedAt"], null, System.Globalization.DateTimeStyles.RoundtripKind);
@@ -423,12 +509,18 @@ public sealed class RepositoryIndex
             .Take(12)
             .Select(w => $"\"{w.Replace("\"", "\"\"")}\"")
             .ToList();
-        if (words.Count == 0) return [];
+        if (words.Count == 0)
+        {
+            return [];
+        }
 
         var hits = Matches(string.Join(" AND ", words), limit, within, notIn);
         if (hits.Count < limit && words.Count > 1)
+        {
             hits.AddRange(Matches(string.Join(" OR ", words), limit, within, notIn)
                 .Where(h => !hits.Any(k => k.Path == h.Path && k.StartLine == h.StartLine)));
+        }
+
         return [.. hits.GroupBy(h => h.Path).SelectMany(g => g.Take(2)).Take(limit)];
     }
 
@@ -436,7 +528,7 @@ public sealed class RepositoryIndex
 
     private List<CodeHit> Matches(string query, int limit, string? within, string? notIn)
     {
-        var scope = within ?? "";
+        string scope = within ?? "";
         // bm25 is lower for a better match. Examples and tests count for less than what the repository makes, and its
         // documentation for a little more.
         return [.. Query("""
@@ -455,11 +547,12 @@ public sealed class RepositoryIndex
             .Select(s => s.Hit)];
     }
 
-    private static readonly HashSet<string> StopWords = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> StopWords =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "the", "and", "for", "with", "what", "how", "why", "does", "this", "that", "from", "into", "about", "are", "is", "of",
         "to", "in", "on", "an", "or", "it", "its", "be", "by", "as", "at", "use", "used", "using",
-    };
+    ];
 
     /// <summary>An item of the outline, by its local key.</summary>
     public OutlineItem? Item(string key) =>
@@ -477,11 +570,18 @@ public sealed class RepositoryIndex
     public List<OutlineItem> Named(IEnumerable<string> names)
     {
         var list = names.Select(n => n.Trim()).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Take(50).ToList();
-        if (list.Count == 0) return [];
+        if (list.Count == 0)
+        {
+            return [];
+        }
+
         var found = new List<OutlineItem>();
-        foreach (var name in list)
+        foreach (string? name in list)
+        {
             found.AddRange(Query("SELECT Key, Kind, Name, Parent, Detail, Path, Line FROM Items WHERE Name = $name COLLATE NOCASE AND Kind > 1 LIMIT 3",
                 ItemOf, ("$name", name)));
+        }
+
         return found;
     }
 
@@ -504,8 +604,12 @@ public sealed class RepositoryIndex
     {
         var file = Query("SELECT Text, Lines, Language FROM Files WHERE Path = $path",
             r => (r.GetString(0), r.GetInt32(1), r.IsDBNull(2) ? null : r.GetString(2)), ("$path", path)).FirstOrDefault();
-        if (file.Item1 is null) return null;
-        var lines = file.Item1.Split('\n');
+        if (file.Item1 is null)
+        {
+            return null;
+        }
+
+        string[] lines = file.Item1.Split('\n');
         from = Math.Clamp(from, 1, lines.Length);
         to = Math.Clamp(to, from, lines.Length);
         return (string.Join('\n', lines[(from - 1)..to]), lines.Length, file.Item3);
@@ -514,17 +618,23 @@ public sealed class RepositoryIndex
     /// <summary>The folders and files directly in a folder, folders first, for browsing the repository as it is laid out.</summary>
     public List<(string Path, bool IsFolder)> Listing(string folder, int limit = 300)
     {
-        var prefix = folder.Length == 0 ? "" : folder + "/";
+        string prefix = folder.Length == 0 ? "" : folder + "/";
         var paths = Query("""
             SELECT Path FROM Files WHERE $prefix = '' OR substr(Path, 1, length($prefix)) = $prefix ORDER BY Path LIMIT 50000
             """, r => r.GetString(0), ("$prefix", prefix));
         var entries = new SortedDictionary<string, bool>(StringComparer.Ordinal);
-        foreach (var path in paths)
+        foreach (string? path in paths)
         {
-            var rest = path[prefix.Length..];
-            var slash = rest.IndexOf('/');
-            if (slash < 0) entries.TryAdd(path, false);
-            else entries[prefix + rest[..slash]] = true;
+            string rest = path[prefix.Length..];
+            int slash = rest.IndexOf('/');
+            if (slash < 0)
+            {
+                entries.TryAdd(path, false);
+            }
+            else
+            {
+                entries[prefix + rest[..slash]] = true;
+            }
         }
         return [.. entries.OrderByDescending(e => e.Value).ThenBy(e => e.Key, StringComparer.OrdinalIgnoreCase).Take(limit).Select(e => (e.Key, e.Value))];
     }
@@ -542,10 +652,18 @@ public sealed class RepositoryIndex
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = sql;
-        foreach (var (name, value) in parameters) command.Parameters.AddWithValue(name, value);
+        foreach (var (name, value) in parameters)
+        {
+            command.Parameters.AddWithValue(name, value);
+        }
+
         using var reader = command.ExecuteReader();
         var list = new List<T>();
-        while (reader.Read()) list.Add(read(reader));
+        while (reader.Read())
+        {
+            list.Add(read(reader));
+        }
+
         return list;
     }
 }

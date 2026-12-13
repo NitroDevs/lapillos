@@ -1,8 +1,9 @@
 using System.Text.Json;
-using Lapillos;
+
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+
 using FakeModel = Lapillos.Tests.ConceptGeneratorTests.FakeModel;
 
 namespace Lapillos.Tests;
@@ -26,7 +27,10 @@ public sealed class JourneyExportTests : IDisposable
     public void Dispose()
     {
         services.Dispose();
-        foreach (var file in new[] { path, path + "-wal", path + "-shm" }) File.Delete(file);
+        foreach (string? file in new[] { path, path + "-wal", path + "-shm" })
+        {
+            File.Delete(file);
+        }
     }
 
     [Fact]
@@ -34,20 +38,21 @@ public sealed class JourneyExportTests : IDisposable
     {
         var writer = Writer(new()
         {
-            Chunks = ["Green.[2]", " Wet.[9]"], Json = ConceptGeneratorTests.Connections(topics: ["Stomata", "Chlorophyll"]),
+            Chunks = ["Green.[2]", " Wet.[9]"],
+            Json = ConceptGeneratorTests.Connections(topics: ["Stomata", "Chlorophyll"]),
         });
         var other = await writer.StartAsync("Rivers", People.Owner);
         await Ask(writer, other.Id, other.Root.Id, RequestKind.Explore);
         var journey = await writer.StartAsync("Leaf", People.Owner, [WikipediaSource.Id]);
-        var leaf = journey.Root.Id;
+        int leaf = journey.Root.Id;
         await Ask(writer, journey.Id, leaf, RequestKind.Explore);
         await Ask(writer, journey.Id, leaf, RequestKind.TellMeMore);
-        var leafChildren = await Children(journey.Id, leaf);
+        int[] leafChildren = await Children(journey.Id, leaf);
         var (stomata, chlorophyll) = (leafChildren[0], leafChildren[1]);
         await Ask(writer, journey.Id, chlorophyll, RequestKind.Explore);
         await Ask(writer, journey.Id, stomata, RequestKind.Explore);
         // Stomata is on the map by now, so exploring Chlorophyll's own "Stomata" adds a Cross-link instead.
-        var laterStomata = (await Children(journey.Id, chlorophyll))[0];
+        int laterStomata = (await Children(journey.Id, chlorophyll))[0];
         await Ask(writer, journey.Id, laterStomata, RequestKind.Explore);
         Assert.True(await writer.OpenAsync(journey.Id, People.Owner, chlorophyll));
 
@@ -133,9 +138,9 @@ public sealed class JourneyExportTests : IDisposable
         var journey = await writer.StartAsync("Leaf", People.Owner, [WikipediaSource.Id]);
         await Ask(writer, journey.Id, journey.Root.Id, RequestKind.Explore);
 
-        var json = (await Export(journey.Id, People.Owner))!.ToJson();
+        byte[] json = (await Export(journey.Id, People.Owner))!.ToJson();
 
-        var text = System.Text.Encoding.UTF8.GetString(json);
+        string text = System.Text.Encoding.UTF8.GetString(json);
         Assert.Contains("\n  \"format\": \"lapillos-journey\"", text);
         using var file = JsonDocument.Parse(json);
         var top = file.RootElement;
@@ -154,7 +159,7 @@ public sealed class JourneyExportTests : IDisposable
     {
         var journey = await Writer(new()).StartAsync("Rock & roll's čas", People.Owner);
 
-        var text = System.Text.Encoding.UTF8.GetString((await Export(journey.Id, People.Owner))!.ToJson());
+        string text = System.Text.Encoding.UTF8.GetString((await Export(journey.Id, People.Owner))!.ToJson());
 
         Assert.Contains("\"name\": \"Rock & roll's čas\"", text);
     }
@@ -170,7 +175,7 @@ public sealed class JourneyExportTests : IDisposable
     [Fact]
     public void A_long_name_is_shortened()
     {
-        var fileName = JourneyExport.FileName(string.Join(' ', Enumerable.Repeat("word", 40)), Now);
+        string fileName = JourneyExport.FileName(string.Join(' ', Enumerable.Repeat("word", 40)), Now);
 
         Assert.StartsWith("lapillos-word-word-", fileName);
         Assert.EndsWith("word-2026-12-12.json", fileName);
@@ -190,7 +195,8 @@ public sealed class JourneyExportTests : IDisposable
     private static async Task Ask(JourneyWriter writer, Guid journeyId, int conceptId, RequestKind kind)
     {
         var answer = await writer.AskAsync(journeyId, People.Owner, conceptId, kind);
-        await foreach (var _ in answer.Events!.ReadAllAsync()) { }
+        await foreach (var _ in answer.Events!.ReadAllAsync())
+        { }
     }
 
     /// <summary>The ids of a Concept's children, in the order they were added.</summary>

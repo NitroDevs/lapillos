@@ -1,8 +1,8 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
-using Lapillos;
+
 using Microsoft.Extensions.DependencyInjection;
+
 using static Lapillos.Tests.ModelChoiceTests;
 
 namespace Lapillos.Tests;
@@ -48,7 +48,7 @@ public class ModelEndpointTests
         Assert.Equal("Scripted spare", (await switched.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("current").GetString());
         var (id, root) = await StartAsync(app, "Lava");
         await (await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/explore", null)).Content.ReadAsStringAsync();
-        var export = await app.Client.GetStringAsync($"/api/journeys/{id}/export");
+        string export = await app.Client.GetStringAsync($"/api/journeys/{id}/export");
         Assert.Contains("\"scripted spare\"", export);
     }
 
@@ -84,7 +84,7 @@ public class ModelEndpointTests
         await ReadyAsync(app);
         var (id, root) = await StartAsync(app, "Lava out of quota");
 
-        var answer = await (await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/explore", null)).Content.ReadAsStringAsync();
+        string answer = await (await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/explore", null)).Content.ReadAsStringAsync();
 
         var failed = JsonDocument.Parse(answer.Trim().Split('\n').Last()).RootElement;
         Assert.Equal("error", failed.GetProperty("type").GetString());
@@ -158,11 +158,14 @@ public class ModelEndpointTests
     /// <summary>The list, once the checks made at the start have finished.</summary>
     private static async Task<JsonElement> ReadyAsync(RunningApp app)
     {
-        for (var i = 0; ; i++)
+        for (int i = 0; ; i++)
         {
             var models = await ModelsAsync(app);
             if (models.GetProperty("models").EnumerateArray().All(m => m.GetProperty("state").GetString() != "Checking") || i > 100)
+            {
                 return models;
+            }
+
             await Task.Delay(20);
         }
     }

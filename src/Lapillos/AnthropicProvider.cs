@@ -1,8 +1,10 @@
 using System.Net;
 using System.Text.Json;
+
 using Anthropic;
 using Anthropic.Core;
 using Anthropic.Exceptions;
+
 using Microsoft.Extensions.AI;
 
 namespace Lapillos;
@@ -27,8 +29,11 @@ public static class AnthropicProvider
             OpenTelemetry = false,
         };
         if (connection is not null)
+        {
             // Tests answer at once, so the SDK's waits between tries would only slow them.
             options = options with { HttpClient = new HttpClient(connection, false), MaxRetries = 0 };
+        }
+
         var client = new AnthropicClient(options);
 
         return new ChatClientLanguageModel(
@@ -44,18 +49,26 @@ public static class AnthropicProvider
     private static Described? Describe(Exception e, string model)
     {
         if (e is AnthropicIOException)
+        {
             return new("Couldn't reach Anthropic. Check the internet connection.", ModelProblem.Unavailable);
-        if (e is not AnthropicServiceException service) return null;
+        }
 
-        var status = (service as AnthropicApiException)?.StatusCode is { } code ? (int)code : (int?)null;
-        var kind = ErrorType(service);
-        var message = service.ApiMessage ?? "";
+        if (e is not AnthropicServiceException service)
+        {
+            return null;
+        }
+
+        int? status = service is AnthropicApiException { StatusCode: { } code } ? (int)code : null;
+        string? kind = ErrorType(service);
+        string message = service.ApiMessage ?? "";
 
         if (kind is "billing_error" || status is (int)HttpStatusCode.PaymentRequired
             || message.Contains("credit balance", StringComparison.OrdinalIgnoreCase)
             || message.Contains("usage limit", StringComparison.OrdinalIgnoreCase)
             || message.Contains("spend limit", StringComparison.OrdinalIgnoreCase))
+        {
             return new("Anthropic says this account is out of credit or has reached its spending limit.", ModelProblem.OutOfQuota);
+        }
 
         return (kind, status) switch
         {
@@ -84,8 +97,16 @@ public static class AnthropicProvider
         try
         {
             var body = e.Body;
-            if (body.ValueKind != JsonValueKind.Object) return null;
-            if (body.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object) body = error;
+            if (body.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            if (body.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object)
+            {
+                body = error;
+            }
+
             return body.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String
                 ? type.GetString()
                 : null;

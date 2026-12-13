@@ -1,8 +1,7 @@
-using Lapillos;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+
 using FakeModel = Lapillos.Tests.ConceptGeneratorTests.FakeModel;
 
 namespace Lapillos.Tests;
@@ -24,7 +23,10 @@ public sealed class JourneyWriterTests : IDisposable
     public void Dispose()
     {
         services.Dispose();
-        foreach (var file in new[] { path, path + "-wal", path + "-shm" }) File.Delete(file);
+        foreach (string? file in new[] { path, path + "-wal", path + "-shm" })
+        {
+            File.Delete(file);
+        }
     }
 
     [Fact]
@@ -60,9 +62,17 @@ public sealed class JourneyWriterTests : IDisposable
         Assert.Null(second.Events);
         Assert.Equal(ExplorationStatus.Loading, (await writer.FindAsync(journey.Id, People.Owner))!.Root.Status);
         gate.SetResult();
-        for (var i = 0; i < 100 && await Status() != ExplorationStatus.Reading; i++) await Task.Delay(50);
+        for (int i = 0; i < 100 && await Status() != ExplorationStatus.Reading; i++)
+        {
+            await Task.Delay(50);
+        }
+
         Assert.Equal(ExplorationStatus.Reading, await Status());
-        for (var i = 0; i < 100 && await IsWriting(); i++) await Task.Delay(50);
+        for (int i = 0; i < 100 && await IsWriting(); i++)
+        {
+            await Task.Delay(50);
+        }
+
         Assert.False(await IsWriting());
 
         async Task<bool> IsWriting() => (await writer.FindAsync(journey.Id, People.Owner))!.Root.IsWriting;
@@ -91,7 +101,7 @@ public sealed class JourneyWriterTests : IDisposable
         var writer = Writer(new() { Chunks = [] });
         var journey = await writer.StartAsync("Leaf", People.Owner);
 
-        for (var attempt = 0; attempt < 2; attempt++)
+        for (int attempt = 0; attempt < 2; attempt++)
         {
             var events = await Finish(await writer.AskAsync(journey.Id, People.Owner, journey.Root.Id, RequestKind.Explore));
             Assert.Equal(new FailedEvent("The AI returned no text."), Assert.Single(events));
@@ -335,7 +345,11 @@ public sealed class JourneyWriterTests : IDisposable
     private static async Task<List<JourneyEvent>> Finish(JourneyWriter.Answer answer)
     {
         var events = new List<JourneyEvent>();
-        await foreach (var e in answer.Events!.ReadAllAsync()) events.Add(e);
+        await foreach (var e in answer.Events!.ReadAllAsync())
+        {
+            events.Add(e);
+        }
+
         return events;
     }
 
