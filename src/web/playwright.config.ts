@@ -6,6 +6,10 @@ import { defineConfig, devices } from '@playwright/test';
 // A new database for each run, so that runs never see each other's journeys. Set once here and inherited by the
 // test workers, which read this file again.
 process.env.LAPILLOS_E2E_DB ??= join(tmpdir(), `lapillos-e2e-${Date.now()}.db`);
+// The second server, with sign-in by links and email, has its own database, and its log goes to a file too, where the
+// tests read the setup link that makes the first admin.
+process.env.LAPILLOS_E2E_LINKS_DB ??= join(tmpdir(), `lapillos-e2e-links-${Date.now()}.db`);
+process.env.LAPILLOS_E2E_LINKS_LOG ??= join(tmpdir(), `lapillos-e2e-links-${Date.now()}.log`);
 
 export default defineConfig({
   testDir: 'e2e',
@@ -39,6 +43,27 @@ export default defineConfig({
       },
       reuseExistingServer: false,
       timeout: 180_000,
+    },
+    {
+      // Sign-in by links, with email sent to Mailpit, a mail server for tests, on this computer: e2e/email.spec.ts.
+      // Started after the first server has built the project, so it only runs it. It serves the built web app, as the
+      // links in its emails lead to its own address.
+      command: `dotnet run --project ../Lapillos --no-launch-profile --no-build -- --webroot "${fileURLToPath(new URL('dist', import.meta.url))}" 2>&1 | tee "${process.env.LAPILLOS_E2E_LINKS_LOG}"`,
+      url: 'http://localhost:5181/api/sign-in',
+      env: {
+        ASPNETCORE_URLS: 'http://localhost:5181',
+        LanguageModel: 'Scripted',
+        Wikipedia__Scripted: 'true',
+        Database__Path: process.env.LAPILLOS_E2E_LINKS_DB,
+        SignIn__Mode: 'Links',
+        SignIn__PublicUrl: 'http://localhost:5181',
+        Email__Smtp__Host: 'localhost',
+        Email__Smtp__Port: '1025',
+        Email__Smtp__Tls: 'None',
+        Email__Smtp__From: 'Lapillos <lapillos@example.test>',
+      },
+      reuseExistingServer: false,
+      timeout: 120_000,
     },
     {
       command: 'npm run dev',

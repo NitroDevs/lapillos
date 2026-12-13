@@ -33,6 +33,7 @@ The journeys are kept in the Docker volume `lapillos-try`, so they are still the
 | `Access__Audience` | The Access application's Application Audience (AUD) tag |
 | `Access__AllowedEmails` | Optional. Email addresses, separated by semicolons. If set, the server lets in only these, whatever Access allows |
 | `SignIn__Mode` | `Access` in the image. Only a setup without Access, such as the one at home, sets it to `None`. It replaces `Access__Enabled`, which the server now refuses to start with. See [Sign-in and sharing](sign-in-and-sharing.md) |
+| `Email__Smtp__Host`, `Email__Smtp__UserName`, `Email__Smtp__Password`, `Email__Smtp__From` | Optional. A mail server to email invites and, with `SignIn__Mode=Links`, sign-in links, such as Resend or Postmark, as in [Sign-in and sharing](sign-in-and-sharing.md#email). The password is a secret. `Email__PerDay` limits the emails a day, 100 if not set |
 | `WritingLimit__PerHour`, `WritingLimit__AtOnce` | The limits on writing, if not 60 and 4. See [Costs and limits](costs-and-limits.md) |
 | `Zotero__Library`, `Zotero__ApiKey`, `Zotero__FullText` | Optional. The Zotero library to write from, as in [Sources](sources.md#zotero). The key is a secret |
 | `Sources__KenticoDocs__Enabled` | Optional. `true` offers Kentico's documentation, as in [Sources](sources.md#kentico-documentation) |

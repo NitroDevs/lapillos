@@ -22,14 +22,18 @@ public record InviteView(
     DateTime ExpiresAt, PersonName? UsedBy, DateTime? UsedAt);
 
 /// <param name="Link">The invite's link, shown this once: only its hash is kept.</param>
-/// <param name="Sent">Whether it was emailed. Always false until the server can send email.</param>
-public record MadeInvite(InviteView Invite, string Link, bool Sent);
+/// <param name="Sent">Whether it was emailed.</param>
+/// <param name="NotSent">When it was to be emailed and wasn't, why not. The link can still be copied.</param>
+public record MadeInvite(InviteView Invite, string Link, bool Sent, EmailNotSent? NotSent = null);
 
 /// <param name="Days">How many days it works, from 1 to 30. <c>SignIn:InviteDays</c> when left out.</param>
 /// <param name="Note">The admin's own label for it, such as "Mum".</param>
 /// <param name="Email">The address it is for, if any.</param>
-/// <param name="Send">Email it to <paramref name="Email"/>, once the server can send email.</param>
+/// <param name="Send">Email it to <paramref name="Email"/>, which is then needed.</param>
 public record InviteRequest(string? Role, int? Days, string? Note, string? Email, bool Send = false);
+
+/// <param name="Send">Email the new link to the invite's address, which it then needs.</param>
+public record InviteLinkRequest(bool Send = false);
 
 /// <param name="LastSeenAt">When one of their sessions was last used, in Links mode. Null with none.</param>
 /// <param name="Sessions">How many sessions they have, in Links mode.</param>
@@ -64,7 +68,8 @@ public static class PeopleEndpoints
         });
 
         admin.MapPost("invites", async (
-            InviteRequest request, CurrentPerson me, LapillosDb db, SignInSettings settings, TimeProvider time, CancellationToken ct) =>
+            InviteRequest request, CurrentPerson me, LapillosDb db, SignInSettings settings, SignInEmails emails, TimeProvider time,
+            CancellationToken ct) =>
         {
             if (settings.Mode == SignInMode.None) return NoSignIn();
             if (RoleOf(request.Role) is not { } role) return RoleProblem();
@@ -83,6 +88,7 @@ public static class PeopleEndpoints
                 if (await db.People.AnyAsync(p => p.Email == given && p.RemovedAt == null, ct)) return EmailTaken(given);
                 email = given;
             }
+            if (request.Send && email is null) return SendWithoutEmail();
 
             var now = time.GetUtcNow().UtcDateTime;
             var token = Tokens.New();
@@ -93,18 +99,23 @@ public static class PeopleEndpoints
             };
             db.Invites.Add(invite);
             await db.SaveChangesAsync(ct);
+            var link = settings.Link("invite", token);
+            var notSent = request.Send ? await emails.SendInviteAsync(email!, link, role, me.Name, days, ct) : null;
             return Results.Json(new MadeInvite(
-                View(invite, new() { [me.Id] = me.Name }, now), settings.Link("invite", token), Sent: false), SignIn.Json);
+                View(invite, new() { [me.Id] = me.Name }, now), link, request.Send && notSent is null, notSent), SignIn.Json);
         });
 
-        // A new link for an open invite. The old token isn't kept, so the old link stops working.
+        // A new link for an open invite, emailed again if asked. The old token isn't kept, so the old link stops working.
         admin.MapPost("invites/{id:guid}/link", async (
-            Guid id, LapillosDb db, SignInSettings settings, TimeProvider time, CancellationToken ct) =>
+            Guid id, InviteLinkRequest? request, CurrentPerson me, LapillosDb db, SignInSettings settings, SignInEmails emails,
+            TimeProvider time, CancellationToken ct) =>
         {
             var now = time.GetUtcNow().UtcDateTime;
+            var send = request?.Send == true;
             var invite = await db.Invites.FirstOrDefaultAsync(i => i.Id == id && i.CreatedById != null, ct);
             if (invite is null) return Results.NotFound();
             if (NotOpen(invite, now) is { } problem) return problem;
+            if (send && invite.Email is null) return SendWithoutEmail();
 
             var token = Tokens.New();
             var hash = Tokens.Hash(token);
@@ -116,7 +127,12 @@ public static class PeopleEndpoints
                 return NotOpen(invite, now) ?? Results.NotFound();
             }
             var names = await NamesAsync(db, [invite.CreatedById], ct);
-            return Results.Json(new MadeInvite(View(invite, names, now), settings.Link("invite", token), Sent: false), SignIn.Json);
+            var link = settings.Link("invite", token);
+            // Whole days left, rounded down, so that the email doesn't promise more than is left.
+            var daysLeft = Math.Max(1, (int)Math.Floor((invite.ExpiresAt - now).TotalDays));
+            var invitedBy = names.GetValueOrDefault(invite.CreatedById!.Value, me.Name);
+            var notSent = send ? await emails.SendInviteAsync(invite.Email!, link, invite.Role, invitedBy, daysLeft, ct) : null;
+            return Results.Json(new MadeInvite(View(invite, names, now), link, send && notSent is null, notSent), SignIn.Json);
         });
 
         admin.MapDelete("invites/{id:guid}", async (Guid id, LapillosDb db, TimeProvider time, CancellationToken ct) =>
@@ -304,6 +320,9 @@ public static class PeopleEndpoints
 
     private static IResult RoleProblem() =>
         SignIn.Problem(StatusCodes.Status400BadRequest, SignInCodes.RoleInvalid, "The role is admin or reader.");
+
+    private static IResult SendWithoutEmail() => SignIn.Problem(StatusCodes.Status400BadRequest, SignInCodes.EmailInvalid,
+        "Give the address to send the invite to.");
 
     private static IResult EmailProblem() =>
         SignIn.Problem(StatusCodes.Status400BadRequest, SignInCodes.EmailInvalid, "That isn't an email address.");

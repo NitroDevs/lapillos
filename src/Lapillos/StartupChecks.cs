@@ -6,9 +6,10 @@ namespace Lapillos;
 public static class StartupChecks
 {
     /// <summary>Throws <see cref="SettingsException"/>, naming every setting to fix, when any is wrong.</summary>
-    public static void Check(IConfiguration config, IHostEnvironment environment, SignInSettings signIn, CloudflareAccess access)
+    public static void Check(
+        IConfiguration config, IHostEnvironment environment, SignInSettings signIn, CloudflareAccess access, EmailSettings email)
     {
-        var problems = AllowedHostsProblems(config, environment).Concat(signIn.Problems()).Concat(access.Problems()).Concat(Readers.Problems(config))
+        var problems = AllowedHostsProblems(config, environment).Concat(signIn.Problems()).Concat(email.Problems()).Concat(access.Problems()).Concat(Readers.Problems(config))
             .Concat(config.BackupSettings().Problems()).Concat(DatabaseEndpoints.Problems(config)).Concat(SourceAccess.Problems(config))
             .ToList();
         if (problems.Count > 0) throw new SettingsException(problems);

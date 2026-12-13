@@ -15,6 +15,15 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      # A mail server for tests, which keeps what it receives and shows it through its api, for the end-to-end tests of
+      # the invite and sign-in emails. Pinned by digest, as a tag can be moved to something else. Dependabot may not propose
+      # new ones for a service container, so look now and then.
+      mailpit:
+        image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+        ports:
+          - 1025:1025
+          - 8025:8025
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

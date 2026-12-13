@@ -7,7 +7,8 @@ grows as you go.
 
 Run it for yourself alone, with no sign-in, or invite a few people. Invited People sign in with one-time links, or
 through Cloudflare Access. Admins choose the AI models and manage People; readers make and read their own journeys.
-Sign-in is being built in slices: emailed links, sharing journeys with others, and public links are still to come.
+Invites and sign-in links can be emailed through Resend, Postmark or any SMTP server. Sharing journeys with others and
+public links are still to come.
 
 ![The Concept "Coffee" open as a card, with the Wikipedia article's photo of two cups of coffee above its text, and Caffeine, Shade-grown coffee, Coffee roasting, Sufism and Yemen as coloured stones around it](docs/screenshots/reading.png)
 

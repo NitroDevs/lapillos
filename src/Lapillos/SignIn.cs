@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -206,6 +207,9 @@ public static class SignInCodes
 
     /// <summary>403: a change to the api without <c>X-Requested-With: XMLHttpRequest</c>, while sign-in is on.</summary>
     public const string RequestRefused = "requestRefused";
+
+    /// <summary>429: too many sign-in links asked for, by this address or this client, or the app's emails for the day.</summary>
+    public const string TooManyEmails = "tooManyEmails";
 }
 
 public record PersonView(Guid Id, string Name, string? Email, bool EmailConfirmed, PersonRole Role)
@@ -214,6 +218,7 @@ public record PersonView(Guid Id, string Name, string? Email, bool EmailConfirme
     public static PersonView Of(Person p) => new(p.Id, p.Name, p.Email, p.EmailConfirmed, p.Role);
 }
 
+/// <param name="EmailLinks">Whether the server can send email: sign-in links on request in Links mode, and invites.</param>
 /// <param name="AccessEmail">In Access mode, the address Access let in, whether or not a Person has it.</param>
 public record SignInStatus(SignInMode Mode, bool EmailLinks, PersonView? Person, string? AccessEmail);
 
@@ -225,6 +230,8 @@ public record SessionView(Guid Id, string Device, DateTime CreatedAt, DateTime L
 public record InviteLook(bool Setup, PersonRole Role, string? InvitedBy, string? Note, DateTime? ExpiresAt, string? Email);
 
 public record TokenRequest(string? Token);
+
+public record EmailRequest(string? Email);
 
 public record AcceptRequest(string? Token, string? Name, string? Email);
 
@@ -381,11 +388,12 @@ public static class SignIn
 
     public static void MapSignIn(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/sign-in", (HttpContext http, SignInSettings settings) =>
+        app.MapGet("/api/sign-in", (HttpContext http, SignInSettings settings, EmailSettings email) =>
         {
             http.Response.Headers.CacheControl = "no-store";
             var person = CurrentPerson.Find(http);
-            return Results.Json(new SignInStatus(settings.Mode, false, person is null ? null : PersonView.Of(person),
+            return Results.Json(new SignInStatus(settings.Mode, email.Enabled && settings.Mode != SignInMode.None,
+                person is null ? null : PersonView.Of(person),
                 settings.Mode == SignInMode.Access ? AccessEmail(http) : null), Json);
         }).OpenToAll();
 
@@ -397,6 +405,7 @@ public static class SignIn
         });
 
         app.MapPost("/api/sign-in/link", UseLinkAsync).OpenToAll();
+        app.MapPost("/api/sign-in/email", AskForLink).OpenToAll();
 
         var me = app.MapGroup("/api/me");
         me.MapGet("", (CurrentPerson me) => Results.Json(PersonView.Of(me), Json));
@@ -573,6 +582,39 @@ public static class SignIn
         var current = CurrentPerson.Of(person, sessionId);
         CurrentPerson.Set(http, current);
         return Results.Json(PersonView.Of(current), Json);
+    }
+
+    /// <summary>
+    /// Asks for a sign-in link by email, in Links mode. The answer is always 202, whether or not the address is a
+    /// Person's, and the link is looked up and sent in the background, so that the answer says nothing about who has an
+    /// account. Limited per address, per client and per day for the whole app.
+    /// </summary>
+    private static IResult AskForLink(
+        EmailRequest request, HttpContext http, SignInSettings settings, EmailSettings email, EmailLimits limits, EmailOutbox outbox)
+    {
+        if (settings.Mode != SignInMode.Links)
+            return Problem(StatusCodes.Status409Conflict, SignInCodes.NotInThisMode, settings.Mode == SignInMode.Access
+                ? "With Cloudflare Access, Access signs people in: there are no sign-in links."
+                : "With no sign-in, there are no sign-in links: everyone is the owner.");
+        if (!email.Enabled)
+            return Problem(StatusCodes.Status409Conflict, SignInCodes.NotInThisMode,
+                "This Lapillos can't send email. Ask its admin for a sign-in link.");
+        if (People.Email(request.Email) is not { } address)
+            return Problem(StatusCodes.Status400BadRequest, SignInCodes.EmailInvalid, "That isn't an email address.");
+
+        var (reached, retryAfter) = limits.Ask(address, EmailServices.ClientOf(http));
+        if (reached != EmailLimitReached.None)
+        {
+            http.Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+            return Problem(StatusCodes.Status429TooManyRequests, SignInCodes.TooManyEmails, reached switch
+            {
+                EmailLimitReached.Address => "Several links have been asked for this address. Use the newest, or try again later.",
+                EmailLimitReached.Client => "Too many sign-in links have been asked for from here. Try again later.",
+                _ => "Lapillos has sent all the emails it may today. Try again later, or ask its admin for a sign-in link.",
+            });
+        }
+        outbox.AskForSignInLink(address);
+        return Results.Accepted();
     }
 
     /// <summary>An invite that can still be used, or why not, as the api answers it.</summary>

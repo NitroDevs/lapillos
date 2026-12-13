@@ -7,7 +7,7 @@ the end.
 
 ## What is built
 
-The server's first two slices. The first, the People, roles and modes, with the setup link and Links mode's sessions:
+The server's first three slices. The first, the People, roles and modes, with the setup link and Links mode's sessions:
 
 - `SignIn:Mode`, `PublicUrl`, `AllowHttp` and `SessionDays`, and the refusals to start in [Settings](#settings).
   `Access:Enabled=true` now stops the server starting, with a message saying to use `SignIn:Mode=Access`.
@@ -22,19 +22,32 @@ The second, invites and People, data version 12:
 
 - The admin's routes in [Admin](#admin): invites made, listed, copied again and revoked, and People listed, changed,
   signed out and removed. `GET /api/admin/people` has no `costThisMonth` until slice 4.
-- Sign-in links an admin copies, and `POST /api/sign-in/link` to use one. The SignInLinks table; only `Copied` links
-  are made until slice 3 emails them.
+- Sign-in links an admin copies, and `POST /api/sign-in/link` to use one. The SignInLinks table.
 - `X-Requested-With: XMLHttpRequest` on every change to `/api` while sign-in is on, else 403 `requestRefused`.
 - Personal Sources for admins only, with `Sources:{id}:Everyone`, as in [Who may do what](#who-may-do-what).
 - A removed Person's address can be given to someone else: People's email is unique only among those not removed.
 
+The third, email, with no change to the database:
+
+- The `Email:Smtp` settings and `Email:PerDay`, as in [Email](#email) and [Settings](#settings), and the refusals to
+  start with half of them, port 465, or `Tls=None` to a host other than this computer.
+- Emailed sign-in links: `POST /api/sign-in/email`, sent in the background, with the limits in [Email](#email).
+- Invites emailed when made or copied again, with `send`.
+- End-to-end tests against Mailpit in GitHub Actions, as in [Testing email with Mailpit](#testing-email-with-mailpit).
+
 What the routes do that the tables below leave open, for the web app:
 
-- `POST /api/admin/invites` answers `{ invite, link, sent }`, `invite` as one entry of the list. `sent` is always false
-  until slice 3: `send` is accepted and does nothing yet. In None mode it is 409 `notInThisMode`, as there is nobody to
+- `POST /api/admin/invites` answers `{ invite, link, sent, notSent }`, `invite` as one entry of the list. With `send`
+  true it also emails the link to the invite's `email`: `sent` is true once the mail server took it, and otherwise
+  `notSent` says why, as `noEmail` (no `Email:Smtp:Host`), `tooManyEmails` (the day's emails are used up) or
+  `sendFailed` (the mail server refused, and the log says why). The invite and its link are made either way, so the admin
+  can copy it instead. `send` without an `email` is 400 `emailInvalid`, and nothing is made. The email names the admin,
+  the role and how many days it works, and leaves the note out. In None mode it is 409 `notInThisMode`, as there is nobody to
   invite. `role` is required. Refusals are 400 `roleInvalid`, `daysInvalid` (outside 1 to 30), `noteInvalid` (over 100
   characters), `emailInvalid`, and 409 `emailTaken`.
-- `POST /api/admin/invites/{id}/link` answers as making one does. An invite that isn't open is 410 `linkUsed`,
+- `POST /api/admin/invites/{id}/link` answers as making one does. Its body is optional: `{ send: true }` emails the new
+  link to the invite's address, as making one does, saying how many whole days are left (at least 1), and is 400
+  `emailInvalid` if the invite has no address. An invite that isn't open is 410 `linkUsed`,
   `linkExpired` or `linkRevoked`. The old link then answers `linkUnknown`, saying a newer link may have replaced it.
 - `DELETE /api/admin/invites/{id}` is 204, also for one already revoked, and 410 `linkUsed` for a used one.
 - The setup link isn't listed: it is the log's, not an admin's. An unknown id is 404 on every route.
@@ -47,12 +60,22 @@ What the routes do that the tables below leave open, for the web app:
 - `POST /api/admin/people/{id}/sign-in-link` answers `{ link, expiresAt }`, 24 hours, in Links mode only: elsewhere 409
   `notInThisMode`. Each copy is its own link; a newer one doesn't stop an older one. Removing the Person stops them.
 - `POST /api/sign-in/link` with `{ token }` answers the Person and sets the cookie, as accepting an invite does, or
-  `linkUnknown`, `linkUsed` or `linkExpired`. A copied link doesn't confirm the address.
+  `linkUnknown`, `linkUsed` or `linkExpired`. A copied link doesn't confirm the address; an emailed one does.
+- `GET /api/sign-in`'s `emailLinks` is true when `Email:Smtp:Host` is set and the mode isn't None, so the sign-in page
+  can offer to email a link, and People to send invites.
+- `POST /api/sign-in/email` with `{ email }` is 202 for any valid address, Person or not, and the lookup and the mail
+  happen afterwards in the background, so neither the answer nor how long it takes says who has an account. Each new
+  link deletes that Person's older unused emailed links. A removed Person gets nothing. It is 409 `notInThisMode` outside
+  Links mode, or when email isn't set up, saying to ask an admin; 400 `emailInvalid` for an address that isn't one; and
+  429 `tooManyEmails` with `Retry-After` for each of the three limits in [Email](#email). The client is
+  `CF-Connecting-IP` only when the request came from this computer, as cloudflared's do in the container; otherwise
+  the connection's address, so nobody can pick their own.
 - `POST /api/admin/people/{id}/sign-out` is 204, and signs the admin out too if it is them.
 - `DELETE /api/admin/people/{id}` is 204, also for one already removed, and 409 `lastAdmin` for the last admin. It ends
   their sessions and unused sign-in links. Their journeys stay, and invites they made stay open.
 
-Not built yet: emailed sign-in links and invites, per-Person limits and costs, sharing and public links.
+Not built yet: per-Person limits and costs, sharing and public links. The web app has no form yet to ask for an emailed
+link, no way to choose `send` on an invite, and doesn't show `notSent`: Claude Code adds them.
 
 Enums in the api are camelCase strings: `mode` is `none`, `access` or `links`, and `role` is `admin` or `reader`.
 
@@ -273,10 +296,19 @@ sent in the background, so the answer says nothing about who has an account. Lim
 - 3 links per address in 15 minutes;
 - 10 requests per client in an hour, by `CF-Connecting-IP` when the request came through the tunnel, otherwise the
   connection's address;
-- 100 emails a day for the whole app, so a flood can't hurt the sending account.
+- 100 emails a day for the whole app, so a flood can't hurt the sending account, set by `Email:PerDay`. Invites count
+  too. Over it, an invite is still made, with `notSent` `tooManyEmails`.
 
 Emails say what the link is, who asked (for an invite, which admin), when it stops working, and that it can be ignored.
-They carry the link and nothing a reader could reply to.
+They are plain text, carry the link, say that replies aren't read, and are marked `Auto-Submitted: auto-generated` so
+that mail servers don't answer them. The app's own log lines leave the address out, though an error from the
+mail server, logged when sending fails, may name it.
+
+To send through Resend, add and verify your domain there, make an API key that can only send, and set
+`Email__Smtp__Host=smtp.resend.com`, `Email__Smtp__UserName=resend`, `Email__Smtp__Password` to the key and
+`Email__Smtp__From` to an address on that domain. For Postmark, make a server, verify the sender's domain or address,
+and set the host to `smtp.postmarkapp.com`, with the server's API token as both the user name and the password. Then set
+`SignIn__Mode=Links` and sign in: the next invite with an address can be emailed.
 
 ## Who may do what
 
@@ -353,7 +385,7 @@ Every error is JSON with `code` and `message`, as the api's are now. New codes: 
 | Request | Who | What it does |
 | --- | --- | --- |
 | `GET /api/sign-in` | Anyone | `{ mode, emailLinks, person, accessEmail }`: the mode, whether email is set up, the signed-in Person or null, and in Access mode the address Access let in, so that a page can say who isn't invited. The web app asks this first |
-| `POST /api/sign-in/email` | Anyone, Links mode | `{ email }`. Always 202. Sends a link if the address is a Person's |
+| `POST /api/sign-in/email` | Anyone, Links mode with email set up | `{ email }`. 202 for any valid address. Sends a link if the address is a Person's |
 | `POST /api/sign-in/link` | Anyone, Links mode | `{ token }`. Uses a sign-in link, makes a session, sets the cookie, returns the Person |
 | `POST /api/sign-out` | Signed in, Links mode | Ends this session. 204 |
 | `POST /api/invites/look` | Anyone | `{ token }`. What the invite is, without using it: `{ setup, role, invitedBy, note, expiresAt, email }`. Setup links too, with `setup` true and no `expiresAt` |
@@ -376,7 +408,7 @@ Every error is JSON with `code` and `message`, as the api's are now. New codes: 
 | --- | --- |
 | `GET /api/admin/invites` | Every invite: `{ id, role, note, email, state, createdBy, createdAt, expiresAt, usedBy, usedAt }`, `state` being `open`, `used`, `expired` or `revoked`. Newest first |
 | `POST /api/admin/invites` | `{ role, days?, note?, email?, send? }`. Returns the invite and its `link`, shown this once. With `send` and email set up, emails it to `email` |
-| `POST /api/admin/invites/{id}/link` | A new link for an open invite, stopping the old one |
+| `POST /api/admin/invites/{id}/link` | `{ send? }`. A new link for an open invite, stopping the old one, emailed to its address with `send` |
 | `DELETE /api/admin/invites/{id}` | Revokes an open invite |
 | `GET /api/admin/people` | `{ id, name, email, emailConfirmed, role, createdAt, lastSeenAt, sessions, journeys, costThisMonth, removed, removedAt }` |
 | `PUT /api/admin/people/{id}` | `{ role?, email?, name? }`. 409 `lastAdmin` if it would leave no admin |
@@ -429,12 +461,14 @@ case don't matter. `GET /api/database` stays open, so the web app can explain. I
 | `SignIn:InviteDays` | 7, the default for a new invite |
 | `Email:Smtp:Host`, `Port`, `UserName`, `Password`, `From` | Optional. See [Email](#email) |
 | `Email:Smtp:Tls` | `StartTls`, or `None` for a test server on this computer, such as Mailpit. See [Testing email with Mailpit](#testing-email-with-mailpit) |
+| `Email:PerDay` | 100, the emails the whole app sends in 24 hours |
 | `WritingLimit:PerPerson:PerHour`, `WritingLimit:PerPerson:AtOnce` | 120 and 3. The app-wide `WritingLimit:PerHour` and `AtOnce` become 300 and 6 |
 | `Sources:{id}:Everyone` | `true` to let readers use a personal Source |
 | `Reader:Name` | Now only the name of None mode's owner, until it is changed in the app |
 
 The server won't start in Links mode without an `https://` `PublicUrl` (or `AllowHttp`), in Access or Links mode
-without `PublicUrl`, or with half the SMTP settings.
+without `PublicUrl`, with half the SMTP settings (a host with no `From`, or a user name with no password), port 465, a
+`Tls` of `None` to a host other than `localhost` or `127.0.0.1`, or an `Email:PerDay` below 1.
 
 ## Code
 
@@ -455,15 +489,20 @@ Sean's suggestion, 13 December 2026: the invite and sign-in emails are tested en
 [Mailpit](https://github.com/axllent/mailpit), a mail server for tests that keeps what it receives and shows it through
 a REST API. Its image is `axllent/mailpit`, with SMTP on port 1025 and the API on 8025 by default.
 
-- **In GitHub Actions**, the job that runs the Playwright tests starts Mailpit as a service container, its image pinned
-  by digest as the package rules say, and runs the server with `Email:Smtp:Host=localhost`, `Port=1025` and
-  `Tls=None`.
-- **The tests** make an invite with `send`, find the email to that address through Mailpit's API (`/api/v1`, as its
-  OpenAPI file describes), take the link from its text, open it in the browser, accept, and check that they are signed
-  in. The same for asking for a sign-in link, for a link used twice, for one that has run out, and for the limits on
-  asking. Each test sends to its own address, so tests don't read each other's mail.
-- **Locally**, the same with `docker run -p 1025:1025 -p 8025:8025 axllent/mailpit`, and Mailpit's own page on port
-  8025 shows what was sent.
+- **In GitHub Actions**, the `checks` job starts Mailpit as a service container, its image pinned by digest as the
+  package rules say. Playwright starts a second server for these tests, in Links mode on port 5181 with its own database,
+  `Email:Smtp:Host=localhost`, `Port=1025` and `Tls=None`, and keeps its log in a file, where the tests find the setup
+  link to become the first admin.
+- **The tests** (`e2e/email.spec.ts`) make an invite with `send`, find the email to that address through Mailpit's API
+  (`/api/v1/search` and `/api/v1/message/{id}`), take the link from its text, open it in the browser, join, and check
+  that they are signed in. They ask for a sign-in link, open it, and check it can't be used twice; check that an
+  address with no account gets no mail; and check the limit of 3 links per address. Each test sends to its own address,
+  and each request gives its own client address, so tests don't read each other's mail or share a limit. They ask for
+  sign-in links through the api until the web app has a form for it. Links running out are tested in the .NET tests,
+  which can move the clock.
+- **Locally**, the same with `docker run -p 1025:1025 -p 8025:8025 axllent/mailpit` and then
+  `npm --prefix src/web run e2e`, and Mailpit's own page on port 8025 shows what was sent. `MAILPIT_URL` points the
+  tests at another Mailpit. Without Mailpit they are skipped, except in GitHub Actions, where they fail.
 - **The .NET tests** keep a fake sender, as they keep a fake model, so `dotnet test` needs no container.
 
 Mailpit doesn't offer STARTTLS unless given a certificate, so `Email:Smtp:Tls` is `StartTls` by default and `None` for
@@ -481,7 +520,7 @@ database.
 2. **Invites and sessions.** Built. Invites with the setup link in the log, Links mode's cookie and sessions, copied sign-in
    links, the People and invites routes, devices and signing out, `X-Requested-With` on changes, personal Sources for
    admins only.
-3. **Email.** SMTP, emailed sign-in links and invites, the email limits, the docs for Resend and Postmark, and
+3. **Email.** Built. SMTP, emailed sign-in links and invites, the email limits, the docs for Resend and Postmark, and
    end-to-end tests against Mailpit.
 4. **Per-Person writing and costs.** The per-Person limit and the app-wide limit's new defaults, `ModelCall.PersonId`,
    `/api/me/costs`, each Person's share in `/api/admin/costs`.

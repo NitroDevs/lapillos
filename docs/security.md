@@ -81,6 +81,17 @@ anyone else with 403 `notInvited`, even when Access let them in. The name they g
 ask about or highlight, and other readers of a shared journey see it on those stones. With no sign-in, the name comes
 from `Reader:Name` until it is changed in the app (see [Sign-in and sharing](sign-in-and-sharing.md)).
 
+## Email
+
+With `Email:Smtp` set, the server emails invites and, in Links mode, sign-in links, as in
+[Sign-in and sharing](sign-in-and-sharing.md#email). It sends only through STARTTLS, except to a test server on this
+computer, and won't start with a plain connection to any other host. Asking for a sign-in link answers the same whether
+or not the address has an account, and the lookup and the mail happen afterwards, so the answer can't be used to find
+out who does. Asking is limited per address, per client and per day for the whole app, so a stranger can't fill
+someone's inbox or use up the sending account. The client is `CF-Connecting-IP` only when the request reached the
+server from this computer, as `cloudflared`'s do in the container, so nobody else can set it to dodge the limit. The
+SMTP password is a secret, kept as the keys are.
+
 ## Deleting the database
 
 When the server starts with a database from another version, the api can delete or rename it, as in
