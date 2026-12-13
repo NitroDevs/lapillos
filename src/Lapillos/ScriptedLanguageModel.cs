@@ -9,7 +9,13 @@ namespace Lapillos;
 /// tested end to end. Chosen with the setting <c>LanguageModel</c> set to <c>Scripted</c>. Given Wikipedia's passages,
 /// it cites the first.
 /// </summary>
-public partial class ScriptedLanguageModel : ILanguageModel
+/// <remarks>
+/// A Concept whose name says "out of quota" fails as a provider out of quota would, and its key check and Retry
+/// pass, so that the reader's choice of another model can be tried without a key. With <c>Scripted:Spare</c> set to
+/// true, a second scripted provider can be switched to.
+/// </remarks>
+/// <param name="provider">The provider's name, as the reader is shown it.</param>
+public partial class ScriptedLanguageModel(string provider = LanguageModels.Scripted) : IProviderModel
 {
     /// <summary>Offered as Related Topics, in this order, leaving out any already on the map or offered.</summary>
     public static readonly string[] Topics =
@@ -18,12 +24,26 @@ public partial class ScriptedLanguageModel : ILanguageModel
         "Andesite", "Lahar", "Geyser", "Tuff", "Lava tube", "Pillow lava", "Volcanic bomb", "Ignimbrite",
     ];
 
-    public string Name => "scripted";
+    public string Name => provider == LanguageModels.Scripted ? "scripted" : provider.ToLowerInvariant();
+
+    public string Provider => provider;
+
+    public Task CheckKeyAsync(CancellationToken ct) => Task.CompletedTask;
+
+    public Task CheckCreditAsync(CancellationToken ct) => Task.CompletedTask;
+
+    private void FailIfOutOfQuota(string concept)
+    {
+        if (concept.Contains("out of quota", StringComparison.OrdinalIgnoreCase))
+            throw new LanguageModelException(
+                $"{provider} says this account is out of credit or quota.", problem: ModelProblem.OutOfQuota, provider: provider);
+    }
 
     public async IAsyncEnumerable<string> StreamTextAsync(
         string instructions, string input, [EnumeratorCancellation] CancellationToken ct)
     {
         var concept = ConceptIn(input);
+        FailIfOutOfQuota(concept);
         var text = input.Contains("The reader asks:")
             ? "The scripted model answers every question with this sentence, whatever was asked."
             : input.Contains("Already written:")
@@ -59,6 +79,7 @@ public partial class ScriptedLanguageModel : ILanguageModel
     public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct)
     {
         var concept = ConceptIn(input);
+        FailIfOutOfQuota(concept);
         var taken = Listed(input, "Already on the map").Concat(Listed(input, "Already offered"))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         // Words short enough to be a name on the map are their own name. Longer ones, such as a whole paragraph, are

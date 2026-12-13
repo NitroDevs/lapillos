@@ -77,12 +77,13 @@ finished and saved even if you close the page.
 
 ## Choosing the AI
 
-`LanguageModel` names the provider that writes: `OpenAI` (the default), `Gemini`, or `Scripted`. Each provider has its
-own key and model, and only the one chosen needs a key:
+`LanguageModel` names the provider that writes when the server starts: `OpenAI` (the default), `Anthropic`, `Gemini`,
+or `Scripted`. Each provider has its own key and model, and only the one chosen needs a key:
 
 | Provider | Key | Model | Default model |
 | --- | --- | --- | --- |
 | OpenAI | `OpenAI:ApiKey` | `OpenAI:Model` | `gpt-6.2-sol` |
+| Anthropic | `Anthropic:ApiKey` | `Anthropic:Model` | `claude-sonnet-5-5` |
 | Gemini | `Gemini:ApiKey` | `Gemini:Model` | `gemini-3.8-flash` |
 
 The models are set in `src/Lapillos/appsettings.json`. Keys never go there: keep them in user secrets. To write with
@@ -93,15 +94,55 @@ dotnet user-secrets set "Gemini:ApiKey" (Read-Host "Gemini key" -MaskInput) --id
 dotnet user-secrets set "LanguageModel" "Gemini" --id lapillos
 ```
 
+Anthropic's keys come from its Claude Console, and are saved the same way
+as `Anthropic:ApiKey`.
+
 Or choose it for one run only, with `dotnet run --project src/Lapillos -- --LanguageModel Gemini`.
 
 Every setting can also come from an environment variable, with `__` in place of `:`, such as `Gemini__ApiKey` and
-`LanguageModel=Gemini`. Lapillos reads the key only from these settings. It ignores `GEMINI_API_KEY`, `GOOGLE_API_KEY`
-and Google Cloud's variables, so it never spends from an account you didn't choose for it.
+`LanguageModel=Gemini`. Lapillos reads the key only from these settings. It ignores `OPENAI_API_KEY`,
+`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, the providers' address variables and Google Cloud's
+variables, so it never sends text, or spends, from an account you didn't choose for it.
 
 The server won't start if `LanguageModel` names a provider it doesn't know, or one with no key or no model, and it says
 which setting to fix. Keys stay on the server: no page shows them, and error messages name the provider, never the key.
 Give Lapillos a key of its own, so its use is easy to see and to stop.
+
+### Switching while it runs
+
+Every provider with a key and a model can be switched to while the app runs, for every reader, without a restart. When
+the server starts, it checks each key by looking up its model, which costs nothing, and each provider is then shown as
+one of:
+
+| State | Meaning |
+| --- | --- |
+| `Checking` | Its key is being checked. |
+| `Ready` | Its key was accepted. It can be switched to. |
+| `NotAccepted` | It refused the key, or doesn't offer the model. Change the key or model in the settings and restart. |
+| `OutOfQuota` | The account is out of credit or quota. Add credit, or wait for the quota to reset, then Retry. |
+| `Unavailable` | It couldn't be reached, or had a problem of its own, when last checked. |
+
+Only a `Ready` provider can be switched to. A check older than five minutes, or one that found the provider
+unavailable, is made again before switching. The choice is kept in a small file next to the database
+(`lapillos.model-choice.json`), so it lasts after a restart. Changing `LanguageModel` starts again from the provider
+it names.
+
+Nothing switches by itself. When the provider writing runs out of credit or quota, the reader is told, with an error
+whose `code` is `outOfQuota`, and chooses another ready provider, or adds credit and presses Retry. Retry checks the key
+again, and for a provider out of quota also asks it for a few words, which costs a small fraction of a cent and counts
+against the [writing limit](#limiting-what-it-costs). One provider can be retried every ten seconds at most.
+
+The web app uses these endpoints:
+
+| Request | What it does |
+| --- | --- |
+| `GET /api/models` | Each provider, its model and state, and which one writes now |
+| `PUT /api/models/current` with `{ "provider": "Anthropic" }` | Switches; `409` with the list if it isn't ready, `404` if it has no key |
+| `POST /api/models/{provider}/test` | Retry; `429` if pressed again within ten seconds |
+
+With `LanguageModel` set to `Scripted`, setting `Scripted:Spare` to `true` adds a second scripted provider to switch
+to, and a Concept whose name contains "out of quota" fails as a provider out of quota would. Both cost nothing, so the
+switch and Retry can be tried without a key.
 
 **Gemini's free tier.** A Google AI Studio key can be on the free tier or the paid tier. On the free tier, Google may
 use what is sent to it, here the Concepts, your questions and any Wikipedia or Zotero passages, to improve its products. On the
@@ -485,10 +526,13 @@ src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept
   WritingLimit        How much the model may be asked to write, at once and in an hour
   WebApp              Serves the built web app, when there is one
   ILanguageModel      The seam to the AI provider
-  LanguageModels      Chooses the provider that writes, from the settings
+  LanguageModels      The providers with a key, from the settings
   ChatClientLanguageModel  Writes with any provider through Microsoft.Extensions.AI's IChatClient
+  ModelChoice         The providers that can write, which one does now, and the checks before switching
+  ModelEndpoints      Lists the providers, switches between them, and Retry
+  AnthropicProvider   Anthropic's Claude, on ChatClientLanguageModel
   Gemini              Google's Gemini, on ChatClientLanguageModel
-  OpenAiLanguageModel  OpenAI, through its own SDK
+  OpenAiProvider      OpenAI, on ChatClientLanguageModel
   ScriptedLanguageModel  Writes the same text for every Concept, for trying and testing the app without a key
   Wikipedia           Searches Wikipedia and numbers the passages the model writes from
   ScriptedWikipedia   Gives the same passages for every Concept, for trying and testing without going online

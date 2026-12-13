@@ -246,7 +246,7 @@ public class JourneyWriter(
                     case TextCompleteEvent complete:
                         var writtenAt = DateTime.UtcNow;
                         await ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) => journey.AddSection(
-                            concept, text.ToString(), model.Name, writtenAt, complete.Wikipedia, complete.Cited, complete.Asset, complete.Zotero));
+                            concept, text.ToString(), complete.Model ?? model.Name, writtenAt, complete.Wikipedia, complete.Cited, complete.Asset, complete.Zotero));
                         events.TryWrite(new WrittenEvent(
                             writtenAt, complete.Wikipedia, [.. complete.Cited.Select(View.Of)],
                             complete.Asset is null ? null : View.Of(complete.Asset), complete.Zotero));
@@ -266,12 +266,14 @@ public class JourneyWriter(
         catch (Exception e)
         {
             log.LogError(e, "Generation failed ({Kind})", request.Kind);
-            last = new FailedEvent(e switch
+            last = e switch
             {
-                LanguageModelException => e.Message,
-                OperationCanceledException => "This took too long to write.",
-                _ => "Something went wrong while writing this.",
-            });
+                LanguageModelException { Problem: ModelProblem.OutOfQuota } quota =>
+                    new FailedEvent(quota.Message, FailedEvent.OutOfQuota, quota.Provider),
+                LanguageModelException => new FailedEvent(e.Message),
+                OperationCanceledException => new FailedEvent("This took too long to write."),
+                _ => new FailedEvent("Something went wrong while writing this."),
+            };
         }
         // Free the Concept first, so that the reader can ask again as soon as they hear.
         _writing.TryRemove(conceptId, out _);

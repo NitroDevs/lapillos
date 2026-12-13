@@ -28,6 +28,7 @@ public static class LapillosApp
 
         var databasePath = Path.Combine(builder.Environment.ContentRootPath, builder.Configuration["Database:Path"]!);
         Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
+        builder.Services.AddSingleton(new ModelChoiceFile(Path.ChangeExtension(databasePath, ".model-choice.json")));
         builder.Services.AddDbContext<LapillosDb>(o =>
             o.UseSqlite(new SqliteConnectionStringBuilder { DataSource = databasePath }.ToString()));
 
@@ -43,6 +44,7 @@ public static class LapillosApp
         app.UseSameSiteApi();
         app.MapJourneys();
         app.MapSources();
+        app.MapModels();
         app.MapWebApp();
         return app;
     }

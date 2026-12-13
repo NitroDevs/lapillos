@@ -111,8 +111,6 @@ public class GeminiTests
         "Gemini rejected the API key, or it isn't allowed to use the Gemini API. Check the Gemini key in the settings.")]
     [InlineData(HttpStatusCode.NotFound, "NOT_FOUND", "models/gemini-3.8-flash is not found.",
         "Gemini doesn't offer the configured model, gemini-3.8-flash, to this API key.")]
-    [InlineData(HttpStatusCode.TooManyRequests, "RESOURCE_EXHAUSTED", "Resource has been exhausted (e.g. check quota).",
-        "Gemini is refusing requests: too many at once, or the key is out of quota.")]
     [InlineData(HttpStatusCode.ServiceUnavailable, "UNAVAILABLE", "The model is overloaded.",
         "Gemini had a problem of its own (503). Try again in a moment.")]
     [InlineData(HttpStatusCode.BadRequest, "FAILED_PRECONDITION", "User location is not supported for the API use.",
@@ -135,6 +133,63 @@ public class GeminiTests
         {
             Assert.Equal(expected, e.Message);
             Assert.DoesNotContain(Key, e.Message);
+        });
+    }
+
+    [Theory]
+    [InlineData(new[] { "GenerateRequestsPerMinutePerProjectPerModel-FreeTier" }, ModelProblem.Unavailable,
+        "Gemini is refusing requests: too many at once. Try again in a moment.")]
+    [InlineData(new[] { "GenerateRequestsPerDayPerProjectPerModel-FreeTier" }, ModelProblem.OutOfQuota,
+        "Gemini says this key is out of quota or credit for now.")]
+    [InlineData(new[] { "GenerateRequestsPerMinutePerProjectPerModel-FreeTier", "GenerateRequestsPerDayPerProjectPerModel-FreeTier" },
+        ModelProblem.OutOfQuota, "Gemini says this key is out of quota or credit for now.")]
+    [InlineData(new string[0], ModelProblem.OutOfQuota, "Gemini says this key is out of quota or credit for now.")]
+    public async Task Too_many_requests_is_told_apart_from_running_out_of_quota(
+        string[] quotaIds, ModelProblem problem, string expected)
+    {
+        Func<HttpResponseMessage> error = () => new(HttpStatusCode.TooManyRequests)
+        {
+            Content = new StringContent(JsonSerializer.Serialize(new
+            {
+                error = new
+                {
+                    code = 429,
+                    message = "Resource has been exhausted (e.g. check quota).",
+                    status = "RESOURCE_EXHAUSTED",
+                    details = quotaIds.Length == 0
+                        ? Array.Empty<object>()
+                        : new object[]
+                        {
+                            new Dictionary<string, object>
+                            {
+                                ["@type"] = "type.googleapis.com/google.rpc.QuotaFailure",
+                                ["violations"] = quotaIds.Select(id => new { quotaMetric = "m", quotaId = id }).ToArray(),
+                            },
+                            new Dictionary<string, object>
+                            {
+                                ["@type"] = "type.googleapis.com/google.rpc.RetryInfo", ["retryDelay"] = "17s",
+                            },
+                        },
+                },
+            }), Encoding.UTF8, "application/json"),
+        };
+
+        var text = await Assert.ThrowsAsync<LanguageModelException>(async () =>
+        {
+            await foreach (var _ in new RecordedGemini(error).Model.StreamTextAsync("rules", "input", CancellationToken.None))
+            {
+            }
+        });
+        var json = await Assert.ThrowsAsync<LanguageModelException>(
+            () => new RecordedGemini(error).Model.GetJsonAsync("rules", "input", "{}", CancellationToken.None));
+        var check = await Assert.ThrowsAsync<LanguageModelException>(
+            () => new RecordedGemini(error).Model.CheckKeyAsync(CancellationToken.None));
+
+        Assert.All([text, json, check], e =>
+        {
+            Assert.Equal(expected, e.Message);
+            Assert.Equal(problem, e.Problem);
+            Assert.Equal("Gemini", e.Provider);
         });
     }
 
@@ -191,7 +246,7 @@ public class GeminiTests
         public List<Request> Requests { get; } = [];
 
         public ChatClientLanguageModel Model => field ??= Gemini.Create(
-            new ProviderSettings("Gemini", "gemini-3.8-flash", Key), () => new HttpClient(this, disposeHandler: false));
+            new ProviderSettings("Gemini", "gemini-3.8-flash", Key), this);
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {

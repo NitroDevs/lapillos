@@ -77,7 +77,7 @@ Two things to keep in mind with Gemini: `generateContent` is the API that Google
 
 ## How the app uses OpenAI today
 
-Everything provider-specific is in one file, [`OpenAiLanguageModel.cs`](../../src/Lapillos/OpenAiLanguageModel.cs).
+Everything provider-specific was in one file, `OpenAiLanguageModel.cs` (since replaced by [`OpenAiProvider.cs`](../../src/Lapillos/OpenAiProvider.cs) on the shared class).
 The rest of the app sees [`ILanguageModel`](../../src/Lapillos/ILanguageModel.cs):
 
 ```csharp

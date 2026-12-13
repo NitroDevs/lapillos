@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
 namespace Lapillos;
 
 /// <summary>
@@ -18,17 +20,34 @@ public static class LanguageModels
     public const string Scripted = "Scripted";
 
     /// <summary>Every provider that <c>LanguageModel</c> can name.</summary>
-    public static readonly IReadOnlyList<string> Providers = ["OpenAI", "Gemini"];
+    public static readonly IReadOnlyList<string> Providers = ["OpenAI", "Anthropic", "Gemini"];
 
     /// <summary>
     /// Refuses to start with a setting the chosen provider can't work without, rather than failing on the reader's
-    /// first Concept.
+    /// first Concept. Every other provider with a key and a model can be switched to while the app runs.
     /// </summary>
     public static IServiceCollection AddLanguageModel(this IServiceCollection services, IConfiguration config)
     {
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton(Configured(config));
+        services.AddSingleton(s => new ModelChoice(
+            s.GetRequiredService<IReadOnlyList<IProviderModel>>(),
+            s.GetService<ModelChoiceFile>(),
+            s.GetService<TimeProvider>(),
+            s.GetService<ILoggerFactory>()?.CreateLogger<ModelChoice>()));
+        services.AddSingleton<ILanguageModel>(s => s.GetRequiredService<ModelChoice>());
+        services.AddHostedService<ModelChecks>();
+        return services;
+    }
+
+    /// <summary>The providers that can write, the one the <c>LanguageModel</c> setting names first.</summary>
+    public static IReadOnlyList<IProviderModel> Configured(IConfiguration config)
+    {
         var name = config["LanguageModel"]?.Trim();
         if (string.Equals(name, Scripted, StringComparison.OrdinalIgnoreCase))
-            return services.AddSingleton<ILanguageModel, ScriptedLanguageModel>();
+            return config.GetValue<bool>("Scripted:Spare")
+                ? [new ScriptedLanguageModel(), new ScriptedLanguageModel("Scripted spare")]
+                : [new ScriptedLanguageModel()];
 
         var chosen = Providers.FirstOrDefault(p => string.Equals(p, name, StringComparison.OrdinalIgnoreCase))
             ?? throw new SettingsException(
@@ -41,10 +60,20 @@ public static class LanguageModels
             throw new SettingsException(
                 $"LanguageModel is {chosen}, but {chosen}:ApiKey is not set. The README explains how to add it.");
 
-        return chosen switch
-        {
-            "Gemini" => services.AddSingleton<ILanguageModel>(Gemini.Create(settings)),
-            _ => services.AddSingleton<ILanguageModel, OpenAiLanguageModel>(),
-        };
+        return
+        [
+            Create(settings),
+            .. Providers.Where(p => p != chosen)
+                .Select(p => ProviderSettings.Read(config, p))
+                .Where(p => p.HasKey && p.Model.Length > 0)
+                .Select(Create),
+        ];
     }
+
+    private static IProviderModel Create(ProviderSettings settings) => settings.Name switch
+    {
+        "Gemini" => Gemini.Create(settings),
+        "Anthropic" => AnthropicProvider.Create(settings),
+        _ => OpenAiProvider.Create(settings),
+    };
 }

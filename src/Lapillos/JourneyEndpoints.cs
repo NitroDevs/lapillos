@@ -65,7 +65,13 @@ public record ConnectedEvent(
 public record AlreadyOnMapEvent(string ConceptId, CrossLinkView? CrossLink) : JourneyEvent;
 /// <summary>Always last when nothing failed, so the browser can tell a finished stream from a dropped one.</summary>
 public record FinishedEvent : JourneyEvent;
-public record FailedEvent(string Message) : JourneyEvent;
+/// <param name="Code">What kind of failure, when the reader can do something about it, such as <see cref="OutOfQuota"/>.</param>
+/// <param name="Provider">The provider that failed.</param>
+public record FailedEvent(string Message, string? Code = null, string? Provider = null) : JourneyEvent
+{
+    /// <summary>The provider writing is out of credit or quota: the reader can switch to another, or Retry.</summary>
+    public const string OutOfQuota = "outOfQuota";
+}
 
 public static class View
 {
