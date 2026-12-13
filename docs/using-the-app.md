@@ -49,14 +49,18 @@ and New journey on the library and the map. On the map it also holds what acts o
 ## Writing a Concept afresh
 
 A Concept explored a while ago, or with another model or other Sources, can be written again with what is known now.
-The web app has no control for this yet: these are the server's endpoints for it.
+**Write afresh**, below an explored Concept's text, rewrites it with the model chosen now and the Sources the journey
+uses, Section by Section, keeping each heading and question as it was. Its map, summary, topics and Cross-links stay as
+they are. The text stays on the card, dimmed, while the new one is written, and is replaced only once all of it is
+written and saved; if anything fails, the text stays as it was. Each Section counts against the
+[writing limit](costs-and-limits.md).
 
-Writing afresh rewrites an explored Concept's text with the model chosen now and the Sources the journey uses, Section
-by Section, keeping each heading and question as it was. Its map, summary, topics and Cross-links stay as they are. The
-server keeps the new text only once all of it is written; if anything fails, the text stays as it was. The text it had
-is kept as an earlier version, and any version can be brought back. Each version records the model and provider that
-wrote each of its Sections. Highlights stay with the version they were made in, and "Tell me more" and questions add to
-whichever version is current. An export holds only the text as it is now.
+The text it had is kept as an earlier version. **Earlier versions**, beside Write afresh, lists every version with when
+it was written and by which model, and **Bring back** makes one the text again, keeping the one shown now. Highlights
+stay with the version they were made in, and "Tell me more" and questions add to whichever version is current. An
+export holds only the text as it is now.
+
+The web app uses these endpoints:
 
 | Request | What it does |
 | --- | --- |

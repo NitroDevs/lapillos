@@ -2227,3 +2227,85 @@ button:disabled {
   margin: 14px 0 -14px -12px;
   background: none;
 }
+
+/* Above everything, as nothing else works until the reader signs in again. */
+.signed-out {
+  position: fixed;
+  z-index: 100;
+  top: 12px;
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 10px 10px 10px 20px;
+  border-radius: 18px;
+  background: var(--basalt);
+  color: var(--paper);
+  box-shadow: 0 16px 34px -16px rgb(37 43 41 / 0.6);
+  animation: appear 160ms;
+}
+.signed-out p {
+  margin: 0;
+}
+.signed-out button {
+  flex: none;
+  padding: 8px 16px;
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Writing afresh, and the texts a Concept had before. */
+.text[data-rewriting] > section {
+  opacity: 0.55;
+  transition: opacity 300ms;
+}
+.rewriting {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 0 16px !important;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: var(--ash);
+  font: 14px / 1.4 var(--sans);
+  color: var(--ink);
+}
+.versions {
+  margin-top: 10px;
+  font-size: 13px;
+  color: #626b66;
+}
+.versions p {
+  margin: 0 !important;
+}
+.versions .link {
+  color: var(--link);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.versions .link:disabled {
+  color: #8d9690;
+  text-decoration: none;
+}
+.versions ol {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.versions li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 0;
+  border-top: 1px solid rgb(141 150 144 / 0.3);
+}
+.versions em {
+  font-style: normal;
+  color: var(--ink);
+}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { addressOf, placeIn } from './address';
 import {
-  ConceptError, fetchJourney, findJourneys, getModels, getSources, startJourney, type JourneyView, type LibraryPage, type ModelView,
+  ConceptError, fetchJourney, findJourneys, getModels, getSources, onSignInExpired, startJourney, type JourneyView, type LibraryPage, type ModelView,
 } from './ai';
 import { Canvas } from './Canvas';
 import { StillGround } from './Ground';
@@ -28,6 +28,9 @@ export function App() {
   const libraryAddress = useRef('/journeys');
   if (library) libraryAddress.current = addressOfLibrary(library);
   const [opening, setOpening] = useState(idInAddress() !== null);
+  /** A request found the reader's sign-in has run out. */
+  const [signedOut, setSignedOut] = useState(false);
+  useEffect(() => onSignInExpired(() => setSignedOut(true)), []);
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -91,6 +94,15 @@ export function App() {
 
   return (
     <>
+      {signedOut && (
+        <div className="signed-out" role="alert">
+          <p>
+            <strong>Your sign-in has run out.</strong> Nothing written so far is lost.
+          </p>
+          {/* Loading the page goes through the sign-in, and comes back here. */}
+          <button onClick={() => location.reload()}>Sign in again</button>
+        </div>
+      )}
       {journey && (
         <Canvas
           key={journey.id}

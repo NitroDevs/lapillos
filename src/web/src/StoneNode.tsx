@@ -3,8 +3,8 @@ import { useViewportStore, type Node, type NodeProps } from '@xyflow/react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { StoneActionsContext } from './actions';
-import { LONGEST_QUESTION, type AssetView, type SectionView } from './ai';
-import { citedArticles, numberOffsets, remarkCitations, sourceLabel, writtenLabel } from './citations';
+import { LONGEST_QUESTION, type AssetView, type SectionView, type VersionView } from './ai';
+import { citedArticles, dayOf, numberOffsets, remarkCitations, sourceLabel, writtenLabel } from './citations';
 import { HighlightButton, HighlightLink } from './Highlight';
 import { rehypeHighlights } from './highlights';
 import { pick } from './layout';
@@ -259,7 +259,14 @@ function CardFace({ concept, isOpen, links, topics, usesWikipedia, usesZotero }:
         onScroll={(e) => scrollMemory.set(concept.id, e.currentTarget.scrollTop)}
         onWheel={() => (follow.current = null)}
         onPointerDown={() => (follow.current = null)}
+        data-rewriting={concept.rewriting ? true : undefined}
       >
+        {concept.rewriting && (
+          <p className="rewriting" role="status">
+            Writing afresh: part {concept.rewriting.part + 1} of {concept.rewriting.of}… The text below stays until the new
+            one is whole.
+          </p>
+        )}
         {!sections.length && !concept.error && (
           <div className="gathering">
             <span aria-hidden="true">
@@ -344,6 +351,7 @@ function CardFace({ concept, isOpen, links, topics, usesWikipedia, usesZotero }:
             {articles.length > 0 && <SourceList articles={articles} />}
             <p className="source">{sourceLabel(sections)}</p>
             <p className="written">{writtenLabel(sections)}</p>
+            <TextVersions concept={concept} isOpen={isOpen} />
           </footer>
         )}
       </div>
@@ -376,6 +384,69 @@ function CardFace({ concept, isOpen, links, topics, usesWikipedia, usesZotero }:
         {concept.name}
       </div>
     </article>
+  );
+}
+
+const timeOf = (date: string) => new Date(date).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' });
+
+/** Writing the text afresh, and bringing back a text it had before. */
+function TextVersions({ concept, isOpen }: { concept: Concept; isOpen: boolean }) {
+  const actions = useContext(StoneActionsContext);
+  const [versions, setVersions] = useState<VersionView[] | null>(null);
+  const [showing, setShowing] = useState(false);
+  const busy = !!concept.busy;
+  // Asked again whenever the text changes.
+  const written = concept.sections?.map((s) => s.writtenAt).join() ?? '';
+
+  useEffect(() => {
+    if (!isOpen || busy) return;
+    let gone = false;
+    actions.versionsOf(concept.id).then((v) => !gone && setVersions(v), console.warn);
+    return () => {
+      gone = true;
+    };
+  }, [actions, busy, concept.id, concept.version, isOpen, written]);
+
+  const earlier = versions?.filter((v) => !v.current).length ?? 0;
+  return (
+    <div className="versions">
+      <p>
+        <button
+          className="link"
+          disabled={busy}
+          onClick={() => actions.refresh(concept.id)}
+          title="Writes each part of the text again, with the model chosen now. The text it has now is kept, and can be brought back."
+        >
+          {concept.busy === 'refresh' ? 'Writing afresh…' : 'Write afresh'}
+        </button>
+        {earlier > 0 && (
+          <>
+            {' · '}
+            <button className="link" aria-expanded={showing} onClick={() => setShowing((s) => !s)}>
+              {showing ? 'Hide earlier versions' : earlier === 1 ? 'An earlier version' : `${earlier} earlier versions`}
+            </button>
+          </>
+        )}
+      </p>
+      {showing && versions && (
+        <ol aria-label="Versions of the text">
+          {versions.map((v) => (
+            <li key={v.version}>
+              <span>
+                {dayOf(v.writtenAt)}, {timeOf(v.writtenAt)}, by {v.writers.map((w) => (w.provider ? `${w.provider} · ${w.model}` : w.model)).join(' and ')}
+              </span>
+              {v.current ? (
+                <em>Showing now</em>
+              ) : (
+                <button className="link" disabled={busy} onClick={() => actions.restore(concept.id, v.version)}>
+                  Bring back
+                </button>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
   );
 }
 

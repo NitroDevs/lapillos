@@ -66,7 +66,7 @@ export function Canvas(props: CanvasProps) {
 function Map_({ saved, startAt, onLeave, onNew, onDeleted }: CanvasProps) {
   /** The AI models dialog, when open: true when the reader opened it, or why writing ran out of credit. */
   const [models, setModels] = useState<RanOut | true | null>(null);
-  const { journey, explore, ask, markOpened, loadText } = useJourney(saved, (e, conceptId) =>
+  const { journey, explore, ask, refresh, restore, versionsOf, markOpened, loadText } = useJourney(saved, (e, conceptId) =>
     setModels({ provider: e.provider, message: e.message, conceptId }),
   );
   const flow = useReactFlow();
@@ -368,8 +368,11 @@ function Map_({ saved, startAt, onLeave, onNew, onDeleted }: CanvasProps) {
       openHighlight: (...highlight) => handlers.current.openHighlight(...highlight),
       showWholeMap: () => handlers.current.showWholeMap(),
       chooseModel: () => setModels(true),
+      refresh: (id) => void refresh(id),
+      restore: (id, version) => void restore(id, version),
+      versionsOf,
     }),
-    [ask, explore, setCursor, setHover],
+    [ask, explore, refresh, restore, versionsOf, setCursor, setHover],
   );
 
   const activeLinks = useCardLinks(crossLinks, activeId, (id) => concepts[id].name);

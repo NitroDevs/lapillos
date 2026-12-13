@@ -203,8 +203,33 @@ export type ConceptEvent =
   | { type: 'connected'; summary: string; concepts: ConceptView[]; crossLinks: CrossLink[] }
   | { type: 'alreadyOnMap'; conceptId: string; crossLink: CrossLink | null };
 
+/** What the server says while it writes a Concept afresh. Nothing is saved until 'refreshed'. */
+export type RefreshEvent =
+  | { type: 'rewriting'; section: number }
+  | { type: 'text'; chunk: string }
+  | { type: 'asset'; asset: AssetView }
+  | { type: 'rewritten'; section: number }
+  | { type: 'refreshed'; version: number; writtenAt: string };
+
+/** Who wrote some of a Version's Sections. */
+export interface WriterView {
+  model: string;
+  provider: string | null;
+}
+
+/** One whole text a Concept has had: the one it has now, or one from before it was written afresh. */
+export interface VersionView {
+  version: number;
+  current: boolean;
+  sections: number;
+  /** When its first Section was written. ISO 8601. */
+  writtenAt: string;
+  writers: WriterView[];
+}
+
 type WireEvent =
   | ConceptEvent
+  | RefreshEvent
   | { type: 'done' }
   | { type: 'error'; message: string; code?: string | null; provider?: string | null };
 
@@ -213,6 +238,43 @@ export class ConceptError extends Error {}
 
 /** We stopped hearing about a Concept, but the server may still be writing and will save it. */
 export class LostTouchError extends ConceptError {}
+
+/** The reader's Cloudflare Access sign-in has run out: loading the page again signs them in. */
+export class SignInExpiredError extends ConceptError {}
+
+const signInExpired = new EventTarget();
+
+/** Calls back once a request finds the sign-in has run out. Returns a function that stops it. */
+export function onSignInExpired(listener: () => void): () => void {
+  signInExpired.addEventListener('expired', listener);
+  return () => signInExpired.removeEventListener('expired', listener);
+}
+
+/**
+ * Every request to the server goes through here. Behind Cloudflare Access, a sign-in that has run out is answered with
+ * 401, from the server or from Cloudflare, but Cloudflare answers so only when the request says it comes from a script,
+ * and otherwise redirects it to its login page, which a script can't follow. 403 and 503 from Access say why, as JSON.
+ */
+async function send(url: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  headers.set('X-Requested-With', 'XMLHttpRequest');
+  let response: Response;
+  try {
+    response = await fetch(url, { ...init, headers });
+  } catch (error) {
+    if (init.signal?.aborted) throw error;
+    throw new ConceptError("Couldn't reach the Lapillos server. Is it running?");
+  }
+  if (response.status === 401) {
+    signInExpired.dispatchEvent(new Event('expired'));
+    throw new SignInExpiredError('Your sign-in has run out. Load the page again to sign in.');
+  }
+  if (response.status === 403 || response.status === 503) {
+    const refused: { code?: string; message?: string } | null = await response.clone().json().catch(() => null);
+    if (refused?.code && refused.message) throw new ConceptError(refused.message);
+  }
+  return response;
+}
 
 /** The provider writing is out of credit or quota: the reader can switch to another, or check it again. */
 export class OutOfQuotaError extends ConceptError {
@@ -254,16 +316,10 @@ const call = (path: string, init?: CallOptions) => request(`/api/journeys${path}
 
 async function request(url: string, init?: CallOptions): Promise<Response> {
   const { json, ...rest } = init ?? {};
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      ...rest,
-      ...(json !== undefined && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(json) }),
-    });
-  } catch (error) {
-    if (init?.signal?.aborted) throw error;
-    throw new ConceptError("Couldn't reach the Lapillos server. Is it running?");
-  }
+  const response = await send(url, {
+    ...rest,
+    ...(json !== undefined && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(json) }),
+  });
   if (response.status === 409) throw new LostTouchError('This is already being written.');
   if (response.status === 404) throw new ConceptError("This journey couldn't be found.");
   if (response.status === 429) throw new ConceptError("That's as much writing as Lapillos allows for now. Try again in a few minutes.");
@@ -310,12 +366,11 @@ const LARGEST_IMPORT = 20 * 1024 * 1024;
 export async function importJourney(file: File): Promise<JourneyView> {
   // The server would refuse it too, but the browser would only hear that the connection closed.
   if (file.size > LARGEST_IMPORT) throw new ConceptError('This file is larger than 20 MB, the most a journey can be.');
-  let response: Response;
-  try {
-    response = await fetch('/api/journeys/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: file });
-  } catch {
-    throw new ConceptError("Couldn't reach the Lapillos server. Is it running?");
-  }
+  const response = await send('/api/journeys/import', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: file,
+  });
   if (response.ok) return response.json();
   const refused: { message?: string } | null = await response.json().catch(() => null);
   throw new ConceptError(refused?.message ?? `The Lapillos server didn't answer properly (${response.status}). Is it running?`);
@@ -350,14 +405,8 @@ export async function checkModel(provider: string): Promise<ModelsView> {
   throw new ConceptError(`Couldn't check ${provider} (${response.status}).`);
 }
 
-/** Fetches, saying only that the server couldn't be reached when it couldn't. Every answer is the caller's to read. */
-async function reach(url: string, init: RequestInit): Promise<Response> {
-  try {
-    return await fetch(url, init);
-  } catch {
-    throw new ConceptError("Couldn't reach the Lapillos server. Is it running?");
-  }
-}
+/** Fetches, saying only that the server couldn't be reached, or the sign-in ran out. Every other answer is the caller's. */
+const reach = send;
 
 /** Deletes a journey with everything in it, for good. */
 export const deleteJourney = async (id: string) => {
@@ -380,6 +429,27 @@ export async function* askAbout(
   details?: Details,
 ): AsyncGenerator<ConceptEvent> {
   const response = await call(`/${journeyId}/concepts/${conceptId}/${kind}`, { method: 'POST', signal, json: details });
+  yield* eventsOf(response, signal) as AsyncGenerator<ConceptEvent>;
+}
+
+/**
+ * Writes an explored Concept's text afresh, Section by Section, with the model chosen now. The text it had is kept as an
+ * earlier Version. Throws as askAbout does, and then nothing has changed.
+ */
+export async function* writeAfresh(journeyId: string, conceptId: string, signal: AbortSignal): AsyncGenerator<RefreshEvent> {
+  const response = await call(`/${journeyId}/concepts/${conceptId}/refresh`, { method: 'POST', signal });
+  yield* eventsOf(response, signal) as AsyncGenerator<RefreshEvent>;
+}
+
+/** Every Version of a Concept's text, newest first. */
+export const fetchVersions = async (journeyId: string, conceptId: string): Promise<VersionView[]> =>
+  (await call(`/${journeyId}/concepts/${conceptId}/versions`)).json();
+
+/** Makes an earlier Version the Concept's text again, keeping the one it has now as another. */
+export const restoreVersion = async (journeyId: string, conceptId: string, version: number): Promise<VersionView[]> =>
+  (await call(`/${journeyId}/concepts/${conceptId}/versions/${version}/restore`, { method: 'POST' })).json();
+
+async function* eventsOf(response: Response, signal: AbortSignal): AsyncGenerator<ConceptEvent | RefreshEvent> {
   const lines = readLines(response.body!);
   for (;;) {
     let line: IteratorResult<string>;

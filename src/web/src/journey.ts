@@ -1,20 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  askAbout, ConceptError, fetchJourney, fetchSections, LostTouchError, OutOfQuotaError, sameName, saveLastRead,
-  type ConceptView, type CrossLink, type Details, type JourneyView, type RequestKind, type SectionView,
+  askAbout, ConceptError, fetchJourney, fetchSections, fetchVersions, LostTouchError, OutOfQuotaError, restoreVersion, sameName,
+  saveLastRead, writeAfresh, type ConceptView, type CrossLink, type Details, type JourneyView, type RequestKind, type SectionView,
 } from './ai';
 
 export type { CrossLink, ExplorationStatus } from './ai';
 
 /** What can be asked about a Concept that has been written. */
 export type Asking = Exclude<RequestKind, 'explore'>;
-export const addsText = (asking: Asking | null) => asking === 'tellMeMore' || asking === 'question';
+export const addsText = (asking: Asking | 'refresh' | null) => asking === 'tellMeMore' || asking === 'question';
 
 /** An Unexplored Concept is a Related Topic: it has a name and a reason, but no text. */
 export interface Concept extends ConceptView {
   /** The first is the original text; each "Tell me more" and each question adds one. Null when saved text is not loaded yet. */
   sections: SectionView[] | null;
-  busy: Asking | null;
+  /** What is being written for it now. 'refresh' writes the whole text afresh, and keeps the text it has on screen till then. */
+  busy: Asking | 'refresh' | null;
+  /** While it is written afresh: which part is being written, from 0, of how many. */
+  rewriting?: { part: number; of: number } | null;
+  /** Its text's Version, once it has been written afresh or an earlier one brought back here. */
+  version?: number;
   /** Why the last request for this Concept failed. */
   error: string | null;
   /** The last request failed because the provider writing is out of credit, so another can be chosen. */
@@ -242,6 +247,75 @@ export function useJourney(saved: JourneyView, onOutOfQuota?: (error: OutOfQuota
     [patch, run],
   );
 
+  const failed = useCallback(
+    (id: string, error: unknown) => {
+      console.error(error);
+      if (error instanceof OutOfQuotaError) heardOutOfQuota.current?.(error, id);
+      patch(id, () => ({
+        error: error instanceof ConceptError ? error.message : 'Something went wrong.',
+        outOfQuota: error instanceof OutOfQuotaError,
+      }));
+    },
+    [patch],
+  );
+
+  /**
+   * Writes the whole text afresh with the model chosen now. The text stays as it is until all of the new one is saved,
+   * and stays as it is if writing fails.
+   */
+  const refresh = useCallback(
+    async (id: string) => {
+      const concept = ref.current.concepts[id];
+      if (concept.status !== 'Reading' || concept.busy || !concept.sections) return;
+      const of = concept.sections.length;
+      patch(id, () => ({ busy: 'refresh', rewriting: { part: 0, of }, error: null, outOfQuota: false }));
+      listening.add(id);
+      let lostTouch = false;
+      try {
+        for await (const event of writeAfresh(ref.current.id, id, abort.signal)) {
+          if (event.type === 'rewriting') patch(id, () => ({ rewriting: { part: event.section, of } }));
+          else if (event.type === 'refreshed') patch(id, () => ({ version: event.version }));
+        }
+        listening.delete(id);
+        await loadText(id);
+      } catch (error) {
+        if (abort.signal.aborted) return;
+        if (error instanceof LostTouchError) {
+          // The server carries on without us, and following it loads the new text once it is saved.
+          lostTouch = true;
+          patch(id, () => ({ writing: true }));
+          return;
+        }
+        failed(id, error);
+      } finally {
+        listening.delete(id);
+        if (ref.current.concepts[id] && !abort.signal.aborted) {
+          patch(id, () => ({ busy: lostTouch ? 'moreTopics' : null, rewriting: null }));
+        }
+      }
+    },
+    [abort, failed, listening, loadText, patch],
+  );
+
+  /** Brings back an earlier Version of the text, keeping the one it has now as another. */
+  const restore = useCallback(
+    async (id: string, version: number) => {
+      const concept = ref.current.concepts[id];
+      if (concept.busy) return;
+      patch(id, () => ({ error: null, outOfQuota: false }));
+      try {
+        await restoreVersion(ref.current.id, id, version);
+        await loadText(id);
+        patch(id, () => ({ version }));
+      } catch (error) {
+        failed(id, error);
+      }
+    },
+    [failed, loadText, patch],
+  );
+
+  const versionsOf = useCallback((id: string) => fetchVersions(ref.current.id, id), []);
+
   const markOpened = useCallback(
     (id: string) => {
       patch(id, () => ({ opened: true }));
@@ -260,5 +334,5 @@ export function useJourney(saved: JourneyView, onOutOfQuota?: (error: OutOfQuota
 
   useEffect(() => () => abort.abort(), [abort]);
 
-  return { journey, explore, ask, markOpened, loadText };
+  return { journey, explore, ask, refresh, restore, versionsOf, markOpened, loadText };
 }

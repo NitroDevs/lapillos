@@ -1,5 +1,5 @@
 import { createContext } from 'react';
-import type { Details, HighlightView } from './ai';
+import type { Details, HighlightView, VersionView } from './ai';
 import type { Asking } from './journey';
 
 // In its own file so that hot reloading a component doesn't replace the context.
@@ -18,5 +18,11 @@ export interface StoneActions {
   showWholeMap(): void;
   /** Opens the list of AI models, to switch to another. */
   chooseModel(): void;
+  /** Writes the whole text afresh with the model chosen now, keeping the text it has as an earlier Version. */
+  refresh(id: string): void;
+  /** Brings back an earlier Version of the text. */
+  restore(id: string, version: number): void;
+  /** Every Version of the text, newest first. */
+  versionsOf(id: string): Promise<VersionView[]>;
 }
 export const StoneActionsContext = createContext<StoneActions>(null!);

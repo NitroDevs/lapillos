@@ -66,10 +66,11 @@ A page or file of the web app is refused with the status alone, 403 in place of 
 **When the sign-in runs out while the app is open.** Usually Cloudflare, not the server, finds a sign-in that has run
 out, and by default it answers an api request by redirecting it to its login page on another address, which a script's
 request can't follow, so the request fails as if the network were down. Cloudflare answers 401 instead when the request
-has the header `X-Requested-With: XMLHttpRequest`, as its session management guide says. So the web app has to send that
-header with every api request, and take any 401 from `/api`, with the server's JSON or Cloudflare's own body, as "sign in
-again": a reload of the page goes through Cloudflare's login and comes back. Access's application session lasts 24 hours unless you
-change it.
+has the header `X-Requested-With: XMLHttpRequest`, as its session management guide says. So the web app sends that
+header with every api request, and takes any 401 from `/api`, with the server's JSON or Cloudflare's own body, as "sign
+in again": it says the sign-in has run out, and its Sign in again button loads the page again, which goes through
+Cloudflare's login and comes back. A 403 or 503 from Access shows the server's message. Access's application session
+lasts 24 hours unless you change it.
 
 The email address in the token names the reader: it is kept on every Concept they start, ask about or highlight, and
 other readers of a shared journey see it on those stones. With Access off, the name comes from `Reader:Name` instead

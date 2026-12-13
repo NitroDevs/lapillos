@@ -173,7 +173,7 @@ export function sourceLabel(sections: SectionView[]): string {
   return MODEL_ONLY;
 }
 
-const dayOf = (date: string) =>
+export const dayOf = (date: string) =>
   new Date(date).toLocaleDateString('en', { day: 'numeric', month: 'long', year: 'numeric' });
 
 /** When a Concept's text was written, and when it last gained some on a later day. Null while nothing is finished. */
