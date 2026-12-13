@@ -77,6 +77,17 @@ public sealed class SignInTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Health_answers_without_a_session_and_says_nothing_else()
+    {
+        var app = await StartAsync(Mode("Links"));
+
+        var health = await app.Client.GetAsync("/health");
+
+        Assert.Equal(HttpStatusCode.OK, health.StatusCode);
+        Assert.Equal("Healthy", await health.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task With_links_nobody_gets_in_without_a_session()
     {
         var app = await StartAsync(Mode("Links"));

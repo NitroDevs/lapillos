@@ -17,7 +17,7 @@ RUN npm run build
 # The server.
 FROM mcr.microsoft.com/dotnet/sdk:11.0.101@sha256:6a14ece77c00a311b43289dd63ba7ae5aec70242374648fb9c32e629a1434f7d AS server
 WORKDIR /src
-COPY global.json nuget.config Directory.Build.props ./
+COPY global.json nuget.config Directory.Build.props Directory.Packages.props ./
 COPY src/Lapillos/Lapillos.csproj src/Lapillos/packages.lock.json src/Lapillos/
 RUN dotnet restore src/Lapillos/Lapillos.csproj --locked-mode
 COPY src/Lapillos/ src/Lapillos/

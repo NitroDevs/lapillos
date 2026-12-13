@@ -1,0 +1,8 @@
+{
+  "appHost": {
+    "path": "src/Lapillos.AppHost/Lapillos.AppHost.csproj"
+  },
+  "features": {
+    "defaultWatchEnabled": "false"
+  }
+}

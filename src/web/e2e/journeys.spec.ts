@@ -555,6 +555,10 @@ test.describe('on a phone', () => {
     for (let y = 580; y >= 300; y -= 20) {
       await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 195, y }] });
     }
+    // The finger rests before it lifts. Lifted at full speed from moves sent all at once, it left Chrome sending no
+    // click for the next tap, however long the test waited (likely a fling of no real duration that the tap "stops").
+    await page.waitForTimeout(300);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 195, y: 300 }] });
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await expect.poll(() => text.evaluate((e) => e.scrollTop)).toBeGreaterThan(50);
     expect(await card(page).boundingBox()).toEqual(before);
