@@ -74,10 +74,11 @@ docker rm --force "$name" > /dev/null
 docker run --detach --name "$name" --env LanguageModel=Scripted --env Access__TeamDomain=lapillos.cloudflareaccess.com \
   --env Access__Audience=check-image --tmpfs /data "$image" > /dev/null
 for _ in $(seq 30); do
-  [[ "$(status_of /api/journeys 2>/dev/null)" == 403 ]] && break
+  [[ "$(status_of /api/journeys 2>/dev/null)" == 401 ]] && break
   sleep 1
 done
-expect 403 /api/journeys
+# The api says to sign in again. A page is refused as before.
+expect 401 /api/journeys
 expect 403 /
 
 echo "The image works."
