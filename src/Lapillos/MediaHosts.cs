@@ -10,7 +10,7 @@ public static class MediaHosts
     /// <summary>The https hosts a Source serves media from. None for a Source that brings no media.</summary>
     public static IReadOnlyList<string> Of(Source source) => source switch
     {
-        Source.Wikipedia => [WikipediaClient.ImageHost],
+        Source.Wikipedia => WikipediaClient.ImageHosts,
         Source.Zotero => [],
         _ => throw new ArgumentOutOfRangeException(nameof(source), source, "A Source must say which hosts it serves media from."),
     };

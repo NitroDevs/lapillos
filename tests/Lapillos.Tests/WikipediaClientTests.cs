@@ -253,6 +253,16 @@ public class WikipediaClientTests
             (found!.Article, found.Url, found.Width, found.Height, found.Author, found.Licence));
     }
 
+    [Fact]
+    public async Task A_thumbnail_from_wikimedias_thumbnail_host_is_kept()
+    {
+        var url = "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Planet.jpg/960px-Planet.jpg";
+
+        var found = await Client(new Answers(Image(url, "Ann"))).ImageAsync("Planet.jpg", "Mercury", CancellationToken.None);
+
+        Assert.Equal(url, found?.Url);
+    }
+
     [Theory]
     [InlineData("https://example.com/a.jpg")]
     [InlineData("https://commons.wikimedia.org/a.jpg")]

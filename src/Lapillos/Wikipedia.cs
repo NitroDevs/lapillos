@@ -39,8 +39,12 @@ public partial class WikipediaClient : IWikipedia, IDisposable
 {
     public const string Host = "en.wikipedia.org";
 
-    /// <summary>Where Wikimedia keeps the images it serves, and so the one host Wikipedia declares in <see cref="MediaHosts"/>.</summary>
-    public const string ImageHost = "upload.wikimedia.org";
+    /// <summary>
+    /// Where Wikimedia serves images from, and so the hosts Wikipedia declares in <see cref="MediaHosts"/>: originals
+    /// from <c>upload.wikimedia.org</c>, and the sized copies its API hands out as <c>thumburl</c> mostly from
+    /// <c>thumb.wikimedia.org</c>.
+    /// </summary>
+    public static readonly IReadOnlyList<string> ImageHosts = ["upload.wikimedia.org", "thumb.wikimedia.org"];
     public const string Licence = "CC BY-SA 4.0";
 
     /// <summary>All the passages together stay under this many characters.</summary>

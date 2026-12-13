@@ -143,7 +143,7 @@ model's names that break these are left out, and an imported journey that breaks
 
 The server's answers carry a content security policy: the page loads scripts, styles, fonts and data from the app only,
 images from the app and the hosts its Sources serve media from only, and frames nothing. Each Source declares its
-hosts in `src/Lapillos/MediaHosts.cs`: today only Wikipedia does, with `upload.wikimedia.org`. An image is kept, from
+hosts in `src/Lapillos/MediaHosts.cs`: today only Wikipedia does, with `upload.wikimedia.org` and `thumb.wikimedia.org`. An image is kept, from
 Wikipedia or from an imported journey, only when its address is https on a host its own Source declares. In development Vite serves the pages, so the
 policy applies only to the built app, as in [One process](#one-process-as-when-deployed). Apart from the AI provider, the
 server fetches only from `en.wikipedia.org`, `api.zotero.org` and, with Access on, the team's Access keys, at addresses it builds itself, and

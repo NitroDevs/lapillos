@@ -5,8 +5,8 @@ namespace Lapillos.Tests;
 public class MediaHostsTests
 {
     [Fact]
-    public void Wikipedia_serves_media_from_wikimedias_image_host_only() =>
-        Assert.Equal(["upload.wikimedia.org"], MediaHosts.Of(Source.Wikipedia));
+    public void Wikipedia_serves_media_from_wikimedias_image_hosts_only() =>
+        Assert.Equal(["upload.wikimedia.org", "thumb.wikimedia.org"], MediaHosts.Of(Source.Wikipedia));
 
     [Fact]
     public void Zotero_serves_no_media() => Assert.Empty(MediaHosts.Of(Source.Zotero));
@@ -19,16 +19,20 @@ public class MediaHostsTests
 
     [Fact]
     public void All_hosts_are_the_union_of_what_the_sources_declare() =>
-        Assert.Equal(["upload.wikimedia.org"], MediaHosts.All);
+        Assert.Equal(["upload.wikimedia.org", "thumb.wikimedia.org"], MediaHosts.All);
 
-    [Fact]
-    public void An_image_on_a_host_its_source_declares_is_served() =>
-        Assert.True(MediaHosts.Serves(Source.Wikipedia, new Uri("https://upload.wikimedia.org/wikipedia/commons/a/ab/Stone.jpg")));
+    [Theory]
+    [InlineData("https://upload.wikimedia.org/wikipedia/commons/a/ab/Stone.jpg")]
+    [InlineData("https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Stone.jpg/960px-Stone.jpg")]
+    public void An_image_on_a_host_its_source_declares_is_served(string address) =>
+        Assert.True(MediaHosts.Serves(Source.Wikipedia, new Uri(address)));
 
     [Theory]
     [InlineData("https://example.com/Stone.jpg")]
     [InlineData("https://commons.wikimedia.org/Stone.jpg")]
     [InlineData("https://upload.wikimedia.org.example.com/Stone.jpg")]
+    [InlineData("https://thumb.wikimedia.org.example.com/Stone.jpg")]
+    [InlineData("http://thumb.wikimedia.org/Stone.jpg")]
     [InlineData("http://upload.wikimedia.org/Stone.jpg")]
     [InlineData("https://upload.wikimedia.org:8443/Stone.jpg")]
     [InlineData("https://someone@upload.wikimedia.org/Stone.jpg")]
