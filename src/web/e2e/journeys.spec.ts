@@ -383,8 +383,8 @@ test('a journey is exported as one JSON file, with its text and the passages it 
   const file = JSON.parse(await readFile(await download.path(), 'utf8'));
   expect(file).toMatchObject({
     format: 'lapillos-journey',
-    version: 3,
-    journey: { id: journeyId, name: root, subject: 'EarthAndSpace', useWikipedia: true },
+    version: 4,
+    journey: { id: journeyId, name: root, subject: 'EarthAndSpace', useWikipedia: true, useZotero: false },
     crossLinks: [],
   });
 
@@ -398,9 +398,11 @@ test('a journey is exported as one JSON file, with its text and the passages it 
   expect(tephra.sections[0]).toMatchObject({
     model: 'scripted',
     wikipedia: 'Cited',
+    zotero: 'Off',
     passages: [
       {
         number: 1,
+        source: 'Wikipedia',
         title: root,
         heading: null,
         text: expect.stringContaining(`A scripted passage that introduces ${root}.`),
