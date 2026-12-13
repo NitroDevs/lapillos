@@ -11,7 +11,8 @@
     "dev": "vite --port 5183 --strictPort",
     "build": "tsc --noEmit && vite build",
     "test": "node --test \"src/**/*.test.mjs\"",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "screenshots": "node screenshots/screenshots.mjs"
   },
   "dependencies": {
     "@fontsource-variable/literata": "5.3.0",
