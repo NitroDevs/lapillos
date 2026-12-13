@@ -5,5 +5,10 @@ import '@xyflow/react/dist/base.css';
 import './styles.css';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { DatabaseGate } from './DatabaseHeld';
 
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(
+  <DatabaseGate>
+    <App />
+  </DatabaseGate>,
+);

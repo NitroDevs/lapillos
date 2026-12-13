@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -197,6 +198,30 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         Assert.Equal(before, Hash(Path.Combine(folder, "lapillos-v9-20261213-054634Z.db")));
         Assert.Equal(DataVersion.Current, UserVersion(Database));
         Assert.Equal(HttpStatusCode.OK, (await app.Client.GetAsync("/api/journeys")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_held_database_can_be_downloaded_as_it_is_to_keep_it_elsewhere()
+    {
+        MakeDatabase(Database, 7);
+        var before = Fingerprint();
+        var app = await StartAsync(s => s.AddSingleton<TimeProvider>(new Clock()));
+
+        var copy = await app.Client.GetAsync("/api/database/copy");
+
+        Assert.Equal(HttpStatusCode.OK, copy.StatusCode);
+        Assert.Equal("application/zip", copy.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("lapillos-v7-20261213-054634Z.zip", copy.Content.Headers.ContentDisposition?.FileNameStar);
+        using var zip = new ZipArchive(await copy.Content.ReadAsStreamAsync());
+        var entry = Assert.Single(zip.Entries);
+        Assert.Equal("lapillos.db", entry.FullName);
+        using var copied = new MemoryStream();
+        await using (var opened = await entry.OpenAsync()) await opened.CopyToAsync(copied);
+        Assert.Equal(Hash(Database), Convert.ToHexString(SHA256.HashData(copied.ToArray())));
+        Assert.Equal(before, Fingerprint());
+
+        await app.Client.PostAsJsonAsync("/api/database/delete", new { confirm = "lapillos.db" });
+        Assert.Equal(HttpStatusCode.Conflict, (await app.Client.GetAsync("/api/database/copy")).StatusCode);
     }
 
     [Fact]

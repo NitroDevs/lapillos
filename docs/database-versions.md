@@ -19,8 +19,10 @@ When the server starts, it reads the version from the database file's header, wi
 | An older version this build can upgrade | Upgrades a copy, then puts it in place and keeps the one before beside it, renamed as below. No build has an upgrade yet |
 | No version (made before versions), older with no upgrade, newer, or not a database | Leaves it exactly as it is, and waits for you to choose |
 
-While it waits, the web app is still served, and asks what to do. Every request to `/api` is answered with 409 and the
-code `databaseVersionUnsupported`, except the three below. Nothing else happens either: no AI provider is called for
+While it waits, the web app is still served, and asks what to do: any page of it says what is wrong with the database,
+its file, size and when it last changed, and offers to download a copy, keep it and start a new one, or delete it and
+start a new one. Deleting asks again first. Every request to `/api` is answered with 409 and the code
+`databaseVersionUnsupported`, except the four below. Nothing else happens either: no AI provider is called for
 writing, and no [copy of the database](backups.md) is made.
 
 There are two choices, each starting a new, empty database:
@@ -30,6 +32,11 @@ There are two choices, each starting a new, empty database:
   as `lapillos-v7-20261213-054634Z.db`, with its `-wal` and `-shm` files if it has them. A file that isn't a database is
   named `lapillos-unreadable-…`. Nothing reads it again, but a build of the version that made it can: point that build
   at it with `--Database:Path` to export its journeys, then import them here.
+
+- **Download a copy.** The database as it is, zipped with its `-wal` and `-shm` files if it has them, named as a
+  renamed one would be, such as `lapillos-v7-20261213-054634Z.zip`. It changes nothing, so it can come before either
+  choice. On a server elsewhere, such as Fly, it is the easy way to keep the database: a renamed one stays on the
+  server's disk.
 
 Either way, you can only export journeys from a database with a build that reads it. If you want to keep some, export
 them before you start the new build, or rename the old database rather than delete it.
@@ -53,6 +60,7 @@ won't start with any other value. A database it can use, or upgrade, is never to
 | Request | What it does |
 | --- | --- |
 | `GET /api/database` | The database's status, held or not |
+| `GET /api/database/copy` | The held database, zipped as it is. `409` with `databaseNotHeld` when the server uses it |
 | `POST /api/database/delete` | Deletes the held database and starts a new one |
 | `POST /api/database/rename` | Renames the held database and starts a new one |
 

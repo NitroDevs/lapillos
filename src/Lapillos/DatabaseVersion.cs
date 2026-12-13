@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Globalization;
+using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Data.Sqlite;
@@ -172,6 +173,50 @@ public sealed class DatabaseGate(
             await ReplaceAsync(found, rename, atStartup: false, ct);
             Volatile.Write(ref _held, null);
             return true;
+        }
+        finally
+        {
+            FileLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Copies the held database, with whichever of SQLite's own files are beside it, into one zip file, for the reader to
+    /// keep before it is deleted or renamed: on a server elsewhere, a renamed database is out of their reach. The files
+    /// are copied as they are, and the database is never opened.
+    /// </summary>
+    /// <returns>A file deleted once it is closed, and its name for the reader; or null when the server isn't held.</returns>
+    public async Task<(FileStream Zip, string Name)?> CopyAsync(CancellationToken ct)
+    {
+        await FileLock.WaitAsync(ct);
+        try
+        {
+            if (Volatile.Read(ref _held) is not { } found) return null;
+            var zip = new FileStream(
+                Path.GetTempFileName(), FileMode.Create, FileAccess.ReadWrite, FileShare.None, 81920,
+                FileOptions.DeleteOnClose | FileOptions.Asynchronous);
+            try
+            {
+                await using (var archive = new ZipArchive(zip, ZipArchiveMode.Create, leaveOpen: true))
+                {
+                    foreach (var part in Parts)
+                    {
+                        if (!File.Exists(file.Path + part)) continue;
+                        await using var entry = await archive.CreateEntry(FileName + part, CompressionLevel.Optimal).OpenAsync(ct);
+                        await using var source = new FileStream(
+                            file.Path + part, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                        await source.CopyToAsync(entry, ct);
+                    }
+                }
+                zip.Position = 0;
+            }
+            catch
+            {
+                await zip.DisposeAsync();
+                throw;
+            }
+            var stem = Path.GetFileNameWithoutExtension(file.Path);
+            return (zip, $"{stem}-{(found.Version is { } v ? $"v{v}" : "unreadable")}-{time.GetUtcNow():yyyyMMdd-HHmmss}Z.zip");
         }
         finally
         {
@@ -398,6 +443,14 @@ public static class DatabaseEndpoints
         {
             http.Response.Headers.CacheControl = "no-store";
             return Results.Json(gate.Status(), Json);
+        });
+        database.MapGet("copy", async (DatabaseGate gate, HttpContext http, CancellationToken ct) =>
+        {
+            if (await gate.CopyAsync(ct) is not var (zip, name))
+                return Results.Json(new { code = NotHeld, message = "Lapillos is using its database, so there is no held database to copy." },
+                    Json, statusCode: StatusCodes.Status409Conflict);
+            http.Response.Headers.CacheControl = "no-store";
+            return Results.File(zip, "application/zip", name);
         });
         database.MapPost("delete", (DatabaseChoiceRequest? request, DatabaseGate gate, CancellationToken ct) =>
             ChooseAsync(request, rename: false, gate, ct));

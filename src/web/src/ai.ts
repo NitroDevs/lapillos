@@ -249,6 +249,53 @@ export class LostTouchError extends ConceptError {}
 /** The reader's Cloudflare Access sign-in has run out: loading the page again signs them in. */
 export class SignInExpiredError extends ConceptError {}
 
+/** Where the server's database stands. 'held' when the server can't use it, and waits to be told what to do. */
+export interface DatabaseStatus {
+  state: 'ready' | 'held';
+  file: string;
+  /** The version in the file: 0 when made before databases had one, null when it isn't a database. */
+  version: number | null;
+  /** The version this build reads. */
+  supportedVersion: number;
+  problem: 'unstamped' | 'older' | 'newer' | 'unreadable' | null;
+  /** Why it can't be used, for the reader. */
+  message: string | null;
+  size: number | null;
+  modifiedAt: string | null;
+  /** What was done since the server started, if anything. */
+  replaced: { action: 'deleted' | 'renamed'; renamedTo: string | null; at: string; atStartup: boolean } | null;
+}
+
+const databaseHeld = new EventTarget();
+/** Heard when a request finds the server holding its database, as when another tab started a newer build. */
+export function onDatabaseHeld(listener: (status: DatabaseStatus) => void): () => void {
+  const heard = (e: Event) => listener((e as CustomEvent<DatabaseStatus>).detail);
+  databaseHeld.addEventListener('held', heard);
+  return () => databaseHeld.removeEventListener('held', heard);
+}
+
+export const fetchDatabase = async (): Promise<DatabaseStatus> => (await request('/api/database')).json();
+
+/** The held database as it is, zipped, to keep before it is replaced. */
+export const databaseCopyUrl = '/api/database/copy';
+
+/**
+ * Replaces the held database with a new, empty one: renaming keeps it beside the new one, deleting doesn't. The server
+ * asks for its file name, to be sure.
+ */
+export async function replaceDatabase(how: 'rename' | 'delete', file: string): Promise<DatabaseStatus> {
+  const response = await send(`/api/database/${how}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirm: file }),
+  });
+  if (!response.ok) {
+    const refused: { message?: string } | null = await response.json().catch(() => null);
+    throw new ConceptError(refused?.message ?? `The Lapillos server didn't answer properly (${response.status}).`);
+  }
+  return response.json();
+}
+
 const signInExpired = new EventTarget();
 
 /** Calls back once a request finds the sign-in has run out. Returns a function that stops it. */
@@ -275,6 +322,13 @@ async function send(url: string, init: RequestInit = {}): Promise<Response> {
   if (response.status === 401) {
     signInExpired.dispatchEvent(new Event('expired'));
     throw new SignInExpiredError('Your sign-in has run out. Load the page again to sign in.');
+  }
+  if (response.status === 409 && !url.startsWith('/api/database')) {
+    const held: { code?: string; database?: DatabaseStatus } | null = await response.clone().json().catch(() => null);
+    if (held?.code === 'databaseVersionUnsupported' && held.database) {
+      databaseHeld.dispatchEvent(new CustomEvent('held', { detail: held.database }));
+      throw new ConceptError(held.database.message ?? "Lapillos can't use its database.");
+    }
   }
   if (response.status === 403 || response.status === 503) {
     const refused: { code?: string; message?: string } | null = await response.clone().json().catch(() => null);
