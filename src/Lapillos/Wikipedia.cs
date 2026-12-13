@@ -35,7 +35,7 @@ public interface IWikipedia
 /// Reads English Wikipedia through its Action API. Asks one question at a time, as Wikimedia asks, only of
 /// en.wikipedia.org, and never follows a redirect. Every address is built here, never taken from a page.
 /// </summary>
-public partial class WikipediaClient : IWikipedia, IDisposable
+public sealed partial class WikipediaClient : IWikipedia, IDisposable
 {
     public const string Host = "en.wikipedia.org";
 
@@ -69,23 +69,23 @@ public partial class WikipediaClient : IWikipedia, IDisposable
     private static readonly TimeSpan ImageWait = TimeSpan.FromSeconds(2);
 
     private static readonly Uri Api = new($"https://{Host}/w/api.php");
-    private readonly HttpClient _http;
+    private readonly HttpClient http;
     private readonly ILogger<WikipediaClient> _log;
-    private readonly SemaphoreSlim _oneAtATime = new(1);
+    private readonly SemaphoreSlim oneAtATime = new(1);
 
     /// <param name="contact">A web page or address where Wikimedia can reach whoever runs this app.</param>
     public WikipediaClient(string contact, ILogger<WikipediaClient> log, HttpMessageHandler? handler = null)
     {
         _log = log;
-        _http = new HttpClient(handler ?? new SocketsHttpHandler
+        http = new HttpClient(handler ?? new SocketsHttpHandler
         {
             AllowAutoRedirect = false,
             AutomaticDecompression = DecompressionMethods.All,
             PooledConnectionLifetime = TimeSpan.FromMinutes(10),
         });
         // Wikimedia's User-Agent policy: name the client and say how to reach whoever runs it.
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd($"Lapillos/0.1 (+{contact})");
-        _http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        http.DefaultRequestHeaders.UserAgent.ParseAdd($"Lapillos/0.1 (+{contact})");
+        http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
     }
 
     public static string ArticleUrl(string title) =>
@@ -392,10 +392,10 @@ public partial class WikipediaClient : IWikipedia, IDisposable
         parameters["format"] = "json";
         parameters["formatversion"] = "2";
         string query = string.Join('&', parameters.Select(p => $"{p.Key}={Uri.EscapeDataString(p.Value)}"));
-        await _oneAtATime.WaitAsync(ct);
+        await oneAtATime.WaitAsync(ct);
         try
         {
-            using var response = await _http.GetAsync(new Uri(Api, $"?{query}"), ct);
+            using var response = await http.GetAsync(new Uri(Api, $"?{query}"), ct);
             response.EnsureSuccessStatusCode();
             var json = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
             if (json.TryGetProperty("error", out var error))
@@ -408,7 +408,7 @@ public partial class WikipediaClient : IWikipedia, IDisposable
         }
         finally
         {
-            _oneAtATime.Release();
+            oneAtATime.Release();
         }
     }
 
@@ -440,11 +440,11 @@ public partial class WikipediaClient : IWikipedia, IDisposable
 
     public void Dispose()
     {
-        _http.Dispose();
-        _oneAtATime.Dispose();
+        http.Dispose();
+        oneAtATime.Dispose();
     }
 
-    private record Page(int Id, string Title, int Index, string? Extract, long RevisionId, bool IsDisambiguation, string? ImageFile);
+    private sealed record Page(int Id, string Title, int Index, string? Extract, long RevisionId, bool IsDisambiguation, string? ImageFile);
 
     [GeneratedRegex(@"<(?:br|/p|/li|/div)\b[^>]*>|\n", RegexOptions.IgnoreCase)]
     private static partial Regex LineEnd();

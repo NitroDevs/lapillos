@@ -454,6 +454,7 @@ public sealed class IgnoreRules(string folder)
                 }
                 catch (RegexMatchTimeoutException)
                 {
+                    // A pattern too slow to match is taken as not matching.
                 }
             }
         }
@@ -475,11 +476,7 @@ public sealed class IgnoreRules(string folder)
 
         line = line[..end];
         bool negated = line.StartsWith('!');
-        if (negated)
-        {
-            line = line[1..];
-        }
-        else if (line.StartsWith("\\!", StringComparison.Ordinal) || line.StartsWith("\\#", StringComparison.Ordinal))
+        if (negated || line.StartsWith("\\!", StringComparison.Ordinal) || line.StartsWith("\\#", StringComparison.Ordinal))
         {
             line = line[1..];
         }
@@ -499,6 +496,7 @@ public sealed class IgnoreRules(string folder)
         }
 
         var regex = new StringBuilder(anchored ? "^" : "^(?:.*/)?");
+#pragma warning disable S127 // A glob is read a character at a time, and an escape or a [set] takes the characters after it too.
         for (int i = 0; i < line.Length; i++)
         {
             char c = line[i];
@@ -545,6 +543,7 @@ public sealed class IgnoreRules(string folder)
                     break;
             }
         }
+#pragma warning restore S127
         regex.Append('$');
         try
         {

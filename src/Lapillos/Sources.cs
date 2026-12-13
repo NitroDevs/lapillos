@@ -237,7 +237,9 @@ public sealed class SourceRegistry(IEnumerable<ISource> sources)
 public record AvailableSources(bool Zotero, IReadOnlyList<SourceView> Sources)
 {
     /// <summary>Wikipedia is always there. Kept for the web app as it is now.</summary>
+#pragma warning disable S2325 // Sent to the web app as JSON, which has only instance properties.
     public bool Wikipedia => true;
+#pragma warning restore S2325
 }
 
 public static class SourceEndpoints

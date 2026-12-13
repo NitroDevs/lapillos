@@ -610,6 +610,7 @@ public class ConceptGeneratorTests
             }
             catch (OperationCanceledException)
             {
+                // Given up on, as a slow Source is.
             }
             return WikipediaFinding.Failed(SourceUse.TooSlow);
         }

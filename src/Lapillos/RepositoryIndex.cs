@@ -209,12 +209,12 @@ with(StringComparer.OrdinalIgnoreCase),         "secrets.json", ".npmrc", ".netr
     {
         private readonly SqliteConnection _connection;
         private readonly SqliteTransaction _transaction;
-        private readonly SqliteCommand _addFile;
-        private readonly SqliteCommand _addChunk;
+        private readonly SqliteCommand addFile;
+        private readonly SqliteCommand addChunk;
         private readonly OutlineBuilder _outline = new();
         private int _files;
         private long _characters;
-        private bool _finished;
+        private bool finished;
 
         public int Skipped { get; set; }
         public bool Capped { get; set; }
@@ -225,10 +225,10 @@ with(StringComparer.OrdinalIgnoreCase),         "secrets.json", ".npmrc", ".netr
         private IndexWriter(SqliteConnection connection, SqliteTransaction transaction)
         {
             (_connection, _transaction) = (connection, transaction);
-            _addFile = Command(connection, transaction,
+            addFile = Command(connection, transaction,
                 "INSERT INTO Files(Path, Language, Lines, Text) VALUES ($path, $language, $lines, $text) RETURNING Id",
                 "$path", "$language", "$lines", "$text");
-            _addChunk = Command(connection, transaction,
+            addChunk = Command(connection, transaction,
                 "INSERT INTO Chunks(Path, Words, Text, FileId, StartLine, EndLine) VALUES ($path, $words, $text, $file, $start, $end)",
                 "$path", "$words", "$text", "$file", "$start", "$end");
         }
@@ -273,8 +273,8 @@ with(StringComparer.OrdinalIgnoreCase),         "secrets.json", ".npmrc", ".netr
                 return;
             }
             string[] lines = text.Split('\n');
-            Set(_addFile, path, CodeLanguage.Of(path), lines.Length, text);
-            long id = (long)(await _addFile.ExecuteScalarAsync(ct))!;
+            Set(addFile, path, CodeLanguage.Of(path), lines.Length, text);
+            long id = (long)(await addFile.ExecuteScalarAsync(ct))!;
             for (int start = 0; start < lines.Length; start += ChunkStep)
             {
                 int end = Math.Min(lines.Length, start + ChunkLines);
@@ -284,8 +284,8 @@ with(StringComparer.OrdinalIgnoreCase),         "secrets.json", ".npmrc", ".netr
                     continue;
                 }
 
-                Set(_addChunk, path, WordsOf(path, chunk), chunk, id, start + 1, end);
-                await _addChunk.ExecuteNonQueryAsync(ct);
+                Set(addChunk, path, WordsOf(path, chunk), chunk, id, start + 1, end);
+                await addChunk.ExecuteNonQueryAsync(ct);
                 if (end == lines.Length)
                 {
                     break;
@@ -334,20 +334,20 @@ with(StringComparer.OrdinalIgnoreCase),         "secrets.json", ".npmrc", ".netr
                 await meta.ExecuteNonQueryAsync(ct);
             }
             await _transaction.CommitAsync(ct);
-            _finished = true;
+            finished = true;
             Execute(_connection, "INSERT INTO Chunks(Chunks) VALUES('optimize');");
             return new IndexSummary(_files, Skipped, _characters, Capped);
         }
 
         public async ValueTask DisposeAsync()
         {
-            if (!_finished)
+            if (!finished)
             {
                 await _transaction.DisposeAsync();
             }
 
-            await _addFile.DisposeAsync();
-            await _addChunk.DisposeAsync();
+            await addFile.DisposeAsync();
+            await addChunk.DisposeAsync();
             await _connection.DisposeAsync();
         }
     }
@@ -447,7 +447,7 @@ public sealed class RepositoryIndex
     public RepositoryIndex(string file)
     {
         File = file;
-        _connectionString = new SqliteConnectionStringBuilder { DataSource = file, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString();
+        connectionString = new SqliteConnectionStringBuilder { DataSource = file, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString();
         var meta = Query("SELECT Key, Value FROM Meta", r => (r.GetString(0), r.GetString(1))).ToDictionary();
         if (meta.GetValueOrDefault("schema") != RepositoryIndexer.SchemaVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)
             || RepositoryName.Parse(meta.GetValueOrDefault("repository")) is not { } repository
@@ -458,7 +458,7 @@ public sealed class RepositoryIndex
 
         Repository = repository;
         Commit = meta["commit"];
-        IndexedAt = DateTime.Parse(meta["indexedAt"], null, System.Globalization.DateTimeStyles.RoundtripKind);
+        IndexedAt = DateTime.Parse(meta["indexedAt"], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind);
         Files = int.Parse(meta["files"], System.Globalization.CultureInfo.InvariantCulture);
         Capped = meta.GetValueOrDefault("capped") == "true";
         Fingerprint = meta.GetValueOrDefault("fingerprint") is { Length: > 0 } fingerprint ? fingerprint : null;
@@ -466,7 +466,7 @@ public sealed class RepositoryIndex
         Branch = meta.GetValueOrDefault("branch") is { Length: > 0 } branch ? branch : null;
     }
 
-    private readonly string _connectionString;
+    private readonly string connectionString;
 
     public string File { get; }
     public RepositoryName Repository { get; }
@@ -524,7 +524,7 @@ public sealed class RepositoryIndex
         return [.. hits.GroupBy(h => h.Path).SelectMany(g => g.Take(2)).Take(limit)];
     }
 
-    private record Scored(CodeHit Hit, double Score);
+    private sealed record Scored(CodeHit Hit, double Score);
 
     private List<CodeHit> Matches(string query, int limit, string? within, string? notIn)
     {
@@ -648,7 +648,7 @@ public sealed class RepositoryIndex
 
     private List<T> Query<T>(string sql, Func<SqliteDataReader, T> read, params (string Name, object Value)[] parameters)
     {
-        using var connection = new SqliteConnection(_connectionString);
+        using var connection = new SqliteConnection(connectionString);
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = sql;

@@ -299,7 +299,7 @@ public class WikipediaClientTests
     private class Answers(params (HttpStatusCode Status, string Body)[] replies) : HttpMessageHandler
     {
         private int _next;
-        private int _atOnce;
+        private int atOnce;
 
         public Answers(params string[] bodies) : this([.. bodies.Select(b => (HttpStatusCode.OK, b))]) { }
 
@@ -311,7 +311,7 @@ public class WikipediaClientTests
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
-            MostAtOnce = Math.Max(MostAtOnce, Interlocked.Increment(ref _atOnce));
+            MostAtOnce = Math.Max(MostAtOnce, Interlocked.Increment(ref atOnce));
             try
             {
                 Asked.Add(request.RequestUri!);
@@ -328,7 +328,7 @@ public class WikipediaClientTests
             }
             finally
             {
-                Interlocked.Decrement(ref _atOnce);
+                Interlocked.Decrement(ref atOnce);
             }
         }
     }

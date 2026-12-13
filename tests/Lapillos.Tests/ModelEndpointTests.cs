@@ -86,7 +86,7 @@ public class ModelEndpointTests
 
         string answer = await (await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/explore", null)).Content.ReadAsStringAsync();
 
-        var failed = JsonDocument.Parse(answer.Trim().Split('\n').Last()).RootElement;
+        var failed = JsonDocument.Parse(answer.Trim().Split('\n')[^1]).RootElement;
         Assert.Equal("error", failed.GetProperty("type").GetString());
         Assert.Equal("outOfQuota", failed.GetProperty("code").GetString());
         Assert.Equal("Scripted", failed.GetProperty("provider").GetString());
@@ -158,16 +158,18 @@ public class ModelEndpointTests
     /// <summary>The list, once the checks made at the start have finished.</summary>
     private static async Task<JsonElement> ReadyAsync(RunningApp app)
     {
-        for (int i = 0; ; i++)
+        for (int i = 0; i <= 100; i++)
         {
             var models = await ModelsAsync(app);
-            if (models.GetProperty("models").EnumerateArray().All(m => m.GetProperty("state").GetString() != "Checking") || i > 100)
+            if (models.GetProperty("models").EnumerateArray().All(m => m.GetProperty("state").GetString() != "Checking"))
             {
                 return models;
             }
 
             await Task.Delay(20);
         }
+
+        return await ModelsAsync(app);
     }
 
     private static async Task<(string Id, string Root)> StartAsync(RunningApp app, string concept)

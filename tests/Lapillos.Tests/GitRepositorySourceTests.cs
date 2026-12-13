@@ -119,6 +119,7 @@ public sealed class GitRepositorySourceTests : IDisposable
     public async Task A_hostile_archive_gives_only_plain_files_inside_it()
     {
         using var gzipped = new MemoryStream();
+#pragma warning disable S6966 // Written to memory: there is nothing to wait for.
         using (var gzip = new GZipStream(gzipped, CompressionLevel.Fastest, leaveOpen: true))
         using (var tar = new TarWriter(gzip, TarEntryFormat.Pax, leaveOpen: true))
         {
@@ -135,6 +136,7 @@ public sealed class GitRepositorySourceTests : IDisposable
             Write("top/big.md", new string('x', RepositoryIndexer.MaxFileBytes + 1));
             tar.WriteEntry(new PaxTarEntry(TarEntryType.SymbolicLink, "top/link.md") { LinkName = "/etc/passwd" });
             tar.WriteEntry(new PaxTarEntry(TarEntryType.HardLink, "top/hard.md") { LinkName = "top/ok.md" });
+#pragma warning restore S6966
         }
 
         var index = await IndexAsync(gzipped.ToArray());

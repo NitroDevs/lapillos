@@ -17,8 +17,8 @@ public partial class CitationFilter(IReadOnlyCollection<int> issued)
     private readonly HashSet<int> _issued = [.. issued];
     private readonly StringBuilder _held = new();
     private char _before = '\n';
-    private bool _inCode;
-    private bool _inFence;
+    private bool inCode;
+    private bool inFence;
 
     /// <summary>The issued numbers the text has cited so far.</summary>
     public SortedSet<int> Cited { get; } = [];
@@ -56,18 +56,18 @@ public partial class CitationFilter(IReadOnlyCollection<int> issued)
 
                 if (run >= 3)
                 {
-                    _inFence = !_inFence;
+                    inFence = !inFence;
                 }
-                else if (!_inFence)
+                else if (!inFence)
                 {
-                    _inCode = !_inCode;
+                    inCode = !inCode;
                 }
 
                 Emit(output, text.AsSpan(i, run));
                 i += run;
                 continue;
             }
-            if (_inCode || _inFence || (c != '[' && !char.IsWhiteSpace(c)))
+            if (inCode || inFence || (c != '[' && !char.IsWhiteSpace(c)))
             {
                 Emit(output, text.AsSpan(i, 1));
                 i++;

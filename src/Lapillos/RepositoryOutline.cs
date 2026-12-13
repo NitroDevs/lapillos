@@ -64,9 +64,9 @@ public sealed partial class OutlineBuilder
 
     private readonly Dictionary<string, OutlineItem> _items = [];
     private readonly List<OutlineLink> _links = [];
-    private readonly Dictionary<string, (string Version, string Path, int Line)> _centralVersions = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, (string Version, string Path, int Line)> centralVersions = [with(StringComparer.OrdinalIgnoreCase)];
     private readonly HashSet<string> _folders = [with(StringComparer.Ordinal)];
-    private readonly Dictionary<RepositoryItemKind, int> _counts = [];
+    private readonly Dictionary<RepositoryItemKind, int> counts = [];
 
     public IEnumerable<OutlineItem> Items => _items.Values;
     public IReadOnlyList<OutlineLink> Links => _links;
@@ -106,6 +106,8 @@ public sealed partial class OutlineBuilder
                 case "readme.md" when folder.Length == 0:
                     ReadReadme(path, text);
                     break;
+                default:
+                    break;
             }
         }
         catch (Exception e) when (e is XmlException or JsonException or InvalidOperationException)
@@ -123,7 +125,7 @@ public sealed partial class OutlineBuilder
     {
         foreach (var (link, i) in _links.Select((l, i) => (l, i)).ToList())
         {
-            if (link.Detail is null && _centralVersions.TryGetValue(NameOfDependency(link.To), out var central))
+            if (link.Detail is null && centralVersions.TryGetValue(NameOfDependency(link.To), out var central))
             {
                 _links[i] = link with { Detail = central.Version };
             }
@@ -191,7 +193,7 @@ public sealed partial class OutlineBuilder
             return;
         }
 
-        _counts.TryGetValue(item.Kind, out int count);
+        counts.TryGetValue(item.Kind, out int count);
         if (!force && count >= MaxOfKind)
         {
             return;
@@ -203,7 +205,7 @@ public sealed partial class OutlineBuilder
         }
 
         _items[item.Key] = item;
-        _counts[item.Kind] = count + 1;
+        counts[item.Kind] = count + 1;
     }
 
     private void Project(string path, string name, string detail) =>
@@ -291,7 +293,7 @@ public sealed partial class OutlineBuilder
         {
             if ((string?)version.Attribute("Include") is { } package && (string?)version.Attribute("Version") is { } number)
             {
-                _centralVersions.TryAdd(package, (number, path, LineOf(version)));
+                centralVersions.TryAdd(package, (number, path, LineOf(version)));
             }
         }
     }
@@ -550,6 +552,8 @@ public sealed partial class OutlineBuilder
                         TypeAt(path, r.Groups[2].Value, r.Groups[1].Value, i + 1);
                     }
 
+                    break;
+                default:
                     break;
             }
         }

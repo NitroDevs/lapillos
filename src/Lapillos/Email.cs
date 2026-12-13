@@ -170,12 +170,15 @@ public sealed class SmtpEmailSender(EmailSettings settings) : IEmailSender
             throw new InvalidOperationException("Email:Smtp:Host is not set, so no email can be sent.");
         }
 
+        // Tls=None is refused at start for any host but this computer's: it is for a test server, such as Mailpit.
+#pragma warning disable S5332
         using var client = new SmtpClient(settings.Host, settings.Port)
         {
             DeliveryMethod = SmtpDeliveryMethod.Network,
             EnableSsl = settings.Tls == SmtpTls.StartTls,
             Timeout = 30_000,
         };
+#pragma warning restore S5332
         if (settings.UserName is not null)
         {
             client.Credentials = new NetworkCredential(settings.UserName, settings.Password);

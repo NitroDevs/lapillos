@@ -233,7 +233,7 @@ public sealed class AccessCheck
                     log.LogWarning(e, "Access's signing keys couldn't be read again from {Address}, so those read before are kept", address);
                 }
                 readAt = time.GetUtcNow();
-                return keys!;
+                return keys;
             }
             finally
             {

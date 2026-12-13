@@ -148,7 +148,7 @@ public sealed class ConceptSearchTests : IDisposable
         }
     }
 
-    private async Task<int> Explore(JourneyWriter writer, Guid journeyId, int conceptId)
+    private static async Task<int> Explore(JourneyWriter writer, Guid journeyId, int conceptId)
     {
         await Finish(await writer.AskAsync(journeyId, People.Owner, conceptId, RequestKind.Explore));
         return conceptId;
@@ -169,6 +169,8 @@ public sealed class ConceptSearchTests : IDisposable
     private static async Task Finish(JourneyWriter.Answer answer)
     {
         await foreach (var _ in answer.Events!.ReadAllAsync())
-        { }
+        {
+            // Read to the end, when the writing has finished.
+        }
     }
 }

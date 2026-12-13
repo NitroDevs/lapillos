@@ -58,8 +58,8 @@ public sealed partial record RepositoryName(string Owner, string Repo)
 }
 
 /// <summary>Reading a repository failed, in a way the Source reports rather than throws.</summary>
-/// <param name="Limited">GitHub said it had been asked too much lately.</param>
-/// <param name="NotFound">GitHub has no such public repository, or no such branch, tag or commit in it.</param>
+/// <param name="limited">GitHub said it had been asked too much lately.</param>
+/// <param name="notFound">GitHub has no such public repository, or no such branch, tag or commit in it.</param>
 public sealed class GitHubException(string message, bool limited = false, bool notFound = false, Exception? inner = null)
     : Exception(message, inner)
 {
@@ -93,19 +93,19 @@ public sealed partial class GitHubClient : IGitHub
 
     private static readonly TimeSpan AskWait = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan ArchiveWait = TimeSpan.FromMinutes(5);
-    private readonly HttpClient _http;
+    private readonly HttpClient http;
 
     public GitHubClient(HttpMessageHandler? handler = null)
     {
-        _http = new HttpClient(handler ?? new SocketsHttpHandler
+        http = new HttpClient(handler ?? new SocketsHttpHandler
         {
             AllowAutoRedirect = false,
             PooledConnectionLifetime = TimeSpan.FromMinutes(10),
         })
         { Timeout = Timeout.InfiniteTimeSpan };
         // GitHub refuses requests without a User-Agent.
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("Lapillos/0.1");
-        _http.DefaultRequestHeaders.Add("X-GitHub-Api-Version", "2022-11-28");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("Lapillos/0.1");
+        http.DefaultRequestHeaders.Add("X-GitHub-Api-Version", "2022-11-28");
     }
 
     /// <summary>A branch or tag name, or a commit, as one that may be put in an address. Paths of names, such as release/1.0, are.</summary>
@@ -128,7 +128,7 @@ public sealed partial class GitHubClient : IGitHub
         using var request = new HttpRequestMessage(HttpMethod.Get, Api(repository, $"commits/{escaped}"));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github.sha"));
         using var response = await SendAsync(request, wait.Token, ct);
-        await ThrowUnlessOkAsync(response, repository, gitRef, wait.Token);
+        await ThrowUnlessOkAsync(response, repository, gitRef);
         string body = (await ReadShortAsync(response, wait.Token)).Trim();
         return IsCommit(body) ? body.ToLowerInvariant() : throw new GitHubException("GitHub's answer wasn't a commit.");
     }
@@ -150,7 +150,7 @@ public sealed partial class GitHubClient : IGitHub
             {
                 if (redirect.StatusCode is not (HttpStatusCode.Found or HttpStatusCode.MovedPermanently or HttpStatusCode.TemporaryRedirect))
                 {
-                    await ThrowUnlessOkAsync(redirect, repository, commit, wait.Token);
+                    await ThrowUnlessOkAsync(redirect, repository, commit);
                     throw new GitHubException("GitHub answered with something other than the archive's address.");
                 }
                 download = redirect.Headers.Location is { IsAbsoluteUri: true } location
@@ -188,7 +188,7 @@ public sealed partial class GitHubClient : IGitHub
     {
         try
         {
-            return await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, wait);
+            return await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, wait);
         }
         catch (OperationCanceledException e) when (!ct.IsCancellationRequested)
         {
@@ -200,7 +200,7 @@ public sealed partial class GitHubClient : IGitHub
         }
     }
 
-    private static async Task ThrowUnlessOkAsync(HttpResponseMessage response, RepositoryName repository, string gitRef, CancellationToken ct)
+    private static async Task ThrowUnlessOkAsync(HttpResponseMessage response, RepositoryName repository, string gitRef)
     {
         if (response.StatusCode == HttpStatusCode.OK)
         {

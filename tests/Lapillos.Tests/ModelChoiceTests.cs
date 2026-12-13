@@ -180,7 +180,7 @@ public class ModelChoiceTests
             Assert.Equal("Anthropic", new ModelChoice([new FakeProvider("Anthropic"), new FakeProvider("OpenAI")], file).Current.Provider);
             Assert.Equal("Gemini", new ModelChoice([new FakeProvider("Gemini")], file).Current.Provider);
 
-            File.WriteAllText(file.Path, "not json");
+            await File.WriteAllTextAsync(file.Path, "not json");
             Assert.Equal("Gemini", new ModelChoice([new FakeProvider("Gemini"), new FakeProvider("OpenAI")], file).Current.Provider);
         }
         finally

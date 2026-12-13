@@ -17,4 +17,4 @@ builder.AddJavaScriptApp("web", "../web")
     .WithHttpHealthCheck("/")
     .WaitFor(server);
 
-builder.Build().Run();
+await builder.Build().RunAsync();

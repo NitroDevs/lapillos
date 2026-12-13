@@ -91,5 +91,5 @@ public static class ConceptSearch
         })];
     }
 
-    private record Hit(int ConceptId, string Excerpt);
+    private sealed record Hit(int ConceptId, string Excerpt);
 }

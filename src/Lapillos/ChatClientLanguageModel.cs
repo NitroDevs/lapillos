@@ -190,7 +190,7 @@ public class ChatClientLanguageModel(
     }
 
     /// <summary>One request's model, which tells what each call used.</summary>
-    private class Metered(ChatClientLanguageModel model, Action<ModelUsage> used) : ILanguageModel
+    private sealed class Metered(ChatClientLanguageModel model, Action<ModelUsage> used) : ILanguageModel
     {
         public string Name => model.Name;
 

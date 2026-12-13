@@ -15,7 +15,7 @@ public class ZoteroClientTests
     private static object Reference(
         string key, string title, string? abstractNote = null, string? citationKey = null, string? extra = null,
         string date = "2024-03-01", string itemType = "journalArticle", string[]? tags = null,
-        params string[] lastNames) => new
+        string[]? lastNames = null) => new
         {
             key,
             version = 7,
@@ -29,7 +29,7 @@ public class ZoteroClientTests
                 citationKey,
                 extra,
                 date,
-                creators = lastNames.Select(n => new { creatorType = "author", firstName = "A.", lastName = n }),
+                creators = (lastNames ?? []).Select(n => new { creatorType = "author", firstName = "A.", lastName = n }),
                 tags = (tags ?? []).Select(t => new { tag = t }),
             },
         };
@@ -420,11 +420,12 @@ public class ZoteroClientTests
     {
         private readonly Dictionary<string, (HttpStatusCode Status, string Body)> _answers = [];
 
+#pragma warning disable S1144 // Used by the object initializers that set up each library.
         public Answer this[string start]
         {
-            get => new(_answers[start]);
             set => _answers[start] = value.Reply;
         }
+#pragma warning restore S1144
 
         public List<Uri> Asked { get; } = [];
         /// <summary>Why Zotero would have refused a request, for each one it would have.</summary>

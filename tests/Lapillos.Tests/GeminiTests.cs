@@ -75,6 +75,7 @@ public class GeminiTests
         {
             await foreach (string _ in gemini.Model.StreamTextAsync("rules", "input", CancellationToken.None))
             {
+                // Read to the end, or to the failure.
             }
         });
 
@@ -131,6 +132,7 @@ public class GeminiTests
         {
             await foreach (string _ in new RecordedGemini(error).Model.StreamTextAsync("rules", "input", CancellationToken.None))
             {
+                // Read to the end, or to the failure.
             }
         });
         var json = await Assert.ThrowsAsync<LanguageModelException>(
@@ -185,6 +187,7 @@ public class GeminiTests
         {
             await foreach (string _ in new RecordedGemini(error).Model.StreamTextAsync("rules", "input", CancellationToken.None))
             {
+                // Read to the end, or to the failure.
             }
         });
         var json = await Assert.ThrowsAsync<LanguageModelException>(

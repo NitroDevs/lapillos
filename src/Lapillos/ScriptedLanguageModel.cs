@@ -127,7 +127,7 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         // Words short enough to be a name on the map are their own name. Longer ones, such as a whole paragraph, are
         // named from the list, as a real model would name what they are about.
-        if (Regex.Match(input, @"^\s*The reader highlighted: (.+)$", RegexOptions.Multiline) is { Success: true } highlighted
+        if (Regex.Match(input, @"^\s*The reader highlighted: (.+)$", RegexOptions.Multiline, TimeSpan.FromSeconds(1)) is { Success: true } highlighted
             && MapLimits.Line(highlighted.Groups[1].Value, MapLimits.Name) is { } words)
         {
             return JsonSerializer.Serialize(
@@ -154,7 +154,7 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
         : "This Concept";
 
     private static IEnumerable<string> Listed(string input, string label) =>
-        Regex.Match(input, $@"^\s*{label}: (.*)$", RegexOptions.Multiline) is { Success: true } m
+        Regex.Match(input, $@"^\s*{label}: (.*)$", RegexOptions.Multiline, TimeSpan.FromSeconds(1)) is { Success: true } m
             ? m.Groups[1].Value.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
             : [];
 
@@ -165,7 +165,7 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
     private static partial Regex WordsAndSpaces();
 
     /// <summary>One request's model, which tells what each call used.</summary>
-    private class Metered(ScriptedLanguageModel model, Action<ModelUsage> used) : ILanguageModel
+    private sealed class Metered(ScriptedLanguageModel model, Action<ModelUsage> used) : ILanguageModel
     {
         public string Name => model.Name;
 

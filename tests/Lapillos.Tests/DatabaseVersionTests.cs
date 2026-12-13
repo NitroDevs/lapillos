@@ -68,7 +68,7 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
     [Fact]
     public async Task An_empty_file_is_made_into_a_new_database()
     {
-        File.WriteAllBytes(Database, []);
+        await File.WriteAllBytesAsync(Database, []);
 
         var app = await StartAsync();
 
@@ -134,7 +134,7 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
     [Fact]
     public async Task A_file_that_isnt_a_database_is_held_too()
     {
-        File.WriteAllText(Database, "not a database, but long enough for SQLite to look at its header and refuse it");
+        await File.WriteAllTextAsync(Database, "not a database, but long enough for SQLite to look at its header and refuse it");
         string before = Fingerprint();
 
         var app = await StartAsync();
@@ -152,7 +152,7 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
     {
         MakeDatabase(Database, 0);
         string web = Directory.CreateDirectory(Path.Combine(folder, "web")).FullName;
-        File.WriteAllText(Path.Combine(web, "index.html"), "<!doctype html><title>Lapillos</title>");
+        await File.WriteAllTextAsync(Path.Combine(web, "index.html"), "<!doctype html><title>Lapillos</title>");
 
         var app = await StartAsync("--webroot", web);
 
@@ -246,7 +246,7 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
     public async Task A_name_already_taken_gets_a_number()
     {
         var clock = new Clock();
-        File.WriteAllText(Path.Combine(folder, "lapillos-v0-20261213-054634Z.db"), "kept from before");
+        await File.WriteAllTextAsync(Path.Combine(folder, "lapillos-v0-20261213-054634Z.db"), "kept from before");
         MakeDatabase(Database, 0);
         var app = await StartAsync(s => s.AddSingleton<TimeProvider>(clock));
 
@@ -254,7 +254,7 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
 
         Assert.Equal("lapillos-v0-20261213-054634Z-2.db",
             (await renamed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("replaced").GetProperty("renamedTo").GetString());
-        Assert.Equal("kept from before", File.ReadAllText(Path.Combine(folder, "lapillos-v0-20261213-054634Z.db")));
+        Assert.Equal("kept from before", await File.ReadAllTextAsync(Path.Combine(folder, "lapillos-v0-20261213-054634Z.db")));
     }
 
     [Theory]
@@ -446,7 +446,7 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
     /// beside the database in use.
     /// </summary>
     private string[] Files() =>
-        [.. Directory.GetFiles(folder).Select(f => Path.GetFileName(f)!)
+        [.. Directory.GetFiles(folder).Select(f => Path.GetFileName(f))
             .Where(f => !f.EndsWith(".model-choice.json") && f is not ("lapillos.db-wal" or "lapillos.db-shm"))
             .Order(StringComparer.Ordinal)];
 

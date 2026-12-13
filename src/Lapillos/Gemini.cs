@@ -55,7 +55,7 @@ public static class Gemini
     /// longer, such as a day's, or spent credit. Only the names of the quotas in the error tell them apart, and the SDK
     /// keeps only the error's message, so they are read here, from Gemini's answer itself.
     /// </summary>
-    private class QuotaReader : DelegatingHandler
+    private sealed class QuotaReader : DelegatingHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {

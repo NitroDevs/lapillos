@@ -169,14 +169,16 @@ public sealed record CurrentPerson(Guid Id, string Name, string? Email, bool Ema
     internal static void Set(HttpContext http, CurrentPerson person) => http.Items[Key] = person;
 
     /// <summary>Lets an endpoint take the Person as a parameter.</summary>
-    public static ValueTask<CurrentPerson?> BindAsync(HttpContext http, ParameterInfo parameter) => ValueTask.FromResult(Find(http));
+    public static ValueTask<CurrentPerson?> BindAsync(HttpContext http, ParameterInfo _) => ValueTask.FromResult(Find(http));
 }
 
 /// <summary>Marks a route under <c>/api</c> that answers without a signed-in Person, such as the sign-in's own.</summary>
+#pragma warning disable S2094 // Markers, put on routes as their metadata.
 public sealed class OpenToAll;
 
 /// <summary>Marks a route only an admin may use.</summary>
 public sealed class AdminOnly;
+#pragma warning restore S2094
 
 /// <summary>Why the sign-in refused a request, as the api answers it.</summary>
 public static class SignInCodes
@@ -284,8 +286,8 @@ public static class SignIn
     /// <summary>
     /// Finds the Person for every request to <c>/api</c>, by the mode, after Access's check, the refusal of other sites'
     /// requests and the database's gate: None mode's owner, the Person with Access's email, or the Person whose session
-    /// the cookie holds. A request with nobody is refused, unless its route is <see cref="OpenToAll"/>, and a route that
-    /// is <see cref="AdminOnly"/> is refused to a reader. While the database is held, nobody can be looked up, and the
+    /// the cookie holds. A request with nobody is refused, unless its route is <see cref="T:Lapillos.OpenToAll"/>, and a route that
+    /// is <see cref="T:Lapillos.AdminOnly"/> is refused to a reader. While the database is held, nobody can be looked up, and the
     /// gate answers everything but <c>/api/database</c>, which checks the held database's code itself.
     /// </summary>
     public static void UseSignIn(this WebApplication app)
@@ -803,6 +805,8 @@ public static class Sessions
         }
     }
 
+    // Secure whenever PublicUrl is https: only SignIn:AllowHttp, for this computer, makes one without.
+#pragma warning disable S2092
     private static CookieOptions Options(SignInSettings settings, TimeSpan maxAge) => new()
     {
         Path = "/",
@@ -812,6 +816,7 @@ public static class Sessions
         MaxAge = maxAge,
         IsEssential = true,
     };
+#pragma warning restore S2092
 }
 
 /// <summary>

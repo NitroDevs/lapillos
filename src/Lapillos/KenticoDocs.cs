@@ -147,7 +147,7 @@ public sealed partial class KenticoDocsSource(IMcpTools tools, ILogger<KenticoDo
         return found;
     }
 
-    private record Item(string? Title, string? Heading, string? Text, string? Url);
+    private sealed record Item(string? Title, string? Heading, string? Text, string? Url);
 
     /// <summary>Every result in the answer, whichever of the shapes it came in.</summary>
     private static IEnumerable<Item> Results(McpToolResult result)
@@ -317,7 +317,7 @@ public sealed partial class KenticoDocsSource(IMcpTools tools, ILogger<KenticoDo
             return "";
         }
 
-        string kept = new string([.. text.Replace("\r\n", "\n").Where(c => !char.IsControl(c) || c is '\n' or '\t')]);
+        string kept = new([.. text.Replace("\r\n", "\n").Where(c => !char.IsControl(c) || c is '\n' or '\t')]);
         return EmptyLines().Replace(kept, "\n\n").Trim();
     }
 

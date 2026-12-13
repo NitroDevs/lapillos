@@ -203,6 +203,6 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
         conventions.Properties<DateTime>().HaveConversion<UtcConverter>();
 
     /// <summary>SQLite keeps no time zone, so dates read back would otherwise not be known to be UTC.</summary>
-    private class UtcConverter() : ValueConverter<DateTime, DateTime>(
+    private sealed class UtcConverter() : ValueConverter<DateTime, DateTime>(
         d => d, d => DateTime.SpecifyKind(d, DateTimeKind.Utc));
 }

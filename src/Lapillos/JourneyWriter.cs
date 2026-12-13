@@ -18,7 +18,7 @@ public class JourneyWriter(
     private static readonly TimeSpan TimeLimit = TimeSpan.FromMinutes(3);
 
     /// <summary>Changes take milliseconds, so one at a time keeps parallel writing from colliding.</summary>
-    private readonly SemaphoreSlim _changing = new(1);
+    private readonly SemaphoreSlim changing = new(1);
     private readonly ConcurrentDictionary<int, RequestKind> _writing = [];
 
     /// <param name="Found">False when there is no such Concept for this Owner.</param>
@@ -41,7 +41,7 @@ public class JourneyWriter(
     /// <param name="lastRead">Where that reader's reading last stopped, if it did.</param>
     public async Task ImportAsync(KnowledgeJourney journey, Concept? lastRead)
     {
-        await _changing.WaitAsync();
+        await changing.WaitAsync();
         try
         {
             await using var scope = scopes.CreateAsyncScope();
@@ -92,7 +92,7 @@ public class JourneyWriter(
         }
         finally
         {
-            _changing.Release();
+            changing.Release();
         }
     }
 
@@ -109,7 +109,7 @@ public class JourneyWriter(
     /// <returns>False when there is no such journey for this Owner.</returns>
     public async Task<bool> DeleteAsync(Guid journeyId, Guid ownerId)
     {
-        await _changing.WaitAsync();
+        await changing.WaitAsync();
         try
         {
             await using var scope = scopes.CreateAsyncScope();
@@ -124,7 +124,7 @@ public class JourneyWriter(
         }
         finally
         {
-            _changing.Release();
+            changing.Release();
         }
     }
 
@@ -192,7 +192,7 @@ public class JourneyWriter(
                     return;
                 }
                 // Named before, so it is never named again.
-                topic = highlight is null ? part.Topic : journey.FindHighlighted(concept, highlight);
+                topic = highlight is null ? part.Topic : KnowledgeJourney.FindHighlighted(concept, highlight);
                 if (topic is not null)
                 {
                     if (highlight is not null)
@@ -296,6 +296,8 @@ public class JourneyWriter(
                     case RelatedTopicsEvent topics:
                         events.TryWrite(await ConnectAsync(journeyId, ownerId, conceptId, about, links, topics.Topics));
                         break;
+                    default:
+                        break;
                 }
             }
         }
@@ -397,7 +399,7 @@ public class JourneyWriter(
     private async Task RewriteAsync(
         Guid journeyId, Guid ownerId, int conceptId, ConceptRequest basis, List<string> earlier, ChannelWriter<JourneyEvent> events)
     {
-        JourneyEvent last = new FinishedEvent();
+        JourneyEvent last;
         // What each Section's calls used, recorded as it goes, as for any other writing.
         var used = new ConcurrentQueue<ModelUsage>();
         try
@@ -429,6 +431,8 @@ public class JourneyWriter(
                             events.TryWrite(new RewrittenEvent(
                                 position, complete.Wikipedia, [.. complete.Cited.Select(View.Of)],
                                 complete.Asset is null ? null : View.Of(complete.Asset), complete.Zotero, complete.Sources));
+                            break;
+                        default:
                             break;
                     }
                 }
@@ -516,7 +520,7 @@ public class JourneyWriter(
     private async Task<bool> ChangeAsync(
         Guid journeyId, Guid ownerId, int conceptId, Action<KnowledgeJourney, Concept> change)
     {
-        await _changing.WaitAsync();
+        await changing.WaitAsync();
         try
         {
             await using var scope = scopes.CreateAsyncScope();
@@ -536,7 +540,7 @@ public class JourneyWriter(
         }
         finally
         {
-            _changing.Release();
+            changing.Release();
         }
     }
 

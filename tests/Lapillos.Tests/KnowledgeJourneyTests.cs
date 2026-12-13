@@ -210,7 +210,7 @@ public sealed class KnowledgeJourneyTests : IDisposable
         var journey = Started("History", "Costs");
         Explore(journey, "History", topics: ["costs"]);
         Explore(journey, "Costs");
-        journey.AddSection(journey.Concepts.Last(), "A second copy", "model-a", Now);
+        journey.AddSection(journey.Concepts[^1], "A second copy", "model-a", Now);
 
         await Assert.ThrowsAsync<DbUpdateException>(() => Save(journey));
     }

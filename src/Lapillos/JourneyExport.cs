@@ -104,7 +104,7 @@ public record JourneyExport(
     {
         /// <summary>With the same links the browser is given.</summary>
         /// <param name="keepText">False to leave out its text, if its Source is one of the reader's own.</param>
-        public static PassagePart Of(Passage p, bool keepText = true)
+        public static PassagePart From(Passage p, bool keepText = true)
         {
             var shown = View.Of(p);
             bool keptBack = !keepText && SourceCatalog.IsPersonal(p.SourceId, p.ItemKey);
@@ -153,7 +153,7 @@ public record JourneyExport(
             [.. c.Sections.OrderBy(s => s.Position).Select(s => new SectionPart(
                 s.Position, s.Text, s.Model, s.WrittenAt, s.Wikipedia, s.Topic is null ? null : View.Id(s.Topic),
                 [.. s.Highlights.OrderBy(h => h.Id).Select(h => new HighlightPart(h.Words, h.Start, View.Id(h.Topic), h.CreatedAt))],
-                [.. s.Passages.OrderBy(p => p.Number).Select(p => PassagePart.Of(p, personalText))],
+                [.. s.Passages.OrderBy(p => p.Number).Select(p => PassagePart.From(p, personalText))],
                 s.Asset is null ? null : View.Of(s.Asset),
                 s.Zotero,
                 s.Provider,

@@ -81,7 +81,7 @@ public partial record ZoteroSettings(string Library, string ApiKey, bool FullTex
 /// here from the library and item keys, never taken from an item. Notes and annotations are never read: the reader's
 /// own writing stays in Zotero.
 /// </summary>
-public partial class ZoteroClient : IZotero, IDisposable
+public sealed partial class ZoteroClient : IZotero, IDisposable
 {
     public const string Host = "api.zotero.org";
 
@@ -116,12 +116,12 @@ public partial class ZoteroClient : IZotero, IDisposable
     /// <summary>Item types that are the reader's own writing or a file, not a reference.</summary>
     private static readonly HashSet<string> NotReferences = ["note", "attachment", "annotation"];
 
-    private readonly HttpClient _http;
+    private readonly HttpClient http;
     private readonly ZoteroSettings _settings;
     private readonly ILogger<ZoteroClient> _log;
-    private readonly SemaphoreSlim _fourAtATime = new(4);
+    private readonly SemaphoreSlim fourAtATime = new(4);
     private readonly TimeProvider _time;
-    private DateTimeOffset _quietUntil = DateTimeOffset.MinValue;
+    private DateTimeOffset quietUntil = DateTimeOffset.MinValue;
 
     public ZoteroClient(
         ZoteroSettings settings, ILogger<ZoteroClient> log, HttpMessageHandler? handler = null, TimeProvider? time = null)
@@ -129,7 +129,7 @@ public partial class ZoteroClient : IZotero, IDisposable
         _settings = settings;
         _log = log;
         _time = time ?? TimeProvider.System;
-        _http = new HttpClient(handler ?? new SocketsHttpHandler
+        http = new HttpClient(handler ?? new SocketsHttpHandler
         {
             AllowAutoRedirect = false,
             AutomaticDecompression = DecompressionMethods.All,
@@ -138,10 +138,10 @@ public partial class ZoteroClient : IZotero, IDisposable
         {
             BaseAddress = new Uri($"https://{Host}/{settings.Library}/"),
         };
-        _http.DefaultRequestHeaders.Add("Zotero-API-Version", "3");
-        _http.DefaultRequestHeaders.Add("Zotero-API-Key", settings.ApiKey);
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("Lapillos/0.1");
-        _http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        http.DefaultRequestHeaders.Add("Zotero-API-Version", "3");
+        http.DefaultRequestHeaders.Add("Zotero-API-Key", settings.ApiKey);
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("Lapillos/0.1");
+        http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
     }
 
     public async Task<ZoteroFinding> FindAsync(string concept, string? question, CancellationToken ct)
@@ -227,12 +227,10 @@ public partial class ZoteroClient : IZotero, IDisposable
         var missing = order.Where(k => !known.ContainsKey(k)).ToList();
         if (missing.Count > 0)
         {
-            foreach (var item in ItemsIn(await GetAsync($"items?itemKey={string.Join(',', missing)}&include=data", ct)))
+            var fetched = ItemsIn(await GetAsync($"items?itemKey={string.Join(',', missing)}&include=data", ct));
+            foreach (var item in fetched.Where(item => !NotReferences.Contains(item.Type)))
             {
-                if (!NotReferences.Contains(item.Type))
-                {
-                    known[item.Key] = item;
-                }
+                known[item.Key] = item;
             }
         }
         return [.. order.Where(known.ContainsKey).Select(k => known[k])];
@@ -376,7 +374,7 @@ public partial class ZoteroClient : IZotero, IDisposable
     private static IEnumerable<string> Pieces(string text)
     {
         var piece = new StringBuilder();
-        foreach (string paragraph in Regex.Split(text, @"\n\s*\n"))
+        foreach (string paragraph in Regex.Split(text, @"\n\s*\n", RegexOptions.None, TimeSpan.FromSeconds(1)))
         {
             string rest = Spaces().Replace(paragraph, " ").Trim();
             while (rest.Length > 0)
@@ -405,16 +403,16 @@ public partial class ZoteroClient : IZotero, IDisposable
     /// <param name="missingIsEmpty">An item with no indexed text answers 404, which is not a failure.</param>
     private async Task<JsonElement> GetAsync(string path, CancellationToken ct, bool missingIsEmpty = false)
     {
-        await _fourAtATime.WaitAsync(ct);
+        await fourAtATime.WaitAsync(ct);
         try
         {
             // Zotero said to wait: asking anyway may get the app blocked.
-            if (_time.GetUtcNow() < _quietUntil)
+            if (_time.GetUtcNow() < quietUntil)
             {
                 throw new HttpRequestException("Zotero asked the app to wait.", null, HttpStatusCode.TooManyRequests);
             }
 
-            using var response = await _http.GetAsync(path, ct);
+            using var response = await http.GetAsync(path, ct);
             WaitIfAsked(response);
             if (missingIsEmpty && response.StatusCode == HttpStatusCode.NotFound)
             {
@@ -431,7 +429,7 @@ public partial class ZoteroClient : IZotero, IDisposable
         }
         finally
         {
-            _fourAtATime.Release();
+            fourAtATime.Release();
         }
     }
 
@@ -452,9 +450,9 @@ public partial class ZoteroClient : IZotero, IDisposable
         }
 
         var until = _time.GetUtcNow().AddSeconds(Math.Min(seconds, 3_600));
-        if (until > _quietUntil)
+        if (until > quietUntil)
         {
-            _quietUntil = until;
+            quietUntil = until;
         }
     }
 
@@ -548,16 +546,16 @@ public partial class ZoteroClient : IZotero, IDisposable
 
     public void Dispose()
     {
-        _http.Dispose();
-        _fourAtATime.Dispose();
+        http.Dispose();
+        fourAtATime.Dispose();
     }
 
-    private record Item(
+    private sealed record Item(
         string Key, string Type, string? Parent, string Title, string? Abstract, long Version, string? CitationKey,
         string? Reference, string? ContentType, List<string> Tags);
 
     /// <summary>An attachment's indexed text, and whether it is a saved web page rather than a PDF.</summary>
-    private record IndexedText(string Content, bool WebPage);
+    private sealed record IndexedText(string Content, bool WebPage);
 
     [GeneratedRegex(@"^[A-Z0-9]{8}$")]
     internal static partial Regex ItemKey();

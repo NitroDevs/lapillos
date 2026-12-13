@@ -194,10 +194,10 @@ public sealed class RepositoryLibrary(GitSettings settings, IGitHub github, stri
         public DateTime? LastAsked;
     }
 
-    private readonly Dictionary<RepositoryName, State> _states = settings.Repositories.ToDictionary(r => r.Name, r => new State(r));
+    private readonly Dictionary<RepositoryName, State> states = settings.Repositories.ToDictionary(r => r.Name, r => new State(r));
     private readonly SemaphoreSlim _one = new(1, 1);
     private readonly ConcurrentQueue<RepositoryName> _asked = new();
-    private readonly SemaphoreSlim _wake = new(0);
+    private readonly SemaphoreSlim wake = new(0);
     private readonly Lock _lock = new();
 
     public IReadOnlyList<RepositorySpec> Repositories => settings.Repositories;
@@ -209,7 +209,7 @@ public sealed class RepositoryLibrary(GitSettings settings, IGitHub github, stri
         {
             lock (_lock)
             {
-                return [.. settings.Repositories.Select(r => _states[r.Name].Index).OfType<RepositoryIndex>()];
+                return [.. settings.Repositories.Select(r => states[r.Name].Index).OfType<RepositoryIndex>()];
             }
         }
     }
@@ -218,7 +218,7 @@ public sealed class RepositoryLibrary(GitSettings settings, IGitHub github, stri
     {
         lock (_lock)
         {
-            return _states.GetValueOrDefault(name)?.Index;
+            return states.GetValueOrDefault(name)?.Index;
         }
     }
 
@@ -228,7 +228,7 @@ public sealed class RepositoryLibrary(GitSettings settings, IGitHub github, stri
         {
             return [.. settings.Repositories.Select(r =>
             {
-                var s = _states[r.Name];
+                var s = states[r.Name];
                 bool local = r.Folder is not null;
                 return new RepositoryView(r.Name.ToString(), r.Name.Repo, local ? s.Index?.Branch ?? "" : r.Ref, s.Status,
                     s.Index is { HasCommit: true } i ? i.Commit : null, s.Index?.IndexedAt, s.Index?.Files ?? 0, s.Index?.Capped ?? false,
@@ -244,7 +244,7 @@ public sealed class RepositoryLibrary(GitSettings settings, IGitHub github, stri
     {
         lock (_lock)
         {
-            if (!_states.TryGetValue(name, out var state))
+            if (!states.TryGetValue(name, out var state))
             {
                 return Asked.NotListed;
             }
@@ -263,7 +263,7 @@ public sealed class RepositoryLibrary(GitSettings settings, IGitHub github, stri
             state.Status = RepositoryStatus.Waiting;
         }
         _asked.Enqueue(name);
-        _wake.Release();
+        wake.Release();
         return Asked.Started;
     }
 
@@ -271,14 +271,14 @@ public sealed class RepositoryLibrary(GitSettings settings, IGitHub github, stri
     public override async Task StartAsync(CancellationToken ct)
     {
         Directory.CreateDirectory(folder);
-        foreach (var spec in settings.Repositories)
+        foreach (var name in settings.Repositories.Select(spec => spec.Name))
         {
-            foreach (string stale in Directory.EnumerateFiles(folder, $"{Prefix(spec.Name)}*.building"))
+            foreach (string stale in Directory.EnumerateFiles(folder, $"{Prefix(name)}*.building"))
             {
                 TryDelete(stale);
             }
 
-            string? newest = Directory.EnumerateFiles(folder, $"{Prefix(spec.Name)}*.sqlite")
+            string? newest = Directory.EnumerateFiles(folder, $"{Prefix(name)}*.sqlite")
                 .OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
             if (newest is null)
             {
@@ -288,17 +288,17 @@ public sealed class RepositoryLibrary(GitSettings settings, IGitHub github, stri
             try
             {
                 var index = new RepositoryIndex(newest);
-                if (index.Repository == spec.Name)
+                if (index.Repository == name)
                 {
                     lock (_lock)
                     {
-                        _states[spec.Name].Index = index;
+                        states[name].Index = index;
                     }
                 }
             }
             catch (Exception e)
             {
-                log.LogWarning("Couldn't open the index of {Repository} read before, so it will be read again: {Reason}", spec.Name, e.Message);
+                log.LogWarning("Couldn't open the index of {Repository} read before, so it will be read again: {Reason}", name, e.Message);
             }
         }
         await base.StartAsync(ct);
@@ -313,8 +313,8 @@ public sealed class RepositoryLibrary(GitSettings settings, IGitHub github, stri
 
         while (!ct.IsCancellationRequested)
         {
-            await _wake.WaitAsync(ct);
-            if (_asked.TryDequeue(out var name) && _states.TryGetValue(name, out var state))
+            await wake.WaitAsync(ct);
+            if (_asked.TryDequeue(out var name) && states.TryGetValue(name, out var state))
             {
                 await UpdateAsync(state.Spec, ct);
             }
@@ -328,7 +328,7 @@ public sealed class RepositoryLibrary(GitSettings settings, IGitHub github, stri
     public async Task UpdateAsync(RepositorySpec spec, CancellationToken ct)
     {
         await _one.WaitAsync(ct);
-        var state = _states[spec.Name];
+        var state = states[spec.Name];
         string building = "";
         try
         {
@@ -747,6 +747,8 @@ public sealed partial class GitRepositorySource(RepositoryLibrary library) : IEx
                 }
 
                 break;
+            default:
+                break;
         }
     }
 
@@ -762,7 +764,7 @@ public sealed partial class GitRepositorySource(RepositoryLibrary library) : IEx
             return Task.FromResult<IReadOnlyList<SourceItem>>([]);
         }
 
-        if (local.StartsWith("folder:", StringComparison.Ordinal) || local.Length > 0 && index.Item(local)?.Kind == RepositoryItemKind.Folder)
+        if (local.StartsWith("folder:", StringComparison.Ordinal) || (local.Length > 0 && index.Item(local)?.Kind == RepositoryItemKind.Folder))
         {
             string folder = local[7..];
             return Task.FromResult<IReadOnlyList<SourceItem>>([.. index.Listing(folder).Select(e => e.IsFolder

@@ -449,7 +449,9 @@ public sealed class JourneyImportTests : IDisposable
     {
         var answer = await writer.AskAsync(journeyId, People.Owner, conceptId, kind, question, section, highlight, start, reader);
         await foreach (var _ in answer.Events!.ReadAllAsync())
-        { }
+        {
+            // Read to the end, when the writing has finished.
+        }
     }
 
     private static JsonNode Node(byte[] json) => JsonNode.Parse(json)!;

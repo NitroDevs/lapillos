@@ -226,7 +226,7 @@ public class ModelChoice : ILanguageModel
         }
     }
 
-    private record SavedChoice(string Setting, string Chosen);
+    private sealed record SavedChoice(string Setting, string Chosen);
 
     /// <summary>The reader's last choice, while the setting it was made under hasn't changed.</summary>
     private IProviderModel? Saved()
@@ -269,7 +269,7 @@ public class ModelChoice : ILanguageModel
 
     /// <summary>One request's model, which tells the choice what writing found out about its provider.</summary>
     /// <param name="writer">The provider's model for this request.</param>
-    private class Watched(ModelChoice choice, IProviderModel provider, ILanguageModel writer) : IProviderModel
+    private sealed class Watched(ModelChoice choice, IProviderModel provider, ILanguageModel writer) : IProviderModel
     {
         public string Name => writer.Name;
 

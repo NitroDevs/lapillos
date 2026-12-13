@@ -25,15 +25,15 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
     private readonly Clock clock = new();
     private readonly string webRoot = Path.Combine(Path.GetTempPath(), $"lapillos-web-{Guid.NewGuid()}");
     private readonly LogRecorder logs = new();
-    private RunningApp? app;
+    private RunningApp? started;
 
     public CloudflareAccessTests() => published.Keys.Add(key);
 
     public async ValueTask DisposeAsync()
     {
-        if (app is not null)
+        if (started is not null)
         {
-            await app.DisposeAsync();
+            await started.DisposeAsync();
         }
 
         if (Directory.Exists(webRoot))
@@ -254,10 +254,10 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/journeys") { Content = JsonContent.Create(new { concept = "Lava" }) };
         request.Headers.Add(CloudflareAccess.TokenHeader, Token(key));
 
-        var started = await (await app.Client.SendAsync(request)).Content.ReadFromJsonAsync<JsonElement>();
+        var journey = await (await app.Client.SendAsync(request)).Content.ReadFromJsonAsync<JsonElement>();
 
-        Assert.Equal("Ada", started.GetProperty("reader").GetString());
-        Assert.Equal("Ada", started.GetProperty("concepts")[0].GetProperty("reader").GetString());
+        Assert.Equal("Ada", journey.GetProperty("reader").GetString());
+        Assert.Equal("Ada", journey.GetProperty("concepts")[0].GetProperty("reader").GetString());
     }
 
     [Fact]
@@ -377,19 +377,19 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
     private async Task<RunningApp> StartAsync(bool becomeAdmin, params string[] settings)
     {
         Directory.CreateDirectory(webRoot);
-        File.WriteAllText(Path.Combine(webRoot, "index.html"), "<!doctype html><title>Lapillos</title>");
-        File.WriteAllText(Path.Combine(webRoot, "favicon.svg"), "<svg/>");
-        app = await RunningApp.StartAsync(
+        await File.WriteAllTextAsync(Path.Combine(webRoot, "index.html"), "<!doctype html><title>Lapillos</title>");
+        await File.WriteAllTextAsync(Path.Combine(webRoot, "favicon.svg"), "<svg/>");
+        started = await RunningApp.StartAsync(
             s => s.AddKeyedSingleton<IDocumentRetriever>(CloudflareAccess.Certs, published).AddSingleton<TimeProvider>(clock)
                 .AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(logs),
             ["--webroot", webRoot, "--SignIn:Mode", "Access", "--SignIn:PublicUrl", "https://lapillos.example.com",
                 "--Access:TeamDomain", Team, "--Access:Audience", Audience, .. settings]);
         if (becomeAdmin)
         {
-            var accepted = await SendAsync(app, HttpMethod.Post, "/api/invites/accept", new { token = SetupToken(), name = "Ada" });
+            var accepted = await SendAsync(started, HttpMethod.Post, "/api/invites/accept", new { token = SetupToken(), name = "Ada" });
             Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
         }
-        return app;
+        return started;
     }
 
     /// <summary>The token in the newest setup link in the log, after its <c>#</c>.</summary>

@@ -82,13 +82,13 @@ public class ChatClientLanguageModelTests
     [Fact]
     public async Task The_providers_errors_reach_the_reader_as_it_describes_them()
     {
-        var client = new FakeChatClient { Failure = new KeyRejected() };
+        var client = new FakeChatClient { Failure = new KeyRejectedException() };
 
         var text = await Assert.ThrowsAsync<LanguageModelException>(() => Text(Model(client)));
         var json = await Assert.ThrowsAsync<LanguageModelException>(
             () => Model(client).GetJsonAsync("rules", "input", Schema, CancellationToken.None));
         var check = await Assert.ThrowsAsync<LanguageModelException>(
-            () => Model(client, checkKey: _ => throw new KeyRejected()).CheckKeyAsync(CancellationToken.None));
+            () => Model(client, checkKey: _ => throw new KeyRejectedException()).CheckKeyAsync(CancellationToken.None));
 
         Assert.All([text, json, check], e => Assert.Equal("Fakely rejected the key.", e.Message));
     }
@@ -147,10 +147,10 @@ public class ChatClientLanguageModelTests
         Assert.True(checkedKey);
     }
 
-    private class KeyRejected : Exception;
+    public sealed class KeyRejectedException : Exception;
 
     private static ChatClientLanguageModel Model(IChatClient client, Func<CancellationToken, Task>? checkKey = null) => new(
-        "Fakely", "fake-1", client, e => e is KeyRejected ? new Described("Fakely rejected the key.", ModelProblem.NotAccepted) : null,
+        "Fakely", "fake-1", client, e => e is KeyRejectedException ? new Described("Fakely rejected the key.", ModelProblem.NotAccepted) : null,
         checkKey ?? (_ => Task.CompletedTask));
 
     private static async Task<List<string>> Text(ILanguageModel model)
@@ -164,7 +164,7 @@ public class ChatClientLanguageModelTests
         return chunks;
     }
 
-    private class FakeChatClient : IChatClient
+    private sealed class FakeChatClient : IChatClient
     {
         public ChatResponseUpdate[] Updates { get; init; } = [];
         public ChatResponse Answer { get; init; } = new(new ChatMessage(ChatRole.Assistant, "{}"));

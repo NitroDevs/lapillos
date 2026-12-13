@@ -125,7 +125,9 @@ public class ModelCall(
     DateTime at, string provider, string model, long inputTokens, long cachedInputTokens, long outputTokens,
     long reasoningTokens, decimal? cost)
 {
+#pragma warning disable S1144 // EF Core sets it.
     public long Id { get; private set; }
+#pragma warning restore S1144
     public DateTime At { get; private set; } = at;
     public string Provider { get; private set; } = provider;
     public string Model { get; private set; } = model;
@@ -243,7 +245,7 @@ public class Spending(IServiceScopeFactory scopes, ModelPrices prices, TimeProvi
             await ByModelAsync(db.ModelCalls, ct));
     }
 
-    private record Totals(decimal Cost, long InputTokens, long OutputTokens, int Calls, int Unpriced)
+    private sealed record Totals(decimal Cost, long InputTokens, long OutputTokens, int Calls, int Unpriced)
     {
         public CostView ToView() => new(Cost, InputTokens, OutputTokens, Calls, Unpriced);
     }

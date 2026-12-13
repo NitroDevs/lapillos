@@ -134,8 +134,8 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
         """;
 
     // Every field may be missing or null: providers promise the schema's shape, not its values.
-    private record Connections(string? Summary, string? Subject, RelatedTopic?[]? RelatedTopics, ConnectionsLink?[]? CrossLinks);
-    private record ConnectionsLink(string? Other, string? Subject, string? Label);
+    private sealed record Connections(string? Summary, string? Subject, RelatedTopic?[]? RelatedTopics, ConnectionsLink?[]? CrossLinks);
+    private sealed record ConnectionsLink(string? Other, string? Subject, string? Label);
 
     /// <param name="writer">
     /// The model to write with, for writing that takes more than one request, such as a refresh. Otherwise the one chosen
@@ -181,7 +181,7 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
             // Looked up while the model gets started, so that the text doesn't wait for it. One image a card is enough: from
             // the first Source, in the journey's order, that found something with a picture.
             bool first = request.Kind == RequestKind.Explore || (request.Kind == RequestKind.Refresh && request.Text.Length == 0);
-            var (Id, Source, Finding) = first
+            var (_, Source, Finding) = first
                 ? findings.FirstOrDefault(f => f.Source is IMediaSource && f.Finding is { MediaKey: not null, Passages.Count: > 0 })
                 : default;
             var lookup = Source is IMediaSource media ? media.AssetAsync(Finding, ct) : null;
@@ -330,9 +330,12 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
         return new RelatedTopic(name, MapLimits.Line(found.Why, MapLimits.Why) ?? "");
     }
 
+    /// <summary>Longer than any of these patterns takes on text the size of a Concept's.</summary>
+    private static readonly TimeSpan RegexWait = TimeSpan.FromSeconds(1);
+
     /// <summary>Keeps what the reader typed from turning into markdown, or into a citation.</summary>
     private static string AsPlainText(string question) =>
-        Regex.Replace(Regex.Replace(CitationFilter.Strip(question).Trim(), " {2,}", " "), @"[\\`*_\[\]<>~|#]", @"\$0");
+        Regex.Replace(Regex.Replace(CitationFilter.Strip(question).Trim(), " {2,}", " ", RegexOptions.None, RegexWait), @"[\\`*_\[\]<>~|#]", @"\$0", RegexOptions.None, RegexWait);
 
     /// <summary>
     /// Reads every Source the journey uses at the same time, and waits a short while at most for each, so that a slow
@@ -567,7 +570,7 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
     /// </summary>
     private static T ReadJson<T>(string json) where T : class
     {
-        string trimmed = Regex.Replace(json.Trim(), @"\A```(?:json)?\s*(.*?)\s*```\z", "$1", RegexOptions.Singleline);
+        string trimmed = Regex.Replace(json.Trim(), @"\A```(?:json)?\s*(.*?)\s*```\z", "$1", RegexOptions.Singleline, RegexWait);
         try
         {
             return JsonSerializer.Deserialize<T>(trimmed, JsonSerializerOptions.Web)

@@ -14,7 +14,7 @@ public record VersionView(int Version, bool Current, int Sections, DateTime Writ
 /// <summary>The texts a Concept has had, and can have again.</summary>
 public static class ConceptVersions
 {
-    private record Row(int Version, int Position, DateTime WrittenAt, string Model, string? Provider);
+    private sealed record Row(int Version, int Position, DateTime WrittenAt, string Model, string? Provider);
 
     /// <summary>
     /// Every Version of a Concept's text, newest first. Empty for a Concept with no text yet, and nothing when there is no

@@ -21,13 +21,13 @@ public sealed class OffsiteBackupTests : IAsyncDisposable
 
     private readonly FakeStorage storage = new();
     private readonly Clock clock = new();
-    private RunningApp? app;
+    private RunningApp? started;
 
     public async ValueTask DisposeAsync()
     {
-        if (app is not null)
+        if (started is not null)
         {
-            await app.DisposeAsync();
+            await started.DisposeAsync();
         }
     }
 
@@ -79,7 +79,7 @@ public sealed class OffsiteBackupTests : IAsyncDisposable
         finally
         {
             await DisposeAsync();
-            app = null;
+            started = null;
             SqliteConnection.ClearAllPools();
             foreach (string file in Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(database) + "*"))
             {
@@ -262,11 +262,11 @@ public sealed class OffsiteBackupTests : IAsyncDisposable
 
     private async Task<RunningApp> StartAsync(params string[] settings)
     {
-        app = await RunningApp.StartAsync(
+        started = await RunningApp.StartAsync(
             s => s.AddKeyedSingleton<HttpMessageHandler>(OffsiteBackup.Storage, storage).AddSingleton<TimeProvider>(clock),
             ["--Backup:Enabled", "true", "--Backup:Endpoint", Endpoint, "--Backup:Bucket", Bucket,
                 "--Backup:AccessKeyId", "backup-key", "--Backup:SecretAccessKey", "backup-secret", .. settings]);
-        return app;
+        return started;
     }
 
     private static OffsiteBackup Backup(RunningApp app) => app.Services.GetRequiredService<OffsiteBackup>();

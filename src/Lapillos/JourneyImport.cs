@@ -102,7 +102,7 @@ public static class JourneyImport
                 throw new ImportException("too large");
             }
 
-            copy.Write(buffer, 0, read);
+            await copy.WriteAsync(buffer.AsMemory(0, read), ct);
         }
         return copy.ToArray();
     }

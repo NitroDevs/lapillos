@@ -15,7 +15,9 @@ public record StoredFile(string Key, long Size, DateTimeOffset LastModified);
 /// </summary>
 public sealed class StorageBucket(HttpClient http, Uri endpoint, string bucket, string region, string accessKeyId, string secretAccessKey, TimeProvider time)
 {
+#pragma warning disable S5332 // A name for S3's XML, never asked for.
     private static readonly XNamespace S3 = "http://s3.amazonaws.com/doc/2006-03-01/";
+#pragma warning restore S5332
 
     /// <summary>Puts the file in the bucket under <paramref name="key"/>, replacing any file there.</summary>
     public async Task PutAsync(string key, string path, string contentType, CancellationToken ct)
@@ -110,7 +112,7 @@ public sealed class StorageBucket(HttpClient http, Uri endpoint, string bucket, 
         string? code = null;
         try
         { code = (string?)XDocument.Parse(body).Root?.Element("Code"); }
-        catch (System.Xml.XmlException) { }
+        catch (System.Xml.XmlException) { /* An answer that isn't XML has no code: the status says it instead. */ }
         throw new HttpRequestException(
             $"Storage refused to {what}: {(int)response.StatusCode} {code ?? response.ReasonPhrase}", null, response.StatusCode);
     }

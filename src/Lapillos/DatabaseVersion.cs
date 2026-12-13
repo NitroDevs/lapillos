@@ -216,7 +216,7 @@ public sealed class DatabaseGate(
             }
 
             var zip = new FileStream(
-                Path.GetTempFileName(), FileMode.Create, FileAccess.ReadWrite, FileShare.None, 81920,
+                Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920,
                 FileOptions.DeleteOnClose | FileOptions.Asynchronous);
             try
             {
@@ -379,12 +379,9 @@ public sealed class DatabaseGate(
         string upgrading = file.Path + ".upgrading";
         DeleteParts(upgrading);
         // Nothing has the database open, so its files are copied as they are, and the database itself is never opened.
-        foreach (string part in Parts)
+        foreach (string part in Parts.Where(part => File.Exists(file.Path + part)))
         {
-            if (File.Exists(file.Path + part))
-            {
-                File.Copy(file.Path + part, upgrading + part);
-            }
+            File.Copy(file.Path + part, upgrading + part);
         }
 
         try
@@ -416,9 +413,10 @@ public sealed class DatabaseGate(
             $"{time.GetUtcNow():yyyyMMdd-HHmmss}Z";
         string extension = Path.GetExtension(file.Path);
         string name = stem + extension;
-        for (int n = 2; Parts.Any(part => File.Exists(Path.Combine(folder, name + part))); n++)
+        int n = 2;
+        while (Parts.Any(part => File.Exists(Path.Combine(folder, name + part))))
         {
-            name = $"{stem}-{n}{extension}";
+            name = $"{stem}-{n++}{extension}";
         }
 
         MoveParts(file.Path, Path.Combine(folder, name));
@@ -426,22 +424,19 @@ public sealed class DatabaseGate(
     }
 
     /// <summary>A pragma takes no parameters, so the version, an int, is written into it.</summary>
-#pragma warning disable EF1003
+#pragma warning disable EF1003, S2077 // An int, written with the invariant culture: nothing from outside.
     private static Task StampAsync(LapillosDb db, int version, CancellationToken ct) =>
         db.Database.ExecuteSqlRawAsync("PRAGMA user_version = " + version.ToString(CultureInfo.InvariantCulture), ct);
-#pragma warning restore EF1003
+#pragma warning restore EF1003, S2077
 
     private static LapillosDb Open(string path) => new(new DbContextOptionsBuilder<LapillosDb>()
         .UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString()).Options);
 
     private static void MoveParts(string from, string to)
     {
-        foreach (string part in Parts)
+        foreach (string part in Parts.Where(part => File.Exists(from + part)))
         {
-            if (File.Exists(from + part))
-            {
-                File.Move(from + part, to + part, overwrite: true);
-            }
+            File.Move(from + part, to + part, overwrite: true);
         }
     }
 

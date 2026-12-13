@@ -306,7 +306,7 @@ public class KnowledgeJourney
         section.Topic ??= TopicNamed(named, concept, ConceptOrigin.Section, now, reader);
 
     /// <summary>What the same words, highlighted in this Concept before, became.</summary>
-    public Concept? FindHighlighted(Concept concept, string words) =>
+    public static Concept? FindHighlighted(Concept concept, string words) =>
         concept.Sections.SelectMany(s => s.Highlights).FirstOrDefault(h => Concept.KeyOf(h.Words) == Concept.KeyOf(words))?.Topic;
 
     /// <summary>Makes highlighted words a topic, which they lead to for good.</summary>
@@ -411,7 +411,9 @@ public class KnowledgeJourney
 /// <summary>An Unexplored Concept is a Related Topic: it has a name and a reason, but no text.</summary>
 public class Concept(string name, string why, DateTime suggestedAt)
 {
+#pragma warning disable S1144 // EF Core sets it.
     public int Id { get; private set; }
+#pragma warning restore S1144
     public string Name { get; private set; } = name;
     /// <summary>What makes two names the same Concept.</summary>
     public string NameKey { get; private set; } = KeyOf(name);
@@ -469,7 +471,9 @@ public class Concept(string name, string why, DateTime suggestedAt)
 /// <summary>One piece of a Concept's text, written in one go.</summary>
 public class Section(int position, string text, string model, DateTime writtenAt)
 {
+#pragma warning disable S1144 // EF Core sets it.
     public int Id { get; private set; }
+#pragma warning restore S1144
     public int Position { get; private set; } = position;
     public string Text { get; private set; } = text;
     /// <summary>Which AI model wrote it.</summary>
@@ -537,7 +541,9 @@ public class Asset(string title, string key, string url, int width, int height, 
 /// <param name="words">As they read on screen, on one line and without citations.</param>
 public class Highlight(string words, int start, DateTime createdAt)
 {
+#pragma warning disable S1144 // EF Core sets it.
     public int Id { get; private set; }
+#pragma warning restore S1144
     public string Words { get; private set; } = words;
     /// <summary>How many characters of the Section come before them on screen, not counting spaces or citations.</summary>
     public int Start { get; private set; } = start;
@@ -548,7 +554,9 @@ public class Highlight(string words, int start, DateTime createdAt)
 /// <summary>One time the reader opened a Concept.</summary>
 public class Visit(DateTime at)
 {
+#pragma warning disable S1144 // EF Core sets it.
     public int Id { get; private set; }
+#pragma warning restore S1144
     public Concept Concept { get; init; } = null!;
     public DateTime At { get; private set; } = at;
 }
@@ -556,7 +564,9 @@ public class Visit(DateTime at)
 /// <summary>Joins two explored Concepts that are not parent and child. Reads as "From label To".</summary>
 public class CrossLink(string label, DateTime createdAt)
 {
+#pragma warning disable S1144 // EF Core sets it.
     public int Id { get; private set; }
+#pragma warning restore S1144
     public Concept From { get; init; } = null!;
     public Concept To { get; init; } = null!;
     public string Label { get; private set; } = label;
@@ -574,7 +584,9 @@ public class CrossLink(string label, DateTime createdAt)
 /// </param>
 public class Passage(int number, string title, string? heading, string text, string? locator, DateTime retrievedAt)
 {
+#pragma warning disable S1144 // EF Core sets it.
     public int Id { get; private set; }
+#pragma warning restore S1144
     /// <summary>Counts from 1 within the Section that cites it.</summary>
     public int Number { get; private set; } = number;
     /// <summary>The Source it comes from, by its id.</summary>

@@ -196,7 +196,9 @@ public sealed class JourneyExportTests : IDisposable
     {
         var answer = await writer.AskAsync(journeyId, People.Owner, conceptId, kind);
         await foreach (var _ in answer.Events!.ReadAllAsync())
-        { }
+        {
+            // Read to the end, when the writing has finished.
+        }
     }
 
     /// <summary>The ids of a Concept's children, in the order they were added.</summary>

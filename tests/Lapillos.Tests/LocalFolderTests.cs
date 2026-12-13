@@ -220,7 +220,7 @@ public sealed class LocalFolderTests : IDisposable
         Assert.DoesNotContain(Paths(loose), p => p.StartsWith(".git/", StringComparison.Ordinal));
 
         File.Delete(Path.Combine(git, "refs", "heads", "feature", "search"));
-        string other = new string('b', 40);
+        string other = new('b', 40);
         File.WriteAllText(Path.Combine(git, "packed-refs"), $"# pack-refs with: peeled fully-peeled sorted\n{other} refs/heads/feature/search\n");
         var packed = LocalFolder.Scan(repo, null, CancellationToken.None);
         Assert.Equal((other, "feature/search"), (packed.Head, packed.Branch));
@@ -314,8 +314,8 @@ public sealed class LocalFolderTests : IDisposable
         Assert.Equal("example, a local folder", passage.Byline);
         Assert.Null(SourceCatalog.LinkOf(passage));
         Assert.True(GitRepositorySource.IsPassage(passage.ItemKey, passage.Locator));
-        Assert.True(JourneyExport.PassagePart.Of(passage, keepText: false).TextKeptBack);
-        Assert.False(JourneyExport.PassagePart.Of(new Passage(1, "README.md", null, "# Example", ScriptedGitHub.Commit, DateTime.UtcNow)
+        Assert.True(JourneyExport.PassagePart.From(passage, keepText: false).TextKeptBack);
+        Assert.False(JourneyExport.PassagePart.From(new Passage(1, "README.md", null, "# Example", ScriptedGitHub.Commit, DateTime.UtcNow)
         {
             SourceId = GitRepositorySource.Id,
             ItemKey = "example/search:file:README.md",
@@ -359,7 +359,7 @@ public sealed class LocalFolderTests : IDisposable
         Assert.Contains(dependencies.EnumerateArray(), d => d.GetProperty("name").GetString() == "Lucene.Net");
         Assert.Equal(HttpStatusCode.Accepted, (await app.Client.PostAsync("/api/sources/git/repositories/~/example/update", null)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await app.Client.PostAsync("/api/sources/git/repositories/~/other/update", null)).StatusCode);
-        view = await WaitReadyAsync(app);
+        await WaitReadyAsync(app);
 
         var journey = await (await app.Client.PostAsJsonAsync("/api/journeys",
                 new { anchor = new { sourceId = "git", itemKey = "~/example:project:src/Example/Example.csproj" } }))
@@ -436,6 +436,7 @@ public sealed class LocalFolderTests : IDisposable
 
 /// <summary>A test that needs symbolic links, skipped where this user can't make them, as on Windows without Developer
 /// Mode or admin rights.</summary>
+[AttributeUsage(AttributeTargets.Method)]
 public sealed class FactWhenLinksCanBeMadeAttribute : FactAttribute
 {
     private static readonly Lazy<bool> CanMakeLinks = new(() =>
