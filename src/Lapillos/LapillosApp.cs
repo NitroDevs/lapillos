@@ -25,6 +25,7 @@ public static class LapillosApp
         builder.Services.AddWritingLimit(builder.Configuration);
         builder.Services.AddCloudflareAccess(access);
         builder.Services.AddSignIn(signIn);
+        builder.Services.AddHealthChecks();
 
         var databasePath = Path.Combine(builder.Environment.ContentRootPath, builder.Configuration["Database:Path"]!);
         Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
@@ -49,6 +50,9 @@ public static class LapillosApp
         else await app.Services.GetRequiredService<SignInSetup>().PrepareAsync(default);
 
         app.UseContentSecurityPolicy();
+        // Whether the server answers, for Aspire and the like: before Access and sign-in, which would refuse it. It says
+        // only "Healthy", also while the database is held, as the web app can then explain.
+        app.UseHealthChecks("/health");
         app.UseCloudflareAccess();
         app.UseSameSiteApi();
         app.UseDatabaseGate();

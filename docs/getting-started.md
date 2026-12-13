@@ -51,6 +51,11 @@ its dashboard, http://localhost:15180 with a sign-in token, where each one's con
 settings and user secrets as when it runs on its own. Aspire doesn't install the web packages on every start:
 `web-installer`, in the dashboard, runs `npm ci` when you start it. Stop both with Ctrl+C.
 
+The web app starts once the server answers at `/health`, and the dashboard shows each one healthy once it answers.
+With the [Aspire CLI](https://aspire.dev), `aspire start` runs them in the background from the repository's root,
+`aspire wait web` waits until the whole app is ready, and `aspire stop` stops it. `aspire.config.json` turns off the
+CLI's watch mode for this repository, as the server fails to start under it.
+
 Each explored Concept makes two paid API calls. Journeys are saved as they grow. A Concept that is being written is
 finished and saved even if you close the page. To keep spending in check, see [Costs and limits](costs-and-limits.md).
 
