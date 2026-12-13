@@ -20,11 +20,13 @@ public class LanguageModelsTests
     }
 
     [Fact]
-    public void OpenAI_still_writes_as_before()
+    public void OpenAI_writes_through_the_shared_class()
     {
         var model = Chosen(new() { ["LanguageModel"] = "OpenAI", ["OpenAI:ApiKey"] = "k", ["OpenAI:Model"] = "gpt-6.2-sol" });
 
-        Assert.IsType<OpenAiLanguageModel>(model);
+        var openAi = Assert.IsType<ChatClientLanguageModel>(model);
+        Assert.Equal("OpenAI", openAi.Provider);
+        Assert.Equal("gpt-6.2-sol", openAi.Name);
     }
 
     [Fact]

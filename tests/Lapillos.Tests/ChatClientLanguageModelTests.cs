@@ -150,7 +150,8 @@ public class ChatClientLanguageModelTests
     private class KeyRejected : Exception;
 
     private static ChatClientLanguageModel Model(IChatClient client, Func<CancellationToken, Task>? checkKey = null) => new(
-        "Fakely", "fake-1", client, e => e is KeyRejected ? "Fakely rejected the key." : null, checkKey ?? (_ => Task.CompletedTask));
+        "Fakely", "fake-1", client, e => e is KeyRejected ? new Described("Fakely rejected the key.", ModelProblem.NotAccepted) : null,
+        checkKey ?? (_ => Task.CompletedTask));
 
     private static async Task<List<string>> Text(ILanguageModel model)
     {

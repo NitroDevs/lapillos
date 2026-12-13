@@ -44,7 +44,7 @@ public static class LanguageModels
         return chosen switch
         {
             "Gemini" => services.AddSingleton<ILanguageModel>(Gemini.Create(settings)),
-            _ => services.AddSingleton<ILanguageModel, OpenAiLanguageModel>(),
+            _ => services.AddSingleton<ILanguageModel>(OpenAiProvider.Create(settings)),
         };
     }
 }

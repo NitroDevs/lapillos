@@ -1,19 +1,24 @@
 using System.ClientModel;
 using System.Runtime.CompilerServices;
+using OpenAI;
 using OpenAI.Responses;
 
 namespace Lapillos;
 
-public class OpenAiLanguageModel(IConfiguration config) : ILanguageModel
+public class OpenAiLanguageModel(IConfiguration config, Func<HttpClient>? httpClient = null) : ILanguageModel
 {
     private readonly string _model = config["OpenAI:Model"] ?? throw new InvalidOperationException("OpenAI:Model is not set.");
     private readonly Lazy<ResponsesClient> _client = new(() =>
         config["OpenAI:ApiKey"] is { Length: > 0 } key
-            ? new ResponsesClient(new ApiKeyCredential(key))
+            ? new ResponsesClient(new ApiKeyCredential(key), Options(httpClient))
             : throw new LanguageModelException("No OpenAI API key is set. The README explains how to add one."),
         LazyThreadSafetyMode.PublicationOnly);
 
     public string Name => _model;
+
+    private static ResponsesClientOptions Options(Func<HttpClient>? httpClient) => httpClient is null
+        ? new()
+        : new() { Transport = new System.ClientModel.Primitives.HttpClientPipelineTransport(httpClient()) };
 
     public async IAsyncEnumerable<string> StreamTextAsync(
         string instructions, string input, [EnumeratorCancellation] CancellationToken ct)
