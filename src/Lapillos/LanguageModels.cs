@@ -58,7 +58,7 @@ public static class LanguageModels
             throw new SettingsException($"{chosen}:Model is not set. Set it to the model to write with.");
         if (!settings.HasKey)
             throw new SettingsException(
-                $"LanguageModel is {chosen}, but {chosen}:ApiKey is not set. The README explains how to add it.");
+                $"LanguageModel is {chosen}, but {chosen}:ApiKey is not set. docs/ai-providers.md explains how to add it.");
 
         return
         [

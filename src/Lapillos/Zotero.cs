@@ -48,7 +48,7 @@ public partial record ZoteroSettings(string Library, string ApiKey, bool FullTex
         var key = configuration["Zotero:ApiKey"]?.Trim() ?? "";
         if (library.Length == 0 && key.Length == 0) return null;
         if (key.Length == 0)
-            throw new SettingsException("Zotero:Library is set, but Zotero:ApiKey is not. The README explains how to add it.");
+            throw new SettingsException("Zotero:Library is set, but Zotero:ApiKey is not. docs/sources.md explains how to add it.");
         if (library.Length == 0)
             throw new SettingsException(
                 "Zotero:ApiKey is set, but Zotero:Library is not. Set it to users/<your user ID>, such as users/1234567.");

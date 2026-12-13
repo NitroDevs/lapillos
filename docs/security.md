@@ -1,0 +1,65 @@
+# Security
+
+What the server does to keep journeys, keys and spending safe. For the deployed setup's sign-in, see
+[Deploying](deploying.md).
+
+## Keys
+
+Keys are kept in .NET user secrets or environment variables, never in `appsettings.json` or the repo. They stay on the
+server: no page shows them, and error messages name the provider, never the key. Lapillos ignores the providers' usual
+environment variables, such as `OPENAI_API_KEY`, so it never spends from an account you didn't choose for it. See
+[AI providers](ai-providers.md).
+
+## Requests from other sites
+
+The server refuses any request to `/api` that another site's page made, answering 403, so that a page open in the same
+browser can't start, change, delete, export or import a journey, switch the AI model, or ask for writing, with your
+sign-in. It goes by the `Sec-Fetch-Site` header that browsers send, or by `Origin` where only that is sent. A request
+with neither, such as one from `curl`, didn't come from a page and is let in. Pages of the web app still open from a
+link anywhere.
+
+## Text from outside
+
+The model's text, Wikipedia's and Zotero's passages, and imported journeys can all carry words someone else wrote, so
+none of it can put a link or an image on the page. Links and images in a Concept's text show as plain words, raw HTML
+is left out, and a citation opens only when its number is one of the passages the server keeps for that text. The only
+links are the ones the server builds, to Wikipedia's articles and Wikimedia's file pages. Passages reach the model
+marked as untrusted, and every prompt says that names and earlier text are material, not instructions.
+
+What reaches the map is kept short: a topic name is one line of at most 60 characters with no web address in it (200
+for the one a journey starts with), a reason at most 80, a summary at most 160 and a Cross-link's label at most 60.
+The model's names that break these are left out, and an imported journey that breaks them is refused, saying which.
+
+## Content security policy
+
+The server's answers carry a content security policy: the page loads scripts, styles, fonts and data from the app only,
+images from the app and the hosts its Sources serve media from only, and frames nothing. Each Source declares its hosts
+in `src/Lapillos/MediaHosts.cs`: today only Wikipedia does, with `upload.wikimedia.org` and `thumb.wikimedia.org`. An
+image is kept, from Wikipedia or from an imported journey, only when its address is https on a host its own Source
+declares. In development Vite serves the pages, so the policy applies only to the built app, as in
+[One process](getting-started.md#one-process-as-when-deployed).
+
+Apart from the AI provider, the server fetches only from `en.wikipedia.org`, `api.zotero.org` and, with Access on, the
+team's Access keys, at addresses it builds itself, and never follows a redirect.
+
+## Access, checked by the server too
+
+Access stops strangers at Cloudflare. The server checks again on every request, so that a tunnel left without Access,
+or any other way in, still lets nobody through. Access adds a token to each request it lets through, in the
+`Cf-Access-Jwt-Assertion` header, signed with your team's keys and naming your Access application. The server refuses,
+with 403, any request whose token is missing, expired, for another application or another team, or not signed with a
+key that Cloudflare publishes at `https://<team domain>/cdn-cgi/access/certs`. It reads those keys when first needed,
+then each hour, and again when a token is signed with a key it hasn't seen, as Cloudflare changes keys every 6 weeks.
+If it has never been able to read them, it answers 503.
+
+The email address in the token names the reader: it is kept on every Concept they start, ask about or highlight, and
+other readers of a shared journey see it on those stones. With Access off, the name comes from `Reader:Name` instead
+(see [Sharing journeys](using-the-app.md#sharing-journeys)).
+
+## Refusing to start
+
+So that a forgotten setting stops a deploy rather than runs it open, the server won't start, and says which settings
+to fix, when `AllowedHosts` is empty or includes `*` (outside development, unless `AllowAnyHost` is `true`), or when
+Access is on without its settings. So the image won't start until `Access__TeamDomain` and `Access__Audience` are set,
+or Access is turned off with `Access__Enabled=false`, as the example of
+[trying the image on your own computer](deploying.md#trying-the-image) does.

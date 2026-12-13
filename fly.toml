@@ -1,7 +1,7 @@
 # Lapillos on Fly.io: one machine with a disk, reached only through a Cloudflare Tunnel.
 #
 # There is no [http_service] or [[services]] section, on purpose: without one, Fly gives the app no public port, and
-# the tunnel is the only way in. The README's "Deploying" section has the steps, and the secrets this needs.
+# the tunnel is the only way in. docs/deploying.md has the steps, and the secrets this needs.
 
 # Fly app names are shared by everyone on Fly. Change this to the name you created.
 app = "lapillos"

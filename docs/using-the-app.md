@@ -1,0 +1,61 @@
+# Using the app
+
+See [CONTEXT.md](../CONTEXT.md) for what the words used here mean.
+
+## Getting around
+
+- Click a Related Topic to explore it. Ctrl-click explores it while you keep reading. On a touch screen, and in the
+  list below the text on a small one, "For later" does that.
+- Ask a question below the text, and the answer joins it under your question. "Explore this as its own topic", below
+  an answer or anything else you added, opens a Concept about it, and leads back to that one from then on.
+- Select words in the text to explore them as a Concept of their own. Ctrl-click explores them while you keep reading.
+  The words stay marked and lead to that Concept. Stones that were your idea, not the AI's, say "Yours".
+- Wheel over the text scrolls it. Wheel over the ground zooms, and dragging pans.
+- Arrow keys point, Enter opens, Esc steps back to the text and then to the whole map.
+- Backspace returns to the previous Concept, F shows the whole map, C toggles Cross-links, A toggles Age: how long ago
+  you explored each Concept, in place of its summary.
+- The small arc and number on a Concept count its Cross-links. Point at it, by pointer or arrow keys, to bring them
+  forward while the rest of the map dims.
+- Replay, on the whole map, shows how the map grew and where you were at each step. It plays by itself, unless your
+  system asks for less motion. Drag the slider or use the left and right arrows to step, Space to play or pause, and
+  Esc to leave. Click a stone to open it.
+- On the whole map, Esc or a click on the ground lets go, so that the map shows evenly again.
+- A small number after a sentence is a citation, in a journey that uses Wikipedia or your Zotero library. Select it for
+  a look at what the sentence draws on. Sources, below the text, lists every article, reference and passage cited. See
+  [Sources](sources.md).
+- On a phone the open Concept fills the screen, with its Related Topics listed below the text. Map shows the stones
+  around it.
+
+## The library
+
+- All journeys opens the library: every journey, by subject and by when you last added to it. The AI picks the subject
+  from the starting Concept. The order "Longest untouched first" brings back what you may have forgotten.
+- To find something you read, search in the library. Each result is a Concept, and opens its journey there. Search
+  matches whole words and the start of the last word typed, with English word endings.
+- Import journey, in the library, opens a journey file as a new journey. See [Sharing journeys](#sharing-journeys).
+
+## The journey's Menu
+
+Menu, beside All journeys on the map, holds what acts on the whole journey:
+
+- **Export journey** downloads the open journey as one JSON file, `lapillos-<name>-<date>.json`: every Concept with all
+  its text, the passages each Section cites, and the Cross-links. Related Topics not yet explored are in it too,
+  without text. It is meant to be kept, read and shared.
+- **AI models** lists the providers that can write, and switches between them. See
+  [AI providers](ai-providers.md#switching-while-it-runs).
+- **Delete journey** deletes the open journey and everything in it for good, after asking.
+
+## Sharing journeys
+
+A journey exported from one Lapillos can be imported into another, or into the same one. Import journey, under All
+journeys, takes the file and opens it as a new journey of its own. Nothing in it is written again, and the model is not
+asked. A file that isn't a journey, that is damaged, or that a newer version of Lapillos exported is refused, and the
+app says why. A file can be at most 20 MB. The importing server makes its own addresses, ignores the ids in the file,
+and keeps only Wikimedia images. A journey that used Zotero keeps its citations, but goes on without Zotero where the
+server has no library.
+
+Stones that a reader thought of, not the AI, carry that reader's name. It is the email address they signed in with,
+when Access is on, and otherwise the name in `Reader:Name` (in Docker, `Reader__Name`), at most 100 characters.
+Without either, the stone keeps no name. A stone shows "Yours" when its name is the reader's own, or has none, and
+shows the other reader's name otherwise. The name goes into the export and comes back on import. Once Lapillos has
+sign-in of its own, that will name the reader instead; only `IReaderIdentity` in `src/Lapillos/Readers.cs` changes.

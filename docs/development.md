@@ -1,0 +1,121 @@
+# Development
+
+See [CONTEXT.md](../CONTEXT.md) for the vocabulary used in the code, and [docs/adr](adr) for decisions made.
+
+## Layout
+
+```
+src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept as one JSON event per line.
+  ConceptGenerator    Prompts, and the rules for what reaches the map
+  Citations           Keeps only citations of passages the server handed out, even as the text streams
+  JourneyHistory      When everything came to the map, for a replay
+  ConceptSearch       Keyword search across journeys, with SQLite FTS5
+  JourneyExport       A whole journey as one readable JSON file
+  JourneyImport       Reads an exported journey, checking everything in it, into a new journey
+  Readers             Who the reader is: their Access sign-in, or Reader:Name
+  LapillosApp         The whole server, built from configuration, so that tests can run it
+  WritingLimit        How much the model may be asked to write, at once and in an hour
+  WebApp              Serves the built web app, when there is one
+  ILanguageModel      The seam to the AI provider
+  LanguageModels      The providers with a key, from the settings
+  ChatClientLanguageModel  Writes with any provider through Microsoft.Extensions.AI's IChatClient
+  ModelChoice         The providers that can write, which one does now, and the checks before switching
+  ModelEndpoints      Lists the providers, switches between them, and checks one again
+  AnthropicProvider   Anthropic's Claude, on ChatClientLanguageModel
+  Gemini              Google's Gemini, on ChatClientLanguageModel
+  OpenAiProvider      OpenAI, on ChatClientLanguageModel
+  ScriptedLanguageModel  Writes the same text for every Concept, for trying and testing the app without a key
+  Wikipedia           Searches Wikipedia and numbers the passages the model writes from
+  ScriptedWikipedia   Gives the same passages for every Concept, for trying and testing without going online
+  Zotero              Searches the reader's Zotero library and numbers the passages the model writes from
+  ScriptedZotero      Gives one made-up paper for every Concept, for trying and testing without a library
+  Sources             Which Sources the server can read, for the start page to offer
+src/web/              React and React Flow
+  src/ai.ts           Client for the endpoints
+  src/citations.ts    Citations in the text, what they cite, and the line saying what was used
+  src/Sources.tsx     The note a citation opens, and the list of Sources
+  src/Models.tsx      The AI models dialog: which provider writes, switching, and checking again
+  src/journey.ts      The Knowledge Journey and its changes
+  src/layout.ts       Where every Concept goes
+  src/history.ts      The steps of a replay, and the journey as it was at each
+  e2e/                End-to-end tests in a browser, with Playwright
+tests/Lapillos.Tests  Server tests, using a fake model
+deploy/               What runs inside the container, and the check of a built image
+Dockerfile, fly.toml  The deployable image, and how Fly runs it
+compose.yaml          Running the image on a home network, with .env.example for its settings
+```
+
+## Database
+
+The server creates `src/Lapillos/data/lapillos.db` (SQLite, ignored by git), or `/data/lapillos.db` in the container
+(see [Where the journeys are kept](hosting-at-home.md#where-the-journeys-are-kept)), when it starts, from the migration
+in `src/Lapillos/Migrations`. `--Database:Path` names another file. That file holds every journey, and nothing backs it
+up yet. To copy it, stop the server first.
+
+Until the app is deployed, saved journeys are disposable, and there is only ever one migration. A change to what is
+stored replaces it, with no way to upgrade an existing database. **After pulling a change to
+`src/Lapillos/Migrations`, stop the server and delete the database**, with its `-wal` and `-shm` files if they are
+there:
+
+```powershell
+Remove-Item src/Lapillos/data/lapillos.db*
+```
+
+To change what is stored, replace the migration:
+
+```powershell
+dotnet tool restore
+Remove-Item -Recurse src/Lapillos/Migrations
+dotnet ef migrations add CreateJourneys --project src/Lapillos
+```
+
+The search table is not part of EF Core's model, so the generated migration leaves it out. Put the `ConceptSearch`
+statements back, at the end of `Up` and the start of `Down`: `git diff` shows them. The search tests fail without them.
+
+## Tests
+
+```powershell
+dotnet test
+```
+
+```powershell
+npm --prefix src/web test
+```
+
+The server tests never go online: Wikipedia's and Zotero's answers are written by hand, in the shape of their APIs.
+Gemini's tests replace its connection with one that records each request and gives a saved answer, so they need no
+key.
+
+The end-to-end tests click through the app in a headless Chromium, with the scripted model and its spare, scripted
+Wikipedia and a scripted Zotero library. They start their own server and web app on ports 5180 and 5183, so stop any
+you have running first, and use a new database each run, in the temp folder. Install Chromium once, then run them:
+
+```powershell
+npm --prefix src/web exec -- playwright install chromium
+npm --prefix src/web run e2e
+```
+
+The test of the content security policy runs against the built web app, which the server on port 5180 serves. Run
+`npm --prefix src/web run build` first, or that test is skipped.
+
+GitHub Actions runs every check, these included, on each push to `main`, `find-and-keep-safe`, `wikipedia-sources`,
+`export`, `hosting`, `self-hosting` and `gemini-provider`, and on pull requests. Each run keeps the Playwright report
+and screenshots as an artifact named `playwright`.
+
+## Packages
+
+The rules below limit what a hijacked package could do here. The tools enforce most of them.
+
+- **Seven days old**: a new version has to have been out for 7 days (`src/web/.npmrc`, `nuget.config`,
+  `.github/dependabot.yml`). NuGet applies this when it picks a version, not to one typed into a project file, so look
+  at the date before typing one in.
+- **Except security fixes**: a version that fixes a known vulnerability goes in at once. That is why .NET's December
+  2026 release, 11.0.1, is here.
+- **No scripts on install**: npm packages can't run code while being installed.
+- **Exact versions**: project files name exact versions, and the lock files record every package with a hash of its
+  content. The checks and the container install only what the lock files say.
+- **Known vulnerabilities** fail the server's build, and the checks for both halves.
+- **Actions and container images** are pinned to exact content, not to a tag that can be moved.
+
+To add a web package, run `npm install <name>` in `src/web`. For the server, run `dotnet package add <name>` in the
+project's folder. Commit the lock file with the change.

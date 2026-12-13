@@ -1,6 +1,6 @@
 # Lapillos on a computer at home, reachable from other devices on the same network.
 # Copy .env.example to .env and fill it in, then: docker compose up --detach --build
-# The README's "Hosting at home" section has the steps, and what this setup does and doesn't protect.
+# docs/hosting-at-home.md has the steps, and what this setup does and doesn't protect.
 
 name: lapillos
 

@@ -1,0 +1,76 @@
+# Deploying
+
+The plan, from [the hosting report](research/hosting.md): one container on Fly.io with a small disk, reached only
+through a Cloudflare Tunnel, with Cloudflare Access letting in one email address. Nothing here has been deployed yet.
+To run it on a computer at home instead, see [Hosting at home](hosting-at-home.md).
+
+The `Dockerfile` builds the web app and the server into one image, with `cloudflared`, the tunnel program. Inside the
+container the server listens only on `localhost:8080`, so only the tunnel reaches it, and the database is
+`/data/lapillos.db`, on Fly's disk. `fly.toml` gives the app no public port. GitHub Actions builds the image and checks
+it with `deploy/check-image.sh` on every push, but never pushes or deploys it.
+
+## Trying the image
+
+To build the image and try it on your own computer, with the scripted model, at http://localhost:8080:
+
+```powershell
+docker build --tag lapillos .
+docker run --rm -p 8080:8080 -e ASPNETCORE_URLS=http://+:8080 -e LanguageModel=Scripted -e Access__Enabled=false -v lapillos-try:/data lapillos
+```
+
+The journeys are kept in the Docker volume `lapillos-try`, so they are still there the next time you run it. Without
+`-v`, `--rm` deletes them when the container stops. `docker volume rm lapillos-try` throws them away.
+
+## Settings the container reads
+
+| Setting | What it is |
+| --- | --- |
+| `OpenAI__ApiKey` | The OpenAI key. A secret. Other providers' keys work the same way, as in [AI providers](ai-providers.md) |
+| `TUNNEL_TOKEN` | The Cloudflare Tunnel's token. A secret. Without it, `cloudflared` doesn't start |
+| `AllowedHosts` | The address people use, such as `lapillos.example.com`. Until it is set, every request through the tunnel is refused. The server won't start if it is empty or `*` |
+| `Access__TeamDomain` | Your Cloudflare Zero Trust team domain, such as `myteam.cloudflareaccess.com` |
+| `Access__Audience` | The Access application's Application Audience (AUD) tag |
+| `Access__AllowedEmails` | Optional. Email addresses, separated by semicolons. If set, the server lets in only these, whatever Access allows |
+| `Access__Enabled` | `true` in the image. Only a setup without Access, such as the one at home, sets it to `false` |
+| `WritingLimit__PerHour`, `WritingLimit__AtOnce` | The limits on writing, if not 60 and 4. See [Costs and limits](costs-and-limits.md) |
+| `Zotero__Library`, `Zotero__ApiKey`, `Zotero__FullText` | Optional. The Zotero library to write from, as in [Sources](sources.md#zotero). The key is a secret |
+
+How the server checks Access itself, and when it refuses to start, is in [Security](security.md).
+
+## First deploy
+
+These steps are yours: they need your accounts, your domain and your card.
+
+1. **AI provider.** Make a project just for Lapillos, with its own key, and set the project's monthly budget. Test that
+   the budget stops requests, with a tiny amount, before going on.
+2. **Domain.** Have a domain on Cloudflare. Access needs one.
+3. **Tunnel.** In Cloudflare Zero Trust, under Networks, Tunnels, create a tunnel of type Cloudflared and copy its
+   token. Add a public hostname, such as `lapillos.example.com`, with the service `HTTP` and `localhost:8080`.
+4. **Access.** Under Access, Applications, add a self-hosted application for that hostname, with one policy: Allow,
+   Include, Emails, your address. Use the one-time PIN as the login method. In its cookie settings, turn on HttpOnly
+   and set SameSite to Lax. Turn on the tunnel's "Protect with Access" for the hostname too. Protect the email account
+   with two-factor sign-in, because it becomes the key.
+
+   Then note the two values the server needs. The **Application Audience (AUD) tag** is under Zero Trust, Access
+   controls, Applications: choose Edit on the application and copy it from Additional settings. The **team domain** is
+   your team name followed by `.cloudflareaccess.com`. It is the address of Access's login page, so you can also copy
+   it from there when you test the login.
+5. **Fly.** Install `flyctl` and sign in with `fly auth login`, adding a card for the monthly allowance. Choose an app
+   name, put it in `fly.toml` as `app`, then create the app, its disk and its secrets, and deploy one machine:
+
+   ```powershell
+   fly apps create <your-app-name>
+   fly volumes create lapillos_data --region ord --size 1
+   fly secrets set --stage OpenAI__ApiKey=<key> TUNNEL_TOKEN=<token> AllowedHosts=lapillos.example.com `
+     Access__TeamDomain=<team>.cloudflareaccess.com Access__Audience=<aud-tag>
+   fly deploy --ha=false
+   ```
+
+   `--ha=false` keeps it to one machine: only one may use the database.
+6. **Check it.** Open the address on your phone. You should get Cloudflare's login page first, then the app.
+   `fly logs` shows the server and the tunnel, including each request the server refused and why. If the app answers
+   403 after you signed in, check the AUD tag and team domain against the dashboard.
+
+Fly keeps a daily snapshot of the disk for 5 days, which is not a backup kept anywhere else. Copying the database off
+Fly comes later. Not yet tested anywhere: the whole path through Fly, the tunnel and Access, the server's check of a
+real Access token, streaming through it, and whether 512 MB is enough for both programs.

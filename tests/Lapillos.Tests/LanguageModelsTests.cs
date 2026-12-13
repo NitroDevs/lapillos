@@ -66,7 +66,7 @@ public class LanguageModelsTests
         var e = Assert.Throws<SettingsException>(
             () => Chosen(new() { ["LanguageModel"] = "Gemini", ["Gemini:Model"] = "gemini-3.8-flash", ["Gemini:ApiKey"] = key }));
 
-        Assert.Contains("LanguageModel is Gemini, but Gemini:ApiKey is not set. The README explains how to add it.", e.Message);
+        Assert.Contains("LanguageModel is Gemini, but Gemini:ApiKey is not set. docs/ai-providers.md explains how to add it.", e.Message);
     }
 
     [Fact]
