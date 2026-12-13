@@ -71,7 +71,7 @@ test('a search result opens its journey at the Concept found', async ({ page }) 
 test('searching for a word nobody explored says so', async ({ page }) => {
   await startJourney(page, `Volcano ${unique()}`);
   await expect(card(page).locator('.source')).toHaveText(MODEL_ONLY);
-  await expect(card(page).locator('.written')).toHaveText(/^Written on \w+ \d+, \d{4}\.$/);
+  await expect(card(page).locator('.written')).toHaveText(/^Written on \w+ \d+, \d{4} by Scripted · scripted\.$/);
   await expect(card(page).getByRole('button', { name: /^Wikipedia passage/ })).toHaveCount(0);
   await page.getByRole('link', { name: 'Lapillos: all journeys' }).click();
 
