@@ -2,8 +2,12 @@
 
 # Lapillos
 
-A local, single-user app for exploring topics on a map. Name a Concept, read about it, then follow what
-it touches: the map grows as you go.
+A self-hosted app for exploring topics on a map. Name a Concept, read about it, then follow what it touches: the map
+grows as you go.
+
+Run it for yourself alone, with no sign-in, or invite a few people. Invited People sign in with one-time links, or
+through Cloudflare Access. Admins choose the AI models and manage People; readers make and read their own journeys.
+Sign-in is being built in slices: emailed links, sharing journeys with others, and public links are still to come.
 
 ![The Concept "Coffee" open as a card, with the Wikipedia article's photo of two cups of coffee above its text, and Caffeine, Shade-grown coffee, Coffee roasting, Sufism and Yemen as coloured stones around it](docs/screenshots/reading.png)
 
@@ -75,7 +79,7 @@ take them again.</sub>
 | | |
 | --- | --- |
 | [Getting started](docs/getting-started.md) | Setup step by step, trying it without a key, and running it as one process |
-| [Using the app](docs/using-the-app.md) | Getting around the map, the library, and sharing journeys |
+| [Using the app](docs/using-the-app.md) | Getting around the map, the library, exporting journeys, and People and signing in |
 | [AI providers](docs/ai-providers.md) | OpenAI, Anthropic and Gemini, switching while it runs, and running out of credit |
 | [Sources](docs/sources.md) | Writing from Wikipedia, your Zotero library and Kentico's documentation |
 | [Costs and limits](docs/costs-and-limits.md) | The writing limit, spend limits at the provider, and what each call cost |
@@ -85,7 +89,7 @@ take them again.</sub>
 | [Database versions](docs/database-versions.md) | What the server does with a database from another version, and the setting for servers with nobody to ask |
 | [Copies of the database](docs/backups.md) | Daily copies in Cloudflare R2 or other S3-compatible storage, and putting one back |
 | [Development](docs/development.md) | The code's layout, the database, tests, and the rules for packages |
-| [Sign-in and sharing](docs/sign-in-and-sharing.md) | The plan for invites, sign-in by one-time links, roles, sharing and public links. Not built yet |
+| [Sign-in and sharing](docs/sign-in-and-sharing.md) | Sign-in modes, invites, roles and one-time links, which are built, and the plan for email, sharing and public links |
 | [Ideas](docs/ideas.md) | Plans and ideas not built yet, such as Plex as a Source and a side chat |
 
 [CONTEXT.md](CONTEXT.md) explains the vocabulary used in the app, the code and these documents.
