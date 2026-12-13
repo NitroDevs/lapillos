@@ -10,6 +10,7 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
     public DbSet<KnowledgeJourney> Journeys => Set<KnowledgeJourney>();
 
     public DbSet<ModelCall> ModelCalls => Set<ModelCall>();
+    public DbSet<Passkey> Passkeys => Set<Passkey>();
 
     public DbSet<Person> People => Set<Person>();
 
@@ -203,6 +204,14 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             session.Property(s => s.Device).HasMaxLength(Lapillos.People.MaxDevice);
             session.Property(s => s.HowSignedIn).HasConversion<string>().HasMaxLength(20);
             session.HasOne<Person>().WithMany().HasForeignKey(s => s.PersonId).OnDelete(DeleteBehavior.Cascade);
+        });
+        model.Entity<Passkey>(passkey =>
+        {
+            passkey.ToTable("Passkeys");
+            passkey.Property(p => p.CredentialId).HasMaxLength(1023);
+            passkey.HasIndex(p => p.CredentialId).IsUnique();
+            passkey.Property(p => p.Name).HasMaxLength(Lapillos.People.MaxDevice);
+            passkey.HasOne<Person>().WithMany().HasForeignKey(p => p.PersonId).OnDelete(DeleteBehavior.Cascade);
         });
         model.Entity<SignInLink>(link =>
         {

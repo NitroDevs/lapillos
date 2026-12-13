@@ -29,6 +29,7 @@ public static class LapillosApp
         builder.Services.AddSignIn(signIn);
         builder.Services.AddEmail(email);
         builder.Services.AddPublicLinks(publicLinks);
+        builder.Services.AddPasskeys(signIn);
         builder.Services.AddHealthChecks();
 
         string databasePath = Path.Combine(builder.Environment.ContentRootPath, builder.Configuration["Database:Path"]!);
@@ -73,6 +74,7 @@ public static class LapillosApp
         app.MapPeople();
         app.MapJourneys();
         app.MapPublicLinks();
+        app.MapPasskeys();
         app.MapSources();
         app.MapModels();
         app.MapWebApp();

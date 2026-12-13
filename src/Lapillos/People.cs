@@ -17,6 +17,7 @@ public enum HowSignedIn
     Invite,
     EmailLink,
     CopiedLink,
+    Passkey,
 }
 
 /// <summary>

@@ -42,7 +42,7 @@ public record InviteLinkRequest(bool Send = false);
 /// <param name="PrivateJourneys">How many of their journeys are private: what deleting a removed Person's would delete.</param>
 public record PersonAdminView(
     Guid Id, string Name, string? Email, bool EmailConfirmed, PersonRole Role, DateTime CreatedAt, DateTime? LastSeenAt,
-    int Sessions, int Journeys, CostView CostThisMonth, bool Removed, DateTime? RemovedAt, int PrivateJourneys = 0);
+    int Sessions, int Journeys, CostView CostThisMonth, bool Removed, DateTime? RemovedAt, int PrivateJourneys = 0, int Passkeys = 0);
 
 /// <param name="Deleted">How many private journeys were deleted.</param>
 public record JourneysDeleted(int Deleted);
@@ -223,7 +223,8 @@ public static class PeopleEndpoints
                     db.Sessions.Count(s => s.PersonId == p.Id && s.ExpiresAt > now),
                     db.Journeys.Count(j => j.OwnerId == p.Id),
                     CostView.None, p.RemovedAt != null, p.RemovedAt,
-                    db.Journeys.Count(j => j.OwnerId == p.Id && j.Sharing == Sharing.Private)))
+                    db.Journeys.Count(j => j.OwnerId == p.Id && j.Sharing == Sharing.Private),
+                    db.Passkeys.Count(k => k.PersonId == p.Id)))
                 .ToListAsync(ct);
             return Results.Json(
                 people.Select(p => p with { CostThisMonth = costs.GetValueOrDefault(p.Id) ?? CostView.None }), SignIn.Json);

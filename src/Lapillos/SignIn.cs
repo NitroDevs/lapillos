@@ -246,7 +246,8 @@ public record PersonView(Guid Id, string Name, string? Email, bool EmailConfirme
 
 /// <param name="EmailLinks">Whether the server can send email: sign-in links on request in Links mode, and invites.</param>
 /// <param name="AccessEmail">In Access mode, the address Access let in, whether or not a Person has it.</param>
-public record SignInStatus(SignInMode Mode, bool EmailLinks, PersonView? Person, string? AccessEmail);
+/// <param name="Passkeys">Whether a Person can add passkeys and sign in with them here.</param>
+public record SignInStatus(SignInMode Mode, bool EmailLinks, PersonView? Person, string? AccessEmail, bool Passkeys = false);
 
 public record SessionView(Guid Id, string Device, DateTime CreatedAt, DateTime LastSeenAt, bool Current);
 
@@ -433,7 +434,7 @@ public static class SignIn
             var person = CurrentPerson.Find(http);
             return Results.Json(new SignInStatus(settings.Mode, email.Enabled && settings.Mode != SignInMode.None,
                 person is null ? null : PersonView.Of(person),
-                settings.Mode == SignInMode.Access ? AccessEmail(http) : null), Json);
+                settings.Mode == SignInMode.Access ? AccessEmail(http) : null, Passkeys.Usable(settings)), Json);
         }).OpenToAll();
 
         app.MapPost("/api/sign-out", async (HttpContext http, SignInSettings settings, LapillosDb db, CurrentPerson me) =>
