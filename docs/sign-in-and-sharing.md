@@ -7,7 +7,7 @@ the end.
 
 ## What is built
 
-The server's first four slices. The first, the People, roles and modes, with the setup link and Links mode's sessions:
+The server's first five slices. The first, the People, roles and modes, with the setup link and Links mode's sessions:
 
 - `SignIn:Mode`, `PublicUrl`, `AllowHttp` and `SessionDays`, and the refusals to start in [Settings](#settings).
   `Access:Enabled=true` now stops the server starting, with a message saying to use `SignIn:Mode=Access`.
@@ -102,7 +102,61 @@ cost, under `What you asked for`, and an admin sees the whole app's too, with ea
 no sign-in, Costs shows the app's alone, which is all the owner's. People gives each Person's cost this month, once they
 have asked for anything, and a request turned away says which limit it reached, in the server's words.
 
-Not built yet: sharing and public links.
+The fifth, sharing, data version 14:
+
+- `Sharing` and `SharedAt` on each journey, `Concept.ReaderId`, and each Person's own Visits and place to pick up
+  again (`Visit.PersonId` and the `JourneyReadings` table, in place of `LastReadConceptId`), as in [Data](#data).
+- [Who may do what](#who-may-do-what) on every journey route, tested route by route for the owner, a Person it is
+  shared with to edit or to read, a Person it isn't shared with, and an admin who isn't the owner.
+- `PUT /api/journeys/{id}/sharing`, `whose` in the library, and `whose` and `owner` in search.
+- `privateJourneys` in `GET /api/admin/people`, and `DELETE /api/admin/people/{id}/journeys` for a removed Person's.
+
+What the routes do, for the web app:
+
+- A journey's view, from `GET /api/journeys/{id}` and when one is started or imported, gains `owner: { id, name }`,
+  `access` (`owner`, `edit` or `read`), `sharing` (`private`, `read` or `edit`), and `readerId`, the Person reading.
+  `lastReadId` is that Person's own place. Each Concept gains `readerId`, the Person who made it: the owner for the
+  root, which they typed, and null for the AI's topics and in an imported journey. A Concept is Yours when its
+  `readerId` is the view's `readerId`, or, when it has none, when its `reader` is theirs or empty, as before.
+- A journey the Person can't read is 404 on every route, as if it weren't there, for an admin too. A change to a journey
+  shared to read is 403 `readOnly`, and a route only the owner may use (sharing, costs, delete) is 403 `ownerOnly` for
+  anyone else. Both are answered before the writing limit, so a refused request counts against neither.
+- `PUT /api/journeys/{id}/sharing` with `{ sharing: "read" }` or `{ sharing: "edit" }` is 204, also when it is already
+  shared that way. Sharing to edit what is shared to edit, then to read, is 409 `cantNarrow`. `private`, or no
+  `sharing`, is 400 `sharingInvalid`. `SharedAt` is when it last widened.
+- `GET /api/journeys` takes `whose`, `mine` (the default) or `shared`, in any case, else 400 `whoseInvalid`. `shared`
+  lists other People's journeys shared with everyone, removed People's included, with the same filters, sorting,
+  paging and Subject counts as `mine`. Each summary gains `owner`, `access` and `sharing`.
+- `GET /api/search` searches the Person's own journeys and those others shared, and each result gains `whose` (`mine`
+  or `shared`) and `owner`.
+- `PUT /api/journeys/{id}/last-read` and the Replay are each Person's own, for anyone who can read the journey: each
+  Person sees only their own Visits. An export carries the place and Visits of the Person exporting, and leaves out
+  personal text for anyone but the owner, whatever `personalText` says.
+- Anyone who can edit writes as themselves: their own writing limit and costs, their own name on topics they make, and
+  personal Sources only if they could use them on their own journeys. As for one Person, a Concept being written is 409
+  to anyone else asking at it, and otherwise the last write wins.
+- `GET /api/admin/people` gives each Person `privateJourneys`, how many private journeys they own.
+  `DELETE /api/admin/people/{id}/journeys` deletes a removed Person's private journeys, unread, and answers
+  `{ deleted }`. It is 409 `notRemoved` for a Person who isn't removed, and 404 for an unknown id. Their shared journeys
+  stay, readable by everyone, and editable if shared to edit.
+
+The web app's side of slice 5, for Claude Code to build:
+
+- The library: "Mine" and "Shared with me" (`whose`), with the owner's name on each shared journey, and search results
+  from shared journeys marked with whose they are.
+- On a journey the Person owns, a Share control: private, everyone can read, or everyone can edit. It says that this
+  shares with every Person, including those invited later, and that it can be widened but never narrowed or undone, so
+  it asks before each step.
+- On another Person's journey, the owner's name, and no Share, Delete or Costs. Shared to read, no Explore, Tell me more,
+  more topics, Question, own topic, highlight, write afresh or restore: reading, Versions, the Replay and export only.
+- Yours on the map from `readerId`, as above, and other People's topics with their name.
+- In export, the choice to include personal text only for the owner.
+- `readOnly` and `ownerOnly` shown in the server's words, should the page and the journey disagree, such as after
+  sharing changed elsewhere.
+- In People, for a removed Person with `privateJourneys`, "Delete their private journeys", which asks first and says how
+  many.
+
+Not built yet: public links.
 
 The web app's side of slice 3: when `emailLinks` is true, the sign-in page asks for an address and emails a link, and
 People has "Email it to them" on a new invite with an address (on unless unticked), and "Email again" on an open
@@ -555,7 +609,7 @@ database.
    end-to-end tests against Mailpit.
 4. **Per-Person writing and costs.** Built. The per-Person limit and the app-wide limit's new defaults, `ModelCall.PersonId`,
    `/api/me/costs`, each Person's share in `/api/admin/costs`.
-5. **Sharing.** Read and edit sharing, the library's `whose`, each Person's own Visits and reading place, `ReaderId`, and
+5. **Sharing.** Built. Read and edit sharing, the library's `whose`, each Person's own Visits and reading place, `ReaderId`, and
    the access table above, tested route by route.
 6. **Public links.** The token, the public routes and their limit, the headers, and Access's bypass in the docs.
 7. **Later, if wanted:** passkeys, OAuth as another way to accept an invite, locking a journey for editing.
@@ -591,7 +645,6 @@ Sean agreed to each of these on 13 December 2026:
 
 ## Terms for CONTEXT.md, once built
 
-Person, Invite and Owner are in CONTEXT.md now.
+Person, Invite, Owner and Sharing are in CONTEXT.md now.
 
-- **Sharing**: a journey's choice of private, shared to read, or shared to edit, with every Person.
 - **Public link**: an address that shows a journey's public text to anyone, read-only.

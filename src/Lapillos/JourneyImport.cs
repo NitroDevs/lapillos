@@ -77,7 +77,7 @@ public static class JourneyImport
             var (journey, lastRead) = Build(
                 Read(file), me.Id, DateTime.UtcNow, [.. sources.All.Select(s => s.Manifest.Id).Where(grant.MayUse)]);
             await writer.ImportAsync(journey, lastRead);
-            return Results.Json(View.Of(journey, me.ReaderName), JourneyEndpoints.Json);
+            return Results.Json(View.Of(journey, me, new OwnerView(me.Id, me.Name)), JourneyEndpoints.Json);
         }
         catch (ImportException e)
         {
@@ -251,7 +251,7 @@ public static class JourneyImport
 
         foreach (var visit in file.Visits)
         {
-            journey.Visits.Add(new Visit(Utc(visit.At)) { Concept = Find(concepts, visit.ConceptId, "A Visit") });
+            journey.Visits.Add(new Visit(Utc(visit.At)) { Concept = Find(concepts, visit.ConceptId, "A Visit"), PersonId = journey.OwnerId });
         }
 
         var lastRead = file.Journey.LastReadConceptId is { } id ? Find(concepts, id, "Where reading stopped") : null;

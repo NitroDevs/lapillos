@@ -29,6 +29,11 @@ public record StartRequest(
 /// <summary>Why a Picture couldn't start a journey, for the reader.</summary>
 public record PictureProblem(string Message);
 public record LastReadRequest(string ConceptId);
+/// <param name="Sharing"><c>read</c> or <c>edit</c>. Sharing only widens, so <c>private</c> is never taken.</param>
+public record SharingRequest([property: JsonConverter(typeof(CamelCaseEnum<Sharing>))] Sharing? Sharing);
+
+/// <summary>Whose journeys the library lists: the Person's own, or other People's journeys shared with everyone.</summary>
+public enum Whose { Mine, Shared }
 public record QuestionRequest(string? Question);
 public record OwnTopicRequest(int Section);
 /// <param name="Section">The position of the Section that holds it.</param>
@@ -36,17 +41,25 @@ public record OwnTopicRequest(int Section);
 public record HighlightRequest(string? Highlight, int Section, int Start);
 
 /// <summary>The map, without its text: that can be long, and is read one Concept at a time.</summary>
+/// <param name="LastReadId">Where the reading Person's own reading stopped. Each Person has their own.</param>
 /// <param name="Reader">Who is reading now, so that their own Concepts can be told from another reader's.</param>
 /// <param name="Sources">The ids of the Sources each Section is written from, in order.</param>
+/// <param name="ReaderId">The Person reading now. A Concept is theirs when its <see cref="ConceptView.ReaderId"/> is this.</param>
+/// <param name="Owner">Whose journey it is.</param>
+/// <param name="Access">What the reading Person may do with it: <c>owner</c>, <c>edit</c> or <c>read</c>.</param>
+/// <param name="Sharing">Who else may read it: <c>private</c>, <c>read</c> or <c>edit</c>, with every Person.</param>
 public record JourneyView(
     Guid Id, string RootId, string? LastReadId, bool UseWikipedia,
     IEnumerable<ConceptView> Concepts, IEnumerable<CrossLinkView> CrossLinks, bool UseZotero = false, string? Reader = null,
-    IReadOnlyList<string>? Sources = null);
+    IReadOnlyList<string>? Sources = null, Guid? ReaderId = null, OwnerView? Owner = null,
+    [property: JsonConverter(typeof(CamelCaseEnum<JourneyAccess>))] JourneyAccess Access = JourneyAccess.Owner,
+    [property: JsonConverter(typeof(CamelCaseEnum<Sharing>))] Sharing Sharing = Sharing.Private);
 /// <param name="Writing">True until everything asked for has been written and saved, Related Topics included.</param>
 /// <param name="Reader">The reader who thought of it, when one was named.</param>
+/// <param name="ReaderId">The Person who thought of it. Empty for the AI's, and in a journey imported from a file.</param>
 public record ConceptView(
     string Id, string Name, string Why, string? ParentId, ConceptOrigin Origin, int Side, int Tone, ExplorationStatus Status, string Summary, bool Opened, bool Writing,
-    DateTime? ExploredAt, string? Reader = null, ConceptAnchor? Anchor = null);
+    DateTime? ExploredAt, string? Reader = null, ConceptAnchor? Anchor = null, Guid? ReaderId = null);
 public record CrossLinkView(string Id, string From, string To, string Label);
 /// <param name="Topic">The Concept it was made into, if it was.</param>
 /// <param name="Model">The model that wrote it, as its provider names it.</param>
@@ -141,14 +154,22 @@ public static class View
     public static string Id(Concept concept) => Id(concept.Id);
     public static string Id(int conceptId) => $"c{conceptId}";
 
+    /// <summary>The map as its owner sees it.</summary>
     /// <param name="reader">Who is reading now.</param>
     public static JourneyView Of(KnowledgeJourney journey, string? reader = null) => new(
-        journey.Id, Id(journey.Root), journey.LastReadConceptId is { } id ? $"c{id}" : null, journey.UseWikipedia,
-        journey.Concepts.Select(Of), journey.CrossLinks.Select(Of), journey.UseZotero, reader, journey.Sources);
+        journey.Id, Id(journey.Root), journey.LastReadBy(journey.OwnerId) is { } id ? Id(id) : null, journey.UseWikipedia,
+        journey.Concepts.Select(Of), journey.CrossLinks.Select(Of), journey.UseZotero, reader, journey.Sources, journey.OwnerId,
+        Sharing: journey.Sharing);
+
+    /// <summary>The map as one Person sees it: where their own reading stopped, and what they may do with it.</summary>
+    public static JourneyView Of(KnowledgeJourney journey, CurrentPerson reader, OwnerView owner) => new(
+        journey.Id, Id(journey.Root), journey.LastReadBy(reader.Id) is { } id ? Id(id) : null, journey.UseWikipedia,
+        journey.Concepts.Select(Of), journey.CrossLinks.Select(Of), journey.UseZotero, reader.ReaderName, journey.Sources, reader.Id,
+        owner, JourneyAccessRules.Of(journey, reader.Id), journey.Sharing);
 
     public static ConceptView Of(Concept c) => new(
         Id(c), c.Name, c.Why, c.Parent is null ? null : Id(c.Parent), c.Origin, c.Side, c.Tone, c.Status, c.Summary, c.OpenedAt is not null, c.IsWriting,
-        c.ExploredAt, c.Reader, c.Anchor);
+        c.ExploredAt, c.Reader, c.Anchor, c.ReaderId);
 
     public static CrossLinkView Of(CrossLink l) => new($"l{l.Id}", Id(l.From), Id(l.To), l.Label);
 
@@ -186,6 +207,7 @@ public static class JourneyEndpoints
 
     public static void MapJourneys(this IEndpointRouteBuilder app)
     {
+        // Searches the Person's own journeys and those shared with everyone, and says whose each result is.
         app.MapGet("/api/search", async (string? q, Subject? subject, JourneyAge? age, LapillosDb db, CurrentPerson me, CancellationToken ct) =>
             Results.Json(await ConceptSearch.FindAsync(db, me.Id, q, subject, age, ct), Json));
 
@@ -251,40 +273,77 @@ public static class JourneyEndpoints
             var journey = await writer.StartAsync(name, me.Id, chosen, reader, request.Anchor);
             // What naming it cost goes with the starting Concept.
             await spending.RecordAsync(used, me.Id, journey.Id, journey.Root.Id, RequestKind.Picture);
-            return Results.Json(View.Of(journey, reader), Json);
+            return Results.Json(View.Of(journey, me, new OwnerView(me.Id, me.Name)), Json);
         }).LimitWriting(c => Task.FromResult(c.GetArgument<StartRequest>(0).Picture is null));
 
         journeys.MapPost("import", JourneyImport.HandleAsync)
             .WithMetadata(new RequestSizeLimitAttribute(JourneyImport.MaxBytes));
 
+        // whose=mine (the default) lists the Person's own journeys; whose=shared, other People's shared with everyone.
         journeys.MapGet("", async (
             Subject? subject, JourneyAge? age, JourneySort? sort, int? skip, int? take, LapillosDb db, CurrentPerson me,
-            CancellationToken ct) =>
-            Results.Json(await JourneyLibrary.FindAsync(
-                db, me.Id, DateTime.UtcNow, subject, age, sort ?? JourneySort.Latest, skip ?? 0, take ?? JourneyLibrary.MaxTake, ct), Json));
+            CancellationToken ct, string? whose = null) =>
+            Enum.TryParse(whose ?? nameof(Whose.Mine), ignoreCase: true, out Whose which) && Enum.IsDefined(which)
+                ? Results.Json(await JourneyLibrary.FindAsync(
+                    db, me.Id, DateTime.UtcNow, subject, age, sort ?? JourneySort.Latest, skip ?? 0, take ?? JourneyLibrary.MaxTake, ct,
+                    which), Json)
+                : SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.WhoseInvalid, "Ask for whose=mine or whose=shared."));
 
-        journeys.MapGet("{id:guid}", async (Guid id, JourneyWriter writer, CurrentPerson me) =>
-            await writer.FindAsync(id, me.Id) is { } journey ? Results.Json(View.Of(journey, me.ReaderName), Json) : Results.NotFound());
+        journeys.MapGet("{id:guid}", async (Guid id, JourneyWriter writer, LapillosDb db, CurrentPerson me, CancellationToken ct) =>
+        {
+            if (await writer.FindAsync(id, me.Id) is not { } journey)
+            {
+                return Results.NotFound();
+            }
+
+            var names = await JourneyAccessRules.NamesAsync(db, [journey.OwnerId], ct);
+            return Results.Json(View.Of(journey, me, new OwnerView(journey.OwnerId, names.GetValueOrDefault(journey.OwnerId, ""))), Json);
+        }).RequireJourney(JourneyAccess.Read);
 
         journeys.MapDelete("{id:guid}", async (Guid id, JourneyWriter writer, CurrentPerson me) =>
-            await writer.DeleteAsync(id, me.Id) ? Results.NoContent() : Results.NotFound());
+            await writer.DeleteAsync(id, me.Id) ? Results.NoContent() : Results.NotFound())
+            .RequireJourney(JourneyAccess.Owner);
+
+        // Shares the journey with every Person, to read or to edit. It never narrows, and can't be unshared.
+        journeys.MapPut("{id:guid}/sharing", async (Guid id, SharingRequest request, JourneyWriter writer, CurrentPerson me) =>
+        {
+            if (request.Sharing is not ({ } to and not Sharing.Private))
+            {
+                return SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.SharingInvalid, "Share it to read or to edit.");
+            }
+
+            return await writer.ShareAsync(id, me.Id, to) switch
+            {
+                null => Results.NotFound(),
+                false => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.CantNarrow,
+                    "This journey is already shared more widely, and sharing can't be narrowed."),
+                true => Results.NoContent(),
+            };
+        }).RequireJourney(JourneyAccess.Owner);
 
         // personalText=false leaves out the text of Passages from the reader's own Sources, such as their Zotero library.
-        journeys.MapGet("{id:guid}/export", async (Guid id, LapillosDb db, CurrentPerson me, CancellationToken ct, bool personalText = true) =>
-            await JourneyExport.FindAsync(db, id, me.Id, DateTime.UtcNow, ct, personalText) is { } export
+        // Only the owner may have that text: anyone else's export leaves it out, whatever they ask.
+        journeys.MapGet("{id:guid}/export", async (
+            Guid id, LapillosDb db, CurrentPerson me, HttpContext http, CancellationToken ct, bool personalText = true) =>
+            await JourneyExport.FindAsync(
+                db, id, me.Id, DateTime.UtcNow, ct, personalText && JourneyAccessRules.Found(http) == JourneyAccess.Owner) is { } export
                 ? Results.File(export.ToJson(), "application/json", JourneyExport.FileName(export.Journey.Name, export.ExportedAt))
-                : Results.NotFound());
+                : Results.NotFound())
+            .RequireJourney(JourneyAccess.Read);
 
         // What the AI has cost this journey so far, Concept by Concept. Estimates, from the prices in the settings.
         journeys.MapGet("{id:guid}/costs", async (Guid id, LapillosDb db, CurrentPerson me, CancellationToken ct) =>
-            await Spending.ForJourneyAsync(db, id, me.Id, ct) is { } costs ? Results.Json(costs, Json) : Results.NotFound());
+            await Spending.ForJourneyAsync(db, id, me.Id, ct) is { } costs ? Results.Json(costs, Json) : Results.NotFound())
+            .RequireJourney(JourneyAccess.Owner);
 
+        // The Replay: what came to the map when, and where the Person watching it went.
         journeys.MapGet("{id:guid}/history", async (Guid id, LapillosDb db, CurrentPerson me, CancellationToken ct) =>
-            await JourneyHistory.FindAsync(db, id, me.Id, ct) is { } history ? Results.Json(history, Json) : Results.NotFound());
+            await JourneyHistory.FindAsync(db, id, me.Id, ct) is { } history ? Results.Json(history, Json) : Results.NotFound())
+            .RequireJourney(JourneyAccess.Read);
 
         journeys.MapGet("{id:guid}/concepts/{conceptId}/sections", async (Guid id, string conceptId, LapillosDb db, CurrentPerson me, CancellationToken ct) =>
             Results.Json((await db.Journeys
-                .Where(j => j.Id == id && j.OwnerId == me.Id)
+                .ReadableBy(me.Id).Where(j => j.Id == id)
                 .SelectMany(j => j.Concepts).Where(c => c.Id == IdOf(conceptId))
                 .SelectMany(c => c.Sections).OrderBy(s => s.Position)
                 .Include(s => s.Passages)
@@ -292,19 +351,24 @@ public static class JourneyEndpoints
                 .Include(s => s.Highlights).ThenInclude(h => h.Topic)
                 .AsSplitQuery()
                 .AsNoTracking()
-                .ToListAsync(ct)).Select(View.Of), Json));
+                .ToListAsync(ct)).Select(View.Of), Json))
+            .RequireJourney(JourneyAccess.Read);
 
+        // Each Person's own Visit and place to pick up again, on any journey they may read.
         journeys.MapPut("{id:guid}/last-read", async (Guid id, LastReadRequest request, JourneyWriter writer, CurrentPerson me) =>
-            await writer.OpenAsync(id, me.Id, IdOf(request.ConceptId)) ? Results.NoContent() : Results.NotFound());
+            await writer.OpenAsync(id, me.Id, IdOf(request.ConceptId)) ? Results.NoContent() : Results.NotFound())
+            .RequireJourney(JourneyAccess.Read);
 
         journeys.MapGet("{id:guid}/concepts/{conceptId}/versions", async (Guid id, string conceptId, LapillosDb db, CurrentPerson me, CancellationToken ct) =>
-            await ConceptVersions.FindAsync(db, id, me.Id, IdOf(conceptId), ct) is { } versions ? Results.Json(versions, Json) : Results.NotFound());
+            await ConceptVersions.FindAsync(db, id, me.Id, IdOf(conceptId), ct) is { } versions ? Results.Json(versions, Json) : Results.NotFound())
+            .RequireJourney(JourneyAccess.Read);
 
         journeys.MapGet("{id:guid}/concepts/{conceptId}/versions/{version:int}/sections", async (
             Guid id, string conceptId, int version, LapillosDb db, CurrentPerson me, CancellationToken ct) =>
             await ConceptVersions.SectionsAsync(db, id, me.Id, IdOf(conceptId), version, ct) is { Count: > 0 } sections
                 ? Results.Json(sections.Select(View.Of), Json)
-                : Results.NotFound());
+                : Results.NotFound())
+            .RequireJourney(JourneyAccess.Read);
 
         journeys.MapPost("{id:guid}/concepts/{conceptId}/versions/{version:int}/restore", async (
             Guid id, string conceptId, int version, JourneyWriter writer, LapillosDb db, CurrentPerson me, CancellationToken ct) =>
@@ -313,7 +377,8 @@ public static class JourneyEndpoints
                 JourneyWriter.Restored.Done => Results.Json(await ConceptVersions.FindAsync(db, id, me.Id, IdOf(conceptId), ct), Json),
                 JourneyWriter.Restored.Busy => Results.Conflict(),
                 _ => Results.NotFound(),
-            });
+            })
+            .RequireJourney(JourneyAccess.Edit);
 
         // The requests that ask the model to write, and cost money. Each counts against the writing limit.
         MapAsk("explore", RequestKind.Explore);
@@ -334,7 +399,7 @@ public static class JourneyEndpoints
                 await StreamAsync(await writer.AskAsync(
                 id, me.Id, IdOf(conceptId), RequestKind.Question, question, grant: access.For(me)), response, ct);
             }
-        }).LimitWriting();
+        }).RequireJourney(JourneyAccess.Edit).LimitWriting();
 
         journeys.MapPost("{id:guid}/concepts/{conceptId}/ownTopic", async (
             Guid id, string conceptId, OwnTopicRequest request, JourneyWriter writer, HttpResponse response, CancellationToken ct,
@@ -342,6 +407,7 @@ public static class JourneyEndpoints
             await StreamAsync(await writer.AskAsync(
                 id, me.Id, IdOf(conceptId), RequestKind.OwnTopic, section: request.Section, reader: me.ReaderName,
                 grant: access.For(me)), response, ct))
+            .RequireJourney(JourneyAccess.Edit)
             // A Section already made into a topic is answered with that topic, and the model is not asked.
             .LimitWriting(c => c.GetArgument<JourneyWriter>(3).HasTopicAsync(
                 c.GetArgument<Guid>(0), CurrentPerson.Of(c.HttpContext).Id, IdOf(c.GetArgument<string>(1)), c.GetArgument<OwnTopicRequest>(2).Section));
@@ -362,6 +428,7 @@ public static class JourneyEndpoints
                 reader: me.ReaderName, grant: access.For(me)), response, ct);
             }
         })
+            .RequireJourney(JourneyAccess.Edit)
             // Words highlighted before lead to the topic they were given, and the model is not asked.
             .LimitWriting(c => c.GetArgument<JourneyWriter>(3).HasHighlightTopicAsync(
                 c.GetArgument<Guid>(0), CurrentPerson.Of(c.HttpContext).Id, IdOf(c.GetArgument<string>(1)), OnOneLine(c.GetArgument<HighlightRequest>(2).Highlight)));
@@ -370,6 +437,7 @@ public static class JourneyEndpoints
             Guid id, string conceptId, JourneyWriter writer, HttpResponse response, CancellationToken ct, CurrentPerson me,
             SourceAccess access) =>
             await StreamAsync(await writer.RefreshAsync(id, me.Id, IdOf(conceptId), access.For(me)), response, ct))
+            .RequireJourney(JourneyAccess.Edit)
             // Each Section written afresh counts, as each Section that other requests write does.
             .LimitWriting(pieces: c => c.GetArgument<JourneyWriter>(2).SectionCountAsync(
                 c.GetArgument<Guid>(0), CurrentPerson.Of(c.HttpContext).Id, IdOf(c.GetArgument<string>(1))));
@@ -380,7 +448,8 @@ public static class JourneyEndpoints
         void MapAsk(string path, RequestKind kind) => journeys.MapPost($"{{id:guid}}/concepts/{{conceptId}}/{path}", async (
             Guid id, string conceptId, JourneyWriter writer, HttpResponse response, CancellationToken ct, CurrentPerson me,
             SourceAccess access) =>
-            await StreamAsync(await writer.AskAsync(id, me.Id, IdOf(conceptId), kind, grant: access.For(me)), response, ct)).LimitWriting();
+            await StreamAsync(await writer.AskAsync(id, me.Id, IdOf(conceptId), kind, grant: access.For(me)), response, ct))
+            .RequireJourney(JourneyAccess.Edit).LimitWriting();
 
         // Streams one JSON event per line.
         static async Task StreamAsync(JourneyWriter.Answer answer, HttpResponse response, CancellationToken ct)

@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Lapillos.Migrations;
 
 /// <inheritdoc />
-public partial class _20261213164010_CreateJourneys : Migration
+public partial class _20261213204543_CreateJourneys : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -78,7 +78,8 @@ public partial class _20261213164010_CreateJourneys : Migration
                 UpdatedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
                 Sources = table.Column<string>(type: "TEXT", nullable: false),
                 Subject = table.Column<string>(type: "TEXT", nullable: true),
-                LastReadConceptId = table.Column<int>(type: "INTEGER", nullable: true)
+                Sharing = table.Column<string>(type: "TEXT", maxLength: 10, nullable: false),
+                SharedAt = table.Column<DateTime>(type: "TEXT", nullable: true)
             },
             constraints: table =>
             {
@@ -160,6 +161,7 @@ public partial class _20261213164010_CreateJourneys : Migration
                 Tone = table.Column<int>(type: "INTEGER", nullable: false),
                 Summary = table.Column<string>(type: "TEXT", nullable: false),
                 Reader = table.Column<string>(type: "TEXT", maxLength: 100, nullable: true),
+                ReaderId = table.Column<Guid>(type: "TEXT", nullable: true),
                 AnchorSourceId = table.Column<string>(type: "TEXT", maxLength: 40, nullable: true),
                 AnchorKey = table.Column<string>(type: "TEXT", maxLength: 1000, nullable: true),
                 SuggestedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
@@ -182,6 +184,37 @@ public partial class _20261213164010_CreateJourneys : Migration
                     principalTable: "Journeys",
                     principalColumn: "Id",
                     onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_Concepts_People_ReaderId",
+                    column: x => x.ReaderId,
+                    principalTable: "People",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "JourneyReadings",
+            columns: table => new
+            {
+                PersonId = table.Column<Guid>(type: "TEXT", nullable: false),
+                JourneyId = table.Column<Guid>(type: "TEXT", nullable: false),
+                ConceptId = table.Column<int>(type: "INTEGER", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_JourneyReadings", x => new { x.JourneyId, x.PersonId });
+                table.ForeignKey(
+                    name: "FK_JourneyReadings_Journeys_JourneyId",
+                    column: x => x.JourneyId,
+                    principalTable: "Journeys",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_JourneyReadings_People_PersonId",
+                    column: x => x.PersonId,
+                    principalTable: "People",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
             });
 
         migrationBuilder.CreateTable(
@@ -316,6 +349,7 @@ public partial class _20261213164010_CreateJourneys : Migration
                 Id = table.Column<int>(type: "INTEGER", nullable: false)
                     .Annotation("Sqlite:Autoincrement", true),
                 ConceptId = table.Column<int>(type: "INTEGER", nullable: false),
+                PersonId = table.Column<Guid>(type: "TEXT", nullable: false),
                 At = table.Column<DateTime>(type: "TEXT", nullable: false),
                 JourneyId = table.Column<Guid>(type: "TEXT", nullable: false)
             },
@@ -334,6 +368,12 @@ public partial class _20261213164010_CreateJourneys : Migration
                     principalTable: "Journeys",
                     principalColumn: "Id",
                     onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_Visits_People_PersonId",
+                    column: x => x.PersonId,
+                    principalTable: "People",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
             });
 
         migrationBuilder.CreateTable(
@@ -439,6 +479,11 @@ public partial class _20261213164010_CreateJourneys : Migration
             column: "ParentId");
 
         migrationBuilder.CreateIndex(
+            name: "IX_Concepts_ReaderId",
+            table: "Concepts",
+            column: "ReaderId");
+
+        migrationBuilder.CreateIndex(
             name: "IX_CrossLinks_FromId_ToId",
             table: "CrossLinks",
             columns: new[] { "FromId", "ToId" },
@@ -481,9 +526,19 @@ public partial class _20261213164010_CreateJourneys : Migration
             column: "UsedById");
 
         migrationBuilder.CreateIndex(
+            name: "IX_JourneyReadings_PersonId",
+            table: "JourneyReadings",
+            column: "PersonId");
+
+        migrationBuilder.CreateIndex(
             name: "IX_Journeys_OwnerId_UpdatedAt",
             table: "Journeys",
             columns: new[] { "OwnerId", "UpdatedAt" });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Journeys_Sharing_UpdatedAt",
+            table: "Journeys",
+            columns: new[] { "Sharing", "UpdatedAt" });
 
         migrationBuilder.CreateIndex(
             name: "IX_ModelCalls_At",
@@ -573,9 +628,14 @@ public partial class _20261213164010_CreateJourneys : Migration
             column: "ConceptId");
 
         migrationBuilder.CreateIndex(
-            name: "IX_Visits_JourneyId",
+            name: "IX_Visits_JourneyId_PersonId",
             table: "Visits",
-            column: "JourneyId");
+            columns: new[] { "JourneyId", "PersonId" });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Visits_PersonId",
+            table: "Visits",
+            column: "PersonId");
 
         // Keyword search over explored Concepts, kept up to date by LapillosDb.IndexAsync rather than by triggers,
         // which SQLite drops when a migration rebuilds a table. The rowid is the Concept's id. tokenchars keeps
@@ -599,6 +659,9 @@ public partial class _20261213164010_CreateJourneys : Migration
 
         migrationBuilder.DropTable(
             name: "Invites");
+
+        migrationBuilder.DropTable(
+            name: "JourneyReadings");
 
         migrationBuilder.DropTable(
             name: "ModelCalls");

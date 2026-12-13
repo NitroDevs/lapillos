@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 using Microsoft.EntityFrameworkCore;
 
 namespace Lapillos;
@@ -9,8 +11,14 @@ public enum JourneyAge { PastWeek, PastMonth, PastYear, Older }
 
 /// <summary>A Knowledge Journey as the Library shows it, to be recognised without opening it.</summary>
 /// <param name="Includes">A few of the other Concepts explored in it, in the order they were suggested.</param>
+/// <param name="Owner">Whose journey it is.</param>
+/// <param name="Access">What the Person may do with it: <c>owner</c>, <c>edit</c> or <c>read</c>.</param>
+/// <param name="Sharing">Who else may read it: <c>private</c>, <c>read</c> or <c>edit</c>, with every Person.</param>
 public record JourneySummary(
-    Guid Id, string Name, string Summary, Subject? Subject, DateTime UpdatedAt, int Explored, IReadOnlyList<string> Includes);
+    Guid Id, string Name, string Summary, Subject? Subject, DateTime UpdatedAt, int Explored, IReadOnlyList<string> Includes,
+    OwnerView? Owner = null,
+    [property: JsonConverter(typeof(CamelCaseEnum<JourneyAccess>))] JourneyAccess Access = JourneyAccess.Owner,
+    [property: JsonConverter(typeof(CamelCaseEnum<Sharing>))] Sharing Sharing = Sharing.Private);
 
 /// <param name="Subject">Null for journeys that have none yet.</param>
 public record SubjectCount(Subject? Subject, int Count);
@@ -19,18 +27,24 @@ public record SubjectCount(Subject? Subject, int Count);
 /// <param name="Subjects">How many each Subject has, whichever one was asked for.</param>
 public record LibraryPage(int Total, IReadOnlyList<SubjectCount> Subjects, IReadOnlyList<JourneySummary> Journeys);
 
-/// <summary>Finds an Owner's Knowledge Journeys among many, a page at a time.</summary>
+/// <summary>
+/// Finds a Person's own Knowledge Journeys, or other People's journeys shared with everyone, among many, a page at a time.
+/// </summary>
 public static class JourneyLibrary
 {
     public const int MaxTake = 60;
     private const int MaxIncludes = 4;
 
     public static async Task<LibraryPage> FindAsync(
-        LapillosDb db, Guid ownerId, DateTime now, Subject? subject = null, JourneyAge? age = null,
-        JourneySort sort = JourneySort.Latest, int skip = 0, int take = MaxTake, CancellationToken ct = default)
+        LapillosDb db, Guid personId, DateTime now, Subject? subject = null, JourneyAge? age = null,
+        JourneySort sort = JourneySort.Latest, int skip = 0, int take = MaxTake, CancellationToken ct = default,
+        Whose whose = Whose.Mine)
     {
         var (from, to) = SpanOf(age, now);
-        var ofAge = db.Journeys.Where(j => j.OwnerId == ownerId && j.UpdatedAt >= from && j.UpdatedAt < to);
+        var theirs = whose == Whose.Shared
+            ? db.Journeys.Where(j => j.OwnerId != personId && j.Sharing != Sharing.Private)
+            : db.Journeys.Where(j => j.OwnerId == personId);
+        var ofAge = theirs.Where(j => j.UpdatedAt >= from && j.UpdatedAt < to);
         var subjects = await ofAge.GroupBy(j => j.Subject)
             .Select(g => new SubjectCount(g.Key, g.Count()))
             .ToListAsync(ct);
@@ -43,17 +57,32 @@ public static class JourneyLibrary
             JourneySort.Name => found.OrderBy(j => j.Concepts.First(c => c.Parent == null).NameKey),
             _ => found.OrderByDescending(j => j.UpdatedAt),
         };
-        var journeys = await sorted.ThenBy(j => j.Id)
+        var page = await sorted.ThenBy(j => j.Id)
             .Skip(Math.Max(skip, 0)).Take(Math.Clamp(take, 1, MaxTake))
-            .Select(j => new JourneySummary(
-                j.Id,
-                j.Concepts.First(c => c.Parent == null).Name,
-                j.Concepts.First(c => c.Parent == null).Summary,
-                j.Subject,
-                j.UpdatedAt,
-                j.Concepts.Count(c => c.ExploredAt != null),
-                j.Concepts.Where(c => c.Parent != null && c.ExploredAt != null).OrderBy(c => c.Id).Take(MaxIncludes).Select(c => c.Name).ToList()))
+            .Select(j => new
+            {
+                Summary = new JourneySummary(
+                    j.Id,
+                    j.Concepts.First(c => c.Parent == null).Name,
+                    j.Concepts.First(c => c.Parent == null).Summary,
+                    j.Subject,
+                    j.UpdatedAt,
+                    j.Concepts.Count(c => c.ExploredAt != null),
+                    j.Concepts.Where(c => c.Parent != null && c.ExploredAt != null).OrderBy(c => c.Id).Take(MaxIncludes).Select(c => c.Name).ToList(),
+                    null,
+                    JourneyAccess.Owner,
+                    Sharing.Private),
+                j.OwnerId,
+                j.Sharing,
+            })
             .ToListAsync(ct);
+        var names = await JourneyAccessRules.NamesAsync(db, page.Select(f => f.OwnerId), ct);
+        var journeys = page.Select(f => f.Summary with
+        {
+            Owner = new(f.OwnerId, names.GetValueOrDefault(f.OwnerId, "")),
+            Access = JourneyAccessRules.Of(f.OwnerId, f.Sharing, personId),
+            Sharing = f.Sharing,
+        }).ToList();
 
         return new(subjects.Where(s => subject is null || s.Subject == subject).Sum(s => s.Count), subjects, journeys);
     }

@@ -41,6 +41,17 @@ public enum SourceUse
     Limited,
 }
 
+/// <summary>Who a journey is shared with, besides its owner. It only ever widens: Private, then Read, then Edit.</summary>
+public enum Sharing
+{
+    /// <summary>Only its owner sees it.</summary>
+    Private,
+    /// <summary>Every Person can read it, including People invited later.</summary>
+    Read,
+    /// <summary>Every Person can read it and ask for more, including People invited later. The last write wins.</summary>
+    Edit,
+}
+
 /// <summary>
 /// The map grown from one starting Concept, and the rules for growing it. Load it with
 /// <see cref="LapillosDb.FindJourneyAsync"/>, including the text of any Concept that is about to gain a Section.
@@ -68,12 +79,21 @@ public class KnowledgeJourney
     public bool UseZotero => Sources.Contains(ZoteroSource.Id);
     /// <summary>Judged by the AI from the starting Concept. Empty until that has been written.</summary>
     public Subject? Subject { get; private set; }
-    /// <summary>Where to pick up again. Empty until a Concept has been opened.</summary>
-    public int? LastReadConceptId { get; private set; }
+    /// <summary>Who besides its owner may read it, or read it and ask for more. Private until its owner shares it.</summary>
+    public Sharing Sharing { get; private set; }
+    /// <summary>When it was last shared more widely. Empty while it is private.</summary>
+    public DateTime? SharedAt { get; private set; }
+    /// <summary>
+    /// Where each Person's reading stopped, one each. <see cref="LapillosDb.FindJourneyAsync"/> loads only the reading
+    /// Person's.
+    /// </summary>
+    public List<JourneyReading> Readings { get; private set; } = [];
     /// <summary>In the order they were added, which sets their order on the map.</summary>
     public List<Concept> Concepts { get; private set; } = [];
     public List<CrossLink> CrossLinks { get; private set; } = [];
-    /// <summary>Where the reader went, in order. <see cref="LapillosDb.FindJourneyAsync"/> loads only the latest.</summary>
+    /// <summary>
+    /// Where each Person went, in order. <see cref="LapillosDb.FindJourneyAsync"/> loads only the reading Person's latest.
+    /// </summary>
     public List<Visit> Visits { get; private set; } = [];
 
     public Concept Root => Concepts.Single(c => c.Parent is null);
@@ -93,7 +113,7 @@ public class KnowledgeJourney
             UpdatedAt = now,
             Sources = [.. (sources ?? []).Distinct()],
         };
-        journey.Add(Tidy(startingConcept), "", null, ConceptOrigin.Start, now, reader, anchor);
+        journey.Add(Tidy(startingConcept), "", null, ConceptOrigin.Start, now, reader, ownerId, anchor);
         return journey;
     }
 
@@ -112,8 +132,42 @@ public class KnowledgeJourney
             Subject = subject,
         };
 
-    /// <summary>Where to pick up again, without counting as a Visit: for a journey just imported, once it is saved.</summary>
-    public void PickUpAt(Concept concept) => LastReadConceptId = concept.Id;
+    /// <summary>
+    /// Where to pick up again, without counting as a Visit: for a journey just imported, once it is saved.
+    /// </summary>
+    public void PickUpAt(Guid personId, Concept concept)
+    {
+        if (Readings.Find(r => r.PersonId == personId) is { } reading)
+        {
+            reading.ConceptId = concept.Id;
+        }
+        else
+        {
+            Readings.Add(new JourneyReading { PersonId = personId, ConceptId = concept.Id });
+        }
+    }
+
+    /// <summary>Where this Person's reading stopped, by the Concept's id. Empty until they have opened one.</summary>
+    public int? LastReadBy(Guid personId) => Readings.Find(r => r.PersonId == personId)?.ConceptId;
+
+    /// <summary>
+    /// Shares it more widely, with every Person. Sharing never narrows, so asking for less than it has now changes nothing.
+    /// </summary>
+    /// <returns>False when <paramref name="to"/> would share it less than it is shared now.</returns>
+    public bool Share(Sharing to, DateTime now)
+    {
+        if (to < Sharing)
+        {
+            return false;
+        }
+
+        if (to > Sharing)
+        {
+            Sharing = to;
+            SharedAt = now;
+        }
+        return true;
+    }
 
     public IEnumerable<Concept> ChildrenOf(Concept concept) => Concepts.Where(c => c.Parent == concept);
 
@@ -302,8 +356,10 @@ public class KnowledgeJourney
 
     /// <summary>Makes a whole Section a topic, which it leads to for good.</summary>
     /// <param name="reader">Who asked, named on the topic if it is new.</param>
-    public Concept MakeTopic(Concept concept, Section section, RelatedTopic named, DateTime now, string? reader = null) =>
-        section.Topic ??= TopicNamed(named, concept, ConceptOrigin.Section, now, reader);
+    /// <param name="readerId">The Person who asked, kept on the topic if it is new.</param>
+    public Concept MakeTopic(
+        Concept concept, Section section, RelatedTopic named, DateTime now, string? reader = null, Guid? readerId = null) =>
+        section.Topic ??= TopicNamed(named, concept, ConceptOrigin.Section, now, reader, readerId);
 
     /// <summary>What the same words, highlighted in this Concept before, became.</summary>
     public static Concept? FindHighlighted(Concept concept, string words) =>
@@ -312,10 +368,12 @@ public class KnowledgeJourney
     /// <summary>Makes highlighted words a topic, which they lead to for good.</summary>
     /// <param name="start">How many characters of the Section come before them, as <see cref="Highlight.Start"/> counts.</param>
     /// <param name="reader">Who highlighted them, named on the topic if it is new.</param>
+    /// <param name="readerId">The Person who highlighted them, kept on the topic if it is new.</param>
     public Concept MakeTopic(
-        Concept concept, Section section, string words, int start, RelatedTopic named, DateTime now, string? reader = null)
+        Concept concept, Section section, string words, int start, RelatedTopic named, DateTime now, string? reader = null,
+        Guid? readerId = null)
     {
-        var topic = FindHighlighted(concept, words) ?? TopicNamed(named, concept, ConceptOrigin.Highlight, now, reader);
+        var topic = FindHighlighted(concept, words) ?? TopicNamed(named, concept, ConceptOrigin.Highlight, now, reader, readerId);
         if (!section.Highlights.Any(h => h.Start == start && h.Words == words))
         {
             section.Highlights.Add(new Highlight(words, start, now) { Topic = topic });
@@ -328,7 +386,7 @@ public class KnowledgeJourney
     /// A topic the reader asked for: a Concept already on the map by that name, joined by a Cross-link, or else a
     /// Related Topic of this Concept, which is added unless it is there.
     /// </summary>
-    private Concept TopicNamed(RelatedTopic named, Concept concept, ConceptOrigin origin, DateTime now, string? reader)
+    private Concept TopicNamed(RelatedTopic named, Concept concept, ConceptOrigin origin, DateTime now, string? reader, Guid? readerId)
     {
         var topic = FindOnMap(named.Name);
         if (topic is not null)
@@ -337,20 +395,22 @@ public class KnowledgeJourney
         }
 
         topic ??= ChildrenOf(concept).FirstOrDefault(c => c.NameKey == Concept.KeyOf(named.Name))
-            ?? Add(named.Name, named.Why, concept, origin, now, reader);
+            ?? Add(named.Name, named.Why, concept, origin, now, reader, readerId);
         UpdatedAt = now;
         return topic;
     }
 
-    public void Open(Concept concept, DateTime now)
+    /// <summary>A Person opens a Concept: a Visit of theirs, and where their reading stopped.</summary>
+    public void Open(Concept concept, Guid personId, DateTime now)
     {
         concept.OpenedAt ??= now;
-        if (Visits.MaxBy(v => v.At) is not { } last || last.Concept != concept || now - last.At > SameVisit)
+        if (Visits.Where(v => v.PersonId == personId).MaxBy(v => v.At) is not { } last || last.Concept != concept
+            || now - last.At > SameVisit)
         {
-            Visits.Add(new Visit(now) { Concept = concept });
+            Visits.Add(new Visit(now) { Concept = concept, PersonId = personId });
         }
 
-        LastReadConceptId = concept.Id;
+        PickUpAt(personId, concept);
     }
 
     private static string Tidy(string name)
@@ -375,7 +435,8 @@ public class KnowledgeJourney
     }
 
     private Concept Add(
-        string name, string why, Concept? parent, ConceptOrigin origin, DateTime now, string? reader = null, ConceptAnchor? anchor = null)
+        string name, string why, Concept? parent, ConceptOrigin origin, DateTime now, string? reader = null, Guid? readerId = null,
+        ConceptAnchor? anchor = null)
     {
         // Each child of the root starts a branch: branches alternate sides, and share one stone colour.
         bool startsBranch = parent is { Parent: null };
@@ -388,6 +449,7 @@ public class KnowledgeJourney
             Side = startsBranch ? (onRight <= siblings.Count - onRight ? 1 : -1) : parent?.Side ?? 1,
             Tone = startsBranch ? (siblings.Count % Tones) + 1 : parent?.Tone ?? 0,
             Reader = Concept.IsReaders(origin) ? reader : null,
+            ReaderId = Concept.IsReaders(origin) ? readerId : null,
             AnchorSourceId = anchor?.SourceId,
             AnchorKey = anchor?.ItemKey,
         };
@@ -430,6 +492,11 @@ public class Concept(string name, string why, DateTime suggestedAt)
     /// named them, or when the AI suggested it.
     /// </summary>
     public string? Reader { get; init; }
+    /// <summary>
+    /// The Person who thought of it, beside <see cref="Reader"/>. Empty when the AI suggested it, and in a journey imported
+    /// from a file, which keeps only the names.
+    /// </summary>
+    public Guid? ReaderId { get; init; }
     /// <summary>
     /// The explorable Source whose item it is tied to, such as a project or a dependency in a repository, by the Source's
     /// id. Empty for a Concept tied to nothing, which most are.
@@ -551,14 +618,24 @@ public class Highlight(string words, int start, DateTime createdAt)
     public Concept Topic { get; set; } = null!;
 }
 
-/// <summary>One time the reader opened a Concept.</summary>
+/// <summary>One time a Person opened a Concept.</summary>
 public class Visit(DateTime at)
 {
 #pragma warning disable S1144 // EF Core sets it.
     public int Id { get; private set; }
 #pragma warning restore S1144
     public Concept Concept { get; init; } = null!;
+    /// <summary>Who opened it.</summary>
+    public Guid PersonId { get; init; }
     public DateTime At { get; private set; } = at;
+}
+
+/// <summary>Where one Person's reading of a journey stopped, to pick up there again.</summary>
+public class JourneyReading
+{
+    public Guid PersonId { get; init; }
+    /// <summary>The Concept they last opened, by its id.</summary>
+    public int ConceptId { get; set; }
 }
 
 /// <summary>Joins two explored Concepts that are not parent and child. Reads as "From label To".</summary>

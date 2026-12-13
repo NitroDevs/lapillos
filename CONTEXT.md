@@ -11,7 +11,8 @@ joined by Connections and Cross-links.
 _Avoid_: Session, project, exploration (as a noun)
 
 **Library**:
-All of an Owner's Knowledge Journeys, at `/journeys`: browsed by Subject and age, searched, and deleted.
+All of an Owner's Knowledge Journeys, at `/journeys`, and apart from them those other People shared: browsed by Subject
+and age, searched, and, for the Owner, deleted.
 _Avoid_: Dashboard
 
 **Subject**:
@@ -50,8 +51,9 @@ Highlight. It never changes. The map marks the reader's own as Yours.
 
 **Reader**:
 Who made a Concept that is not Suggested: their sign-in email with Access on, otherwise the name in the settings, or
-nobody. It never changes, and travels with a shared journey. The map marks a Concept as Yours when its Reader is the
-one reading, or nobody, and shows the other Reader's name otherwise.
+nobody. It never changes, and travels with a shared journey. A Concept also keeps the Person who made it, though not in
+a journey file. The map marks a Concept as Yours when that Person is the one reading, or, with no Person kept, when its
+Reader is the one reading or nobody, and shows the other Reader's name otherwise.
 
 **Visit**:
 One time the reader opened a Concept. Opening the same one again within the hour is the same Visit.
@@ -65,6 +67,10 @@ One step of a Replay: a Concept came to the map, the reader made a Visit, or bot
 
 **Owner**:
 The Person a Knowledge Journey belongs to. With no sign-in, the one admin made with the database.
+
+**Sharing**:
+A journey's choice of private, shared to read, or shared to edit, with every Person, those invited later too. It only
+ever widens, and the Owner alone chooses it. Each Person keeps their own Visits and place to pick up again.
 
 **Person**:
 Someone who can use the app, an admin or a reader, with a name and, to sign in, an email address. With no sign-in
