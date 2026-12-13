@@ -231,6 +231,7 @@ public partial class _20261213164010_CreateJourneys : Migration
                 Kind = table.Column<string>(type: "TEXT", nullable: true),
                 JourneyId = table.Column<Guid>(type: "TEXT", nullable: true),
                 ConceptId = table.Column<int>(type: "INTEGER", nullable: true),
+                PersonId = table.Column<Guid>(type: "TEXT", nullable: true),
                 InputTokens = table.Column<long>(type: "INTEGER", nullable: false),
                 CachedInputTokens = table.Column<long>(type: "INTEGER", nullable: false),
                 OutputTokens = table.Column<long>(type: "INTEGER", nullable: false),
@@ -252,6 +253,12 @@ public partial class _20261213164010_CreateJourneys : Migration
                     principalTable: "Journeys",
                     principalColumn: "Id",
                     onDelete: ReferentialAction.SetNull);
+                table.ForeignKey(
+                    name: "FK_ModelCalls_People_PersonId",
+                    column: x => x.PersonId,
+                    principalTable: "People",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
             });
 
         migrationBuilder.CreateTable(
@@ -492,6 +499,11 @@ public partial class _20261213164010_CreateJourneys : Migration
             name: "IX_ModelCalls_JourneyId",
             table: "ModelCalls",
             column: "JourneyId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_ModelCalls_PersonId_At",
+            table: "ModelCalls",
+            columns: new[] { "PersonId", "At" });
 
         migrationBuilder.CreateIndex(
             name: "IX_Passages_SectionId_Number",

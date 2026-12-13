@@ -282,6 +282,9 @@ partial class _20261213164010_CreateJourneys
                 b.Property<long>("OutputTokens")
                     .HasColumnType("INTEGER");
 
+                b.Property<Guid?>("PersonId")
+                    .HasColumnType("TEXT");
+
                 b.Property<string>("Provider")
                     .IsRequired()
                     .HasColumnType("TEXT");
@@ -296,6 +299,8 @@ partial class _20261213164010_CreateJourneys
                 b.HasIndex("ConceptId");
 
                 b.HasIndex("JourneyId");
+
+                b.HasIndex("PersonId", "At");
 
                 b.ToTable("ModelCalls");
             });
@@ -661,6 +666,11 @@ partial class _20261213164010_CreateJourneys
                     .WithMany()
                     .HasForeignKey("JourneyId")
                     .OnDelete(DeleteBehavior.SetNull);
+
+                b.HasOne("Lapillos.Person", null)
+                    .WithMany()
+                    .HasForeignKey("PersonId")
+                    .OnDelete(DeleteBehavior.Restrict);
             });
 
         modelBuilder.Entity("Lapillos.Passage", b =>

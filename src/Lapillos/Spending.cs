@@ -137,6 +137,8 @@ public class ModelCall(
     public Guid? JourneyId { get; set; }
     /// <summary>The Concept the reader asked at. Empty for a Retry, or once the Concept is deleted.</summary>
     public int? ConceptId { get; set; }
+    /// <summary>The Person who asked, whoever owns the journey. Kept when they are removed.</summary>
+    public Guid? PersonId { get; init; }
     public long InputTokens { get; private set; } = inputTokens;
     public long CachedInputTokens { get; private set; } = cachedInputTokens;
     /// <summary>The model's thinking included.</summary>
@@ -149,7 +151,11 @@ public class ModelCall(
 /// <summary>What some calls to the AI cost.</summary>
 /// <param name="Cost">In US dollars, an estimate. Leaves out calls to models with no price set.</param>
 /// <param name="Unpriced">Calls to models with no price set, whose cost isn't known.</param>
-public record CostView(decimal Cost, long InputTokens, long OutputTokens, int Calls, int Unpriced);
+public record CostView(decimal Cost, long InputTokens, long OutputTokens, int Calls, int Unpriced)
+{
+    /// <summary>No calls at all.</summary>
+    public static CostView None { get; } = new(0, 0, 0, 0, 0);
+}
 
 /// <summary>What one Concept cost, for every request made at it.</summary>
 public record ConceptCostView(string ConceptId, CostView Cost);
@@ -162,20 +168,31 @@ public record JourneyCostsView(CostView Total, IReadOnlyList<ConceptCostView> Co
 
 /// <summary>What the AI has cost the whole app, deleted journeys and Retries included.</summary>
 /// <param name="ThisMonth">Since the start of this calendar month, in UTC, as providers bill.</param>
-public record SpendingView(CostView Total, CostView ThisMonth, IReadOnlyList<ModelCostView> Models);
+/// <param name="People">Each Person's share, for the People who have asked for anything, removed People included.</param>
+public record SpendingView(
+    CostView Total, CostView ThisMonth, IReadOnlyList<ModelCostView> Models, IReadOnlyList<PersonCostView> People);
+
+/// <summary>One Person's share of what the AI has cost the app.</summary>
+public record PersonCostView(Guid Id, string Name, bool Removed, CostView Total, CostView ThisMonth);
+
+/// <summary>What one Person's own requests have cost, in all of their journeys.</summary>
+/// <param name="ThisMonth">Since the start of this calendar month, in UTC.</param>
+public record PersonCostsView(CostView Total, CostView ThisMonth);
 
 /// <summary>Records what each call to the AI used and cost, and adds it up.</summary>
 public class Spending(IServiceScopeFactory scopes, ModelPrices prices, TimeProvider time, ILogger<Spending> log)
 {
     /// <summary>Records calls made for a reader's request at a Concept, or for a Retry when it names none.</summary>
-    public async Task RecordAsync(IEnumerable<ModelUsage> calls, Guid? journeyId = null, int? conceptId = null, RequestKind? kind = null)
+    /// <param name="personId">The Person who asked.</param>
+    public async Task RecordAsync(
+        IEnumerable<ModelUsage> calls, Guid? personId, Guid? journeyId = null, int? conceptId = null, RequestKind? kind = null)
     {
         var at = time.GetUtcNow().UtcDateTime;
         List<ModelCall> rows = [.. calls.Select(u => new ModelCall(
             at, u.Provider, u.Model, u.InputTokens, u.CachedInputTokens, u.OutputTokens, u.ReasoningTokens,
             prices.For(u.Provider, u.Model, at)?.CostOf(u))
         {
-            Kind = kind, JourneyId = journeyId, ConceptId = conceptId,
+            Kind = kind, JourneyId = journeyId, ConceptId = conceptId, PersonId = personId,
         })];
         if (rows.Count == 0)
         {
@@ -235,15 +252,50 @@ public class Spending(IServiceScopeFactory scopes, ModelPrices prices, TimeProvi
             await ByModelAsync(calls, ct));
     }
 
-    /// <summary>What the AI has cost the whole app, in all and this month.</summary>
+    /// <summary>What the AI has cost the whole app, in all and this month, and each Person's share.</summary>
     public static async Task<SpendingView> AllAsync(LapillosDb db, DateTime now, CancellationToken ct)
     {
-        var month = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        var month = MonthOf(now);
+        var thisMonth = db.ModelCalls.Where(c => c.At >= month);
+        var total = await ByPersonAsync(db.ModelCalls, ct);
+        var monthly = await ByPersonAsync(thisMonth, ct);
+        var people = await db.People.AsNoTracking().Where(p => total.Keys.Contains(p.Id))
+            .Select(p => new { p.Id, p.Name, Removed = p.RemovedAt != null }).ToListAsync(ct);
         return new(
             await TotalAsync(db.ModelCalls, ct),
-            await TotalAsync(db.ModelCalls.Where(c => c.At >= month), ct),
-            await ByModelAsync(db.ModelCalls, ct));
+            await TotalAsync(thisMonth, ct),
+            await ByModelAsync(db.ModelCalls, ct),
+            [.. people
+                .Select(p => new PersonCostView(
+                    p.Id, p.Name, p.Removed, total[p.Id], monthly.GetValueOrDefault(p.Id) ?? CostView.None))
+                .OrderByDescending(p => p.ThisMonth.Cost).ThenByDescending(p => p.Total.Cost).ThenBy(p => p.Name, StringComparer.CurrentCulture)]);
     }
+
+    /// <summary>What one Person's own requests have cost, in all and this month.</summary>
+    public static async Task<PersonCostsView> ForPersonAsync(LapillosDb db, Guid personId, DateTime now, CancellationToken ct)
+    {
+        var month = MonthOf(now);
+        var theirs = db.ModelCalls.Where(c => c.PersonId == personId);
+        return new(await TotalAsync(theirs, ct), await TotalAsync(theirs.Where(c => c.At >= month), ct));
+    }
+
+    /// <summary>What each Person's requests have cost this month, for the People who asked for anything.</summary>
+    public static Task<Dictionary<Guid, CostView>> ThisMonthByPersonAsync(LapillosDb db, DateTime now, CancellationToken ct)
+    {
+        var month = MonthOf(now);
+        return ByPersonAsync(db.ModelCalls.Where(c => c.At >= month), ct);
+    }
+
+    /// <summary>The start of the calendar month, in UTC, as providers bill.</summary>
+    private static DateTime MonthOf(DateTime now) => new(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    private static async Task<Dictionary<Guid, CostView>> ByPersonAsync(IQueryable<ModelCall> calls, CancellationToken ct) =>
+        (await calls.Where(c => c.PersonId != null).GroupBy(c => c.PersonId!.Value).Select(g => new
+        {
+            Id = g.Key,
+            Totals = new Totals(
+                g.Sum(c => c.Cost ?? 0), g.Sum(c => c.InputTokens), g.Sum(c => c.OutputTokens), g.Count(), g.Count(c => c.Cost == null)),
+        }).ToListAsync(ct)).ToDictionary(p => p.Id, p => p.Totals.ToView());
 
     private sealed record Totals(decimal Cost, long InputTokens, long OutputTokens, int Calls, int Unpriced)
     {

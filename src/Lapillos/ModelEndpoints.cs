@@ -42,7 +42,8 @@ public static class ModelEndpoints
         // Retry: checks the key again, at no cost, and for a provider out of quota asks it for a few words, which costs
         // a small fraction of a cent. That request counts against the writing limit, and its cost is recorded.
         models.MapPost("{provider}/test", async (
-            string provider, ModelChoice choice, TimeProvider time, HttpResponse response, Spending spending, CancellationToken ct) =>
+            string provider, ModelChoice choice, TimeProvider time, HttpResponse response, Spending spending, CurrentPerson me,
+            CancellationToken ct) =>
         {
             if (choice.Find(provider) is not { } found)
             {
@@ -58,7 +59,7 @@ public static class ModelEndpoints
             }
             List<ModelUsage> used = [];
             await choice.RetryAsync(found, ct, used.Add);
-            await spending.RecordAsync(used);
+            await spending.RecordAsync(used, me.Id);
             return Results.Json(View(choice), JourneyEndpoints.Json);
         })
             .AdminOnly()

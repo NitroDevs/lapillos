@@ -140,6 +140,9 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             call.HasOne<KnowledgeJourney>().WithMany().HasForeignKey(c => c.JourneyId).OnDelete(DeleteBehavior.SetNull);
             call.HasOne<Concept>().WithMany().HasForeignKey(c => c.ConceptId).OnDelete(DeleteBehavior.SetNull);
             call.HasIndex(c => c.At);
+            // People are never deleted, only removed, so what they asked for stays theirs.
+            call.HasOne<Person>().WithMany().HasForeignKey(c => c.PersonId).OnDelete(DeleteBehavior.Restrict);
+            call.HasIndex(c => new { c.PersonId, c.At });
         });
         model.Entity<Person>(person =>
         {

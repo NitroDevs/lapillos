@@ -466,6 +466,10 @@ public static class SignIn
             return Results.Json(PersonView.Of(person), Json);
         });
 
+        // What their own requests have cost, in every journey they asked at.
+        me.MapGet("costs", async (CurrentPerson me, LapillosDb db, TimeProvider time, CancellationToken ct) =>
+            Results.Json(await Spending.ForPersonAsync(db, me.Id, time.GetUtcNow().UtcDateTime, ct), JourneyEndpoints.Json));
+
         me.MapGet("sessions", async (CurrentPerson me, LapillosDb db, CancellationToken ct) =>
             Results.Json((await db.Sessions.AsNoTracking()
                 .Where(s => s.PersonId == me.Id)

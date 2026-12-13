@@ -189,10 +189,6 @@ public static class JourneyEndpoints
         app.MapGet("/api/search", async (string? q, Subject? subject, JourneyAge? age, LapillosDb db, CurrentPerson me, CancellationToken ct) =>
             Results.Json(await ConceptSearch.FindAsync(db, me.Id, q, subject, age, ct), Json));
 
-        // What the AI has cost the whole app, every journey and Retry included, as the provider's bill would count it.
-        app.MapGet("/api/costs", async (LapillosDb db, TimeProvider time, CancellationToken ct) =>
-            Results.Json(await Spending.AllAsync(db, time.GetUtcNow().UtcDateTime, ct), Json)).AdminOnly();
-
         var journeys = app.MapGroup("/api/journeys");
 
         journeys.MapPost("", async (
@@ -218,12 +214,12 @@ public static class JourneyEndpoints
                 }
                 catch (LanguageModelException e)
                 {
-                    await spending.RecordAsync(used, kind: RequestKind.Picture);
+                    await spending.RecordAsync(used, me.Id, kind: RequestKind.Picture);
                     return Results.Json(new PictureProblem(e.Message), Json, statusCode: StatusCodes.Status502BadGateway);
                 }
                 if (name is null)
                 {
-                    await spending.RecordAsync(used, kind: RequestKind.Picture);
+                    await spending.RecordAsync(used, me.Id, kind: RequestKind.Picture);
                     return Results.Json(
                         new PictureProblem("The AI couldn't tell what the picture shows. Try another, or type what you're curious about."),
                         Json, statusCode: StatusCodes.Status422UnprocessableEntity);
@@ -254,7 +250,7 @@ public static class JourneyEndpoints
             string? reader = me.ReaderName;
             var journey = await writer.StartAsync(name, me.Id, chosen, reader, request.Anchor);
             // What naming it cost goes with the starting Concept.
-            await spending.RecordAsync(used, journey.Id, journey.Root.Id, RequestKind.Picture);
+            await spending.RecordAsync(used, me.Id, journey.Id, journey.Root.Id, RequestKind.Picture);
             return Results.Json(View.Of(journey, reader), Json);
         }).LimitWriting(c => Task.FromResult(c.GetArgument<StartRequest>(0).Picture is null));
 

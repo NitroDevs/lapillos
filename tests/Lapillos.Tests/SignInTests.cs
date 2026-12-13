@@ -50,7 +50,7 @@ public sealed class SignInTests : IAsyncDisposable
         Assert.Equal("admin", me.GetProperty("role").GetString());
         Assert.Equal(JsonValueKind.Null, me.GetProperty("email").ValueKind);
         Assert.Equal("Ada", started.GetProperty("reader").GetString());
-        Assert.Equal(HttpStatusCode.OK, (await app.Client.GetAsync("/api/costs")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await app.Client.GetAsync("/api/admin/costs")).StatusCode);
         Assert.Null(logs.Newest("SetupLink"));
     }
 
@@ -140,7 +140,7 @@ public sealed class SignInTests : IAsyncDisposable
         Assert.Equal(People.Owner, me.GetProperty("id").GetGuid());
         Assert.Equal("ada@example.com", me.GetProperty("email").GetString());
         Assert.False(me.GetProperty("emailConfirmed").GetBoolean());
-        Assert.Equal(HttpStatusCode.OK, (await app.Client.GetAsync("/api/costs")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await app.Client.GetAsync("/api/admin/costs")).StatusCode);
     }
 
     [Fact]
@@ -213,7 +213,7 @@ public sealed class SignInTests : IAsyncDisposable
         var reader = await AcceptReaderInviteAsync(app, "Bea", "bea@example.com");
 
         var me = await GetJsonAsync(reader, "/api/me");
-        var costs = await reader.GetAsync("/api/costs");
+        var costs = await reader.GetAsync("/api/admin/costs");
         var switched = await reader.PutAsJsonAsync("/api/models/current", new { provider = "scripted" });
         var tested = await reader.PostAsync("/api/models/gemini/test", null);
         var updated = await reader.PostAsync("/api/sources/git/repositories/NitroDevs/lapillos/update", null);

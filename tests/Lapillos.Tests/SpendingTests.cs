@@ -55,7 +55,7 @@ public class SpendingTests
         var spent = (await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{id}/costs")).GetProperty("total");
 
         (await app.Client.DeleteAsync($"/api/journeys/{id}")).EnsureSuccessStatusCode();
-        var all = await app.Client.GetFromJsonAsync<JsonElement>("/api/costs");
+        var all = await app.Client.GetFromJsonAsync<JsonElement>("/api/admin/costs");
 
         Assert.Equal(HttpStatusCode.NotFound, (await app.Client.GetAsync($"/api/journeys/{id}/costs")).StatusCode);
         Assert.Equal(spent.GetRawText(), all.GetProperty("total").GetRawText());
@@ -78,7 +78,7 @@ public class SpendingTests
     {
         await using var app = await RunningApp.StartAsync(Priced);
 
-        var all = await app.Client.GetFromJsonAsync<JsonElement>("/api/costs");
+        var all = await app.Client.GetFromJsonAsync<JsonElement>("/api/admin/costs");
 
         Assert.Equal(0, all.GetProperty("total").GetProperty("calls").GetInt32());
         Assert.Equal(0m, all.GetProperty("total").GetProperty("cost").GetDecimal());
@@ -91,10 +91,10 @@ public class SpendingTests
         await using var app = await RunningApp.StartAsync(Priced);
         var (id, root) = await StartAsync(app, "out of quota");
         await ExploreAsync(app, id, root);
-        int before = (await app.Client.GetFromJsonAsync<JsonElement>("/api/costs")).GetProperty("total").GetProperty("calls").GetInt32();
+        int before = (await app.Client.GetFromJsonAsync<JsonElement>("/api/admin/costs")).GetProperty("total").GetProperty("calls").GetInt32();
 
         (await app.Client.PostAsync("/api/models/Scripted/test", null)).EnsureSuccessStatusCode();
-        int after = (await app.Client.GetFromJsonAsync<JsonElement>("/api/costs")).GetProperty("total").GetProperty("calls").GetInt32();
+        int after = (await app.Client.GetFromJsonAsync<JsonElement>("/api/admin/costs")).GetProperty("total").GetProperty("calls").GetInt32();
 
         Assert.Equal(before + 1, after);
     }
