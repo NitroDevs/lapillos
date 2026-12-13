@@ -24,6 +24,7 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
     private readonly PublishedKeys published = new();
     private readonly Clock clock = new();
     private readonly string webRoot = Path.Combine(Path.GetTempPath(), $"lapillos-web-{Guid.NewGuid()}");
+    private readonly LogRecorder logs = new();
     private RunningApp? app;
 
     public CloudflareAccessTests() => published.Keys.Add(key);
@@ -180,7 +181,7 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
     public async Task When_the_keys_cant_be_read_nobody_is_let_in()
     {
         published.Unreachable = true;
-        var app = await StartAsync();
+        var app = await StartAsync(becomeAdmin: false);
 
         var response = await GetAsync(app, "/api/journeys", Token(key));
 
@@ -232,16 +233,50 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task The_reader_is_named_by_the_email_address_they_signed_in_with()
+    public async Task The_reader_is_the_person_with_the_email_access_signed_them_in_with()
     {
-        var app = await StartAsync("--Reader:Name", "Ada");
+        var app = await StartAsync("--Reader:Name", "Someone else");
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/journeys") { Content = JsonContent.Create(new { concept = "Lava" }) };
         request.Headers.Add(CloudflareAccess.TokenHeader, Token(key));
 
         var started = await (await app.Client.SendAsync(request)).Content.ReadFromJsonAsync<JsonElement>();
 
-        Assert.Equal(Email, started.GetProperty("reader").GetString());
-        Assert.Equal(Email, started.GetProperty("concepts")[0].GetProperty("reader").GetString());
+        Assert.Equal("Ada", started.GetProperty("reader").GetString());
+        Assert.Equal("Ada", started.GetProperty("concepts")[0].GetProperty("reader").GetString());
+    }
+
+    [Fact]
+    public async Task Someone_access_lets_in_who_isnt_a_person_here_is_told_they_havent_been_invited()
+    {
+        var app = await StartAsync();
+
+        var refused = await GetAsync(app, "/api/journeys", Token(key, email: "stranger@example.com"));
+        var status = await GetAsync(app, "/api/sign-in", Token(key, email: "stranger@example.com"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        Assert.Equal("notInvited", (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        var said = await status.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("access", said.GetProperty("mode").GetString());
+        Assert.Equal(JsonValueKind.Null, said.GetProperty("person").ValueKind);
+        Assert.Equal("stranger@example.com", said.GetProperty("accessEmail").GetString());
+    }
+
+    [Fact]
+    public async Task The_setup_link_binds_the_access_email_to_the_first_admin()
+    {
+        var app = await StartAsync(becomeAdmin: false);
+        var token = SetupToken();
+
+        var accepted = await SendAsync(app, HttpMethod.Post, "/api/invites/accept", new { token, name = "Ada", email = "other@example.com" });
+        var me = await (await GetAsync(app, "/api/me", Token(key))).Content.ReadFromJsonAsync<JsonElement>();
+        var again = await SendAsync(app, HttpMethod.Post, "/api/invites/accept", new { token, name = "Ada" });
+
+        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+        Assert.Equal(Email, me.GetProperty("email").GetString());
+        Assert.True(me.GetProperty("emailConfirmed").GetBoolean());
+        Assert.Equal("admin", me.GetProperty("role").GetString());
+        Assert.Equal(HttpStatusCode.Gone, again.StatusCode);
+        Assert.Equal("linkUsed", (await again.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
     }
 
     [Fact]
@@ -264,7 +299,7 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_held_database_is_deleted_only_by_someone_access_let_in()
+    public async Task A_held_database_is_deleted_only_by_someone_access_let_in_who_has_the_code_from_the_log()
     {
         Directory.CreateDirectory(webRoot);
         var database = Path.Combine(webRoot, "held.db");
@@ -275,17 +310,24 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
             command.CommandText = "CREATE TABLE Journeys (Id TEXT)";
             await command.ExecuteNonQueryAsync();
         }
-        var app = await StartAsync("--Database:Path", database);
+        var app = await StartAsync(becomeAdmin: false, "--Database:Path", database);
+        var code = logs.Newest("HeldDatabaseCode");
 
-        var refused = await app.Client.PostAsJsonAsync("/api/database/delete", new { confirm = "held.db" });
+        var refused = await app.Client.PostAsJsonAsync("/api/database/delete", new { confirm = "held.db", code });
         await AssertSignInAgainAsync(refused);
         Assert.Equal(HttpStatusCode.Unauthorized, (await app.Client.GetAsync("/api/database")).StatusCode);
+        var withoutCode = await SendAsync(app, HttpMethod.Post, "/api/database/delete", new { confirm = "held.db" });
+        var wrongCode = await SendAsync(app, HttpMethod.Post, "/api/database/delete", new { confirm = "held.db", code = "AAAAAAAAAAAA" });
+        Assert.Equal(HttpStatusCode.Forbidden, withoutCode.StatusCode);
+        Assert.Equal("codeRequired", (await withoutCode.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.Forbidden, wrongCode.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync(app, "/api/database/copy", Token(key))).StatusCode);
 
-        var request = new HttpRequestMessage(HttpMethod.Post, "/api/database/delete") { Content = JsonContent.Create(new { confirm = "held.db" }) };
-        request.Headers.Add(CloudflareAccess.TokenHeader, Token(key));
-        var deleted = await app.Client.SendAsync(request);
+        var deleted = await SendAsync(app, HttpMethod.Post, "/api/database/delete", new { confirm = "held.db", code });
 
         Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
+        // The new database has no admin who can sign in, so a setup link is printed for it.
+        Assert.NotNull(SetupToken());
     }
 
     [Fact]
@@ -304,20 +346,40 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
     [InlineData("Access:AllowedEmails", "reader@example.com;reader", "\"reader\", which is not an email address")]
     public async Task Access_on_without_its_settings_stops_the_server_starting(string setting, string value, string message)
     {
-        var refused = await Assert.ThrowsAsync<SettingsException>(() => StartAsync($"--{setting}={value}"));
+        var refused = await Assert.ThrowsAsync<SettingsException>(() => StartAsync(becomeAdmin: false, $"--{setting}={value}"));
 
         Assert.Contains(message, refused.Message);
     }
 
-    private async Task<RunningApp> StartAsync(params string[] settings)
+    private Task<RunningApp> StartAsync(params string[] settings) => StartAsync(becomeAdmin: true, settings);
+
+    /// <param name="becomeAdmin">Whether reader@example.com takes the setup link, as Ada, first.</param>
+    private async Task<RunningApp> StartAsync(bool becomeAdmin, params string[] settings)
     {
         Directory.CreateDirectory(webRoot);
         File.WriteAllText(Path.Combine(webRoot, "index.html"), "<!doctype html><title>Lapillos</title>");
         File.WriteAllText(Path.Combine(webRoot, "favicon.svg"), "<svg/>");
         app = await RunningApp.StartAsync(
-            s => s.AddKeyedSingleton<IDocumentRetriever>(CloudflareAccess.Certs, published).AddSingleton<TimeProvider>(clock),
-            ["--webroot", webRoot, "--Access:Enabled", "true", "--Access:TeamDomain", Team, "--Access:Audience", Audience, .. settings]);
+            s => s.AddKeyedSingleton<IDocumentRetriever>(CloudflareAccess.Certs, published).AddSingleton<TimeProvider>(clock)
+                .AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(logs),
+            ["--webroot", webRoot, "--SignIn:Mode", "Access", "--SignIn:PublicUrl", "https://lapillos.example.com",
+                "--Access:TeamDomain", Team, "--Access:Audience", Audience, .. settings]);
+        if (becomeAdmin)
+        {
+            var accepted = await SendAsync(app, HttpMethod.Post, "/api/invites/accept", new { token = SetupToken(), name = "Ada" });
+            Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+        }
         return app;
+    }
+
+    /// <summary>The token in the newest setup link in the log, after its <c>#</c>.</summary>
+    private string? SetupToken() => logs.Newest("SetupLink")?.Split('#')[1];
+
+    private Task<HttpResponseMessage> SendAsync(RunningApp app, HttpMethod method, string address, object body)
+    {
+        var request = new HttpRequestMessage(method, address) { Content = JsonContent.Create(body) };
+        request.Headers.Add(CloudflareAccess.TokenHeader, Token(key));
+        return app.Client.SendAsync(request);
     }
 
     /// <summary>What the web app looks for to ask the reader to sign in again.</summary>

@@ -49,7 +49,7 @@ public static class JourneyImport
     /// the same Access and other-site checks as the rest of the api.
     /// </summary>
     public static async Task<IResult> HandleAsync(
-        HttpRequest request, JourneyWriter writer, SourceRegistry sources, IReaderIdentity readers, CancellationToken ct)
+        HttpRequest request, JourneyWriter writer, SourceRegistry sources, CurrentPerson me, CancellationToken ct)
     {
         if (request.ContentLength > MaxBytes) return TooLarge();
         byte[] file;
@@ -68,9 +68,9 @@ public static class JourneyImport
 
         try
         {
-            var (journey, lastRead) = Build(Read(file), JourneyEndpoints.Me, DateTime.UtcNow, [.. sources.All.Select(s => s.Manifest.Id)]);
+            var (journey, lastRead) = Build(Read(file), me.Id, DateTime.UtcNow, [.. sources.All.Select(s => s.Manifest.Id)]);
             await writer.ImportAsync(journey, lastRead);
-            return Results.Json(View.Of(journey, readers.NameOf(request.HttpContext)), JourneyEndpoints.Json);
+            return Results.Json(View.Of(journey, me.ReaderName), JourneyEndpoints.Json);
         }
         catch (ImportException e)
         {
@@ -143,7 +143,7 @@ public static class JourneyImport
     /// and its Sections keep what every Source gave them.
     /// </param>
     public static (KnowledgeJourney Journey, Concept? LastRead) Build(
-        JourneyExport file, string ownerId, DateTime now, IReadOnlyCollection<string> usable)
+        JourneyExport file, Guid ownerId, DateTime now, IReadOnlyCollection<string> usable)
     {
         Require(file.Concepts.Count is > 0 and <= MaxConcepts, $"A journey has from 1 to {MaxConcepts} Concepts.");
         Require(file.CrossLinks.Count <= MaxCrossLinks, $"A journey has at most {MaxCrossLinks} Cross-links.");

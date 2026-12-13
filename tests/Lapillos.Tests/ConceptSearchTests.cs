@@ -71,7 +71,7 @@ public sealed class ConceptSearchTests : IDisposable
     public async Task Related_topics_that_were_never_explored_are_not_found()
     {
         var writer = Writer("Stomata dot every leaf.", "Stomata");
-        var journey = await writer.StartAsync("Leaf", "me");
+        var journey = await writer.StartAsync("Leaf", People.Owner);
         await Explore(writer, journey.Id, journey.Root.Id);
 
         Assert.Equal("Leaf", Assert.Single(await Search("stomata")).Name);
@@ -81,10 +81,10 @@ public sealed class ConceptSearchTests : IDisposable
     public async Task Symbols_in_names_like_cpp_are_part_of_the_word()
     {
         var writer = Writer("C++ adds templates to C.");
-        var cpp = await writer.StartAsync("C++", "me");
+        var cpp = await writer.StartAsync("C++", People.Owner);
         await Explore(writer, cpp.Id, cpp.Root.Id);
         var cobol = Writer("Cobol came first.");
-        var other = await cobol.StartAsync("Cobol", "me");
+        var other = await cobol.StartAsync("Cobol", People.Owner);
         await Explore(cobol, other.Id, other.Root.Id);
 
         Assert.Equal("C++", Assert.Single(await Search("c++")).Name);
@@ -95,12 +95,12 @@ public sealed class ConceptSearchTests : IDisposable
     public async Task More_text_is_found_once_it_is_written()
     {
         var writer = Writer("Leaves hold chlorophyll.");
-        var journey = await writer.StartAsync("Leaf", "me");
+        var journey = await writer.StartAsync("Leaf", People.Owner);
         await Explore(writer, journey.Id, journey.Root.Id);
         Assert.Empty(await Search("autumn"));
 
         var more = Writer("In autumn the green fades.");
-        await Finish(await more.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.TellMeMore));
+        await Finish(await more.AskAsync(journey.Id, People.Owner, journey.Root.Id, RequestKind.TellMeMore));
 
         Assert.Equal("Leaf", Assert.Single(await Search("autumn")).Name);
         Assert.Equal("Leaf", Assert.Single(await Search("chlorophyll")).Name);
@@ -111,7 +111,7 @@ public sealed class ConceptSearchTests : IDisposable
     {
         var leaf = await Leaf();
 
-        await Writer("").DeleteAsync(leaf, "me");
+        await Writer("").DeleteAsync(leaf, People.Owner);
 
         Assert.Empty(await Search("leaf"));
         await using var scope = services.CreateAsyncScope();
@@ -125,14 +125,14 @@ public sealed class ConceptSearchTests : IDisposable
         await Leaf();
 
         await using var scope = services.CreateAsyncScope();
-        Assert.Empty(await ConceptSearch.FindAsync(scope.ServiceProvider.GetRequiredService<LapillosDb>(), "you", "leaf"));
+        Assert.Empty(await ConceptSearch.FindAsync(scope.ServiceProvider.GetRequiredService<LapillosDb>(), Guid.NewGuid(), "leaf"));
     }
 
     /// <summary>Leaf, then Stomata, then Guard cells, each explored.</summary>
     private async Task<Guid> Leaf()
     {
         var writer = Writer("Leaves hold chlorophyll.", "Stomata");
-        var journey = await writer.StartAsync("Leaf", "me");
+        var journey = await writer.StartAsync("Leaf", People.Owner);
         await Explore(writer, journey.Id, journey.Root.Id);
         var stomata = await Explore(Writer("Pores that let air into a leaf.", "Guard cells"), journey.Id, await ChildOf(journey.Root.Id));
         await Explore(Writer("They open and close the pores of the stomata."), journey.Id, await ChildOf(stomata));
@@ -140,21 +140,21 @@ public sealed class ConceptSearchTests : IDisposable
 
         async Task<int> ChildOf(int parentId)
         {
-            var saved = (await writer.FindAsync(journey.Id, "me"))!;
+            var saved = (await writer.FindAsync(journey.Id, People.Owner))!;
             return saved.ChildrenOf(saved.Concepts.Single(c => c.Id == parentId)).Single().Id;
         }
     }
 
     private async Task<int> Explore(JourneyWriter writer, Guid journeyId, int conceptId)
     {
-        await Finish(await writer.AskAsync(journeyId, "me", conceptId, RequestKind.Explore));
+        await Finish(await writer.AskAsync(journeyId, People.Owner, conceptId, RequestKind.Explore));
         return conceptId;
     }
 
     private async Task<List<SearchResult>> Search(string text)
     {
         await using var scope = services.CreateAsyncScope();
-        return await ConceptSearch.FindAsync(scope.ServiceProvider.GetRequiredService<LapillosDb>(), "me", text);
+        return await ConceptSearch.FindAsync(scope.ServiceProvider.GetRequiredService<LapillosDb>(), People.Owner, text);
     }
 
     private JourneyWriter Writer(string text, params string[] topics)

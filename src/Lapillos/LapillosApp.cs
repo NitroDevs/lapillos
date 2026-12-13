@@ -11,8 +11,9 @@ public static class LapillosApp
     public static async Task<WebApplication> BuildAsync(string[] args, Action<IServiceCollection>? services = null)
     {
         var builder = WebApplication.CreateBuilder(args);
-        var access = builder.Configuration.AccessSettings();
-        StartupChecks.Check(builder.Configuration, builder.Environment, access);
+        var signIn = SignInSettings.Read(builder.Configuration);
+        var access = builder.Configuration.AccessSettings(signIn.Mode);
+        StartupChecks.Check(builder.Configuration, builder.Environment, signIn, access);
 
         builder.Services.AddLanguageModel(builder.Configuration);
         builder.Services.AddSources(builder.Configuration);
@@ -23,7 +24,7 @@ public static class LapillosApp
         builder.Services.AddSingleton<JourneyWriter>();
         builder.Services.AddWritingLimit(builder.Configuration);
         builder.Services.AddCloudflareAccess(access);
-        builder.Services.AddReaders();
+        builder.Services.AddSignIn(signIn);
 
         var databasePath = Path.Combine(builder.Environment.ContentRootPath, builder.Configuration["Database:Path"]!);
         Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
@@ -40,13 +41,20 @@ public static class LapillosApp
         var app = builder.Build();
 
         // Opens the database only if its version is one this build reads, and holds the api if not.
-        await app.Services.GetRequiredService<DatabaseGate>().OpenAsync(builder.Configuration.WhenUnsupportedSetting(), default);
+        var gate = app.Services.GetRequiredService<DatabaseGate>();
+        await gate.OpenAsync(builder.Configuration.WhenUnsupportedSetting(), default);
+        // While it is held, nobody can be looked up, so its choices need a code from the log; otherwise the sign-in is
+        // got ready, and the setup link made if no admin can sign in.
+        if (gate.IsHeld) app.Services.GetRequiredService<HeldDatabaseCode>().Make();
+        else await app.Services.GetRequiredService<SignInSetup>().PrepareAsync(default);
 
         app.UseContentSecurityPolicy();
         app.UseCloudflareAccess();
         app.UseSameSiteApi();
         app.UseDatabaseGate();
+        app.UseSignIn();
         app.MapDatabase();
+        app.MapSignIn();
         app.MapJourneys();
         app.MapSources();
         app.MapModels();

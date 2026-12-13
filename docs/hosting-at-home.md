@@ -12,7 +12,8 @@ project with a monthly budget, as in [Costs and limits](costs-and-limits.md). It
 on the network can read what passes between a browser and the server. **Keep it off the public internet**: don't
 forward the port on your router. To reach it from outside your home, use the Cloudflare Tunnel and Access setup in
 [Deploying](deploying.md), never a tunnel alone, and turn the server's Access check back on with
-`Access__Enabled=true` and Access's settings in `.env`.
+`SignIn__Mode=Access`, `SignIn__PublicUrl` and Access's settings in `.env`, then take the setup link from
+`docker compose logs` to become the first admin, as in [Deploying](deploying.md#first-deploy).
 
 You need Docker with Compose 2.24 or later (Docker Desktop, or Docker Engine with the compose plugin), git, and an
 API key for one AI provider.

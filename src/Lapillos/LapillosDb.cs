@@ -10,12 +10,18 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
 
     public DbSet<ModelCall> ModelCalls => Set<ModelCall>();
 
+    public DbSet<Person> People => Set<Person>();
+
+    public DbSet<Invite> Invites => Set<Invite>();
+
+    public DbSet<Session> Sessions => Set<Session>();
+
     /// <summary>
     /// Loads the map of a Knowledge Journey, or nothing if it does not exist or belongs to someone else. Text can
     /// be long, so only the Sections of the Concept <paramref name="withTextOf"/> are loaded, with its earlier text, and
     /// those that lead to it. Of the Visits, only the latest is.
     /// </summary>
-    public async Task<KnowledgeJourney?> FindJourneyAsync(Guid id, string ownerId, int? withTextOf = null) =>
+    public async Task<KnowledgeJourney?> FindJourneyAsync(Guid id, Guid ownerId, int? withTextOf = null) =>
         await Journeys
             .Include(j => j.Concepts.OrderBy(c => c.Id))
             .ThenInclude(c => c.Sections
@@ -57,6 +63,7 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
         model.Entity<KnowledgeJourney>(journey =>
         {
             journey.HasIndex(j => new { j.OwnerId, j.UpdatedAt });
+            journey.HasOne<Person>().WithMany().HasForeignKey(j => j.OwnerId).OnDelete(DeleteBehavior.Restrict);
             journey.HasMany(j => j.Concepts).WithOne().HasForeignKey("JourneyId").IsRequired();
             journey.HasMany(j => j.CrossLinks).WithOne().HasForeignKey("JourneyId").IsRequired();
             journey.HasMany(j => j.Visits).WithOne().HasForeignKey("JourneyId").IsRequired();
@@ -126,6 +133,42 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             call.HasOne<KnowledgeJourney>().WithMany().HasForeignKey(c => c.JourneyId).OnDelete(DeleteBehavior.SetNull);
             call.HasOne<Concept>().WithMany().HasForeignKey(c => c.ConceptId).OnDelete(DeleteBehavior.SetNull);
             call.HasIndex(c => c.At);
+        });
+        model.Entity<Person>(person =>
+        {
+            person.ToTable("People");
+            person.Property(p => p.Name).HasMaxLength(Readers.MaxName);
+            // Unique whatever its case, as SQLite compares it.
+            person.Property(p => p.Email).HasMaxLength(Lapillos.People.MaxEmail).UseCollation("NOCASE");
+            person.HasIndex(p => p.Email).IsUnique();
+            person.Property(p => p.Role).HasConversion<string>().HasMaxLength(10);
+            person.HasOne<Person>().WithMany().HasForeignKey(p => p.InvitedById).OnDelete(DeleteBehavior.Restrict);
+            // The owner, made with the database. The database sets when, and SignInSetup their name.
+            person.HasData(new Person
+            {
+                Id = Lapillos.People.Owner, Name = "", Role = PersonRole.Admin, CreatedAt = Lapillos.People.OwnerMadeAt,
+            });
+        });
+        model.Entity<Invite>(invite =>
+        {
+            invite.ToTable("Invites");
+            invite.Property(i => i.TokenHash).HasMaxLength(64);
+            invite.HasIndex(i => i.TokenHash).IsUnique();
+            invite.Property(i => i.Role).HasConversion<string>().HasMaxLength(10);
+            invite.Property(i => i.Email).HasMaxLength(Lapillos.People.MaxEmail).UseCollation("NOCASE");
+            invite.Property(i => i.Note).HasMaxLength(Lapillos.People.MaxNote);
+            invite.HasOne<Person>().WithMany().HasForeignKey(i => i.CreatedById).OnDelete(DeleteBehavior.Restrict);
+            invite.HasOne<Person>().WithMany().HasForeignKey(i => i.UsedById).OnDelete(DeleteBehavior.Restrict);
+            invite.Ignore(i => i.IsSetup);
+        });
+        model.Entity<Session>(session =>
+        {
+            session.ToTable("Sessions");
+            session.Property(s => s.TokenHash).HasMaxLength(64);
+            session.HasIndex(s => s.TokenHash).IsUnique();
+            session.Property(s => s.Device).HasMaxLength(Lapillos.People.MaxDevice);
+            session.Property(s => s.HowSignedIn).HasConversion<string>().HasMaxLength(20);
+            session.HasOne<Person>().WithMany().HasForeignKey(s => s.PersonId).OnDelete(DeleteBehavior.Cascade);
         });
         model.Entity<CrossLink>(link =>
         {

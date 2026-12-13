@@ -1,0 +1,32 @@
+using System.Collections.Concurrent;
+using Microsoft.Extensions.Logging;
+
+namespace Lapillos.Tests;
+
+/// <summary>
+/// Keeps what the server logs, so that a test can read what someone running it would read there, such as the setup link.
+/// </summary>
+public sealed class LogRecorder : ILoggerProvider
+{
+    private readonly ConcurrentQueue<IReadOnlyList<KeyValuePair<string, object?>>> entries = new();
+
+    /// <summary>The newest value logged under this name, such as <c>SetupLink</c>.</summary>
+    public string? Newest(string name) => entries.Reverse()
+        .SelectMany(e => e).Where(p => p.Key == name).Select(p => p.Value?.ToString()).FirstOrDefault();
+
+    public ILogger CreateLogger(string categoryName) => new Logger(this);
+
+    public void Dispose() { }
+
+    private sealed class Logger(LogRecorder recorder) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (state is IReadOnlyList<KeyValuePair<string, object?>> values) recorder.entries.Enqueue(values);
+        }
+    }
+}

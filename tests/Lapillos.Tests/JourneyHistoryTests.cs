@@ -26,7 +26,7 @@ public sealed class JourneyHistoryTests : IDisposable
     [Fact]
     public async Task A_history_tells_when_everything_came_to_the_map_and_where_the_reader_went()
     {
-        var journey = KnowledgeJourney.Start("Leaf", "me", Start);
+        var journey = KnowledgeJourney.Start("Leaf", People.Owner, Start);
         var leaf = journey.Root;
         journey.Open(leaf, Start);
         journey.AddSection(leaf, "Green.", "fake", Start.AddSeconds(5));
@@ -45,7 +45,7 @@ public sealed class JourneyHistoryTests : IDisposable
         }
 
         await using var reading = Open();
-        var history = (await JourneyHistory.FindAsync(reading, journey.Id, "me"))!;
+        var history = (await JourneyHistory.FindAsync(reading, journey.Id, People.Owner))!;
 
         Assert.Equal(
             [
@@ -59,6 +59,6 @@ public sealed class JourneyHistoryTests : IDisposable
             history.Visits);
         Assert.Equal([new($"l{journey.CrossLinks[0].Id}", Start.AddMinutes(5))], history.CrossLinks);
         Assert.All(history.Visits, v => Assert.Equal(DateTimeKind.Utc, v.At.Kind));
-        Assert.Null(await JourneyHistory.FindAsync(reading, journey.Id, "someone else"));
+        Assert.Null(await JourneyHistory.FindAsync(reading, journey.Id, Guid.NewGuid()));
     }
 }

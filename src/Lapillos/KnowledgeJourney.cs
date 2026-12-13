@@ -52,7 +52,8 @@ public class KnowledgeJourney
     private static readonly TimeSpan SameVisit = TimeSpan.FromHours(1);
 
     public Guid Id { get; private set; }
-    public string OwnerId { get; private set; } = "";
+    /// <summary>The Person it belongs to.</summary>
+    public Guid OwnerId { get; private set; }
     public DateTime StartedAt { get; private set; }
     /// <summary>When the content last changed. Opening a Concept does not count.</summary>
     public DateTime UpdatedAt { get; private set; }
@@ -77,11 +78,11 @@ public class KnowledgeJourney
 
     public Concept Root => Concepts.Single(c => c.Parent is null);
 
-    /// <param name="reader">Who started it, as <see cref="IReaderIdentity"/> names them.</param>
+    /// <param name="reader">Who started it, by the name of the Person who started it.</param>
     /// <param name="sources">The ids of the Sources to write from, in order.</param>
     /// <param name="anchor">The item of an explorable Source the journey starts from, if it does.</param>
     public static KnowledgeJourney Start(
-        string startingConcept, string ownerId, DateTime now, IEnumerable<string>? sources = null, string? reader = null,
+        string startingConcept, Guid ownerId, DateTime now, IEnumerable<string>? sources = null, string? reader = null,
         ConceptAnchor? anchor = null)
     {
         var journey = new KnowledgeJourney
@@ -97,7 +98,7 @@ public class KnowledgeJourney
     /// It counts as changed now, so that it shows first among the reader's journeys.
     /// </summary>
     public static KnowledgeJourney Imported(
-        string ownerId, DateTime startedAt, DateTime now, IEnumerable<string> sources, Subject? subject) => new()
+        Guid ownerId, DateTime startedAt, DateTime now, IEnumerable<string> sources, Subject? subject) => new()
     {
         Id = Guid.CreateVersion7(), OwnerId = ownerId, StartedAt = startedAt, UpdatedAt = now, Sources = [.. sources.Distinct()],
         Subject = subject,

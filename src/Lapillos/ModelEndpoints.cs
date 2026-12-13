@@ -11,7 +11,7 @@ public record ModelView(string Provider, string Model, ModelState State, string?
 public record SwitchModelRequest(string? Provider);
 
 /// <summary>
-/// Which providers can write, and switching between them, for every reader. Keys never leave the server: only the
+/// Which providers can write, and, for admins, switching between them for every reader. Keys never leave the server: only the
 /// providers' names, models and states are shown.
 /// </summary>
 public static class ModelEndpoints
@@ -33,7 +33,7 @@ public static class ModelEndpoints
             return await choice.SwitchAsync(provider, ct)
                 ? Results.Json(View(choice), JourneyEndpoints.Json)
                 : Results.Json(View(choice), JourneyEndpoints.Json, statusCode: StatusCodes.Status409Conflict);
-        });
+        }).AdminOnly();
 
         // Retry: checks the key again, at no cost, and for a provider out of quota asks it for a few words, which costs
         // a small fraction of a cent. That request counts against the writing limit, and its cost is recorded.
@@ -53,6 +53,7 @@ public static class ModelEndpoints
             await spending.RecordAsync(used);
             return Results.Json(View(choice), JourneyEndpoints.Json);
         })
+            .AdminOnly()
             .LimitWriting(c => Task.FromResult(
                 c.GetArgument<ModelChoice>(1).Find(c.GetArgument<string>(0)) is not { } p
                 || c.GetArgument<ModelChoice>(1).StatusOf(p).State != ModelState.OutOfQuota));

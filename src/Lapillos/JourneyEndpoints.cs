@@ -175,9 +175,6 @@ public static class View
 
 public static class JourneyEndpoints
 {
-    /// <summary>Everything belongs to one person until there is sign-in.</summary>
-    public const string Me = "me";
-
     private const int MaxQuestion = 300;
     private const int MaxHighlight = 1_000;
 
@@ -188,17 +185,17 @@ public static class JourneyEndpoints
 
     public static void MapJourneys(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/search", async (string? q, Subject? subject, JourneyAge? age, LapillosDb db, CancellationToken ct) =>
-            Results.Json(await ConceptSearch.FindAsync(db, Me, q, subject, age, ct), Json));
+        app.MapGet("/api/search", async (string? q, Subject? subject, JourneyAge? age, LapillosDb db, CurrentPerson me, CancellationToken ct) =>
+            Results.Json(await ConceptSearch.FindAsync(db, me.Id, q, subject, age, ct), Json));
 
         // What the AI has cost the whole app, every journey and Retry included, as the provider's bill would count it.
         app.MapGet("/api/costs", async (LapillosDb db, TimeProvider time, CancellationToken ct) =>
-            Results.Json(await Spending.AllAsync(db, time.GetUtcNow().UtcDateTime, ct), Json));
+            Results.Json(await Spending.AllAsync(db, time.GetUtcNow().UtcDateTime, ct), Json)).AdminOnly();
 
         var journeys = app.MapGroup("/api/journeys");
 
         journeys.MapPost("", async (
-            StartRequest request, JourneyWriter writer, SourceRegistry sources, IReaderIdentity readers, HttpContext http,
+            StartRequest request, JourneyWriter writer, SourceRegistry sources, CurrentPerson me, HttpContext http,
             ILanguageModel model, Spending spending) =>
         {
             var name = request.Concept;
@@ -236,8 +233,8 @@ public static class JourneyEndpoints
                 chosen = [source.Manifest.Id, .. chosen.Where(id => id != source.Manifest.Id)];
             }
             if (string.IsNullOrWhiteSpace(name) || name.Length > 200) return Results.BadRequest();
-            var reader = readers.NameOf(http);
-            var journey = await writer.StartAsync(name, Me, chosen, reader, request.Anchor);
+            var reader = me.ReaderName;
+            var journey = await writer.StartAsync(name, me.Id, chosen, reader, request.Anchor);
             // What naming it cost goes with the starting Concept.
             await spending.RecordAsync(used, journey.Id, journey.Root.Id, RequestKind.Picture);
             return Results.Json(View.Of(journey, reader), Json);
@@ -247,32 +244,33 @@ public static class JourneyEndpoints
             .WithMetadata(new RequestSizeLimitAttribute(JourneyImport.MaxBytes));
 
         journeys.MapGet("", async (
-            Subject? subject, JourneyAge? age, JourneySort? sort, int? skip, int? take, LapillosDb db, CancellationToken ct) =>
+            Subject? subject, JourneyAge? age, JourneySort? sort, int? skip, int? take, LapillosDb db, CurrentPerson me,
+            CancellationToken ct) =>
             Results.Json(await JourneyLibrary.FindAsync(
-                db, Me, DateTime.UtcNow, subject, age, sort ?? JourneySort.Latest, skip ?? 0, take ?? JourneyLibrary.MaxTake, ct), Json));
+                db, me.Id, DateTime.UtcNow, subject, age, sort ?? JourneySort.Latest, skip ?? 0, take ?? JourneyLibrary.MaxTake, ct), Json));
 
-        journeys.MapGet("{id:guid}", async (Guid id, JourneyWriter writer, IReaderIdentity readers, HttpContext http) =>
-            await writer.FindAsync(id, Me) is { } journey ? Results.Json(View.Of(journey, readers.NameOf(http)), Json) : Results.NotFound());
+        journeys.MapGet("{id:guid}", async (Guid id, JourneyWriter writer, CurrentPerson me) =>
+            await writer.FindAsync(id, me.Id) is { } journey ? Results.Json(View.Of(journey, me.ReaderName), Json) : Results.NotFound());
 
-        journeys.MapDelete("{id:guid}", async (Guid id, JourneyWriter writer) =>
-            await writer.DeleteAsync(id, Me) ? Results.NoContent() : Results.NotFound());
+        journeys.MapDelete("{id:guid}", async (Guid id, JourneyWriter writer, CurrentPerson me) =>
+            await writer.DeleteAsync(id, me.Id) ? Results.NoContent() : Results.NotFound());
 
         // personalText=false leaves out the text of Passages from the reader's own Sources, such as their Zotero library.
-        journeys.MapGet("{id:guid}/export", async (Guid id, LapillosDb db, CancellationToken ct, bool personalText = true) =>
-            await JourneyExport.FindAsync(db, id, Me, DateTime.UtcNow, ct, personalText) is { } export
+        journeys.MapGet("{id:guid}/export", async (Guid id, LapillosDb db, CurrentPerson me, CancellationToken ct, bool personalText = true) =>
+            await JourneyExport.FindAsync(db, id, me.Id, DateTime.UtcNow, ct, personalText) is { } export
                 ? Results.File(export.ToJson(), "application/json", JourneyExport.FileName(export.Journey.Name, export.ExportedAt))
                 : Results.NotFound());
 
         // What the AI has cost this journey so far, Concept by Concept. Estimates, from the prices in the settings.
-        journeys.MapGet("{id:guid}/costs", async (Guid id, LapillosDb db, CancellationToken ct) =>
-            await Spending.ForJourneyAsync(db, id, Me, ct) is { } costs ? Results.Json(costs, Json) : Results.NotFound());
+        journeys.MapGet("{id:guid}/costs", async (Guid id, LapillosDb db, CurrentPerson me, CancellationToken ct) =>
+            await Spending.ForJourneyAsync(db, id, me.Id, ct) is { } costs ? Results.Json(costs, Json) : Results.NotFound());
 
-        journeys.MapGet("{id:guid}/history", async (Guid id, LapillosDb db, CancellationToken ct) =>
-            await JourneyHistory.FindAsync(db, id, Me, ct) is { } history ? Results.Json(history, Json) : Results.NotFound());
+        journeys.MapGet("{id:guid}/history", async (Guid id, LapillosDb db, CurrentPerson me, CancellationToken ct) =>
+            await JourneyHistory.FindAsync(db, id, me.Id, ct) is { } history ? Results.Json(history, Json) : Results.NotFound());
 
-        journeys.MapGet("{id:guid}/concepts/{conceptId}/sections", async (Guid id, string conceptId, LapillosDb db, CancellationToken ct) =>
+        journeys.MapGet("{id:guid}/concepts/{conceptId}/sections", async (Guid id, string conceptId, LapillosDb db, CurrentPerson me, CancellationToken ct) =>
             Results.Json((await db.Journeys
-                .Where(j => j.Id == id && j.OwnerId == Me)
+                .Where(j => j.Id == id && j.OwnerId == me.Id)
                 .SelectMany(j => j.Concepts).Where(c => c.Id == IdOf(conceptId))
                 .SelectMany(c => c.Sections).OrderBy(s => s.Position)
                 .Include(s => s.Passages)
@@ -282,23 +280,23 @@ public static class JourneyEndpoints
                 .AsNoTracking()
                 .ToListAsync(ct)).Select(View.Of), Json));
 
-        journeys.MapPut("{id:guid}/last-read", async (Guid id, LastReadRequest request, JourneyWriter writer) =>
-            await writer.OpenAsync(id, Me, IdOf(request.ConceptId)) ? Results.NoContent() : Results.NotFound());
+        journeys.MapPut("{id:guid}/last-read", async (Guid id, LastReadRequest request, JourneyWriter writer, CurrentPerson me) =>
+            await writer.OpenAsync(id, me.Id, IdOf(request.ConceptId)) ? Results.NoContent() : Results.NotFound());
 
-        journeys.MapGet("{id:guid}/concepts/{conceptId}/versions", async (Guid id, string conceptId, LapillosDb db, CancellationToken ct) =>
-            await ConceptVersions.FindAsync(db, id, Me, IdOf(conceptId), ct) is { } versions ? Results.Json(versions, Json) : Results.NotFound());
+        journeys.MapGet("{id:guid}/concepts/{conceptId}/versions", async (Guid id, string conceptId, LapillosDb db, CurrentPerson me, CancellationToken ct) =>
+            await ConceptVersions.FindAsync(db, id, me.Id, IdOf(conceptId), ct) is { } versions ? Results.Json(versions, Json) : Results.NotFound());
 
         journeys.MapGet("{id:guid}/concepts/{conceptId}/versions/{version:int}/sections", async (
-            Guid id, string conceptId, int version, LapillosDb db, CancellationToken ct) =>
-            await ConceptVersions.SectionsAsync(db, id, Me, IdOf(conceptId), version, ct) is { Count: > 0 } sections
+            Guid id, string conceptId, int version, LapillosDb db, CurrentPerson me, CancellationToken ct) =>
+            await ConceptVersions.SectionsAsync(db, id, me.Id, IdOf(conceptId), version, ct) is { Count: > 0 } sections
                 ? Results.Json(sections.Select(View.Of), Json)
                 : Results.NotFound());
 
         journeys.MapPost("{id:guid}/concepts/{conceptId}/versions/{version:int}/restore", async (
-            Guid id, string conceptId, int version, JourneyWriter writer, LapillosDb db, CancellationToken ct) =>
-            await writer.RestoreAsync(id, Me, IdOf(conceptId), version) switch
+            Guid id, string conceptId, int version, JourneyWriter writer, LapillosDb db, CurrentPerson me, CancellationToken ct) =>
+            await writer.RestoreAsync(id, me.Id, IdOf(conceptId), version) switch
             {
-                JourneyWriter.Restored.Done => Results.Json(await ConceptVersions.FindAsync(db, id, Me, IdOf(conceptId), ct), Json),
+                JourneyWriter.Restored.Done => Results.Json(await ConceptVersions.FindAsync(db, id, me.Id, IdOf(conceptId), ct), Json),
                 JourneyWriter.Restored.Busy => Results.Conflict(),
                 _ => Results.NotFound(),
             });
@@ -309,50 +307,51 @@ public static class JourneyEndpoints
         MapAsk("moreTopics", RequestKind.MoreTopics);
 
         journeys.MapPost("{id:guid}/concepts/{conceptId}/question", async (
-            Guid id, string conceptId, QuestionRequest request, JourneyWriter writer, HttpResponse response, CancellationToken ct) =>
+            Guid id, string conceptId, QuestionRequest request, JourneyWriter writer, HttpResponse response, CancellationToken ct,
+            CurrentPerson me) =>
         {
             var question = OnOneLine(request.Question);
             if (question.Length is 0 or > MaxQuestion) response.StatusCode = StatusCodes.Status400BadRequest;
-            else await StreamAsync(await writer.AskAsync(id, Me, IdOf(conceptId), RequestKind.Question, question), response, ct);
+            else await StreamAsync(await writer.AskAsync(id, me.Id, IdOf(conceptId), RequestKind.Question, question), response, ct);
         }).LimitWriting();
 
         journeys.MapPost("{id:guid}/concepts/{conceptId}/ownTopic", async (
             Guid id, string conceptId, OwnTopicRequest request, JourneyWriter writer, HttpResponse response, CancellationToken ct,
-            IReaderIdentity readers) =>
+            CurrentPerson me) =>
             await StreamAsync(await writer.AskAsync(
-                id, Me, IdOf(conceptId), RequestKind.OwnTopic, section: request.Section, reader: readers.NameOf(response.HttpContext)),
+                id, me.Id, IdOf(conceptId), RequestKind.OwnTopic, section: request.Section, reader: me.ReaderName),
                 response, ct))
             // A Section already made into a topic is answered with that topic, and the model is not asked.
             .LimitWriting(c => c.GetArgument<JourneyWriter>(3).HasTopicAsync(
-                c.GetArgument<Guid>(0), Me, IdOf(c.GetArgument<string>(1)), c.GetArgument<OwnTopicRequest>(2).Section));
+                c.GetArgument<Guid>(0), CurrentPerson.Of(c.HttpContext).Id, IdOf(c.GetArgument<string>(1)), c.GetArgument<OwnTopicRequest>(2).Section));
 
         journeys.MapPost("{id:guid}/concepts/{conceptId}/highlight", async (
             Guid id, string conceptId, HighlightRequest request, JourneyWriter writer, HttpResponse response, CancellationToken ct,
-            IReaderIdentity readers) =>
+            CurrentPerson me) =>
         {
             var highlight = OnOneLine(request.Highlight);
             if (highlight.Length is 0 or > MaxHighlight || request.Start < 0) response.StatusCode = StatusCodes.Status400BadRequest;
             else await StreamAsync(await writer.AskAsync(
-                id, Me, IdOf(conceptId), RequestKind.Highlight, section: request.Section, highlight: highlight, start: request.Start,
-                reader: readers.NameOf(response.HttpContext)), response, ct);
+                id, me.Id, IdOf(conceptId), RequestKind.Highlight, section: request.Section, highlight: highlight, start: request.Start,
+                reader: me.ReaderName), response, ct);
         })
             // Words highlighted before lead to the topic they were given, and the model is not asked.
             .LimitWriting(c => c.GetArgument<JourneyWriter>(3).HasHighlightTopicAsync(
-                c.GetArgument<Guid>(0), Me, IdOf(c.GetArgument<string>(1)), OnOneLine(c.GetArgument<HighlightRequest>(2).Highlight)));
+                c.GetArgument<Guid>(0), CurrentPerson.Of(c.HttpContext).Id, IdOf(c.GetArgument<string>(1)), OnOneLine(c.GetArgument<HighlightRequest>(2).Highlight)));
 
         journeys.MapPost("{id:guid}/concepts/{conceptId}/refresh", async (
-            Guid id, string conceptId, JourneyWriter writer, HttpResponse response, CancellationToken ct) =>
-            await StreamAsync(await writer.RefreshAsync(id, Me, IdOf(conceptId)), response, ct))
+            Guid id, string conceptId, JourneyWriter writer, HttpResponse response, CancellationToken ct, CurrentPerson me) =>
+            await StreamAsync(await writer.RefreshAsync(id, me.Id, IdOf(conceptId)), response, ct))
             // Each Section written afresh counts, as each Section that other requests write does.
             .LimitWriting(pieces: c => c.GetArgument<JourneyWriter>(2).SectionCountAsync(
-                c.GetArgument<Guid>(0), Me, IdOf(c.GetArgument<string>(1))));
+                c.GetArgument<Guid>(0), CurrentPerson.Of(c.HttpContext).Id, IdOf(c.GetArgument<string>(1))));
 
         static string OnOneLine(string? text) =>
             string.Join(' ', (text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
         void MapAsk(string path, RequestKind kind) => journeys.MapPost($"{{id:guid}}/concepts/{{conceptId}}/{path}", async (
-            Guid id, string conceptId, JourneyWriter writer, HttpResponse response, CancellationToken ct) =>
-            await StreamAsync(await writer.AskAsync(id, Me, IdOf(conceptId), kind), response, ct)).LimitWriting();
+            Guid id, string conceptId, JourneyWriter writer, HttpResponse response, CancellationToken ct, CurrentPerson me) =>
+            await StreamAsync(await writer.AskAsync(id, me.Id, IdOf(conceptId), kind), response, ct)).LimitWriting();
 
         // Streams one JSON event per line.
         static async Task StreamAsync(JourneyWriter.Answer answer, HttpResponse response, CancellationToken ct)

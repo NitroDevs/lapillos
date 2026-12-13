@@ -14,7 +14,9 @@ src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept
   JourneyImport       Reads an exported journey, checking everything in it, into a new journey
   ConceptVersions     The versions of a Concept's text, kept when it is written afresh
   DatabaseVersion     The version stamped on the database and journey files, and what to do with a database of another
-  Readers             Who the reader is: their Access sign-in, or Reader:Name
+  People              People, invites and sessions, and the tokens in links and cookies
+  SignIn              Who each request is, in each sign-in mode, the setup link, and the sign-in api
+  Readers             The rules for a reader's name
   LapillosApp         The whole server, built from configuration, so that tests can run it
   WritingLimit        How much the model may be asked to write, at once and in an hour
   WebApp              Serves the built web app, when there is one

@@ -313,6 +313,6 @@ public static class SourceEndpoints
                     new { error = "tooSoon", message = "It was checked less than a minute ago." }, statusCode: StatusCodes.Status429TooManyRequests),
                 _ => Results.NotFound(),
             };
-        });
+        }).AdminOnly();
     }
 }

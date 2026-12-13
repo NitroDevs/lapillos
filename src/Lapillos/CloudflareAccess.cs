@@ -10,7 +10,7 @@ namespace Lapillos;
 /// Cloudflare Access, checked again by the server. Access lets a request through to the tunnel only after sign-in, and
 /// adds a token it signed, naming the Access application and the person. The server checks that token on every request,
 /// so that a tunnel left without Access, or any other way in, still lets nobody through. Set in the section
-/// <c>Access</c>. Off unless <c>Access:Enabled</c> is true, which the container image sets.
+/// <c>Access</c>. On in <c>SignIn:Mode=Access</c>, which the container image sets, and off otherwise.
 /// </summary>
 public class CloudflareAccess
 {
@@ -20,7 +20,8 @@ public class CloudflareAccess
     /// <summary>The key, among the services, of what reads Access's signing keys.</summary>
     public const string Certs = "access-certs";
 
-    public bool Enabled { get; set; }
+    /// <summary>Whether Access is checked: in Access mode only. Not read from the section, which no longer turns it on.</summary>
+    public bool Enabled { get; internal set; }
 
     /// <summary>The Cloudflare Zero Trust team domain, such as <c>myteam.cloudflareaccess.com</c>.</summary>
     public string? TeamDomain { get; set; }
@@ -217,8 +218,12 @@ public sealed class AccessCheck
 
 public static class CloudflareAccessServices
 {
-    public static CloudflareAccess AccessSettings(this IConfiguration config) =>
-        config.GetSection("Access").Get<CloudflareAccess>() ?? new();
+    public static CloudflareAccess AccessSettings(this IConfiguration config, SignInMode mode)
+    {
+        var access = config.GetSection("Access").Get<CloudflareAccess>() ?? new();
+        access.Enabled = mode == SignInMode.Access;
+        return access;
+    }
 
     public static IServiceCollection AddCloudflareAccess(this IServiceCollection services, CloudflareAccess access)
     {
@@ -264,7 +269,7 @@ public static class CloudflareAccessServices
                 await http.Response.WriteAsJsonAsync(new { code = refusal.Code, message = refusal.Message }, http.RequestAborted);
                 return;
             }
-            // Whom Access let in, for the reader's name on what they make.
+            // Whom Access let in, for the sign-in to find their Person.
             if (result.Email is { Length: > 0 } email) http.User = Readers.SignedIn(email, "CloudflareAccess");
             await next(http);
         });

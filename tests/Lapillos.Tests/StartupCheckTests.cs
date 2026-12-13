@@ -37,9 +37,10 @@ public class StartupCheckTests
     public async Task Every_setting_to_fix_is_named_at_once()
     {
         var refused = await Assert.ThrowsAsync<SettingsException>(() =>
-            RunningApp.StartAsync("--AllowedHosts", "*", "--Access:Enabled", "true"));
+            RunningApp.StartAsync("--AllowedHosts", "*", "--SignIn:Mode", "Access"));
 
         Assert.Contains("AllowedHosts includes", refused.Message);
+        Assert.Contains("SignIn:PublicUrl", refused.Message);
         Assert.Contains("Access:TeamDomain is not set", refused.Message);
         Assert.Contains("Access:Audience is not set", refused.Message);
         Assert.StartsWith("Lapillos won't start until these settings are fixed:", refused.Message);

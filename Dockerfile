@@ -35,11 +35,12 @@ COPY --chmod=755 deploy/start.sh /usr/local/bin/lapillos-start
 COPY --chmod=755 deploy/restore.sh /usr/local/bin/lapillos-restore
 # localhost only: nothing outside the container can reach the server, except through the tunnel.
 # The database goes on the disk mounted at /data.
-# The server checks Cloudflare Access's token on every request, and won't start until Access__TeamDomain and
-# Access__Audience are set. Only a setup without Access, such as compose.yaml at home, turns this off.
+# Sign-in is by Cloudflare Access: the server checks Access's token on every request, and won't start until
+# Access__TeamDomain, Access__Audience and SignIn__PublicUrl are set. Only a setup without Access, such as compose.yaml
+# at home, changes the mode.
 ENV ASPNETCORE_URLS=http://localhost:8080 \
     Database__Path=/data/lapillos.db \
-    Access__Enabled=true
+    SignIn__Mode=Access
 # The database lives here. Docker keeps an anonymous volume here when nothing else is mounted, so the journeys survive
 # a restart, though not removing the container. compose.yaml mounts a named volume, and Fly its disk.
 VOLUME /data

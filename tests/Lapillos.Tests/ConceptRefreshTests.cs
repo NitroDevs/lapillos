@@ -34,13 +34,13 @@ public sealed class ConceptRefreshTests : IDisposable
     {
         var model = new Model();
         var writer = Writer(model);
-        var journey = await writer.StartAsync("Lava", "me", [WikipediaSource.Id]);
+        var journey = await writer.StartAsync("Lava", People.Owner, [WikipediaSource.Id]);
         var lava = journey.Root.Id;
-        await Finish(await writer.AskAsync(journey.Id, "me", lava, RequestKind.Explore));
-        await Finish(await writer.AskAsync(journey.Id, "me", lava, RequestKind.Question, "Why is it hot?"));
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Explore));
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Question, "Why is it hot?"));
         model.Refreshing = true;
 
-        var events = await Finish(await writer.RefreshAsync(journey.Id, "me", lava));
+        var events = await Finish(await writer.RefreshAsync(journey.Id, People.Owner, lava));
 
         Assert.Equal(
             [
@@ -68,7 +68,7 @@ public sealed class ConceptRefreshTests : IDisposable
         Assert.Equal([new WriterView("test", "Test")], versions[0].Writers);
         Assert.Equal(["Old.[1]", "### Why is it hot?\n\nOld.[1]"], (await SectionsOf(journey.Id, lava, 1)).Select(s => s.Text));
         // The Concept's map and summary are left as they were.
-        var saved = (await writer.FindAsync(journey.Id, "me"))!;
+        var saved = (await writer.FindAsync(journey.Id, People.Owner))!;
         Assert.Equal(5, saved.Concepts.Count);
         Assert.Equal("Green.", saved.Root.Summary);
         Assert.False(saved.Root.IsWriting);
@@ -79,14 +79,14 @@ public sealed class ConceptRefreshTests : IDisposable
     {
         var model = new Model();
         var writer = Writer(model);
-        var journey = await writer.StartAsync("Lava", "me");
-        await Finish(await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.Explore));
-        await Finish(await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.TellMeMore));
-        await Finish(await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.TellMeMore));
+        var journey = await writer.StartAsync("Lava", People.Owner);
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, journey.Root.Id, RequestKind.Explore));
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, journey.Root.Id, RequestKind.TellMeMore));
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, journey.Root.Id, RequestKind.TellMeMore));
         var before = model.Chosen;
         model.Refreshing = true;
 
-        await Finish(await writer.RefreshAsync(journey.Id, "me", journey.Root.Id));
+        await Finish(await writer.RefreshAsync(journey.Id, People.Owner, journey.Root.Id));
 
         Assert.Equal(before + 1, model.Chosen);
     }
@@ -96,13 +96,13 @@ public sealed class ConceptRefreshTests : IDisposable
     {
         var model = new Model();
         var writer = Writer(model);
-        var journey = await writer.StartAsync("Lava", "me");
-        await Finish(await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.Explore));
-        await Finish(await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.TellMeMore));
+        var journey = await writer.StartAsync("Lava", People.Owner);
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, journey.Root.Id, RequestKind.Explore));
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, journey.Root.Id, RequestKind.TellMeMore));
         model.Refreshing = true;
         model.FailAfter = 1;
 
-        var events = await Finish(await writer.RefreshAsync(journey.Id, "me", journey.Root.Id));
+        var events = await Finish(await writer.RefreshAsync(journey.Id, People.Owner, journey.Root.Id));
 
         var failed = Assert.IsType<FailedEvent>(events[^1]);
         Assert.Equal((FailedEvent.OutOfQuota, "Test"), (failed.Code, failed.Provider));
@@ -113,7 +113,7 @@ public sealed class ConceptRefreshTests : IDisposable
 
         // The Concept is free again, so the reader can try again.
         model.FailAfter = null;
-        Assert.IsType<FinishedEvent>((await Finish(await writer.RefreshAsync(journey.Id, "me", journey.Root.Id)))[^1]);
+        Assert.IsType<FinishedEvent>((await Finish(await writer.RefreshAsync(journey.Id, People.Owner, journey.Root.Id)))[^1]);
     }
 
     [Fact]
@@ -121,13 +121,13 @@ public sealed class ConceptRefreshTests : IDisposable
     {
         var model = new Model();
         var writer = Writer(model);
-        var journey = await writer.StartAsync("Lava", "me");
+        var journey = await writer.StartAsync("Lava", People.Owner);
         var lava = journey.Root.Id;
-        await Finish(await writer.AskAsync(journey.Id, "me", lava, RequestKind.Explore));
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Explore));
         model.Refreshing = true;
-        await Finish(await writer.RefreshAsync(journey.Id, "me", lava));
+        await Finish(await writer.RefreshAsync(journey.Id, People.Owner, lava));
 
-        Assert.Equal(JourneyWriter.Restored.Done, await writer.RestoreAsync(journey.Id, "me", lava, 1));
+        Assert.Equal(JourneyWriter.Restored.Done, await writer.RestoreAsync(journey.Id, People.Owner, lava, 1));
 
         Assert.Equal(["Old."], await TextOf(journey.Id, lava));
         Assert.Equal([(2, false), (1, true)], (await Versions(journey.Id, lava))!.Select(v => (v.Version, v.Current)));
@@ -136,18 +136,18 @@ public sealed class ConceptRefreshTests : IDisposable
 
         // More asked for now joins the text brought back.
         model.Refreshing = false;
-        await Finish(await writer.AskAsync(journey.Id, "me", lava, RequestKind.TellMeMore));
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.TellMeMore));
         Assert.Equal([(2, false, 1), (1, true, 2)], (await Versions(journey.Id, lava))!.Select(v => (v.Version, v.Current, v.Sections)));
 
-        Assert.Equal(JourneyWriter.Restored.Done, await writer.RestoreAsync(journey.Id, "me", lava, 2));
+        Assert.Equal(JourneyWriter.Restored.Done, await writer.RestoreAsync(journey.Id, People.Owner, lava, 2));
         Assert.Equal(["Fresh."], await TextOf(journey.Id, lava));
-        Assert.Equal(JourneyWriter.Restored.Done, await writer.RestoreAsync(journey.Id, "me", lava, 2));
-        Assert.Equal(JourneyWriter.Restored.NotFound, await writer.RestoreAsync(journey.Id, "me", lava, 3));
-        Assert.Equal(JourneyWriter.Restored.NotFound, await writer.RestoreAsync(journey.Id, "you", lava, 1));
+        Assert.Equal(JourneyWriter.Restored.Done, await writer.RestoreAsync(journey.Id, People.Owner, lava, 2));
+        Assert.Equal(JourneyWriter.Restored.NotFound, await writer.RestoreAsync(journey.Id, People.Owner, lava, 3));
+        Assert.Equal(JourneyWriter.Restored.NotFound, await writer.RestoreAsync(journey.Id, Guid.NewGuid(), lava, 1));
 
         // Writing it afresh again makes a third Version.
         model.Refreshing = true;
-        Assert.Equal(3, (await Finish(await writer.RefreshAsync(journey.Id, "me", lava))).OfType<RefreshedEvent>().Single().Version);
+        Assert.Equal(3, (await Finish(await writer.RefreshAsync(journey.Id, People.Owner, lava))).OfType<RefreshedEvent>().Single().Version);
         Assert.Equal([3, 2, 1], (await Versions(journey.Id, lava))!.Select(v => v.Version));
     }
 
@@ -156,17 +156,17 @@ public sealed class ConceptRefreshTests : IDisposable
     {
         var model = new Model();
         var writer = Writer(model);
-        var journey = await writer.StartAsync("Lava", "me");
+        var journey = await writer.StartAsync("Lava", People.Owner);
         var lava = journey.Root.Id;
-        await Finish(await writer.AskAsync(journey.Id, "me", lava, RequestKind.Explore));
-        await Finish(await writer.AskAsync(journey.Id, "me", lava, RequestKind.TellMeMore));
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Explore));
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.TellMeMore));
         model.TopicName = "Magma";
-        await Finish(await writer.AskAsync(journey.Id, "me", lava, RequestKind.OwnTopic, section: 1));
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.OwnTopic, section: 1));
         model.TopicName = "Pumice";
-        await Finish(await writer.AskAsync(journey.Id, "me", lava, RequestKind.Highlight, section: 0, highlight: "Old", start: 0));
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Highlight, section: 0, highlight: "Old", start: 0));
         model.Refreshing = true;
 
-        await Finish(await writer.RefreshAsync(journey.Id, "me", lava));
+        await Finish(await writer.RefreshAsync(journey.Id, People.Owner, lava));
 
         var now = await SectionsOf(journey.Id, lava, 2);
         Assert.Equal([null, "Magma"], now.Select(s => s.Topic?.Name));
@@ -174,10 +174,10 @@ public sealed class ConceptRefreshTests : IDisposable
         var before = await SectionsOf(journey.Id, lava, 1);
         Assert.Equal("Pumice", Assert.Single(before[0].Highlights).Topic.Name);
         // Asking again for the topic of the rewritten Section names no new one.
-        Assert.True(await writer.HasTopicAsync(journey.Id, "me", lava, 1));
+        Assert.True(await writer.HasTopicAsync(journey.Id, People.Owner, lava, 1));
 
-        Assert.Equal(JourneyWriter.Restored.Done, await writer.RestoreAsync(journey.Id, "me", lava, 1));
-        Assert.True(await writer.HasHighlightTopicAsync(journey.Id, "me", lava, "Old"));
+        Assert.Equal(JourneyWriter.Restored.Done, await writer.RestoreAsync(journey.Id, People.Owner, lava, 1));
+        Assert.True(await writer.HasHighlightTopicAsync(journey.Id, People.Owner, lava, "Old"));
     }
 
     [Fact]
@@ -186,28 +186,28 @@ public sealed class ConceptRefreshTests : IDisposable
         var gate = new TaskCompletionSource();
         var model = new Model();
         var writer = Writer(model);
-        var journey = await writer.StartAsync("Lava", "me");
+        var journey = await writer.StartAsync("Lava", People.Owner);
         var lava = journey.Root.Id;
 
-        var unexplored = await writer.RefreshAsync(journey.Id, "me", lava);
+        var unexplored = await writer.RefreshAsync(journey.Id, People.Owner, lava);
         Assert.Equal((true, null), (unexplored.Found, unexplored.Events));
-        Assert.False((await writer.RefreshAsync(journey.Id, "you", lava)).Found);
-        Assert.False((await writer.RefreshAsync(journey.Id, "me", 999)).Found);
+        Assert.False((await writer.RefreshAsync(journey.Id, Guid.NewGuid(), lava)).Found);
+        Assert.False((await writer.RefreshAsync(journey.Id, People.Owner, 999)).Found);
 
-        await Finish(await writer.AskAsync(journey.Id, "me", lava, RequestKind.Explore));
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Explore));
         model.Refreshing = true;
-        await Finish(await writer.RefreshAsync(journey.Id, "me", lava));
+        await Finish(await writer.RefreshAsync(journey.Id, People.Owner, lava));
         model.Gate = gate.Task;
-        var writing = await writer.RefreshAsync(journey.Id, "me", lava);
+        var writing = await writer.RefreshAsync(journey.Id, People.Owner, lava);
 
-        Assert.Null((await writer.RefreshAsync(journey.Id, "me", lava)).Events);
-        Assert.Null((await writer.AskAsync(journey.Id, "me", lava, RequestKind.TellMeMore)).Events);
-        Assert.Equal(JourneyWriter.Restored.Busy, await writer.RestoreAsync(journey.Id, "me", lava, 1));
-        Assert.Equal(ExplorationStatus.Reading, (await writer.FindAsync(journey.Id, "me"))!.Root.Status);
+        Assert.Null((await writer.RefreshAsync(journey.Id, People.Owner, lava)).Events);
+        Assert.Null((await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.TellMeMore)).Events);
+        Assert.Equal(JourneyWriter.Restored.Busy, await writer.RestoreAsync(journey.Id, People.Owner, lava, 1));
+        Assert.Equal(ExplorationStatus.Reading, (await writer.FindAsync(journey.Id, People.Owner))!.Root.Status);
         Assert.Equal(["Fresh."], await TextOf(journey.Id, lava));
         gate.SetResult();
         await Finish(writing);
-        Assert.Equal(JourneyWriter.Restored.Done, await writer.RestoreAsync(journey.Id, "me", lava, 1));
+        Assert.Equal(JourneyWriter.Restored.Done, await writer.RestoreAsync(journey.Id, People.Owner, lava, 1));
     }
 
     [Fact]
@@ -215,12 +215,12 @@ public sealed class ConceptRefreshTests : IDisposable
     {
         var model = new Model();
         var writer = Writer(model);
-        var journey = await writer.StartAsync("Lava", "me", [WikipediaSource.Id]);
-        await Finish(await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.Explore));
+        var journey = await writer.StartAsync("Lava", People.Owner, [WikipediaSource.Id]);
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, journey.Root.Id, RequestKind.Explore));
         model.Refreshing = true;
-        await Finish(await writer.RefreshAsync(journey.Id, "me", journey.Root.Id));
+        await Finish(await writer.RefreshAsync(journey.Id, People.Owner, journey.Root.Id));
 
-        Assert.True(await writer.DeleteAsync(journey.Id, "me"));
+        Assert.True(await writer.DeleteAsync(journey.Id, People.Owner));
 
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
@@ -233,18 +233,18 @@ public sealed class ConceptRefreshTests : IDisposable
     {
         var model = new Model();
         var writer = Writer(model);
-        var journey = await writer.StartAsync("Lava", "me");
-        await Finish(await writer.AskAsync(journey.Id, "me", journey.Root.Id, RequestKind.Explore));
+        var journey = await writer.StartAsync("Lava", People.Owner);
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, journey.Root.Id, RequestKind.Explore));
         model.Refreshing = true;
-        await Finish(await writer.RefreshAsync(journey.Id, "me", journey.Root.Id));
+        await Finish(await writer.RefreshAsync(journey.Id, People.Owner, journey.Root.Id));
 
         await using var scope = services.CreateAsyncScope();
         var export = (await JourneyExport.FindAsync(
-            scope.ServiceProvider.GetRequiredService<LapillosDb>(), journey.Id, "me", DateTime.UtcNow))!;
+            scope.ServiceProvider.GetRequiredService<LapillosDb>(), journey.Id, People.Owner, DateTime.UtcNow))!;
 
         var section = Assert.Single(export.Concepts[0].Sections);
         Assert.Equal(("Fresh.", "test", "Test"), (section.Text, section.Model, section.Provider));
-        var (imported, _) = JourneyImport.Build(JourneyImport.Read(export.ToJson()), "me", DateTime.UtcNow, usable: [WikipediaSource.Id]);
+        var (imported, _) = JourneyImport.Build(JourneyImport.Read(export.ToJson()), People.Owner, DateTime.UtcNow, usable: [WikipediaSource.Id]);
         await writer.ImportAsync(imported, null);
         var version = Assert.Single((await Versions(imported.Id, imported.Root.Id))!);
         Assert.Equal((1, true, 1), (version.Version, version.Current, version.Sections));
@@ -309,21 +309,21 @@ public sealed class ConceptRefreshTests : IDisposable
     private async Task<string[]> TextOf(Guid journeyId, int conceptId)
     {
         await using var scope = services.CreateAsyncScope();
-        var journey = await scope.ServiceProvider.GetRequiredService<LapillosDb>().FindJourneyAsync(journeyId, "me", conceptId);
+        var journey = await scope.ServiceProvider.GetRequiredService<LapillosDb>().FindJourneyAsync(journeyId, People.Owner, conceptId);
         return [.. journey!.Concepts.Single(c => c.Id == conceptId).Sections.OrderBy(s => s.Position).Select(s => s.Text)];
     }
 
     private async Task<IReadOnlyList<VersionView>?> Versions(Guid journeyId, int conceptId)
     {
         await using var scope = services.CreateAsyncScope();
-        return await ConceptVersions.FindAsync(scope.ServiceProvider.GetRequiredService<LapillosDb>(), journeyId, "me", conceptId);
+        return await ConceptVersions.FindAsync(scope.ServiceProvider.GetRequiredService<LapillosDb>(), journeyId, People.Owner, conceptId);
     }
 
     private async Task<List<SectionView>> SectionsOf(Guid journeyId, int conceptId, int version)
     {
         await using var scope = services.CreateAsyncScope();
         return [.. (await ConceptVersions.SectionsAsync(
-            scope.ServiceProvider.GetRequiredService<LapillosDb>(), journeyId, "me", conceptId, version)).Select(View.Of)];
+            scope.ServiceProvider.GetRequiredService<LapillosDb>(), journeyId, People.Owner, conceptId, version)).Select(View.Of)];
     }
 
     private async Task<int> SearchCount(string word)

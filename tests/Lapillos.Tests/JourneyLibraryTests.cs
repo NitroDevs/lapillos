@@ -76,8 +76,8 @@ public sealed class JourneyLibraryTests : IDisposable
     {
         await SaveThree();
 
-        var first = await JourneyLibrary.FindAsync(db, "me", Now, take: 2);
-        var second = await JourneyLibrary.FindAsync(db, "me", Now, skip: 2, take: 2);
+        var first = await JourneyLibrary.FindAsync(db, People.Owner, Now, take: 2);
+        var second = await JourneyLibrary.FindAsync(db, People.Owner, Now, skip: 2, take: 2);
 
         Assert.Equal(3, first.Total);
         Assert.Equal(["Jazz", "Basalt", "Algebra"], first.Journeys.Concat(second.Journeys).Select(j => j.Name));
@@ -88,7 +88,7 @@ public sealed class JourneyLibraryTests : IDisposable
     {
         await SaveThree();
 
-        var page = await JourneyLibrary.FindAsync(db, "you", Now);
+        var page = await JourneyLibrary.FindAsync(db, Guid.NewGuid(), Now);
 
         Assert.Equal((0, 0, 0), (page.Total, page.Subjects.Count, page.Journeys.Count));
     }
@@ -98,16 +98,16 @@ public sealed class JourneyLibraryTests : IDisposable
     {
         await SaveThree();
 
-        Assert.Equal(3, (await ConceptSearch.FindAsync(db, "me", "about")).Count);
-        Assert.Equal("Jazz", Assert.Single(await ConceptSearch.FindAsync(db, "me", "about", Subject.Arts)).Name);
+        Assert.Equal(3, (await ConceptSearch.FindAsync(db, People.Owner, "about")).Count);
+        Assert.Equal("Jazz", Assert.Single(await ConceptSearch.FindAsync(db, People.Owner, "about", Subject.Arts)).Name);
         // Measured from today rather than from Now, so only the order of magnitude matters.
-        Assert.Empty(await ConceptSearch.FindAsync(db, "me", "about", Subject.MathsAndComputing, JourneyAge.PastWeek));
+        Assert.Empty(await ConceptSearch.FindAsync(db, People.Owner, "about", Subject.MathsAndComputing, JourneyAge.PastWeek));
     }
 
     [Fact]
     public void The_subject_comes_from_the_start_and_is_kept()
     {
-        var journey = KnowledgeJourney.Start("Leaf", "me", Now);
+        var journey = KnowledgeJourney.Start("Leaf", People.Owner, Now);
         journey.AddSection(journey.Root, "Text.", "fake", Now);
         journey.Connect(journey.Root, "Green.", [], [new("Paper", "w")], Now, Subject.LivingThings);
         var paper = journey.Concepts[1];
@@ -128,7 +128,7 @@ public sealed class JourneyLibraryTests : IDisposable
     private async Task Save(string name, Subject? subject, int daysAgo, params string[] others)
     {
         var at = Now.AddDays(-daysAgo);
-        var journey = KnowledgeJourney.Start(name, "me", at);
+        var journey = KnowledgeJourney.Start(name, People.Owner, at);
         if (subject is not null)
         {
             Write(journey.Root);
@@ -143,5 +143,5 @@ public sealed class JourneyLibraryTests : IDisposable
     }
 
     private Task<LibraryPage> Find(Subject? subject = null, JourneyAge? age = null, JourneySort sort = JourneySort.Latest) =>
-        JourneyLibrary.FindAsync(db, "me", Now, subject, age, sort);
+        JourneyLibrary.FindAsync(db, People.Owner, Now, subject, age, sort);
 }

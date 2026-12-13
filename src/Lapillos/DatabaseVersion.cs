@@ -20,9 +20,9 @@ public static class DataVersion
     /// file's own versions, 5 to 7, so that a file exported before keeps meaning what it did. Version 8 is the first that
     /// stamps the database. Version 9 keeps each Section's Sources in a table of their own and gives every Passage the same
     /// fields whatever its Source. Version 10 can tie a Concept to an item of an explorable Source, such as a project in a
-    /// code repository.
+    /// code repository. Version 11 keeps People, their Invites and Sessions, and gives each journey a Person as its owner.
     /// </summary>
-    public const int Current = 10;
+    public const int Current = 11;
 }
 
 /// <summary>One step from a version of the database to the next. It is run on a copy, which replaces the database only
@@ -101,7 +101,8 @@ public record DatabaseStatus(
 
 /// <summary>A request to delete or rename the held database.</summary>
 /// <param name="Confirm">The database's file name, as <see cref="DatabaseStatus.File"/> gives it.</param>
-public record DatabaseChoiceRequest(string? Confirm);
+/// <param name="Code">With sign-in on, the code the server printed in its log when it held the database.</param>
+public record DatabaseChoiceRequest(string? Confirm, string? Code = null);
 
 /// <summary>
 /// Opens the database at startup only when its version is one this build reads. A database with no file yet, or an empty
@@ -312,6 +313,9 @@ public sealed class DatabaseGate(
         await using (var db = Open(making))
         {
             await db.Database.MigrateAsync(ct);
+            // The owner is made with the database.
+            await db.People.Where(p => p.Id == People.Owner)
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.CreatedAt, time.GetUtcNow().UtcDateTime), ct);
             await StampAsync(db, DataVersion.Current, ct);
         }
         MoveParts(making, file.Path);
@@ -440,32 +444,43 @@ public static class DatabaseEndpoints
 
     public static void MapDatabase(this IEndpointRouteBuilder app)
     {
-        var database = app.MapGroup("/api/database");
+        // Open to all: with sign-in on, nobody can be looked up while the database is held, so the choices check the
+        // held database's code instead, and do nothing while the server uses its database.
+        var database = app.MapGroup("/api/database").OpenToAll();
         database.MapGet("", (DatabaseGate gate, HttpContext http) =>
         {
             http.Response.Headers.CacheControl = "no-store";
             return Results.Json(gate.Status(), Json);
         });
-        database.MapGet("copy", async (DatabaseGate gate, HttpContext http, CancellationToken ct) =>
+        database.MapGet("copy", async (string? code, DatabaseGate gate, HeldDatabaseCode heldCode, HttpContext http, CancellationToken ct) =>
         {
+            if (gate.IsHeld && !heldCode.Accepts(code)) return CodeRequired("download");
             if (await gate.CopyAsync(ct) is not var (zip, name))
                 return Results.Json(new { code = NotHeld, message = "Lapillos is using its database, so there is no held database to copy." },
                     Json, statusCode: StatusCodes.Status409Conflict);
             http.Response.Headers.CacheControl = "no-store";
             return Results.File(zip, "application/zip", name);
         });
-        database.MapPost("delete", (DatabaseChoiceRequest? request, DatabaseGate gate, CancellationToken ct) =>
-            ChooseAsync(request, rename: false, gate, ct));
-        database.MapPost("rename", (DatabaseChoiceRequest? request, DatabaseGate gate, CancellationToken ct) =>
-            ChooseAsync(request, rename: true, gate, ct));
+        database.MapPost("delete", (DatabaseChoiceRequest? request, DatabaseGate gate, HeldDatabaseCode code, SignInSetup setup,
+            CancellationToken ct) => ChooseAsync(request, rename: false, gate, code, setup, ct));
+        database.MapPost("rename", (DatabaseChoiceRequest? request, DatabaseGate gate, HeldDatabaseCode code, SignInSetup setup,
+            CancellationToken ct) => ChooseAsync(request, rename: true, gate, code, setup, ct));
     }
 
-    private static async Task<IResult> ChooseAsync(DatabaseChoiceRequest? request, bool rename, DatabaseGate gate, CancellationToken ct)
+    private static IResult CodeRequired(string what) => Results.Json(new
+    {
+        code = HeldDatabaseCode.Required,
+        message = $"To {what} the database, give the code the server printed in its log when it held the database.",
+    }, Json, statusCode: StatusCodes.Status403Forbidden);
+
+    private static async Task<IResult> ChooseAsync(
+        DatabaseChoiceRequest? request, bool rename, DatabaseGate gate, HeldDatabaseCode code, SignInSetup setup, CancellationToken ct)
     {
         var status = gate.Status();
         if (status.State != "held")
             return Results.Json(new { code = NotHeld, message = "Lapillos is using its database, so there is nothing to choose." },
                 Json, statusCode: StatusCodes.Status409Conflict);
+        if (!code.Accepts(request?.Code)) return CodeRequired(rename ? "rename" : "delete");
         if (request?.Confirm != status.File)
             return Results.Json(new
             {
@@ -475,6 +490,8 @@ public static class DatabaseEndpoints
         if (!await gate.ChooseAsync(rename, ct))
             return Results.Json(new { code = NotHeld, message = "Lapillos is using its database, so there is nothing to choose." },
                 Json, statusCode: StatusCodes.Status409Conflict);
+        // The new database has only the owner: name them, and make the setup link if sign-in needs one.
+        await setup.PrepareAsync(ct);
         return Results.Json(gate.Status(), Json);
     }
 }

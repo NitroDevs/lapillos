@@ -6,17 +6,74 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Lapillos.Migrations;
 
 /// <inheritdoc />
-public partial class _20261213071542_CreateJourneys : Migration
+public partial class _20261213161937_CreateJourneys : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.CreateTable(
+            name: "People",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "TEXT", nullable: false),
+                Name = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
+                Email = table.Column<string>(type: "TEXT", maxLength: 254, nullable: true, collation: "NOCASE"),
+                EmailConfirmed = table.Column<bool>(type: "INTEGER", nullable: false),
+                Role = table.Column<string>(type: "TEXT", maxLength: 10, nullable: false),
+                CreatedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
+                InvitedById = table.Column<Guid>(type: "TEXT", nullable: true),
+                RemovedAt = table.Column<DateTime>(type: "TEXT", nullable: true)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_People", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_People_People_InvitedById",
+                    column: x => x.InvitedById,
+                    principalTable: "People",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "Invites",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "TEXT", nullable: false),
+                TokenHash = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                Role = table.Column<string>(type: "TEXT", maxLength: 10, nullable: false),
+                Email = table.Column<string>(type: "TEXT", maxLength: 254, nullable: true, collation: "NOCASE"),
+                Note = table.Column<string>(type: "TEXT", maxLength: 100, nullable: true),
+                CreatedById = table.Column<Guid>(type: "TEXT", nullable: true),
+                CreatedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
+                ExpiresAt = table.Column<DateTime>(type: "TEXT", nullable: false),
+                UsedAt = table.Column<DateTime>(type: "TEXT", nullable: true),
+                UsedById = table.Column<Guid>(type: "TEXT", nullable: true),
+                RevokedAt = table.Column<DateTime>(type: "TEXT", nullable: true)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_Invites", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_Invites_People_CreatedById",
+                    column: x => x.CreatedById,
+                    principalTable: "People",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
+                table.ForeignKey(
+                    name: "FK_Invites_People_UsedById",
+                    column: x => x.UsedById,
+                    principalTable: "People",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
+            });
+
+        migrationBuilder.CreateTable(
             name: "Journeys",
             columns: table => new
             {
                 Id = table.Column<Guid>(type: "TEXT", nullable: false),
-                OwnerId = table.Column<string>(type: "TEXT", nullable: false),
+                OwnerId = table.Column<Guid>(type: "TEXT", nullable: false),
                 StartedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
                 UpdatedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
                 Sources = table.Column<string>(type: "TEXT", nullable: false),
@@ -26,6 +83,36 @@ public partial class _20261213071542_CreateJourneys : Migration
             constraints: table =>
             {
                 table.PrimaryKey("PK_Journeys", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_Journeys_People_OwnerId",
+                    column: x => x.OwnerId,
+                    principalTable: "People",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "Sessions",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "TEXT", nullable: false),
+                PersonId = table.Column<Guid>(type: "TEXT", nullable: false),
+                TokenHash = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                Device = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
+                CreatedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
+                LastSeenAt = table.Column<DateTime>(type: "TEXT", nullable: false),
+                ExpiresAt = table.Column<DateTime>(type: "TEXT", nullable: false),
+                HowSignedIn = table.Column<string>(type: "TEXT", maxLength: 20, nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_Sessions", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_Sessions_People_PersonId",
+                    column: x => x.PersonId,
+                    principalTable: "People",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
             });
 
         migrationBuilder.CreateTable(
@@ -290,6 +377,11 @@ public partial class _20261213071542_CreateJourneys : Migration
                     onDelete: ReferentialAction.Cascade);
             });
 
+        migrationBuilder.InsertData(
+            table: "People",
+            columns: new[] { "Id", "CreatedAt", "Email", "EmailConfirmed", "InvitedById", "Name", "RemovedAt", "Role" },
+            values: new object[] { new Guid("019b1a00-0000-7000-8000-000000000001"), new DateTime(2026, 12, 13, 0, 0, 0, 0, DateTimeKind.Utc), null, false, null, "", null, "Admin" });
+
         migrationBuilder.CreateIndex(
             name: "IX_Concepts_ExploredOnce",
             table: "Concepts",
@@ -336,6 +428,22 @@ public partial class _20261213071542_CreateJourneys : Migration
             column: "TopicId");
 
         migrationBuilder.CreateIndex(
+            name: "IX_Invites_CreatedById",
+            table: "Invites",
+            column: "CreatedById");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Invites_TokenHash",
+            table: "Invites",
+            column: "TokenHash",
+            unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Invites_UsedById",
+            table: "Invites",
+            column: "UsedById");
+
+        migrationBuilder.CreateIndex(
             name: "IX_Journeys_OwnerId_UpdatedAt",
             table: "Journeys",
             columns: new[] { "OwnerId", "UpdatedAt" });
@@ -362,6 +470,17 @@ public partial class _20261213071542_CreateJourneys : Migration
             unique: true);
 
         migrationBuilder.CreateIndex(
+            name: "IX_People_Email",
+            table: "People",
+            column: "Email",
+            unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_People_InvitedById",
+            table: "People",
+            column: "InvitedById");
+
+        migrationBuilder.CreateIndex(
             name: "IX_Sections_ConceptId_Position",
             table: "Sections",
             columns: new[] { "ConceptId", "Position" },
@@ -377,6 +496,17 @@ public partial class _20261213071542_CreateJourneys : Migration
             name: "IX_Sections_TopicId",
             table: "Sections",
             column: "TopicId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Sessions_PersonId",
+            table: "Sessions",
+            column: "PersonId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Sessions_TokenHash",
+            table: "Sessions",
+            column: "TokenHash",
+            unique: true);
 
         migrationBuilder.CreateIndex(
             name: "IX_Visits_ConceptId",
@@ -409,6 +539,9 @@ public partial class _20261213071542_CreateJourneys : Migration
             name: "Highlights");
 
         migrationBuilder.DropTable(
+            name: "Invites");
+
+        migrationBuilder.DropTable(
             name: "ModelCalls");
 
         migrationBuilder.DropTable(
@@ -416,6 +549,9 @@ public partial class _20261213071542_CreateJourneys : Migration
 
         migrationBuilder.DropTable(
             name: "SectionSources");
+
+        migrationBuilder.DropTable(
+            name: "Sessions");
 
         migrationBuilder.DropTable(
             name: "Visits");
@@ -428,5 +564,8 @@ public partial class _20261213071542_CreateJourneys : Migration
 
         migrationBuilder.DropTable(
             name: "Journeys");
+
+        migrationBuilder.DropTable(
+            name: "People");
     }
 }

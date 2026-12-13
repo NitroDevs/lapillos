@@ -109,7 +109,7 @@ public sealed class KnowledgeJourneyTests : IDisposable
         }
 
         await using var fresh = Db();
-        var found = (await fresh.FindJourneyAsync(journey.Id, "me", Get(journey, "History").Id))!;
+        var found = (await fresh.FindJourneyAsync(journey.Id, People.Owner, Get(journey, "History").Id))!;
 
         Assert.Empty(Get(found, "Costs").Sections);
         Assert.Equal(journey.Concepts.Select(Describe), found.Concepts.Select(Describe));
@@ -130,7 +130,7 @@ public sealed class KnowledgeJourneyTests : IDisposable
         var id = await Save(Started("History", "Costs"));
         await using (var db = Db())
         {
-            var journey = (await db.FindJourneyAsync(id, "me"))!;
+            var journey = (await db.FindJourneyAsync(id, People.Owner))!;
             Explore(journey, "Costs");
             Explore(journey, "History", topics: ["Costs", "Origins"]);
             await db.SaveChangesAsync();
@@ -139,7 +139,7 @@ public sealed class KnowledgeJourneyTests : IDisposable
         }
 
         await using var fresh = Db();
-        var found = (await fresh.FindJourneyAsync(id, "me"))!;
+        var found = (await fresh.FindJourneyAsync(id, People.Owner))!;
 
         Assert.Equal(["Leads", "History", "Costs", "Origins"], found.Concepts.Select(c => c.Name));
         Assert.Single(found.CrossLinks);
@@ -157,13 +157,13 @@ public sealed class KnowledgeJourneyTests : IDisposable
         foreach (var (name, at) in opened)
         {
             await using var db = Db();
-            var journey = (await db.FindJourneyAsync(id, "me"))!;
+            var journey = (await db.FindJourneyAsync(id, People.Owner))!;
             journey.Open(Get(journey, name), at);
             await db.SaveChangesAsync();
         }
 
         await using var fresh = Db();
-        var visits = (await JourneyExport.FindAsync(fresh, id, "me", Later))!.Visits;
+        var visits = (await JourneyExport.FindAsync(fresh, id, People.Owner, Later))!.Visits;
 
         Assert.Equal([Now, Now.AddMinutes(6), Now.AddMinutes(7), Now.AddDays(2)], visits.Select(v => v.At));
         Assert.Equal(2, visits.Select(v => v.ConceptId).Distinct().Count());
@@ -193,7 +193,7 @@ public sealed class KnowledgeJourneyTests : IDisposable
         var id = await Save(journey);
 
         await using var db = Db();
-        Assert.Equal(ExplorationStatus.Unexplored, Get((await db.FindJourneyAsync(id, "me"))!, "History").Status);
+        Assert.Equal(ExplorationStatus.Unexplored, Get((await db.FindJourneyAsync(id, People.Owner))!, "History").Status);
     }
 
     [Fact]
@@ -202,7 +202,7 @@ public sealed class KnowledgeJourneyTests : IDisposable
         var id = await Save(Started());
 
         await using var db = Db();
-        Assert.Null(await db.FindJourneyAsync(id, "someone else"));
+        Assert.Null(await db.FindJourneyAsync(id, Guid.NewGuid()));
     }
 
     [Fact]
@@ -218,7 +218,7 @@ public sealed class KnowledgeJourneyTests : IDisposable
 
     private static KnowledgeJourney Started(params string[] topics)
     {
-        var journey = KnowledgeJourney.Start("Leads", "me", Now);
+        var journey = KnowledgeJourney.Start("Leads", People.Owner, Now);
         Explore(journey, "Leads", topics: topics);
         return journey;
     }

@@ -34,7 +34,7 @@ public static class ConceptSearch
 
     /// <summary>The best matches first. A match in a name counts most, then the summary, then the text.</summary>
     public static async Task<List<SearchResult>> FindAsync(
-        LapillosDb db, string ownerId, string? text, Subject? subject = null, JourneyAge? age = null, CancellationToken ct = default)
+        LapillosDb db, Guid ownerId, string? text, Subject? subject = null, JourneyAge? age = null, CancellationToken ct = default)
     {
         if (QueryOf(text) is not { } query) return [];
 

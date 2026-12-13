@@ -127,7 +127,7 @@ public record JourneyExport(
     /// decides: what those Passages are, and where they come from, stays.
     /// </param>
     public static async Task<JourneyExport?> FindAsync(
-        LapillosDb db, Guid journeyId, string ownerId, DateTime now, CancellationToken ct = default, bool personalText = true)
+        LapillosDb db, Guid journeyId, Guid ownerId, DateTime now, CancellationToken ct = default, bool personalText = true)
     {
         var journey = await db.Journeys
             .Include(j => j.Concepts.OrderBy(c => c.Id))

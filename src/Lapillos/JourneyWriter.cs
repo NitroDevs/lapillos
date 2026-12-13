@@ -24,9 +24,9 @@ public class JourneyWriter(
     /// <param name="Events">Empty when the Concept is busy, or the request makes no sense for its status.</param>
     public record Answer(bool Found, ChannelReader<JourneyEvent>? Events);
 
-    /// <param name="reader">Who starts it, as <see cref="IReaderIdentity"/> names them.</param>
+    /// <param name="reader">Who starts it, by the name of the Person who starts it.</param>
     public async Task<KnowledgeJourney> StartAsync(
-        string startingConcept, string ownerId, IEnumerable<string>? sources = null, string? reader = null, ConceptAnchor? anchor = null)
+        string startingConcept, Guid ownerId, IEnumerable<string>? sources = null, string? reader = null, ConceptAnchor? anchor = null)
     {
         var journey = KnowledgeJourney.Start(startingConcept, ownerId, DateTime.UtcNow, sources, reader, anchor);
         await using var scope = scopes.CreateAsyncScope();
@@ -87,7 +87,7 @@ public class JourneyWriter(
         }
     }
 
-    public async Task<KnowledgeJourney?> FindAsync(Guid journeyId, string ownerId)
+    public async Task<KnowledgeJourney?> FindAsync(Guid journeyId, Guid ownerId)
     {
         await using var scope = scopes.CreateAsyncScope();
         return await LoadAsync(scope.ServiceProvider.GetRequiredService<LapillosDb>(), journeyId, ownerId, null);
@@ -98,7 +98,7 @@ public class JourneyWriter(
     /// to save, and ends.
     /// </summary>
     /// <returns>False when there is no such journey for this Owner.</returns>
-    public async Task<bool> DeleteAsync(Guid journeyId, string ownerId)
+    public async Task<bool> DeleteAsync(Guid journeyId, Guid ownerId)
     {
         await _changing.WaitAsync();
         try
@@ -119,11 +119,11 @@ public class JourneyWriter(
         }
     }
 
-    public Task<bool> OpenAsync(Guid journeyId, string ownerId, int conceptId) =>
+    public Task<bool> OpenAsync(Guid journeyId, Guid ownerId, int conceptId) =>
         ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) => journey.Open(concept, DateTime.UtcNow));
 
     /// <summary>Whether the Section at this position has already been made into a topic of its own.</summary>
-    public async Task<bool> HasTopicAsync(Guid journeyId, string ownerId, int conceptId, int section)
+    public async Task<bool> HasTopicAsync(Guid journeyId, Guid ownerId, int conceptId, int section)
     {
         await using var scope = scopes.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<LapillosDb>().Journeys
@@ -137,7 +137,7 @@ public class JourneyWriter(
     /// True when these words were highlighted in this Concept before, so they already lead to a topic and the model
     /// won't be asked to name one.
     /// </summary>
-    public async Task<bool> HasHighlightTopicAsync(Guid journeyId, string ownerId, int conceptId, string words)
+    public async Task<bool> HasHighlightTopicAsync(Guid journeyId, Guid ownerId, int conceptId, string words)
     {
         await using var scope = scopes.CreateAsyncScope();
         var highlighted = await scope.ServiceProvider.GetRequiredService<LapillosDb>().Journeys
@@ -158,7 +158,7 @@ public class JourneyWriter(
     /// <param name="start">Where in the Section it starts, as <see cref="Highlight.Start"/> counts.</param>
     /// <param name="reader">Who asks, named on a topic they make.</param>
     public async Task<Answer> AskAsync(
-        Guid journeyId, string ownerId, int conceptId, RequestKind kind,
+        Guid journeyId, Guid ownerId, int conceptId, RequestKind kind,
         string? question = null, int? section = null, string? highlight = null, int start = 0, string? reader = null)
     {
         ConceptRequest? request = null;
@@ -224,7 +224,7 @@ public class JourneyWriter(
     }
 
     private async Task WriteAsync(
-        Guid journeyId, string ownerId, int conceptId, ConceptRequest request, int? section, int start, string? reader,
+        Guid journeyId, Guid ownerId, int conceptId, ConceptRequest request, int? section, int start, string? reader,
         ChannelWriter<JourneyEvent> events)
     {
         JourneyEvent last = new FinishedEvent();
@@ -311,7 +311,7 @@ public class JourneyWriter(
     }
 
     /// <summary>How many Sections a Concept's text has now: what a refresh would write afresh.</summary>
-    public async Task<int> SectionCountAsync(Guid journeyId, string ownerId, int conceptId)
+    public async Task<int> SectionCountAsync(Guid journeyId, Guid ownerId, int conceptId)
     {
         await using var scope = scopes.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<LapillosDb>().Journeys
@@ -326,7 +326,7 @@ public class JourneyWriter(
     /// journey uses. The new text replaces the old only once all of it is written, and the old is kept as an earlier
     /// Version. If anything fails, nothing changes.
     /// </summary>
-    public async Task<Answer> RefreshAsync(Guid journeyId, string ownerId, int conceptId)
+    public async Task<Answer> RefreshAsync(Guid journeyId, Guid ownerId, int conceptId)
     {
         ConceptRequest? basis = null;
         List<string> earlier = [];
@@ -345,7 +345,7 @@ public class JourneyWriter(
     }
 
     private async Task RewriteAsync(
-        Guid journeyId, string ownerId, int conceptId, ConceptRequest basis, List<string> earlier, ChannelWriter<JourneyEvent> events)
+        Guid journeyId, Guid ownerId, int conceptId, ConceptRequest basis, List<string> earlier, ChannelWriter<JourneyEvent> events)
     {
         JourneyEvent last = new FinishedEvent();
         // What each Section's calls used, recorded as it goes, as for any other writing.
@@ -407,7 +407,7 @@ public class JourneyWriter(
     public enum Restored { NotFound, Busy, Done }
 
     /// <summary>Brings back an earlier Version of a Concept's text, keeping the text it has now as another.</summary>
-    public async Task<Restored> RestoreAsync(Guid journeyId, string ownerId, int conceptId, int version)
+    public async Task<Restored> RestoreAsync(Guid journeyId, Guid ownerId, int conceptId, int version)
     {
         var result = Restored.NotFound;
         await ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) =>
@@ -419,7 +419,7 @@ public class JourneyWriter(
     }
 
     private async Task<JourneyEvent> ConnectAsync(
-        Guid journeyId, string ownerId, int conceptId, SummaryEvent about,
+        Guid journeyId, Guid ownerId, int conceptId, SummaryEvent about,
         IReadOnlyList<SuggestedCrossLink> links, IReadOnlyList<RelatedTopic> topics)
     {
         List<Concept> newConcepts = [];
@@ -436,7 +436,7 @@ public class JourneyWriter(
     }
 
     private async Task<JourneyEvent> MakeTopicAsync(
-        Guid journeyId, string ownerId, int conceptId, int position, string? highlight, int start, RelatedTopic named,
+        Guid journeyId, Guid ownerId, int conceptId, int position, string? highlight, int start, RelatedTopic named,
         string? reader)
     {
         List<Concept> topics = [];
@@ -454,7 +454,7 @@ public class JourneyWriter(
     }
 
     private async Task<bool> ChangeAsync(
-        Guid journeyId, string ownerId, int conceptId, Action<KnowledgeJourney, Concept> change)
+        Guid journeyId, Guid ownerId, int conceptId, Action<KnowledgeJourney, Concept> change)
     {
         await _changing.WaitAsync();
         try
@@ -476,7 +476,7 @@ public class JourneyWriter(
         }
     }
 
-    private async Task<KnowledgeJourney?> LoadAsync(LapillosDb db, Guid journeyId, string ownerId, int? withTextOf)
+    private async Task<KnowledgeJourney?> LoadAsync(LapillosDb db, Guid journeyId, Guid ownerId, int? withTextOf)
     {
         var journey = await db.FindJourneyAsync(journeyId, ownerId, withTextOf);
         foreach (var concept in journey?.Concepts ?? []) concept.IsWriting = _writing.ContainsKey(concept.Id);

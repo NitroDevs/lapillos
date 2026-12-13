@@ -36,9 +36,9 @@ public sealed class JourneyExportTests : IDisposable
         {
             Chunks = ["Green.[2]", " Wet.[9]"], Json = ConceptGeneratorTests.Connections(topics: ["Stomata", "Chlorophyll"]),
         });
-        var other = await writer.StartAsync("Rivers", "me");
+        var other = await writer.StartAsync("Rivers", People.Owner);
         await Ask(writer, other.Id, other.Root.Id, RequestKind.Explore);
-        var journey = await writer.StartAsync("Leaf", "me", [WikipediaSource.Id]);
+        var journey = await writer.StartAsync("Leaf", People.Owner, [WikipediaSource.Id]);
         var leaf = journey.Root.Id;
         await Ask(writer, journey.Id, leaf, RequestKind.Explore);
         await Ask(writer, journey.Id, leaf, RequestKind.TellMeMore);
@@ -49,12 +49,12 @@ public sealed class JourneyExportTests : IDisposable
         // Stomata is on the map by now, so exploring Chlorophyll's own "Stomata" adds a Cross-link instead.
         var laterStomata = (await Children(journey.Id, chlorophyll))[0];
         await Ask(writer, journey.Id, laterStomata, RequestKind.Explore);
-        Assert.True(await writer.OpenAsync(journey.Id, "me", chlorophyll));
+        Assert.True(await writer.OpenAsync(journey.Id, People.Owner, chlorophyll));
 
-        var export = (await Export(journey.Id, "me"))!;
+        var export = (await Export(journey.Id, People.Owner))!;
 
         Assert.Equal(("lapillos-journey", DataVersion.Current, Now), (export.Format, export.Version, export.ExportedAt));
-        var saved = (await writer.FindAsync(journey.Id, "me"))!;
+        var saved = (await writer.FindAsync(journey.Id, People.Owner))!;
         Assert.Equal(
             new JourneyExport.JourneyPart(journey.Id, "Leaf", saved.StartedAt, saved.UpdatedAt, null, true, $"c{chlorophyll}", false),
             export.Journey with { Sources = null });
@@ -106,9 +106,9 @@ public sealed class JourneyExportTests : IDisposable
     [Fact]
     public async Task A_journey_just_started_exports_its_one_Concept()
     {
-        var journey = await Writer(new()).StartAsync("Basalt", "me");
+        var journey = await Writer(new()).StartAsync("Basalt", People.Owner);
 
-        var export = (await Export(journey.Id, "me"))!;
+        var export = (await Export(journey.Id, People.Owner))!;
 
         var concept = Assert.Single(export.Concepts);
         Assert.Equal(("Basalt", ExplorationStatus.Unexplored, false), (concept.Name, concept.Status, export.Journey.UseWikipedia));
@@ -120,20 +120,20 @@ public sealed class JourneyExportTests : IDisposable
     [Fact]
     public async Task Someone_elses_journey_or_none_at_all_exports_nothing()
     {
-        var journey = await Writer(new()).StartAsync("Basalt", "me");
+        var journey = await Writer(new()).StartAsync("Basalt", People.Owner);
 
-        Assert.Null(await Export(journey.Id, "you"));
-        Assert.Null(await Export(Guid.NewGuid(), "me"));
+        Assert.Null(await Export(journey.Id, Guid.NewGuid()));
+        Assert.Null(await Export(Guid.NewGuid(), People.Owner));
     }
 
     [Fact]
     public async Task The_file_is_indented_JSON_with_names_people_can_read()
     {
         var writer = Writer(new() { Chunks = ["Green.[1]"] });
-        var journey = await writer.StartAsync("Leaf", "me", [WikipediaSource.Id]);
+        var journey = await writer.StartAsync("Leaf", People.Owner, [WikipediaSource.Id]);
         await Ask(writer, journey.Id, journey.Root.Id, RequestKind.Explore);
 
-        var json = (await Export(journey.Id, "me"))!.ToJson();
+        var json = (await Export(journey.Id, People.Owner))!.ToJson();
 
         var text = System.Text.Encoding.UTF8.GetString(json);
         Assert.Contains("\n  \"format\": \"lapillos-journey\"", text);
@@ -152,9 +152,9 @@ public sealed class JourneyExportTests : IDisposable
     [Fact]
     public async Task Names_keep_their_characters_in_the_file()
     {
-        var journey = await Writer(new()).StartAsync("Rock & roll's čas", "me");
+        var journey = await Writer(new()).StartAsync("Rock & roll's čas", People.Owner);
 
-        var text = System.Text.Encoding.UTF8.GetString((await Export(journey.Id, "me"))!.ToJson());
+        var text = System.Text.Encoding.UTF8.GetString((await Export(journey.Id, People.Owner))!.ToJson());
 
         Assert.Contains("\"name\": \"Rock & roll's čas\"", text);
     }
@@ -181,7 +181,7 @@ public sealed class JourneyExportTests : IDisposable
         services.GetRequiredService<IServiceScopeFactory>(), new ConceptGenerator(model, new ScriptedWikipedia()), model,
         NullLogger<JourneyWriter>.Instance);
 
-    private async Task<JourneyExport?> Export(Guid journeyId, string ownerId)
+    private async Task<JourneyExport?> Export(Guid journeyId, Guid ownerId)
     {
         await using var scope = services.CreateAsyncScope();
         return await JourneyExport.FindAsync(scope.ServiceProvider.GetRequiredService<LapillosDb>(), journeyId, ownerId, Now);
@@ -189,14 +189,14 @@ public sealed class JourneyExportTests : IDisposable
 
     private static async Task Ask(JourneyWriter writer, Guid journeyId, int conceptId, RequestKind kind)
     {
-        var answer = await writer.AskAsync(journeyId, "me", conceptId, kind);
+        var answer = await writer.AskAsync(journeyId, People.Owner, conceptId, kind);
         await foreach (var _ in answer.Events!.ReadAllAsync()) { }
     }
 
     /// <summary>The ids of a Concept's children, in the order they were added.</summary>
     private async Task<int[]> Children(Guid journeyId, int parentId)
     {
-        var saved = (await Writer(new()).FindAsync(journeyId, "me"))!;
+        var saved = (await Writer(new()).FindAsync(journeyId, People.Owner))!;
         return [.. saved.ChildrenOf(saved.Concepts.Single(c => c.Id == parentId)).Select(c => c.Id)];
     }
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks a built Lapillos image without deploying it: the server won't start without Cloudflare Access's settings, and
-# with them refuses a request that has no Access token. With Access turned off, it starts as the app user, serves the
+# with them refuses a request that has no Access token. With no sign-in, it starts as the app user, serves the
 # web app and the api inside the container, refuses a host it doesn't know, keeps its database on /data, and puts back
 # a copy of the database left there as restore.db.gz when it starts again.
 # Usage: deploy/check-image.sh [image], after: docker build -t lapillos .
@@ -12,13 +12,13 @@ image=${1:-lapillos}
 if refusal=$(docker run --rm --env LanguageModel=Scripted --tmpfs /data "$image" 2>&1); then
   echo "The server started without Access's settings" >&2; exit 1
 fi
-grep -q 'Access:TeamDomain is not set' <<< "$refusal" || { echo "$refusal" >&2; echo "No clear refusal without Access's settings" >&2; exit 1; }
+grep -q 'Access:TeamDomain is not set' <<< "$refusal" && grep -q 'SignIn:PublicUrl is not set' <<< "$refusal" || { echo "$refusal" >&2; echo "No clear refusal without Access's settings" >&2; exit 1; }
 echo "Without Access's settings: refused to start"
 
 name=lapillos-check-$$
 # A volume rather than memory, so that the database is still there when the container starts again.
 docker volume create "$name" > /dev/null
-docker run --detach --name "$name" --env LanguageModel=Scripted --env Access__Enabled=false --volume "$name:/data" "$image" > /dev/null
+docker run --detach --name "$name" --env LanguageModel=Scripted --env SignIn__Mode=None --volume "$name:/data" "$image" > /dev/null
 finish() {
   local status=$?
   (( status == 0 )) || docker logs "$name" 2>&1 | tail -40
@@ -74,7 +74,7 @@ echo "A copy left as restore.db.gz: put back"
 # With Access's settings, a request without a token is refused, before Cloudflare's keys are even needed.
 docker rm --force "$name" > /dev/null
 docker run --detach --name "$name" --env LanguageModel=Scripted --env Access__TeamDomain=lapillos.cloudflareaccess.com \
-  --env Access__Audience=check-image --tmpfs /data "$image" > /dev/null
+  --env Access__Audience=check-image --env SignIn__PublicUrl=https://lapillos.example.com --tmpfs /data "$image" > /dev/null
 for _ in $(seq 30); do
   [[ "$(status_of /api/journeys 2>/dev/null)" == 401 ]] && break
   sleep 1

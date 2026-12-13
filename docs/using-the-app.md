@@ -87,11 +87,11 @@ The web app uses these endpoints:
 | `GET /api/journeys/{id}/concepts/{conceptId}/versions/{version}/sections` | That version's Sections, as `sections` gives the current ones. |
 | `POST /api/journeys/{id}/concepts/{conceptId}/versions/{version}/restore` | Brings that version back, keeping the current one as another. Returns the versions. `409` while the Concept is being written. |
 
-Exports are now version 10. Version 7 added each Section's provider, version 9 names every passage's Source by its
+Exports are now version 11. Version 7 added each Section's provider, version 9 names every passage's Source by its
 id, keeps each Source's own fields (its locator, link, byline and handle) in the same shape for all of them, and can
 leave out text from the reader's own Sources, as in [Sources](sources.md#how-sources-fit-together), and version 10
-gives a Concept tied to an item in a Source, such as a file in a repository, its `anchor`. Files of version 5 to 9
-still import.
+gives a Concept tied to an item in a Source, such as a file in a repository, its `anchor`. Version 11 changed only the
+database, for sign-in, so its files are written as version 10's are. Files of version 5 to 10 still import.
 
 ## Sharing journeys
 
@@ -102,8 +102,8 @@ app says why. A file can be at most 20 MB. The importing server makes its own ad
 and keeps only Wikimedia images. A journey that used Zotero keeps its citations, but goes on without Zotero where the
 server has no library.
 
-Stones that a reader thought of, not the AI, carry that reader's name. It is the email address they signed in with,
-when Access is on, and otherwise the name in `Reader:Name` (in Docker, `Reader__Name`), at most 100 characters.
-Without either, the stone keeps no name. A stone shows "Yours" when its name is the reader's own, or has none, and
-shows the other reader's name otherwise. The name goes into the export and comes back on import. Once Lapillos has
-sign-in of its own, that will name the reader instead; only `IReaderIdentity` in `src/Lapillos/Readers.cs` changes.
+Stones that a reader thought of, not the AI, carry that reader's name: the name of the Person who signed in, at most
+100 characters, as in [Sign-in and sharing](sign-in-and-sharing.md). With no sign-in, it is the name in `Reader:Name`
+(in Docker, `Reader__Name`) until a name is given in the app. Without a name, the stone keeps none. A stone shows
+"Yours" when its name is the reader's own, or has none, and shows the other reader's name otherwise. The name goes into
+the export and comes back on import.

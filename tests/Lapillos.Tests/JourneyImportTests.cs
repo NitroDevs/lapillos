@@ -62,7 +62,7 @@ public sealed class JourneyImportTests : IDisposable
 
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
-        var found = await ConceptSearch.FindAsync(db, "me", "green", null, null);
+        var found = await ConceptSearch.FindAsync(db, People.Owner, "green", null, null);
 
         Assert.Contains(found, r => r.JourneyId == imported.Id);
         Assert.Contains(found, r => r.JourneyId == journey);
@@ -133,11 +133,11 @@ public sealed class JourneyImportTests : IDisposable
     [Fact]
     public async Task A_journey_that_wrote_from_Zotero_goes_on_without_it_where_there_is_no_library()
     {
-        var journey = await Writer(new()).StartAsync("Basalt", "me", [ZoteroSource.Id]);
+        var journey = await Writer(new()).StartAsync("Basalt", People.Owner, [ZoteroSource.Id]);
         var bytes = (await Export(journey.Id))!.ToJson();
 
-        Assert.True(JourneyImport.Build(JourneyImport.Read(bytes), "me", Now, usable: [WikipediaSource.Id, ZoteroSource.Id]).Journey.UseZotero);
-        Assert.False(JourneyImport.Build(JourneyImport.Read(bytes), "me", Now, usable: [WikipediaSource.Id]).Journey.UseZotero);
+        Assert.True(JourneyImport.Build(JourneyImport.Read(bytes), People.Owner, Now, usable: [WikipediaSource.Id, ZoteroSource.Id]).Journey.UseZotero);
+        Assert.False(JourneyImport.Build(JourneyImport.Read(bytes), People.Owner, Now, usable: [WikipediaSource.Id]).Journey.UseZotero);
     }
 
     [Fact]
@@ -179,11 +179,11 @@ public sealed class JourneyImportTests : IDisposable
         passage["text"] = "";
         passage["textKeptBack"] = true;
 
-        var refused = Assert.Throws<ImportException>(() => JourneyImport.Build(JourneyImport.Read(Bytes(file)), "me", Now, [WikipediaSource.Id]));
+        var refused = Assert.Throws<ImportException>(() => JourneyImport.Build(JourneyImport.Read(Bytes(file)), People.Owner, Now, [WikipediaSource.Id]));
         Assert.Contains("can't place", refused.Message);
 
         passage["source"] = ZoteroSource.Id;
-        var (imported, _) = JourneyImport.Build(JourneyImport.Read(Bytes(file)), "me", Now, [WikipediaSource.Id]);
+        var (imported, _) = JourneyImport.Build(JourneyImport.Read(Bytes(file)), People.Owner, Now, [WikipediaSource.Id]);
         Assert.Equal("", imported.Concepts[0].Sections[0].Passages[0].Text);
     }
 
@@ -234,7 +234,7 @@ public sealed class JourneyImportTests : IDisposable
         var file = Node((await Export(journey))!.ToJson());
         breakIt(file);
 
-        var refused = Assert.Throws<ImportException>(() => JourneyImport.Build(JourneyImport.Read(Bytes(file)), "me", Now, [WikipediaSource.Id]));
+        var refused = Assert.Throws<ImportException>(() => JourneyImport.Build(JourneyImport.Read(Bytes(file)), People.Owner, Now, [WikipediaSource.Id]));
 
         Assert.Contains(message, refused.Message);
     }
@@ -253,8 +253,8 @@ public sealed class JourneyImportTests : IDisposable
     }
 
     [Theory]
-    [InlineData(11, "exported by a newer version of Lapillos, in a file of version 11. This version of Lapillos reads journey files of version 5 to 10, so update it first.")]
-    [InlineData(4, "exported by an older version of Lapillos, in a file of version 4. This version of Lapillos reads journey files of version 5 to 10.")]
+    [InlineData(12, "exported by a newer version of Lapillos, in a file of version 12. This version of Lapillos reads journey files of version 5 to 11, so update it first.")]
+    [InlineData(4, "exported by an older version of Lapillos, in a file of version 4. This version of Lapillos reads journey files of version 5 to 11.")]
     public void A_version_this_build_cant_read_says_which_it_can(int version, string message)
     {
         var refused = Assert.Throws<ImportException>(() =>
@@ -351,11 +351,11 @@ public sealed class JourneyImportTests : IDisposable
     private async Task<(Guid Journey, KnowledgeJourney Saved)> SharedJourney()
     {
         var writer = Writer(new() { Chunks = ["Green.[1]"], Json = ConceptGeneratorTests.Connections(topics: ["Stomata", "Sap"]) });
-        var journey = await writer.StartAsync("Leaf", "me", [WikipediaSource.Id], reader: "Ada");
+        var journey = await writer.StartAsync("Leaf", People.Owner, [WikipediaSource.Id], reader: "Ada");
         var leaf = journey.Root.Id;
         await Ask(writer, journey.Id, leaf, RequestKind.Explore);
         await Ask(writer, journey.Id, leaf, RequestKind.Question, question: "Why green?");
-        var concepts = (await writer.FindAsync(journey.Id, "me"))!.Concepts;
+        var concepts = (await writer.FindAsync(journey.Id, People.Owner))!.Concepts;
         var (stomata, sap) = (concepts.Single(c => c.Name == "Stomata").Id, concepts.Single(c => c.Name == "Sap").Id);
         var plain = Writer(new() { Chunks = ["A waxy cuticle and sap."], Json = """{ "summary": "s", "relatedTopics": [], "crossLinks": [] }""" });
         await Ask(plain, journey.Id, stomata, RequestKind.Explore);
@@ -365,15 +365,15 @@ public sealed class JourneyImportTests : IDisposable
             section: 0, highlight: "waxy cuticle", start: 1, reader: "Grace");
         await Ask(Writer(new() { Json = """{ "name": "Stomata", "why": "w" }""" }), journey.Id, sap, RequestKind.Highlight,
             section: 0, highlight: "sap", start: 15, reader: "Grace");
-        Assert.True(await writer.OpenAsync(journey.Id, "me", sap));
-        Assert.True(await writer.OpenAsync(journey.Id, "me", leaf));
-        Assert.True(await writer.OpenAsync(journey.Id, "me", stomata));
-        return (journey.Id, (await writer.FindAsync(journey.Id, "me"))!);
+        Assert.True(await writer.OpenAsync(journey.Id, People.Owner, sap));
+        Assert.True(await writer.OpenAsync(journey.Id, People.Owner, leaf));
+        Assert.True(await writer.OpenAsync(journey.Id, People.Owner, stomata));
+        return (journey.Id, (await writer.FindAsync(journey.Id, People.Owner))!);
     }
 
     private async Task<(KnowledgeJourney Journey, Concept? LastRead)> Import(byte[] file)
     {
-        var (journey, lastRead) = JourneyImport.Build(JourneyImport.Read(file), "me", Now, usable: [WikipediaSource.Id]);
+        var (journey, lastRead) = JourneyImport.Build(JourneyImport.Read(file), People.Owner, Now, usable: [WikipediaSource.Id]);
         await Writer(new()).ImportAsync(journey, lastRead);
         return (journey, lastRead);
     }
@@ -409,14 +409,14 @@ public sealed class JourneyImportTests : IDisposable
     private async Task<JourneyExport?> Export(Guid journeyId)
     {
         await using var scope = services.CreateAsyncScope();
-        return await JourneyExport.FindAsync(scope.ServiceProvider.GetRequiredService<LapillosDb>(), journeyId, "me", Now);
+        return await JourneyExport.FindAsync(scope.ServiceProvider.GetRequiredService<LapillosDb>(), journeyId, People.Owner, Now);
     }
 
     private static async Task Ask(
         JourneyWriter writer, Guid journeyId, int conceptId, RequestKind kind,
         string? question = null, int? section = null, string? highlight = null, int start = 0, string? reader = null)
     {
-        var answer = await writer.AskAsync(journeyId, "me", conceptId, kind, question, section, highlight, start, reader);
+        var answer = await writer.AskAsync(journeyId, People.Owner, conceptId, kind, question, section, highlight, start, reader);
         await foreach (var _ in answer.Events!.ReadAllAsync()) { }
     }
 

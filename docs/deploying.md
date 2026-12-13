@@ -15,7 +15,7 @@ To build the image and try it on your own computer, with the scripted model, at 
 
 ```powershell
 docker build --tag lapillos .
-docker run --rm -p 8080:8080 -e ASPNETCORE_URLS=http://+:8080 -e LanguageModel=Scripted -e Access__Enabled=false -v lapillos-try:/data lapillos
+docker run --rm -p 8080:8080 -e ASPNETCORE_URLS=http://+:8080 -e LanguageModel=Scripted -e SignIn__Mode=None -v lapillos-try:/data lapillos
 ```
 
 The journeys are kept in the Docker volume `lapillos-try`, so they are still there the next time you run it. Without
@@ -28,10 +28,11 @@ The journeys are kept in the Docker volume `lapillos-try`, so they are still the
 | `OpenAI__ApiKey` | The OpenAI key. A secret. Other providers' keys work the same way, as in [AI providers](ai-providers.md) |
 | `TUNNEL_TOKEN` | The Cloudflare Tunnel's token. A secret. Without it, `cloudflared` doesn't start |
 | `AllowedHosts` | The address people use, such as `lapillos.example.com`. Until it is set, every request through the tunnel is refused. The server won't start if it is empty or `*` |
+| `SignIn__PublicUrl` | The address people use, such as `https://lapillos.example.com`. The server builds the setup link with it |
 | `Access__TeamDomain` | Your Cloudflare Zero Trust team domain, such as `myteam.cloudflareaccess.com` |
 | `Access__Audience` | The Access application's Application Audience (AUD) tag |
 | `Access__AllowedEmails` | Optional. Email addresses, separated by semicolons. If set, the server lets in only these, whatever Access allows |
-| `Access__Enabled` | `true` in the image. Only a setup without Access, such as the one at home, sets it to `false` |
+| `SignIn__Mode` | `Access` in the image. Only a setup without Access, such as the one at home, sets it to `None`. It replaces `Access__Enabled`, which the server now refuses to start with. See [Sign-in and sharing](sign-in-and-sharing.md) |
 | `WritingLimit__PerHour`, `WritingLimit__AtOnce` | The limits on writing, if not 60 and 4. See [Costs and limits](costs-and-limits.md) |
 | `Zotero__Library`, `Zotero__ApiKey`, `Zotero__FullText` | Optional. The Zotero library to write from, as in [Sources](sources.md#zotero). The key is a secret |
 | `Sources__KenticoDocs__Enabled` | Optional. `true` offers Kentico's documentation, as in [Sources](sources.md#kentico-documentation) |
@@ -65,7 +66,8 @@ These steps are yours: they need your accounts, your domain and your card.
    fly apps create <your-app-name>
    fly volumes create lapillos_data --region ord --size 1
    fly secrets set --stage OpenAI__ApiKey=<key> TUNNEL_TOKEN=<token> AllowedHosts=lapillos.example.com `
-     Access__TeamDomain=<team>.cloudflareaccess.com Access__Audience=<aud-tag>
+     SignIn__PublicUrl=https://lapillos.example.com Access__TeamDomain=<team>.cloudflareaccess.com `
+     Access__Audience=<aud-tag>
    fly deploy --ha=false
    ```
 
@@ -73,6 +75,10 @@ These steps are yours: they need your accounts, your domain and your card.
 6. **Check it.** Open the address on your phone. You should get Cloudflare's login page first, then the app.
    `fly logs` shows the server and the tunnel, including each request the server refused and why. If the app answers
    403 after you signed in, check the AUD tag and team domain against the dashboard.
+7. **Become the first admin.** Until someone has, the app answers `notInvited`. `fly logs` has a line "Open
+   https://lapillos.example.com/setup#… to become the first admin". Open that link, signed in to Access with the
+   address you will use, and give your name. It works once, and each start of the server replaces it with a new one
+   until it is used.
 
 ## Deploying a newer version
 

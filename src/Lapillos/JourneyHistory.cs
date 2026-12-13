@@ -13,7 +13,7 @@ public record JourneyHistory(
     public record CrossLinkPart(string Id, DateTime At);
 
     /// <summary>The history of one Owner's Knowledge Journey, or nothing if there is no such journey for them.</summary>
-    public static async Task<JourneyHistory?> FindAsync(LapillosDb db, Guid journeyId, string ownerId, CancellationToken ct = default)
+    public static async Task<JourneyHistory?> FindAsync(LapillosDb db, Guid journeyId, Guid ownerId, CancellationToken ct = default)
     {
         var journey = db.Journeys.AsNoTracking().Where(j => j.Id == journeyId && j.OwnerId == ownerId);
         if (!await journey.AnyAsync(ct)) return null;

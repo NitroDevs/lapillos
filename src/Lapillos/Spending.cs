@@ -174,7 +174,7 @@ public class Spending(IServiceScopeFactory scopes, ModelPrices prices, TimeProvi
     }
 
     /// <summary>What one Owner's Knowledge Journey has cost, or nothing if there is no such journey for them.</summary>
-    public static async Task<JourneyCostsView?> ForJourneyAsync(LapillosDb db, Guid id, string ownerId, CancellationToken ct)
+    public static async Task<JourneyCostsView?> ForJourneyAsync(LapillosDb db, Guid id, Guid ownerId, CancellationToken ct)
     {
         if (!await db.Journeys.AnyAsync(j => j.Id == id && j.OwnerId == ownerId, ct)) return null;
         var calls = db.ModelCalls.Where(c => c.JourneyId == id);

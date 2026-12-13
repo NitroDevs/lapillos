@@ -64,7 +64,16 @@ its final place, and changes nothing.
 One step of a Replay: a Concept came to the map, the reader made a Visit, or both at once.
 
 **Owner**:
-The person a Knowledge Journey belongs to. Always `me` until there is sign-in.
+The Person a Knowledge Journey belongs to. With no sign-in, the one admin made with the database.
+
+**Person**:
+Someone who can use the app, an admin or a reader, with a name and, to sign in, an email address. With no sign-in
+there is one, the owner. See docs/sign-in-and-sharing.md.
+_Avoid_: user, account, member
+
+**Invite**:
+A one-time link that makes a Person, with a role. The setup link, printed in the server's log, is the one that makes
+the first admin.
 
 **Exploration Status**:
 A Concept's place in its content lifecycle: Unexplored (no text yet) → Loading (text being written) →

@@ -16,9 +16,9 @@ services:
     environment:
       # Listen on every address inside the container, so that the port below reaches the server.
       ASPNETCORE_URLS: http://+:8080
-      # There is no Cloudflare Access at home, so the server doesn't look for its token: anyone who reaches the port is
-      # let in. Only with a tunnel and Access in front, set Access__Enabled=true in .env, with Access's settings.
-      Access__Enabled: ${Access__Enabled:-false}
+      # There is no Cloudflare Access at home, so there is no sign-in: anyone who reaches the port is let in, as the one
+      # admin. Only with a tunnel and Access in front, set SignIn__Mode=Access in .env, with Access's settings.
+      SignIn__Mode: ${SignIn__Mode:-None}
     ports:
       # Every address of this computer, on LAPILLOS_PORT, or 8080.
       - "${LAPILLOS_PORT:-8080}:8080"

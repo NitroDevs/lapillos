@@ -26,7 +26,7 @@ public static class JourneyLibrary
     private const int MaxIncludes = 4;
 
     public static async Task<LibraryPage> FindAsync(
-        LapillosDb db, string ownerId, DateTime now, Subject? subject = null, JourneyAge? age = null,
+        LapillosDb db, Guid ownerId, DateTime now, Subject? subject = null, JourneyAge? age = null,
         JourneySort sort = JourneySort.Latest, int skip = 0, int take = MaxTake, CancellationToken ct = default)
     {
         var (from, to) = SpanOf(age, now);

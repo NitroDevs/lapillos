@@ -11,8 +11,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Lapillos.Migrations;
 
 [DbContext(typeof(LapillosDb))]
-[Migration("20261213071542_CreateJourneys")]
-partial class _20261213071542_CreateJourneys
+[Migration("20261213161937_CreateJourneys")]
+partial class _20261213161937_CreateJourneys
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -161,6 +161,61 @@ partial class _20261213071542_CreateJourneys
                 b.ToTable("Highlights");
             });
 
+        modelBuilder.Entity("Lapillos.Invite", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid?>("CreatedById")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Email")
+                    .HasMaxLength(254)
+                    .HasColumnType("TEXT")
+                    .UseCollation("NOCASE");
+
+                b.Property<DateTime>("ExpiresAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Note")
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime?>("RevokedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Role")
+                    .IsRequired()
+                    .HasMaxLength(10)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("TokenHash")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime?>("UsedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid?>("UsedById")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CreatedById");
+
+                b.HasIndex("TokenHash")
+                    .IsUnique();
+
+                b.HasIndex("UsedById");
+
+                b.ToTable("Invites");
+            });
+
         modelBuilder.Entity("Lapillos.KnowledgeJourney", b =>
             {
                 b.Property<Guid>("Id")
@@ -170,8 +225,7 @@ partial class _20261213071542_CreateJourneys
                 b.Property<int?>("LastReadConceptId")
                     .HasColumnType("INTEGER");
 
-                b.Property<string>("OwnerId")
-                    .IsRequired()
+                b.Property<Guid>("OwnerId")
                     .HasColumnType("TEXT");
 
                 b.PrimitiveCollection<string>("Sources")
@@ -301,6 +355,59 @@ partial class _20261213071542_CreateJourneys
                 b.ToTable("Passages");
             });
 
+        modelBuilder.Entity("Lapillos.Person", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Email")
+                    .HasMaxLength(254)
+                    .HasColumnType("TEXT")
+                    .UseCollation("NOCASE");
+
+                b.Property<bool>("EmailConfirmed")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid?>("InvitedById")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime?>("RemovedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Role")
+                    .IsRequired()
+                    .HasMaxLength(10)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Email")
+                    .IsUnique();
+
+                b.HasIndex("InvitedById");
+
+                b.ToTable("People");
+
+                b.HasData(
+                    new
+                    {
+                        Id = new Guid("019b1a00-0000-7000-8000-000000000001"),
+                        CreatedAt = new DateTime(2026, 12, 13, 0, 0, 0, 0, DateTimeKind.Utc),
+                        EmailConfirmed = false,
+                        Name = "",
+                        Role = "Admin"
+                    });
+            });
+
         modelBuilder.Entity("Lapillos.Section", b =>
             {
                 b.Property<int>("Id")
@@ -350,6 +457,49 @@ partial class _20261213071542_CreateJourneys
                     {
                         t.HasCheckConstraint("CK_Sections_OneText", "(ConceptId IS NULL) <> (EarlierConceptId IS NULL)");
                     });
+            });
+
+        modelBuilder.Entity("Lapillos.Session", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Device")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("ExpiresAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("HowSignedIn")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("LastSeenAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("PersonId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("TokenHash")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("PersonId");
+
+                b.HasIndex("TokenHash")
+                    .IsUnique();
+
+                b.ToTable("Sessions");
             });
 
         modelBuilder.Entity("Lapillos.Visit", b =>
@@ -434,6 +584,28 @@ partial class _20261213071542_CreateJourneys
                 b.Navigation("Topic");
             });
 
+        modelBuilder.Entity("Lapillos.Invite", b =>
+            {
+                b.HasOne("Lapillos.Person", null)
+                    .WithMany()
+                    .HasForeignKey("CreatedById")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Lapillos.Person", null)
+                    .WithMany()
+                    .HasForeignKey("UsedById")
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("Lapillos.KnowledgeJourney", b =>
+            {
+                b.HasOne("Lapillos.Person", null)
+                    .WithMany()
+                    .HasForeignKey("OwnerId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Lapillos.ModelCall", b =>
             {
                 b.HasOne("Lapillos.Concept", null)
@@ -454,6 +626,14 @@ partial class _20261213071542_CreateJourneys
                     .HasForeignKey("SectionId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+            });
+
+        modelBuilder.Entity("Lapillos.Person", b =>
+            {
+                b.HasOne("Lapillos.Person", null)
+                    .WithMany()
+                    .HasForeignKey("InvitedById")
+                    .OnDelete(DeleteBehavior.Restrict);
             });
 
         modelBuilder.Entity("Lapillos.Section", b =>
@@ -542,6 +722,15 @@ partial class _20261213071542_CreateJourneys
                 b.Navigation("Sources");
 
                 b.Navigation("Topic");
+            });
+
+        modelBuilder.Entity("Lapillos.Session", b =>
+            {
+                b.HasOne("Lapillos.Person", null)
+                    .WithMany()
+                    .HasForeignKey("PersonId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Lapillos.Visit", b =>

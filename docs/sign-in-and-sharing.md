@@ -1,8 +1,29 @@
 # Sign-in and sharing
 
-**Designed 13 December 2026, not built yet.** This is the plan agreed in [ADR 0008](adr/0008-invite-only-sign-in-with-one-time-links.md),
+**Designed 13 December 2026, built in part.** This is the plan agreed in [ADR 0008](adr/0008-invite-only-sign-in-with-one-time-links.md),
 with the server's contracts for the web app. As each slice is built, its part here becomes how it works, and the rest
-stays the plan. What was settled after the first draft is at the end.
+stays the plan. [What is built](#what-is-built) says which parts work now. What was settled after the first draft is at
+the end.
+
+## What is built
+
+The server's first slice, the People, roles and modes, with the setup link and Links mode's sessions so that Access
+and Links modes can be used at all:
+
+- `SignIn:Mode`, `PublicUrl`, `AllowHttp` and `SessionDays`, and the refusals to start in [Settings](#settings).
+  `Access:Enabled=true` now stops the server starting, with a message saying to use `SignIn:Mode=Access`.
+- The People, Invites and Sessions tables, data version 11. Journeys belong to a Person: the owner, an admin with a fixed
+  id, is made with each new database, and what they made with no sign-in stays theirs when they take the setup link.
+- Who each request is in every mode, `notInvited`, `signedOut` and `adminOnly`, and the role check on today's admin
+  routes, `GET /api/costs` among them.
+- The setup link in the log, `GET /api/sign-in`, `POST /api/invites/look` and `accept`, `POST /api/sign-out`, `/api/me`
+  with its sessions, and the held database's code.
+
+Not built yet: the admin's invites and People routes, copied and emailed sign-in links, `X-Requested-With` on
+changes, personal Sources for admins only, per-Person limits and costs, sharing and public links. Until the admin's
+invite routes exist, the setup link is the only way in for anyone but the owner.
+
+Enums in the api are camelCase strings: `mode` is `none`, `access` or `links`, and `role` is `admin` or `reader`.
 
 ## Who uses it
 
@@ -299,12 +320,12 @@ Every error is JSON with `code` and `message`, as the api's are now. New codes: 
 
 | Request | Who | What it does |
 | --- | --- | --- |
-| `GET /api/sign-in` | Anyone | `{ mode, emailLinks, person }`: the mode, whether email is set up, and the signed-in Person or null. The web app asks this first |
+| `GET /api/sign-in` | Anyone | `{ mode, emailLinks, person, accessEmail }`: the mode, whether email is set up, the signed-in Person or null, and in Access mode the address Access let in, so that a page can say who isn't invited. The web app asks this first |
 | `POST /api/sign-in/email` | Anyone, Links mode | `{ email }`. Always 202. Sends a link if the address is a Person's |
 | `POST /api/sign-in/link` | Anyone, Links mode | `{ token }`. Uses a sign-in link, makes a session, sets the cookie, returns the Person |
 | `POST /api/sign-out` | Signed in, Links mode | Ends this session. 204 |
-| `POST /api/invites/look` | Anyone | `{ token }`. What the invite is, without using it: `{ role, invitedBy, note, expiresAt, email }`. Setup links too |
-| `POST /api/invites/accept` | Anyone, or the Access email in Access mode | `{ token, name, email? }`. Makes the Person, uses the invite, and in Links mode signs in. In Access mode, `email` is Access's, and must match the invite's if it has one. 409 `emailTaken` if a Person has it |
+| `POST /api/invites/look` | Anyone | `{ token }`. What the invite is, without using it: `{ setup, role, invitedBy, note, expiresAt, email }`. Setup links too, with `setup` true and no `expiresAt` |
+| `POST /api/invites/accept` | Anyone, or the Access email in Access mode | `{ token, name, email? }`. Makes the Person, uses the invite, and in Links mode signs in. Returns the Person, as `GET /api/me`. In Access mode, `email` is Access's, and must match the invite's if it has one. 409 `emailTaken` if a Person has it. The setup link names the owner and gives them the email, needed in Links mode, and is used once, even by two requests at the same time |
 
 ### The signed-in Person
 
@@ -359,8 +380,9 @@ routes below.
 
 People and sessions are in the database, so while it is held (see [Database versions](database-versions.md)) the server
 can't tell who is an admin. With sign-in on, the held database's three choices then also need the code the server
-prints in its log when it holds the database, as `{ confirm, code }`. `GET /api/database` stays open, so the web app can
-explain. In None mode nothing changes.
+prints in its log when it holds the database: `{ confirm, code }` to delete or rename, and `?code=` to download the copy.
+Without it, or with the wrong one, they answer 403 `codeRequired`. The code is 12 letters and digits; spaces, dashes and
+case don't matter. `GET /api/database` stays open, so the web app can explain. In None mode nothing changes.
 
 ## Settings
 
@@ -397,7 +419,7 @@ Starting points, not limits:
 Each slice is a branch from main, with its tests, and the version goes up in the first slice that changes the
 database.
 
-1. **People, in every mode.** The People table, `OwnerId` as a Person, `ICurrentPerson`, None mode's owner, Access mode
+1. **People, in every mode.** Built, with parts of slice 2: see [What is built](#what-is-built). The People table, `OwnerId` as a Person, `ICurrentPerson`, None mode's owner, Access mode
    matched by email with `notInvited`, `SignIn:Mode` and `PublicUrl`, `GET /api/sign-in` and `/api/me`, the admin
    check on today's admin routes and the held database's code. Data version up.
 2. **Invites and sessions.** Invites with the setup link in the log, Links mode's cookie and sessions, copied sign-in
@@ -442,8 +464,7 @@ Sean agreed to each of these on 13 December 2026:
 
 ## Terms for CONTEXT.md, once built
 
-- **Person**: someone who can sign in, an admin or a reader. _Avoid_: user, account, member.
-- **Invite**: a one-time link that makes a Person, with a role.
+Person, Invite and Owner are in CONTEXT.md now.
+
 - **Sharing**: a journey's choice of private, shared to read, or shared to edit, with every Person.
 - **Public link**: an address that shows a journey's public text to anyone, read-only.
-- **Owner** stops being always `me`: it is the Person a journey belongs to.

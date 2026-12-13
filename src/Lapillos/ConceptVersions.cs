@@ -21,7 +21,7 @@ public static class ConceptVersions
     /// such Concept for this Owner.
     /// </summary>
     public static async Task<IReadOnlyList<VersionView>?> FindAsync(
-        LapillosDb db, Guid journeyId, string ownerId, int conceptId, CancellationToken ct = default)
+        LapillosDb db, Guid journeyId, Guid ownerId, int conceptId, CancellationToken ct = default)
     {
         var concept = ConceptOf(db, journeyId, ownerId, conceptId);
         if (!await concept.AnyAsync(ct)) return null;
@@ -41,7 +41,7 @@ public static class ConceptVersions
 
     /// <summary>The Sections of one Version of a Concept's text, in order, ready to show. Empty when there is no such Version.</summary>
     public static async Task<List<Section>> SectionsAsync(
-        LapillosDb db, Guid journeyId, string ownerId, int conceptId, int version, CancellationToken ct = default)
+        LapillosDb db, Guid journeyId, Guid ownerId, int conceptId, int version, CancellationToken ct = default)
     {
         var concept = ConceptOf(db, journeyId, ownerId, conceptId);
         var current = concept.SelectMany(c => c.Sections).Where(s => s.Version == version);
@@ -50,7 +50,7 @@ public static class ConceptVersions
         return sections.Count > 0 ? sections : await Shown(earlier).ToListAsync(ct);
     }
 
-    private static IQueryable<Concept> ConceptOf(LapillosDb db, Guid journeyId, string ownerId, int conceptId) =>
+    private static IQueryable<Concept> ConceptOf(LapillosDb db, Guid journeyId, Guid ownerId, int conceptId) =>
         db.Journeys.Where(j => j.Id == journeyId && j.OwnerId == ownerId).SelectMany(j => j.Concepts).Where(c => c.Id == conceptId);
 
     private static IQueryable<Section> Shown(IQueryable<Section> sections) => sections

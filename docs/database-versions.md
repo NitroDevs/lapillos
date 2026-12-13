@@ -1,11 +1,11 @@
 # Database versions
 
 The database and the journey files Lapillos exports carry one version number, which goes up whenever what is stored
-changes. This build reads and writes version **10**. The number goes on from the journey file's own versions, 5 to 7, so
+changes. This build reads and writes version **11**. The number goes on from the journey file's own versions, 5 to 7, so
 a file exported before keeps meaning what it did.
 
 - **The database** carries it in SQLite's header, as `PRAGMA user_version`. A new database is stamped with it.
-- **A journey file** carries it as `"version"`. An import reads files of version 5 to 10, and refuses others, saying
+- **A journey file** carries it as `"version"`. An import reads files of version 5 to 11, and refuses others, saying
   which versions this build reads.
 
 ## When the database is from another version
@@ -14,8 +14,8 @@ When the server starts, it reads the version from the database file's header, wi
 
 | The file | What the server does |
 | --- | --- |
-| Missing or empty | Makes a new database, of version 10 |
-| Version 10 | Uses it |
+| Missing or empty | Makes a new database, of version 11 |
+| Version 11 | Uses it |
 | An older version this build can upgrade | Upgrades a copy, then puts it in place and keeps the one before beside it, renamed as below. No build has an upgrade yet |
 | No version (made before versions), older with no upgrade, newer, or not a database | Leaves it exactly as it is, and waits for you to choose |
 
@@ -66,7 +66,9 @@ won't start with any other value. A database it can use, or upgrade, is never to
 
 The two choices need the database's file name, as the status gives it, in the body: `{ "confirm": "lapillos.db" }`.
 They go through the same checks as the rest of the api: requests from other sites' pages are refused, and with
-[Access](security.md#access-checked-by-the-server-too) on, so is anyone it didn't let in.
+[Access](security.md#access-checked-by-the-server-too) on, so is anyone it didn't let in. With sign-in on, the three need the code the
+server prints in its log when it holds the database, as in
+[Sign-in and sharing](sign-in-and-sharing.md#while-the-database-is-held).
 
 The status:
 
@@ -75,16 +77,16 @@ The status:
   "state": "held",
   "file": "lapillos.db",
   "version": 0,
-  "supportedVersion": 10,
+  "supportedVersion": 11,
   "problem": "unstamped",
-  "message": "The database lapillos.db was made by Lapillos before databases had a version, and this build reads only version 10.",
+  "message": "The database lapillos.db was made by Lapillos before databases had a version, and this build reads only version 11.",
   "size": 1236992,
   "modifiedAt": "2026-12-13T04:52:54Z",
   "replaced": null
 }
 ```
 
-- `state`: `held`, or `ready` when the server uses the database. When ready, `version` is 10 and `problem`, `message`,
+- `state`: `held`, or `ready` when the server uses the database. When ready, `version` is 11 and `problem`, `message`,
   `size` and `modifiedAt` are null.
 - `version`: the version in the file. 0 for a database made before versions, null for a file that isn't a database.
 - `problem`: `unstamped` (made before versions), `older` (with no upgrade), `newer` (made by a newer build), or
