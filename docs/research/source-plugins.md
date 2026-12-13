@@ -29,7 +29,7 @@ Xperience by Kentico. **The Git repository Source comes next**, and it is where 
 | 0 | Wikipedia and Zotero on `ISource` | Complements | In-process | Both | Medium: schema and export change |
 | 1 | **Kentico docs, guides and API reference** | Complements | Remote MCP | Both | Small to medium |
 | 2 | **A Git repository**, on GitHub or in a local folder | Both, mainly explored | In-process | GitHub: both. Local: home | Medium to large |
-| 3 | Your Plex library | Both, mainly explored | In-process, Plex's API | Home only | Medium, plus a media proxy |
+| 3 | Your Plex library, with links back to Plex | Both, mainly explored | In-process, Plex's API | Home only | Medium, plus a media proxy |
 | n/a | Google Photos | Dropped: apps may read only photos the person picks | n/a | n/a | n/a |
 
 **Why not MCP for everything.** MCP gives one transport, but not one meaning. Every server's search tool returns
@@ -135,6 +135,12 @@ patterns, technologies and tools, and dependencies. A journey could start at "th
 its features, then to the patterns they use and the packages they depend on, with Wikipedia or the Kentico docs
 explaining each technology.
 
+**The first two to try**, decided 13 December 2026, both public on GitHub:
+
+- **`NitroDevs/lapillos`**, explored as an ordinary project with no Kentico link.
+- **`Kentico/xperience-by-kentico-lucene`**, as the Kentico project, where the Kentico docs Source explains the
+  Xperience APIs the repository uses.
+
 **Where the code comes from.** One Source, two ways in:
 
 1. **A GitHub repository.** GitHub gives [a tar archive of any ref](https://docs.github.com/en/rest/repos/contents?from=20423)
@@ -200,7 +206,8 @@ provider, so it is off by default with a note on the start page.
 It covers library sections (`/library/sections`), items (`/library/metadata/{ratingKey}` and their children), and
 search (`GET /hubs/search`, per [this index of the spec](https://apis.io/apis/plex/plex-search-api/)). Items have
 titles, summaries, years, genres, cast and collections, and posters and art at paths such as
-`/library/metadata/1049/thumb/1434341184`.
+`/library/metadata/1049/thumb/1434341184`. Music libraries work the same way, with artists, albums and tracks as
+items, so a journey from Simon & Garfunkel to the Mamas and the Papas can find both artists in your library.
 
 **Auth.** Most endpoints need a token in the `X-Plex-Token` header. Plex is moving apps to JWT-based tokens that
 expire after 7 days and are refreshed with a key the app registers. A long-lived token from your own account still
@@ -218,8 +225,48 @@ token in the page, and the CSP allows only declared public hosts. So Plex needs 
 `GET /api/media/{source}/{key}`, served by Lapillos, which fetches the image with the token, checks its type and size,
 and returns it from `'self'`. That keeps the CSP unchanged.
 
-**Privacy.** Medium. What you own is personal; what you watched is more so. **Judgement:** read titles, summaries and
-metadata only, never watch history, and say so on the start page.
+**Privacy.** Medium. What you own is personal; what you watched is more so. **Decided 13 December 2026:** read titles,
+summaries and metadata only, never watch history, ratings or play counts, and say so on the start page.
+
+**Links back to Plex.** Decided 13 December 2026: where possible, each Plex item links back to Plex, so a reader who
+reaches the Mamas and the Papas can click through and listen. A Plex Web link to an item has this shape, [confirmed by
+a Plex forum answer](https://forums.plex.tv/t/getting-an-app-plex-tv-url-from-python-plexapi/477359):
+
+```
+https://app.plex.tv/desktop#!/server/{machineIdentifier}/details?key=%2Flibrary%2Fmetadata%2F{ratingKey}
+```
+
+The link opens the item's page in Plex, where the reader presses play. It doesn't start playback by itself.
+
+A setting chooses where links go, `Sources:Plex:Links`:
+
+| Value | Link goes to | Works |
+|---|---|---|
+| `None` | No link | Everywhere |
+| `PlexWeb` (default) | `https://app.plex.tv/desktop#!/server/...` | Any browser signed in to your Plex account, at home or away |
+| `Server` | Your own server's web app, `{Sources:Plex:Url}/web/index.html#!/server/...` | Only on your home network |
+
+**How the links fit the content-safety rules:**
+
+- **Built by the server, from two IDs.** The link is made from the server's `machineIdentifier`, read once from
+  Plex's `/identity` at start and checked as hexadecimal, and the item's `ratingKey`, checked as digits only. Never
+  from the model's text, Plex's own text fields, or an imported file. Plex's text, such as an album title, is still
+  material, not instructions, as `content-safety` marks it today.
+- **On the manifest's `LinkHosts`.** The Plex Source fills `LinkHosts` from the setting: `app.plex.tv`, or the host of
+  `Sources:Plex:Url`. The same rule that drops any link not on a Source's `LinkHosts` covers Plex with no special case.
+  `http` is allowed only when it is exactly the configured server URL, since a home Plex server usually has no
+  certificate.
+- **No token in the link.** Plex Web uses the reader's own Plex sign-in in that browser. The token never reaches the
+  page, a link, an export or the model.
+- **No CSP change.** A link is navigation, which the CSP doesn't govern: `img-src` and `connect-src` cover what the
+  page loads, and CSP's `navigate-to` never shipped. Posters still go through the media proxy. The web app opens the
+  link in a new tab with `rel="noopener noreferrer"`, under a fixed "Open in Plex" label from the app, never a label
+  from Plex.
+- **Exports and imports.** A Plex Passage keeps its `ratingKey` as its locator. The link itself names your server, so
+  it goes into an export only when the reader includes Personal Sources' text. Import never trusts a Plex link: it
+  rebuilds it from the `ratingKey` and the importing server's own Plex settings, or drops it when that server has no
+  Plex or a different `machineIdentifier`.
+- **`MapLimits`** caps the link's length like any other field.
 
 **Hosting.** Home only. The Plex server is on your network at `http://<host>:32400`. Reaching it from Fly would mean
 exposing it or using Plex's relay, which Plex says to use only as a last resort.
@@ -306,7 +353,7 @@ Each Source describes itself once, and `GET /api/sources` returns every enabled 
 | `ModelDescription` | "Kentico's official documentation for Xperience by Kentico" | The prompt's "the passages come from" line |
 | `Roles` | Complements, Explorable | Which parts of the UI offer it |
 | `Presentations` | Prose, Code, Record, Image | Which renderers its Passages use |
-| `LinkHosts` | `docs.kentico.com` | Links are kept only on these hosts, as media is today |
+| `LinkHosts` | `docs.kentico.com` | Links are kept only on these hosts, as media is today. May come from settings, as Plex's do |
 | `MediaHosts` | `upload.wikimedia.org` | The CSP, as today. Empty for proxied media |
 | `Data` | see [Privacy](#privacy) | Start page note, hosting checks, export |
 | `Credit` | "Text from Wikipedia, CC BY-SA 4.0." | The line under the Sources list |
@@ -319,14 +366,14 @@ Each Source describes itself once, and `GET /api/sources` returns every enabled 
 | Today | Becomes | Wikipedia | Zotero | Kentico docs | Git repository | Plex |
 |---|---|---|---|---|---|---|
 | `Source` (enum) | `SourceId` (string) | `wikipedia` | `zotero` | `kentico-docs` | `git` | `plex` |
-| `Title` | `Title` | Article | Reference title | Page title | File path | Film or show |
+| `Title` | `Title` | Article | Reference title | Page title | File path | Film, show, artist or album |
 | `Heading` | `Heading` | Section | Abstract, Full text, Web page | Page section | Symbol or lines | Summary |
 | `RevisionId` | `Locator` (string) | Revision ID | Item version | Page date, if given | Commit and line range | Rating key |
 | `ItemKey` | `ItemKey` | Article title | Item key | Page path | Repository and path | Rating key |
 | `Reference` | `Byline` | none | "Smith and Jones, 2024" | none | none | "1974, Roman Polanski" |
 | `CitationKey` | `Handle` | none | `smith2024concrete` | none | `src/Program.cs:12-40` | none |
 | none | `Presentation` | Prose | Prose | Prose | Code (language) | Record |
-| none | `Link` | Built from title and revision | none | Page URL on docs.kentico.com | On github.com at the commit; none for a folder | none |
+| none | `Link` | Built from title and revision | none | Page URL on docs.kentico.com | On github.com at the commit; none for a folder | Plex Web or your server, per `Sources:Plex:Links` |
 
 Links stay server-built: a Source builds them from IDs, and the server drops any link not on the Source's
 `LinkHosts`. Import still rebuilds or re-checks every link and never trusts the file.
@@ -355,7 +402,7 @@ plugin-supplied script this design rules out, and Lapillos's CSP sets `frame-anc
 
 Each Source reads its own configuration section, as Zotero does: `Sources:KenticoDocs`, `Sources:Git:Repositories`
 (GitHub `owner/repo@ref` entries or local folders), `Sources:Git:Token` (only for private repositories, read access to
-Contents), `Sources:Plex:Url` and `Sources:Plex:Token`. Each validates at start and throws `SettingsException` when half set, so
+Contents), `Sources:Plex:Url`, `Sources:Plex:Token` and `Sources:Plex:Links`. Each validates at start and throws `SettingsException` when half set, so
 the server won't start in a broken state. Keys stay on the server, never reach the browser or the model, and are
 named in `.env.example`.
 
@@ -465,8 +512,9 @@ local folders and private repositories:
 2. Complement Concepts with ranked Code Passages.
 3. Build the outline: projects, dependencies, public types, features.
 4. Add Concept anchors and "Start from a Source", for the explore role.
-5. **Test:** explore one large repository you know, such as the Kentico Community Portal, and judge whether the
-   journey stays on that repository's code and names its patterns and dependencies correctly.
+5. **Test:** explore `NitroDevs/lapillos` as an ordinary project and `Kentico/xperience-by-kentico-lucene` as a
+   Kentico one, and judge whether each journey stays on that repository's code and names its patterns and
+   dependencies correctly.
 
 **What Claude Code would build on the UI side:**
 
@@ -477,6 +525,7 @@ local folders and private repositories:
 - The line under the text, which says what was really used, lists each Source's `SourceUse`.
 - With the Git repository: the Code renderer; a "Start from a Source" picker that browses projects, dependencies,
   API and features; and the export question about Personal Sources.
+- With Plex: the Record renderer, posters from the media proxy, and an "Open in Plex" link from the Passage's `link`.
 
 ## Risks
 
@@ -502,14 +551,15 @@ Decided on 13 December 2026:
 4. **Google Photos:** dropped. A Git repository, from GitHub or a local folder, takes its place, aimed at exploring a
    large repository's APIs and features alongside patterns, tools and dependencies.
 
-Still open:
+5. **Order:** Kentico docs first, then the Git repository, then Plex.
+6. **Concept anchors** for the explore role: build them, then experiment with how they behave once built.
+7. **First repositories:** public GitHub ones first. `NitroDevs/lapillos` as an ordinary project, and
+   `Kentico/xperience-by-kentico-lucene` as the Kentico one.
+8. **Plex:** titles, summaries and metadata only, never watch history. Where possible, each item links back to Plex,
+   with the target set by `Sources:Plex:Links`. See [Links back to Plex](#your-plex-library).
 
-5. **Kentico docs first, then the Git repository?** I recommend that order: the docs are smaller and need no new
-   storage, and the repository brings the explore role with it.
-6. **Explore role: are anchors the right idea**, and should the model choose Related Topics from the Source's own
-   structure?
-7. **Which repositories first?** Public GitHub ones such as Kentico's, or your local working copies?
-8. **Plex: titles and summaries only, never watch history?**
+No decisions are open. Two things to settle while building: whether the model should pick Related Topics from a
+Source's own structure in the explore role, and the default for `Sources:Plex:Links`, proposed as `PlexWeb`.
 
 ## What this asks of storage and hosting
 
@@ -527,6 +577,8 @@ Still open:
 
 - The shape of `kentico_docs_search` results, their speed, and whether they cover the guides.
 - Whether Plex's API needs a Plex Pass, and its rate limits. How poster URLs behave with a JWT token.
+- The link format for a server's own web app (`/web/index.html#!/server/...`), and whether an `app.plex.tv` link
+  opens the Plex app on a phone or stays in the browser.
 - `ModelContextProtocol.Core` 2.4.1's own dependencies, and whether they fit the package rules.
 - The host GitHub's archive redirect points to, which the fixed-host rule must allow, and real archive sizes for large
   repositories.
