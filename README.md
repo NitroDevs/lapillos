@@ -129,6 +129,24 @@ browser can't start, change, delete, export or import a journey, or ask for writ
 `Sec-Fetch-Site` header that browsers send, or by `Origin` where only that is sent. A request with neither, such as
 one from `curl`, didn't come from a page and is let in. Pages of the web app still open from a link anywhere.
 
+## Text from outside
+
+The model's text, Wikipedia's and Zotero's passages, and imported journeys can all carry words someone else wrote, so
+none of it can put a link or an image on the page. Links and images in a Concept's text show as plain words, raw HTML
+is left out, and a citation opens only when its number is one of the passages the server keeps for that text. The only
+links are the ones the server builds, to Wikipedia's articles and Wikimedia's file pages. Passages reach the model
+marked as untrusted, and every prompt says that names and earlier text are material, not instructions.
+
+What reaches the map is kept short: a topic name is one line of at most 60 characters with no web address in it (200
+for the one a journey starts with), a reason at most 80, a summary at most 160 and a Cross-link's label at most 60. The
+model's names that break these are left out, and an imported journey that breaks them is refused, saying which.
+
+The server's answers carry a content security policy: the page loads scripts, styles, fonts and data from the app only,
+images from the app and `upload.wikimedia.org` only, and frames nothing. In development Vite serves the pages, so the
+policy applies only to the built app, as in [One process](#one-process-as-when-deployed). Apart from the AI provider, the
+server fetches only from `en.wikipedia.org`, `api.zotero.org` and, with Access on, the team's Access keys, at addresses it builds itself, and
+never follows a redirect.
+
 ## One process, as when deployed
 
 Once the web app is built, the server serves it too, so no Vite dev server is needed. This is how the app runs once
@@ -555,6 +573,9 @@ temp folder. Install Chromium once, then run them:
 npm --prefix src/web exec -- playwright install chromium
 npm --prefix src/web run e2e
 ```
+
+The test of the content security policy runs against the built web app, which the server on port 5180 serves. Run
+`npm --prefix src/web run build` first, or that test is skipped.
 
 GitHub Actions runs every check, these included, on each push to `main`, `find-and-keep-safe`, `wikipedia-sources`, `export`,
 `hosting`, `self-hosting` and `gemini-provider`,

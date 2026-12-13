@@ -40,6 +40,46 @@ public sealed class WebAppTests : IAsyncLifetime
         Assert.True(response.Headers.CacheControl?.NoCache);
     }
 
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/journeys/0b6e0c8e-7a39-4c43-8f0e-0e5d1f4b9b51")]
+    [InlineData("/assets/index-Ab12Cd34.js")]
+    [InlineData("/api/journeys")]
+    [InlineData("/api/nothing-here")]
+    public async Task Every_answer_says_what_the_page_may_load(string address)
+    {
+        var response = await app.Client.GetAsync(address);
+
+        Assert.Equal(ContentSecurityPolicy.Policy, Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
+    }
+
+    [Fact]
+    public async Task A_refusal_says_it_too()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/journeys");
+        request.Headers.Add("Sec-Fetch-Site", "cross-site");
+
+        var response = await app.Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal(ContentSecurityPolicy.Policy, Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
+    }
+
+    [Fact]
+    public void Pages_load_scripts_and_requests_from_the_app_and_images_from_wikimedia_only()
+    {
+        var policy = ContentSecurityPolicy.Policy.Split(';', StringSplitOptions.TrimEntries)
+            .ToDictionary(d => d.Split(' ')[0], d => d.Split(' ')[1..]);
+
+        Assert.Equal(["'none'"], policy["default-src"]);
+        Assert.Equal(["'self'"], policy["script-src"]);
+        Assert.Equal(["'self'"], policy["connect-src"]);
+        Assert.Equal(["'self'", "https://upload.wikimedia.org"], policy["img-src"]);
+        Assert.Equal(["'none'"], policy["frame-ancestors"]);
+        Assert.False(policy.ContainsKey("frame-src"));
+        Assert.DoesNotContain(policy.Values.SelectMany(v => v), v => v.Contains("unsafe") || v is "data:" or "*" or "https:");
+    }
+
     [Fact]
     public async Task Named_assets_are_served_and_kept_for_good()
     {

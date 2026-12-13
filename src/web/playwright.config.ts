@@ -1,5 +1,6 @@
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
 
 // A new database for each run, so that runs never see each other's journeys. Set once here and inherited by the
@@ -22,7 +23,8 @@ export default defineConfig({
   webServer: [
     {
       // The scripted model writes every Concept, so no OpenAI key is needed and nothing is paid for.
-      command: 'dotnet run --project ../Lapillos --no-launch-profile',
+      // It also serves the built web app, where there is one, for the test of the content security policy.
+      command: `dotnet run --project ../Lapillos --no-launch-profile -- --webroot "${fileURLToPath(new URL('dist', import.meta.url))}"`,
       url: 'http://localhost:5180/api/journeys',
       env: {
         ASPNETCORE_URLS: 'http://localhost:5180',

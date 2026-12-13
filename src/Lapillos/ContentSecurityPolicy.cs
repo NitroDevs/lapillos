@@ -1,0 +1,21 @@
+namespace Lapillos;
+
+/// <summary>
+/// Tells the browser what the web app may load, so that text written by the model, or brought in from Wikipedia, Zotero
+/// or a shared journey, can't make the page load anything else even if it got past the web app. Scripts, styles, fonts
+/// and requests come from the app only, images from the app and Wikimedia's image host only, and nothing may be framed,
+/// or frame the app. In development Vite serves the pages, so only this server's own answers carry it.
+/// </summary>
+public static class ContentSecurityPolicy
+{
+    public const string Policy =
+        "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; manifest-src 'self'; "
+        + $"img-src 'self' https://{WikipediaClient.ImageHost}; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+
+    /// <summary>First in the pipeline, so that every answer carries it, a refusal as well.</summary>
+    public static void UseContentSecurityPolicy(this WebApplication app) => app.Use((http, next) =>
+    {
+        http.Response.Headers.ContentSecurityPolicy = Policy;
+        return next(http);
+    });
+}

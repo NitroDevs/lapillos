@@ -202,7 +202,9 @@ public static class CloudflareAccessServices
     public static IServiceCollection AddCloudflareAccess(this IServiceCollection services, CloudflareAccess access)
     {
         services.AddSingleton(access);
-        services.AddKeyedSingleton<IDocumentRetriever>(CloudflareAccess.Certs, (_, _) => new HttpDocumentRetriever { RequireHttps = true });
+        // The keys are read from the team's own address, built from the settings, and never from where it redirects.
+        services.AddKeyedSingleton<IDocumentRetriever>(CloudflareAccess.Certs, (_, _) => new HttpDocumentRetriever(
+            new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false })) { RequireHttps = true });
         services.TryAddSingleton(TimeProvider.System);
         return services.AddSingleton(s => new AccessCheck(
             access, s.GetRequiredKeyedService<IDocumentRetriever>(CloudflareAccess.Certs), s.GetRequiredService<TimeProvider>(),

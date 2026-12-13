@@ -38,6 +38,7 @@ public static class LapillosApp
         await using (var scope = app.Services.CreateAsyncScope())
             await scope.ServiceProvider.GetRequiredService<LapillosDb>().Database.MigrateAsync();
 
+        app.UseContentSecurityPolicy();
         app.UseCloudflareAccess();
         app.UseSameSiteApi();
         app.MapJourneys();
