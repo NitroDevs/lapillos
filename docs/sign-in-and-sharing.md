@@ -16,7 +16,7 @@ The server's first two slices. The first, the People, roles and modes, with the 
 - Who each request is in every mode, `notInvited`, `signedOut` and `adminOnly`, and the role check on today's admin
   routes, `GET /api/costs` among them.
 - The setup link in the log, `GET /api/sign-in`, `POST /api/invites/look` and `accept`, `POST /api/sign-out`, `/api/me`
-  with its sessions, and the held database's code.
+  with its sessions, and the held database's code, with `codeRequired` in `GET /api/database`'s status.
 
 The second, invites and People, data version 12:
 
@@ -413,7 +413,9 @@ routes below.
 People and sessions are in the database, so while it is held (see [Database versions](database-versions.md)) the server
 can't tell who is an admin. With sign-in on, the held database's three choices then also need the code the server
 prints in its log when it holds the database: `{ confirm, code }` to delete or rename, and `?code=` to download the copy.
-Without it, or with the wrong one, they answer 403 `codeRequired`. The code is 12 letters and digits; spaces, dashes and
+Without it, or with the wrong one, they answer 403 `codeRequired`. The status says whether they need it, as
+`codeRequired`: true only while the database is held with sign-in on, so that the web app can ask for the code from the
+start. The code is 12 letters and digits; spaces, dashes and
 case don't matter. `GET /api/database` stays open, so the web app can explain. In None mode nothing changes.
 
 ## Settings

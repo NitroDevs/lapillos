@@ -121,6 +121,8 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         Assert.Equal(DataVersion.Current, status.GetProperty("supportedVersion").GetInt32());
         Assert.Equal(problem, status.GetProperty("problem").GetString());
         Assert.Equal(new FileInfo(Database).Length, status.GetProperty("size").GetInt64());
+        // With no sign-in, its choices need no code.
+        Assert.False(status.GetProperty("codeRequired").GetBoolean());
         Assert.Equal(before, Fingerprint());
     }
 

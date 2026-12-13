@@ -316,6 +316,9 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
         var refused = await app.Client.PostAsJsonAsync("/api/database/delete", new { confirm = "held.db", code });
         await AssertSignInAgainAsync(refused);
         Assert.Equal(HttpStatusCode.Unauthorized, (await app.Client.GetAsync("/api/database")).StatusCode);
+        var status = await (await GetAsync(app, "/api/database", Token(key))).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("held", status.GetProperty("state").GetString());
+        Assert.True(status.GetProperty("codeRequired").GetBoolean());
         var withoutCode = await SendAsync(app, HttpMethod.Post, "/api/database/delete", new { confirm = "held.db" });
         var wrongCode = await SendAsync(app, HttpMethod.Post, "/api/database/delete", new { confirm = "held.db", code = "AAAAAAAAAAAA" });
         Assert.Equal(HttpStatusCode.Forbidden, withoutCode.StatusCode);
@@ -326,6 +329,8 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
         var deleted = await SendAsync(app, HttpMethod.Post, "/api/database/delete", new { confirm = "held.db", code });
 
         Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
+        var ready = await (await GetAsync(app, "/api/database", Token(key))).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(ready.GetProperty("codeRequired").GetBoolean());
         // The new database has no admin who can sign in, so a setup link is printed for it.
         Assert.NotNull(SetupToken());
     }

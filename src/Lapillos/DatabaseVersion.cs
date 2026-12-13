@@ -98,7 +98,7 @@ public record DatabaseReplaced(string Action, int? Version, DatabaseProblem Prob
 /// <param name="Replaced">The database set aside or deleted since the server started, if one was.</param>
 public record DatabaseStatus(
     string State, string File, int? Version, int SupportedVersion, DatabaseProblem? Problem, string? Message, long? Size,
-    DateTime? ModifiedAt, DatabaseReplaced? Replaced);
+    DateTime? ModifiedAt, DatabaseReplaced? Replaced, bool CodeRequired = false);
 
 /// <summary>A request to delete or rename the held database.</summary>
 /// <param name="Confirm">The database's file name, as <see cref="DatabaseStatus.File"/> gives it.</param>
@@ -448,10 +448,11 @@ public static class DatabaseEndpoints
         // Open to all: with sign-in on, nobody can be looked up while the database is held, so the choices check the
         // held database's code instead, and do nothing while the server uses its database.
         var database = app.MapGroup("/api/database").OpenToAll();
-        database.MapGet("", (DatabaseGate gate, HttpContext http) =>
+        database.MapGet("", (DatabaseGate gate, HeldDatabaseCode heldCode, HttpContext http) =>
         {
             http.Response.Headers.CacheControl = "no-store";
-            return Results.Json(gate.Status(), Json);
+            // Whether its choices need the code from the log, so that the web app can ask for it from the start.
+            return Results.Json(gate.Status() with { CodeRequired = gate.IsHeld && heldCode.Needed }, Json);
         });
         database.MapGet("copy", async (string? code, DatabaseGate gate, HeldDatabaseCode heldCode, HttpContext http, CancellationToken ct) =>
         {
