@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import {
-  askAbout, checkModel, ConceptError, deleteJourney, fetchJourney, importJourney, LostTouchError, onSignInExpired, OutOfQuotaError,
+  askAbout, checkModel, ConceptError, deleteJourney, fetchJourney, importJourney, LostTouchError, onDatabaseHeld, onSignInExpired, OutOfQuotaError,
   readLines, restoreVersion, searchConcepts, SignInExpiredError, switchModel, writeAfresh,
 } from './ai.ts';
 
@@ -154,4 +154,17 @@ test('bringing back a version asks for that one', async () => {
   };
   assert.deepEqual(await restoreVersion('j', 'c1', 1), [{ version: 1, current: true }]);
   assert.deepEqual(asked, ['/api/journeys/j/concepts/c1/versions/1/restore', 'POST']);
+});
+
+test('a request refused because the server holds its database tells the app, so it can ask what to do', async () => {
+  const database = { state: 'held', file: 'lapillos.db', message: 'Made before versions.' };
+  let heard = null;
+  const stop = onDatabaseHeld((status) => (heard = status));
+  answerWith(JSON.stringify({ code: 'databaseVersionUnsupported', message: 'Made before versions.', database }), 409);
+  await assert.rejects(() => fetchJourney('j1'), (e) => e instanceof ConceptError && !(e instanceof LostTouchError));
+  stop();
+  assert.deepEqual(heard, database);
+  // Any other 409 means what it did.
+  answerWith('', 409);
+  await assert.rejects(ask, LostTouchError);
 });
