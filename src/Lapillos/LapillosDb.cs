@@ -8,6 +8,8 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
 {
     public DbSet<KnowledgeJourney> Journeys => Set<KnowledgeJourney>();
 
+    public DbSet<ModelCall> ModelCalls => Set<ModelCall>();
+
     /// <summary>
     /// Loads the map of a Knowledge Journey, or nothing if it does not exist or belongs to someone else. Text can
     /// be long, so only the Sections of the Concept <paramref name="withTextOf"/> are loaded, and those that lead
@@ -94,6 +96,15 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             passage.ToTable("Passages");
             passage.HasIndex("SectionId", nameof(Passage.Number)).IsUnique();
             passage.Property(p => p.Source).HasConversion<string>();
+        });
+        model.Entity<ModelCall>(call =>
+        {
+            call.ToTable("ModelCalls");
+            call.Property(c => c.Kind).HasConversion<string>();
+            // Kept when what it was for is deleted, so that the totals still count what was spent.
+            call.HasOne<KnowledgeJourney>().WithMany().HasForeignKey(c => c.JourneyId).OnDelete(DeleteBehavior.SetNull);
+            call.HasOne<Concept>().WithMany().HasForeignKey(c => c.ConceptId).OnDelete(DeleteBehavior.SetNull);
+            call.HasIndex(c => c.At);
         });
         model.Entity<CrossLink>(link =>
         {

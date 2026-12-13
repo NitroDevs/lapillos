@@ -302,6 +302,56 @@ public partial class _20261212235000_CreateJourneys : Migration
             table: "Visits",
             column: "JourneyId");
 
+        migrationBuilder.CreateTable(
+            name: "ModelCalls",
+            columns: table => new
+            {
+                Id = table.Column<long>(type: "INTEGER", nullable: false)
+                    .Annotation("Sqlite:Autoincrement", true),
+                At = table.Column<DateTime>(type: "TEXT", nullable: false),
+                Provider = table.Column<string>(type: "TEXT", nullable: false),
+                Model = table.Column<string>(type: "TEXT", nullable: false),
+                Kind = table.Column<string>(type: "TEXT", nullable: true),
+                JourneyId = table.Column<Guid>(type: "TEXT", nullable: true),
+                ConceptId = table.Column<int>(type: "INTEGER", nullable: true),
+                InputTokens = table.Column<long>(type: "INTEGER", nullable: false),
+                CachedInputTokens = table.Column<long>(type: "INTEGER", nullable: false),
+                OutputTokens = table.Column<long>(type: "INTEGER", nullable: false),
+                ReasoningTokens = table.Column<long>(type: "INTEGER", nullable: false),
+                Cost = table.Column<decimal>(type: "TEXT", nullable: true)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_ModelCalls", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_ModelCalls_Concepts_ConceptId",
+                    column: x => x.ConceptId,
+                    principalTable: "Concepts",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.SetNull);
+                table.ForeignKey(
+                    name: "FK_ModelCalls_Journeys_JourneyId",
+                    column: x => x.JourneyId,
+                    principalTable: "Journeys",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.SetNull);
+            });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_ModelCalls_At",
+            table: "ModelCalls",
+            column: "At");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_ModelCalls_ConceptId",
+            table: "ModelCalls",
+            column: "ConceptId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_ModelCalls_JourneyId",
+            table: "ModelCalls",
+            column: "JourneyId");
+
         // Keyword search over explored Concepts, kept up to date by LapillosDb.IndexAsync rather than by triggers,
         // which SQLite drops when a migration rebuilds a table. The rowid is the Concept's id. tokenchars keeps
         // "C++" and "C#" whole words.
@@ -315,6 +365,9 @@ public partial class _20261212235000_CreateJourneys : Migration
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.Sql("DROP TABLE ConceptSearch;");
+
+        migrationBuilder.DropTable(
+            name: "ModelCalls");
 
         migrationBuilder.DropTable(
             name: "CrossLinks");

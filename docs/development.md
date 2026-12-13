@@ -21,6 +21,7 @@ src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept
   ChatClientLanguageModel  Writes with any provider through Microsoft.Extensions.AI's IChatClient
   ModelChoice         The providers that can write, which one does now, and the checks before switching
   ModelEndpoints      Lists the providers, switches between them, and checks one again
+  Spending            Prices from the settings, and what each call to the AI used and cost
   AnthropicProvider   Anthropic's Claude, on ChatClientLanguageModel
   Gemini              Google's Gemini, on ChatClientLanguageModel
   OpenAiProvider      OpenAI, on ChatClientLanguageModel
@@ -66,8 +67,10 @@ To change what is stored, replace the migration:
 ```powershell
 dotnet tool restore
 Remove-Item -Recurse src/Lapillos/Migrations
-dotnet ef migrations add CreateJourneys --project src/Lapillos
+dotnet ef migrations add CreateJourneys --project src/Lapillos -- --LanguageModel Scripted
 ```
+
+`--LanguageModel Scripted` lets the server be built without a provider's key.
 
 The search table is not part of EF Core's model, so the generated migration leaves it out. Put the `ConceptSearch`
 statements back, at the end of `Up` and the start of `Down`: `git diff` shows them. The search tests fail without them.

@@ -190,6 +190,58 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                 b.ToTable("Journeys");
             });
 
+        modelBuilder.Entity("Lapillos.ModelCall", b =>
+            {
+                b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("At")
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("CachedInputTokens")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int?>("ConceptId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<decimal?>("Cost")
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("InputTokens")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid?>("JourneyId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Kind")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Model")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("OutputTokens")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Provider")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("ReasoningTokens")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("At");
+
+                b.HasIndex("ConceptId");
+
+                b.HasIndex("JourneyId");
+
+                b.ToTable("ModelCalls");
+            });
+
         modelBuilder.Entity("Lapillos.Passage", b =>
             {
                 b.Property<int>("Id")
@@ -364,6 +416,19 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .IsRequired();
 
                 b.Navigation("Topic");
+            });
+
+        modelBuilder.Entity("Lapillos.ModelCall", b =>
+            {
+                b.HasOne("Lapillos.Concept", null)
+                    .WithMany()
+                    .HasForeignKey("ConceptId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                b.HasOne("Lapillos.KnowledgeJourney", null)
+                    .WithMany()
+                    .HasForeignKey("JourneyId")
+                    .OnDelete(DeleteBehavior.SetNull);
             });
 
         modelBuilder.Entity("Lapillos.Passage", b =>

@@ -21,6 +21,8 @@ public static class LapillosApp
                 builder.Configuration["Wikipedia:Contact"]!, s.GetRequiredService<ILogger<WikipediaClient>>()));
         builder.Services.AddSources(builder.Configuration);
         builder.Services.AddSingleton<ConceptGenerator>();
+        builder.Services.AddSingleton(ModelPrices.Read(builder.Configuration));
+        builder.Services.AddSingleton<Spending>();
         builder.Services.AddSingleton<JourneyWriter>();
         builder.Services.AddWritingLimit(builder.Configuration);
         builder.Services.AddCloudflareAccess(access);

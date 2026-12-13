@@ -378,6 +378,9 @@ What it needs, in the order I'd build it:
    per Section, with the model, and estimate cost from a price table in settings. The provider's console stays the
    source of truth for billing. Gemini's count currently leaves out thinking tokens, so its estimate will run low
    until that is fixed.
+   *Built (cost-tracking):* recorded per call to the AI rather than per Section, since one request can make several
+   calls and write several Sections, and totalled per Concept, per journey and for the app. Gemini's thinking tokens
+   are added to its output, so its estimate no longer runs low. See the README's "Knowing what it costs".
 
 **First slice vs later:** the first slice reads the configuration for several providers but only uses `LanguageModel`.
 Switching, the quota dialog and cost tracking come after OpenAI and Anthropic are on the shared class.

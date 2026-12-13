@@ -123,6 +123,10 @@ public static class JourneyEndpoints
         app.MapGet("/api/search", async (string? q, Subject? subject, JourneyAge? age, LapillosDb db, CancellationToken ct) =>
             Results.Json(await ConceptSearch.FindAsync(db, Me, q, subject, age, ct), Json));
 
+        // What the AI has cost the whole app, every journey and Retry included, as the provider's bill would count it.
+        app.MapGet("/api/costs", async (LapillosDb db, TimeProvider time, CancellationToken ct) =>
+            Results.Json(await Spending.AllAsync(db, time.GetUtcNow().UtcDateTime, ct), Json));
+
         var journeys = app.MapGroup("/api/journeys");
 
         journeys.MapPost("", async (
@@ -152,6 +156,10 @@ public static class JourneyEndpoints
             await JourneyExport.FindAsync(db, id, Me, DateTime.UtcNow, ct) is { } export
                 ? Results.File(export.ToJson(), "application/json", JourneyExport.FileName(export.Journey.Name, export.ExportedAt))
                 : Results.NotFound());
+
+        // What the AI has cost this journey so far, Concept by Concept. Estimates, from the prices in the settings.
+        journeys.MapGet("{id:guid}/costs", async (Guid id, LapillosDb db, CancellationToken ct) =>
+            await Spending.ForJourneyAsync(db, id, Me, ct) is { } costs ? Results.Json(costs, Json) : Results.NotFound());
 
         journeys.MapGet("{id:guid}/history", async (Guid id, LapillosDb db, CancellationToken ct) =>
             await JourneyHistory.FindAsync(db, id, Me, ct) is { } history ? Results.Json(history, Json) : Results.NotFound());

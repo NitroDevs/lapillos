@@ -15,8 +15,20 @@ public interface ILanguageModel
     /// The model that writes one request from start to end. A choice among several gives the one chosen now, so that a
     /// switch while a request is being written doesn't finish it with another model.
     /// </summary>
-    ILanguageModel ForRequest() => this;
+    /// <param name="used">
+    /// Told what each call to the provider used, once the call has finished, where the provider says. Calls that fail or
+    /// are stopped part way may go untold.
+    /// </param>
+    ILanguageModel ForRequest(Action<ModelUsage>? used = null) => this;
 }
+
+/// <summary>What one call to an AI provider used, as the provider counted it.</summary>
+/// <param name="InputTokens">Everything sent, <paramref name="CachedInputTokens"/> included.</param>
+/// <param name="CachedInputTokens">Input the provider had kept from an earlier call, which some charge less for.</param>
+/// <param name="OutputTokens">Everything written, <paramref name="ReasoningTokens"/> included, as providers charge for both.</param>
+/// <param name="ReasoningTokens">The model's thinking, which the reader never sees, where the provider counts it apart.</param>
+public record ModelUsage(
+    string Provider, string Model, long InputTokens, long OutputTokens, long CachedInputTokens = 0, long ReasoningTokens = 0);
 
 /// <summary>One provider's model, which the reader can switch to while the app runs.</summary>
 public interface IProviderModel : ILanguageModel
@@ -33,7 +45,8 @@ public interface IProviderModel : ILanguageModel
     /// <summary>
     /// Asks for a few words, which costs a small fraction of a cent, to show that the account has credit or quota again.
     /// </summary>
-    Task CheckCreditAsync(CancellationToken ct);
+    /// <param name="used">Told what the words used, where the provider says.</param>
+    Task CheckCreditAsync(Action<ModelUsage>? used, CancellationToken ct);
 }
 
 /// <summary>What kind of failure a <see cref="LanguageModelException"/> is, for what can be done about it.</summary>

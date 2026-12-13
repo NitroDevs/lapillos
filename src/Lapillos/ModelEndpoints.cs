@@ -36,9 +36,9 @@ public static class ModelEndpoints
         });
 
         // Retry: checks the key again, at no cost, and for a provider out of quota asks it for a few words, which costs
-        // a small fraction of a cent. That request counts against the writing limit.
+        // a small fraction of a cent. That request counts against the writing limit, and its cost is recorded.
         models.MapPost("{provider}/test", async (
-            string provider, ModelChoice choice, TimeProvider time, HttpResponse response, CancellationToken ct) =>
+            string provider, ModelChoice choice, TimeProvider time, HttpResponse response, Spending spending, CancellationToken ct) =>
         {
             if (choice.Find(provider) is not { } found) return Results.NotFound();
             var now = time.GetUtcNow().UtcDateTime;
@@ -48,7 +48,9 @@ public static class ModelEndpoints
                 response.Headers.RetryAfter = ((int)Math.Ceiling(RetryEvery.TotalSeconds)).ToString();
                 return Results.StatusCode(StatusCodes.Status429TooManyRequests);
             }
-            await choice.RetryAsync(found, ct);
+            List<ModelUsage> used = [];
+            await choice.RetryAsync(found, ct, used.Add);
+            await spending.RecordAsync(used);
             return Results.Json(View(choice), JourneyEndpoints.Json);
         })
             .LimitWriting(c => Task.FromResult(

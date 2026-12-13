@@ -31,7 +31,23 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
 
     public Task CheckKeyAsync(CancellationToken ct) => Task.CompletedTask;
 
-    public Task CheckCreditAsync(CancellationToken ct) => Task.CompletedTask;
+    public Task CheckCreditAsync(Action<ModelUsage>? used, CancellationToken ct)
+    {
+        used?.Invoke(Counted("Reply with the one word OK.Are you there?", "OK"));
+        return Task.CompletedTask;
+    }
+
+    public ILanguageModel ForRequest(Action<ModelUsage>? used = null) => used is null ? this : new Metered(this, used);
+
+    public IAsyncEnumerable<string> StreamTextAsync(string instructions, string input, CancellationToken ct) =>
+        StreamTextAsync(instructions, input, null, ct);
+
+    public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct) =>
+        Task.FromResult(Json(instructions, input, null));
+
+    /// <summary>About as many tokens as a real model would count.</summary>
+    private ModelUsage Counted(string sent, string written) =>
+        new(provider, Name, (sent.Length + 3) / 4, (written.Length + 3) / 4);
 
     /// <summary>Only the first scripted provider runs out: the spare is the one to switch to.</summary>
     private void FailIfOutOfQuota(string concept)
@@ -41,8 +57,8 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
                 $"{provider} says this account is out of credit or quota.", problem: ModelProblem.OutOfQuota, provider: provider);
     }
 
-    public async IAsyncEnumerable<string> StreamTextAsync(
-        string instructions, string input, [EnumeratorCancellation] CancellationToken ct)
+    private async IAsyncEnumerable<string> StreamTextAsync(
+        string instructions, string input, Action<ModelUsage>? used, [EnumeratorCancellation] CancellationToken ct)
     {
         var concept = ConceptIn(input);
         FailIfOutOfQuota(concept);
@@ -76,9 +92,17 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
             await Task.Delay(5, ct);
             yield return word;
         }
+        used?.Invoke(Counted(instructions + input, text));
     }
 
-    public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct)
+    private string Json(string instructions, string input, Action<ModelUsage>? used)
+    {
+        var json = JsonFor(input);
+        used?.Invoke(Counted(instructions + input, json));
+        return json;
+    }
+
+    private string JsonFor(string input)
     {
         var concept = ConceptIn(input);
         FailIfOutOfQuota(concept);
@@ -89,15 +113,15 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
         if (Regex.Match(input, @"^\s*The reader highlighted: (.+)$", RegexOptions.Multiline) is { Success: true } highlighted
             && MapLimits.Line(highlighted.Groups[1].Value, MapLimits.Name) is { } words)
         {
-            return Task.FromResult(JsonSerializer.Serialize(
-                new RelatedTopic(words, "You highlighted it"), JsonSerializerOptions.Web));
+            return JsonSerializer.Serialize(
+                new RelatedTopic(words, "You highlighted it"), JsonSerializerOptions.Web);
         }
         if (input.Contains("Name the one topic"))
         {
-            return Task.FromResult(JsonSerializer.Serialize(
-                new RelatedTopic(Topics.Last(t => !taken.Contains(t)), "Named by the scripted model"), JsonSerializerOptions.Web));
+            return JsonSerializer.Serialize(
+                new RelatedTopic(Topics.Last(t => !taken.Contains(t)), "Named by the scripted model"), JsonSerializerOptions.Web);
         }
-        return Task.FromResult(JsonSerializer.Serialize(new
+        return JsonSerializer.Serialize(new
         {
             summary = $"A scripted summary of {concept}.",
             subject = nameof(Subject.EarthAndSpace),
@@ -105,7 +129,7 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
                 .Where(t => !taken.Contains(t) && !t.Equals(concept, StringComparison.OrdinalIgnoreCase))
                 .Select(t => new { name = t, why = "From the scripted model's list" }),
             crossLinks = Array.Empty<object>(),
-        }, JsonSerializerOptions.Web));
+        }, JsonSerializerOptions.Web);
     }
 
     private static string ConceptIn(string input) => ConceptLine().Match(input) is { Success: true } m
@@ -122,4 +146,18 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
 
     [GeneratedRegex(@"\s*\S+")]
     private static partial Regex WordsAndSpaces();
+
+    /// <summary>One request's model, which tells what each call used.</summary>
+    private class Metered(ScriptedLanguageModel model, Action<ModelUsage> used) : ILanguageModel
+    {
+        public string Name => model.Name;
+
+        public ILanguageModel ForRequest(Action<ModelUsage>? used = null) => model.ForRequest(used);
+
+        public IAsyncEnumerable<string> StreamTextAsync(string instructions, string input, CancellationToken ct) =>
+            model.StreamTextAsync(instructions, input, used, ct);
+
+        public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct) =>
+            Task.FromResult(model.Json(instructions, input, used));
+    }
 }
