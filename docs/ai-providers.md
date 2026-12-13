@@ -40,8 +40,8 @@ products. On the paid tier it doesn't. Which to use is your choice. See
 ## Switching while it runs
 
 Every provider with a key and a model can be switched to while the app runs, for every reader, without a restart.
-**AI models** opens the list: from "Change model" at the foot of the start page, or from the Menu beside All journeys
-on the map. It shows each provider, its model, whether it can write, and which one writes now. "Use this one" switches,
+**AI models** opens the list: from Menu, at the top left of every page, or from "Change model" at the foot of the
+start page. It shows each provider, its model, whether it can write, and which one writes now. "Use this one" switches,
 and "Check again" checks a provider's key again.
 
 When the server starts, it checks each key by looking up its model, which costs nothing, and each provider is then

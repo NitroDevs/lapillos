@@ -28,15 +28,16 @@ See [CONTEXT.md](../CONTEXT.md) for what the words used here mean.
 
 ## The library
 
-- All journeys opens the library: every journey, by subject and by when you last added to it. The AI picks the subject
-  from the starting Concept. The order "Longest untouched first" brings back what you may have forgotten.
+- The mark and the name, at the top left of every page, open the library, All journeys: every journey, by subject
+  and by when you last added to it. The AI picks the subject from the starting Concept. The order "Longest untouched first" brings back what you may have forgotten.
 - To find something you read, search in the library. Each result is a Concept, and opens its journey there. Search
   matches whole words and the start of the last word typed, with English word endings.
 - Import journey, in the library, opens a journey file as a new journey. See [Sharing journeys](#sharing-journeys).
 
-## The journey's Menu
+## Menu
 
-Menu, beside All journeys on the map, holds what acts on the whole journey:
+Menu, beside the mark at the top left of every page, holds what can be done from there. AI models is on every page,
+and New journey on the library and the map. On the map it also holds what acts on the whole journey:
 
 - **Export journey** downloads the open journey as one JSON file, `lapillos-<name>-<date>.json`: every Concept with all
   its text, the passages each Section cites, and the Cross-links. Related Topics not yet explored are in it too,
