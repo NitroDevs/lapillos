@@ -2023,6 +2023,11 @@ button:disabled {
   .masthead strong {
     display: none;
   }
+  /* Menu is at the right edge here, so its list opens leftwards. */
+  .site-menu ul {
+    left: auto;
+    right: -4px;
+  }
   .masthead :is(button, a) {
     padding: 12px 0;
   }
@@ -2132,15 +2137,15 @@ button:disabled {
 }
 
 
-.journey-menu {
+.site-menu {
   position: relative;
 }
-.masthead .journey-menu > button {
+.masthead .site-menu > button {
   display: inline-flex;
   align-items: center;
   gap: 5px;
 }
-.masthead .journey-menu > button::after {
+.masthead .site-menu > button::after {
   content: '';
   width: 6px;
   height: 6px;
@@ -2150,11 +2155,11 @@ button:disabled {
   rotate: 45deg;
   transition: rotate 160ms;
 }
-.masthead .journey-menu > button[aria-expanded='true']::after {
+.masthead .site-menu > button[aria-expanded='true']::after {
   margin-top: 3px;
   rotate: 225deg;
 }
-.journey-menu ul {
+.site-menu ul {
   position: absolute;
   top: calc(100% + 6px);
   left: -12px;
@@ -2167,10 +2172,10 @@ button:disabled {
   box-shadow: 0 16px 34px -16px rgb(37 43 41 / 0.55);
   animation: appear 140ms;
 }
-.journey-menu ul[hidden] {
+.site-menu ul[hidden] {
   display: none;
 }
-.masthead .journey-menu li :is(a, button) {
+.masthead .site-menu li :is(a, button) {
   display: block;
   width: 100%;
   padding: 8px 12px;
@@ -2180,9 +2185,45 @@ button:disabled {
   text-align: left;
   text-decoration: none;
 }
-.masthead .journey-menu li :is(a, button):hover {
+.masthead .site-menu li :is(a, button):hover {
   background: var(--ash);
 }
-.masthead .journey-menu li .danger {
+.masthead .site-menu li .danger {
   color: var(--ember);
+}
+
+.masthead .brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 2px -2px;
+  padding: 2px 8px 2px 2px;
+  border-radius: 12px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.masthead .brand:hover {
+  background: rgb(43 50 48 / 0.07);
+}
+.masthead .brand .logo {
+  flex: none;
+  transition: rotate 300ms var(--settle);
+}
+.masthead .brand:hover .logo {
+  rotate: -8deg;
+}
+
+/* The start page and the library have the same masthead as the map. On the library it is a row above the header, and
+   scrolls away with the page. */
+.start > .masthead {
+  background: none;
+}
+.library > .masthead {
+  position: static;
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  gap: 18px;
+  margin: 14px 0 -14px -12px;
+  background: none;
 }

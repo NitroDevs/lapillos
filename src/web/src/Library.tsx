@@ -5,6 +5,8 @@ import {
   type JourneySummary, type LibraryPage, type SearchResult, type Subject,
 } from './ai';
 import { DeleteJourney } from './DeleteJourney';
+import { Masthead } from './Masthead';
+import { Models } from './Models';
 import { AGES, ago, byPeriod, conceptCount, SORTS, SUBJECTS, WHOLE_LIBRARY, type LibraryView } from './shelf';
 import { excerptParts } from './search';
 
@@ -18,18 +20,21 @@ interface Props {
   onView: (view: LibraryView) => void;
   onOpen: (journeyId: string, conceptId?: string) => void;
   onNew: () => void;
+  /** Goes to All journeys, as it was last left. */
+  onHome: () => void;
   leaving: boolean;
   /** Why a journey could not be opened. */
   error: string | null;
 }
 
 /** Every Knowledge Journey: to browse by Subject and age, to search, and to clear out. */
-export function Library({ view, onView, onOpen, onNew, leaving, error }: Props) {
+export function Library({ view, onView, onOpen, onNew, onHome, leaving, error }: Props) {
   const searching = view.search.trim() !== '';
   const { page, pageError, loadingMore, more, remove } = useJourneys(view);
   const { found, searchError } = useSearch(view);
   const [deleting, setDeleting] = useState<JourneySummary | null>(null);
   const [importing, setImporting] = useState(false);
+  const [choosingModel, setChoosingModel] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const importFile = async (file: File | undefined) => {
     if (!file) return;
@@ -54,6 +59,16 @@ export function Library({ view, onView, onOpen, onNew, leaving, error }: Props) 
 
   return (
     <main className="library" data-leaving={leaving || undefined} inert={leaving}>
+      {/* Leaving, the map's own is already in its place. */}
+      {!leaving && (
+        <Masthead
+          onHome={onHome}
+          items={[
+            { label: 'New journey', onSelect: onNew },
+            { label: 'AI models', onSelect: () => setChoosingModel(true) },
+          ]}
+        />
+      )}
       <header>
         <h1>Your journeys</h1>
         <input
@@ -142,6 +157,7 @@ export function Library({ view, onView, onOpen, onNew, leaving, error }: Props) 
           onCancel={() => setDeleting(null)}
         />
       )}
+      {choosingModel && <Models onClose={() => setChoosingModel(false)} />}
     </main>
   );
 }

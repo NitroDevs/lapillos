@@ -87,7 +87,7 @@ test.describe('the built web app', () => {
     await expect(card(page).getByRole('complementary', { name: 'Wikipedia passage 1' })).toBeVisible();
     await page.getByRole('button', { name: /^Obsidian/ }).click();
     await expect(card(page)).toContainText('Obsidian is explained here by the scripted model');
-    await page.getByRole('button', { name: 'All journeys' }).click();
+    await page.getByRole('link', { name: 'Lapillos: all journeys' }).click();
     await expect(page.getByRole('link', { name: root })).toBeVisible();
 
     expect(await page.evaluate(() => (window as any).violations)).toEqual([]);

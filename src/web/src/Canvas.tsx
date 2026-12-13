@@ -6,7 +6,7 @@ import { Connections } from './Connections';
 import { DeleteJourney } from './DeleteJourney';
 import { foregroundOf, hasCrossLinks, useHover } from './focus';
 import { Ground } from './Ground';
-import { JourneyMenu } from './JourneyMenu';
+import { Masthead } from './Masthead';
 import { childrenOf, useJourney, type Concept, type CrossLink } from './journey';
 import { boundsOf, layOut, type Stone } from './layout';
 import { Models, type RanOut } from './Models';
@@ -49,6 +49,8 @@ interface CanvasProps {
   /** The Concept to open at. Otherwise the journey opens where the reader left off. */
   startAt?: string | null;
   onLeave: () => void;
+  /** Goes to the start page, for another journey. */
+  onNew: () => void;
   /** Called once the journey has been deleted. */
   onDeleted: () => void;
 }
@@ -61,7 +63,7 @@ export function Canvas(props: CanvasProps) {
   );
 }
 
-function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
+function Map_({ saved, startAt, onLeave, onNew, onDeleted }: CanvasProps) {
   /** The AI models dialog, when open: true when the reader opened it, or why writing ran out of credit. */
   const [models, setModels] = useState<RanOut | true | null>(null);
   const { journey, explore, ask, markOpened, loadText } = useJourney(saved, (e, conceptId) =>
@@ -473,15 +475,19 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
           )}
         </ReactFlow>
 
-        <div className="masthead">
-          <strong>Lapillos</strong>
-          <button onClick={onLeave}>All journeys</button>
-          <JourneyMenu
-            exportUrl={exportUrl(journey.id)}
-            onModels={() => setModels(true)}
-            onDelete={() => setConfirmingDelete(true)}
-          />
-        </div>
+        <Masthead
+          onHome={onLeave}
+          items={[
+            { label: 'New journey', onSelect: onNew },
+            {
+              label: 'Export journey',
+              download: exportUrl(journey.id),
+              title: 'Download it all, text and sources included, as one JSON file',
+            },
+            { label: 'AI models', onSelect: () => setModels(true) },
+            { label: 'Delete journey', onSelect: () => setConfirmingDelete(true), danger: true },
+          ]}
+        />
         {models && (
           <Models
             ranOut={models === true ? null : models}

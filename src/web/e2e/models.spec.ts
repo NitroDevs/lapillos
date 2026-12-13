@@ -82,3 +82,20 @@ test('the card offers another model after running out, and the map can open the 
   await page.locator('.masthead').getByRole('button', { name: 'AI models' }).click();
   await expect(page.getByRole('dialog', { name: 'AI models' })).toBeVisible();
 });
+
+test('every page has the mark, which leads to all journeys, and a Menu with AI models', async ({ page }) => {
+  const home = page.getByRole('link', { name: 'Lapillos: all journeys' });
+  const menu = page.locator('.masthead').getByRole('button', { name: 'Menu' });
+
+  await page.goto('/');
+  await menu.click();
+  await page.locator('.masthead').getByRole('button', { name: 'AI models' }).click();
+  await expect(page.getByRole('dialog', { name: 'AI models' })).toBeVisible();
+  await page.getByRole('button', { name: 'Done' }).click();
+
+  await home.click();
+  await expect(page).toHaveURL('/journeys');
+  await menu.click();
+  await page.locator('.masthead').getByRole('button', { name: 'New journey' }).click();
+  await expect(page).toHaveURL('/');
+});

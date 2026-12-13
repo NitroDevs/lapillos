@@ -1,0 +1,105 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import { Logo } from './Logo';
+
+/** One choice in the Menu: an action, or a file to download. */
+export interface MenuItem {
+  label: string;
+  onSelect?: () => void;
+  /** A download, in place of an action. */
+  download?: string;
+  title?: string;
+  danger?: boolean;
+}
+
+interface Props {
+  /** Goes to All journeys, keeping the library's last place where the page knows it. */
+  onHome: () => void;
+  items: MenuItem[];
+}
+
+/**
+ * The same on every page: the mark and the name, which lead to All journeys, as on most sites, and a Menu of what can
+ * be done from here.
+ */
+export function Masthead({ onHome, items }: Props) {
+  return (
+    // A div, so that styles for the library's list of subjects, a nav, leave it alone.
+    <div className="masthead" role="navigation" aria-label="Lapillos">
+      {/* The words say where it goes, for those who don't know that, and for screen readers. */}
+      <a
+        className="brand"
+        href="/journeys"
+        onClick={(e) => {
+          // A click with a key held opens it elsewhere, as the browser does.
+          if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+          e.preventDefault();
+          onHome();
+        }}
+        aria-label="Lapillos: all journeys"
+        title="All journeys"
+      >
+        <Logo />
+        <strong>Lapillos</strong>
+      </a>
+      <Menu items={items} />
+    </div>
+  );
+}
+
+/** Opens below its button, and closes on a choice, on Escape, or on a press anywhere else. */
+function Menu({ items }: { items: MenuItem[] }) {
+  const [open, setOpen] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const id = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    const onPress = (e: PointerEvent) => {
+      if (!menu.current?.contains(e.target as Node)) setOpen(false);
+    };
+    // Before the map hears it: Escape here closes the menu, and goes no further.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      setOpen(false);
+      button.current?.focus();
+    };
+    document.addEventListener('pointerdown', onPress, true);
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPress, true);
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, [open]);
+
+  return (
+    <div className="site-menu" ref={menu}>
+      <button ref={button} aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}>
+        Menu
+      </button>
+      <ul id={id} hidden={!open} aria-label="Menu">
+        {items.map((item) => (
+          <li key={item.label}>
+            {item.download ? (
+              <a href={item.download} download title={item.title} onClick={() => setOpen(false)}>
+                {item.label}
+              </a>
+            ) : (
+              <button
+                className={item.danger ? 'danger' : undefined}
+                title={item.title}
+                onClick={() => {
+                  setOpen(false);
+                  item.onSelect?.();
+                }}
+              >
+                {item.label}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

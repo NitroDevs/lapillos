@@ -6,6 +6,7 @@ import {
 import { Canvas } from './Canvas';
 import { StillGround } from './Ground';
 import { follow, Library } from './Library';
+import { Masthead } from './Masthead';
 import { Models } from './Models';
 import { addressOfLibrary, ago, conceptCount, libraryIn } from './shelf';
 import { prefersReducedMotion } from './motion';
@@ -96,6 +97,7 @@ export function App() {
           saved={journey}
           startAt={startAt}
           onLeave={() => go(libraryAddress.current)}
+          onNew={() => go('/')}
           onDeleted={() => {
             // Replaced, so that Back does not return to a journey that is gone.
             history.replaceState(null, '', libraryAddress.current);
@@ -112,6 +114,7 @@ export function App() {
           }}
           onOpen={(id, conceptId) => go(addressOf(id, conceptId))}
           onNew={() => go('/')}
+          onHome={() => go(libraryAddress.current)}
           leaving={leaving}
           error={error}
         />
@@ -258,6 +261,10 @@ function Start({ onStart, onOpen, onLibrary, leaving, opening, error }: StartPro
           </button>
         </small>
       </form>
+      {/* Leaving, the map's own is already in its place. */}
+      {!leaving && (
+        <Masthead onHome={onLibrary} items={[{ label: 'AI models', onSelect: () => setChoosingModel(true) }]} />
+      )}
       {choosingModel && (
         <Models
           onClose={() => {

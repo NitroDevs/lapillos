@@ -53,7 +53,7 @@ test('a search result opens its journey at the Concept found', async ({ page }) 
   await page.getByRole('button', { name: /^Obsidian/ }).click();
   await expectReading(page, 'Obsidian');
 
-  await page.getByRole('button', { name: 'All journeys' }).click();
+  await page.getByRole('link', { name: 'Lapillos: all journeys' }).click();
   await page.getByLabel('Search your journeys').fill('obsid');
   const found = page.getByRole('list', { name: 'Concepts found' }).getByRole('link').filter({ hasText: root });
   await expect(found).toHaveCount(1);
@@ -73,7 +73,7 @@ test('searching for a word nobody explored says so', async ({ page }) => {
   await expect(card(page).locator('.source')).toHaveText(MODEL_ONLY);
   await expect(card(page).locator('.written')).toHaveText(/^Written on \w+ \d+, \d{4}\.$/);
   await expect(card(page).getByRole('button', { name: /^Wikipedia passage/ })).toHaveCount(0);
-  await page.getByRole('button', { name: 'All journeys' }).click();
+  await page.getByRole('link', { name: 'Lapillos: all journeys' }).click();
 
   await page.getByLabel('Search your journeys').fill('zeolite');
 
@@ -363,7 +363,7 @@ test('a replay shows how the map grew, and any stone in it can be opened', async
 test('the library narrows by subject, keeps its place, and deletes', async ({ page }) => {
   const root = `Maar ${unique()}`;
   await startJourney(page, root);
-  await page.getByRole('button', { name: 'All journeys' }).click();
+  await page.getByRole('link', { name: 'Lapillos: all journeys' }).click();
 
   await page.getByRole('button', { name: /^Earth and space/ }).click();
   await page.getByLabel('Order').selectOption('By name');
@@ -371,7 +371,7 @@ test('the library narrows by subject, keeps its place, and deletes', async ({ pa
   await page.screenshot({ path: test.info().outputPath('library.png') });
   await page.getByRole('link', { name: root }).click();
   await expectReading(page, root);
-  await page.getByRole('button', { name: 'All journeys' }).click();
+  await page.getByRole('link', { name: 'Lapillos: all journeys' }).click();
   await expect(page).toHaveURL('/journeys?subject=EarthAndSpace&sort=Name');
 
   await page.getByRole('button', { name: `Delete ${root}` }).click();
@@ -441,14 +441,14 @@ test('a journey is exported as one JSON file, with its text and the passages it 
   await expect(page).toHaveURL(`/journeys/${journeyId}`);
 
   // Imported, as another reader would, it is a new journey that opens where reading stopped.
-  await page.getByRole('button', { name: 'All journeys' }).click();
+  await page.getByRole('link', { name: 'Lapillos: all journeys' }).click();
   await page.getByLabel('Import journey').setInputFiles(await download.path());
   await expect(page).not.toHaveURL(/\/journeys(\?.*)?$/);
   await expect(page).not.toHaveURL(`/journeys/${journeyId}`);
   await expectReading(page, 'Obsidian');
   // The library fades out as the journey opens, and only a library opened afresh lists the new journey.
   await expect(page.locator('main.library')).toHaveCount(0);
-  await page.getByRole('button', { name: 'All journeys' }).click();
+  await page.getByRole('link', { name: 'Lapillos: all journeys' }).click();
   await expect(page.getByRole('link', { name: root })).toHaveCount(2);
 });
 
@@ -489,7 +489,7 @@ test.describe('on a phone', () => {
   test('the library narrows by subject', async ({ page }) => {
     const root = `Geyser ${unique()}`;
     await startJourney(page, root);
-    await page.getByRole('button', { name: 'All journeys' }).tap();
+    await page.getByRole('link', { name: 'Lapillos: all journeys' }).tap();
 
     const subject = page.getByRole('combobox', { name: /^Subject/ });
     await expect(subject.getByRole('option', { name: /^Earth and space \(\d+\)$/ })).toBeAttached();
