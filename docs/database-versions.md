@@ -82,7 +82,8 @@ The status:
   "message": "The database lapillos.db was made by Lapillos before databases had a version, and this build reads only version 11.",
   "size": 1236992,
   "modifiedAt": "2026-12-13T04:52:54Z",
-  "replaced": null
+  "replaced": null,
+  "codeRequired": false
 }
 ```
 
@@ -92,6 +93,8 @@ The status:
 - `problem`: `unstamped` (made before versions), `older` (with no upgrade), `newer` (made by a newer build), or
   `unreadable` (not a database).
 - `message`: the same, said for the reader.
+- `codeRequired`: true while the database is held with sign-in on, when the three choices need the code from the
+  server's log.
 - `replaced`: once a database has been deleted or renamed since the server started, what happened:
   `{ "action": "renamed", "version": 0, "problem": "unstamped", "renamedTo": "lapillos-v0-20261213-054634Z.db",
   "at": "2026-12-13T05:46:34Z", "atStartup": false }`. `action` is `deleted` or `renamed`, `renamedTo` is null when
