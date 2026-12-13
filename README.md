@@ -154,7 +154,8 @@ for the terms of each.
 The server limits how much it asks the model to write, for the whole app, whoever asks: at most 4 requests at once and
 60 in any hour. These are the requests to explore a Concept, tell more about it, suggest more Related Topics, answer a
 question about it, make part of an answer a topic of its own, or make highlighted words a topic, and each costs
-money. Asking again for an answer's topic, once it has one, is not counted, and neither is highlighting words that
+money. Writing a Concept afresh counts once for each Section it has, since each is a request to the model, and takes
+one of the places at once for all of them. A Concept with more Sections than the hour allows can't be written afresh. Asking again for an answer's topic, once it has one, is not counted, and neither is highlighting words that
 were highlighted in that Concept before, since the model isn't asked. Over the limit, the request is refused before
 anything is written, and the app says to try again in a few minutes. Starting, reading, searching, exporting, importing and deleting journeys are not limited, and importing never asks the model. Change the limits in
 `WritingLimit` in `src/Lapillos/appsettings.json`, or with `--WritingLimit:PerHour` and `--WritingLimit:AtOnce`.
@@ -513,11 +514,33 @@ This change adds to what a journey stores, so **delete the local database** afte
   Concept with all its text, the passages each Section cites, and the Cross-links. Related Topics not yet
   explored are in it too, without text. It is meant to be kept, read and shared.
 - Import journey, in the library, opens a journey file as a new journey. See [Sharing journeys](#sharing-journeys).
+- Write afresh rewrites an explored Concept's text with the model chosen now and the Sources the journey uses, Section by
+  Section, keeping each heading and question as it was. Its map, summary, topics and Cross-links stay as they are. The
+  text it had is kept as an earlier version, and any version can be brought back. Highlights stay with the version they
+  were made in. An export holds only the text as it is now. See [Writing a Concept afresh](#writing-a-concept-afresh).
 - Delete journey, under All journeys, deletes the open journey and everything in it for good, after asking.
 - A small number after a sentence is a citation, in a journey that uses Wikipedia or your Zotero library. Select it
   for a look at what the sentence draws on. Sources, below the text, lists every article, reference and passage cited.
 - On a phone the open Concept fills the screen, with its Related Topics listed below the text. Map shows the stones
   around it.
+
+## Writing a Concept afresh
+
+A Concept explored a while ago, or with another model or other Sources, can be written again with what is known now.
+The server writes each of its Sections afresh in order, with the model chosen when it starts, and keeps the new text only
+once all of it is written. If anything fails, the text stays as it was. Each version records the model and provider that
+wrote each of its Sections. For the web app:
+
+| Request | What it does |
+| --- | --- |
+| `POST /api/journeys/{id}/concepts/{conceptId}/refresh` | Writes the Concept afresh, streamed as one JSON event per line: `rewriting` (the Section's position) before each Section, `text` and `pictured` as when exploring, `rewritten` after each (its Sources, passages and picture), then `refreshed` (the new version and when) and `done`, or `failed`, which leaves the text as it was. `409` when the Concept is unexplored or being written, `429` over the writing limit. |
+| `GET /api/journeys/{id}/concepts/{conceptId}/versions` | Every version of its text, newest first: `version`, `current`, how many `sections`, when it was written, and its `writers` (model and provider). |
+| `GET /api/journeys/{id}/concepts/{conceptId}/versions/{version}/sections` | That version's Sections, as `sections` gives the current ones. |
+| `POST /api/journeys/{id}/concepts/{conceptId}/versions/{version}/restore` | Brings that version back, keeping the current one as another. Returns the versions. `409` while the Concept is being written. |
+
+"Tell me more" and questions add to whichever version is current. This change adds to what a journey stores, and exports
+are now version 7, which adds each Section's provider. **Delete the local database** after pulling it, as in
+[Database](#database).
 
 ## Layout
 
@@ -529,6 +552,7 @@ src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept
   ConceptSearch       Keyword search across journeys, with SQLite FTS5
   JourneyExport       A whole journey as one readable JSON file
   JourneyImport       Reads an exported journey, checking everything in it, into a new journey
+  ConceptVersions     The versions of a Concept's text, kept when it is written afresh
   Readers             Who the reader is: their Access sign-in, or Reader:Name
   LapillosApp         The whole server, built from configuration, so that tests can run it
   WritingLimit        How much the model may be asked to write, at once and in an hour
@@ -631,7 +655,5 @@ npm --prefix src/web run e2e
 The test of the content security policy runs against the built web app, which the server on port 5180 serves. Run
 `npm --prefix src/web run build` first, or that test is skipped.
 
-GitHub Actions runs every check, these included, on each push to `main`, `find-and-keep-safe`, `wikipedia-sources`, `export`,
-`hosting`, `self-hosting` and `gemini-provider`,
-and on pull requests.
+GitHub Actions runs every check, these included, on each push to any branch and on pull requests.
 Each run keeps the Playwright report and screenshots as an artifact named `playwright`.

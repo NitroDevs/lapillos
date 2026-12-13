@@ -32,6 +32,7 @@ public class WritingLimitTests
     [InlineData("question", """{ "question": "Why is it hot?" }""")]
     [InlineData("ownTopic", """{ "section": 1 }""")]
     [InlineData("highlight", """{ "highlight": "molten rock", "section": 1, "start": 0 }""")]
+    [InlineData("refresh", null)]
     public async Task Every_request_that_writes_counts(string ask, string? body)
     {
         await using var app = await RunningApp.StartAsync("--WritingLimit:PerHour", "1");
@@ -127,6 +128,54 @@ public class WritingLimitTests
 
         Assert.Equal([true, true, true, true, false], leases.Select(l => l.IsAcquired));
         leases.ForEach(l => l.Dispose());
+    }
+
+    [Fact]
+    public void Writing_several_Sections_takes_that_many_of_the_hour_and_one_place_among_those_in_progress()
+    {
+        using var limiter = new WritingLimit { PerHour = 5, AtOnce = 2 }.CreateLimiter();
+
+        using (var refresh = limiter.AttemptAcquire(3))
+        {
+            Assert.True(refresh.IsAcquired);
+            using var meanwhile = limiter.AttemptAcquire();
+            Assert.True(meanwhile.IsAcquired);
+        }
+        using var tooMuch = limiter.AttemptAcquire(2);
+        Assert.False(tooMuch.IsAcquired);
+        Assert.True(tooMuch.TryGetMetadata(System.Threading.RateLimiting.MetadataName.RetryAfter, out _));
+        // Refused for the hour, so it holds no place among those in progress.
+        using var last = limiter.AttemptAcquire();
+        Assert.True(last.IsAcquired);
+    }
+
+    [Fact]
+    public void More_Sections_than_the_hour_ever_allows_are_refused_with_no_time_to_try_again()
+    {
+        using var limiter = new WritingLimit { PerHour = 2, AtOnce = 1 }.CreateLimiter();
+
+        using var refused = limiter.AttemptAcquire(3);
+
+        Assert.False(refused.IsAcquired);
+        Assert.False(refused.TryGetMetadata(System.Threading.RateLimiting.MetadataName.RetryAfter, out _));
+        using var next = limiter.AttemptAcquire(2);
+        Assert.True(next.IsAcquired);
+    }
+
+    [Fact]
+    public async Task Writing_a_Concept_afresh_counts_once_for_each_of_its_Sections()
+    {
+        await using var app = await RunningApp.StartAsync("--WritingLimit:PerHour", "5");
+        var (id, root) = await StartAsync(app, "Lava");
+        await AskAsync(app, id, root, "explore");
+        await AskAsync(app, id, root, "tellMeMore");
+
+        // Two Sections, so two of the hour's five, after the two that wrote them.
+        await AskAsync(app, id, root, "refresh");
+
+        var refused = await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/refresh", null);
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        await AskAsync(app, id, root, "tellMeMore");
     }
 
     [Theory]

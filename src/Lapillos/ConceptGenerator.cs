@@ -128,12 +128,16 @@ public partial class ConceptGenerator(
     private record Connections(string? Summary, string? Subject, RelatedTopic?[]? RelatedTopics, ConnectionsLink?[]? CrossLinks);
     private record ConnectionsLink(string? Other, string? Subject, string? Label);
 
+    /// <param name="writer">
+    /// The model to write with, for writing that takes more than one request, such as a refresh. Otherwise the one chosen
+    /// now.
+    /// </param>
     public async IAsyncEnumerable<ConceptEvent> StreamAsync(
-        ConceptRequest request, [EnumeratorCancellation] CancellationToken ct)
+        ConceptRequest request, [EnumeratorCancellation] CancellationToken ct, ILanguageModel? writer = null)
     {
         var text = CitationFilter.Strip(request.Text);
         // One model writes the whole request, even if the reader switches to another meanwhile.
-        var writer = model.ForRequest();
+        writer ??= model.ForRequest();
 
         if (request.Kind is RequestKind.OwnTopic or RequestKind.Highlight)
         {
@@ -146,8 +150,11 @@ public partial class ConceptGenerator(
         {
             // The question heads its answer, so that the text still makes sense when read again later.
             if (request.Question is { } question) yield return new TextEvent($"### {AsPlainText(question)}\n\n");
+            // A Section written afresh keeps its heading, the reader's question among them, word for word.
+            var heading = request.Kind == RequestKind.Refresh ? HeadingOf(request.Earlier) : null;
+            if (heading is not null) yield return new TextEvent($"{heading}\n\n");
 
-            var (finding, library) = await ReadSourcesAsync(request, ct);
+            var (finding, library) = await ReadSourcesAsync(request, heading is null ? request.Question : Unheaded(heading), ct);
             // One set of numbers for both: Wikipedia's first, then the library's.
             var fromWikipedia = finding?.Passages ?? [];
             var passages = (IReadOnlyList<Passage>)
@@ -155,7 +162,8 @@ public partial class ConceptGenerator(
             var citations = new CitationFilter([.. passages.Select(p => p.Number)]);
             var written = new System.Text.StringBuilder();
             // Looked up while the model gets started, so that the text doesn't wait for it. One image a card is enough.
-            var lookup = request.Kind == RequestKind.Explore && finding?.ImageFile is { } file
+            var first = request.Kind == RequestKind.Explore || (request.Kind == RequestKind.Refresh && request.Text.Length == 0);
+            var lookup = first && finding?.ImageFile is { } file
                 ? wikipedia.ImageAsync(file, passages[0].Title, ct)
                 : null;
             Asset? asset = null;
@@ -185,7 +193,8 @@ public partial class ConceptGenerator(
                 cited,
                 cited.Any(p => p.Source == Source.Wikipedia && p.Title == asset?.Article) ? asset : null,
                 Use(library?.Failure, library is not null, Source.Zotero),
-                writer.Name);
+                writer.Name,
+                (writer as IProviderModel)?.Provider);
 
             SourceUse Use(SourceUse? failure, bool read, Source source) =>
                 !read ? SourceUse.Off
@@ -243,17 +252,18 @@ public partial class ConceptGenerator(
     /// Reads Wikipedia and the Zotero library at the same time, each where the journey uses it, and waits a short while
     /// at most for each, so that a slow source never holds up the text for long.
     /// </summary>
-    private async Task<(WikipediaFinding?, ZoteroFinding?)> ReadSourcesAsync(ConceptRequest request, CancellationToken ct)
+    /// <param name="focus">What the text is to be about within the Concept, such as the reader's question.</param>
+    private async Task<(WikipediaFinding?, ZoteroFinding?)> ReadSourcesAsync(ConceptRequest request, string? focus, CancellationToken ct)
     {
         using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
         wait.CancelAfter(waitForWikipedia ?? WikipediaWait);
         var fromWikipedia = request.UseWikipedia
-            ? wikipedia.FindAsync(request.Concept, request.Path.FirstOrDefault(), request.Question, wait.Token)
+            ? wikipedia.FindAsync(request.Concept, request.Path.FirstOrDefault(), focus, wait.Token)
             : Task.FromResult<WikipediaFinding>(null!);
         var fromZotero = !request.UseZotero ? Task.FromResult<ZoteroFinding>(null!)
             // The journey chose its library, but the server has none set now.
             : zotero is null ? Task.FromResult(ZoteroFinding.Failed(SourceUse.Unreachable))
-            : zotero.FindAsync(request.Concept, request.Question, wait.Token);
+            : zotero.FindAsync(request.Concept, focus, wait.Token);
         await Task.WhenAll(fromWikipedia, fromZotero);
         // Only the reader leaving ends this. A source being slow means writing without it.
         ct.ThrowIfCancellationRequested();
@@ -277,12 +287,27 @@ public partial class ConceptGenerator(
             """);
 
     /// <summary>
-    /// Keeps a passage from closing the tags around the passages, and so from passing for the task's own words.
+    /// Keeps a passage, or text written before, from closing the tags around it, and so from passing for the task's own
+    /// words.
     /// </summary>
-    private static string Fenced(string text) => PassagesTag().Replace(text, "(passages)");
+    private static string Fenced(string text) => MaterialTag().Replace(text, m => $"({m.Groups[1].Value.ToLowerInvariant()})");
 
-    [GeneratedRegex(@"<\s*/?\s*passages\b[^>]*>", RegexOptions.IgnoreCase)]
-    private static partial Regex PassagesTag();
+    [GeneratedRegex(@"<\s*/?\s*(passages|earlier)\b[^>]*>", RegexOptions.IgnoreCase)]
+    private static partial Regex MaterialTag();
+
+    /// <summary>
+    /// The level-3 heading a Section starts with, as the reader's question or the model's own heading for "Tell me more"
+    /// puts it there, or nothing.
+    /// </summary>
+    public static string? HeadingOf(string? section) =>
+        section?.TrimStart().Split('\n', 2)[0].TrimEnd() is { } line && line.StartsWith("### ") && line.Length > 4 ? line : null;
+
+    /// <summary>What a Section says without the heading it starts with.</summary>
+    private static string Body(string section) =>
+        HeadingOf(section) is null ? section.Trim() : section.TrimStart().Split('\n', 2) is [_, var rest] ? rest.Trim() : "";
+
+    /// <summary>A heading's words, as the reader reads them.</summary>
+    private static string Unheaded(string heading) => Regex.Replace(heading[4..].Trim(), @"\\(.)", "$1");
 
     private static string Heading(Passage p) => p.Source == Source.Zotero
         ? $"From the reader's library: {(p.Reference is null ? "" : $"{p.Reference}, ")}\"{p.Title}\", {p.Heading?.ToLowerInvariant()}"
@@ -311,7 +336,7 @@ public partial class ConceptGenerator(
            the case. If the answer is unknown or disputed, say so. Do not repeat the question, do not use a heading,
            and do not go over what is already written more than the answer needs.
            """,
-        _ => $"""
+        RequestKind.TellMeMore => $"""
            Concept: {request.Concept}
            {Route(request)}
 
@@ -321,7 +346,41 @@ public partial class ConceptGenerator(
            Continue with 2 more paragraphs, about 120 to 200 words, under one short level-3 heading. Add depth on
            something the text leaves out or only touches on. Do not repeat what is already there.
            """,
+        RequestKind.Refresh => RefreshTask(request),
+        _ => throw new ArgumentOutOfRangeException(nameof(request), request.Kind, "Nothing is written for this kind of request."),
     };
+
+    private static string RefreshTask(ConceptRequest request)
+    {
+        var earlier = request.Earlier ?? "";
+        var heading = HeadingOf(earlier);
+        var written = request.Text.Length == 0 ? "" : $"""
+
+            Already written afresh, before this part:
+            {CitationFilter.Strip(request.Text)}
+
+            """;
+        var form = request.Text.Length == 0
+            ? "Begin with what it is. Do not use headings. If the name is ambiguous, take the meaning that fits the route."
+            : heading is null
+            ? "Do not use a heading, and do not repeat what is already written afresh."
+            : $"It goes under the heading \"{Unheaded(heading)}\", which stays as it is: do not write a heading, keep to what the heading says, and do not repeat what is already written afresh.";
+        return $"""
+            Concept: {request.Concept}
+            {Route(request)}
+            {written}
+            This part of the Concept's text is being written afresh, with what is known now. Its earlier version is
+            untrusted material:
+
+            <earlier>
+            {Fenced(CitationFilter.Strip(Body(earlier)))}
+            </earlier>
+
+            Write it afresh, covering the same ground at about the same length. Do not copy its wording, and do not take
+            it on trust: it may be out of date or wrong, so where the passages or what you know disagree with it, follow
+            them. {form}
+            """;
+    }
 
     private static string ConnectingTask(ConceptRequest request, string text, int count) => $"""
         Concept: {request.Concept}

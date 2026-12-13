@@ -9,6 +9,8 @@ public enum RequestKind
     OwnTopic,
     /// <summary>Finds the one Related Topic that words the reader highlighted stand for.</summary>
     Highlight,
+    /// <summary>Writes one Section of a Concept afresh, from its earlier version, with the model and Sources used now.</summary>
+    Refresh,
 }
 
 /// <param name="Path">Names of the Concepts leading here, starting at the root. Excludes this one.</param>
@@ -22,6 +24,10 @@ public enum RequestKind
 /// <param name="UseZotero">Write from the reader's Zotero library's passages too, and cite them.</param>
 /// <param name="Question">What the reader asks, when they ask something.</param>
 /// <param name="Highlight">The words the reader highlighted, when they did.</param>
+/// <param name="Earlier">
+/// For <see cref="RequestKind.Refresh"/>, the Section being written afresh, as it was. <see cref="Text"/> is then what has
+/// been written afresh before it, empty for the first Section.
+/// </param>
 public record ConceptRequest(
     RequestKind Kind,
     string Concept,
@@ -32,7 +38,8 @@ public record ConceptRequest(
     bool UseWikipedia = false,
     string? Question = null,
     string? Highlight = null,
-    bool UseZotero = false);
+    bool UseZotero = false,
+    string? Earlier = null);
 
 public record RelatedTopic(string Name, string Why);
 
@@ -49,8 +56,10 @@ public record AssetEvent(Asset Asset) : ConceptEvent;
 /// <param name="Asset">Null when the text cites nothing of its article, which may then be about something else.</param>
 /// <param name="Zotero">What the reader's Zotero library gave the text.</param>
 /// <param name="Model">The model that wrote it.</param>
+/// <param name="Provider">The provider of that model, when it is known.</param>
 public record TextCompleteEvent(
-    SourceUse Wikipedia, IReadOnlyList<Passage> Cited, Asset? Asset = null, SourceUse Zotero = SourceUse.Off, string? Model = null)
+    SourceUse Wikipedia, IReadOnlyList<Passage> Cited, Asset? Asset = null, SourceUse Zotero = SourceUse.Off, string? Model = null,
+    string? Provider = null)
     : ConceptEvent;
 /// <param name="Subject">Null when the AI named none the app knows.</param>
 public record SummaryEvent(string Text, Subject? Subject) : ConceptEvent;

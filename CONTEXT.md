@@ -31,6 +31,12 @@ One piece of a Concept's text, written in one go. The first explains the Concept
 each Question adds another. Text that never finished is not a Section and is not kept. Any Section after the first can
 be made a Concept of its own, once: it stays in the text, and leads to that Concept from then on.
 
+**Version**:
+One whole text of a Concept. Writing the Concept afresh, with the model and Sources of now, makes a new Version of every
+Section, in order and under the same headings, and keeps the one before. The reader can bring any Version back; "Tell
+me more" and Questions add to whichever is current. Highlights belong to the Version they were made in.
+_Avoid_: Revision (Wikipedia's word for an article's version)
+
 **Question**:
 What the reader asks about the open Concept. It heads the Section that answers it.
 

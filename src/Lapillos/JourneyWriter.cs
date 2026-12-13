@@ -246,7 +246,8 @@ public class JourneyWriter(
                     case TextCompleteEvent complete:
                         var writtenAt = DateTime.UtcNow;
                         await ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) => journey.AddSection(
-                            concept, text.ToString(), complete.Model ?? model.Name, writtenAt, complete.Wikipedia, complete.Cited, complete.Asset, complete.Zotero));
+                            concept, text.ToString(), complete.Model ?? model.Name, writtenAt, complete.Wikipedia, complete.Cited, complete.Asset, complete.Zotero,
+                            complete.Provider));
                         events.TryWrite(new WrittenEvent(
                             writtenAt, complete.Wikipedia, [.. complete.Cited.Select(View.Of)],
                             complete.Asset is null ? null : View.Of(complete.Asset), complete.Zotero));
@@ -265,20 +266,128 @@ public class JourneyWriter(
         }
         catch (Exception e)
         {
-            log.LogError(e, "Generation failed ({Kind})", request.Kind);
-            last = e switch
-            {
-                LanguageModelException { Problem: ModelProblem.OutOfQuota } quota =>
-                    new FailedEvent(quota.Message, FailedEvent.OutOfQuota, quota.Provider),
-                LanguageModelException => new FailedEvent(e.Message),
-                OperationCanceledException => new FailedEvent("This took too long to write."),
-                _ => new FailedEvent("Something went wrong while writing this."),
-            };
+            last = Failed(e, request.Kind);
         }
         // Free the Concept first, so that the reader can ask again as soon as they hear.
         _writing.TryRemove(conceptId, out _);
         events.TryWrite(last);
         events.Complete();
+    }
+
+    private FailedEvent Failed(Exception e, RequestKind kind)
+    {
+        log.LogError(e, "Generation failed ({Kind})", kind);
+        return e switch
+        {
+            LanguageModelException { Problem: ModelProblem.OutOfQuota } quota =>
+                new FailedEvent(quota.Message, FailedEvent.OutOfQuota, quota.Provider),
+            LanguageModelException => new FailedEvent(e.Message),
+            OperationCanceledException => new FailedEvent("This took too long to write."),
+            _ => new FailedEvent("Something went wrong while writing this."),
+        };
+    }
+
+    /// <summary>How many Sections a Concept's text has now: what a refresh would write afresh.</summary>
+    public async Task<int> SectionCountAsync(Guid journeyId, string ownerId, int conceptId)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<LapillosDb>().Journeys
+            .Where(j => j.Id == journeyId && j.OwnerId == ownerId)
+            .SelectMany(j => j.Concepts).Where(c => c.Id == conceptId)
+            .SelectMany(c => c.Sections)
+            .CountAsync();
+    }
+
+    /// <summary>
+    /// Writes an explored Concept's text afresh, Section by Section, with the model chosen now and the Sources the
+    /// journey uses. The new text replaces the old only once all of it is written, and the old is kept as an earlier
+    /// Version. If anything fails, nothing changes.
+    /// </summary>
+    public async Task<Answer> RefreshAsync(Guid journeyId, string ownerId, int conceptId)
+    {
+        ConceptRequest? basis = null;
+        List<string> earlier = [];
+        var found = await ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) =>
+        {
+            if (concept.Status != ExplorationStatus.Reading || _writing.ContainsKey(concept.Id)) return;
+            _writing[concept.Id] = RequestKind.Refresh;
+            basis = journey.RequestFor(concept, RequestKind.Refresh);
+            earlier = [.. concept.Sections.OrderBy(s => s.Position).Select(s => s.Text)];
+        });
+        if (basis is null) return new(found, null);
+
+        var events = Channel.CreateUnbounded<JourneyEvent>();
+        _ = Task.Run(() => RewriteAsync(journeyId, ownerId, conceptId, basis, earlier, events.Writer));
+        return new(true, events.Reader);
+    }
+
+    private async Task RewriteAsync(
+        Guid journeyId, string ownerId, int conceptId, ConceptRequest basis, List<string> earlier, ChannelWriter<JourneyEvent> events)
+    {
+        JourneyEvent last = new FinishedEvent();
+        try
+        {
+            // One model writes it all, even if the reader switches to another meanwhile.
+            var writer = model.ForRequest();
+            List<RewrittenSection> rewritten = [];
+            foreach (var (old, position) in earlier.Select((t, i) => (t, i)))
+            {
+                using var limit = new CancellationTokenSource(TimeLimit);
+                var request = basis with { Text = string.Join("\n\n", rewritten.Select(r => r.Text)), Earlier = old };
+                var text = new StringBuilder();
+                events.TryWrite(new RewritingEvent(position));
+                await foreach (var e in generator.StreamAsync(request, limit.Token, writer))
+                {
+                    switch (e)
+                    {
+                        case TextEvent chunk:
+                            text.Append(chunk.Chunk);
+                            events.TryWrite(new WritingEvent(chunk.Chunk));
+                            break;
+                        case AssetEvent found:
+                            events.TryWrite(new PicturedEvent(View.Of(found.Asset)));
+                            break;
+                        case TextCompleteEvent complete:
+                            rewritten.Add(new(
+                                text.ToString(), complete.Model ?? writer.Name, complete.Provider, DateTime.UtcNow, complete.Wikipedia,
+                                complete.Zotero, complete.Cited, complete.Asset));
+                            events.TryWrite(new RewrittenEvent(
+                                position, complete.Wikipedia, [.. complete.Cited.Select(View.Of)],
+                                complete.Asset is null ? null : View.Of(complete.Asset), complete.Zotero));
+                            break;
+                    }
+                }
+            }
+
+            var version = 0;
+            var refreshedAt = DateTime.UtcNow;
+            await ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) => version = journey.Refresh(concept, rewritten, refreshedAt));
+            last = version > 0
+                ? new RefreshedEvent(version, refreshedAt)
+                : new FailedEvent("This Concept changed while it was being written afresh, so the new text wasn't kept.");
+        }
+        catch (Exception e)
+        {
+            last = Failed(e, RequestKind.Refresh);
+        }
+        _writing.TryRemove(conceptId, out _);
+        events.TryWrite(last);
+        if (last is RefreshedEvent) events.TryWrite(new FinishedEvent());
+        events.Complete();
+    }
+
+    public enum Restored { NotFound, Busy, Done }
+
+    /// <summary>Brings back an earlier Version of a Concept's text, keeping the text it has now as another.</summary>
+    public async Task<Restored> RestoreAsync(Guid journeyId, string ownerId, int conceptId, int version)
+    {
+        var result = Restored.NotFound;
+        await ChangeAsync(journeyId, ownerId, conceptId, (journey, concept) =>
+        {
+            if (_writing.ContainsKey(concept.Id)) result = Restored.Busy;
+            else if (journey.Restore(concept, version, DateTime.UtcNow)) result = Restored.Done;
+        });
+        return result;
     }
 
     private async Task<JourneyEvent> ConnectAsync(

@@ -232,6 +232,7 @@ public static class JourneyImport
         {
             Wikipedia = part.Wikipedia,
             Zotero = part.Zotero,
+            Provider = part.Provider is null ? null : Line(part.Provider, 100, $"{about}'s provider", required: true),
             Passages = [.. part.Passages.Select(p =>
             {
                 Require(p.Number > 0 && numbers.Add(p.Number), $"{about} cites two Passages by one number.");
