@@ -30,14 +30,27 @@ public class LanguageModelsTests
     }
 
     [Fact]
+    public void Anthropic_writes_through_the_shared_class()
+    {
+        var model = Chosen(new()
+        {
+            ["LanguageModel"] = "Anthropic", ["Anthropic:ApiKey"] = "k", ["Anthropic:Model"] = "claude-sonnet-5-5",
+        });
+
+        var anthropic = Assert.IsType<ChatClientLanguageModel>(model);
+        Assert.Equal("Anthropic", anthropic.Provider);
+        Assert.Equal("claude-sonnet-5-5", anthropic.Name);
+    }
+
+    [Fact]
     public void Scripted_needs_no_key()
     {
         Assert.IsType<ScriptedLanguageModel>(Chosen(new() { ["LanguageModel"] = "Scripted" }));
     }
 
     [Theory]
-    [InlineData("Claude", "LanguageModel is \"Claude\", which Lapillos doesn't know. Set it to OpenAI, Gemini or Scripted.")]
-    [InlineData(null, "LanguageModel is not set. Set it to OpenAI, Gemini or Scripted.")]
+    [InlineData("Mistral", "LanguageModel is \"Mistral\", which Lapillos doesn't know. Set it to OpenAI, Anthropic, Gemini or Scripted.")]
+    [InlineData(null, "LanguageModel is not set. Set it to OpenAI, Anthropic, Gemini or Scripted.")]
     public void An_unknown_choice_stops_the_server(string? chosen, string message)
     {
         var e = Assert.Throws<SettingsException>(() => Chosen(new() { ["LanguageModel"] = chosen }));

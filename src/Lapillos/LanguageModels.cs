@@ -18,7 +18,7 @@ public static class LanguageModels
     public const string Scripted = "Scripted";
 
     /// <summary>Every provider that <c>LanguageModel</c> can name.</summary>
-    public static readonly IReadOnlyList<string> Providers = ["OpenAI", "Gemini"];
+    public static readonly IReadOnlyList<string> Providers = ["OpenAI", "Anthropic", "Gemini"];
 
     /// <summary>
     /// Refuses to start with a setting the chosen provider can't work without, rather than failing on the reader's
@@ -44,6 +44,7 @@ public static class LanguageModels
         return chosen switch
         {
             "Gemini" => services.AddSingleton<ILanguageModel>(Gemini.Create(settings)),
+            "Anthropic" => services.AddSingleton<ILanguageModel>(AnthropicProvider.Create(settings)),
             _ => services.AddSingleton<ILanguageModel>(OpenAiProvider.Create(settings)),
         };
     }

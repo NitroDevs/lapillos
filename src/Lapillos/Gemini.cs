@@ -46,7 +46,6 @@ public static class Gemini
         _ => new($"Gemini returned an error ({api.StatusCode}{(string.IsNullOrEmpty(api.Status) ? "" : $" {api.Status}")})."),
     };
 
-
     /// <summary>
     /// Gemini answers 429 both for too many requests in a minute, which pass in a moment, and for a quota that lasts
     /// longer, such as a day's, or spent credit. Only the names of the quotas in the error tell them apart, and the SDK
