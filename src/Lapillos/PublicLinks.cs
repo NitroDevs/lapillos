@@ -1,4 +1,7 @@
+using System.Buffers.Text;
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
 using System.Threading.RateLimiting;
 
 using Microsoft.EntityFrameworkCore;
@@ -106,8 +109,10 @@ public static class PublicLinks
 
     /// <summary>
     /// The public page and api carry headers of their own: <c>Referrer-Policy: no-referrer</c>, so that neither a click nor
-    /// an image passes the link on, <c>X-Robots-Tag: noindex</c>, and <c>Cache-Control: no-store</c>, so that a link turned
-    /// off stops working at once, Cloudflare's cache included. Each client may ask the public api
+    /// an image passes the link on, <c>X-Robots-Tag: noindex</c>, and <c>Cache-Control: private, no-cache</c> on an answer
+    /// that worked, so that a browser asks again each time, with the answer's <c>ETag</c>, and a link turned off stops
+    /// working at once; Cloudflare and other shared caches keep nothing. Any other answer is <c>no-store</c>. Each client
+    /// may ask the public api
     /// <see cref="PublicLinkSettings.PerMinute"/> times a minute, and is then answered 429 <c>publicLimit</c>.
     /// </summary>
     public static void UsePublicLinks(this WebApplication app)
@@ -127,7 +132,9 @@ public static class PublicLinks
             http.Response.OnStarting(() =>
             {
                 var headers = http.Response.Headers;
-                headers.CacheControl = "no-store";
+                headers.CacheControl = http.Response.StatusCode is StatusCodes.Status200OK or StatusCodes.Status304NotModified
+                    ? "private, no-cache"
+                    : "no-store";
                 headers["Referrer-Policy"] = "no-referrer";
                 headers["X-Robots-Tag"] = "noindex";
                 return Task.CompletedTask;
@@ -171,10 +178,11 @@ public static class PublicLinks
         // Open to anyone with the token, and the same for everyone: nobody is looked up.
         var open = app.MapGroup(Api).OpenToAll();
 
-        open.MapGet("{token}", async (string token, LapillosDb db, CancellationToken ct) =>
-            await MapAsync(db, token, ct) is { } map ? Results.Json(map, JourneyEndpoints.Json) : Unknown());
+        open.MapGet("{token}", async (string token, HttpContext http, LapillosDb db, CancellationToken ct) =>
+            await MapAsync(db, token, ct) is { } map ? Tagged(http, map) : Unknown());
 
-        open.MapGet("{token}/concepts/{conceptId}/sections", async (string token, string conceptId, LapillosDb db, CancellationToken ct) =>
+        open.MapGet("{token}/concepts/{conceptId}/sections", async (
+            string token, string conceptId, HttpContext http, LapillosDb db, CancellationToken ct) =>
         {
             if (!Tokens.LooksLikeOne(token) || !await Find(db, token).AnyAsync(ct))
             {
@@ -191,8 +199,23 @@ public static class PublicLinks
                 .AsSplitQuery()
                 .AsNoTracking()
                 .ToListAsync(ct);
-            return Results.Json(sections.Select(PublicSection), JourneyEndpoints.Json);
+            return Tagged(http, sections.Select(PublicSection).ToList());
         });
+    }
+
+    /// <summary>
+    /// The answer, with an <c>ETag</c> made from its own bytes, or 304 with no body when the browser already has it. Made
+    /// from the answer itself, it changes with anything the answer shows, however the journey changed, and needs nothing
+    /// kept: the journey is read each time, so that a link turned off answers 404 at once.
+    /// </summary>
+    private static IResult Tagged<T>(HttpContext http, T value)
+    {
+        byte[] body = JsonSerializer.SerializeToUtf8Bytes(value, JourneyEndpoints.Json);
+        string tag = $"\"{Base64Url.EncodeToString(SHA256.HashData(body).AsSpan(0, 16))}\"";
+        http.Response.Headers.ETag = tag;
+        bool known = http.Request.Headers.IfNoneMatch.Any(header => header is not null && header.Split(',')
+            .Select(t => t.Trim()).Any(t => t == "*" || t == tag || t == $"W/{tag}"));
+        return known ? Results.StatusCode(StatusCodes.Status304NotModified) : Results.Bytes(body, "application/json; charset=utf-8");
     }
 
     /// <summary>The owner's view of the link, with whether the journey cites their own Sources.</summary>

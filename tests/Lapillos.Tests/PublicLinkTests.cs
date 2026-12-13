@@ -95,7 +95,8 @@ public sealed class PublicLinkTests : IAsyncDisposable
         var anyone = Anyone(app);
         var answer = await anyone.GetAsync($"/api/public/{token}");
         Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
-        Assert.Equal("no-store", answer.Headers.CacheControl?.ToString());
+        Assert.True(answer.Headers.CacheControl is { Private: true, NoCache: true, NoStore: false });
+        Assert.NotNull(answer.Headers.ETag);
         Assert.Equal("no-referrer", answer.Headers.GetValues("Referrer-Policy").Single());
         Assert.Equal("noindex", answer.Headers.GetValues("X-Robots-Tag").Single());
 
@@ -126,6 +127,52 @@ public sealed class PublicLinkTests : IAsyncDisposable
         Assert.Equal(calls, await ModelCallsAsync(app));
         Assert.False((await anyone.PostAsync($"/api/public/{token}/concepts/{root}/explore", null)).IsSuccessStatusCode);
         Assert.Equal(calls, await ModelCallsAsync(app));
+    }
+
+    [Fact]
+    public async Task A_browser_that_has_the_answer_already_gets_304_until_the_journey_or_the_link_changes()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        await ExploreAsync(app.Client, id, root);
+        string token = Token((await PutJsonAsync(app.Client, $"/api/journeys/{id}/public")).GetProperty("link").GetString()!);
+        var anyone = Anyone(app);
+        string map = $"/api/public/{token}";
+        string sections = $"/api/public/{token}/concepts/{root}/sections";
+
+        var first = await anyone.GetAsync(map);
+        var tag = first.Headers.ETag!;
+        Assert.False(tag.IsWeak);
+        Assert.Equal(tag, (await anyone.GetAsync(map)).Headers.ETag);
+
+        var same = await GetWithTagAsync(anyone, map, tag.Tag);
+        Assert.Equal(HttpStatusCode.NotModified, same.StatusCode);
+        Assert.Equal(tag, same.Headers.ETag);
+        Assert.True(same.Headers.CacheControl is { Private: true, NoCache: true });
+        Assert.Empty(await same.Content.ReadAsByteArrayAsync());
+        Assert.Equal(HttpStatusCode.NotModified, (await GetWithTagAsync(anyone, map, $"\"other\", W/{tag.Tag}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotModified, (await GetWithTagAsync(anyone, map, "*")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await GetWithTagAsync(anyone, map, "\"other\"")).StatusCode);
+
+        var sectionsFirst = await anyone.GetAsync(sections);
+        Assert.NotEqual(tag, sectionsFirst.Headers.ETag);
+        Assert.Equal(HttpStatusCode.NotModified, (await GetWithTagAsync(anyone, sections, sectionsFirst.Headers.ETag!.Tag)).StatusCode);
+
+        // Exploring another topic changes the map, so the browser gets the new one.
+        string topic = (await GetJsonAsync(app.Client, $"/api/journeys/{id}")).GetProperty("concepts").EnumerateArray()
+            .First(c => c.GetProperty("status").GetString() == "Unexplored").GetProperty("id").GetString()!;
+        await ExploreAsync(app.Client, id, topic);
+        var changed = await GetWithTagAsync(anyone, map, tag.Tag);
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+        Assert.NotEqual(tag, changed.Headers.ETag);
+
+        // A link turned off is gone at once, even for a browser that has the answer.
+        await app.Client.DeleteAsync($"/api/journeys/{id}/public");
+        var off = await GetWithTagAsync(anyone, map, changed.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.NotFound, off.StatusCode);
+        Assert.Null(off.Headers.ETag);
+        Assert.True(off.Headers.CacheControl?.NoStore);
+        Assert.Equal(HttpStatusCode.NotFound, (await GetWithTagAsync(anyone, sections, sectionsFirst.Headers.ETag.Tag)).StatusCode);
     }
 
     [Fact]
@@ -313,6 +360,13 @@ public sealed class PublicLinkTests : IAsyncDisposable
         var response = body is null ? await client.GetAsync(address) : await client.PostAsJsonAsync(address, body);
         Assert.True(response.IsSuccessStatusCode, $"{address} answered {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
         return await response.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    private static async Task<HttpResponseMessage> GetWithTagAsync(HttpClient client, string address, string ifNoneMatch)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, address);
+        request.Headers.TryAddWithoutValidation("If-None-Match", ifNoneMatch);
+        return await client.SendAsync(request);
     }
 
     private static async Task<string?> CodeAsync(HttpResponseMessage response) =>

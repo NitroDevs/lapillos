@@ -192,8 +192,10 @@ What the routes do, for the web app:
 - A token no link has, a link turned off, a deleted journey and a journey whose owner was removed are all 404
   `linkUnknown`, so the address says nothing about which. Adding the owner back would bring the link back, as the token
   is kept.
-- Both answer with `Cache-Control: no-store`, `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex`, as does the
-  page at `/p/{token}`. Past `PublicLinks:PerMinute` requests a minute from one client (60 by default), `/api/public`
+- Both answer with `Cache-Control: private, no-cache`, `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex`, as
+  does the page at `/p/{token}`. Both also carry a strong `ETag`, a hash of the answer's own bytes, and answer 304 with
+  no body when `If-None-Match` names it (or `*`). The journey is read again each time, so nothing is kept on the server,
+  and a link turned off is 404 at once, with `Cache-Control: no-store` and no `ETag`. Past `PublicLinks:PerMinute` requests a minute from one client (60 by default), `/api/public`
   answers 429 `publicLimit` with `Retry-After`. Nothing under `/api/public` reaches the language model, and no other
   method than `GET` answers there.
 
@@ -504,8 +506,11 @@ limit, in slice 4. The 429 says which limit was reached, as `code`: `personLimit
   [Deploying](deploying.md#public-links-with-access) gives the steps. The web app's files hold nothing private: they are built from this public repository.
 - **Headers.** The content security policy stays as it is: images only from the hosts the Sources declare. Public
   answers also carry `Referrer-Policy: no-referrer`, so a click or an image never passes the link on,
-  `X-Robots-Tag: noindex`, and `Cache-Control: no-store`, so a link turned off stops working at once, in Cloudflare
-  too. The whole app gets `Referrer-Policy: same-origin`.
+  `X-Robots-Tag: noindex`, and `Cache-Control: private, no-cache` with an `ETag`: a browser keeps the answer but asks
+  again on each load, getting 304 when nothing changed, so a link turned off stops working at once. `private` keeps
+  shared caches, Cloudflare's included, from storing it; [Deploying](deploying.md#public-links-with-access) says to
+  add no cache rule for these paths. The `ETag` hashes the answer itself rather than a version kept with the journey,
+  so it changes with anything the answer shows, and no change to the journey can forget to bump it. The whole app gets `Referrer-Policy: same-origin`.
 - **Limit.** 60 requests a minute per client to `/api/public`, as it is open to anyone, set by `PublicLinks:PerMinute`.
 - **Owner removed.** A link stops working while its owner is removed, as the journey is then the owner's alone to keep.
 
