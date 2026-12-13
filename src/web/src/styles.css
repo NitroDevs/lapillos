@@ -1770,6 +1770,13 @@ button:disabled {
   color: var(--ink-soft);
   font-size: 13px;
 }
+.gate-passkey {
+  margin: 4px 0 18px;
+}
+.you-passkey-actions {
+  display: flex;
+  gap: 8px;
+}
 .share .public-link {
   margin: 18px 0;
   padding-top: 14px;

@@ -9,6 +9,7 @@ import {
   newInviteLink,
   removePerson,
   deletePrivateJourneys,
+  removePersonPasskeys,
   revokeInvite,
   signPersonOut,
   type EmailNotSent,
@@ -206,6 +207,9 @@ export function People({ onClose }: { onClose: () => void }) {
 
 const journeysOf = (p: PersonListed) =>
   p.journeys === 1 ? "1 journey" : `${p.journeys} journeys`;
+
+const passkeysOf = (count: number) =>
+  count === 1 ? "1 passkey" : `${count} passkeys`;
 
 const privateOf = (count: number) =>
   count === 1 ? "1 private journey" : `${count} private journeys`;
@@ -572,6 +576,8 @@ function PersonRow({
   const [name, setName] = useState(person.name);
   const [email, setEmail] = useState(person.email ?? "");
   const [removing, setRemoving] = useState(false);
+  const [removingPasskeys, setRemovingPasskeys] = useState(false);
+  const passkeys = person.passkeys ?? 0;
   const [link, setLink] = useState<{ link: string; expiresAt: string } | null>(
     null,
   );
@@ -601,6 +607,7 @@ function PersonRow({
         ? `last here ${ago(person.lastSeenAt)}`
         : "not signed in"),
     links && person.sessions > 1 && `${person.sessions} browsers`,
+    passkeys > 0 && passkeysOf(passkeys),
     journeysOf(person),
     person.costThisMonth.calls > 0 && costThisMonth(person.costThisMonth),
   ].filter(Boolean);
@@ -666,6 +673,15 @@ function PersonRow({
             Sign out everywhere
           </button>
         )}
+        {passkeys > 0 && (
+          <button
+            className="quiet"
+            onClick={() => setRemovingPasskeys(true)}
+            aria-expanded={removingPasskeys}
+          >
+            Remove {isMe ? "your" : "their"} passkeys
+          </button>
+        )}
         <button
           className="quiet danger"
           disabled={lastAdmin}
@@ -675,6 +691,40 @@ function PersonRow({
           Remove
         </button>
       </div>
+      {removingPasskeys && (
+        <div
+          className="people-confirm"
+          role="group"
+          aria-label={`Remove ${person.name}'s passkeys`}
+        >
+          <p>
+            Remove {isMe ? "your" : `${person.name}’s`} {passkeysOf(passkeys)}?{" "}
+            {isMe ? "You" : "They"}’ll sign in by link until{" "}
+            {isMe ? "you add" : "they add"} another. Sessions signed in now
+            stay.
+          </p>
+          <div className="people-buttons">
+            <button
+              className="quiet"
+              onClick={() => setRemovingPasskeys(false)}
+            >
+              Keep
+            </button>
+            <button
+              className="danger"
+              onClick={() =>
+                void act(async () => {
+                  const deleted = await removePersonPasskeys(person.id);
+                  setRemovingPasskeys(false);
+                  setNote(`Removed ${passkeysOf(deleted)}.`);
+                })
+              }
+            >
+              Remove {passkeysOf(passkeys)}
+            </button>
+          </div>
+        </div>
+      )}
       {lastAdmin && (
         <p className="models-note">
           {isMe ? "You're" : `${person.name} is`} the only admin. Lapillos needs

@@ -142,3 +142,10 @@ the old one, or revoke it; change someone's role, name or address; copy someone 
 out everywhere; or remove them. Each Person's row says what their requests have cost this month. A link is shown only once, when made. The only admin can't become a reader or be
 removed: Lapillos needs one. Readers don't see AI models or the choice of model, and Costs shows them only their own. With no sign-in, there is only
 the owner, so there is no People.
+
+With the app's own links, at an `https://` address or `localhost`, a passkey signs you in again without a link: the
+device's fingerprint, face or PIN does it. Just after signing in by a link, Lapillos offers to add one, and You in the
+Menu lists your passkeys, with when each was added and last used and whether it is synced to your other devices, to
+add, rename or remove them. A passkey can be added only within 10 minutes of signing in. The sign-in page then has
+"Sign in with a passkey". People shows how many passkeys each Person has, and an admin can remove them all, for a lost
+device.

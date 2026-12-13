@@ -464,7 +464,83 @@ export interface SignInStatus {
   person: Person | null;
   /** In Access mode, the address Access let in, even when it isn't a Person's. */
   accessEmail: string | null;
+  /** Whether a Person can add passkeys and sign in with them here. */
+  passkeys?: boolean;
 }
+
+/** A passkey a Person signs in with. */
+export interface PasskeyView {
+  id: string;
+  name: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  /** Synced, such as through a password manager or the phone maker's cloud, so it is on more than one device. */
+  backedUp: boolean;
+}
+
+/** One run of the browser's passkey prompt, as the server starts it: options for the browser, and the ceremony to quote back. */
+export interface PasskeyOptions {
+  ceremony: string;
+  options: unknown;
+}
+
+export const passkeyOptionsToAdd = async (): Promise<PasskeyOptions> =>
+  (await answer("/api/me/passkeys/options", { method: "POST" })).json();
+
+export const savePasskey = async (
+  ceremony: string,
+  credential: unknown,
+): Promise<PasskeyView> =>
+  (
+    await answer("/api/me/passkeys", {
+      method: "POST",
+      json: { ceremony, credential },
+    })
+  ).json();
+
+export const passkeyOptionsToSignIn = async (): Promise<PasskeyOptions> =>
+  (await answer("/api/sign-in/passkey/options", { method: "POST" })).json();
+
+export const signInWithPasskeyCredential = async (
+  ceremony: string,
+  credential: unknown,
+): Promise<Person> =>
+  (
+    await answer("/api/sign-in/passkey", {
+      method: "POST",
+      json: { ceremony, credential },
+    })
+  ).json();
+
+export const fetchPasskeys = async (): Promise<PasskeyView[]> =>
+  (await answer("/api/me/passkeys")).json();
+
+export const renamePasskey = async (
+  id: string,
+  name: string,
+): Promise<PasskeyView> =>
+  (
+    await answer(`/api/me/passkeys/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      json: { name },
+    })
+  ).json();
+
+export const removePasskey = async (id: string) => {
+  await answer(`/api/me/passkeys/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+};
+
+/** Removes all of someone's passkeys. Answers how many went. */
+export const removePersonPasskeys = async (id: string): Promise<number> =>
+  (
+    (await (
+      await answer(`/api/admin/people/${encodeURIComponent(id)}/passkeys`, {
+        method: "DELETE",
+      })
+    ).json()) as { deleted: number }
+  ).deleted;
 
 /** A browser someone is signed in on. */
 export interface SessionView {
@@ -591,6 +667,8 @@ export interface PersonListed extends Person {
   journeys: number;
   /** How many of their journeys are private. */
   privateJourneys?: number;
+  /** How many passkeys they sign in with. */
+  passkeys?: number;
   removed: boolean;
   removedAt: string | null;
   /** What their requests have cost since the 1st of this month, in UTC. */

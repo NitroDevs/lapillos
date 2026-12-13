@@ -18,12 +18,17 @@ import {
   rename,
   signInWithLink,
   signOut,
+  fetchPasskeys,
+  removePasskey,
+  renamePasskey,
   type InviteLook,
+  type PasskeyView,
   type Person,
   type SessionView,
   type SignInStatus,
 } from "./ai";
 import { Logo } from "./Logo";
+import { addPasskey, PasskeyCancelled, signInWithPasskey } from "./passkeys";
 import { ago } from "./shelf";
 
 // Who is using the app, and the pages before it: the setup and invite links, and being signed out or not invited. See
@@ -63,6 +68,8 @@ export function SignInGate({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<SignInStatus | null | undefined>(
     undefined,
   );
+  /** Just in by an invite or a link: the moment a passkey can be added without signing in again. */
+  const [offerPasskey, setOfferPasskey] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -80,6 +87,7 @@ export function SignInGate({ children }: { children: React.ReactNode }) {
     history.replaceState(null, "", "/");
     await refresh();
     setLink(null);
+    setOfferPasskey(true);
   };
   if (link?.page === "sign-in")
     return <SignInLinkPage token={link.token} onSignedIn={joined} />;
@@ -97,14 +105,91 @@ export function SignInGate({ children }: { children: React.ReactNode }) {
     return status.mode === "access" ? (
       <NotInvited email={status.accessEmail} />
     ) : (
-      <SignedOut emailLinks={status.emailLinks} />
+      <SignedOut
+        emailLinks={status.emailLinks}
+        passkeys={!!status.passkeys}
+        onSignedIn={refresh}
+      />
     );
   return (
     <SignedInContext.Provider
       value={{ status, person: status.person, refresh }}
     >
       {children}
+      {offerPasskey && status.passkeys && (
+        <OfferPasskey onClose={() => setOfferPasskey(false)} />
+      )}
     </SignedInContext.Provider>
+  );
+}
+
+/** Once, just after signing in by a link: a passkey signs in again without one. */
+function OfferPasskey({ onClose }: { onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState<PasskeyView | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  const add = async () => {
+    setAdding(true);
+    setProblem(null);
+    try {
+      setAdded(await addPasskey());
+    } catch (e) {
+      if (!(e instanceof PasskeyCancelled)) setProblem(messageOf(e));
+    } finally {
+      setAdding(false);
+    }
+  };
+  return (
+    <dialog
+      ref={dialog}
+      className="confirm"
+      aria-labelledby="offer-passkey-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!adding) onClose();
+      }}
+    >
+      <h2 id="offer-passkey-title">
+        {added ? "Passkey added" : "Sign in faster next time?"}
+      </h2>
+      {added ? (
+        <p>
+          Next time, choose “Sign in with a passkey”, and your device signs you
+          in. You can see and remove it under You, in the Menu.
+        </p>
+      ) : (
+        <p>
+          A passkey lets this device sign you in, with its fingerprint, face or
+          PIN, instead of a link. It can be added now, while you have just
+          signed in, or later from You in the Menu.
+        </p>
+      )}
+      {problem && <p role="alert">{problem}</p>}
+      <div>
+        {added ? (
+          <button onClick={onClose} autoFocus>
+            Done
+          </button>
+        ) : (
+          <>
+            <button
+              className="primary"
+              onClick={() => void add()}
+              disabled={adding}
+            >
+              {adding ? "Adding…" : "Add a passkey"}
+            </button>
+            <button onClick={onClose} disabled={adding} autoFocus>
+              Not now
+            </button>
+          </>
+        )}
+      </div>
+    </dialog>
   );
 }
 
@@ -129,9 +214,18 @@ function GatePage({
   );
 }
 
-function SignedOut({ emailLinks }: { emailLinks: boolean }) {
+function SignedOut({
+  emailLinks,
+  passkeys,
+  onSignedIn,
+}: {
+  emailLinks: boolean;
+  passkeys: boolean;
+  onSignedIn: () => Promise<void>;
+}) {
   return (
     <GatePage title="Sign in to Lapillos">
+      {passkeys && <PasskeySignIn onSignedIn={onSignedIn} />}
       {emailLinks ? (
         <>
           <p>
@@ -157,6 +251,37 @@ function SignedOut({ emailLinks }: { emailLinks: boolean }) {
         </>
       )}
     </GatePage>
+  );
+}
+
+/** Signs in with any passkey the browser has for this site, so no address is asked for. */
+function PasskeySignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
+  const [signingIn, setSigningIn] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const signIn = async () => {
+    setSigningIn(true);
+    setProblem(null);
+    try {
+      await signInWithPasskey();
+      await onSignedIn();
+    } catch (e) {
+      if (!(e instanceof PasskeyCancelled)) setProblem(messageOf(e));
+      setSigningIn(false);
+    }
+  };
+  return (
+    <div className="gate-passkey">
+      <div className="database-choices">
+        <button
+          className="primary"
+          onClick={() => void signIn()}
+          disabled={signingIn}
+        >
+          {signingIn ? "Signing in…" : "Sign in with a passkey"}
+        </button>
+      </div>
+      {problem && <p role="alert">{problem}</p>}
+    </div>
   );
 }
 
@@ -432,6 +557,154 @@ function SignInLinkPage({
   );
 }
 
+/** The passkeys a Person signs in with: added, renamed and removed here. */
+function Passkeys() {
+  const [passkeys, setPasskeys] = useState<PasskeyView[] | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  useEffect(() => {
+    fetchPasskeys().then(setPasskeys, (e) => setProblem(messageOf(e)));
+  }, []);
+  const add = async () => {
+    setAdding(true);
+    setProblem(null);
+    try {
+      const added = await addPasskey();
+      setPasskeys((all) => [...(all ?? []), added]);
+    } catch (e) {
+      if (!(e instanceof PasskeyCancelled)) setProblem(messageOf(e));
+    } finally {
+      setAdding(false);
+    }
+  };
+  const changed = (passkey: PasskeyView | null, id: string) =>
+    setPasskeys(
+      (all) =>
+        all?.flatMap((p) => (p.id !== id ? [p] : passkey ? [passkey] : [])) ??
+        null,
+    );
+  return (
+    <section aria-labelledby="you-passkeys">
+      <h3 id="you-passkeys">Passkeys</h3>
+      <p className="models-note">
+        A passkey signs you in on a device with its fingerprint, face or PIN,
+        instead of a link.
+      </p>
+      {passkeys
+        ? passkeys.length > 0 && (
+            <ul className="you-sessions">
+              {passkeys.map((p) => (
+                <PasskeyRow key={p.id} passkey={p} onChanged={changed} />
+              ))}
+            </ul>
+          )
+        : !problem && <p className="models-loading">Looking…</p>}
+      {problem && <p role="alert">{problem}</p>}
+      <button className="quiet" onClick={() => void add()} disabled={adding}>
+        {adding ? "Adding…" : "Add a passkey"}
+      </button>
+    </section>
+  );
+}
+
+function PasskeyRow({
+  passkey,
+  onChanged,
+}: {
+  passkey: PasskeyView;
+  /** With null when it was removed. */
+  onChanged: (passkey: PasskeyView | null, id: string) => void;
+}) {
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState(passkey.name);
+  const [removing, setRemoving] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const act = async (what: () => Promise<void>) => {
+    setProblem(null);
+    try {
+      await what();
+    } catch (e) {
+      setProblem(messageOf(e));
+    }
+  };
+  return (
+    <li>
+      {naming ? (
+        <form
+          className="you-name"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void act(async () => {
+              onChanged(await renamePasskey(passkey.id, name), passkey.id);
+              setNaming(false);
+            });
+          }}
+        >
+          <input
+            aria-label="The passkey's name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={100}
+            required
+            autoFocus
+          />
+          <button disabled={!name.trim()}>Save</button>
+        </form>
+      ) : (
+        <div>
+          <strong>{passkey.name}</strong>
+          <small>
+            Added {ago(passkey.createdAt)}
+            {passkey.lastUsedAt
+              ? `, last used ${ago(passkey.lastUsedAt)}`
+              : ", not used yet"}
+            {passkey.backedUp ? ", synced to your other devices" : ""}
+          </small>
+        </div>
+      )}
+      {!naming && !removing && (
+        <span className="you-passkey-actions">
+          <button className="quiet" onClick={() => setNaming(true)}>
+            Rename
+          </button>
+          <button className="quiet" onClick={() => setRemoving(true)}>
+            Remove
+          </button>
+        </span>
+      )}
+      {removing && (
+        <div
+          className="people-confirm"
+          role="group"
+          aria-label={`Remove ${passkey.name}`}
+        >
+          <p>
+            Remove {passkey.name}? It won’t sign you in any more. Your device
+            may still list it, to delete there.
+          </p>
+          <div className="people-buttons">
+            <button className="quiet" onClick={() => setRemoving(false)}>
+              Keep
+            </button>
+            <button
+              className="danger"
+              onClick={() =>
+                void act(async () => {
+                  await removePasskey(passkey.id);
+                  onChanged(null, passkey.id);
+                })
+              }
+            >
+              Remove
+            </button>
+          </div>
+        </div>
+      )}
+      {problem && <p role="alert">{problem}</p>}
+    </li>
+  );
+}
+
 /** Ends this browser's sign-in, then shows the page for signing in. */
 export async function signOutHere() {
   try {
@@ -563,6 +836,7 @@ export function You({ onClose }: { onClose: () => void }) {
           )}
         </section>
       )}
+      {links && status.passkeys && <Passkeys />}
       <div className="models-actions">
         <button onClick={onClose}>Done</button>
       </div>

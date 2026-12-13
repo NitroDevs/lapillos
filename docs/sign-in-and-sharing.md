@@ -245,7 +245,7 @@ What the routes do, for the web app:
 - **Admin.** `DELETE /api/admin/people/{id}/passkeys` removes all of a Person's passkeys and answers `{ deleted }`, 404
   for an unknown Person.
 
-Still to build in the web app for passkeys, with Claude Code:
+The web app's side of slice 7, built, but for browser autofill:
 
 - On the sign-in page, when `passkeys` is true, "Sign in with a passkey", beside the email form or in place of it when
   there is no email. Browser autofill (`mediation: "conditional"` on the email box) can come later.
@@ -257,6 +257,10 @@ Still to build in the web app for passkeys, with Claude Code:
 - In People, each Person's passkey count, and "Remove their passkeys", which asks first and says how many.
 - `passkeyRefused`, `signInAgain`, `tooManyPasskeys`, `passkeyLimit` and `passkeysUnavailable` shown in the server's
   words.
+
+Closing the browser's own prompt says nothing, as nothing went wrong. The one-time offer comes after any sign-in by an
+invite, the setup link or a sign-in link, whether copied or emailed. The end-to-end tests make and use passkeys with
+Chrome's virtual authenticator, on the Links server at `http://localhost:5181`.
 
 The web app's side of slice 3: when `emailLinks` is true, the sign-in page asks for an address and emails a link, and
 People has "Email it to them" on a new invite with an address (on unless unticked), and "Email again" on an open
