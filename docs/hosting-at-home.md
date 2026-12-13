@@ -7,7 +7,7 @@ reachable on port 8080 of that computer.
 **What this setup is.** There is no sign-in. `compose.yaml` turns off the server's check of Cloudflare Access, which
 the image otherwise turns on, as there is no Access at home. Everyone who can reach the port shares one set of
 journeys and one AI key, and can read, export and delete any journey, and switch the AI model. The only limit on
-spending is the writing limit, 60 requests an hour and 4 at once for everyone together, so give Lapillos its own
+spending is the writing limit, 300 requests an hour and 6 at once for everyone together, so give Lapillos its own
 project with a monthly budget, as in [Costs and limits](costs-and-limits.md). It is plain HTTP, not HTTPS, so anyone
 on the network can read what passes between a browser and the server. **Keep it off the public internet**: don't
 forward the port on your router. To reach it from outside your home, use the Cloudflare Tunnel and Access setup in

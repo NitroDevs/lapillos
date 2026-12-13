@@ -263,7 +263,7 @@ public class JourneyWriter(
             IReadOnlyList<SuggestedCrossLink> links = [];
             await foreach (var e in generator.StreamAsync(request, limit.Token, used: used.Enqueue))
             {
-                await RecordAsync(journeyId, conceptId, request.Kind, used);
+                await RecordAsync(ownerId, journeyId, conceptId, request.Kind, used);
                 switch (e)
                 {
                     case TextEvent chunk:
@@ -305,14 +305,15 @@ public class JourneyWriter(
         {
             last = Failed(e, request.Kind);
         }
-        await RecordAsync(journeyId, conceptId, request.Kind, used);
+        await RecordAsync(ownerId, journeyId, conceptId, request.Kind, used);
         // Free the Concept first, so that the reader can ask again as soon as they hear.
         _writing.TryRemove(conceptId, out _);
         events.TryWrite(last);
         events.Complete();
     }
 
-    private async Task RecordAsync(Guid journeyId, int conceptId, RequestKind kind, ConcurrentQueue<ModelUsage> used)
+    /// <param name="personId">Who asked. Until journeys can be shared, only their owner can ask at one.</param>
+    private async Task RecordAsync(Guid personId, Guid journeyId, int conceptId, RequestKind kind, ConcurrentQueue<ModelUsage> used)
     {
         List<ModelUsage> calls = [];
         while (used.TryDequeue(out var call))
@@ -327,7 +328,7 @@ public class JourneyWriter(
 
         try
         {
-            await spending.RecordAsync(calls, journeyId, conceptId, kind);
+            await spending.RecordAsync(calls, personId, journeyId, conceptId, kind);
         }
         catch (Exception e)
         {
@@ -436,7 +437,7 @@ public class JourneyWriter(
                             break;
                     }
                 }
-                await RecordAsync(journeyId, conceptId, RequestKind.Refresh, used);
+                await RecordAsync(ownerId, journeyId, conceptId, RequestKind.Refresh, used);
             }
 
             int version = 0;
@@ -451,7 +452,7 @@ public class JourneyWriter(
             last = Failed(e, RequestKind.Refresh);
         }
         // Paid for even when the new text isn't kept.
-        await RecordAsync(journeyId, conceptId, RequestKind.Refresh, used);
+        await RecordAsync(ownerId, journeyId, conceptId, RequestKind.Refresh, used);
         _writing.TryRemove(conceptId, out _);
         events.TryWrite(last);
         if (last is RefreshedEvent)

@@ -23,8 +23,9 @@ public static class DataVersion
     /// fields whatever its Source. Version 10 can tie a Concept to an item of an explorable Source, such as a project in a
     /// code repository. Version 11 keeps People, their Invites and Sessions, and gives each journey a Person as its owner.
     /// Version 12 keeps the sign-in links an admin copies, and lets a removed Person's address be given to someone else.
+    /// Version 13 records which Person asked for each call to the AI.
     /// </summary>
-    public const int Current = 12;
+    public const int Current = 13;
 }
 
 /// <summary>One step from a version of the database to the next. It is run on a copy, which replaces the database only

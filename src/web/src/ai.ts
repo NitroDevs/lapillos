@@ -704,7 +704,7 @@ const call = (path: string, init?: CallOptions) =>
 
 /** What the AI has cost the whole app. */
 export const fetchSpending = async (): Promise<SpendingView> =>
-  (await request("/api/costs")).json();
+  (await request("/api/admin/costs")).json();
 
 /** What one journey has cost so far. */
 export const fetchJourneyCosts = async (

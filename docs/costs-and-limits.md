@@ -4,20 +4,26 @@ Each explored Concept makes two paid API calls to the AI provider.
 
 ## The writing limit
 
-The server limits how much it asks the model to write, for the whole app, whoever asks: at most 4 requests at once and
-60 in any hour. These are the requests to explore a Concept, tell more about it, suggest more Related Topics, answer a
+The server limits how much it asks the model to write, in two ways. Each Person signed in may have at most 3 requests
+at once and 120 in any hour, which is a few journeys. Beneath that, the whole app, everyone together, may have at most
+6 at once and 300 in any hour. A request is checked against the Person's limit first, then the app's, and counts
+against both only when both let it through. A request counts against the Person who asks, whoever owns the journey.
+With no sign-in, where everyone is the one owner, only the app's limit applies. These are the requests to explore a Concept, tell more about it, suggest more Related Topics, answer a
 question about it, make part of an answer a topic of its own, or make highlighted words a topic, and each costs
 money. Writing a Concept afresh counts once for each Section it has, since each is a request to the model, and takes
 one of the places at once for all of them. A Concept with more Sections than the hour allows can't be written afresh. Asking again for an answer's topic, once it has one, is not counted, and neither is highlighting words that
 were highlighted in that Concept before, since the model isn't asked. Checking a provider out of credit again counts,
 as it asks for a few words.
 
-Over the limit, the request is refused before anything is written, and the app says to try again in a few minutes.
+Over a limit, the request is refused before anything is written, with 429 and `code` saying which limit was reached,
+`personLimit` or `appLimit`, and `Retry-After` when the hour's allowance is spent, and the app says to try again in a
+few minutes.
 Starting, reading, searching, exporting, importing and deleting journeys are not limited, and importing never asks the
 model.
 
-Change the limits in `WritingLimit` in `src/Lapillos/appsettings.json`, or with `--WritingLimit:PerHour` and
-`--WritingLimit:AtOnce`.
+Change the limits in `WritingLimit` in `src/Lapillos/appsettings.json`, or with `--WritingLimit:PerHour`,
+`--WritingLimit:AtOnce`, `--WritingLimit:PerPerson:PerHour` and `--WritingLimit:PerPerson:AtOnce`. Each must be at
+least 1, or the server won't start.
 
 ## A spend limit at the provider
 
@@ -50,14 +56,20 @@ model one provider writes with, such as in an environment variable, use `{Provid
 prices on 12 December 2026; check them against the provider's pricing page before relying on them. A model with no
 price set is still counted, as `unpriced`, with a cost of nothing.
 
+Each call is also recorded with the Person who asked for it, so each Person can see what their own requests have cost,
+and an admin can see each Person's share. A removed Person's calls stay theirs.
+
 A model's thinking is counted as output, as providers charge for it. A call stopped part way, by the reader leaving or
 the connection dropping, may not be counted, though the provider may still charge for it. The paid check of a provider
-out of credit, "Check again", is counted for the app but no journey.
+out of credit, "Check again", is counted for the app and the admin who asked, but no journey.
 
 | Request | What it returns |
 | --- | --- |
 | `GET /api/journeys/{id}/costs` | The journey's `total`, each Concept's in `concepts` (for every request made at it) and each model's in `models` |
-| `GET /api/costs` | The whole app's `total` and `thisMonth` (since the 1st, in UTC), and each model's in `models`, deleted journeys and checks included |
+| `GET /api/me/costs` | What the signed-in Person's own requests have cost, `total` and `thisMonth`, in every journey |
+| `GET /api/admin/costs` | Admins only. The whole app's `total` and `thisMonth` (since the 1st, in UTC), each model's in `models`, and each Person's share in `people`, deleted journeys and checks included. It was `GET /api/costs` |
 
 Each cost has `cost` in US dollars, `inputTokens`, `outputTokens`, `calls` and `unpriced`, the calls whose model had
-no price. Deleting a journey keeps what it cost in the app's totals.
+no price. Deleting a journey keeps what it cost in the app's totals. Each of `people` is `{ id, name, removed, total,
+thisMonth }`, for each Person who has asked for anything, removed People included, the dearest this month first.
+`GET /api/admin/people` gives each Person's `costThisMonth` too.

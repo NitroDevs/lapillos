@@ -7,21 +7,21 @@ the end.
 
 ## What is built
 
-The server's first three slices. The first, the People, roles and modes, with the setup link and Links mode's sessions:
+The server's first four slices. The first, the People, roles and modes, with the setup link and Links mode's sessions:
 
 - `SignIn:Mode`, `PublicUrl`, `AllowHttp` and `SessionDays`, and the refusals to start in [Settings](#settings).
   `Access:Enabled=true` now stops the server starting, with a message saying to use `SignIn:Mode=Access`.
 - The People, Invites and Sessions tables. Journeys belong to a Person: the owner, an admin with a fixed id, is made with
   each new database, and what they made with no sign-in stays theirs when they take the setup link.
 - Who each request is in every mode, `notInvited`, `signedOut` and `adminOnly`, and the role check on today's admin
-  routes, `GET /api/costs` among them.
+  routes, `GET /api/costs` among them, which slice 4 moved to `GET /api/admin/costs`.
 - The setup link in the log, `GET /api/sign-in`, `POST /api/invites/look` and `accept`, `POST /api/sign-out`, `/api/me`
   with its sessions, and the held database's code, with `codeRequired` in `GET /api/database`'s status.
 
 The second, invites and People, data version 12:
 
 - The admin's routes in [Admin](#admin): invites made, listed, copied again and revoked, and People listed, changed,
-  signed out and removed. `GET /api/admin/people` has no `costThisMonth` until slice 4.
+  signed out and removed. Slice 4 added `costThisMonth`.
 - Sign-in links an admin copies, and `POST /api/sign-in/link` to use one. The SignInLinks table.
 - `X-Requested-With: XMLHttpRequest` on every change to `/api` while sign-in is on, else 403 `requestRefused`.
 - Personal Sources for admins only, with `Sources:{id}:Everyone`, as in [Who may do what](#who-may-do-what).
@@ -74,7 +74,31 @@ What the routes do that the tables below leave open, for the web app:
 - `DELETE /api/admin/people/{id}` is 204, also for one already removed, and 409 `lastAdmin` for the last admin. It ends
   their sessions and unused sign-in links. Their journeys stay, and invites they made stay open.
 
-Not built yet: per-Person limits and costs, sharing and public links.
+The fourth, each Person's writing and costs, data version 13:
+
+- Each Person's own writing limit, `WritingLimit:PerPerson:PerHour` (120) and `AtOnce` (3), checked before the app's,
+  whose defaults are now 300 and 6, as in [Writing limits](#writing-limits). With no sign-in only the app's applies.
+- `ModelCall.PersonId`: the Person who asked for each call to the AI, kept when they are removed.
+- `GET /api/me/costs`, `GET /api/admin/costs` with each Person's share, and `costThisMonth` in `GET /api/admin/people`.
+  `GET /api/costs` is gone.
+
+What the routes do, for the web app:
+
+- A request that writes, over a limit, is 429 with `code` `personLimit` (the Person's own) or `appLimit` (everyone's),
+  and `message`, with `Retry-After` when the hour's allowance is spent. A request turned away for others in progress
+  has no `Retry-After`. It counts against the Person who asks, and is counted against both limits only when both let
+  it through. The web app can say which: "you have reached your own limit" or "Lapillos is busy for everyone".
+- `GET /api/me/costs` answers `{ total, thisMonth }`, each a cost as in [Costs and limits](costs-and-limits.md), for
+  every call the signed-in Person asked for, in any journey, and the checks of a provider out of credit they asked
+  for. Anyone signed in, in every mode.
+- `GET /api/admin/costs` answers what `GET /api/costs` did, `{ total, thisMonth, models }`, and `people`: `{ id, name,
+  removed, total, thisMonth }` for each Person who has asked for anything, removed People included, the dearest this
+  month first. Admins only.
+- `GET /api/admin/people` gives each Person `costThisMonth`, a cost as above, all zero for someone who hasn't asked for
+  anything this month.
+
+Not built yet: sharing and public links. The web app's Costs now reads `GET /api/admin/costs`; it doesn't yet show each
+Person's share, their own costs, `costThisMonth` in People, or which limit a 429 was: Claude Code adds them.
 
 The web app's side of slice 3: when `emailLinks` is true, the sign-in page asks for an address and emails a link, and
 People has "Email it to them" on a new invite with an address (on unless unticked), and "Email again" on an open
@@ -525,7 +549,7 @@ database.
    admins only.
 3. **Email.** Built. SMTP, emailed sign-in links and invites, the email limits, the docs for Resend and Postmark, and
    end-to-end tests against Mailpit.
-4. **Per-Person writing and costs.** The per-Person limit and the app-wide limit's new defaults, `ModelCall.PersonId`,
+4. **Per-Person writing and costs.** Built. The per-Person limit and the app-wide limit's new defaults, `ModelCall.PersonId`,
    `/api/me/costs`, each Person's share in `/api/admin/costs`.
 5. **Sharing.** Read and edit sharing, the library's `whose`, each Person's own Visits and reading place, `ReaderId`, and
    the access table above, tested route by route.

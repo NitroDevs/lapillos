@@ -38,9 +38,10 @@ public record InviteLinkRequest(bool Send = false);
 /// <param name="LastSeenAt">When one of their sessions was last used, in Links mode. Null with none.</param>
 /// <param name="Sessions">How many sessions they have, in Links mode.</param>
 /// <param name="Journeys">How many journeys they own.</param>
+/// <param name="CostThisMonth">What their own requests have cost since the start of this calendar month, in UTC.</param>
 public record PersonAdminView(
     Guid Id, string Name, string? Email, bool EmailConfirmed, PersonRole Role, DateTime CreatedAt, DateTime? LastSeenAt,
-    int Sessions, int Journeys, bool Removed, DateTime? RemovedAt);
+    int Sessions, int Journeys, CostView CostThisMonth, bool Removed, DateTime? RemovedAt);
 
 /// <summary>What an admin changes about a Person. What is left out stays as it is.</summary>
 public record PersonChange(string? Role, string? Email, string? Name);
@@ -56,6 +57,11 @@ public static class PeopleEndpoints
     public static void MapPeople(this IEndpointRouteBuilder app)
     {
         var admin = app.MapGroup("/api/admin").AdminOnly();
+
+        // What the AI has cost the whole app, every journey and Retry included, as the provider's bill would count it,
+        // and each Person's share.
+        admin.MapGet("costs", async (LapillosDb db, TimeProvider time, CancellationToken ct) =>
+            Results.Json(await Spending.AllAsync(db, time.GetUtcNow().UtcDateTime, ct), JourneyEndpoints.Json));
 
         admin.MapGet("invites", async (LapillosDb db, TimeProvider time, CancellationToken ct) =>
         {
@@ -204,6 +210,7 @@ public static class PeopleEndpoints
         admin.MapGet("people", async (LapillosDb db, TimeProvider time, CancellationToken ct) =>
         {
             var now = time.GetUtcNow().UtcDateTime;
+            var costs = await Spending.ThisMonthByPersonAsync(db, now, ct);
             var people = await db.People.AsNoTracking()
                 .OrderBy(p => p.CreatedAt).ThenBy(p => p.Id)
                 .Select(p => new PersonAdminView(
@@ -211,9 +218,10 @@ public static class PeopleEndpoints
                     db.Sessions.Where(s => s.PersonId == p.Id && s.ExpiresAt > now).Max(s => (DateTime?)s.LastSeenAt),
                     db.Sessions.Count(s => s.PersonId == p.Id && s.ExpiresAt > now),
                     db.Journeys.Count(j => j.OwnerId == p.Id),
-                    p.RemovedAt != null, p.RemovedAt))
+                    CostView.None, p.RemovedAt != null, p.RemovedAt))
                 .ToListAsync(ct);
-            return Results.Json(people, SignIn.Json);
+            return Results.Json(
+                people.Select(p => p with { CostThisMonth = costs.GetValueOrDefault(p.Id) ?? CostView.None }), SignIn.Json);
         });
 
         admin.MapPut("people/{id:guid}", ChangeAsync);
