@@ -29,7 +29,9 @@ public static class Gemini
             settings.Model,
             client.AsIChatClient(settings.Model),
             e => Describe(e, settings.Model),
-            ct => client.Models.GetAsync(settings.Model, cancellationToken: ct));
+            ct => client.Models.GetAsync(settings.Model, cancellationToken: ct),
+            // The adapter passes on Gemini's count of the answer, which leaves out the thinking that Gemini charges for.
+            reasoningApart: true);
     }
 
     /// <summary>The reader's message for one of Gemini's errors. It never repeats the key.</summary>

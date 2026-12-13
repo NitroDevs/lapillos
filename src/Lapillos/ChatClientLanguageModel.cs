@@ -20,6 +20,10 @@ public record Described(string Message, ModelProblem Problem = ModelProblem.Othe
 /// Says, from the provider's own form of an answer or a streamed update, that it stopped short, where the adapter doesn't
 /// report it.
 /// </param>
+/// <param name="reasoningApart">
+/// True where the adapter counts the model's thinking apart from its output, rather than as part of it as
+/// Microsoft.Extensions.AI asks. Providers charge for thinking as output either way.
+/// </param>
 public class ChatClientLanguageModel(
     string provider,
     string model,
@@ -27,34 +31,20 @@ public class ChatClientLanguageModel(
     Func<Exception, Described?> describe,
     Func<CancellationToken, Task> checkKey,
     Action<ChatOptions>? adjust = null,
-    Func<object?, Described?>? stopped = null) : IProviderModel
+    Func<object?, Described?>? stopped = null,
+    bool reasoningApart = false) : IProviderModel
 {
     public string Name => model;
 
     public string Provider => provider;
 
-    public async IAsyncEnumerable<string> StreamTextAsync(
-        string instructions, string input, [EnumeratorCancellation] CancellationToken ct)
-    {
-        await using var updates = client.GetStreamingResponseAsync(Messages(input), Options(instructions), ct)
-            .GetAsyncEnumerator(ct);
+    public ILanguageModel ForRequest(Action<ModelUsage>? used = null) => used is null ? this : new Metered(this, used);
 
-        while (await CallAsync(async () => await updates.MoveNextAsync(), ct))
-        {
-            // Text holds only the answer: the model's thinking arrives as other content.
-            if (updates.Current.Text is { Length: > 0 } text) yield return text;
-            CheckFinished(updates.Current.FinishReason, updates.Current.RawRepresentation, updates.Current.Contents);
-        }
-    }
+    public IAsyncEnumerable<string> StreamTextAsync(string instructions, string input, CancellationToken ct) =>
+        StreamTextAsync(instructions, input, null, ct);
 
-    public async Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct)
-    {
-        var options = Options(instructions);
-        options.ResponseFormat = ChatResponseFormat.ForJsonSchema(JsonElement.Parse(jsonSchema), "result");
-        var response = await CallAsync(() => client.GetResponseAsync(Messages(input), options, ct), ct);
-        CheckFinished(response.FinishReason, response.RawRepresentation, response.Messages.SelectMany(m => m.Contents));
-        return response.Text;
-    }
+    public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct) =>
+        GetJsonAsync(instructions, input, jsonSchema, null, ct);
 
     public Task CheckKeyAsync(CancellationToken ct) => CallAsync(async () =>
     {
@@ -62,14 +52,63 @@ public class ChatClientLanguageModel(
         return true;
     }, ct);
 
-    public Task CheckCreditAsync(CancellationToken ct) => CallAsync(async () =>
+    public Task CheckCreditAsync(Action<ModelUsage>? used, CancellationToken ct) => CallAsync(async () =>
     {
         var options = Options("Reply with the one word OK.");
         // Enough for a word after a little thinking. An answer cut short still shows that the account can pay for one.
         options.MaxOutputTokens = 64;
-        await client.GetResponseAsync(Messages("Are you there?"), options, ct);
+        var response = await client.GetResponseAsync(Messages("Are you there?"), options, ct);
+        Report(response.Usage, used);
         return true;
     }, ct);
+
+    private async IAsyncEnumerable<string> StreamTextAsync(
+        string instructions, string input, Action<ModelUsage>? used, [EnumeratorCancellation] CancellationToken ct)
+    {
+        await using var updates = client.GetStreamingResponseAsync(Messages(input), Options(instructions), ct)
+            .GetAsyncEnumerator(ct);
+
+        UsageDetails? usage = null;
+        while (await CallAsync(async () => await updates.MoveNextAsync(), ct))
+        {
+            // Text holds only the answer: the model's thinking arrives as other content.
+            if (updates.Current.Text is { Length: > 0 } text) yield return text;
+            // Each part of a stream counts only what is new, so the parts add up to the whole.
+            foreach (var part in updates.Current.Contents.OfType<UsageContent>())
+            {
+                usage ??= new UsageDetails();
+                usage.Add(part.Details);
+            }
+            CheckFinished(updates.Current.FinishReason, updates.Current.RawRepresentation, updates.Current.Contents);
+        }
+        Report(usage, used);
+    }
+
+    private async Task<string> GetJsonAsync(
+        string instructions, string input, string jsonSchema, Action<ModelUsage>? used, CancellationToken ct)
+    {
+        var options = Options(instructions);
+        options.ResponseFormat = ChatResponseFormat.ForJsonSchema(JsonElement.Parse(jsonSchema), "result");
+        var response = await CallAsync(() => client.GetResponseAsync(Messages(input), options, ct), ct);
+        // Paid for even if the answer turns out to be no use.
+        Report(response.Usage, used);
+        CheckFinished(response.FinishReason, response.RawRepresentation, response.Messages.SelectMany(m => m.Contents));
+        return response.Text;
+    }
+
+    private void Report(UsageDetails? usage, Action<ModelUsage>? used)
+    {
+        if (usage is null || used is null) return;
+        var reasoning = usage.ReasoningTokenCount ?? 0;
+        var output = usage.OutputTokenCount ?? 0;
+        used(new ModelUsage(
+            provider,
+            model,
+            usage.InputTokenCount ?? 0,
+            reasoningApart ? output + reasoning : output,
+            usage.CachedInputTokenCount ?? 0,
+            reasoning));
+    }
 
     private static ChatMessage[] Messages(string input) => [new(ChatRole.User, input)];
 
@@ -116,5 +155,19 @@ public class ChatClientLanguageModel(
                     $"Couldn't reach {provider}. Check the internet connection.", e, ModelProblem.Unavailable, provider);
             throw;
         }
+    }
+
+    /// <summary>One request's model, which tells what each call used.</summary>
+    private class Metered(ChatClientLanguageModel model, Action<ModelUsage> used) : ILanguageModel
+    {
+        public string Name => model.Name;
+
+        public ILanguageModel ForRequest(Action<ModelUsage>? used = null) => model.ForRequest(used);
+
+        public IAsyncEnumerable<string> StreamTextAsync(string instructions, string input, CancellationToken ct) =>
+            model.StreamTextAsync(instructions, input, used, ct);
+
+        public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct) =>
+            model.GetJsonAsync(instructions, input, jsonSchema, used, ct);
     }
 }

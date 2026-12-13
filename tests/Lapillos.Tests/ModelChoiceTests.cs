@@ -229,7 +229,7 @@ public class ModelChoiceTests
             return KeyFails is null ? Task.CompletedTask : Task.FromException(KeyFails);
         }
 
-        public Task CheckCreditAsync(CancellationToken ct)
+        public Task CheckCreditAsync(Action<ModelUsage>? used, CancellationToken ct)
         {
             CreditChecks++;
             return CreditFails is null ? Task.CompletedTask : Task.FromException(CreditFails);

@@ -100,3 +100,11 @@ _Avoid_: Item (Zotero's word, which also covers notes and attachments)
 A public image that goes with a Concept's text: the main image of the Wikipedia article the text draws on, if it has
 one that may be used freely. The app stores only the URL, its author and its licence, never the file. Audio, video and
 PDFs may follow.
+
+**Model Call**:
+One call to an AI provider: its provider, model, tokens in and out, and its Cost. A request at a Concept can make
+several. Kept when its journey is deleted, so the app's totals still count it.
+
+**Cost**:
+What Model Calls cost by the prices set for their models, in US dollars. An estimate: the provider's bill is what
+counts.

@@ -163,6 +163,37 @@ anything is written, and the app says to try again in a few minutes. Starting, r
 project's monthly budget, and test that it stops requests with a tiny amount first. The app's limit counts requests,
 not money, and cannot stop a key used somewhere else.
 
+## Knowing what it costs
+
+Every call to the AI is recorded with its provider, model, tokens in and out, and what it cost by the price set for
+the model at the time. The cost is an estimate: the provider's own bill is what counts. Prices are in US dollars for a
+million tokens, in `Prices` in `src/Lapillos/appsettings.json`, by the model's name as the provider names it:
+
+```json
+"Prices": {
+  "gemini-3.8-flash": { "Input": 0.75, "Output": 3.75, "Changes": { "2027-01-01": { "Input": 1.50, "Output": 7.50 } } }
+}
+```
+
+`Changes` gives a price from a day on, in UTC. `CachedInput` gives the price of input the provider kept from an earlier
+call; without it, that input is counted at the full price, so the estimate errs high. To set the price of whatever
+model one provider writes with, such as in an environment variable, use `{Provider}:Prices`, such as
+`Gemini__Prices__Input` and `Gemini__Prices__Output`; it comes before `Prices`. The defaults are the list prices in
+[docs/research/model-providers.md](docs/research/model-providers.md); check them against the provider's pricing page
+before relying on them. A model with no price set is still counted, as `unpriced`, with a cost of nothing.
+
+A model's thinking is counted as output, as providers charge for it. A call stopped part way, by the reader leaving or
+the connection dropping, may not be counted, though the provider may still charge for it. Retry's paid check is
+counted for the app but no journey.
+
+| Request | What it returns |
+| --- | --- |
+| `GET /api/journeys/{id}/costs` | The journey's `total`, each Concept's in `concepts` (for every request made at it) and each model's in `models` |
+| `GET /api/costs` | The whole app's `total` and `thisMonth` (since the 1st, in UTC), and each model's in `models`, deleted journeys and Retries included |
+
+Each cost has `cost` in US dollars, `inputTokens`, `outputTokens`, `calls` and `unpriced`, the calls whose model had
+no price. Deleting a journey keeps what it cost in the app's totals.
+
 ## Requests from other sites
 
 The server refuses any request to `/api` that another site's page made, answering 403, so that a page open in the same
@@ -538,6 +569,7 @@ src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept
   ChatClientLanguageModel  Writes with any provider through Microsoft.Extensions.AI's IChatClient
   ModelChoice         The providers that can write, which one does now, and the checks before switching
   ModelEndpoints      Lists the providers, switches between them, and Retry
+  Spending            Prices from the settings, and what each call to the AI used and cost
   AnthropicProvider   Anthropic's Claude, on ChatClientLanguageModel
   Gemini              Google's Gemini, on ChatClientLanguageModel
   OpenAiProvider      OpenAI, on ChatClientLanguageModel
@@ -582,8 +614,10 @@ To change what is stored, replace the migration:
 ```powershell
 dotnet tool restore
 Remove-Item -Recurse src/Lapillos/Migrations
-dotnet ef migrations add CreateJourneys --project src/Lapillos
+dotnet ef migrations add CreateJourneys --project src/Lapillos -- --LanguageModel Scripted
 ```
+
+`--LanguageModel Scripted` lets the server be built without a provider's key.
 
 The search table is not part of EF Core's model, so the generated migration leaves it out. Put the `ConceptSearch`
 statements back, at the end of `Up` and the start of `Down`: `git diff` shows them. The search tests fail without them.

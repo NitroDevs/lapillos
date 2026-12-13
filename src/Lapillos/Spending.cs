@@ -1,0 +1,223 @@
+using System.Globalization;
+using Microsoft.EntityFrameworkCore;
+
+namespace Lapillos;
+
+/// <summary>A model's price, in US dollars for a million tokens.</summary>
+/// <param name="CachedInput">For input the provider kept from an earlier call. Charged as other input when not set.</param>
+public record ModelPrice(decimal Input, decimal Output, decimal? CachedInput = null)
+{
+    /// <summary>An estimate: the provider's own bill is what counts.</summary>
+    public decimal CostOf(ModelUsage used) =>
+        ((used.InputTokens - used.CachedInputTokens) * Input + used.CachedInputTokens * (CachedInput ?? Input)
+            + used.OutputTokens * Output) / 1_000_000m;
+}
+
+/// <summary>
+/// What each model costs, from the settings. <c>Prices:{model}</c> gives a model's price by its name, as the provider
+/// names it, with <c>Changes:{yyyy-MM-dd}</c> for a price that changes on a known day. <c>{Provider}:Prices</c>, such
+/// as <c>Gemini:Prices:Input</c>, gives the price of whatever model that provider writes with, and comes first: it
+/// can be set as an environment variable, which a model's name can't always be part of.
+/// </summary>
+public class ModelPrices
+{
+    private readonly Dictionary<string, List<(DateTime From, ModelPrice Price)>> _byModel;
+    private readonly Dictionary<string, ModelPrice> _byProvider;
+
+    private ModelPrices(
+        Dictionary<string, List<(DateTime, ModelPrice)>> byModel, Dictionary<string, ModelPrice> byProvider) =>
+        (_byModel, _byProvider) = (byModel, byProvider);
+
+    /// <summary>Throws <see cref="SettingsException"/>, naming every price to fix, when any can't be read.</summary>
+    public static ModelPrices Read(IConfiguration config)
+    {
+        var problems = new List<string>();
+        var byModel = new Dictionary<string, List<(DateTime, ModelPrice)>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var model in config.GetSection("Prices").GetChildren())
+        {
+            List<(DateTime, ModelPrice)> prices = [];
+            if (PriceIn(model, problems) is { } price) prices.Add((DateTime.MinValue, price));
+            foreach (var change in model.GetSection("Changes").GetChildren())
+            {
+                if (!DateTime.TryParseExact(change.Key, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                        DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var from))
+                    problems.Add($"{change.Path} is not a day. Write it as yyyy-MM-dd, such as 2027-01-01.");
+                else if (PriceIn(change, problems) is { } changed)
+                    prices.Add((from, changed));
+            }
+            if (prices.Count > 0) byModel[model.Key] = [.. prices.OrderBy(p => p.Item1)];
+        }
+
+        var byProvider = new Dictionary<string, ModelPrice>(StringComparer.OrdinalIgnoreCase);
+        foreach (var provider in LanguageModels.Providers.Append(LanguageModels.Scripted))
+        {
+            if (PriceIn(config.GetSection($"{provider}:Prices"), problems) is { } price) byProvider[provider] = price;
+        }
+
+        if (problems.Count > 0) throw new SettingsException(problems);
+        return new(byModel, byProvider);
+    }
+
+    /// <summary>The price at the time of a call, or nothing when none is set for the model.</summary>
+    public ModelPrice? For(string provider, string model, DateTime at) =>
+        _byProvider.GetValueOrDefault(provider)
+        ?? _byModel.GetValueOrDefault(model)?.LastOrDefault(p => p.From <= at).Price;
+
+    /// <summary>A price given as Input and Output, and CachedInput if it is cheaper. Nothing when none of it is set.</summary>
+    private static ModelPrice? PriceIn(IConfigurationSection section, List<string> problems)
+    {
+        decimal? Read(string name)
+        {
+            var value = section[name];
+            if (string.IsNullOrWhiteSpace(value)) return null;
+            if (decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out var number) && number >= 0)
+                return number;
+            problems.Add($"{section.Path}:{name} is \"{value}\". Set it to the price in US dollars for a million tokens, such as 0.75.");
+            return null;
+        }
+
+        var (input, output, cached) = (Read("Input"), Read("Output"), Read("CachedInput"));
+        if (input is null && output is null && cached is null) return null;
+        if (input is null || output is null)
+        {
+            problems.Add($"{section.Path} needs both Input and Output, in US dollars for a million tokens.");
+            return null;
+        }
+        return new(input.Value, output.Value, cached);
+    }
+}
+
+/// <summary>
+/// One call to an AI provider: what it used, and what it cost by the price set for its model at the time. Kept when
+/// the journey or Concept it was for is deleted, so that the totals still count it.
+/// </summary>
+public class ModelCall(
+    DateTime at, string provider, string model, long inputTokens, long cachedInputTokens, long outputTokens,
+    long reasoningTokens, decimal? cost)
+{
+    public long Id { get; private set; }
+    public DateTime At { get; private set; } = at;
+    public string Provider { get; private set; } = provider;
+    public string Model { get; private set; } = model;
+    /// <summary>What the reader asked for. Empty for a Retry of a provider that ran out of quota.</summary>
+    public RequestKind? Kind { get; init; }
+    /// <summary>Empty for a Retry, or once the journey is deleted.</summary>
+    public Guid? JourneyId { get; set; }
+    /// <summary>The Concept the reader asked at. Empty for a Retry, or once the Concept is deleted.</summary>
+    public int? ConceptId { get; set; }
+    public long InputTokens { get; private set; } = inputTokens;
+    public long CachedInputTokens { get; private set; } = cachedInputTokens;
+    /// <summary>The model's thinking included.</summary>
+    public long OutputTokens { get; private set; } = outputTokens;
+    public long ReasoningTokens { get; private set; } = reasoningTokens;
+    /// <summary>In US dollars, an estimate. Empty when no price was set for the model.</summary>
+    public decimal? Cost { get; private set; } = cost;
+}
+
+/// <summary>What some calls to the AI cost.</summary>
+/// <param name="Cost">In US dollars, an estimate. Leaves out calls to models with no price set.</param>
+/// <param name="Unpriced">Calls to models with no price set, whose cost isn't known.</param>
+public record CostView(decimal Cost, long InputTokens, long OutputTokens, int Calls, int Unpriced);
+
+/// <summary>What one Concept cost, for every request made at it.</summary>
+public record ConceptCostView(string ConceptId, CostView Cost);
+
+/// <summary>What one model cost.</summary>
+public record ModelCostView(string Provider, string Model, CostView Cost);
+
+/// <summary>What a Knowledge Journey has cost so far, in all and Concept by Concept.</summary>
+public record JourneyCostsView(CostView Total, IReadOnlyList<ConceptCostView> Concepts, IReadOnlyList<ModelCostView> Models);
+
+/// <summary>What the AI has cost the whole app, deleted journeys and Retries included.</summary>
+/// <param name="ThisMonth">Since the start of this calendar month, in UTC, as providers bill.</param>
+public record SpendingView(CostView Total, CostView ThisMonth, IReadOnlyList<ModelCostView> Models);
+
+/// <summary>Records what each call to the AI used and cost, and adds it up.</summary>
+public class Spending(IServiceScopeFactory scopes, ModelPrices prices, TimeProvider time, ILogger<Spending> log)
+{
+    /// <summary>Records calls made for a reader's request at a Concept, or for a Retry when it names none.</summary>
+    public async Task RecordAsync(IEnumerable<ModelUsage> calls, Guid? journeyId = null, int? conceptId = null, RequestKind? kind = null)
+    {
+        var at = time.GetUtcNow().UtcDateTime;
+        List<ModelCall> rows = [.. calls.Select(u => new ModelCall(
+            at, u.Provider, u.Model, u.InputTokens, u.CachedInputTokens, u.OutputTokens, u.ReasoningTokens,
+            prices.For(u.Provider, u.Model, at)?.CostOf(u))
+        {
+            Kind = kind, JourneyId = journeyId, ConceptId = conceptId,
+        })];
+        if (rows.Count == 0) return;
+        try
+        {
+            await SaveAsync(rows);
+        }
+        catch (DbUpdateException)
+        {
+            // The journey was deleted while it was being written. The money was spent all the same.
+            foreach (var row in rows) (row.JourneyId, row.ConceptId) = (null, null);
+            try
+            {
+                await SaveAsync(rows);
+            }
+            catch (DbUpdateException e)
+            {
+                log.LogError(e, "What {Count} calls to the AI cost couldn't be recorded", rows.Count);
+            }
+        }
+    }
+
+    private async Task SaveAsync(List<ModelCall> rows)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+        db.ModelCalls.AddRange(rows);
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>What one Owner's Knowledge Journey has cost, or nothing if there is no such journey for them.</summary>
+    public static async Task<JourneyCostsView?> ForJourneyAsync(LapillosDb db, Guid id, string ownerId, CancellationToken ct)
+    {
+        if (!await db.Journeys.AnyAsync(j => j.Id == id && j.OwnerId == ownerId, ct)) return null;
+        var calls = db.ModelCalls.Where(c => c.JourneyId == id);
+        var concepts = await calls.Where(c => c.ConceptId != null).GroupBy(c => c.ConceptId!.Value)
+            .Select(g => new
+            {
+                ConceptId = g.Key,
+                Totals = new Totals(
+                    g.Sum(c => c.Cost ?? 0), g.Sum(c => c.InputTokens), g.Sum(c => c.OutputTokens), g.Count(), g.Count(c => c.Cost == null)),
+            }).ToListAsync(ct);
+        return new(
+            await TotalAsync(calls, ct),
+            [.. concepts.OrderBy(c => c.ConceptId).Select(c => new ConceptCostView(View.Id(c.ConceptId), c.Totals.ToView()))],
+            await ByModelAsync(calls, ct));
+    }
+
+    /// <summary>What the AI has cost the whole app, in all and this month.</summary>
+    public static async Task<SpendingView> AllAsync(LapillosDb db, DateTime now, CancellationToken ct)
+    {
+        var month = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        return new(
+            await TotalAsync(db.ModelCalls, ct),
+            await TotalAsync(db.ModelCalls.Where(c => c.At >= month), ct),
+            await ByModelAsync(db.ModelCalls, ct));
+    }
+
+    private record Totals(decimal Cost, long InputTokens, long OutputTokens, int Calls, int Unpriced)
+    {
+        public CostView ToView() => new(Cost, InputTokens, OutputTokens, Calls, Unpriced);
+    }
+
+    private static async Task<CostView> TotalAsync(IQueryable<ModelCall> calls, CancellationToken ct) =>
+        (await calls.GroupBy(_ => 1).Select(g => new Totals(
+            g.Sum(c => c.Cost ?? 0), g.Sum(c => c.InputTokens), g.Sum(c => c.OutputTokens), g.Count(), g.Count(c => c.Cost == null)))
+            .SingleOrDefaultAsync(ct))?.ToView() ?? new(0, 0, 0, 0, 0);
+
+    private static async Task<IReadOnlyList<ModelCostView>> ByModelAsync(IQueryable<ModelCall> calls, CancellationToken ct) =>
+        [.. (await calls.GroupBy(c => new { c.Provider, c.Model }).Select(g => new
+            {
+                g.Key,
+                Totals = new Totals(
+                    g.Sum(c => c.Cost ?? 0), g.Sum(c => c.InputTokens), g.Sum(c => c.OutputTokens), g.Count(), g.Count(c => c.Cost == null)),
+            }).ToListAsync(ct))
+            .OrderBy(m => m.Key.Provider).ThenBy(m => m.Key.Model)
+            .Select(m => new ModelCostView(m.Key.Provider, m.Key.Model, m.Totals.ToView()))];
+}

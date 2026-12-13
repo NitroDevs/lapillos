@@ -188,7 +188,7 @@ public class AnthropicProviderTests
     {
         var recorder = Answer("OK");
 
-        await New(recorder).CheckCreditAsync(CancellationToken.None);
+        await New(recorder).CheckCreditAsync(null, CancellationToken.None);
 
         var body = Assert.Single(recorder.Requests).Body!;
         Assert.Equal(64, body["max_tokens"]!.GetValue<int>());

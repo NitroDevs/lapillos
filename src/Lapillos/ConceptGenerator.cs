@@ -128,12 +128,13 @@ public partial class ConceptGenerator(
     private record Connections(string? Summary, string? Subject, RelatedTopic?[]? RelatedTopics, ConnectionsLink?[]? CrossLinks);
     private record ConnectionsLink(string? Other, string? Subject, string? Label);
 
+    /// <param name="used">Told what each call to the AI used, where the provider says.</param>
     public async IAsyncEnumerable<ConceptEvent> StreamAsync(
-        ConceptRequest request, [EnumeratorCancellation] CancellationToken ct)
+        ConceptRequest request, [EnumeratorCancellation] CancellationToken ct, Action<ModelUsage>? used = null)
     {
         var text = CitationFilter.Strip(request.Text);
         // One model writes the whole request, even if the reader switches to another meanwhile.
-        var writer = model.ForRequest();
+        var writer = model.ForRequest(used);
 
         if (request.Kind is RequestKind.OwnTopic or RequestKind.Highlight)
         {

@@ -9,8 +9,10 @@ namespace Lapillos;
 /// Makes every change to saved Knowledge Journeys. Writing carries on, and is saved, after the reader leaves.
 /// Relies on being the only running instance.
 /// </summary>
+/// <param name="spending">Records what each request cost. Nothing is recorded without it.</param>
 public class JourneyWriter(
-    IServiceScopeFactory scopes, ConceptGenerator generator, ILanguageModel model, ILogger<JourneyWriter> log)
+    IServiceScopeFactory scopes, ConceptGenerator generator, ILanguageModel model, ILogger<JourneyWriter> log,
+    Spending? spending = null)
 {
     private static readonly TimeSpan TimeLimit = TimeSpan.FromMinutes(3);
 
@@ -226,14 +228,17 @@ public class JourneyWriter(
         ChannelWriter<JourneyEvent> events)
     {
         JourneyEvent last = new FinishedEvent();
+        // Told from inside the model's calls, so recorded between events, and once more at the end.
+        var used = new ConcurrentQueue<ModelUsage>();
         try
         {
             using var limit = new CancellationTokenSource(TimeLimit);
             var text = new StringBuilder();
             var about = new SummaryEvent("", null);
             IReadOnlyList<SuggestedCrossLink> links = [];
-            await foreach (var e in generator.StreamAsync(request, limit.Token))
+            await foreach (var e in generator.StreamAsync(request, limit.Token, used.Enqueue))
             {
+                await RecordAsync(journeyId, conceptId, request.Kind, used);
                 switch (e)
                 {
                     case TextEvent chunk:
@@ -275,10 +280,27 @@ public class JourneyWriter(
                 _ => new FailedEvent("Something went wrong while writing this."),
             };
         }
+        await RecordAsync(journeyId, conceptId, request.Kind, used);
         // Free the Concept first, so that the reader can ask again as soon as they hear.
         _writing.TryRemove(conceptId, out _);
         events.TryWrite(last);
         events.Complete();
+    }
+
+    private async Task RecordAsync(Guid journeyId, int conceptId, RequestKind kind, ConcurrentQueue<ModelUsage> used)
+    {
+        List<ModelUsage> calls = [];
+        while (used.TryDequeue(out var call)) calls.Add(call);
+        if (spending is null || calls.Count == 0) return;
+        try
+        {
+            await spending.RecordAsync(calls, journeyId, conceptId, kind);
+        }
+        catch (Exception e)
+        {
+            // What it cost is worth knowing, but not worth losing what was written.
+            log.LogError(e, "What writing cost couldn't be recorded ({Kind})", kind);
+        }
     }
 
     private async Task<JourneyEvent> ConnectAsync(

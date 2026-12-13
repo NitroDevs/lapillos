@@ -86,7 +86,11 @@ public class ModelChoice : ILanguageModel
         lock (_lock) return _status[provider.Provider];
     }
 
-    public ILanguageModel ForRequest() => new Watched(this, Current);
+    public ILanguageModel ForRequest(Action<ModelUsage>? used = null)
+    {
+        var current = Current;
+        return new Watched(this, current, current.ForRequest(used));
+    }
 
     public IAsyncEnumerable<string> StreamTextAsync(string instructions, string input, CancellationToken ct) =>
         ForRequest().StreamTextAsync(instructions, input, ct);
@@ -95,14 +99,15 @@ public class ModelChoice : ILanguageModel
         ForRequest().GetJsonAsync(instructions, input, jsonSchema, ct);
 
     /// <summary>Checks every provider's key, which costs nothing. Run when the server starts.</summary>
-    public Task CheckAllAsync(CancellationToken ct) => Task.WhenAll(Providers.Select(p => CheckAsync(p, credit: false, ct)));
+    public Task CheckAllAsync(CancellationToken ct) => Task.WhenAll(Providers.Select(p => CheckAsync(p, credit: false, null, ct)));
 
     /// <summary>
     /// Checks the key again. For a provider that ran out of quota, also asks it for a few words, which costs a small
     /// fraction of a cent, since only that shows the quota is back.
     /// </summary>
-    public Task<ModelStatus> RetryAsync(IProviderModel provider, CancellationToken ct) =>
-        CheckAsync(provider, credit: StatusOf(provider).State == ModelState.OutOfQuota, ct);
+    /// <param name="used">Told what the few words used, when they are asked for.</param>
+    public Task<ModelStatus> RetryAsync(IProviderModel provider, CancellationToken ct, Action<ModelUsage>? used = null) =>
+        CheckAsync(provider, credit: StatusOf(provider).State == ModelState.OutOfQuota, used, ct);
 
     /// <summary>
     /// Makes <paramref name="provider"/> the one that writes, for every reader, if its key has been accepted. A check
@@ -115,7 +120,7 @@ public class ModelChoice : ILanguageModel
         var status = StatusOf(provider);
         if (status.State is ModelState.OutOfQuota or ModelState.NotAccepted) return false;
         if (status.State != ModelState.Ready || status.CheckedAt is not { } at || _time.GetUtcNow().UtcDateTime - at > CheckKeptFor)
-            status = await CheckAsync(provider, credit: false, ct);
+            status = await CheckAsync(provider, credit: false, null, ct);
         if (status.State != ModelState.Ready) return false;
 
         lock (_lock) _current = provider;
@@ -123,7 +128,8 @@ public class ModelChoice : ILanguageModel
         return true;
     }
 
-    private async Task<ModelStatus> CheckAsync(IProviderModel provider, bool credit, CancellationToken ct)
+    private async Task<ModelStatus> CheckAsync(
+        IProviderModel provider, bool credit, Action<ModelUsage>? used, CancellationToken ct)
     {
         Set(provider, ModelState.Checking, null);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -131,7 +137,7 @@ public class ModelChoice : ILanguageModel
         try
         {
             await provider.CheckKeyAsync(limit.Token);
-            if (credit) await provider.CheckCreditAsync(limit.Token);
+            if (credit) await provider.CheckCreditAsync(used, limit.Token);
             return Set(provider, ModelState.Ready, null);
         }
         catch (LanguageModelException e)
@@ -210,14 +216,15 @@ public class ModelChoice : ILanguageModel
     }
 
     /// <summary>One request's model, which tells the choice what writing found out about its provider.</summary>
-    private class Watched(ModelChoice choice, IProviderModel provider) : ILanguageModel
+    /// <param name="writer">The provider's model for this request.</param>
+    private class Watched(ModelChoice choice, IProviderModel provider, ILanguageModel writer) : ILanguageModel
     {
-        public string Name => provider.Name;
+        public string Name => writer.Name;
 
         public async IAsyncEnumerable<string> StreamTextAsync(
             string instructions, string input, [EnumeratorCancellation] CancellationToken ct)
         {
-            await using var chunks = provider.StreamTextAsync(instructions, input, ct).GetAsyncEnumerator(ct);
+            await using var chunks = writer.StreamTextAsync(instructions, input, ct).GetAsyncEnumerator(ct);
             while (true)
             {
                 try
@@ -237,7 +244,7 @@ public class ModelChoice : ILanguageModel
         {
             try
             {
-                return await provider.GetJsonAsync(instructions, input, jsonSchema, ct);
+                return await writer.GetJsonAsync(instructions, input, jsonSchema, ct);
             }
             catch (LanguageModelException e)
             {
