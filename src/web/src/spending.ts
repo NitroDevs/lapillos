@@ -22,12 +22,27 @@ export interface JourneyCostsView {
   models: ModelCostView[];
 }
 
-/** What the AI has cost the whole app, deleted journeys and checks included. */
-export interface SpendingView {
+/** What one Person's own requests have cost, in every journey. */
+export interface MyCostsView {
   total: CostView;
   /** Since the 1st of this month, in UTC, as providers bill. */
   thisMonth: CostView;
+}
+
+/** One Person's share of what the AI has cost the app, theirs to keep once removed. */
+export interface PersonCostView {
+  id: string;
+  name: string;
+  removed: boolean;
+  total: CostView;
+  thisMonth: CostView;
+}
+
+/** What the AI has cost the whole app, deleted journeys and checks included. */
+export interface SpendingView extends MyCostsView {
   models: ModelCostView[];
+  /** Each Person who has asked for anything, the dearest this month first. */
+  people: PersonCostView[];
 }
 
 /** Dollars, to the cent, or to a hundredth of a cent while under a dollar, as most of it is. */
@@ -36,6 +51,12 @@ export function money(dollars: number): string {
   if (dollars < 1) return `$${dollars.toFixed(4)}`;
   return `$${dollars.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
+
+/** A cost in dollars, or that its model has no price set, when no call it counts has one. */
+export const priced = (cost: CostView) =>
+  cost.calls > 0 && cost.unpriced === cost.calls
+    ? "No price set"
+    : money(cost.cost);
 
 /** A count of tokens, short: 950, 12.3k, 4.5M. */
 export function tokens(count: number): string {

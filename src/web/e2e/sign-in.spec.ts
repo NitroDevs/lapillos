@@ -62,12 +62,17 @@ test("a reader is offered no admin choices", async ({ page }) => {
     0,
   );
   await page.getByRole("button", { name: "Menu" }).click();
-  await expect(menu(page).getByRole("button")).toHaveText(["You", "Sign out"]);
+  await expect(menu(page).getByRole("button")).toHaveText([
+    "Costs",
+    "You",
+    "Sign out",
+  ]);
 
   await page.goto("/journeys");
   await page.getByRole("button", { name: "Menu" }).click();
   await expect(menu(page).getByRole("button")).toHaveText([
     "New journey",
+    "Costs",
     "You",
     "Sign out",
   ]);
@@ -231,6 +236,13 @@ const listed = (person: typeof admin, more: object = {}) => ({
   journeys: 2,
   removed: false,
   removedAt: null,
+  costThisMonth: {
+    cost: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    calls: 0,
+    unpriced: 0,
+  },
   ...more,
 });
 
@@ -344,4 +356,100 @@ test("a copied sign-in link signs in only when its button is pressed", async ({
   ).toBeVisible();
   await expect(page).toHaveURL("/");
   expect(used).toEqual([{ token: "a-sign-in-token" }]);
+});
+
+const cost = (dollars: number, calls = 1) => ({
+  cost: dollars,
+  inputTokens: 1000 * calls,
+  outputTokens: 500 * calls,
+  calls,
+  unpriced: 0,
+});
+
+test("a reader's Costs shows only what they asked for", async ({ page }) => {
+  await signInAs(page, { mode: "links", person: reader });
+  await page.route("**/api/me/costs", (route) =>
+    route.fulfill({ json: { total: cost(1.5, 30), thisMonth: cost(0.25, 5) } }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Menu" }).click();
+  await menu(page).getByRole("button", { name: "Costs" }).click();
+  const costs = page.getByRole("dialog", { name: "What the AI has cost" });
+  await expect(
+    costs.getByRole("heading", { name: "What you asked for" }),
+  ).toBeVisible();
+  await expect(costs).toContainText("$0.2500");
+  await expect(costs).toContainText("$1.50");
+  await expect(
+    costs.getByRole("heading", { name: "Every journey" }),
+  ).toHaveCount(0);
+});
+
+test("an admin's Costs shows each Person's share", async ({ page }) => {
+  await signInAs(page, { mode: "links", person: { ...reader, role: "admin" } });
+  await page.route("**/api/me/costs", (route) =>
+    route.fulfill({ json: { total: cost(2, 40), thisMonth: cost(1, 20) } }),
+  );
+  await page.route("**/api/admin/costs", (route) =>
+    route.fulfill({
+      json: {
+        total: cost(3, 60),
+        thisMonth: cost(1.25, 25),
+        models: [],
+        people: [
+          {
+            id: "p2",
+            name: "Grace",
+            removed: false,
+            total: cost(2, 40),
+            thisMonth: cost(1, 20),
+          },
+          {
+            id: "p3",
+            name: "Alan",
+            removed: true,
+            total: cost(1, 20),
+            thisMonth: cost(0.25, 5),
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Menu" }).click();
+  await menu(page).getByRole("button", { name: "Costs" }).click();
+  const costs = page.getByRole("dialog", { name: "What the AI has cost" });
+  const people = costs.getByRole("table", { name: "By person" });
+  await expect(people.getByRole("row")).toHaveText([
+    /This month\s*In all/,
+    /Grace\s*\$1\.00\s*\$2\.00/,
+    /Alan \(removed\)\s*\$0\.2500\s*\$1\.00/,
+  ]);
+  await expect(
+    costs.getByRole("heading", { name: "What you asked for" }),
+  ).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("costs.png") });
+});
+
+test("writing turned away says whose limit it reached", async ({ page }) => {
+  await page.route("**/api/journeys", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({
+          status: 429,
+          json: {
+            code: "personLimit",
+            message:
+              "You have reached your own limit on writing for now. Try again soon.",
+          },
+        })
+      : route.fallback(),
+  );
+  await page.goto("/");
+  await page.getByLabel("What are you curious about?").fill("Basalt");
+  await page.getByRole("button", { name: "Explore", exact: true }).click();
+  await expect(
+    page.getByText(
+      "You have reached your own limit on writing for now. Try again soon.",
+    ),
+  ).toBeVisible();
 });

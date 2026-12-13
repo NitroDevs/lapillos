@@ -649,7 +649,6 @@ function JourneyMap({
             {
               label: "Costs",
               onSelect: () => setShowingCosts(true),
-              adminOnly: true,
             },
             {
               label: "Delete journey",

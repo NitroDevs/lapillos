@@ -1,12 +1,21 @@
 import { useEffect, useRef, useState } from "react";
-import { ConceptError, fetchJourneyCosts, fetchSpending } from "./ai";
+import {
+  ConceptError,
+  fetchJourneyCosts,
+  fetchMyCosts,
+  fetchSpending,
+} from "./ai";
 import { writerLabel } from "./citations";
+import { useIsAdmin, useSignedIn } from "./SignIn";
 import {
   money,
+  priced,
   tokens,
   unpricedNote,
   type CostView,
   type JourneyCostsView,
+  type MyCostsView,
+  type PersonCostView,
   type ModelCostView,
   type SpendingView,
 } from "./spending";
@@ -25,12 +34,17 @@ interface Props {
 const DEAREST = 8;
 
 /**
- * What the AI has cost: this month and in all for the whole app, model by model, and for the journey open now. Each
- * figure is an estimate from the server's price list, not a provider's bill.
+ * What the AI has cost: for the journey open now, for what the reader asked for, and, for an admin, for the whole app,
+ * model by model and Person by Person. Each figure is an estimate from the server's price list, not a provider's bill.
  */
 export function Costs({ onClose, journey = null }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const isAdmin = useIsAdmin();
+  // With no sign-in, everything is the one owner's, so the app's costs are theirs.
+  const signedIn = useSignedIn();
+  const mine = !!signedIn && signedIn.status.mode !== "none";
   const [spending, setSpending] = useState<SpendingView | null>(null);
+  const [myCosts, setMyCosts] = useState<MyCostsView | null>(null);
   const [journeyCosts, setJourneyCosts] = useState<JourneyCostsView | null>(
     null,
   );
@@ -44,9 +58,10 @@ export function Costs({ onClose, journey = null }: Props) {
   useEffect(() => {
     const failed = (e: unknown) =>
       setError(e instanceof ConceptError ? e.message : "Something went wrong.");
-    fetchSpending().then(setSpending, failed);
+    if (isAdmin) fetchSpending().then(setSpending, failed);
+    if (mine) fetchMyCosts().then(setMyCosts, failed);
     if (journeyId) fetchJourneyCosts(journeyId).then(setJourneyCosts, failed);
-  }, [journeyId]);
+  }, [journeyId, isAdmin, mine]);
 
   const dearest = journeyCosts?.concepts
     .filter((c) => c.cost.cost > 0)
@@ -99,22 +114,39 @@ export function Costs({ onClose, journey = null }: Props) {
         </section>
       )}
 
-      <section aria-labelledby="costs-all">
-        <h3 id="costs-all">{journey ? "All journeys" : "Every journey"}</h3>
-        {spending ? (
-          <>
-            <Total label="This month" cost={spending.thisMonth} />
-            <Total label="In all" cost={spending.total} />
-            <ByModel models={spending.models} />
-            <p className="costs-note">
-              Deleted journeys, and checks of each provider's key, are counted
-              too.
-            </p>
-          </>
-        ) : (
-          !error && <p className="costs-loading">Adding it up…</p>
-        )}
-      </section>
+      {mine && (
+        <section aria-labelledby="costs-mine">
+          <h3 id="costs-mine">What you asked for</h3>
+          {myCosts ? (
+            <>
+              <Total label="This month" cost={myCosts.thisMonth} />
+              <Total label="In all" cost={myCosts.total} />
+            </>
+          ) : (
+            !error && <p className="costs-loading">Adding it up…</p>
+          )}
+        </section>
+      )}
+
+      {isAdmin && (
+        <section aria-labelledby="costs-all">
+          <h3 id="costs-all">{journey ? "All journeys" : "Every journey"}</h3>
+          {spending ? (
+            <>
+              <Total label="This month" cost={spending.thisMonth} />
+              <Total label="In all" cost={spending.total} />
+              <ByModel models={spending.models} />
+              {mine && <ByPerson people={spending.people} />}
+              <p className="costs-note">
+                Deleted journeys, and checks of each provider's key, are counted
+                too.
+              </p>
+            </>
+          ) : (
+            !error && <p className="costs-loading">Adding it up…</p>
+          )}
+        </section>
+      )}
 
       <div className="models-actions">
         <button onClick={onClose}>Done</button>
@@ -138,6 +170,35 @@ function Total({ label, cost }: { label: string; cost: CostView }) {
   );
 }
 
+/** Each Person's share, this month and in all, the dearest this month first, as the server sends them. */
+function ByPerson({ people }: { people: PersonCostView[] }) {
+  if (people.length === 0) return null;
+  return (
+    <table className="costs-people">
+      <caption>By person</caption>
+      <thead>
+        <tr>
+          <td />
+          <th scope="col">This month</th>
+          <th scope="col">In all</th>
+        </tr>
+      </thead>
+      <tbody>
+        {people.map((p) => (
+          <tr key={p.id}>
+            <th scope="row">
+              {p.name}
+              {p.removed && " (removed)"}
+            </th>
+            <td>{priced(p.thisMonth)}</td>
+            <td>{priced(p.total)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 function ByModel({ models }: { models: ModelCostView[] }) {
   if (models.length === 0) return null;
   return (
@@ -149,11 +210,7 @@ function ByModel({ models }: { models: ModelCostView[] }) {
           .map((m) => (
             <tr key={`${m.provider}/${m.model}`}>
               <th scope="row">{writerLabel(m.model, m.provider)}</th>
-              <td>
-                {m.cost.unpriced === m.cost.calls
-                  ? "No price set"
-                  : money(m.cost.cost)}
-              </td>
+              <td>{priced(m.cost)}</td>
             </tr>
           ))}
       </tbody>

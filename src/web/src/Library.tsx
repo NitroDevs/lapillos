@@ -107,7 +107,6 @@ export function Library({
             {
               label: "Costs",
               onSelect: () => setShowingCosts(true),
-              adminOnly: true,
             },
           ]}
         />

@@ -1,5 +1,10 @@
 // The client side of /api. Asking about a Concept answers with one JSON event per line.
-import type { JourneyCostsView, SpendingView } from "./spending";
+import type {
+  CostView,
+  JourneyCostsView,
+  MyCostsView,
+  SpendingView,
+} from "./spending";
 
 export type ExplorationStatus = "Unexplored" | "Loading" | "Reading";
 export type RequestKind =
@@ -525,6 +530,8 @@ export interface PersonListed extends Person {
   journeys: number;
   removed: boolean;
   removedAt: string | null;
+  /** What their requests have cost since the 1st of this month, in UTC. */
+  costThisMonth: CostView;
 }
 
 export const fetchInvites = async (): Promise<Invite[]> =>
@@ -702,9 +709,13 @@ type CallOptions = RequestInit & { json?: unknown };
 const call = (path: string, init?: CallOptions) =>
   request(`/api/journeys${path}`, init);
 
-/** What the AI has cost the whole app. */
+/** What the AI has cost the whole app, and each Person's share. Admins only. */
 export const fetchSpending = async (): Promise<SpendingView> =>
   (await request("/api/admin/costs")).json();
+
+/** What the signed-in Person's own requests have cost. */
+export const fetchMyCosts = async (): Promise<MyCostsView> =>
+  (await request("/api/me/costs")).json();
 
 /** What one journey has cost so far. */
 export const fetchJourneyCosts = async (
@@ -724,10 +735,9 @@ async function request(url: string, init?: CallOptions): Promise<Response> {
     throw new LostTouchError("This is already being written.");
   if (response.status === 404)
     throw new ConceptError("This journey couldn't be found.");
+  // Over the reader's own writing limit or everyone's, which the server's message says.
   if (response.status === 429)
-    throw new ConceptError(
-      "That's as much writing as Lapillos allows for now. Try again in a few minutes.",
-    );
+    throw new ConceptError(await limitReached(response));
   // A Picture the AI couldn't name, or the AI failing at it, is said in the server's words.
   if (response.status === 422 || response.status === 502) {
     const said = await response.json().catch(() => null);
@@ -738,6 +748,16 @@ async function request(url: string, init?: CallOptions): Promise<Response> {
       `The Lapillos server didn't answer properly (${response.status}). Is it running?`,
     );
   return response;
+}
+
+/** Says which writing limit was reached, in the server's words, when it gave them. */
+async function limitReached(response: Response): Promise<string> {
+  const said: { message?: unknown } | null = await response
+    .json()
+    .catch(() => null);
+  return typeof said?.message === "string"
+    ? said.message
+    : "That's as much writing as Lapillos allows for now. Try again in a few minutes.";
 }
 
 /** A Picture to start a journey from, in base64. */
@@ -868,8 +888,13 @@ export async function checkModel(provider: string): Promise<ModelsView> {
   );
   if (response.ok) return response.json();
   if (response.status === 429) {
+    const said: { message?: unknown } | null = await response
+      .json()
+      .catch(() => null);
     throw new ConceptError(
-      `${provider} was checked a moment ago. Try again in a few seconds.`,
+      typeof said?.message === "string"
+        ? said.message
+        : `${provider} was checked a moment ago. Try again in a few seconds.`,
     );
   }
   throw new ConceptError(`Couldn't check ${provider} (${response.status}).`);

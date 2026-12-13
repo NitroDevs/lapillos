@@ -487,7 +487,6 @@ function Start({
             {
               label: "Costs",
               onSelect: () => setShowingCosts(true),
-              adminOnly: true,
             },
           ]}
         />

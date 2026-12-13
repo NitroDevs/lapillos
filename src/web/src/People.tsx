@@ -17,6 +17,7 @@ import {
   type Role,
 } from "./ai";
 import { ago } from "./shelf";
+import { money, type CostView } from "./spending";
 import { useSignedIn } from "./SignIn";
 
 // The admin's People and invites: who can use this Lapillos, and the links that let someone new in. See
@@ -465,6 +466,12 @@ function InviteRow({
   );
 }
 
+/** What a Person's requests cost this month, or how many calls there were when none had a price. */
+const costThisMonth = (cost: CostView) =>
+  cost.unpriced === cost.calls
+    ? `${cost.calls} ${cost.calls === 1 ? "call" : "calls"} this month, no price set`
+    : `${money(cost.cost)} this month`;
+
 interface PersonRowProps {
   person: PersonListed;
   isMe: boolean;
@@ -518,6 +525,7 @@ function PersonRow({
         : "not signed in"),
     links && person.sessions > 1 && `${person.sessions} browsers`,
     journeysOf(person),
+    person.costThisMonth.calls > 0 && costThisMonth(person.costThisMonth),
   ].filter(Boolean);
 
   return (

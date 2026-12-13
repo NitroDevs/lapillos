@@ -97,8 +97,12 @@ What the routes do, for the web app:
 - `GET /api/admin/people` gives each Person `costThisMonth`, a cost as above, all zero for someone who hasn't asked for
   anything this month.
 
-Not built yet: sharing and public links. The web app's Costs now reads `GET /api/admin/costs`; it doesn't yet show each
-Person's share, their own costs, `costThisMonth` in People, or which limit a 429 was: Claude Code adds them.
+The web app's side of slice 4: Costs, in the menu, is for everyone now. Each Person sees what their own requests have
+cost, under `What you asked for`, and an admin sees the whole app's too, with each Person's share in `By person`. With
+no sign-in, Costs shows the app's alone, which is all the owner's. People gives each Person's cost this month, once they
+have asked for anything, and a request turned away says which limit it reached, in the server's words.
+
+Not built yet: sharing and public links.
 
 The web app's side of slice 3: when `emailLinks` is true, the sign-in page asks for an address and emails a link, and
 People has "Email it to them" on a new invite with an address (on unless unticked), and "Email again" on an open

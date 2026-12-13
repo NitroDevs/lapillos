@@ -57,7 +57,8 @@ and New journey on the library and the map. On the map it also holds what acts o
 - **AI models** lists the providers that can write, and switches between them. See
   [AI providers](ai-providers.md#switching-while-it-runs).
 - **Costs** shows what the AI has cost: this journey so far, its dearest topics and each model's share, and below it
-  every journey's this month and in all. See [Knowing what it costs](costs-and-limits.md#knowing-what-it-costs).
+  what you asked for, this month and in all. An admin also sees every journey's, each model's share and, with
+  sign-in on, each Person's. See [Knowing what it costs](costs-and-limits.md#knowing-what-it-costs).
 - **Delete journey** deletes the open journey and everything in it for good, after asking.
 
 ## Writing a Concept afresh
@@ -120,6 +121,6 @@ Under the Menu, You changes the name others see and, with the app's own links, l
 to sign out of one or all the others. Sign out is beside it. Admins also have People: they make invite links, as a
 reader or an admin, with a note, an address and how many days they work; give an open invite a new link, which stops
 the old one, or revoke it; change someone's role, name or address; copy someone a sign-in link for 24 hours; sign them
-out everywhere; or remove them. A link is shown only once, when made. The only admin can't become a reader or be
-removed: Lapillos needs one. Readers don't see AI models, Costs or the choice of model. With no sign-in, there is only
+out everywhere; or remove them. Each Person's row says what their requests have cost this month. A link is shown only once, when made. The only admin can't become a reader or be
+removed: Lapillos needs one. Readers don't see AI models or the choice of model, and Costs shows them only their own. With no sign-in, there is only
 the owner, so there is no People.
