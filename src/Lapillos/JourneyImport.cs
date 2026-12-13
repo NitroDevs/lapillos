@@ -299,7 +299,7 @@ public static class JourneyImport
         Require(!zotero || p.ItemKey is null || ZoteroClient.ItemKey().IsMatch(p.ItemKey), $"{about} cites a Zotero item by a key Zotero wouldn't give.");
         Require(source != KenticoDocsSource.Id || p.ItemKey is null || KenticoDocsSource.IsPath(p.ItemKey), problem);
         Require(source != GitRepositorySource.Id || GitRepositorySource.IsPassage(p.ItemKey, p.Locator), problem);
-        var personal = SourceCatalog.Find(source)?.Data.Kind != DataKind.Public;
+        var personal = SourceCatalog.IsPersonal(source, p.ItemKey);
         var keptBack = p.TextKeptBack && personal;
         Require(!p.TextKeptBack || keptBack, problem);
         return new Passage(

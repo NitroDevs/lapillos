@@ -25,6 +25,9 @@ services:
     volumes:
       # The database. It outlives the container, and is deleted only by "docker compose down --volumes".
       - data:/data
+      # A folder of code for the Code repositories Source to read, read-only, named in .env as
+      # Sources__Git__Folders=/repos/lapillos. docs/hosting-at-home.md has the steps.
+      # - ~/code/lapillos:/repos/lapillos:ro
     # Time for the server to finish and save text it is writing before it is stopped.
     stop_grace_period: 30s
 

@@ -106,7 +106,7 @@ public record JourneyExport(
         public static PassagePart Of(Passage p, bool keepText = true)
         {
             var shown = View.Of(p);
-            var keptBack = !keepText && SourceCatalog.Find(p.SourceId)?.Data.Kind != DataKind.Public;
+            var keptBack = !keepText && SourceCatalog.IsPersonal(p.SourceId, p.ItemKey);
             var wikipedia = p.SourceId == WikipediaSource.Id;
             return new(
                 p.Number, p.SourceId, p.Title, p.Heading, keptBack ? "" : p.Text, p.RetrievedAt, p.Locator, p.ItemKey, p.Byline,

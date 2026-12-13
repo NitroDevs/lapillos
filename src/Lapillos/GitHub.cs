@@ -7,9 +7,20 @@ using System.Text.RegularExpressions;
 
 namespace Lapillos;
 
-/// <summary>A repository on GitHub, by its owner and name, such as <c>NitroDevs/lapillos</c>.</summary>
+/// <summary>
+/// A repository on GitHub, by its owner and name, such as <c>NitroDevs/lapillos</c>, or a local folder, by the name the
+/// settings give it after <c>~/</c>, such as <c>~/lapillos</c>. GitHub has no owner named <c>~</c>, so the two never meet.
+/// </summary>
 public sealed partial record RepositoryName(string Owner, string Repo)
 {
+    /// <summary>The owner every local folder has.</summary>
+    public const string LocalOwner = "~";
+
+    /// <summary>A folder on the server's own disk, not a repository on GitHub.</summary>
+    public bool IsLocal => Owner == LocalOwner;
+
+    public static RepositoryName Local(string name) => new(LocalOwner, name);
+
     public override string ToString() => $"{Owner}/{Repo}";
 
     /// <summary>GitHub's names don't tell case apart, so neither does a RepositoryName.</summary>
@@ -19,15 +30,21 @@ public sealed partial record RepositoryName(string Owner, string Repo)
 
     public override int GetHashCode() => HashCode.Combine(Owner.ToLowerInvariant(), Repo.ToLowerInvariant());
 
-    /// <summary>A repository written as <c>owner/name</c>, or nothing when it isn't one GitHub could have.</summary>
+    /// <summary>
+    /// A repository written as <c>owner/name</c>, or a local folder as <c>~/name</c>, or nothing when it is neither one GitHub
+    /// could have nor a local folder's name.
+    /// </summary>
     public static RepositoryName? Parse(string? text)
     {
         if (text?.Split('/') is not [var owner, var repo]) return null;
-        return OwnerShape().IsMatch(owner) && RepoShape().IsMatch(repo) && repo is not "." and not ".."
-            && !repo.EndsWith(".git", StringComparison.OrdinalIgnoreCase)
+        return (owner == LocalOwner || OwnerShape().IsMatch(owner)) && IsName(repo)
             ? new(owner, repo)
             : null;
     }
+
+    /// <summary>Whether a repository's or a local folder's name is one that may be used.</summary>
+    public static bool IsName(string name) =>
+        RepoShape().IsMatch(name) && name is not "." and not ".." && !name.EndsWith(".git", StringComparison.OrdinalIgnoreCase);
 
     [GeneratedRegex("^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$")]
     private static partial Regex OwnerShape();
