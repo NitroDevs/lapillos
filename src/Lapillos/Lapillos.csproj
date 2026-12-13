@@ -10,24 +10,22 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Anthropic" Version="13.17.0" />
-    <PackageReference Include="Google.GenAI" Version="2.3.0" />
-    <PackageReference Include="Microsoft.Extensions.AI.Abstractions" Version="11.0.1" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1">
+    <PackageReference Include="Anthropic" />
+    <PackageReference Include="Google.GenAI" />
+    <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.1" />
-    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="11.0.1" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
     <!-- Checking Cloudflare Access's token. -->
-    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.25.0" />
-    <PackageReference Include="Microsoft.IdentityModel.Protocols" Version="8.25.0" />
-    <!-- IdentityModel asks for Microsoft.Bcl.Cryptography 10.0.2, which has a known
-         vulnerability, so the version matching .NET 11 is asked for here instead. Remove once IdentityModel asks for a
-         fixed one. ASP.NET Core's own JWT package has the same dependency. -->
-    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
-    <PackageReference Include="ModelContextProtocol.Core" Version="2.4.1" />
-    <PackageReference Include="OpenAI" Version="2.15.0" />
+    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
+    <PackageReference Include="Microsoft.IdentityModel.Protocols" />
+    <!-- Not used directly: asked for to avoid a vulnerable version. See Directory.Packages.props. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
+    <PackageReference Include="ModelContextProtocol.Core" />
+    <PackageReference Include="OpenAI" />
   </ItemGroup>
 
 </Project>

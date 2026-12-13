@@ -1,0 +1,41 @@
+<Project>
+
+  <!-- Every package's version, in one place: projects name the package only. Exact versions, as in "Packages" in
+       docs/development.md, and the lock files record what each restores. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+
+  <!-- The server. -->
+  <ItemGroup>
+    <PackageVersion Include="Anthropic" Version="13.17.0" />
+    <PackageVersion Include="Google.GenAI" Version="2.3.0" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.25.0" />
+    <PackageVersion Include="Microsoft.IdentityModel.Protocols" Version="8.25.0" />
+    <!-- IdentityModel asks for Microsoft.Bcl.Cryptography 10.0.2, which has a known vulnerability, so the server asks
+         for the version matching .NET 11 instead. Remove once IdentityModel asks for a fixed one. ASP.NET Core's own
+         JWT package has the same dependency. -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
+    <PackageVersion Include="ModelContextProtocol.Core" Version="2.4.1" />
+    <PackageVersion Include="OpenAI" Version="2.15.0" />
+  </ItemGroup>
+
+  <!-- Aspire's AppHost. -->
+  <ItemGroup>
+    <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.1" />
+    <PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.1" />
+    <PackageVersion Include="Aspire.Hosting.JavaScript" Version="17.0.1" />
+  </ItemGroup>
+
+  <!-- The tests. -->
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.11.1" />
+    <PackageVersion Include="xunit" Version="2.9.3" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
+  </ItemGroup>
+
+</Project>
