@@ -42,6 +42,11 @@ that Concept already, they lead there by a Cross-link. They stay marked in the t
 How a Concept came to be on the map: the journey's Start, Suggested by the AI, or made by the reader from a Section or a
 Highlight. It never changes. The map marks the reader's own as Yours.
 
+**Reader**:
+Who made a Concept that is not Suggested: their sign-in email with Access on, otherwise the name in the settings, or
+nobody. It never changes, and travels with a shared journey. The map marks a Concept as Yours when its Reader is the
+one reading, or nobody, and shows the other Reader's name otherwise.
+
 **Visit**:
 One time the reader opened a Concept. Opening the same one again within the hour is the same Visit.
 

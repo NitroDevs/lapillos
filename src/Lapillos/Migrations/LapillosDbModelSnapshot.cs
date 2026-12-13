@@ -52,6 +52,10 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                 b.Property<int?>("ParentId")
                     .HasColumnType("INTEGER");
 
+                b.Property<string>("Reader")
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
                 b.Property<int>("Side")
                     .HasColumnType("INTEGER");
 

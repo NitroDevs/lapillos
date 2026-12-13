@@ -19,7 +19,9 @@ public record JourneyExport(
     IReadOnlyList<JourneyExport.VisitPart> Visits)
 {
     public const string FormatName = "lapillos-journey";
-    public const int CurrentVersion = 5;
+    public const int CurrentVersion = 6;
+    /// <summary>The oldest version an import still reads. Version 6 added who thought of a Concept.</summary>
+    public const int OldestReadable = 5;
 
     /// <summary>
     /// Meant to be read by people too, so it is indented, and keeps characters such as &amp;, ' and č as they are. The
@@ -44,9 +46,10 @@ public record JourneyExport(
 
     /// <param name="Origin">Whether the reader or the AI thought of it.</param>
     /// <param name="Status">Unexplored or Reading. Text still being written is not saved, so it is not here.</param>
+    /// <param name="Reader">The reader who thought of it, when one was named. Not in version 5.</param>
     public record ConceptPart(
         string Id, string Name, string Why, string? ParentId, ConceptOrigin Origin, int Side, int Tone, ExplorationStatus Status, string Summary,
-        DateTime SuggestedAt, DateTime? ExploredAt, DateTime? OpenedAt, IReadOnlyList<SectionPart> Sections);
+        DateTime SuggestedAt, DateTime? ExploredAt, DateTime? OpenedAt, IReadOnlyList<SectionPart> Sections, string? Reader = null);
 
     /// <param name="Model">The AI model that wrote it.</param>
     /// <param name="Wikipedia">What Wikipedia gave it.</param>
@@ -112,7 +115,8 @@ public record JourneyExport(
                 [.. s.Highlights.OrderBy(h => h.Id).Select(h => new HighlightPart(h.Words, h.Start, View.Id(h.Topic), h.CreatedAt))],
                 [.. s.Passages.OrderBy(p => p.Number).Select(PassagePart.Of)],
                 s.Asset is null ? null : View.Of(s.Asset),
-                s.Zotero))]))],
+                s.Zotero))],
+            c.Reader))],
         [.. journey.CrossLinks.Select(l => new CrossLinkPart(
             $"l{l.Id}", View.Id(l.From), View.Id(l.To), l.Label, $"{l.From.Name} {l.Label} {l.To.Name}", l.CreatedAt))],
         [.. journey.Visits.OrderBy(v => v.Id).Select(v => new VisitPart(View.Id(v.Concept), v.At))]);

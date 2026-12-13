@@ -399,6 +399,7 @@ function Map_({ saved, startAt, onLeave, onDeleted }: CanvasProps) {
           dimmed: !!foreground && !foreground.concepts.has(id),
           usesWikipedia: saved.useWikipedia,
           usesZotero: !!saved.useZotero,
+          reader: saved.reader ?? null,
         },
       },
     ];

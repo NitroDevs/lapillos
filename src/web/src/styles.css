@@ -309,6 +309,36 @@ button:disabled {
   font-weight: 600;
   white-space: nowrap;
 }
+/* A file to import: the label is the button, and the file input inside it is hidden but still reached by keyboard. */
+.library .import {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 52px;
+  padding: 0 22px;
+  border: 2px solid var(--basalt);
+  border-radius: 27px 24px 28px 25px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.library .import[aria-disabled] {
+  opacity: 0.6;
+  cursor: progress;
+}
+.library .import input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.library .import:focus-within {
+  outline: 3px solid var(--basalt);
+  outline-offset: 2px;
+}
 
 .library nav {
   position: sticky;
@@ -546,7 +576,7 @@ button:disabled {
     font-size: 26px;
     white-space: nowrap;
   }
-  .library .new {
+  .library :is(.new, .import) {
     height: 46px;
     padding: 0 18px;
   }

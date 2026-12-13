@@ -74,6 +74,9 @@ public class CloudflareAccess
 /// <summary>Why a request was refused, and the status it is answered with.</summary>
 public record AccessRefusal(int Status, string Reason);
 
+/// <summary>What the check found: why the request is refused, or else whose email address the token names.</summary>
+public record AccessResult(AccessRefusal? Refusal, string? Email);
+
 /// <summary>Checks Access's token, against the keys Cloudflare publishes for the team.</summary>
 public sealed class AccessCheck
 {
@@ -91,11 +94,11 @@ public sealed class AccessCheck
         keys = new(access.CertsAddress, certs, time, log);
     }
 
-    /// <returns>Why the request with this token is refused, or null when it may go on.</returns>
-    public async Task<AccessRefusal?> RefusalAsync(string? token, CancellationToken ct)
+    /// <returns>Why the request with this token is refused, or the email address it names when it may go on.</returns>
+    public async Task<AccessResult> CheckAsync(string? token, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(token))
-            return new(StatusCodes.Status403Forbidden, "it has no Access token, so it didn't come through Access");
+            return Refused(StatusCodes.Status403Forbidden, "it has no Access token, so it didn't come through Access");
 
         TokenValidationResult result;
         try
@@ -109,19 +112,18 @@ public sealed class AccessCheck
         catch (Exception e) when (e is not OperationCanceledException)
         {
             log.LogError(e, "Access's signing keys couldn't be read from {Address}", access.CertsAddress);
-            return new(StatusCodes.Status503ServiceUnavailable, "Access's signing keys couldn't be read");
+            return Refused(StatusCodes.Status503ServiceUnavailable, "Access's signing keys couldn't be read");
         }
 
         if (!result.IsValid)
-            return new(StatusCodes.Status403Forbidden, $"its Access token was refused: {result.Exception?.Message}");
+            return Refused(StatusCodes.Status403Forbidden, $"its Access token was refused: {result.Exception?.Message}");
 
-        if (emails.Count > 0)
-        {
-            var email = ((JsonWebToken)result.SecurityToken).TryGetPayloadValue<string>("email", out var e) ? e : null;
-            if (email is null || !emails.Contains(email))
-                return new(StatusCodes.Status403Forbidden, "its Access token is for an email address not in Access:AllowedEmails");
-        }
-        return null;
+        var email = ((JsonWebToken)result.SecurityToken).TryGetPayloadValue<string>("email", out var named) ? named : null;
+        if (emails.Count > 0 && (email is null || !emails.Contains(email)))
+            return Refused(StatusCodes.Status403Forbidden, "its Access token is for an email address not in Access:AllowedEmails");
+        return new(null, email);
+
+        static AccessResult Refused(int status, string reason) => new(new(status, reason), null);
     }
 
     private async Task<TokenValidationResult> ValidateAsync(string token, bool unknownKey, CancellationToken ct) =>
@@ -219,13 +221,15 @@ public static class CloudflareAccessServices
         var log = app.Services.GetRequiredService<ILogger<AccessCheck>>();
         app.Use(async (http, next) =>
         {
-            if (await check.RefusalAsync(http.Request.Headers[CloudflareAccess.TokenHeader].ToString(), http.RequestAborted)
-                is { } refusal)
+            var result = await check.CheckAsync(http.Request.Headers[CloudflareAccess.TokenHeader].ToString(), http.RequestAborted);
+            if (result.Refusal is { } refusal)
             {
                 log.LogWarning("Refused {Method} {Path}: {Reason}", http.Request.Method, http.Request.Path, refusal.Reason);
                 http.Response.StatusCode = refusal.Status;
                 return;
             }
+            // Whom Access let in, for the reader's name on what they make.
+            if (result.Email is { Length: > 0 } email) http.User = Readers.SignedIn(email, "CloudflareAccess");
             await next(http);
         });
     }

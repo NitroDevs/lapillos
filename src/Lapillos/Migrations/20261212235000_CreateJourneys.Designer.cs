@@ -50,6 +50,10 @@ partial class _20261212235000_CreateJourneys
                 b.Property<int?>("ParentId")
                     .HasColumnType("INTEGER");
 
+                b.Property<string>("Reader")
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
                 b.Property<int>("Side")
                     .HasColumnType("INTEGER");
 

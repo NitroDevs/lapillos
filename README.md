@@ -115,7 +115,7 @@ The server limits how much it asks the model to write, for the whole app, whoeve
 question about it, make part of an answer a topic of its own, or make highlighted words a topic, and each costs
 money. Asking again for an answer's topic, once it has one, is not counted, and neither is highlighting words that
 were highlighted in that Concept before, since the model isn't asked. Over the limit, the request is refused before
-anything is written, and the app says to try again in a few minutes. Starting, reading, searching, exporting and deleting journeys are not limited. Change the limits in
+anything is written, and the app says to try again in a few minutes. Starting, reading, searching, exporting, importing and deleting journeys are not limited, and importing never asks the model. Change the limits in
 `WritingLimit` in `src/Lapillos/appsettings.json`, or with `--WritingLimit:PerHour` and `--WritingLimit:AtOnce`.
 
 **Before the first deploy, also set a spend limit in OpenAI.** Give Lapillos its own OpenAI project and key, set the
@@ -125,7 +125,7 @@ not money, and cannot stop a key used somewhere else.
 ## Requests from other sites
 
 The server refuses any request to `/api` that another site's page made, answering 403, so that a page open in the same
-browser can't start, change, delete or export a journey, or ask for writing, with your sign-in. It goes by the
+browser can't start, change, delete, export or import a journey, or ask for writing, with your sign-in. It goes by the
 `Sec-Fetch-Site` header that browsers send, or by `Origin` where only that is sent. A request with neither, such as
 one from `curl`, didn't come from a page and is let in. Pages of the web app still open from a link anywhere.
 
@@ -186,6 +186,10 @@ with 403, any request whose token is missing, expired, for another application o
 key that Cloudflare publishes at `https://<team domain>/cdn-cgi/access/certs`. It reads those keys when first needed,
 then each hour, and again when a token is signed with a key it hasn't seen, as Cloudflare changes keys every 6 weeks.
 If it has never been able to read them, it answers 503.
+
+The email address in the token names the reader: it is kept on every Concept they start, ask about or highlight, and
+other readers of a shared journey see it on those stones. With Access off, the name comes from `Reader:Name` instead
+(see [Sharing journeys](#sharing-journeys)).
 
 ### Refusing to start
 
@@ -396,6 +400,24 @@ says why. Zotero is asked at most four questions at once, and when it says to wa
 This change adds to what a journey stores, so **delete the local database** after pulling it, as in
 [Database](#database).
 
+## Sharing journeys
+
+A journey exported from one Lapillos can be imported into another, or into the same one. Import journey, under All
+journeys, takes the file and opens it as a new journey of its own. Nothing in it is written again, and the model is not
+asked. A file that isn't a journey, that is damaged, or that a newer version of Lapillos exported is refused, and the
+app says why. A file can be at most 20 MB. The importing server makes its own addresses, ignores the ids in the file,
+and keeps only Wikimedia images. A journey that used Zotero keeps its citations, but goes on without Zotero where the
+server has no library.
+
+Stones that a reader thought of, not the AI, carry that reader's name. It is the email address they signed in with,
+when Access is on, and otherwise the name in `Reader:Name` (in Docker, `Reader__Name`), at most 100 characters. Without
+either, the stone keeps no name. A stone shows "Yours" when its name is the reader's own, or has none, and shows the
+other reader's name otherwise. The name goes into the export and comes back on import. Once Lapillos has sign-in of its
+own, that will name the reader instead; only `IReaderIdentity` in `src/Lapillos/Readers.cs` changes.
+
+This change adds to what a journey stores, so **delete the local database** after pulling it, as in
+[Database](#database).
+
 ## Getting around
 
 - Click a Related Topic to explore it. Ctrl-click explores it while you keep reading. On a touch screen, and
@@ -420,7 +442,8 @@ This change adds to what a journey stores, so **delete the local database** afte
   matches whole words and the start of the last word typed, with English word endings.
 - Export journey, under All journeys, downloads the open journey as one JSON file, `lapillos-<name>-<date>.json`: every
   Concept with all its text, the passages each Section cites, and the Cross-links. Related Topics not yet
-  explored are in it too, without text. It is meant to be kept and read, and cannot be imported.
+  explored are in it too, without text. It is meant to be kept, read and shared.
+- Import journey, in the library, opens a journey file as a new journey. See [Sharing journeys](#sharing-journeys).
 - Delete journey, under All journeys, deletes the open journey and everything in it for good, after asking.
 - A small number after a sentence is a citation, in a journey that uses Wikipedia or your Zotero library. Select it
   for a look at what the sentence draws on. Sources, below the text, lists every article, reference and passage cited.
@@ -436,6 +459,8 @@ src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept
   JourneyHistory      When everything came to the map, for a replay
   ConceptSearch       Keyword search across journeys, with SQLite FTS5
   JourneyExport       A whole journey as one readable JSON file
+  JourneyImport       Reads an exported journey, checking everything in it, into a new journey
+  Readers             Who the reader is: their Access sign-in, or Reader:Name
   LapillosApp         The whole server, built from configuration, so that tests can run it
   WritingLimit        How much the model may be asked to write, at once and in an hour
   WebApp              Serves the built web app, when there is one

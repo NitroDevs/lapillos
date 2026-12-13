@@ -22,15 +22,67 @@ public class JourneyWriter(
     /// <param name="Events">Empty when the Concept is busy, or the request makes no sense for its status.</param>
     public record Answer(bool Found, ChannelReader<JourneyEvent>? Events);
 
+    /// <param name="reader">Who starts it, as <see cref="IReaderIdentity"/> names them.</param>
     public async Task<KnowledgeJourney> StartAsync(
-        string startingConcept, string ownerId, bool useWikipedia = false, bool useZotero = false)
+        string startingConcept, string ownerId, bool useWikipedia = false, bool useZotero = false, string? reader = null)
     {
-        var journey = KnowledgeJourney.Start(startingConcept, ownerId, DateTime.UtcNow, useWikipedia, useZotero);
+        var journey = KnowledgeJourney.Start(startingConcept, ownerId, DateTime.UtcNow, useWikipedia, useZotero, reader);
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
         db.Add(journey);
         await db.SaveChangesAsync();
         return journey;
+    }
+
+    /// <summary>Saves a journey made from another reader's export, ready to search.</summary>
+    /// <param name="lastRead">Where that reader's reading last stopped, if it did.</param>
+    public async Task ImportAsync(KnowledgeJourney journey, Concept? lastRead)
+    {
+        await _changing.WaitAsync();
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            // Ids set the order of Concepts on the map, so each is saved in its turn: saved together, with Sections that lead
+            // to later ones, they could be given ids in another order.
+            var concepts = journey.Concepts.ToList();
+            var sections = concepts.ToDictionary(c => c, c => c.Sections.ToList());
+            var links = journey.CrossLinks.ToList();
+            var visits = journey.Visits.ToList();
+            journey.Concepts.Clear();
+            journey.CrossLinks.Clear();
+            journey.Visits.Clear();
+            foreach (var concept in concepts) concept.Sections.Clear();
+            db.Add(journey);
+            await db.SaveChangesAsync();
+            foreach (var concept in concepts)
+            {
+                journey.Concepts.Add(concept);
+                await db.SaveChangesAsync();
+            }
+            // A Section can lead to any Concept, so they all come after the Concepts.
+            foreach (var concept in concepts)
+            {
+                concept.Sections.AddRange(sections[concept]);
+                await db.SaveChangesAsync();
+            }
+            // Neither leads to another of its kind, so each kind is saved in the order it was added.
+            journey.CrossLinks.AddRange(links);
+            journey.Visits.AddRange(visits);
+            await db.SaveChangesAsync();
+            if (lastRead is not null)
+            {
+                journey.PickUpAt(lastRead);
+                await db.SaveChangesAsync();
+            }
+            foreach (var concept in concepts) await db.IndexAsync(concept);
+            await transaction.CommitAsync();
+        }
+        finally
+        {
+            _changing.Release();
+        }
     }
 
     public async Task<KnowledgeJourney?> FindAsync(Guid journeyId, string ownerId)
@@ -102,9 +154,10 @@ public class JourneyWriter(
     /// </param>
     /// <param name="highlight">What the reader highlighted, for <see cref="RequestKind.Highlight"/>.</param>
     /// <param name="start">Where in the Section it starts, as <see cref="Highlight.Start"/> counts.</param>
+    /// <param name="reader">Who asks, named on a topic they make.</param>
     public async Task<Answer> AskAsync(
         Guid journeyId, string ownerId, int conceptId, RequestKind kind,
-        string? question = null, int? section = null, string? highlight = null, int start = 0)
+        string? question = null, int? section = null, string? highlight = null, int start = 0, string? reader = null)
     {
         ConceptRequest? request = null;
         Concept? existing = null;
@@ -159,7 +212,7 @@ public class JourneyWriter(
         }
         else if (request is not null)
         {
-            _ = Task.Run(() => WriteAsync(journeyId, ownerId, conceptId, request, section, start, events.Writer));
+            _ = Task.Run(() => WriteAsync(journeyId, ownerId, conceptId, request, section, start, reader, events.Writer));
         }
         else
         {
@@ -169,7 +222,8 @@ public class JourneyWriter(
     }
 
     private async Task WriteAsync(
-        Guid journeyId, string ownerId, int conceptId, ConceptRequest request, int? section, int start, ChannelWriter<JourneyEvent> events)
+        Guid journeyId, string ownerId, int conceptId, ConceptRequest request, int? section, int start, string? reader,
+        ChannelWriter<JourneyEvent> events)
     {
         JourneyEvent last = new FinishedEvent();
         try
@@ -201,7 +255,7 @@ public class JourneyWriter(
                     case CrossLinksEvent l: links = l.Links; break;
                     case RelatedTopicsEvent named when section is { } position:
                         events.TryWrite(await MakeTopicAsync(
-                            journeyId, ownerId, conceptId, position, request.Highlight, start, named.Topics.Single()));
+                            journeyId, ownerId, conceptId, position, request.Highlight, start, named.Topics.Single(), reader));
                         break;
                     case RelatedTopicsEvent topics:
                         events.TryWrite(await ConnectAsync(journeyId, ownerId, conceptId, about, links, topics.Topics));
@@ -243,7 +297,8 @@ public class JourneyWriter(
     }
 
     private async Task<JourneyEvent> MakeTopicAsync(
-        Guid journeyId, string ownerId, int conceptId, int position, string? highlight, int start, RelatedTopic named)
+        Guid journeyId, string ownerId, int conceptId, int position, string? highlight, int start, RelatedTopic named,
+        string? reader)
     {
         List<Concept> topics = [];
         List<CrossLink> newLinks = [];
@@ -252,8 +307,8 @@ public class JourneyWriter(
             var crossLinks = journey.CrossLinks.Count;
             var section = concept.Sections.Single(s => s.Position == position);
             topics = [highlight is null
-                ? journey.MakeTopic(concept, section, named, DateTime.UtcNow)
-                : journey.MakeTopic(concept, section, highlight, start, named, DateTime.UtcNow)];
+                ? journey.MakeTopic(concept, section, named, DateTime.UtcNow, reader)
+                : journey.MakeTopic(concept, section, highlight, start, named, DateTime.UtcNow, reader)];
             newLinks = [.. journey.CrossLinks.Skip(crossLinks)];
         });
         return new ConnectedEvent("", [.. topics.Select(View.Of)], [.. newLinks.Select(View.Of)]);

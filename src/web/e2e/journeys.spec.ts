@@ -396,7 +396,7 @@ test('a journey is exported as one JSON file, with its text and the passages it 
   const file = JSON.parse(await readFile(await download.path(), 'utf8'));
   expect(file).toMatchObject({
     format: 'lapillos-journey',
-    version: 5,
+    version: 6,
     journey: { id: journeyId, name: root, subject: 'EarthAndSpace', useWikipedia: true, useZotero: false },
     crossLinks: [],
   });
@@ -432,6 +432,26 @@ test('a journey is exported as one JSON file, with its text and the passages it 
   // Exporting leaves the journey open where it was.
   await expectReading(page, 'Obsidian');
   await expect(page).toHaveURL(`/journeys/${journeyId}`);
+
+  // Imported, as another reader would, it is a new journey that opens where reading stopped.
+  await page.getByRole('button', { name: 'All journeys' }).click();
+  await page.getByLabel('Import journey').setInputFiles(await download.path());
+  await expect(page).not.toHaveURL(/\/journeys(\?.*)?$/);
+  await expect(page).not.toHaveURL(`/journeys/${journeyId}`);
+  await expectReading(page, 'Obsidian');
+  await page.getByRole('button', { name: 'All journeys' }).click();
+  await expect(page.getByRole('link', { name: root })).toHaveCount(2);
+});
+
+test('a file that is not a journey is refused, and says why', async ({ page }) => {
+  await page.goto('/journeys');
+  await page.getByLabel('Import journey').setInputFiles({
+    name: 'notes.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from('{ "hello": "world" }'),
+  });
+  await expect(page.getByRole('alert')).toHaveText("This file isn't a journey exported from Lapillos.");
+  await expect(page).toHaveURL('/journeys');
 });
 
 test.describe('on a tablet', () => {

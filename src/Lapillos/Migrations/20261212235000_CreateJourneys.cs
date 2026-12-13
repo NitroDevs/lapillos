@@ -43,6 +43,7 @@ public partial class _20261212235000_CreateJourneys : Migration
                 Side = table.Column<int>(type: "INTEGER", nullable: false),
                 Tone = table.Column<int>(type: "INTEGER", nullable: false),
                 Summary = table.Column<string>(type: "TEXT", nullable: false),
+                Reader = table.Column<string>(type: "TEXT", maxLength: 100, nullable: true),
                 SuggestedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
                 ExploredAt = table.Column<DateTime>(type: "TEXT", nullable: true),
                 OpenedAt = table.Column<DateTime>(type: "TEXT", nullable: true),

@@ -8,7 +8,7 @@ public static class StartupChecks
     /// <summary>Throws <see cref="SettingsException"/>, naming every setting to fix, when any is wrong.</summary>
     public static void Check(IConfiguration config, IHostEnvironment environment, CloudflareAccess access)
     {
-        var problems = AllowedHostsProblems(config, environment).Concat(access.Problems()).ToList();
+        var problems = AllowedHostsProblems(config, environment).Concat(access.Problems()).Concat(Readers.Problems(config)).ToList();
         if (problems.Count > 0) throw new SettingsException(problems);
     }
 

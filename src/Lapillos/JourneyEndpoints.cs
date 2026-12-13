@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace Lapillos;
@@ -13,13 +14,15 @@ public record OwnTopicRequest(int Section);
 public record HighlightRequest(string? Highlight, int Section, int Start);
 
 /// <summary>The map, without its text: that can be long, and is read one Concept at a time.</summary>
+/// <param name="Reader">Who is reading now, so that their own Concepts can be told from another reader's.</param>
 public record JourneyView(
     Guid Id, string RootId, string? LastReadId, bool UseWikipedia,
-    IEnumerable<ConceptView> Concepts, IEnumerable<CrossLinkView> CrossLinks, bool UseZotero = false);
+    IEnumerable<ConceptView> Concepts, IEnumerable<CrossLinkView> CrossLinks, bool UseZotero = false, string? Reader = null);
 /// <param name="Writing">True until everything asked for has been written and saved, Related Topics included.</param>
+/// <param name="Reader">The reader who thought of it, when one was named.</param>
 public record ConceptView(
     string Id, string Name, string Why, string? ParentId, ConceptOrigin Origin, int Side, int Tone, ExplorationStatus Status, string Summary, bool Opened, bool Writing,
-    DateTime? ExploredAt);
+    DateTime? ExploredAt, string? Reader = null);
 public record CrossLinkView(string Id, string From, string To, string Label);
 /// <param name="Topic">The Concept it was made into, if it was.</param>
 public record SectionView(
@@ -69,13 +72,14 @@ public static class View
     public static string Id(Concept concept) => Id(concept.Id);
     public static string Id(int conceptId) => $"c{conceptId}";
 
-    public static JourneyView Of(KnowledgeJourney journey) => new(
+    /// <param name="reader">Who is reading now.</param>
+    public static JourneyView Of(KnowledgeJourney journey, string? reader = null) => new(
         journey.Id, Id(journey.Root), journey.LastReadConceptId is { } id ? $"c{id}" : null, journey.UseWikipedia,
-        journey.Concepts.Select(Of), journey.CrossLinks.Select(Of), journey.UseZotero);
+        journey.Concepts.Select(Of), journey.CrossLinks.Select(Of), journey.UseZotero, reader);
 
     public static ConceptView Of(Concept c) => new(
         Id(c), c.Name, c.Why, c.Parent is null ? null : Id(c.Parent), c.Origin, c.Side, c.Tone, c.Status, c.Summary, c.OpenedAt is not null, c.IsWriting,
-        c.ExploredAt);
+        c.ExploredAt, c.Reader);
 
     public static CrossLinkView Of(CrossLink l) => new($"l{l.Id}", Id(l.From), Id(l.To), l.Label);
 
@@ -98,12 +102,12 @@ public static class View
 public static class JourneyEndpoints
 {
     /// <summary>Everything belongs to one person until there is sign-in.</summary>
-    private const string Me = "me";
+    public const string Me = "me";
 
     private const int MaxQuestion = 300;
     private const int MaxHighlight = 1_000;
 
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerOptions.Web)
+    public static readonly JsonSerializerOptions Json = new(JsonSerializerOptions.Web)
     {
         Converters = { new JsonStringEnumConverter() },
     };
@@ -115,19 +119,25 @@ public static class JourneyEndpoints
 
         var journeys = app.MapGroup("/api/journeys");
 
-        journeys.MapPost("", async (StartRequest request, JourneyWriter writer, AvailableSources sources) =>
-            string.IsNullOrWhiteSpace(request.Concept) || request.Concept.Length > 200
-                ? Results.BadRequest()
-                : Results.Json(View.Of(await writer.StartAsync(
-                    request.Concept, Me, request.UseWikipedia, request.UseZotero && sources.Zotero)), Json));
+        journeys.MapPost("", async (
+            StartRequest request, JourneyWriter writer, AvailableSources sources, IReaderIdentity readers, HttpContext http) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.Concept) || request.Concept.Length > 200) return Results.BadRequest();
+            var reader = readers.NameOf(http);
+            var journey = await writer.StartAsync(request.Concept, Me, request.UseWikipedia, request.UseZotero && sources.Zotero, reader);
+            return Results.Json(View.Of(journey, reader), Json);
+        });
+
+        journeys.MapPost("import", JourneyImport.HandleAsync)
+            .WithMetadata(new RequestSizeLimitAttribute(JourneyImport.MaxBytes));
 
         journeys.MapGet("", async (
             Subject? subject, JourneyAge? age, JourneySort? sort, int? skip, int? take, LapillosDb db, CancellationToken ct) =>
             Results.Json(await JourneyLibrary.FindAsync(
                 db, Me, DateTime.UtcNow, subject, age, sort ?? JourneySort.Latest, skip ?? 0, take ?? JourneyLibrary.MaxTake, ct), Json));
 
-        journeys.MapGet("{id:guid}", async (Guid id, JourneyWriter writer) =>
-            await writer.FindAsync(id, Me) is { } journey ? Results.Json(View.Of(journey), Json) : Results.NotFound());
+        journeys.MapGet("{id:guid}", async (Guid id, JourneyWriter writer, IReaderIdentity readers, HttpContext http) =>
+            await writer.FindAsync(id, Me) is { } journey ? Results.Json(View.Of(journey, readers.NameOf(http)), Json) : Results.NotFound());
 
         journeys.MapDelete("{id:guid}", async (Guid id, JourneyWriter writer) =>
             await writer.DeleteAsync(id, Me) ? Results.NoContent() : Results.NotFound());
@@ -169,18 +179,24 @@ public static class JourneyEndpoints
         }).LimitWriting();
 
         journeys.MapPost("{id:guid}/concepts/{conceptId}/ownTopic", async (
-            Guid id, string conceptId, OwnTopicRequest request, JourneyWriter writer, HttpResponse response, CancellationToken ct) =>
-            await StreamAsync(await writer.AskAsync(id, Me, IdOf(conceptId), RequestKind.OwnTopic, section: request.Section), response, ct))
+            Guid id, string conceptId, OwnTopicRequest request, JourneyWriter writer, HttpResponse response, CancellationToken ct,
+            IReaderIdentity readers) =>
+            await StreamAsync(await writer.AskAsync(
+                id, Me, IdOf(conceptId), RequestKind.OwnTopic, section: request.Section, reader: readers.NameOf(response.HttpContext)),
+                response, ct))
             // A Section already made into a topic is answered with that topic, and the model is not asked.
             .LimitWriting(c => c.GetArgument<JourneyWriter>(3).HasTopicAsync(
                 c.GetArgument<Guid>(0), Me, IdOf(c.GetArgument<string>(1)), c.GetArgument<OwnTopicRequest>(2).Section));
 
         journeys.MapPost("{id:guid}/concepts/{conceptId}/highlight", async (
-            Guid id, string conceptId, HighlightRequest request, JourneyWriter writer, HttpResponse response, CancellationToken ct) =>
+            Guid id, string conceptId, HighlightRequest request, JourneyWriter writer, HttpResponse response, CancellationToken ct,
+            IReaderIdentity readers) =>
         {
             var highlight = OnOneLine(request.Highlight);
             if (highlight.Length is 0 or > MaxHighlight || request.Start < 0) response.StatusCode = StatusCodes.Status400BadRequest;
-            else await StreamAsync(await writer.AskAsync(id, Me, IdOf(conceptId), RequestKind.Highlight, section: request.Section, highlight: highlight, start: request.Start), response, ct);
+            else await StreamAsync(await writer.AskAsync(
+                id, Me, IdOf(conceptId), RequestKind.Highlight, section: request.Section, highlight: highlight, start: request.Start,
+                reader: readers.NameOf(response.HttpContext)), response, ct);
         })
             // Words highlighted before lead to the topic they were given, and the model is not asked.
             .LimitWriting(c => c.GetArgument<JourneyWriter>(3).HasHighlightTopicAsync(

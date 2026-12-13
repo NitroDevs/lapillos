@@ -52,6 +52,8 @@ export interface ConceptView {
   writing: boolean;
   /** When its first text was written, as ISO 8601. Null while it is Unexplored. */
   exploredAt: string | null;
+  /** The reader who thought of it, when one was named. */
+  reader?: string | null;
 }
 
 /** Joins two Concepts that are not parent and child. Reads as "from label to". */
@@ -127,6 +129,8 @@ export interface JourneyView {
   useZotero?: boolean;
   concepts: ConceptView[];
   crossLinks: CrossLink[];
+  /** Who is reading now, when they are named, to tell their own Concepts from another reader's. */
+  reader?: string | null;
 }
 
 /** When each part of a journey came to the map, and where the reader went. Times are ISO 8601. */
@@ -264,6 +268,24 @@ const query = (values: Record<string, string | number | null | undefined>) =>
 
 /** Where to download a journey with everything in it, as one JSON file. */
 export const exportUrl = (id: string) => `/api/journeys/${encodeURIComponent(id)}/export`;
+
+/** The largest journey file the server imports. */
+const LARGEST_IMPORT = 20 * 1024 * 1024;
+
+/** Makes a new journey from a file another reader exported. Says why the server refused it, if it did. */
+export async function importJourney(file: File): Promise<JourneyView> {
+  // The server would refuse it too, but the browser would only hear that the connection closed.
+  if (file.size > LARGEST_IMPORT) throw new ConceptError('This file is larger than 20 MB, the most a journey can be.');
+  let response: Response;
+  try {
+    response = await fetch('/api/journeys/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: file });
+  } catch {
+    throw new ConceptError("Couldn't reach the Lapillos server. Is it running?");
+  }
+  if (response.ok) return response.json();
+  const refused: { message?: string } | null = await response.json().catch(() => null);
+  throw new ConceptError(refused?.message ?? `The Lapillos server didn't answer properly (${response.status}). Is it running?`);
+}
 
 /** Deletes a journey with everything in it, for good. */
 export const deleteJourney = async (id: string) => {

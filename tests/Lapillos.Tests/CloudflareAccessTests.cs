@@ -193,6 +193,38 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task The_reader_is_named_by_the_email_address_they_signed_in_with()
+    {
+        var app = await StartAsync("--Reader:Name", "Ada");
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/journeys") { Content = JsonContent.Create(new { concept = "Lava" }) };
+        request.Headers.Add(CloudflareAccess.TokenHeader, Token(key));
+
+        var started = await (await app.Client.SendAsync(request)).Content.ReadFromJsonAsync<JsonElement>();
+
+        Assert.Equal(Email, started.GetProperty("reader").GetString());
+        Assert.Equal(Email, started.GetProperty("concepts")[0].GetProperty("reader").GetString());
+    }
+
+    [Fact]
+    public async Task A_journey_file_is_imported_only_through_access()
+    {
+        var app = await StartAsync();
+        var file = """{ "format": "lapillos-journey", "version": 6 }""";
+
+        var refused = await app.Client.PostAsync("/api/journeys/import", new StringContent(file, System.Text.Encoding.UTF8, "application/json"));
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/journeys/import")
+        {
+            Content = new StringContent(file, System.Text.Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Add(CloudflareAccess.TokenHeader, Token(key));
+        var read = await app.Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        // Let in, it is read, and found incomplete.
+        Assert.Equal(HttpStatusCode.BadRequest, read.StatusCode);
+    }
+
+    [Fact]
     public async Task Without_access_no_token_is_needed()
     {
         await using var app = await RunningApp.StartAsync();

@@ -75,17 +75,33 @@ public class KnowledgeJourney
 
     public Concept Root => Concepts.Single(c => c.Parent is null);
 
+    /// <param name="reader">Who started it, as <see cref="IReaderIdentity"/> names them.</param>
     public static KnowledgeJourney Start(
-        string startingConcept, string ownerId, DateTime now, bool useWikipedia = false, bool useZotero = false)
+        string startingConcept, string ownerId, DateTime now, bool useWikipedia = false, bool useZotero = false,
+        string? reader = null)
     {
         var journey = new KnowledgeJourney
         {
             Id = Guid.CreateVersion7(), OwnerId = ownerId, StartedAt = now, UpdatedAt = now, UseWikipedia = useWikipedia,
             UseZotero = useZotero,
         };
-        journey.Add(Tidy(startingConcept), "", null, ConceptOrigin.Start, now);
+        journey.Add(Tidy(startingConcept), "", null, ConceptOrigin.Start, now, reader);
         return journey;
     }
+
+    /// <summary>
+    /// A journey that another reader exported, under a new id, to be filled with its Concepts, Cross-links and Visits.
+    /// It counts as changed now, so that it shows first among the reader's journeys.
+    /// </summary>
+    public static KnowledgeJourney Imported(
+        string ownerId, DateTime startedAt, DateTime now, bool useWikipedia, bool useZotero, Subject? subject) => new()
+    {
+        Id = Guid.CreateVersion7(), OwnerId = ownerId, StartedAt = startedAt, UpdatedAt = now, UseWikipedia = useWikipedia,
+        UseZotero = useZotero, Subject = subject,
+    };
+
+    /// <summary>Where to pick up again, without counting as a Visit: for a journey just imported, once it is saved.</summary>
+    public void PickUpAt(Concept concept) => LastReadConceptId = concept.Id;
 
     public IEnumerable<Concept> ChildrenOf(Concept concept) => Concepts.Where(c => c.Parent == concept);
 
@@ -155,8 +171,9 @@ public class KnowledgeJourney
     }
 
     /// <summary>Makes a whole Section a topic, which it leads to for good.</summary>
-    public Concept MakeTopic(Concept concept, Section section, RelatedTopic named, DateTime now) =>
-        section.Topic ??= TopicNamed(named, concept, ConceptOrigin.Section, now);
+    /// <param name="reader">Who asked, named on the topic if it is new.</param>
+    public Concept MakeTopic(Concept concept, Section section, RelatedTopic named, DateTime now, string? reader = null) =>
+        section.Topic ??= TopicNamed(named, concept, ConceptOrigin.Section, now, reader);
 
     /// <summary>What the same words, highlighted in this Concept before, became.</summary>
     public Concept? FindHighlighted(Concept concept, string words) =>
@@ -164,9 +181,11 @@ public class KnowledgeJourney
 
     /// <summary>Makes highlighted words a topic, which they lead to for good.</summary>
     /// <param name="start">How many characters of the Section come before them, as <see cref="Highlight.Start"/> counts.</param>
-    public Concept MakeTopic(Concept concept, Section section, string words, int start, RelatedTopic named, DateTime now)
+    /// <param name="reader">Who highlighted them, named on the topic if it is new.</param>
+    public Concept MakeTopic(
+        Concept concept, Section section, string words, int start, RelatedTopic named, DateTime now, string? reader = null)
     {
-        var topic = FindHighlighted(concept, words) ?? TopicNamed(named, concept, ConceptOrigin.Highlight, now);
+        var topic = FindHighlighted(concept, words) ?? TopicNamed(named, concept, ConceptOrigin.Highlight, now, reader);
         if (!section.Highlights.Any(h => h.Start == start && h.Words == words))
         {
             section.Highlights.Add(new Highlight(words, start, now) { Topic = topic });
@@ -179,12 +198,12 @@ public class KnowledgeJourney
     /// A topic the reader asked for: a Concept already on the map by that name, joined by a Cross-link, or else a
     /// Related Topic of this Concept, which is added unless it is there.
     /// </summary>
-    private Concept TopicNamed(RelatedTopic named, Concept concept, ConceptOrigin origin, DateTime now)
+    private Concept TopicNamed(RelatedTopic named, Concept concept, ConceptOrigin origin, DateTime now, string? reader)
     {
         var topic = FindOnMap(named.Name);
         if (topic is not null) Link(concept, "also leads to", topic, now);
         topic ??= ChildrenOf(concept).FirstOrDefault(c => c.NameKey == Concept.KeyOf(named.Name))
-            ?? Add(named.Name, named.Why, concept, origin, now);
+            ?? Add(named.Name, named.Why, concept, origin, now, reader);
         UpdatedAt = now;
         return topic;
     }
@@ -214,7 +233,7 @@ public class KnowledgeJourney
         return names;
     }
 
-    private Concept Add(string name, string why, Concept? parent, ConceptOrigin origin, DateTime now)
+    private Concept Add(string name, string why, Concept? parent, ConceptOrigin origin, DateTime now, string? reader = null)
     {
         // Each child of the root starts a branch: branches alternate sides, and share one stone colour.
         var startsBranch = parent is { Parent: null };
@@ -226,6 +245,7 @@ public class KnowledgeJourney
             Origin = origin,
             Side = startsBranch ? (onRight <= siblings.Count - onRight ? 1 : -1) : parent?.Side ?? 1,
             Tone = startsBranch ? siblings.Count % Tones + 1 : parent?.Tone ?? 0,
+            Reader = Concept.IsReaders(origin) ? reader : null,
         };
         Concepts.Add(concept);
         return concept;
@@ -255,6 +275,11 @@ public class Concept(string name, string why, DateTime suggestedAt)
     /// <summary>Stone colour, shared by everything on one main branch. 0 is the root.</summary>
     public int Tone { get; init; }
     public string Summary { get; set; } = "";
+    /// <summary>
+    /// The reader who thought of it, for a Concept that is <see cref="IsReaders">the reader's</see>. Empty when nothing
+    /// named them, or when the AI suggested it.
+    /// </summary>
+    public string? Reader { get; init; }
     /// <summary>The first is the original text; each "Tell me more" and each question adds one.</summary>
     public List<Section> Sections { get; private set; } = [];
     public DateTime SuggestedAt { get; private set; } = suggestedAt;
@@ -272,6 +297,9 @@ public class Concept(string name, string why, DateTime suggestedAt)
         : ExplorationStatus.Unexplored;
 
     public static string KeyOf(string name) => name.Trim().ToLowerInvariant();
+
+    /// <summary>Whether the reader, rather than the AI, thought of a Concept that came to the map this way.</summary>
+    public static bool IsReaders(ConceptOrigin origin) => origin != ConceptOrigin.Suggested;
 }
 
 /// <summary>One piece of a Concept's text, written in one go.</summary>

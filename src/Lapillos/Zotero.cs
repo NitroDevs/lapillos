@@ -365,7 +365,7 @@ public partial class ZoteroClient : IZotero, IDisposable
         string? Reference, string? ContentType);
 
     [GeneratedRegex(@"^[A-Z0-9]{8}$")]
-    private static partial Regex ItemKey();
+    internal static partial Regex ItemKey();
 
     [GeneratedRegex(@"^\s*Citation Key:\s*(\S+)\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase)]
     private static partial Regex PinnedKey();

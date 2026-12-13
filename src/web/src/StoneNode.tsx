@@ -43,6 +43,8 @@ export interface StoneData extends Record<string, unknown> {
   usesWikipedia: boolean;
   /** The journey writes from the reader's Zotero library. */
   usesZotero: boolean;
+  /** Who is reading now, when they are named. */
+  reader: string | null;
 }
 export type StoneNodeType = Node<StoneData, 'stone'>;
 
@@ -140,10 +142,12 @@ function aboutTopic(topic: Concept) {
   return topic.opened ? topic.summary : <b>Ready to read</b>;
 }
 
-function PebbleFace({ concept, isOpen, unexplored, crossLinks, showAge }: StoneData) {
+function PebbleFace({ concept, isOpen, unexplored, crossLinks, showAge, reader }: StoneData) {
   const actions = useContext(StoneActionsContext);
   const isNew = concept.status === 'Reading' && !concept.opened;
   const isYours = concept.origin === 'Section' || concept.origin === 'Highlight';
+  // In a journey another reader shared, what they thought of carries their name.
+  const byOther = concept.reader && concept.reader !== reader ? concept.reader : null;
   return (
     <button
       className="face pebble"
@@ -162,11 +166,11 @@ function PebbleFace({ concept, isOpen, unexplored, crossLinks, showAge }: StoneD
       {(isNew || isYours || unexplored > 0 || crossLinks > 0) && (
         <span className="marks">
           {isYours && (
-            <span className="yours" title="You thought of this one">
+            <span className="yours" title={byOther ? `${byOther} thought of this one` : 'You thought of this one'}>
               <svg viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M2.6 13.4l.8-3.3 7.4-7.4 2.5 2.5-7.4 7.4z" />
               </svg>
-              Yours
+              {byOther ?? 'Yours'}
             </span>
           )}
           {isNew && <span className="new">Ready to read</span>}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { addressOf } from './address';
 import {
-  ConceptError, findJourneys, searchConcepts,
+  ConceptError, findJourneys, importJourney, searchConcepts,
   type JourneySummary, type LibraryPage, type SearchResult, type Subject,
 } from './ai';
 import { DeleteJourney } from './DeleteJourney';
@@ -29,6 +29,20 @@ export function Library({ view, onView, onOpen, onNew, leaving, error }: Props) 
   const { page, pageError, loadingMore, more, remove } = useJourneys(view);
   const { found, searchError } = useSearch(view);
   const [deleting, setDeleting] = useState<JourneySummary | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  const importFile = async (file: File | undefined) => {
+    if (!file) return;
+    setImporting(true);
+    setImportError(null);
+    try {
+      onOpen((await importJourney(file)).id);
+    } catch (error) {
+      setImportError(messageOf(error));
+    } finally {
+      setImporting(false);
+    }
+  };
   const change = (part: Partial<LibraryView>) => onView({ ...view, ...part });
   const all = page?.subjects.reduce((sum, s) => sum + s.count, 0) ?? 0;
   const narrowed = view.subject !== null || view.age !== null;
@@ -36,7 +50,7 @@ export function Library({ view, onView, onOpen, onNew, leaving, error }: Props) 
     .map((subject) => ({ subject, count: page?.subjects.find((s) => s.subject === subject)?.count ?? 0 }))
     .filter(({ subject, count }) => count > 0 || view.subject === subject);
   const withCount = (name: string, count: number) => (searching || !page ? name : `${name} (${count})`);
-  const problem = error ?? pageError ?? searchError;
+  const problem = importError ?? error ?? pageError ?? searchError;
 
   return (
     <main className="library" data-leaving={leaving || undefined} inert={leaving}>
@@ -51,6 +65,18 @@ export function Library({ view, onView, onOpen, onNew, leaving, error }: Props) 
           aria-label="Search your journeys"
           autoComplete="off"
         />
+        <label className="import" aria-disabled={importing || undefined}>
+          {importing ? 'Importing…' : 'Import journey'}
+          <input
+            type="file"
+            accept=".json,application/json"
+            disabled={importing}
+            onChange={(e) => {
+              void importFile(e.target.files?.[0]);
+              e.target.value = '';
+            }}
+          />
+        </label>
         <button className="new" onClick={onNew}>New journey</button>
       </header>
 
