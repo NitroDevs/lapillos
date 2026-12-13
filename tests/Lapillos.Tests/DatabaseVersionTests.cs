@@ -17,21 +17,22 @@ namespace Lapillos.Tests;
 /// </summary>
 public sealed class DatabaseVersionTests : IAsyncDisposable
 {
-    /// <summary>
-    /// The layout of a new database at each version, as a hash of SQLite's own record of its tables. A change to the
-    /// tables has to come with a new <see cref="DataVersion.Current"/>, or a database made before it would be taken for one
-    /// of the new layout.
-    /// </summary>
     /// <summary>The version a step behind this build's, for the upgrade tests.</summary>
     private const int Behind = DataVersion.Current - 1;
 
+    /// <summary>
+    /// The layout of a new database at each version, as a hash of SQLite's own record of its tables. A change to the
+    /// tables has to come with a new <see cref="DataVersion.Current"/>, or a database made before it would be taken for one
+    /// of the new layout. From version 12, line endings are read as \n first, so the hash is the same on Windows; the
+    /// earlier ones were recorded without that.
+    /// </summary>
     private static readonly Dictionary<int, string> Layouts = new()
     {
         [8] = "762A3B59CADF9D1DB18F10CB953D1C8FC474060BAEDD7217EEAAA56E59388EBE",
         [9] = "004CF7F531A6ABA94E79D3C911A366BFBEAF473487DF3134DDD1DC5C643D0453",
         [10] = "0A18D2A795ACD57FF1D1406EBBFEFE93A163D439466B5985833EF81C39940C66",
         [11] = "FC9B59CC38CD0BA1F6085C9D45101288915846170EAB866CF7D543C9FE9B7E01",
-        [12] = "42145FF20A34044F4BF7330F6E9549F88B03A75ECA827ECD6E310124CEDDB0BB",
+        [12] = "8DF9D0AD7D3928A2E1FB4F94E5308ECE439DAEAE58EC5E5D8AB95D5BA9F5B835",
     };
 
     private readonly string folder = Directory.CreateTempSubdirectory("lapillos-version-").FullName;
@@ -482,6 +483,8 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         return Convert.ToInt32(command.ExecuteScalar());
     }
 
+    /// <summary>A hash of the tables. EF Core writes the SQL that makes a table with the system's line endings, so the
+    /// same tables read \r\n on Windows and \n elsewhere: each becomes \n, to give one hash everywhere.</summary>
     private static string Layout(string path)
     {
         using var connection = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=false");
@@ -492,7 +495,7 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         var all = new StringBuilder();
         while (reader.Read())
             all.Append(reader.GetString(0)).Append('|').Append(reader.GetString(1)).Append('|').Append(reader.GetString(2)).Append('|')
-                .Append(reader.IsDBNull(3) ? "" : reader.GetString(3)).Append('\n');
+                .Append(reader.IsDBNull(3) ? "" : reader.GetString(3).ReplaceLineEndings("\n")).Append('\n');
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(all.ToString())));
     }
 
