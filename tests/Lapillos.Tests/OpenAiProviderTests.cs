@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Lapillos;
-using Microsoft.Extensions.Configuration;
 
 namespace Lapillos.Tests;
 
@@ -27,23 +26,31 @@ public class OpenAiProviderTests
     private static Recorder Answer(string text) => new(Recorder.Json(
         JsonNode.Parse(Response("completed", Output(text)))!["response"]!.ToJsonString()));
 
+    /// <summary>
+    /// What OpenAiLanguageModel, the class OpenAI used before the shared one, sent for the same calls, recorded before it
+    /// was removed. The shared class has to send the same: a strict schema, low reasoning and nothing stored.
+    /// </summary>
+    private const string SentBeforeForText =
+        """{"input":[{"content":[{"text":"input","type":"input_text"}],"role":"user","type":"message"}],"instructions":"rules","max_output_tokens":8000,"model":"gpt-6.2-sol","reasoning":{"effort":"low"},"store":false,"stream":true}""";
+
+    private const string SentBeforeForJson =
+        """{"input":[{"content":[{"text":"input","type":"input_text"}],"role":"user","type":"message"}],"instructions":"rules","max_output_tokens":8000,"model":"gpt-6.2-sol","reasoning":{"effort":"low"},"store":false,"text":{"format":{"name":"result","schema":{"additionalProperties":false,"properties":{"name":{"type":"string"}},"required":["name"],"type":"object"},"strict":true,"type":"json_schema"}}}""";
+
     [Fact]
     public async Task The_shared_class_sends_what_the_old_one_did()
     {
-        var (oldText, newText) = (Text("A green ", "pigment."), Text("A green ", "pigment."));
-        var (oldJson, newJson) = (Answer("""{"name":"Leaf"}"""), Answer("""{"name":"Leaf"}"""));
+        var (text, json) = (Text("A green ", "pigment."), Answer("""{"name":"Leaf"}"""));
 
-        Assert.Equal("A green pigment.", await Recorder.TextOf(Old(oldText)));
-        Assert.Equal("A green pigment.", await Recorder.TextOf(New(newText)));
-        Assert.Equal("""{"name":"Leaf"}""", await Old(oldJson).GetJsonAsync("rules", "input", Schema, CancellationToken.None));
-        Assert.Equal("""{"name":"Leaf"}""", await New(newJson).GetJsonAsync("rules", "input", Schema, CancellationToken.None));
+        Assert.Equal("A green pigment.", await Recorder.TextOf(New(text)));
+        Assert.Equal("""{"name":"Leaf"}""", await New(json).GetJsonAsync("rules", "input", Schema, CancellationToken.None));
 
-        foreach (var (before, after) in new[] { (oldText, newText), (oldJson, newJson) })
+        foreach (var (recorder, sentBefore) in new[] { (text, SentBeforeForText), (json, SentBeforeForJson) })
         {
-            var (b, a) = (Assert.Single(before.Requests), Assert.Single(after.Requests));
-            Assert.Equal(b.Uri, a.Uri);
-            Assert.Equal(b.Headers["authorization"], a.Headers["authorization"]);
-            Assert.Equal(Sorted(b.Body), Sorted(a.Body));
+            var request = Assert.Single(recorder.Requests);
+            Assert.Equal("POST", request.Method);
+            Assert.Equal("https://api.openai.com/v1/responses", request.Uri);
+            Assert.Equal($"Bearer {Key}", request.Headers["authorization"]);
+            Assert.Equal(sentBefore, Sorted(request.Body));
         }
     }
 
@@ -180,13 +187,6 @@ public class OpenAiProviderTests
             foreach (var (name, value) in before) Environment.SetEnvironmentVariable(name, value);
         }
     }
-
-    private static ILanguageModel Old(Recorder recorder) => new OpenAiLanguageModel(
-        new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["OpenAI:Model"] = Model, ["OpenAI:ApiKey"] = Key,
-        }).Build(),
-        recorder.Client);
 
     private static ChatClientLanguageModel New(Recorder recorder) =>
         OpenAiProvider.Create(new ProviderSettings("OpenAI", Model, Key), recorder);

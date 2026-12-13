@@ -488,7 +488,7 @@ src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept
   LanguageModels      Chooses the provider that writes, from the settings
   ChatClientLanguageModel  Writes with any provider through Microsoft.Extensions.AI's IChatClient
   Gemini              Google's Gemini, on ChatClientLanguageModel
-  OpenAiLanguageModel  OpenAI, through its own SDK
+  OpenAiProvider      OpenAI, on ChatClientLanguageModel
   ScriptedLanguageModel  Writes the same text for every Concept, for trying and testing the app without a key
   Wikipedia           Searches Wikipedia and numbers the passages the model writes from
   ScriptedWikipedia   Gives the same passages for every Concept, for trying and testing without going online
