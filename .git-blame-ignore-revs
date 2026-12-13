@@ -4,3 +4,6 @@
 # Format the web app with Prettier
 2f5d7a7e98ae5ea14f1b0611437eb50148fdc3e6
 
+
+# Format the server with dotnet format
+588732bf7a67ca8ad4d00966d23229bebe0e7263
