@@ -11,11 +11,25 @@ says what it is: its id (such as `wikipedia`), its name, what it gives the model
 on, whether its text is public or the reader's own, a credit line, how long the server waits for it and how many
 questions it may be asked at once. A Source that reads another service through MCP is still one of these classes: the
 server is the MCP client, and checks everything that comes back as it checks any other Source. `GET /api/sources` lists
-the Sources this server can read, from their manifests.
+the Sources this server can read, from their manifests. Why it works this way is in
+[ADR 0003](adr/0003-fetch-sources-before-writing.md) and [ADR 0004](adr/0004-sources-compiled-into-the-server.md), and
+Sources that may come next are in [Ideas](ideas.md#sources).
 
 Before each piece of text, the server asks every Source the journey uses at once, and gives each an equal share of
 about 24,000 characters. Their passages share one set of numbers, in the order of the list above. A link is shown only
 when the server builds it from what it stored, on a host the Source's manifest names, never as the Source sent it.
+
+Every Source fills the same fields of a Passage, each in its own way:
+
+| Field | Wikipedia | Zotero | Kentico documentation | Code repositories |
+| --- | --- | --- | --- | --- |
+| `Title` | The article | The reference's title | The page's title | The file's path |
+| `Heading` | The article's section, none for the introduction | Abstract, Full text or Web page | The page's section | The lines, such as "Lines 12 to 40" |
+| `Locator` | The article's revision | The item's version | None | The commit and lines, such as `<commit>:12-40`; for a folder that isn't a clone, a fingerprint of its files |
+| `ItemKey` | None | The item's key | The page's path | The repository and file |
+| `Byline` | None | Authors and year, such as "Smith and Jones, 2024" | None | The repository and commit, such as "NitroDevs/lapillos at 5c41b7e" |
+| `Handle` | None | The citation key, such as `smith2024concrete` | None | The file and lines |
+| `Presentation` | Prose | Prose | Prose | Code |
 
 An export always names each passage's Source. Whoever exports chooses whether text from the reader's own Sources (today
 Zotero) goes in the file: `GET /api/journeys/{id}/export?personalText=false` leaves that text out and marks each such

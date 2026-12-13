@@ -73,5 +73,6 @@ Cross-links, which the AI finds between Concepts on different paths.
 | [Database versions](docs/database-versions.md) | What the server does with a database from another version, and the setting for servers with nobody to ask |
 | [Copies of the database](docs/backups.md) | Daily copies in Cloudflare R2 or other S3-compatible storage, and putting one back |
 | [Development](docs/development.md) | The code's layout, the database, tests, and the rules for packages |
+| [Ideas](docs/ideas.md) | Plans and ideas not built yet, such as Plex as a Source and a side chat |
 
 [CONTEXT.md](CONTEXT.md) explains the vocabulary used in the app, the code and these documents.

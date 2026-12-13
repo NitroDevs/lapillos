@@ -488,7 +488,7 @@ public class CrossLink(string label, DateTime createdAt)
 /// <summary>
 /// A numbered piece of a Source, given to the model before it writes. The model cites it by number, and a Section keeps
 /// the Passages it cites, so that a citation can always show what it rests on. Any Source fills the same fields: what
-/// each means for a Source is in docs/research/source-plugins.md.
+/// each means for each Source is in docs/sources.md.
 /// </summary>
 /// <param name="locator">
 /// Exactly which version of the item was read: a Wikipedia revision, a Zotero item's version, a page's date. Empty when the

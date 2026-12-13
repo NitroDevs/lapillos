@@ -19,10 +19,10 @@ Asset, Source), read CONTEXT.md.
 
 ## Workflow
 
-This project previously used spec-kit (upfront spec/plan/data-model documents before writing
-code). That's been retired in favor of iterative Q&A-style collaboration directly against the
-running app — see `specs/001-concept-explorer/` for the historical v1 spec-kit artifacts, kept
-as a snapshot of the original intent but no longer maintained or authoritative.
+Work is iterative Q&A-style collaboration directly against the running app, not upfront
+specs. Decisions and their reasons go in `docs/adr/`, plans and ideas not built yet in
+`docs/ideas.md`, and how things work now in `docs/*.md`. The original spec-kit documents and the
+research reports were folded into those and removed; git history keeps them.
 
 ## Agent skills
 

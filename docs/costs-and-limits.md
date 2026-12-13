@@ -46,9 +46,9 @@ million tokens, in `Prices` in `src/Lapillos/appsettings.json`, by the model's n
 `Changes` gives a price from a day on, in UTC. `CachedInput` gives the price of input the provider kept from an earlier
 call; without it, that input is counted at the full price, so the estimate errs high. To set the price of whatever
 model one provider writes with, such as in an environment variable, use `{Provider}:Prices`, such as
-`Gemini__Prices__Input` and `Gemini__Prices__Output`; it comes before `Prices`. The defaults are the list prices in
-[the model providers report](research/model-providers.md); check them against the provider's pricing page before
-relying on them. A model with no price set is still counted, as `unpriced`, with a cost of nothing.
+`Gemini__Prices__Input` and `Gemini__Prices__Output`; it comes before `Prices`. The defaults are the providers' list
+prices on 12 December 2026; check them against the provider's pricing page before relying on them. A model with no
+price set is still counted, as `unpriced`, with a cost of nothing.
 
 A model's thinking is counted as output, as providers charge for it. A call stopped part way, by the reader leaving or
 the connection dropping, may not be counted, though the provider may still charge for it. The paid check of a provider

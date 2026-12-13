@@ -32,6 +32,10 @@ The server won't start if `LanguageModel` names a provider it doesn't know, or o
 which setting to fix. Keys stay on the server: no page shows them, and error messages name the provider, never the key.
 Give Lapillos a key of its own, so its use is easy to see and to stop.
 
+Every provider writes through the same code, Microsoft.Extensions.AI's `IChatClient`, as
+[ADR 0005](adr/0005-one-seam-for-every-ai-provider.md) explains. Providers' ideas not built yet are in
+[Ideas](ideas.md#ai-providers).
+
 **Gemini's free tier.** A Google AI Studio key can be on the free tier or the paid tier. On the free tier, Google may
 use what is sent to it, here the Concepts, your questions and any Wikipedia or Zotero passages, to improve its
 products. On the paid tier it doesn't. Which to use is your choice. See
