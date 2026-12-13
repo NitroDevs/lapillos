@@ -80,6 +80,8 @@ public class ZoteroClientTests
             ["/users/1234567/items", "/users/1234567/items"],
             library.Asked.Select(u => u.AbsolutePath));
         Assert.Contains("q=self-healing%20concrete", library.Asked[0].Query);
+        // Zotero refuses a sort it doesn't know, such as "relevance", with 400, and so would every search.
+        Assert.DoesNotContain("sort=", library.Asked[0].Query);
         Assert.Contains("itemKey=BBBB2222", library.Asked[1].Query);
         Assert.All(library.Asked, u => Assert.Equal("api.zotero.org", u.Host));
         Assert.All(library.Keys, k => Assert.Equal("read-only-key", k));

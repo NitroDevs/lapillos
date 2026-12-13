@@ -382,7 +382,7 @@ Then the start page offers **Use my Zotero library**, beside Use Wikipedia, and 
 with.
 
 Before each piece of text, the server searches the library for the Concept, as Zotero's own search box does in
-"Everything" mode, takes the three best references, and gives the model each one's abstract as a numbered passage.
+"Everything" mode, takes the three it lists first (the last changed, as Zotero has no order by relevance), and gives the model each one's abstract as a numbered passage.
 With both sources on, Wikipedia's passages come first and the library's follow, in one set of numbers. A citation of a
 reference shows its title, its authors and year, such as "Smith and Jones, 2024", and its citation key, so that you can
 find it in Zotero or cite it in LaTeX. References have no links. Notes and annotations are never read, and nothing is

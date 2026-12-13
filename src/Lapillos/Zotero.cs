@@ -132,13 +132,14 @@ public partial class ZoteroClient : IZotero, IDisposable
     }
 
     /// <summary>
-    /// The references that could be used, best match first. Zotero's quick search, in the mode that includes full
-    /// text, also finds attachments and notes: each stands for the reference it belongs to.
+    /// The references that could be used, in the order Zotero gives them: the last changed first, as Zotero's Web API
+    /// has no order by relevance and refuses one. Every one matches all the Concept's words. Zotero's quick search, in
+    /// the mode that includes full text, also finds attachments and notes: each stands for the reference it belongs to.
     /// </summary>
     private async Task<List<Item>> SearchAsync(string concept, CancellationToken ct)
     {
         var found = ItemsIn(await GetAsync(
-            $"items?q={Uri.EscapeDataString(concept.Trim())}&qmode=everything&limit=25&include=data&sort=relevance", ct));
+            $"items?q={Uri.EscapeDataString(concept.Trim())}&qmode=everything&limit=25&include=data", ct));
         var order = new List<string>();
         var known = new Dictionary<string, Item>();
         foreach (var item in found)
