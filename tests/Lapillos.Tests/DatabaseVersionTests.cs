@@ -22,10 +22,14 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
     /// tables has to come with a new <see cref="DataVersion.Current"/>, or a database made before it would be taken for one
     /// of the new layout.
     /// </summary>
+    /// <summary>The version a step behind this build's, for the upgrade tests.</summary>
+    private const int Behind = DataVersion.Current - 1;
+
     private static readonly Dictionary<int, string> Layouts = new()
     {
         [8] = "762A3B59CADF9D1DB18F10CB953D1C8FC474060BAEDD7217EEAAA56E59388EBE",
         [9] = "004CF7F531A6ABA94E79D3C911A366BFBEAF473487DF3134DDD1DC5C643D0453",
+        [10] = "0A18D2A795ACD57FF1D1406EBBFEFE93A163D439466B5985833EF81C39940C66",
     };
 
     private readonly string folder = Directory.CreateTempSubdirectory("lapillos-version-").FullName;
@@ -93,8 +97,8 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
 
     [Theory]
     [InlineData(0, "unstamped", "before databases had a version")]
-    [InlineData(8, "older", "is version 8, and this build reads version 9, with no way to upgrade from 8")]
-    [InlineData(10, "newer", "is version 10, made by a newer build")]
+    [InlineData(9, "older", "is version 9, and this build reads version 10, with no way to upgrade from 9")]
+    [InlineData(11, "newer", "is version 11, made by a newer build")]
     public async Task A_database_of_another_version_is_left_as_it_is_and_the_api_waits(int version, string problem, string message)
     {
         MakeDatabase(Database, version);
@@ -184,7 +188,7 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
     [Fact]
     public async Task Renaming_keeps_the_old_database_beside_the_new_one_with_its_version_and_the_time()
     {
-        MakeDatabase(Database, 10);
+        MakeDatabase(Database, 11);
         var before = Hash(Database);
         var clock = new Clock();
         var app = await StartAsync(s => s.AddSingleton<TimeProvider>(clock));
@@ -194,9 +198,9 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);
         var replaced = (await renamed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("replaced");
         Assert.Equal("renamed", replaced.GetProperty("action").GetString());
-        Assert.Equal("lapillos-v10-20261213-054634Z.db", replaced.GetProperty("renamedTo").GetString());
-        Assert.Equal(["lapillos-v10-20261213-054634Z.db", "lapillos.db"], Files());
-        Assert.Equal(before, Hash(Path.Combine(folder, "lapillos-v10-20261213-054634Z.db")));
+        Assert.Equal("lapillos-v11-20261213-054634Z.db", replaced.GetProperty("renamedTo").GetString());
+        Assert.Equal(["lapillos-v11-20261213-054634Z.db", "lapillos.db"], Files());
+        Assert.Equal(before, Hash(Path.Combine(folder, "lapillos-v11-20261213-054634Z.db")));
         Assert.Equal(DataVersion.Current, UserVersion(Database));
         Assert.Equal(HttpStatusCode.OK, (await app.Client.GetAsync("/api/journeys")).StatusCode);
     }
@@ -332,16 +336,16 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
     [Fact]
     public async Task An_older_database_with_a_way_up_is_upgraded_on_a_copy_and_kept_as_it_was()
     {
-        // A database of this layout, stamped as version 8, stands in for one a step behind.
+        // A database of this layout, stamped as the version before, stands in for one a step behind.
         await MakeAndStopAsync();
-        SetUserVersion(Database, 8);
+        SetUserVersion(Database, Behind);
         var before = Hash(Database);
         var ran = new List<int>();
         var upgrades = new DatabaseUpgrades(new Dictionary<int, DatabaseUpgrade>
         {
-            [8] = async (db, ct) =>
+            [Behind] = async (db, ct) =>
             {
-                ran.Add(8);
+                ran.Add(Behind);
                 // Run on the copy, not the database itself.
                 Assert.EndsWith(".upgrading", db.Database.GetDbConnection().DataSource);
                 await Task.CompletedTask;
@@ -351,11 +355,11 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
 
         var app = await StartAsync(s => s.AddSingleton(upgrades).AddSingleton<TimeProvider>(clock));
 
-        Assert.Equal([8], ran);
+        Assert.Equal([Behind], ran);
         Assert.Equal("ready", (await StatusAsync(app)).GetProperty("state").GetString());
         Assert.Equal(DataVersion.Current, UserVersion(Database));
-        Assert.Equal(["lapillos-v8-20261213-054634Z.db", "lapillos.db"], Files());
-        Assert.Equal(before, Hash(Path.Combine(folder, "lapillos-v8-20261213-054634Z.db")));
+        Assert.Equal([$"lapillos-v{Behind}-20261213-054634Z.db", "lapillos.db"], Files());
+        Assert.Equal(before, Hash(Path.Combine(folder, $"lapillos-v{Behind}-20261213-054634Z.db")));
         Assert.Equal(HttpStatusCode.OK, (await app.Client.GetAsync("/api/journeys")).StatusCode);
     }
 
@@ -363,11 +367,11 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
     public async Task A_failed_upgrade_leaves_the_database_as_it_was()
     {
         await MakeAndStopAsync();
-        SetUserVersion(Database, 8);
+        SetUserVersion(Database, Behind);
         var before = Fingerprint();
         var upgrades = new DatabaseUpgrades(new Dictionary<int, DatabaseUpgrade>
         {
-            [8] = (_, _) => throw new InvalidOperationException("The upgrade broke"),
+            [Behind] = (_, _) => throw new InvalidOperationException("The upgrade broke"),
         });
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => StartAsync(s => s.AddSingleton(upgrades)));
@@ -379,14 +383,14 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
     public void Upgrades_must_reach_this_version_one_step_at_a_time()
     {
         DatabaseUpgrade step = (_, _) => Task.CompletedTask;
-        var upgrades = new DatabaseUpgrades(new Dictionary<int, DatabaseUpgrade> { [7] = step, [8] = step });
+        var upgrades = new DatabaseUpgrades(new Dictionary<int, DatabaseUpgrade> { [Behind - 1] = step, [Behind] = step });
 
-        Assert.True(upgrades.CanUpgrade(8));
-        Assert.True(upgrades.CanUpgrade(7));
-        Assert.False(upgrades.CanUpgrade(6));
+        Assert.True(upgrades.CanUpgrade(Behind));
+        Assert.True(upgrades.CanUpgrade(Behind - 1));
+        Assert.False(upgrades.CanUpgrade(Behind - 2));
         Assert.False(upgrades.CanUpgrade(0));
         Assert.False(upgrades.CanUpgrade(DataVersion.Current));
-        Assert.False(DatabaseUpgrades.None.CanUpgrade(8));
+        Assert.False(DatabaseUpgrades.None.CanUpgrade(Behind));
     }
 
     [Fact]

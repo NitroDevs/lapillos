@@ -194,6 +194,8 @@ public static class JourneyImport
                 Reader = Concept.IsReaders(part.Origin) ? ReaderOf(part.Reader) : null,
                 Summary = Line(part.Summary, MapLimits.Summary, $"The summary of \"{name}\""),
                 OpenedAt = part.OpenedAt is { } opened ? Utc(opened) : null,
+                AnchorSourceId = AnchorOf(part.Anchor, name)?.SourceId,
+                AnchorKey = part.Anchor?.ItemKey,
             };
             concepts[part.Id] = concept;
             journey.Concepts.Add(concept);
@@ -270,6 +272,21 @@ public static class JourneyImport
     }
 
     /// <summary>
+    /// A Concept's tie to an item of a Source that can be explored, by a key that Source would give. The item need not be
+    /// on this server: it is only looked for when the Concept is written.
+    /// </summary>
+    private static ConceptAnchor? AnchorOf(ConceptAnchor? anchor, string name)
+    {
+        if (anchor is null) return null;
+        var problem = $"The Concept \"{name}\" is tied to something Lapillos can't place.";
+        var source = SourceCatalog.IdOf(anchor.SourceId);
+        Require(source is not null && SourceCatalog.Find(source)?.Roles.Contains(SourceRole.Explorable) != false, problem);
+        Require(anchor.ItemKey is { Length: > 0 and <= 1_000 } key && !key.Any(char.IsControl), problem);
+        Require(source != GitRepositorySource.Id || GitRepositorySource.Split(anchor.ItemKey) is not null, problem);
+        return new(source!, anchor.ItemKey);
+    }
+
+    /// <summary>
     /// The links a Passage shows are built by its Source from its ids, never taken from the file. Its text may be left out
     /// only when its Source is one of the reader's own, as whoever exported it may choose.
     /// </summary>
@@ -281,6 +298,7 @@ public static class JourneyImport
         var zotero = source == ZoteroSource.Id;
         Require(!zotero || p.ItemKey is null || ZoteroClient.ItemKey().IsMatch(p.ItemKey), $"{about} cites a Zotero item by a key Zotero wouldn't give.");
         Require(source != KenticoDocsSource.Id || p.ItemKey is null || KenticoDocsSource.IsPath(p.ItemKey), problem);
+        Require(source != GitRepositorySource.Id || GitRepositorySource.IsPassage(p.ItemKey, p.Locator), problem);
         var personal = SourceCatalog.Find(source)?.Data.Kind != DataKind.Public;
         var keptBack = p.TextKeptBack && personal;
         Require(!p.TextKeptBack || keptBack, problem);
