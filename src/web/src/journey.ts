@@ -1,21 +1,37 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  askAbout, ConceptError, fetchJourney, fetchSections, fetchVersions, LostTouchError, OutOfQuotaError, restoreVersion, sameName,
-  saveLastRead, writeAfresh, type ConceptView, type CrossLink, type Details, type JourneyView, type RequestKind, type SectionView,
-} from './ai';
+  askAbout,
+  ConceptError,
+  fetchJourney,
+  fetchSections,
+  fetchVersions,
+  LostTouchError,
+  OutOfQuotaError,
+  restoreVersion,
+  sameName,
+  saveLastRead,
+  writeAfresh,
+  type ConceptView,
+  type CrossLink,
+  type Details,
+  type JourneyView,
+  type RequestKind,
+  type SectionView,
+} from "./ai";
 
-export type { CrossLink, ExplorationStatus } from './ai';
+export type { CrossLink, ExplorationStatus } from "./ai";
 
 /** What can be asked about a Concept that has been written. */
-export type Asking = Exclude<RequestKind, 'explore'>;
-export const addsText = (asking: Asking | 'refresh' | null) => asking === 'tellMeMore' || asking === 'question';
+export type Asking = Exclude<RequestKind, "explore">;
+export const addsText = (asking: Asking | "refresh" | null) =>
+  asking === "tellMeMore" || asking === "question";
 
 /** An Unexplored Concept is a Related Topic: it has a name and a reason, but no text. */
 export interface Concept extends ConceptView {
   /** The first is the original text; each "Tell me more" and each question adds one. Null when saved text is not loaded yet. */
   sections: SectionView[] | null;
   /** What is being written for it now. 'refresh' writes the whole text afresh, and keeps the text it has on screen till then. */
-  busy: Asking | 'refresh' | null;
+  busy: Asking | "refresh" | null;
   /** While it is written afresh: which part is being written, from 0, of how many. */
   rewriting?: { part: number; of: number } | null;
   /** Its text's Version, once it has been written afresh or an earlier one brought back here. */
@@ -38,8 +54,8 @@ const FOLLOW_EVERY = 2000;
 
 const conceptFrom = (view: ConceptView): Concept => ({
   ...view,
-  sections: view.status === 'Reading' ? null : [],
-  busy: view.writing && view.status === 'Reading' ? 'moreTopics' : null,
+  sections: view.status === "Reading" ? null : [],
+  busy: view.writing && view.status === "Reading" ? "moreTopics" : null,
   error: null,
   outOfQuota: false,
 });
@@ -53,21 +69,42 @@ export const childrenOf = (journey: KnowledgeJourney, id: string) =>
   Object.values(journey.concepts).filter((c) => c.parentId === id);
 
 /** The journey as the server has it, except for Concepts we are hearing about right now. */
-function caughtUp(journey: KnowledgeJourney, view: JourneyView, listening: Set<string>): KnowledgeJourney {
+function caughtUp(
+  journey: KnowledgeJourney,
+  view: JourneyView,
+  listening: Set<string>,
+): KnowledgeJourney {
   const concepts = { ...journey.concepts };
   for (const found of view.concepts) {
     const known = concepts[found.id];
-    if (known && (listening.has(found.id) || (known.status === found.status && known.writing === found.writing))) continue;
+    if (
+      known &&
+      (listening.has(found.id) ||
+        (known.status === found.status && known.writing === found.writing))
+    )
+      continue;
     const next = conceptFrom(found);
     // Text already on screen stays there until the saved text replaces it.
-    const sections = known?.status === 'Reading' ? known.sections : next.sections;
-    concepts[found.id] = { ...next, sections, opened: found.opened || !!known?.opened };
+    const sections =
+      known?.status === "Reading" ? known.sections : next.sections;
+    concepts[found.id] = {
+      ...next,
+      sections,
+      opened: found.opened || !!known?.opened,
+    };
   }
-  return { ...journey, concepts, crossLinks: withCrossLinks(journey.crossLinks, view.crossLinks) };
+  return {
+    ...journey,
+    concepts,
+    crossLinks: withCrossLinks(journey.crossLinks, view.crossLinks),
+  };
 }
 
 /** @param onOutOfQuota Told when writing fails because the provider writing is out of credit or quota. */
-export function useJourney(saved: JourneyView, onOutOfQuota?: (error: OutOfQuotaError, conceptId: string) => void) {
+export function useJourney(
+  saved: JourneyView,
+  onOutOfQuota?: (error: OutOfQuotaError, conceptId: string) => void,
+) {
   const heardOutOfQuota = useRef(onOutOfQuota);
   heardOutOfQuota.current = onOutOfQuota;
   const abort = useMemo(() => new AbortController(), []);
@@ -77,20 +114,31 @@ export function useJourney(saved: JourneyView, onOutOfQuota?: (error: OutOfQuota
     ref.current = {
       id: saved.id,
       rootId: saved.rootId,
-      concepts: Object.fromEntries(saved.concepts.map((c) => [c.id, conceptFrom(c)])),
+      concepts: Object.fromEntries(
+        saved.concepts.map((c) => [c.id, conceptFrom(c)]),
+      ),
       crossLinks: saved.crossLinks,
     };
   }
   const [journey, setJourney] = useState(ref.current);
 
-  const update = useCallback((change: (j: KnowledgeJourney) => KnowledgeJourney) => {
-    ref.current = change(ref.current);
-    setJourney(ref.current);
-  }, []);
+  const update = useCallback(
+    (change: (j: KnowledgeJourney) => KnowledgeJourney) => {
+      ref.current = change(ref.current);
+      setJourney(ref.current);
+    },
+    [],
+  );
 
   const patch = useCallback(
     (id: string, change: (c: Concept) => Partial<Concept>) =>
-      update((j) => ({ ...j, concepts: { ...j.concepts, [id]: { ...j.concepts[id], ...change(j.concepts[id]) } } })),
+      update((j) => ({
+        ...j,
+        concepts: {
+          ...j.concepts,
+          [id]: { ...j.concepts[id], ...change(j.concepts[id]) },
+        },
+      })),
     [update],
   );
 
@@ -98,9 +146,15 @@ export function useJourney(saved: JourneyView, onOutOfQuota?: (error: OutOfQuota
     async (id: string) => {
       try {
         const sections = await fetchSections(ref.current.id, id);
-        if (!listening.has(id)) patch(id, () => ({ sections, error: null, outOfQuota: false }));
+        if (!listening.has(id))
+          patch(id, () => ({ sections, error: null, outOfQuota: false }));
       } catch (error) {
-        patch(id, () => ({ error: error instanceof ConceptError ? error.message : 'Something went wrong.' }));
+        patch(id, () => ({
+          error:
+            error instanceof ConceptError
+              ? error.message
+              : "Something went wrong.",
+        }));
       }
     },
     [listening, patch],
@@ -112,48 +166,103 @@ export function useJourney(saved: JourneyView, onOutOfQuota?: (error: OutOfQuota
     const before = ref.current.concepts;
     update((j) => caughtUp(j, view, listening));
     for (const c of Object.values(ref.current.concepts)) {
-      if (before[c.id]?.writing && !c.writing && c.sections?.length) void loadText(c.id);
+      if (before[c.id]?.writing && !c.writing && c.sections?.length)
+        void loadText(c.id);
     }
   }, [abort, listening, loadText, update]);
 
   const run = useCallback(
     /** Returns the Concepts it led to. */
-    async (id: string, kind: RequestKind, details?: Details): Promise<ConceptView[]> => {
+    async (
+      id: string,
+      kind: RequestKind,
+      details?: Details,
+    ): Promise<ConceptView[]> => {
       const concept = ref.current.concepts[id];
-      const adding = kind !== 'explore' && addsText(kind);
+      const adding = kind !== "explore" && addsText(kind);
       const section = adding ? concept.sections!.length : 0;
       let ledTo: ConceptView[] = [];
       let lostTouch = false;
       listening.add(id);
       try {
-        for await (const event of askAbout(ref.current.id, id, kind, abort.signal, details)) {
-          if (event.type === 'text' || event.type === 'asset') {
+        for await (const event of askAbout(
+          ref.current.id,
+          id,
+          kind,
+          abort.signal,
+          details,
+        )) {
+          if (event.type === "text" || event.type === "asset") {
             patch(id, (c) => {
               const sections = [...c.sections!];
-              const written = sections[section] ?? { text: '', writtenAt: null, wikipedia: null, zotero: null, passages: [] };
+              const written = sections[section] ?? {
+                text: "",
+                writtenAt: null,
+                wikipedia: null,
+                zotero: null,
+                passages: [],
+              };
               sections[section] =
-                event.type === 'asset' ? { ...written, asset: event.asset } : { ...written, text: written.text + event.chunk };
+                event.type === "asset"
+                  ? { ...written, asset: event.asset }
+                  : { ...written, text: written.text + event.chunk };
               return { sections };
             });
-          } else if (event.type === 'textComplete') {
-            const { writtenAt, wikipedia, zotero = 'Off', passages, asset, model, provider } = event;
+          } else if (event.type === "textComplete") {
+            const {
+              writtenAt,
+              wikipedia,
+              zotero = "Off",
+              passages,
+              asset,
+              model,
+              provider,
+            } = event;
             patch(id, (c) => ({
-              sections: c.sections!.map((s, i) => (i === section ? { ...s, writtenAt, wikipedia, zotero, passages, asset, model, provider } : s)),
+              sections: c.sections!.map((s, i) =>
+                i === section
+                  ? {
+                      ...s,
+                      writtenAt,
+                      wikipedia,
+                      zotero,
+                      passages,
+                      asset,
+                      model,
+                      provider,
+                    }
+                  : s,
+              ),
             }));
             // The text can be read while its Related Topics are still being worked out.
-            if (kind === 'explore') patch(id, () => ({ status: 'Reading', exploredAt: writtenAt, busy: 'moreTopics' }));
-          } else if (event.type === 'connected') {
+            if (kind === "explore")
+              patch(id, () => ({
+                status: "Reading",
+                exploredAt: writtenAt,
+                busy: "moreTopics",
+              }));
+          } else if (event.type === "connected") {
             ledTo = event.concepts;
             patch(id, (c) => ({ summary: c.summary || event.summary }));
-            if (kind === 'ownTopic' || kind === 'highlight') {
+            if (kind === "ownTopic" || kind === "highlight") {
               const [{ id: topicId, name }] = event.concepts;
               const topic = { id: topicId, name };
-              const highlight = { words: details!.highlight!, start: details!.start!, topic };
+              const highlight = {
+                words: details!.highlight!,
+                start: details!.start!,
+                topic,
+              };
               patch(id, (c) => ({
                 sections: c.sections!.map((s, i) =>
-                  i !== details!.section ? s
-                  : kind === 'ownTopic' ? { ...s, topic }
-                  : { ...s, highlights: [...(s.highlights ?? []), highlight] }),
+                  i !== details!.section
+                    ? s
+                    : kind === "ownTopic"
+                      ? { ...s, topic }
+                      : {
+                          ...s,
+                          highlights: [...(s.highlights ?? []), highlight],
+                        },
+                ),
               }));
             }
             update((j) => ({
@@ -161,13 +270,17 @@ export function useJourney(saved: JourneyView, onOutOfQuota?: (error: OutOfQuota
               // One that is known already may have text, or be gaining it.
               concepts: {
                 ...j.concepts,
-                ...Object.fromEntries(event.concepts.filter((c) => !j.concepts[c.id]).map((c) => [c.id, conceptFrom(c)])),
+                ...Object.fromEntries(
+                  event.concepts
+                    .filter((c) => !j.concepts[c.id])
+                    .map((c) => [c.id, conceptFrom(c)]),
+                ),
               },
               crossLinks: withCrossLinks(j.crossLinks, event.crossLinks),
             }));
           } else {
             // Another device explored this name first, so this map is out of date.
-            if (ref.current.concepts[id].status === 'Loading') {
+            if (ref.current.concepts[id].status === "Loading") {
               location.reload();
               return [];
             }
@@ -175,20 +288,35 @@ export function useJourney(saved: JourneyView, onOutOfQuota?: (error: OutOfQuota
               const { [id]: _merged, ...others } = j.concepts;
               // A Section or Highlight that became this topic leads to the existing Concept from now on.
               const { id: existingId, name } = others[event.conceptId];
-              const lead = <T extends { id: string } | null | undefined>(topic: T) =>
-                (topic?.id === id ? { id: existingId, name } : topic) as T;
+              const lead = <T extends { id: string } | null | undefined>(
+                topic: T,
+              ) => (topic?.id === id ? { id: existingId, name } : topic) as T;
               const concepts = Object.fromEntries(
                 Object.values(others).map((c) => [
                   c.id,
                   {
                     ...c,
-                    sections: c.sections && c.sections.map((s) => ({
-                      ...s, topic: lead(s.topic), highlights: s.highlights?.map((h) => ({ ...h, topic: lead(h.topic) })),
-                    })),
+                    sections:
+                      c.sections &&
+                      c.sections.map((s) => ({
+                        ...s,
+                        topic: lead(s.topic),
+                        highlights: s.highlights?.map((h) => ({
+                          ...h,
+                          topic: lead(h.topic),
+                        })),
+                      })),
                   },
                 ]),
               );
-              return { ...j, concepts, crossLinks: withCrossLinks(j.crossLinks, event.crossLink ? [event.crossLink] : []) };
+              return {
+                ...j,
+                concepts,
+                crossLinks: withCrossLinks(
+                  j.crossLinks,
+                  event.crossLink ? [event.crossLink] : [],
+                ),
+              };
             });
             return [];
           }
@@ -202,17 +330,22 @@ export function useJourney(saved: JourneyView, onOutOfQuota?: (error: OutOfQuota
           return [];
         }
         console.error(error);
-        if (error instanceof OutOfQuotaError) heardOutOfQuota.current?.(error, id);
+        if (error instanceof OutOfQuotaError)
+          heardOutOfQuota.current?.(error, id);
         patch(id, (c) => ({
-          error: error instanceof ConceptError ? error.message : 'Something went wrong.',
+          error:
+            error instanceof ConceptError
+              ? error.message
+              : "Something went wrong.",
           outOfQuota: error instanceof OutOfQuotaError,
           // Text that never finished is dropped, and a Concept left without any goes back to Unexplored.
-          ...(c.status === 'Loading' && { status: 'Unexplored', sections: [] }),
+          ...(c.status === "Loading" && { status: "Unexplored", sections: [] }),
           ...(adding && { sections: c.sections!.slice(0, section) }),
         }));
       } finally {
         listening.delete(id);
-        if (ref.current.concepts[id] && !lostTouch && !abort.signal.aborted) patch(id, () => ({ busy: null }));
+        if (ref.current.concepts[id] && !lostTouch && !abort.signal.aborted)
+          patch(id, () => ({ busy: null }));
       }
       return ledTo;
     },
@@ -226,21 +359,31 @@ export function useJourney(saved: JourneyView, onOutOfQuota?: (error: OutOfQuota
   const explore = useCallback(
     (id: string): string => {
       const concept = ref.current.concepts[id];
-      if (concept.status !== 'Unexplored' || listening.has(id)) return id;
+      if (concept.status !== "Unexplored" || listening.has(id)) return id;
       const existing = Object.values(ref.current.concepts).find(
-        (c) => c.status !== 'Unexplored' && sameName(c.name, concept.name),
+        (c) => c.status !== "Unexplored" && sameName(c.name, concept.name),
       );
-      if (!existing) patch(id, () => ({ status: 'Loading', error: null, outOfQuota: false }));
-      void run(id, 'explore');
+      if (!existing)
+        patch(id, () => ({
+          status: "Loading",
+          error: null,
+          outOfQuota: false,
+        }));
+      void run(id, "explore");
       return existing?.id ?? id;
     },
     [listening, patch, run],
   );
 
   const ask = useCallback(
-    async (id: string, kind: Asking, details?: Details): Promise<ConceptView[]> => {
+    async (
+      id: string,
+      kind: Asking,
+      details?: Details,
+    ): Promise<ConceptView[]> => {
       const concept = ref.current.concepts[id];
-      if (concept.status !== 'Reading' || concept.busy || !concept.sections) return [];
+      if (concept.status !== "Reading" || concept.busy || !concept.sections)
+        return [];
       patch(id, () => ({ busy: kind, error: null, outOfQuota: false }));
       return run(id, kind, details);
     },
@@ -250,9 +393,13 @@ export function useJourney(saved: JourneyView, onOutOfQuota?: (error: OutOfQuota
   const failed = useCallback(
     (id: string, error: unknown) => {
       console.error(error);
-      if (error instanceof OutOfQuotaError) heardOutOfQuota.current?.(error, id);
+      if (error instanceof OutOfQuotaError)
+        heardOutOfQuota.current?.(error, id);
       patch(id, () => ({
-        error: error instanceof ConceptError ? error.message : 'Something went wrong.',
+        error:
+          error instanceof ConceptError
+            ? error.message
+            : "Something went wrong.",
         outOfQuota: error instanceof OutOfQuotaError,
       }));
     },
@@ -266,15 +413,27 @@ export function useJourney(saved: JourneyView, onOutOfQuota?: (error: OutOfQuota
   const refresh = useCallback(
     async (id: string) => {
       const concept = ref.current.concepts[id];
-      if (concept.status !== 'Reading' || concept.busy || !concept.sections) return;
+      if (concept.status !== "Reading" || concept.busy || !concept.sections)
+        return;
       const of = concept.sections.length;
-      patch(id, () => ({ busy: 'refresh', rewriting: { part: 0, of }, error: null, outOfQuota: false }));
+      patch(id, () => ({
+        busy: "refresh",
+        rewriting: { part: 0, of },
+        error: null,
+        outOfQuota: false,
+      }));
       listening.add(id);
       let lostTouch = false;
       try {
-        for await (const event of writeAfresh(ref.current.id, id, abort.signal)) {
-          if (event.type === 'rewriting') patch(id, () => ({ rewriting: { part: event.section, of } }));
-          else if (event.type === 'refreshed') patch(id, () => ({ version: event.version }));
+        for await (const event of writeAfresh(
+          ref.current.id,
+          id,
+          abort.signal,
+        )) {
+          if (event.type === "rewriting")
+            patch(id, () => ({ rewriting: { part: event.section, of } }));
+          else if (event.type === "refreshed")
+            patch(id, () => ({ version: event.version }));
         }
         listening.delete(id);
         await loadText(id);
@@ -290,7 +449,10 @@ export function useJourney(saved: JourneyView, onOutOfQuota?: (error: OutOfQuota
       } finally {
         listening.delete(id);
         if (ref.current.concepts[id] && !abort.signal.aborted) {
-          patch(id, () => ({ busy: lostTouch ? 'moreTopics' : null, rewriting: null }));
+          patch(id, () => ({
+            busy: lostTouch ? "moreTopics" : null,
+            rewriting: null,
+          }));
         }
       }
     },
@@ -314,7 +476,10 @@ export function useJourney(saved: JourneyView, onOutOfQuota?: (error: OutOfQuota
     [failed, loadText, patch],
   );
 
-  const versionsOf = useCallback((id: string) => fetchVersions(ref.current.id, id), []);
+  const versionsOf = useCallback(
+    (id: string) => fetchVersions(ref.current.id, id),
+    [],
+  );
 
   const markOpened = useCallback(
     (id: string) => {
@@ -325,14 +490,28 @@ export function useJourney(saved: JourneyView, onOutOfQuota?: (error: OutOfQuota
     [patch],
   );
 
-  const isBehind = Object.values(journey.concepts).some((c) => c.writing && !listening.has(c.id));
+  const isBehind = Object.values(journey.concepts).some(
+    (c) => c.writing && !listening.has(c.id),
+  );
   useEffect(() => {
     if (!isBehind) return;
-    const timer = setInterval(() => catchUp().catch(console.warn), FOLLOW_EVERY);
+    const timer = setInterval(
+      () => catchUp().catch(console.warn),
+      FOLLOW_EVERY,
+    );
     return () => clearInterval(timer);
   }, [isBehind, catchUp]);
 
   useEffect(() => () => abort.abort(), [abort]);
 
-  return { journey, explore, ask, refresh, restore, versionsOf, markOpened, loadText };
+  return {
+    journey,
+    explore,
+    ask,
+    refresh,
+    restore,
+    versionsOf,
+    markOpened,
+    loadText,
+  };
 }

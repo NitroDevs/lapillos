@@ -1,11 +1,12 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import type { Stone } from './layout';
+import { useLayoutEffect, useRef, useState } from "react";
+import type { Stone } from "./layout";
 
 const STIFFNESS = 8.5; // Critically damped, settles in roughly 0.7 s.
-const KEYS = ['x', 'y', 'w', 'h'] as const;
+const KEYS = ["x", "y", "w", "h"] as const;
 type Velocity = Record<(typeof KEYS)[number], number>;
 
-export const prefersReducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const prefersReducedMotion = () =>
+  matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
  * Follows the target layout with critically damped springs. Stones and the Connections between them are
@@ -25,11 +26,21 @@ export function useSettling(targets: Map<string, Stone>): Map<string, Stone> {
     // Newcomers start from wherever their parent is right now.
     const start = new Map<string, Stone>();
     for (const [id, target] of targets) {
-      const parent = target.parentId ? current.current.get(target.parentId) : undefined;
+      const parent = target.parentId
+        ? current.current.get(target.parentId)
+        : undefined;
       start.set(
         id,
         current.current.get(id) ??
-          (parent ? { ...target, x: parent.x, y: parent.y, w: target.w * 0.5, h: target.h * 0.5 } : target),
+          (parent
+            ? {
+                ...target,
+                x: parent.x,
+                y: parent.y,
+                w: target.w * 0.5,
+                h: target.h * 0.5,
+              }
+            : target),
       );
     }
     current.current = start;
@@ -53,7 +64,11 @@ export function useSettling(targets: Map<string, Stone>): Map<string, Stone> {
           const push = (v[key] + STIFFNESS * offset) * dt;
           nextV[key] = (v[key] - STIFFNESS * push) * decay;
           stone[key] = target[key] + (offset + push) * decay;
-          if (Math.abs(stone[key] - target[key]) > 0.3 || Math.abs(nextV[key]) > 4) resting = false;
+          if (
+            Math.abs(stone[key] - target[key]) > 0.3 ||
+            Math.abs(nextV[key]) > 4
+          )
+            resting = false;
         }
         if (resting) {
           velocity.current.delete(id);

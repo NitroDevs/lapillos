@@ -1,7 +1,7 @@
 // Citations in a Section's text: a Passage's number in square brackets, such as [2], straight after punctuation or a
 // space. The server has already removed any number it did not issue. Only the Passages it sends can be opened.
 
-import type { PassageView, SectionView, Source, SourceUse } from './ai';
+import type { PassageView, SectionView, Source, SourceUse } from "./ai";
 
 export type CitationPart = { text: string } | { number: number };
 
@@ -23,9 +23,15 @@ export function citationParts(text: string): CitationPart[] {
 
 /** The link to a Passage's article, only if it leads where the server says Passages come from. */
 export const safeLink = (url: string | null | undefined) =>
-  url && /^https:\/\/(en\.wikipedia\.org|docs\.kentico\.com|github\.com)\/[^\s]*$/.test(url) ? url : null;
+  url &&
+  /^https:\/\/(en\.wikipedia\.org|docs\.kentico\.com|github\.com)\/[^\s]*$/.test(
+    url,
+  )
+    ? url
+    : null;
 
-export const isFromZotero = (passage: PassageView) => passage.source === 'Zotero';
+export const isFromZotero = (passage: PassageView) =>
+  passage.source === "Zotero";
 
 /**
  * What to add to each Section's numbers, so that they run on through a Concept. The server numbers each Section's
@@ -53,7 +59,10 @@ export interface CitedArticle {
   passages: { numbers: number[]; passage: PassageView }[];
 }
 
-const keyOf = (p: PassageView) => (isFromZotero(p) ? `zotero ${p.citationKey ?? p.reference ?? ''} ${p.title}` : `${sourceIdOf(p)} ${p.reference ?? ''} ${p.title}`);
+const keyOf = (p: PassageView) =>
+  isFromZotero(p)
+    ? `zotero ${p.citationKey ?? p.reference ?? ""} ${p.title}`
+    : `${sourceIdOf(p)} ${p.reference ?? ""} ${p.title}`;
 
 /** Everything a Concept cites, by article, in the order first cited. A Passage two Sections cite is listed once. */
 export function citedArticles(sections: SectionView[]): CitedArticle[] {
@@ -64,19 +73,27 @@ export function citedArticles(sections: SectionView[]): CitedArticle[] {
       const key = keyOf(passage);
       let article = articles.find((a) => a.key === key);
       if (!article) {
-        articles.push((article = {
-          key,
-          source: passage.source ?? 'Wikipedia',
-          title: passage.title,
-          url: safeLink(passage.articleUrl),
-          reference: passage.reference ?? null,
-          citationKey: passage.citationKey ?? null,
-          passages: [],
-        }));
+        articles.push(
+          (article = {
+            key,
+            source: passage.source ?? "Wikipedia",
+            title: passage.title,
+            url: safeLink(passage.articleUrl),
+            reference: passage.reference ?? null,
+            citationKey: passage.citationKey ?? null,
+            passages: [],
+          }),
+        );
       }
-      const known = article.passages.find((p) => p.passage.text === passage.text);
+      const known = article.passages.find(
+        (p) => p.passage.text === passage.text,
+      );
       if (known) known.numbers.push(offsets[i] + passage.number);
-      else article.passages.push({ numbers: [offsets[i] + passage.number], passage });
+      else
+        article.passages.push({
+          numbers: [offsets[i] + passage.number],
+          passage,
+        });
     }
   });
   return articles;
@@ -84,7 +101,7 @@ export function citedArticles(sections: SectionView[]): CitedArticle[] {
 
 /** A web address as a person would read it. */
 export function readableUrl(url: string): string {
-  const address = url.replace(/^https:\/\//, '');
+  const address = url.replace(/^https:\/\//, "");
   try {
     return decodeURI(address);
   } catch {
@@ -93,13 +110,20 @@ export function readableUrl(url: string): string {
 }
 
 const sentencesOf = (text: string) =>
-  Array.from(new Intl.Segmenter('en', { granularity: 'sentence' }).segment(text), (s) => s.segment.trim()).filter(Boolean);
+  Array.from(
+    new Intl.Segmenter("en", { granularity: "sentence" }).segment(text),
+    (s) => s.segment.trim(),
+  ).filter(Boolean);
 
 /** Words that carry meaning, cut short so that "temple" meets "temples". */
 const wordsOf = (text: string) =>
-  new Set((text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter((w) => w.length > 3 || /\d/.test(w)).map((w) => w.slice(0, 6)));
+  new Set(
+    (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
+      .filter((w) => w.length > 3 || /\d/.test(w))
+      .map((w) => w.slice(0, 6)),
+  );
 
-export const lastSentence = (text: string) => sentencesOf(text).at(-1) ?? '';
+export const lastSentence = (text: string) => sentencesOf(text).at(-1) ?? "";
 
 /** Long enough for two ordinary sentences, short enough to take in at a glance. */
 const EXCERPT = 320;
@@ -108,25 +132,43 @@ const EXCERPT = 320;
  * The sentences of a Passage that share most words with the sentence citing it. It is a guess at where to look, so
  * the whole Passage must stay within reach. A short Passage is given whole.
  */
-export function closestPart(passage: string, citing: string): { text: string; cutBefore: boolean; cutAfter: boolean } {
-  if (passage.length <= EXCERPT) return { text: passage, cutBefore: false, cutAfter: false };
+export function closestPart(
+  passage: string,
+  citing: string,
+): { text: string; cutBefore: boolean; cutAfter: boolean } {
+  if (passage.length <= EXCERPT)
+    return { text: passage, cutBefore: false, cutAfter: false };
   const sentences = sentencesOf(passage);
   const words = sentences.map(wordsOf);
   const wanted = wordsOf(citing);
   // A word found in every sentence says little about which one is meant.
   const weight = (word: string) => 1 / words.filter((w) => w.has(word)).length;
-  const scores = words.map((w) => [...wanted].reduce((sum, word) => sum + (w.has(word) ? weight(word) : 0), 0));
+  const scores = words.map((w) =>
+    [...wanted].reduce(
+      (sum, word) => sum + (w.has(word) ? weight(word) : 0),
+      0,
+    ),
+  );
   let from = scores.indexOf(Math.max(...scores));
   let to = from;
-  const next = (scores[to + 1] ?? -1) >= (scores[from - 1] ?? -1) ? to + 1 : from - 1;
-  if (scores[next] > 0 && sentences[from].length + sentences[next].length < EXCERPT) {
+  const next =
+    (scores[to + 1] ?? -1) >= (scores[from - 1] ?? -1) ? to + 1 : from - 1;
+  if (
+    scores[next] > 0 &&
+    sentences[from].length + sentences[next].length < EXCERPT
+  ) {
     from = Math.min(from, next);
     to = Math.max(to, next);
   }
-  return { text: sentences.slice(from, to + 1).join(' '), cutBefore: from > 0, cutAfter: to < sentences.length - 1 };
+  return {
+    text: sentences.slice(from, to + 1).join(" "),
+    cutBefore: from > 0,
+    cutAfter: to < sentences.length - 1,
+  };
 }
 
-const MODEL_ONLY = 'Source: Model. Written by AI and not checked against references.';
+const MODEL_ONLY =
+  "Source: Model. Written by AI and not checked against references.";
 
 /** How the card names a Source: in a list, at the start of a sentence, in "draw on …", and what it gives. */
 interface SourceWords {
@@ -137,42 +179,89 @@ interface SourceWords {
   many: string;
 }
 const SOURCE_WORDS: Record<string, SourceWords> = {
-  wikipedia: { name: 'Wikipedia', subject: 'Wikipedia', drawOn: 'Wikipedia', one: 'article', many: 'articles' },
-  zotero: { name: 'your Zotero library', subject: 'Your Zotero library', drawOn: 'your library', one: 'reference', many: 'references' },
-  'kentico-docs': {
-    name: 'Kentico documentation', subject: 'Kentico documentation', drawOn: 'Kentico documentation', one: 'page', many: 'pages',
+  wikipedia: {
+    name: "Wikipedia",
+    subject: "Wikipedia",
+    drawOn: "Wikipedia",
+    one: "article",
+    many: "articles",
   },
-  git: { name: 'code repositories', subject: 'Code repositories', drawOn: 'code repositories', one: 'file', many: 'files' },
+  zotero: {
+    name: "your Zotero library",
+    subject: "Your Zotero library",
+    drawOn: "your library",
+    one: "reference",
+    many: "references",
+  },
+  "kentico-docs": {
+    name: "Kentico documentation",
+    subject: "Kentico documentation",
+    drawOn: "Kentico documentation",
+    one: "page",
+    many: "pages",
+  },
+  git: {
+    name: "code repositories",
+    subject: "Code repositories",
+    drawOn: "code repositories",
+    one: "file",
+    many: "files",
+  },
 };
 export const wordsFor = (id: string): SourceWords =>
-  SOURCE_WORDS[id] ?? { name: id, subject: id, drawOn: id, one: 'item', many: 'items' };
+  SOURCE_WORDS[id] ?? {
+    name: id,
+    subject: id,
+    drawOn: id,
+    one: "item",
+    many: "items",
+  };
 
 /** The id of the Source a Passage comes from, for journeys from before Sources had ids too. */
-export const sourceIdOf = (p: PassageView) => p.sourceId ?? (isFromZotero(p) ? 'zotero' : 'wikipedia');
+export const sourceIdOf = (p: PassageView) =>
+  p.sourceId ?? (isFromZotero(p) ? "zotero" : "wikipedia");
 
 /** What each Source gave a Section, from the list when the server sends one. */
 const usesOf = (s: SectionView): [string, SourceUse | null | undefined][] =>
-  s.sources ? s.sources.map((x) => [x.sourceId, x.use]) : [['wikipedia', s.wikipedia], ['zotero', s.zotero]];
+  s.sources
+    ? s.sources.map((x) => [x.sourceId, x.use])
+    : [
+        ["wikipedia", s.wikipedia],
+        ["zotero", s.zotero],
+      ];
 
 /** Why a Source gave a Section nothing, when it should have. */
-const failureOf = (id: string, use: SourceUse | null | undefined): string | null => {
+const failureOf = (
+  id: string,
+  use: SourceUse | null | undefined,
+): string | null => {
   const { subject } = wordsFor(id);
   switch (use) {
-    case 'Unreachable': return `${subject} couldn't be reached`;
-    case 'TooSlow': return `${subject} took too long to answer`;
-    case 'Limited': return `${subject} asked the app to slow down`;
-    default: return null;
+    case "Unreachable":
+      return `${subject} couldn't be reached`;
+    case "TooSlow":
+      return `${subject} took too long to answer`;
+    case "Limited":
+      return `${subject} asked the app to slow down`;
+    default:
+      return null;
   }
 };
 
-const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-const listed = (words: string[], and = 'and') =>
-  words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} ${and} ${words.at(-1)}`;
+const counted = (n: number, one: string, many: string) =>
+  `${n} ${n === 1 ? one : many}`;
+const listed = (words: string[], and = "and") =>
+  words.length < 2
+    ? words.join("")
+    : `${words.slice(0, -1).join(", ")} ${and} ${words.at(-1)}`;
 /** Wikipedia first, then Zotero, then the rest as they come. */
-const ORDER = ['wikipedia', 'zotero'];
+const ORDER = ["wikipedia", "zotero"];
 const inOrder = (ids: Iterable<string>) => {
   const all = [...new Set(ids)];
-  return [...ORDER.filter((id) => all.includes(id)), ...all.filter((id) => !ORDER.includes(id))];
+  return [
+    ...ORDER.filter((id) => all.includes(id)),
+    ...all.filter((id) => !ORDER.includes(id)),
+  ];
 };
 
 /** The line under a Concept's text, saying what was really used across its Sections. */
@@ -185,7 +274,11 @@ export function sourceLabel(sections: SectionView[]): string {
     items.get(id)!.add(keyOf(p));
   }
   const failures = [
-    ...new Set(sections.flatMap((s) => usesOf(s).flatMap(([id, use]) => failureOf(id, use) ?? []))),
+    ...new Set(
+      sections.flatMap((s) =>
+        usesOf(s).flatMap(([id, use]) => failureOf(id, use) ?? []),
+      ),
+    ),
   ];
   if (items.size > 0) {
     const ids = inOrder(items.keys());
@@ -194,28 +287,41 @@ export function sourceLabel(sections: SectionView[]): string {
       return `${w.name} (${counted(items.get(id)!.size, w.one, w.many)})`;
     });
     const label =
-      `Sources: ${used.join(', ')} and Model. ` +
+      `Sources: ${used.join(", ")} and Model. ` +
       `Numbered sentences draw on ${listed(ids.map((id) => wordsFor(id).drawOn))}. The rest is AI knowledge, not checked.`;
-    return [label, ...failures.map((f) => `${f} for part of it.`)].join(' ');
+    return [label, ...failures.map((f) => `${f} for part of it.`)].join(" ");
   }
-  if (failures.length) return ['Source: Model.', ...failures.map((f) => `${f}.`)].join(' ');
-  const empty = inOrder(sections.flatMap((s) => usesOf(s).filter(([, use]) => use === 'NothingSuitable').map(([id]) => id)));
+  if (failures.length)
+    return ["Source: Model.", ...failures.map((f) => `${f}.`)].join(" ");
+  const empty = inOrder(
+    sections.flatMap((s) =>
+      usesOf(s)
+        .filter(([, use]) => use === "NothingSuitable")
+        .map(([id]) => id),
+    ),
+  );
   if (empty.length) {
-    const nothing = empty.length === 1
-      ? `${wordsFor(empty[0]).subject} had nothing suitable.`
-      : empty.length === 2
-        ? `Neither ${wordsFor(empty[0]).name} nor ${wordsFor(empty[1]).name} had anything suitable.`
-        : `None of ${listed(empty.map((id) => wordsFor(id).name))} had anything suitable.`;
+    const nothing =
+      empty.length === 1
+        ? `${wordsFor(empty[0]).subject} had nothing suitable.`
+        : empty.length === 2
+          ? `Neither ${wordsFor(empty[0]).name} nor ${wordsFor(empty[1]).name} had anything suitable.`
+          : `None of ${listed(empty.map((id) => wordsFor(id).name))} had anything suitable.`;
     return `Source: Model. ${nothing} Written by AI and not checked against references.`;
   }
   return MODEL_ONLY;
 }
 
 export const dayOf = (date: string) =>
-  new Date(date).toLocaleDateString('en', { day: 'numeric', month: 'long', year: 'numeric' });
+  new Date(date).toLocaleDateString("en", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
 
 /** A model as the reader knows it: its provider, where that was recorded, and its name. */
-export const writerLabel = (model: string, provider?: string | null) => (provider ? `${provider} · ${model}` : model);
+export const writerLabel = (model: string, provider?: string | null) =>
+  provider ? `${provider} · ${model}` : model;
 
 /**
  * When a Concept's text was written, by which models, and when it last gained some on a later day. Null while nothing
@@ -226,10 +332,20 @@ export function writtenLabel(sections: SectionView[]): string | null {
   if (!done.length) return null;
   const days = done.map((s) => dayOf(s.writtenAt!));
   const last = days.at(-1)!;
-  const when = last === days[0] ? `Written on ${days[0]}` : `Written on ${days[0]}, and last added to on ${last},`;
-  const writers = [...new Set(done.flatMap((s) => (s.model ? [writerLabel(s.model, s.provider)] : [])))];
-  if (!writers.length) return `${when.replace(/,$/, '')}.`;
-  const by = writers.length === 1 ? writers[0] : `${writers.slice(0, -1).join(', ')} and ${writers.at(-1)}`;
+  const when =
+    last === days[0]
+      ? `Written on ${days[0]}`
+      : `Written on ${days[0]}, and last added to on ${last},`;
+  const writers = [
+    ...new Set(
+      done.flatMap((s) => (s.model ? [writerLabel(s.model, s.provider)] : [])),
+    ),
+  ];
+  if (!writers.length) return `${when.replace(/,$/, "")}.`;
+  const by =
+    writers.length === 1
+      ? writers[0]
+      : `${writers.slice(0, -1).join(", ")} and ${writers.at(-1)}`;
   return `${when} by ${by}.`;
 }
 
@@ -254,21 +370,25 @@ function walk(node: MdNode) {
   for (const child of node.children) {
     const last = children.at(-1);
     // Text the parser left in pieces, such as "[" "1" "]", is read as one.
-    if (child.type === 'text' && last?.type === 'text') last.value += child.value!;
-    else children.push(child.type === 'text' ? { ...child } : child);
+    if (child.type === "text" && last?.type === "text")
+      last.value += child.value!;
+    else children.push(child.type === "text" ? { ...child } : child);
   }
   node.children = children.flatMap((child) => {
-    if (child.type !== 'text') {
+    if (child.type !== "text") {
       walk(child);
       return [child];
     }
     return citationParts(child.value!).map((part) =>
-      'text' in part
-        ? { type: 'text', value: part.text }
+      "text" in part
+        ? { type: "text", value: part.text }
         : {
-            type: 'citation',
-            data: { hName: 'sup', hProperties: { dataCite: String(part.number) } },
-            children: [{ type: 'text', value: String(part.number) }],
+            type: "citation",
+            data: {
+              hName: "sup",
+              hProperties: { dataCite: String(part.number) },
+            },
+            children: [{ type: "text", value: String(part.number) }],
           },
     );
   });

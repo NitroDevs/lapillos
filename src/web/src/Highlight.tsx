@@ -1,6 +1,6 @@
-import { useContext, useEffect, useRef, useState, type RefObject } from 'react';
-import { StoneActionsContext } from './actions';
-import { countCharacters } from './highlights';
+import { useContext, useEffect, useRef, useState, type RefObject } from "react";
+import { StoneActionsContext } from "./actions";
+import { countCharacters } from "./highlights";
 
 /** The server takes no longer highlight than this. */
 const LONGEST_HIGHLIGHT = 1000;
@@ -21,7 +21,7 @@ const ROOM = 100;
 /** A copy of what a range holds, without what is not part of the text. */
 function readable(range: Range): DocumentFragment {
   const text = range.cloneContents();
-  text.querySelectorAll('.cite, .note, button').forEach((e) => e.remove());
+  text.querySelectorAll(".cite, .note, button").forEach((e) => e.remove());
   return text;
 }
 
@@ -30,15 +30,25 @@ function highlightIn(body: HTMLElement): Highlighted | null {
   const selection = getSelection();
   if (!selection || selection.isCollapsed || !selection.rangeCount) return null;
   const range = selection.getRangeAt(0).cloneRange();
-  const first = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement;
-  const section = first?.closest('.text > section');
-  if (!section || !body.contains(section) || first!.closest('.note, button')) return null;
+  const first =
+    range.startContainer instanceof Element
+      ? range.startContainer
+      : range.startContainer.parentElement;
+  const section = first?.closest(".text > section");
+  if (!section || !body.contains(section) || first!.closest(".note, button"))
+    return null;
   // Selecting a whole paragraph often ends at the start of whatever comes after it.
-  if (!section.contains(range.endContainer)) range.setEnd(section, section.childNodes.length);
+  if (!section.contains(range.endContainer))
+    range.setEnd(section, section.childNodes.length);
 
   const text = readable(range);
-  text.querySelectorAll('p, h1, h2, h3, h4, li, td, th').forEach((e) => e.append(' '));
-  const words = text.textContent!.replace(/\s+/g, ' ').trim().slice(0, LONGEST_HIGHLIGHT);
+  text
+    .querySelectorAll("p, h1, h2, h3, h4, li, td, th")
+    .forEach((e) => e.append(" "));
+  const words = text
+    .textContent!.replace(/\s+/g, " ")
+    .trim()
+    .slice(0, LONGEST_HIGHLIGHT);
   const last = [...range.getClientRects()].findLast((r) => r.width > 1);
   if (!/[\p{L}\p{N}]/u.test(words) || !last) return null;
   const frame = body.getBoundingClientRect();
@@ -46,9 +56,18 @@ function highlightIn(body: HTMLElement): Highlighted | null {
   before.setStart(section, 0);
   before.setEnd(range.startContainer, range.startOffset);
   const start = countCharacters(readable(before).textContent!);
-  const position = [...body.querySelectorAll(':scope > section')].indexOf(section);
+  const position = [...body.querySelectorAll(":scope > section")].indexOf(
+    section,
+  );
   const above = last.bottom + ROOM > frame.bottom;
-  return { section: position, words, start, left: last.left - frame.left, top: (above ? last.top : last.bottom) - frame.top + body.scrollTop, above };
+  return {
+    section: position,
+    words,
+    start,
+    left: last.left - frame.left,
+    top: (above ? last.top : last.bottom) - frame.top + body.scrollTop,
+    above,
+  };
 }
 
 interface HighlightButtonProps {
@@ -59,10 +78,16 @@ interface HighlightButtonProps {
 }
 
 /** Appears below text the reader selects, and makes a topic of it. */
-export function HighlightButton({ conceptId, body, busy }: HighlightButtonProps) {
+export function HighlightButton({
+  conceptId,
+  body,
+  busy,
+}: HighlightButtonProps) {
   const actions = useContext(StoneActionsContext);
   const [highlighted, setHighlighted] = useState<Highlighted | null>(null);
-  const [state, setState] = useState<'offered' | 'naming' | 'failed'>('offered');
+  const [state, setState] = useState<"offered" | "naming" | "failed">(
+    "offered",
+  );
   const naming = useRef(false);
 
   useEffect(() => {
@@ -74,22 +99,22 @@ export function HighlightButton({ conceptId, body, busy }: HighlightButtonProps)
       clearTimeout(timer);
       timer = setTimeout(() => {
         if (pressed || naming.current) return;
-        setState('offered');
+        setState("offered");
         setHighlighted(highlightIn(body.current!));
       }, 150);
     };
     // Only a mouse: a finger selects by holding and by handles, which tell the page nothing of when they let go.
-    const press = (e: PointerEvent) => (pressed = e.pointerType === 'mouse');
+    const press = (e: PointerEvent) => (pressed = e.pointerType === "mouse");
     const release = () => {
       pressed = false;
       look();
     };
     const listening = new AbortController();
     const options = { signal: listening.signal, capture: true };
-    document.addEventListener('selectionchange', look, options);
-    document.addEventListener('pointerdown', press, options);
-    document.addEventListener('pointerup', release, options);
-    document.addEventListener('pointercancel', release, options);
+    document.addEventListener("selectionchange", look, options);
+    document.addEventListener("pointerdown", press, options);
+    document.addEventListener("pointerup", release, options);
+    document.addEventListener("pointercancel", release, options);
     return () => {
       clearTimeout(timer);
       listening.abort();
@@ -100,10 +125,15 @@ export function HighlightButton({ conceptId, body, busy }: HighlightButtonProps)
 
   const explore = async (inBackground: boolean) => {
     naming.current = true;
-    setState('naming');
-    const made = await actions.openHighlight(conceptId, highlighted.section, highlighted, inBackground);
+    setState("naming");
+    const made = await actions.openHighlight(
+      conceptId,
+      highlighted.section,
+      highlighted,
+      inBackground,
+    );
     naming.current = false;
-    if (!made) return setState('failed');
+    if (!made) return setState("failed");
     getSelection()?.removeAllRanges();
     setHighlighted(null);
   };
@@ -112,24 +142,41 @@ export function HighlightButton({ conceptId, body, busy }: HighlightButtonProps)
     <div
       className="highlight"
       data-above={highlighted.above || undefined}
-      style={{ top: highlighted.top, '--at': `${highlighted.left}px` } as React.CSSProperties}
+      style={
+        {
+          top: highlighted.top,
+          "--at": `${highlighted.left}px`,
+        } as React.CSSProperties
+      }
       // Pressing a button would otherwise clear the selection.
       onPointerDown={(e) => e.preventDefault()}
       onMouseDown={(e) => e.preventDefault()}
     >
       <button
-        disabled={busy || state === 'naming'}
-        aria-label={state === 'offered' ? `Explore “${highlighted.words}” as its own topic` : undefined}
+        disabled={busy || state === "naming"}
+        aria-label={
+          state === "offered"
+            ? `Explore “${highlighted.words}” as its own topic`
+            : undefined
+        }
         onClick={(e) => void explore(e.ctrlKey || e.metaKey)}
       >
-        {state === 'naming' ? 'Finding its name…' : state === 'failed' ? "That didn't work. Try again" : (
+        {state === "naming" ? (
+          "Finding its name…"
+        ) : state === "failed" ? (
+          "That didn't work. Try again"
+        ) : (
           <>
             Explore <span>“{highlighted.words}”</span>
           </>
         )}
       </button>
-      {state === 'offered' && (
-        <button className="for-later" disabled={busy} onClick={() => void explore(true)}>
+      {state === "offered" && (
+        <button
+          className="for-later"
+          disabled={busy}
+          onClick={() => void explore(true)}
+        >
           For later
         </button>
       )}
@@ -138,7 +185,15 @@ export function HighlightButton({ conceptId, body, busy }: HighlightButtonProps)
 }
 
 /** Words highlighted before, which lead to the topic they became. Not a button, as that would not wrap with the text. */
-export function HighlightLink({ topicId, name, children }: { topicId: string; name: string; children: React.ReactNode }) {
+export function HighlightLink({
+  topicId,
+  name,
+  children,
+}: {
+  topicId: string;
+  name: string;
+  children: React.ReactNode;
+}) {
   const actions = useContext(StoneActionsContext);
   return (
     <mark
@@ -148,7 +203,7 @@ export function HighlightLink({ topicId, name, children }: { topicId: string; na
       // Edge and Chrome start no selection on something a press gives the focus to. The keyboard can still reach it.
       onMouseDown={(e) => {
         const mark = e.currentTarget;
-        mark.removeAttribute('tabindex');
+        mark.removeAttribute("tabindex");
         setTimeout(() => (mark.tabIndex = 0));
       }}
       onClick={() => {
@@ -156,7 +211,7 @@ export function HighlightLink({ topicId, name, children }: { topicId: string; na
         if (getSelection()?.isCollapsed) actions.open(topicId);
       }}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') actions.open(topicId);
+        if (e.key === "Enter") actions.open(topicId);
       }}
     >
       {children}

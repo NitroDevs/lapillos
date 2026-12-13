@@ -32,9 +32,9 @@ export interface SpendingView {
 
 /** Dollars, to the cent, or to a hundredth of a cent while under a dollar, as most of it is. */
 export function money(dollars: number): string {
-  if (dollars === 0) return '$0';
+  if (dollars === 0) return "$0";
   if (dollars < 1) return `$${dollars.toFixed(4)}`;
-  return `$${dollars.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `$${dollars.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 /** A count of tokens, short: 950, 12.3k, 4.5M. */
@@ -46,4 +46,6 @@ export function tokens(count: number): string {
 
 /** What a cost leaves out, if anything: calls to models with no price set. */
 export const unpricedNote = (cost: CostView) =>
-  cost.unpriced === 0 ? null : `${cost.unpriced} ${cost.unpriced === 1 ? 'call' : 'calls'} to a model with no price set, not counted`;
+  cost.unpriced === 0
+    ? null
+    : `${cost.unpriced} ${cost.unpriced === 1 ? "call" : "calls"} to a model with no price set, not counted`;

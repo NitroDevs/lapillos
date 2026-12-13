@@ -1,4 +1,4 @@
-import { useViewportStore } from '@xyflow/react';
+import { useViewportStore } from "@xyflow/react";
 
 const TILE = 760;
 
@@ -37,7 +37,9 @@ function Scatter({ x = 0, y = 0, zoom = 1 }) {
             rx={g.rx}
             ry={g.ry}
             transform={`rotate(${g.turn} ${g.cx} ${g.cy})`}
-            className={g.shade < 0.55 ? 'dark' : g.shade < 0.9 ? 'light' : 'green'}
+            className={
+              g.shade < 0.55 ? "dark" : g.shade < 0.9 ? "light" : "green"
+            }
           />
         ))}
       </pattern>

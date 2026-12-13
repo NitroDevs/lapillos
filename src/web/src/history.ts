@@ -1,5 +1,5 @@
-import type { JourneyHistory } from './ai';
-import type { KnowledgeJourney } from './journey';
+import type { JourneyHistory } from "./ai";
+import type { KnowledgeJourney } from "./journey";
 
 /** One step of a Replay: a Concept came to the map, or the reader went to one, or both. */
 export interface Moment {
@@ -19,7 +19,9 @@ export function momentsOf(history: JourneyHistory): Moment[] {
   const explored = new Set(history.explored.map((e) => e.conceptId));
   const events = [
     // A Concept opened at once is visited first, and written a few seconds later. It comes to the map with the visit.
-    ...history.visits.filter((v) => explored.has(v.conceptId)).map((v) => ({ ...v, isVisit: true })),
+    ...history.visits
+      .filter((v) => explored.has(v.conceptId))
+      .map((v) => ({ ...v, isVisit: true })),
     ...history.explored.map((e) => ({ ...e, isVisit: false })),
   ].map((e) => ({ ...e, at: Date.parse(e.at) }));
   events.sort((a, b) => a.at - b.at || Number(b.isVisit) - Number(a.isVisit));
@@ -33,36 +35,62 @@ export function momentsOf(history: JourneyHistory): Moment[] {
     if (!isVisit && !isNew) continue;
     onMap.add(conceptId);
     if (isVisit) placeId = conceptId;
-    moments.push({ at, conceptId, placeId: placeId ?? conceptId, isNew, isFirstVisit: isVisit && !visited.has(conceptId) });
+    moments.push({
+      at,
+      conceptId,
+      placeId: placeId ?? conceptId,
+      isNew,
+      isFirstVisit: isVisit && !visited.has(conceptId),
+    });
     if (isVisit) visited.add(conceptId);
   }
   return moments;
 }
 
 /** The journey as it was at one step. What came between two steps, such as Cross-links, belongs to the earlier one. */
-export function journeyAt(journey: KnowledgeJourney, history: JourneyHistory, moments: Moment[], step: number): KnowledgeJourney {
+export function journeyAt(
+  journey: KnowledgeJourney,
+  history: JourneyHistory,
+  moments: Moment[],
+  step: number,
+): KnowledgeJourney {
   const onMap = new Set(moments.slice(0, step + 1).map((m) => m.conceptId));
   const until = moments[step + 1]?.at ?? Infinity;
-  const linked = new Set(history.crossLinks.filter((l) => Date.parse(l.at) < until).map((l) => l.id));
+  const linked = new Set(
+    history.crossLinks.filter((l) => Date.parse(l.at) < until).map((l) => l.id),
+  );
   return {
     ...journey,
     concepts: Object.fromEntries(
-      Object.entries(journey.concepts).flatMap(([id, c]) => (onMap.has(id) ? [[id, { ...c, opened: true }]] : [])),
+      Object.entries(journey.concepts).flatMap(([id, c]) =>
+        onMap.has(id) ? [[id, { ...c, opened: true }]] : [],
+      ),
     ),
-    crossLinks: journey.crossLinks.filter((l) => linked.has(l.id) && onMap.has(l.from) && onMap.has(l.to)),
+    crossLinks: journey.crossLinks.filter(
+      (l) => linked.has(l.id) && onMap.has(l.from) && onMap.has(l.to),
+    ),
   };
 }
 
 /** One step in words. */
-export function describe({ conceptId, placeId, isNew, isFirstVisit }: Moment, { concepts }: KnowledgeJourney, history: JourneyHistory) {
+export function describe(
+  { conceptId, placeId, isNew, isFirstVisit }: Moment,
+  { concepts }: KnowledgeJourney,
+  history: JourneyHistory,
+) {
   const { name, origin, parentId } = concepts[conceptId];
-  if (!isNew) return isFirstVisit ? `You opened ${name}` : `You went back to ${name}`;
+  if (!isNew)
+    return isFirstVisit ? `You opened ${name}` : `You went back to ${name}`;
   if (parentId === null) return `You started with ${name}`;
   const parent = concepts[parentId].name;
   const words = history.explored.find((e) => e.conceptId === conceptId)?.words;
   const how =
-    origin === 'Highlight' && words ? `from “${words}” in ${parent}`
-    : origin === 'Suggested' ? `suggested in ${parent}`
-    : `from your text in ${parent}`;
-  return conceptId === placeId ? `You explored ${name}, ${how}` : `${name} joined in the background, ${how}`;
+    origin === "Highlight" && words
+      ? `from “${words}” in ${parent}`
+      : origin === "Suggested"
+        ? `suggested in ${parent}`
+        : `from your text in ${parent}`;
+  return conceptId === placeId
+    ? `You explored ${name}, ${how}`
+    : `${name} joined in the background, ${how}`;
 }

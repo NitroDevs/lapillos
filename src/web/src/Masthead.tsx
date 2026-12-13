@@ -1,8 +1,8 @@
-import { useEffect, useId, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Logo } from './Logo';
-import { People } from './People';
-import { signOutHere, useIsAdmin, useSignedIn, You } from './SignIn';
+import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Logo } from "./Logo";
+import { People } from "./People";
+import { signOutHere, useIsAdmin, useSignedIn, You } from "./SignIn";
 
 /** One choice in the Menu: an action, or a file to download. */
 export interface MenuItem {
@@ -32,12 +32,18 @@ export function Masthead({ onHome, items }: Props) {
   const [showingYou, setShowingYou] = useState(false);
   const [showingPeople, setShowingPeople] = useState(false);
   // With no sign-in, everyone is the owner: there is nobody to invite.
-  const people = isAdmin && signedIn && signedIn.status.mode !== 'none';
+  const people = isAdmin && signedIn && signedIn.status.mode !== "none";
   const all: MenuItem[] = [
     ...items.filter((item) => isAdmin || !item.adminOnly),
-    ...(people ? [{ label: 'People', onSelect: () => setShowingPeople(true) }] : []),
-    ...(signedIn ? [{ label: 'You', onSelect: () => setShowingYou(true) }] : []),
-    ...(signedIn?.status.mode === 'links' ? [{ label: 'Sign out', onSelect: () => void signOutHere() }] : []),
+    ...(people
+      ? [{ label: "People", onSelect: () => setShowingPeople(true) }]
+      : []),
+    ...(signedIn
+      ? [{ label: "You", onSelect: () => setShowingYou(true) }]
+      : []),
+    ...(signedIn?.status.mode === "links"
+      ? [{ label: "Sign out", onSelect: () => void signOutHere() }]
+      : []),
   ];
   return (
     // A div, so that styles for the library's list of subjects, a nav, leave it alone.
@@ -60,8 +66,16 @@ export function Masthead({ onHome, items }: Props) {
       </a>
       <Menu items={all} />
       {/* Outside the masthead, whose styles aren't meant for a dialog. */}
-      {showingYou && createPortal(<You onClose={() => setShowingYou(false)} />, document.body)}
-      {showingPeople && createPortal(<People onClose={() => setShowingPeople(false)} />, document.body)}
+      {showingYou &&
+        createPortal(
+          <You onClose={() => setShowingYou(false)} />,
+          document.body,
+        )}
+      {showingPeople &&
+        createPortal(
+          <People onClose={() => setShowingPeople(false)} />,
+          document.body,
+        )}
     </div>
   );
 }
@@ -80,34 +94,44 @@ function Menu({ items }: { items: MenuItem[] }) {
     };
     // Before the map hears it: Escape here closes the menu, and goes no further.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== "Escape") return;
       e.stopPropagation();
       setOpen(false);
       button.current?.focus();
     };
-    document.addEventListener('pointerdown', onPress, true);
-    document.addEventListener('keydown', onKey, true);
+    document.addEventListener("pointerdown", onPress, true);
+    document.addEventListener("keydown", onKey, true);
     return () => {
-      document.removeEventListener('pointerdown', onPress, true);
-      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener("pointerdown", onPress, true);
+      document.removeEventListener("keydown", onKey, true);
     };
   }, [open]);
 
   return (
     <div className="site-menu" ref={menu}>
-      <button ref={button} aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}>
+      <button
+        ref={button}
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen((o) => !o)}
+      >
         Menu
       </button>
       <ul id={id} hidden={!open} aria-label="Menu">
         {items.map((item) => (
           <li key={item.label}>
             {item.download ? (
-              <a href={item.download} download title={item.title} onClick={() => setOpen(false)}>
+              <a
+                href={item.download}
+                download
+                title={item.title}
+                onClick={() => setOpen(false)}
+              >
                 {item.label}
               </a>
             ) : (
               <button
-                className={item.danger ? 'danger' : undefined}
+                className={item.danger ? "danger" : undefined}
                 title={item.title}
                 onClick={() => {
                   setOpen(false);

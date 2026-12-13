@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ConceptError, fetchHistory, type JourneyHistory } from './ai';
-import { describe, journeyAt, momentsOf, type Moment } from './history';
-import type { KnowledgeJourney } from './journey';
-import { prefersReducedMotion } from './motion';
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ConceptError, fetchHistory, type JourneyHistory } from "./ai";
+import { describe, journeyAt, momentsOf, type Moment } from "./history";
+import type { KnowledgeJourney } from "./journey";
+import { prefersReducedMotion } from "./motion";
 
 /** How long each step stays, so that a short journey can be followed and a long one does not drag on. */
 const pace = (steps: number) => Math.max(700, Math.min(1800, 45_000 / steps));
@@ -13,7 +13,10 @@ export function useReplay(
   /** Called with the Concept a step is about, for every step but the first. */
   onStep: (conceptId: string) => void,
 ) {
-  const [story, setStory] = useState<{ history: JourneyHistory; moments: Moment[] } | null>(null);
+  const [story, setStory] = useState<{
+    history: JourneyHistory;
+    moments: Moment[];
+  } | null>(null);
   const [step, setStep] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +44,9 @@ export function useReplay(
   const start = async () => {
     try {
       const history = await fetchHistory(journey.id);
-      const explored = history.explored.filter((e) => journey.concepts[e.conceptId]);
+      const explored = history.explored.filter(
+        (e) => journey.concepts[e.conceptId],
+      );
       const known = { ...history, explored };
       const moments = momentsOf(known);
       if (!moments.length) return false;
@@ -51,13 +56,14 @@ export function useReplay(
       setIsPlaying(!prefersReducedMotion());
       return true;
     } catch (e) {
-      setError(e instanceof ConceptError ? e.message : 'Something went wrong.');
+      setError(e instanceof ConceptError ? e.message : "Something went wrong.");
       return false;
     }
   };
 
   const then = useMemo(
-    () => (story ? journeyAt(journey, story.history, story.moments, step) : null),
+    () =>
+      story ? journeyAt(journey, story.history, story.moments, step) : null,
     [journey, story, step],
   );
 
@@ -65,7 +71,7 @@ export function useReplay(
     /** The journey as it was, or null when not replaying. */
     then,
     moment: story?.moments[step] ?? null,
-    caption: story ? describe(story.moments[step], journey, story.history) : '',
+    caption: story ? describe(story.moments[step], journey, story.history) : "",
     step,
     last,
     isPlaying,
@@ -87,21 +93,39 @@ export function useReplay(
   };
 }
 
-export function ReplayBar({ replay, onDone }: { replay: ReturnType<typeof useReplay>; onDone: () => void }) {
+export function ReplayBar({
+  replay,
+  onDone,
+}: {
+  replay: ReturnType<typeof useReplay>;
+  onDone: () => void;
+}) {
   const { moment, caption, step, last, isPlaying } = replay;
-  const when = new Date(moment!.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  const when = new Date(moment!.at).toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
   return (
     <section className="replay" aria-label="Replay">
       <p>
         <strong>{caption}</strong>
         <span>
-          <time dateTime={new Date(moment!.at).toISOString()}>{when}</time>, step {step + 1} of {last + 1}
+          <time dateTime={new Date(moment!.at).toISOString()}>{when}</time>,
+          step {step + 1} of {last + 1}
         </span>
       </p>
       <div>
-        <button onClick={replay.togglePlaying} aria-label={isPlaying ? 'Pause' : 'Play'} title="Space">
+        <button
+          onClick={replay.togglePlaying}
+          aria-label={isPlaying ? "Pause" : "Play"}
+          title="Space"
+        >
           <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d={isPlaying ? 'M4 3h3v10H4zM9 3h3v10H9z' : 'M4.5 2.5l9 5.5-9 5.5z'} />
+            <path
+              d={
+                isPlaying ? "M4 3h3v10H4zM9 3h3v10H9z" : "M4.5 2.5l9 5.5-9 5.5z"
+              }
+            />
           </svg>
         </button>
         <input

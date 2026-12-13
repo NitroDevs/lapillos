@@ -1,20 +1,36 @@
-import { useEffect, useRef, useState } from 'react';
-import { addressOf } from './address';
+import { useEffect, useRef, useState } from "react";
+import { addressOf } from "./address";
 import {
-  ConceptError, findJourneys, importJourney, searchConcepts,
-  type JourneySummary, type LibraryPage, type SearchResult, type Subject,
-} from './ai';
-import { DeleteJourney } from './DeleteJourney';
-import { Masthead } from './Masthead';
-import { Costs } from './Costs';
-import { Models } from './Models';
-import { AGES, ago, byPeriod, conceptCount, SORTS, SUBJECTS, WHOLE_LIBRARY, type LibraryView } from './shelf';
-import { excerptParts } from './search';
+  ConceptError,
+  findJourneys,
+  importJourney,
+  searchConcepts,
+  type JourneySummary,
+  type LibraryPage,
+  type SearchResult,
+  type Subject,
+} from "./ai";
+import { DeleteJourney } from "./DeleteJourney";
+import { Masthead } from "./Masthead";
+import { Costs } from "./Costs";
+import { Models } from "./Models";
+import {
+  AGES,
+  ago,
+  byPeriod,
+  conceptCount,
+  SORTS,
+  SUBJECTS,
+  WHOLE_LIBRARY,
+  type LibraryView,
+} from "./shelf";
+import { excerptParts } from "./search";
 
 /** The server gives no more results than this for one search. */
 const MOST_FOUND = 30;
 
-const messageOf = (error: unknown) => (error instanceof ConceptError ? error.message : 'Something went wrong.');
+const messageOf = (error: unknown) =>
+  error instanceof ConceptError ? error.message : "Something went wrong.";
 
 interface Props {
   view: LibraryView;
@@ -29,8 +45,16 @@ interface Props {
 }
 
 /** Every Knowledge Journey: to browse by Subject and age, to search, and to clear out. */
-export function Library({ view, onView, onOpen, onNew, onHome, leaving, error }: Props) {
-  const searching = view.search.trim() !== '';
+export function Library({
+  view,
+  onView,
+  onOpen,
+  onNew,
+  onHome,
+  leaving,
+  error,
+}: Props) {
+  const searching = view.search.trim() !== "";
   const { page, pageError, loadingMore, more, remove } = useJourneys(view);
   const { found, searchError } = useSearch(view);
   const [deleting, setDeleting] = useState<JourneySummary | null>(null);
@@ -54,21 +78,37 @@ export function Library({ view, onView, onOpen, onNew, onHome, leaving, error }:
   const all = page?.subjects.reduce((sum, s) => sum + s.count, 0) ?? 0;
   const narrowed = view.subject !== null || view.age !== null;
   const counts = (Object.keys(SUBJECTS) as Subject[])
-    .map((subject) => ({ subject, count: page?.subjects.find((s) => s.subject === subject)?.count ?? 0 }))
+    .map((subject) => ({
+      subject,
+      count: page?.subjects.find((s) => s.subject === subject)?.count ?? 0,
+    }))
     .filter(({ subject, count }) => count > 0 || view.subject === subject);
-  const withCount = (name: string, count: number) => (searching || !page ? name : `${name} (${count})`);
+  const withCount = (name: string, count: number) =>
+    searching || !page ? name : `${name} (${count})`;
   const problem = importError ?? error ?? pageError ?? searchError;
 
   return (
-    <main className="library" data-leaving={leaving || undefined} inert={leaving}>
+    <main
+      className="library"
+      data-leaving={leaving || undefined}
+      inert={leaving}
+    >
       {/* Leaving, the map's own is already in its place. */}
       {!leaving && (
         <Masthead
           onHome={onHome}
           items={[
-            { label: 'New journey', onSelect: onNew },
-            { label: 'AI models', onSelect: () => setChoosingModel(true), adminOnly: true },
-            { label: 'Costs', onSelect: () => setShowingCosts(true), adminOnly: true },
+            { label: "New journey", onSelect: onNew },
+            {
+              label: "AI models",
+              onSelect: () => setChoosingModel(true),
+              adminOnly: true,
+            },
+            {
+              label: "Costs",
+              onSelect: () => setShowingCosts(true),
+              adminOnly: true,
+            },
           ]}
         />
       )}
@@ -78,34 +118,47 @@ export function Library({ view, onView, onOpen, onNew, onHome, leaving, error }:
           type="search"
           value={view.search}
           onChange={(e) => change({ search: e.target.value })}
-          onKeyDown={(e) => e.key === 'Enter' && found?.[0] && onOpen(found[0].journeyId, found[0].conceptId)}
+          onKeyDown={(e) =>
+            e.key === "Enter" &&
+            found?.[0] &&
+            onOpen(found[0].journeyId, found[0].conceptId)
+          }
           placeholder="Search everything you’ve explored"
           aria-label="Search your journeys"
           autoComplete="off"
         />
         <label className="import" aria-disabled={importing || undefined}>
-          {importing ? 'Importing…' : 'Import journey'}
+          {importing ? "Importing…" : "Import journey"}
           <input
             type="file"
             accept=".json,application/json"
             disabled={importing}
             onChange={(e) => {
               void importFile(e.target.files?.[0]);
-              e.target.value = '';
+              e.target.value = "";
             }}
           />
         </label>
-        <button className="new" onClick={onNew}>New journey</button>
+        <button className="new" onClick={onNew}>
+          New journey
+        </button>
       </header>
 
       <nav aria-label="Subjects">
-        <button aria-pressed={view.subject === null} onClick={() => change({ subject: null })}>
+        <button
+          aria-pressed={view.subject === null}
+          onClick={() => change({ subject: null })}
+        >
           <i />
           All subjects
           {!searching && page && <span>{all}</span>}
         </button>
         {counts.map(({ subject, count }) => (
-          <button key={subject} aria-pressed={view.subject === subject} onClick={() => change({ subject })}>
+          <button
+            key={subject}
+            aria-pressed={view.subject === subject}
+            onClick={() => change({ subject })}
+          >
             <i data-subject={subject} />
             {SUBJECTS[subject]}
             {!searching && page && <span>{count}</span>}
@@ -117,35 +170,80 @@ export function Library({ view, onView, onOpen, onNew, onHome, leaving, error }:
         <div className="sorting">
           <p role="status">
             {searching
-              ? found && (found.length >= MOST_FOUND ? `The ${MOST_FOUND} best matches` : `${conceptCount(found.length)} found`)
-              : page && `${page.total} ${page.total === 1 ? 'journey' : 'journeys'}`}
+              ? found &&
+                (found.length >= MOST_FOUND
+                  ? `The ${MOST_FOUND} best matches`
+                  : `${conceptCount(found.length)} found`)
+              : page &&
+                `${page.total} ${page.total === 1 ? "journey" : "journeys"}`}
           </p>
           {/* Stands in for the list of Subjects where there is no room for it. */}
           <Choice<Subject>
             className="subject"
             label="Subject"
-            none={withCount('All subjects', all)}
-            options={Object.fromEntries(counts.map((c) => [c.subject, withCount(SUBJECTS[c.subject], c.count)]))}
+            none={withCount("All subjects", all)}
+            options={Object.fromEntries(
+              counts.map((c) => [
+                c.subject,
+                withCount(SUBJECTS[c.subject], c.count),
+              ]),
+            )}
             value={view.subject}
             onChange={(subject) => change({ subject })}
           />
-          <Choice label="Last added to" none="Any time" options={AGES} value={view.age} onChange={(age) => change({ age })} />
+          <Choice
+            label="Last added to"
+            none="Any time"
+            options={AGES}
+            value={view.age}
+            onChange={(age) => change({ age })}
+          />
           {!searching && (
-            <Choice label="Order" options={SORTS} value={view.sort} onChange={(sort) => change({ sort: sort ?? 'Latest' })} />
+            <Choice
+              label="Order"
+              options={SORTS}
+              value={view.sort}
+              onChange={(sort) => change({ sort: sort ?? "Latest" })}
+            />
           )}
         </div>
         {problem && <p role="alert">{problem}</p>}
 
         {searching
-          ? found && <Found text={view.search} narrowed={narrowed} results={found} onOpen={onOpen} />
-          : page && <Shelves view={view} journeys={page.journeys} onOpen={onOpen} onDelete={setDeleting} />}
+          ? found && (
+              <Found
+                text={view.search}
+                narrowed={narrowed}
+                results={found}
+                onOpen={onOpen}
+              />
+            )
+          : page && (
+              <Shelves
+                view={view}
+                journeys={page.journeys}
+                onOpen={onOpen}
+                onDelete={setDeleting}
+              />
+            )}
 
         {narrowed && (searching ? found?.length === 0 : page?.total === 0) && (
-          <button className="widen" onClick={() => onView({ ...WHOLE_LIBRARY, search: view.search, sort: view.sort })}>
+          <button
+            className="widen"
+            onClick={() =>
+              onView({ ...WHOLE_LIBRARY, search: view.search, sort: view.sort })
+            }
+          >
             Look in all subjects and times
           </button>
         )}
-        {!searching && page && page.journeys.length < page.total && <More onMore={more} loading={loadingMore} failed={pageError !== null} />}
+        {!searching && page && page.journeys.length < page.total && (
+          <More
+            onMore={more}
+            loading={loadingMore}
+            failed={pageError !== null}
+          />
+        )}
       </div>
 
       {deleting && (
@@ -176,14 +274,26 @@ interface ChoiceProps<K extends string> {
   onChange: (value: K | null) => void;
 }
 
-function Choice<K extends string>({ className, label, none, options, value, onChange }: ChoiceProps<K>) {
+function Choice<K extends string>({
+  className,
+  label,
+  none,
+  options,
+  value,
+  onChange,
+}: ChoiceProps<K>) {
   return (
     <label className={className}>
       {label}
-      <select value={value ?? ''} onChange={(e) => onChange((e.target.value || null) as K | null)}>
+      <select
+        value={value ?? ""}
+        onChange={(e) => onChange((e.target.value || null) as K | null)}
+      >
         {none && <option value="">{none}</option>}
         {(Object.keys(options) as K[]).map((key) => (
-          <option key={key} value={key}>{options[key]}</option>
+          <option key={key} value={key}>
+            {options[key]}
+          </option>
         ))}
       </select>
     </label>
@@ -200,27 +310,48 @@ interface ShelvesProps {
 /** Journeys in order, under the stretch of time they belong to when the order is by date. */
 function Shelves({ view, journeys, onOpen, onDelete }: ShelvesProps) {
   if (journeys.length === 0) {
-    return <p>{view.subject || view.age ? 'No journeys here.' : 'No journeys yet. Start one, and it is kept here.'}</p>;
+    return (
+      <p>
+        {view.subject || view.age
+          ? "No journeys here."
+          : "No journeys yet. Start one, and it is kept here."}
+      </p>
+    );
   }
-  const dated = view.sort === 'Latest' || view.sort === 'Oldest';
-  const groups = dated ? byPeriod(journeys, new Date()) : [{ period: null, journeys }];
+  const dated = view.sort === "Latest" || view.sort === "Oldest";
+  const groups = dated
+    ? byPeriod(journeys, new Date())
+    : [{ period: null, journeys }];
   return groups.map((group) => (
     <section key={group.period} aria-label={group.period ?? SORTS[view.sort]}>
       {group.period && <h2>{group.period}</h2>}
       <ul>
         {group.journeys.map((j) => (
           <li key={j.id}>
-            <a href={addressOf(j.id)} onClick={(e) => follow(e, () => onOpen(j.id))}>
+            <a
+              href={addressOf(j.id)}
+              onClick={(e) => follow(e, () => onOpen(j.id))}
+            >
               <Pebble journey={j} />
               <strong>{j.name}</strong>
               {j.summary && <p>{j.summary}</p>}
-              {j.includes.length > 0 && <p className="includes">{includes(j)}</p>}
+              {j.includes.length > 0 && (
+                <p className="includes">{includes(j)}</p>
+              )}
               <small>
-                {j.explored === 0 ? 'Not written yet' : conceptCount(j.explored)}, {ago(j.updatedAt)}
+                {j.explored === 0
+                  ? "Not written yet"
+                  : conceptCount(j.explored)}
+                , {ago(j.updatedAt)}
                 {j.subject && !view.subject && `, ${SUBJECTS[j.subject]}`}
               </small>
             </a>
-            <button className="delete" onClick={() => onDelete(j)} aria-label={`Delete ${j.name}`} title="Delete">
+            <button
+              className="delete"
+              onClick={() => onDelete(j)}
+              aria-label={`Delete ${j.name}`}
+              title="Delete"
+            >
               <svg viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5M6.8 7v3.8M9.2 7v3.8" />
               </svg>
@@ -237,30 +368,44 @@ function Pebble({ journey }: { journey: JourneySummary }) {
   const size = Math.min(44, 12 + 6 * Math.log2(journey.explored + 1));
   return (
     <span className="pebble" aria-hidden="true">
-      <i data-subject={journey.subject ?? undefined} style={{ width: size, height: size * 0.86 }} />
+      <i
+        data-subject={journey.subject ?? undefined}
+        style={{ width: size, height: size * 0.86 }}
+      />
     </span>
   );
 }
 
 function includes({ includes: names, explored }: JourneySummary) {
   const others = explored - 1 - names.length;
-  return `With ${names.join(', ')}${others > 0 ? ` and ${others} more` : ''}`;
+  return `With ${names.join(", ")}${others > 0 ? ` and ${others} more` : ""}`;
 }
 
 /** Fetches the next page as it comes into view. After a failure it waits to be pressed. */
-function More({ onMore, loading, failed }: { onMore: () => void; loading: boolean; failed: boolean }) {
+function More({
+  onMore,
+  loading,
+  failed,
+}: {
+  onMore: () => void;
+  loading: boolean;
+  failed: boolean;
+}) {
   const button = useRef<HTMLButtonElement>(null);
   const latest = useRef(onMore);
   latest.current = onMore;
   useEffect(() => {
     if (loading || failed) return;
-    const watcher = new IntersectionObserver(([entry]) => entry.isIntersecting && latest.current(), { rootMargin: '600px' });
+    const watcher = new IntersectionObserver(
+      ([entry]) => entry.isIntersecting && latest.current(),
+      { rootMargin: "600px" },
+    );
     watcher.observe(button.current!);
     return () => watcher.disconnect();
   }, [loading, failed]);
   return (
     <button ref={button} className="widen" onClick={onMore} disabled={loading}>
-      {loading ? 'Loading…' : 'Show more'}
+      {loading ? "Loading…" : "Show more"}
     </button>
   );
 }
@@ -285,7 +430,13 @@ function useJourneys({ subject, age, sort }: LibraryView) {
           if (skip === 0 || !shown) return next;
           // One that changed meanwhile may have moved onto this page.
           const known = new Set(shown.journeys.map((j) => j.id));
-          return { ...next, journeys: [...shown.journeys, ...next.journeys.filter((j) => !known.has(j.id))] };
+          return {
+            ...next,
+            journeys: [
+              ...shown.journeys,
+              ...next.journeys.filter((j) => !known.has(j.id)),
+            ],
+          };
         });
       },
       (e) => {
@@ -301,13 +452,24 @@ function useJourneys({ subject, age, sort }: LibraryView) {
   }, [subject, age, sort]);
 
   const remove = (gone: JourneySummary) =>
-    setPage((shown) => shown && {
-      total: shown.total - 1,
-      subjects: shown.subjects.map((s) => (s.subject === gone.subject ? { ...s, count: s.count - 1 } : s)),
-      journeys: shown.journeys.filter((j) => j.id !== gone.id),
-    });
+    setPage(
+      (shown) =>
+        shown && {
+          total: shown.total - 1,
+          subjects: shown.subjects.map((s) =>
+            s.subject === gone.subject ? { ...s, count: s.count - 1 } : s,
+          ),
+          journeys: shown.journeys.filter((j) => j.id !== gone.id),
+        },
+    );
 
-  return { page, pageError, loadingMore, more: () => load(page?.journeys.length ?? 0), remove };
+  return {
+    page,
+    pageError,
+    loadingMore,
+    more: () => load(page?.journeys.length ?? 0),
+    remove,
+  };
 }
 
 /** Results for the words typed so far, or null while the first are on their way. */
@@ -346,18 +508,31 @@ interface FoundProps {
 
 /** Explored Concepts that match a search. Each opens its journey at that Concept. */
 function Found({ text, narrowed, results, onOpen }: FoundProps) {
-  if (results.length === 0) return <p>No explored concept {narrowed && 'here '}mentions “{text.trim()}”.</p>;
+  if (results.length === 0)
+    return (
+      <p>
+        No explored concept {narrowed && "here "}mentions “{text.trim()}”.
+      </p>
+    );
   return (
     <ul className="found" aria-label="Concepts found">
       {results.map((r) => (
         <li key={r.conceptId}>
-          <a href={addressOf(r.journeyId, r.conceptId)} onClick={(e) => follow(e, () => onOpen(r.journeyId, r.conceptId))}>
+          <a
+            href={addressOf(r.journeyId, r.conceptId)}
+            onClick={(e) => follow(e, () => onOpen(r.journeyId, r.conceptId))}
+          >
             <strong>{r.name}</strong>
             <small>
-              {r.route.length > 0 ? r.route.join(' › ') : 'Start of its journey'}, {ago(r.exploredAt)}
+              {r.route.length > 0
+                ? r.route.join(" › ")
+                : "Start of its journey"}
+              , {ago(r.exploredAt)}
             </small>
             <q>
-              {excerptParts(r.excerpt).map((part, i) => (part.match ? <mark key={i}>{part.text}</mark> : part.text))}
+              {excerptParts(r.excerpt).map((part, i) =>
+                part.match ? <mark key={i}>{part.text}</mark> : part.text,
+              )}
             </q>
           </a>
         </li>

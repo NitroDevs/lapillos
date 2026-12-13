@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { ConceptError, deleteJourney } from './ai';
+import { useEffect, useRef, useState } from "react";
+import { ConceptError, deleteJourney } from "./ai";
 
 interface Props {
   journeyId: string;
@@ -11,7 +11,13 @@ interface Props {
 }
 
 /** Asks before deleting a whole Knowledge Journey, which cannot be undone. */
-export function DeleteJourney({ journeyId, name, explored, onDeleted, onCancel }: Props) {
+export function DeleteJourney({
+  journeyId,
+  name,
+  explored,
+  onDeleted,
+  onCancel,
+}: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -27,7 +33,7 @@ export function DeleteJourney({ journeyId, name, explored, onDeleted, onCancel }
       await deleteJourney(journeyId);
       onDeleted();
     } catch (e) {
-      setError(e instanceof ConceptError ? e.message : 'Something went wrong.');
+      setError(e instanceof ConceptError ? e.message : "Something went wrong.");
       setDeleting(false);
     }
   };
@@ -45,14 +51,14 @@ export function DeleteJourney({ journeyId, name, explored, onDeleted, onCancel }
       <h2 id="confirm-title">Delete “{name}” for good?</h2>
       <p>
         {explored === 0
-          ? 'Nothing in it has been written yet.'
-          : `${explored === 1 ? 'Its one explored concept goes' : `All ${explored} explored concepts go`} with it, with their text and Cross-links.`}{' '}
+          ? "Nothing in it has been written yet."
+          : `${explored === 1 ? "Its one explored concept goes" : `All ${explored} explored concepts go`} with it, with their text and Cross-links.`}{" "}
         This can’t be undone.
       </p>
       {error && <p role="alert">{error}</p>}
       <div>
         <button className="danger" onClick={confirm} disabled={deleting}>
-          {deleting ? 'Deleting…' : 'Delete journey'}
+          {deleting ? "Deleting…" : "Delete journey"}
         </button>
         <button onClick={onCancel} disabled={deleting} autoFocus>
           Keep it

@@ -8,20 +8,20 @@
 // is missing, or when the database's migration has changed. The screenshots are taken from a copy, with the scripted
 // model, so taking them again costs nothing.
 
-import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
-import { fileURLToPath } from 'node:url';
-import { chromium } from '@playwright/test';
-import { createLogger, createServer } from 'vite';
-import { samples } from './samples.mjs';
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
+import { chromium } from "@playwright/test";
+import { createLogger, createServer } from "vite";
+import { samples } from "./samples.mjs";
 
-const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
-const server = join(repo, 'src/Lapillos');
-const showcase = join(server, 'data/showcase.db');
-const out = join(repo, 'docs/screenshots');
+const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+const server = join(repo, "src/Lapillos");
+const showcase = join(server, "data/showcase.db");
+const out = join(repo, "docs/screenshots");
 // Away from the ports used in development and by the end-to-end tests.
 const API_PORT = 5190;
 const WEB_PORT = 5193;
@@ -34,26 +34,37 @@ const log = (...args) => console.log(new Date().toLocaleTimeString(), ...args);
 
 async function runApp(database, env) {
   log(`starting the server on ${database}`);
-  const dotnet = spawn('dotnet', ['run', '--project', server, '--no-launch-profile'], {
-    env: { ...process.env, ASPNETCORE_URLS: api, Database__Path: database, ...env },
-    stdio: ['ignore', 'pipe', 'pipe'],
-    detached: process.platform !== 'win32',
-  });
-  let output = '';
-  dotnet.stdout.on('data', (d) => (output += d));
-  dotnet.stderr.on('data', (d) => (output += d));
+  const dotnet = spawn(
+    "dotnet",
+    ["run", "--project", server, "--no-launch-profile"],
+    {
+      env: {
+        ...process.env,
+        ASPNETCORE_URLS: api,
+        Database__Path: database,
+        ...env,
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+      detached: process.platform !== "win32",
+    },
+  );
+  let output = "";
+  dotnet.stdout.on("data", (d) => (output += d));
+  dotnet.stderr.on("data", (d) => (output += d));
   let exited = false;
-  dotnet.on('exit', () => (exited = true));
+  dotnet.on("exit", () => (exited = true));
   const stopServer = () => {
     if (exited) return;
-    if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(dotnet.pid), '/t', '/f']);
+    if (process.platform === "win32")
+      spawnSync("taskkill", ["/pid", String(dotnet.pid), "/t", "/f"]);
     else process.kill(-dotnet.pid);
   };
-  process.on('exit', stopServer);
+  process.on("exit", stopServer);
 
-  for (const started = Date.now(); ; ) {
+  for (const started = Date.now(); ;) {
     if (exited) throw new Error(`The server stopped:\n${output}`);
-    if (Date.now() - started > 180_000) throw new Error(`The server didn't start:\n${output}`);
+    if (Date.now() - started > 180_000)
+      throw new Error(`The server didn't start:\n${output}`);
     try {
       if ((await fetch(`${api}/api/journeys`)).ok) break;
     } catch {
@@ -63,13 +74,14 @@ async function runApp(database, env) {
   }
 
   // The browser's harmless "ResizeObserver loop" warnings, which the dev server repeats, are left out.
-  const logger = createLogger('warn');
+  const logger = createLogger("warn");
   const error = logger.error;
-  logger.error = (message, options) => message.includes('ResizeObserver loop') || error(message, options);
+  logger.error = (message, options) =>
+    message.includes("ResizeObserver loop") || error(message, options);
   const vite = await createServer({
-    root: join(repo, 'src/web'),
+    root: join(repo, "src/web"),
     customLogger: logger,
-    server: { port: WEB_PORT, strictPort: true, proxy: { '/api': api } },
+    server: { port: WEB_PORT, strictPort: true, proxy: { "/api": api } },
   });
   await vite.listen();
   return {
@@ -86,15 +98,22 @@ async function runApp(database, env) {
 // ---- Building the sample journeys
 
 const migration = () =>
-  readdirSync(join(server, 'Migrations')).find((f) => /^\d+_\w+\.cs$/.test(f) && !f.endsWith('.Designer.cs'))?.replace(/\.cs$/, '');
+  readdirSync(join(server, "Migrations"))
+    .find((f) => /^\d+_\w+\.cs$/.test(f) && !f.endsWith(".Designer.cs"))
+    ?.replace(/\.cs$/, "");
 
 function needsBuilding() {
-  if (process.argv.includes('--build')) return 'asked for';
+  if (process.argv.includes("--build")) return "asked for";
   if (!existsSync(showcase)) return `${showcase} is missing`;
   const db = new DatabaseSync(showcase, { readOnly: true });
   try {
-    const built = db.prepare('SELECT MigrationId FROM __EFMigrationsHistory').all().map((r) => r.MigrationId);
-    return built.length === 1 && built[0] === migration() ? null : `the migration is now ${migration()}`;
+    const built = db
+      .prepare("SELECT MigrationId FROM __EFMigrationsHistory")
+      .all()
+      .map((r) => r.MigrationId);
+    return built.length === 1 && built[0] === migration()
+      ? null
+      : `the migration is now ${migration()}`;
   } finally {
     db.close();
   }
@@ -103,140 +122,209 @@ function needsBuilding() {
 async function call(path, init = {}) {
   const response = await fetch(`${api}/api/journeys${path}`, {
     ...init,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { "Content-Type": "application/json" },
     body: init.json === undefined ? undefined : JSON.stringify(init.json),
   });
-  if (!response.ok) throw new Error(`${init.method ?? 'GET'} ${path} answered ${response.status}`);
+  if (!response.ok)
+    throw new Error(
+      `${init.method ?? "GET"} ${path} answered ${response.status}`,
+    );
   return response;
 }
 
 /** Asks for writing and waits until it is all written and saved. */
 async function ask(journeyId, conceptId, kind, json) {
-  const text = await (await call(`/${journeyId}/concepts/${conceptId}/${kind}`, { method: 'POST', json })).text();
-  const events = text.split('\n').filter(Boolean).map((line) => JSON.parse(line));
-  const failed = events.find((e) => e.type === 'error');
+  const text = await (
+    await call(`/${journeyId}/concepts/${conceptId}/${kind}`, {
+      method: "POST",
+      json,
+    })
+  ).text();
+  const events = text
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+  const failed = events.find((e) => e.type === "error");
   if (failed) throw new Error(`${kind} failed: ${failed.message}`);
-  if (events.at(-1)?.type !== 'done') throw new Error(`${kind} stopped before it was done`);
+  if (events.at(-1)?.type !== "done")
+    throw new Error(`${kind} stopped before it was done`);
 }
 
 const journeyOf = async (id) => (await call(`/${id}`)).json();
 
 async function untilWritten(journeyId) {
-  for (const started = Date.now(); Date.now() - started < 120_000; await new Promise((r) => setTimeout(r, 1000)))
+  for (
+    const started = Date.now();
+    Date.now() - started < 120_000;
+    await new Promise((r) => setTimeout(r, 1000))
+  )
     if (!(await journeyOf(journeyId)).concepts.some((c) => c.writing)) return;
-  throw new Error('Still writing after two minutes');
+  throw new Error("Still writing after two minutes");
 }
 
 /** Selects the first of these words found in the Concept's first Section, as a reader's drag would. */
 async function highlight(page, journeyId, words) {
   await page.goto(`${web}/journeys/${journeyId}`);
   const card = page.locator('article.card[aria-hidden="false"]');
-  await card.locator('.text > section').first().waitFor();
-  const found = await card.locator('.text > section').first().evaluate((section, words) => {
-    for (const word of words) {
-      const walker = document.createTreeWalker(section, NodeFilter.SHOW_TEXT);
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        const at = node.textContent.indexOf(word);
-        if (at < 0) continue;
-        const range = document.createRange();
-        range.setStart(node, at);
-        range.setEnd(node, at + word.length);
-        getSelection().removeAllRanges();
-        getSelection().addRange(range);
-        return word;
+  await card.locator(".text > section").first().waitFor();
+  const found = await card
+    .locator(".text > section")
+    .first()
+    .evaluate((section, words) => {
+      for (const word of words) {
+        const walker = document.createTreeWalker(section, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const at = node.textContent.indexOf(word);
+          if (at < 0) continue;
+          const range = document.createRange();
+          range.setStart(node, at);
+          range.setEnd(node, at + word.length);
+          getSelection().removeAllRanges();
+          getSelection().addRange(range);
+          return word;
+        }
       }
-    }
-    return null;
-  }, words);
-  if (!found) return log(`  none of ${words.join(', ')} is in the text, so nothing is highlighted`);
+      return null;
+    }, words);
+  if (!found)
+    return log(
+      `  none of ${words.join(", ")} is in the text, so nothing is highlighted`,
+    );
   log(`  highlighting ${found}`);
   const before = (await journeyOf(journeyId)).concepts.length;
-  await card.getByRole('button', { name: /^Explore “/ }).click({ modifiers: ['Control'] });
-  for (const started = Date.now(); (await journeyOf(journeyId)).concepts.length === before; await page.waitForTimeout(500))
-    if (Date.now() - started > 30_000) return log(`  highlighting ${found} made no new topic`);
+  await card
+    .getByRole("button", { name: /^Explore “/ })
+    .click({ modifiers: ["Control"] });
+  for (
+    const started = Date.now();
+    (await journeyOf(journeyId)).concepts.length === before;
+    await page.waitForTimeout(500)
+  )
+    if (Date.now() - started > 30_000)
+      return log(`  highlighting ${found} made no new topic`);
   await untilWritten(journeyId);
 }
 
 async function buildSample(sample, browser) {
   log(`${sample.concept}: starting`);
-  const journey = await (await call('', { method: 'POST', json: { concept: sample.concept, useWikipedia: !!sample.wikipedia } })).json();
+  const journey = await (
+    await call("", {
+      method: "POST",
+      json: { concept: sample.concept, useWikipedia: !!sample.wikipedia },
+    })
+  ).json();
   const id = journey.id;
   let here = journey.rootId;
-  await ask(id, here, 'explore');
-  await call(`/${id}/last-read`, { method: 'PUT', json: { conceptId: here } });
+  await ask(id, here, "explore");
+  await call(`/${id}/last-read`, { method: "PUT", json: { conceptId: here } });
 
   const unexplored = async () =>
-    (await journeyOf(id)).concepts.filter((c) => c.parentId === here && c.status === 'Unexplored');
+    (await journeyOf(id)).concepts.filter(
+      (c) => c.parentId === here && c.status === "Unexplored",
+    );
   for (const step of sample.steps ?? []) {
     if (step.later) {
       const topics = (await unexplored()).slice(0, step.later);
-      log(`${sample.concept}: for later, ${topics.map((c) => c.name).join(', ')}`);
-      await Promise.all(topics.map((c) => ask(id, c.id, 'explore')));
+      log(
+        `${sample.concept}: for later, ${topics.map((c) => c.name).join(", ")}`,
+      );
+      await Promise.all(topics.map((c) => ask(id, c.id, "explore")));
     } else if (step.follow) {
       const [topic] = await unexplored();
       log(`${sample.concept}: following ${topic.name}`);
-      await ask(id, topic.id, 'explore');
+      await ask(id, topic.id, "explore");
       here = topic.id;
-      await call(`/${id}/last-read`, { method: 'PUT', json: { conceptId: here } });
+      await call(`/${id}/last-read`, {
+        method: "PUT",
+        json: { conceptId: here },
+      });
     } else if (step.back) {
       here = (await journeyOf(id)).concepts.find((c) => c.id === here).parentId;
-      await call(`/${id}/last-read`, { method: 'PUT', json: { conceptId: here } });
+      await call(`/${id}/last-read`, {
+        method: "PUT",
+        json: { conceptId: here },
+      });
     } else if (step.ask) {
       log(`${sample.concept}: asking ${step.ask}`);
-      await ask(id, here, 'question', { question: step.ask });
+      await ask(id, here, "question", { question: step.ask });
     } else if (step.highlight) {
-      const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+      const page = await browser.newPage({
+        viewport: { width: 1280, height: 800 },
+      });
       await highlight(page, id, step.highlight);
       await page.close();
     } else throw new Error(`Unknown step ${JSON.stringify(step)}`);
   }
-  log(`${sample.concept}: done, ${(await journeyOf(id)).concepts.filter((c) => c.status === 'Reading').length} explored`);
+  log(
+    `${sample.concept}: done, ${(await journeyOf(id)).concepts.filter((c) => c.status === "Reading").length} explored`,
+  );
   return id;
 }
 
 /** Moves every time in a journey by this many seconds. */
 function shift(db, journeyId, seconds) {
-  const by = `${seconds >= 0 ? '+' : ''}${seconds} seconds`;
-  const move = (column) => `${column} = strftime('%Y-%m-%d %H:%M:%f', ${column}, '${by}')`;
+  const by = `${seconds >= 0 ? "+" : ""}${seconds} seconds`;
+  const move = (column) =>
+    `${column} = strftime('%Y-%m-%d %H:%M:%f', ${column}, '${by}')`;
   const sections =
-    'SELECT s.Id FROM Sections s JOIN Concepts c ON c.Id IN (s.ConceptId, s.EarlierConceptId) WHERE c.JourneyId = $j';
-  db.prepare(`UPDATE Journeys SET ${move('StartedAt')}, ${move('UpdatedAt')} WHERE Id = $j`).run({ j: journeyId });
-  db.prepare(`UPDATE Concepts SET ${move('SuggestedAt')}, ${move('ExploredAt')}, ${move('OpenedAt')} WHERE JourneyId = $j`).run({ j: journeyId });
-  db.prepare(`UPDATE CrossLinks SET ${move('CreatedAt')} WHERE JourneyId = $j`).run({ j: journeyId });
-  db.prepare(`UPDATE Visits SET ${move('At')} WHERE JourneyId = $j`).run({ j: journeyId });
-  db.prepare(`UPDATE ModelCalls SET ${move('At')} WHERE JourneyId = $j`).run({ j: journeyId });
-  db.prepare(`UPDATE Sections SET ${move('WrittenAt')} WHERE Id IN (${sections})`).run({ j: journeyId });
-  db.prepare(`UPDATE Highlights SET ${move('CreatedAt')} WHERE SectionId IN (${sections})`).run({ j: journeyId });
-  db.prepare(`UPDATE Passages SET ${move('RetrievedAt')} WHERE SectionId IN (${sections})`).run({ j: journeyId });
+    "SELECT s.Id FROM Sections s JOIN Concepts c ON c.Id IN (s.ConceptId, s.EarlierConceptId) WHERE c.JourneyId = $j";
+  db.prepare(
+    `UPDATE Journeys SET ${move("StartedAt")}, ${move("UpdatedAt")} WHERE Id = $j`,
+  ).run({ j: journeyId });
+  db.prepare(
+    `UPDATE Concepts SET ${move("SuggestedAt")}, ${move("ExploredAt")}, ${move("OpenedAt")} WHERE JourneyId = $j`,
+  ).run({ j: journeyId });
+  db.prepare(
+    `UPDATE CrossLinks SET ${move("CreatedAt")} WHERE JourneyId = $j`,
+  ).run({ j: journeyId });
+  db.prepare(`UPDATE Visits SET ${move("At")} WHERE JourneyId = $j`).run({
+    j: journeyId,
+  });
+  db.prepare(`UPDATE ModelCalls SET ${move("At")} WHERE JourneyId = $j`).run({
+    j: journeyId,
+  });
+  db.prepare(
+    `UPDATE Sections SET ${move("WrittenAt")} WHERE Id IN (${sections})`,
+  ).run({ j: journeyId });
+  db.prepare(
+    `UPDATE Highlights SET ${move("CreatedAt")} WHERE SectionId IN (${sections})`,
+  ).run({ j: journeyId });
+  db.prepare(
+    `UPDATE Passages SET ${move("RetrievedAt")} WHERE SectionId IN (${sections})`,
+  ).run({ j: journeyId });
 }
 
 const dbId = (id) => id.toUpperCase();
 
 const removeDatabase = (path) => {
-  for (const file of [path, `${path}-wal`, `${path}-shm`]) rmSync(file, { force: true });
+  for (const file of [path, `${path}-wal`, `${path}-shm`])
+    rmSync(file, { force: true });
 };
 
 async function build() {
   // Built aside, so that a build that fails never passes for a finished one.
-  const building = join(server, 'data/showcase-building.db');
+  const building = join(server, "data/showcase-building.db");
   removeDatabase(building);
   // In development, so that the server reads the AI provider's key from user secrets. The writing limit is raised for
   // the length of the build only.
   const browser = await chromium.launch();
   const app = await runApp(building, {
-    ASPNETCORE_ENVIRONMENT: 'Development',
-    WritingLimit__PerHour: '1000',
-    WritingLimit__AtOnce: '6',
+    ASPNETCORE_ENVIRONMENT: "Development",
+    WritingLimit__PerHour: "1000",
+    WritingLimit__AtOnce: "6",
   });
   const built = [];
   try {
     // Two journeys at a time, each with up to three requests at once.
     const queue = [...samples];
-    await Promise.all([0, 1].map(async () => {
-      for (let sample; (sample = queue.shift()); ) built.push({ id: await buildSample(sample, browser), sample });
-    }));
+    await Promise.all(
+      [0, 1].map(async () => {
+        for (let sample; (sample = queue.shift());)
+          built.push({ id: await buildSample(sample, browser), sample });
+      }),
+    );
   } catch (error) {
-    console.error(app.output().split('\n').slice(-40).join('\n'));
+    console.error(app.output().split("\n").slice(-40).join("\n"));
     throw error;
   } finally {
     await browser.close();
@@ -245,10 +333,18 @@ async function build() {
 
   // Each journey as if last added to daysAgo before the newest.
   const db = new DatabaseSync(building);
-  const newest = Date.parse(`${db.prepare('SELECT max(UpdatedAt) AS at FROM Journeys').get().at}Z`);
+  const newest = Date.parse(
+    `${db.prepare("SELECT max(UpdatedAt) AS at FROM Journeys").get().at}Z`,
+  );
   for (const { id, sample } of built) {
-    const updated = Date.parse(`${db.prepare('SELECT UpdatedAt FROM Journeys WHERE Id = ?').get(dbId(id)).UpdatedAt}Z`);
-    shift(db, dbId(id), Math.round((newest - updated) / 1000 - sample.daysAgo * 86_400));
+    const updated = Date.parse(
+      `${db.prepare("SELECT UpdatedAt FROM Journeys WHERE Id = ?").get(dbId(id)).UpdatedAt}Z`,
+    );
+    shift(
+      db,
+      dbId(id),
+      Math.round((newest - updated) / 1000 - sample.daysAgo * 86_400),
+    );
   }
   removeDatabase(showcase);
   db.exec(`VACUUM INTO '${showcase.replaceAll("'", "''")}'`);
@@ -266,9 +362,12 @@ function freshCopy() {
   source.exec(`VACUUM INTO '${copy.replaceAll("'", "''")}'`);
   source.close();
   const db = new DatabaseSync(copy);
-  const newest = Date.parse(`${db.prepare('SELECT max(UpdatedAt) AS at FROM Journeys').get().at}Z`);
+  const newest = Date.parse(
+    `${db.prepare("SELECT max(UpdatedAt) AS at FROM Journeys").get().at}Z`,
+  );
   const by = Math.round((Date.now() - 60_000 - newest) / 1000);
-  for (const { Id } of db.prepare('SELECT Id FROM Journeys').all()) shift(db, Id, by);
+  for (const { Id } of db.prepare("SELECT Id FROM Journeys").all())
+    shift(db, Id, by);
   db.close();
   return copy;
 }
@@ -277,8 +376,11 @@ async function shoot() {
   const database = freshCopy();
   // Nothing is written while the screenshots are taken, but the scripted model and Wikipedia make sure of it.
   const browser = await chromium.launch();
-  const app = await runApp(database, { LanguageModel: 'Scripted', Wikipedia__Scripted: 'true' });
-  const journeys = (await (await call('')).json()).journeys;
+  const app = await runApp(database, {
+    LanguageModel: "Scripted",
+    Wikipedia__Scripted: "true",
+  });
+  const journeys = (await (await call("")).json()).journeys;
   const journeyId = (name) => {
     const found = journeys.find((j) => j.name === name);
     if (!found) throw new Error(`No sample journey ${name}`);
@@ -292,12 +394,22 @@ async function shoot() {
   };
 
   // Replay waits to be played when motion is reduced, and nothing else moves while the screenshot is taken.
-  const desktop = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1.5, reducedMotion: 'reduce' };
-  const phone = { viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, reducedMotion: 'reduce' };
+  const desktop = {
+    viewport: { width: 1280, height: 800 },
+    deviceScaleFactor: 1.5,
+    reducedMotion: "reduce",
+  };
+  const phone = {
+    viewport: { width: 390, height: 780 },
+    deviceScaleFactor: 2,
+    hasTouch: true,
+    isMobile: true,
+    reducedMotion: "reduce",
+  };
 
   const open = async (options, path) => {
     const page = await (await browser.newContext(options)).newPage();
-    page.on('pageerror', (e) => log('page error:', e.message));
+    page.on("pageerror", (e) => log("page error:", e.message));
     await page.goto(web + path);
     await settle(page);
     return page;
@@ -305,13 +417,13 @@ async function shoot() {
   /** Opens the journey at its starting Concept. */
   const openJourney = async (options, name) => {
     const page = await open(options, `/journeys/${journeyId(name)}`);
-    if ((await card(page).locator('h1').innerText()) !== name) {
-      await page.getByRole('button', { name: /^(Whole map|Map)$/ }).click();
+    if ((await card(page).locator("h1").innerText()) !== name) {
+      await page.getByRole("button", { name: /^(Whole map|Map)$/ }).click();
       await settle(page);
-      await page.locator('button.pebble', { hasText: name }).first().click();
+      await page.locator("button.pebble", { hasText: name }).first().click();
       await settle(page);
     }
-    await card(page).locator('.text p').first().waitFor();
+    await card(page).locator(".text p").first().waitFor();
     // Away from anything that reacts to the pointer.
     await page.mouse.move(5, 400);
     await settle(page);
@@ -320,49 +432,58 @@ async function shoot() {
   /** Scrolls the card's text until this is near its top. */
   const scrollTo = (locator, gap) =>
     locator.evaluate((e, gap) => {
-      const text = e.closest('.text');
-      text.scrollTop += e.getBoundingClientRect().top - text.getBoundingClientRect().top - gap;
+      const text = e.closest(".text");
+      text.scrollTop +=
+        e.getBoundingClientRect().top - text.getBoundingClientRect().top - gap;
     }, gap);
 
   try {
-    let page = await openJourney(desktop, 'Coffee');
-    await shot(page, 'reading');
+    let page = await openJourney(desktop, "Coffee");
+    await shot(page, "reading");
 
-    await scrollTo(card(page).locator('.text > section').last(), 40);
+    await scrollTo(card(page).locator(".text > section").last(), 40);
     await settle(page);
-    await shot(page, 'question');
+    await shot(page, "question");
 
-    await page.getByRole('button', { name: 'Whole map', exact: true }).click();
+    await page.getByRole("button", { name: "Whole map", exact: true }).click();
     await settle(page);
     // Lets go of the Concept the map opened at, so that no stone is dimmed.
-    await page.keyboard.press('Escape');
+    await page.keyboard.press("Escape");
     await page.mouse.move(5, 400);
     await settle(page);
-    await shot(page, 'map');
+    await shot(page, "map");
 
-    await page.getByRole('button', { name: 'Replay' }).click();
-    const replay = page.getByRole('region', { name: 'Replay' });
-    const slider = replay.getByRole('slider', { name: 'Step' });
-    await slider.fill(String(Math.ceil(Number(await slider.getAttribute('max')) * 0.6)));
+    await page.getByRole("button", { name: "Replay" }).click();
+    const replay = page.getByRole("region", { name: "Replay" });
+    const slider = replay.getByRole("slider", { name: "Step" });
+    await slider.fill(
+      String(Math.ceil(Number(await slider.getAttribute("max")) * 0.6)),
+    );
     await settle(page);
-    await shot(page, 'replay');
+    await shot(page, "replay");
 
-    page = await openJourney(desktop, 'Magna Carta');
-    await card(page).getByRole('button', { name: /^Wikipedia passage/ }).nth(1).click();
+    page = await openJourney(desktop, "Magna Carta");
+    await card(page)
+      .getByRole("button", { name: /^Wikipedia passage/ })
+      .nth(1)
+      .click();
     await settle(page);
-    await shot(page, 'citation');
+    await shot(page, "citation");
 
-    page = await open(desktop, '/journeys');
-    await shot(page, 'library');
+    page = await open(desktop, "/journeys");
+    await shot(page, "library");
 
-    page = await openJourney(phone, 'Black holes');
-    await shot(page, 'phone-reading');
-    await scrollTo(card(page).getByRole('navigation', { name: 'Related topics' }), 90);
+    page = await openJourney(phone, "Black holes");
+    await shot(page, "phone-reading");
+    await scrollTo(
+      card(page).getByRole("navigation", { name: "Related topics" }),
+      90,
+    );
     await settle(page);
-    await shot(page, 'phone-topics');
+    await shot(page, "phone-topics");
 
-    page = await open(phone, '/journeys');
-    await shot(page, 'phone-library');
+    page = await open(phone, "/journeys");
+    await shot(page, "phone-library");
   } finally {
     await browser.close();
     await app.stop();

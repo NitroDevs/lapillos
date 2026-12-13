@@ -1,8 +1,14 @@
 // The client side of /api. Asking about a Concept answers with one JSON event per line.
-import type { JourneyCostsView, SpendingView } from './spending';
+import type { JourneyCostsView, SpendingView } from "./spending";
 
-export type ExplorationStatus = 'Unexplored' | 'Loading' | 'Reading';
-export type RequestKind = 'explore' | 'tellMeMore' | 'moreTopics' | 'question' | 'ownTopic' | 'highlight';
+export type ExplorationStatus = "Unexplored" | "Loading" | "Reading";
+export type RequestKind =
+  | "explore"
+  | "tellMeMore"
+  | "moreTopics"
+  | "question"
+  | "ownTopic"
+  | "highlight";
 
 /** What some kinds of request need to say. */
 export interface Details {
@@ -20,7 +26,7 @@ export interface Details {
 export const LONGEST_QUESTION = 300;
 
 /** How a Concept came to be on the map. From a whole Section or a Highlight, the reader thought of it. */
-export type ConceptOrigin = 'Start' | 'Suggested' | 'Section' | 'Highlight';
+export type ConceptOrigin = "Start" | "Suggested" | "Section" | "Highlight";
 
 /** A Concept that something in a text leads to. */
 export interface TopicView {
@@ -67,10 +73,11 @@ export interface CrossLink {
 
 /** Where a Passage comes from. */
 /** The name the server gives a Passage's Source for this web app: Wikipedia, Zotero, or another Source's own. */
-export type Source = 'Wikipedia' | 'Zotero' | (string & {});
+export type Source = "Wikipedia" | "Zotero" | (string & {});
 
 /** What a Source gave a Section. */
-export type SourceUse = 'Off' | 'Cited' | 'NothingSuitable' | 'Unreachable' | 'TooSlow' | 'Limited';
+export type SourceUse =
+  "Off" | "Cited" | "NothingSuitable" | "Unreachable" | "TooSlow" | "Limited";
 
 /**
  * A numbered piece of a Wikipedia article, or of a reference in the reader's Zotero library, that a Section cites.
@@ -145,7 +152,11 @@ export interface JourneyView {
 
 /** When each part of a journey came to the map, and where the reader went. Times are ISO 8601. */
 export interface JourneyHistory {
-  explored: { conceptId: string; at: string; /** The highlighted words that first led to it. */ words: string | null }[];
+  explored: {
+    conceptId: string;
+    at: string;
+    /** The highlighted words that first led to it. */ words: string | null;
+  }[];
   visits: { conceptId: string; at: string }[];
   crossLinks: { id: string; at: string }[];
 }
@@ -165,13 +176,22 @@ export interface SearchResult {
 
 /** The broad field a journey belongs to, judged by the AI from its starting Concept. */
 export type Subject =
-  | 'EarthAndSpace' | 'LivingThings' | 'PhysicsAndChemistry' | 'MathsAndComputing' | 'Technology' | 'MindAndBody'
-  | 'History' | 'Society' | 'Arts' | 'IdeasAndBeliefs' | 'EverydayLife';
+  | "EarthAndSpace"
+  | "LivingThings"
+  | "PhysicsAndChemistry"
+  | "MathsAndComputing"
+  | "Technology"
+  | "MindAndBody"
+  | "History"
+  | "Society"
+  | "Arts"
+  | "IdeasAndBeliefs"
+  | "EverydayLife";
 
-export type JourneySort = 'Latest' | 'Oldest' | 'Largest' | 'Name';
+export type JourneySort = "Latest" | "Oldest" | "Largest" | "Name";
 
 /** How long ago a journey last changed. */
-export type JourneyAge = 'PastWeek' | 'PastMonth' | 'PastYear' | 'Older';
+export type JourneyAge = "PastWeek" | "PastMonth" | "PastYear" | "Older";
 
 /** A journey as the Library shows it. */
 export interface JourneySummary {
@@ -200,10 +220,10 @@ export interface LibraryFilter {
 }
 
 export type ConceptEvent =
-  | { type: 'text'; chunk: string }
-  | { type: 'asset'; asset: AssetView }
+  | { type: "text"; chunk: string }
+  | { type: "asset"; asset: AssetView }
   | {
-      type: 'textComplete';
+      type: "textComplete";
       writtenAt: string;
       wikipedia: SourceUse;
       zotero?: SourceUse;
@@ -212,16 +232,21 @@ export type ConceptEvent =
       model?: string | null;
       provider?: string | null;
     }
-  | { type: 'connected'; summary: string; concepts: ConceptView[]; crossLinks: CrossLink[] }
-  | { type: 'alreadyOnMap'; conceptId: string; crossLink: CrossLink | null };
+  | {
+      type: "connected";
+      summary: string;
+      concepts: ConceptView[];
+      crossLinks: CrossLink[];
+    }
+  | { type: "alreadyOnMap"; conceptId: string; crossLink: CrossLink | null };
 
 /** What the server says while it writes a Concept afresh. Nothing is saved until 'refreshed'. */
 export type RefreshEvent =
-  | { type: 'rewriting'; section: number }
-  | { type: 'text'; chunk: string }
-  | { type: 'asset'; asset: AssetView }
-  | { type: 'rewritten'; section: number }
-  | { type: 'refreshed'; version: number; writtenAt: string };
+  | { type: "rewriting"; section: number }
+  | { type: "text"; chunk: string }
+  | { type: "asset"; asset: AssetView }
+  | { type: "rewritten"; section: number }
+  | { type: "refreshed"; version: number; writtenAt: string };
 
 /** Who wrote some of a Version's Sections. */
 export interface WriterView {
@@ -242,8 +267,13 @@ export interface VersionView {
 type WireEvent =
   | ConceptEvent
   | RefreshEvent
-  | { type: 'done' }
-  | { type: 'error'; message: string; code?: string | null; provider?: string | null };
+  | { type: "done" }
+  | {
+      type: "error";
+      message: string;
+      code?: string | null;
+      provider?: string | null;
+    };
 
 /** A failure whose message can be shown as it is. */
 export class ConceptError extends Error {}
@@ -256,43 +286,61 @@ export class SignInExpiredError extends ConceptError {}
 
 /** Where the server's database stands. 'held' when the server can't use it, and waits to be told what to do. */
 export interface DatabaseStatus {
-  state: 'ready' | 'held';
+  state: "ready" | "held";
   file: string;
   /** The version in the file: 0 when made before databases had one, null when it isn't a database. */
   version: number | null;
   /** The version this build reads. */
   supportedVersion: number;
-  problem: 'unstamped' | 'older' | 'newer' | 'unreadable' | null;
+  problem: "unstamped" | "older" | "newer" | "unreadable" | null;
   /** Why it can't be used, for the reader. */
   message: string | null;
   size: number | null;
   modifiedAt: string | null;
   /** What was done since the server started, if anything. */
-  replaced: { action: 'deleted' | 'renamed'; renamedTo: string | null; at: string; atStartup: boolean } | null;
+  replaced: {
+    action: "deleted" | "renamed";
+    renamedTo: string | null;
+    at: string;
+    atStartup: boolean;
+  } | null;
   /** With sign-in on, the choices need the code the server printed in its log. Missing from servers that don't say. */
   codeRequired?: boolean;
 }
 
 const databaseHeld = new EventTarget();
 /** Heard when a request finds the server holding its database, as when another tab started a newer build. */
-export function onDatabaseHeld(listener: (status: DatabaseStatus) => void): () => void {
-  const heard = (e: Event) => listener((e as CustomEvent<DatabaseStatus>).detail);
-  databaseHeld.addEventListener('held', heard);
-  return () => databaseHeld.removeEventListener('held', heard);
+export function onDatabaseHeld(
+  listener: (status: DatabaseStatus) => void,
+): () => void {
+  const heard = (e: Event) =>
+    listener((e as CustomEvent<DatabaseStatus>).detail);
+  databaseHeld.addEventListener("held", heard);
+  return () => databaseHeld.removeEventListener("held", heard);
 }
 
-export const fetchDatabase = async (): Promise<DatabaseStatus> => (await request('/api/database')).json();
+export const fetchDatabase = async (): Promise<DatabaseStatus> =>
+  (await request("/api/database")).json();
 
 /** The held database as it is, zipped, to keep before it is replaced. With sign-in on, it needs the server's code. */
 export const databaseCopyUrl = (code?: string) =>
-  `/api/database/copy${code?.trim() ? `?code=${encodeURIComponent(code.trim())}` : ''}`;
+  `/api/database/copy${code?.trim() ? `?code=${encodeURIComponent(code.trim())}` : ""}`;
 
 /**
  * Replaces the held database with a new, empty one: renaming keeps it beside the new one, deleting doesn't. The server
  * asks for its file name, to be sure, and with sign-in on for the code it printed in its log.
  */
-export const replaceDatabase = async (how: 'rename' | 'delete', file: string, code?: string): Promise<DatabaseStatus> =>
-  (await answer(`/api/database/${how}`, { method: 'POST', json: { confirm: file, code: code?.trim() || undefined } })).json();
+export const replaceDatabase = async (
+  how: "rename" | "delete",
+  file: string,
+  code?: string,
+): Promise<DatabaseStatus> =>
+  (
+    await answer(`/api/database/${how}`, {
+      method: "POST",
+      json: { confirm: file, code: code?.trim() || undefined },
+    })
+  ).json();
 
 /** The server refused, with a code saying why, as `{ code, message }`. */
 export class RefusedError extends ConceptError {
@@ -309,20 +357,29 @@ async function answer(url: string, init: CallOptions = {}): Promise<Response> {
   const { json, ...rest } = init;
   const response = await send(url, {
     ...rest,
-    ...(json !== undefined && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(json) }),
+    ...(json !== undefined && {
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(json),
+    }),
   });
   if (!response.ok) {
-    const refused: { code?: string; message?: string } | null = await response.json().catch(() => null);
-    const message = refused?.message ?? `The Lapillos server didn't answer properly (${response.status}).`;
-    throw refused?.code ? new RefusedError(message, refused.code) : new ConceptError(message);
+    const refused: { code?: string; message?: string } | null = await response
+      .json()
+      .catch(() => null);
+    const message =
+      refused?.message ??
+      `The Lapillos server didn't answer properly (${response.status}).`;
+    throw refused?.code
+      ? new RefusedError(message, refused.code)
+      : new ConceptError(message);
   }
   return response;
 }
 
 // ---- Sign-in: see docs/sign-in-and-sharing.md
 
-export type SignInMode = 'none' | 'access' | 'links';
-export type Role = 'admin' | 'reader';
+export type SignInMode = "none" | "access" | "links";
+export type Role = "admin" | "reader";
 
 /** Someone who can use the app. */
 export interface Person {
@@ -364,39 +421,56 @@ export interface InviteLook {
   email: string | null;
 }
 
-export const fetchSignIn = async (): Promise<SignInStatus> => (await answer('/api/sign-in')).json();
+export const fetchSignIn = async (): Promise<SignInStatus> =>
+  (await answer("/api/sign-in")).json();
 
 export const lookAtInvite = async (token: string): Promise<InviteLook> =>
-  (await answer('/api/invites/look', { method: 'POST', json: { token } })).json();
+  (
+    await answer("/api/invites/look", { method: "POST", json: { token } })
+  ).json();
 
 /** Uses the invite: makes the Person and, with the app's own sign-in, signs this browser in as them. */
-export const acceptInvite = async (token: string, name: string, email?: string): Promise<Person> =>
-  (await answer('/api/invites/accept', { method: 'POST', json: { token, name, email: email?.trim() || undefined } })).json();
+export const acceptInvite = async (
+  token: string,
+  name: string,
+  email?: string,
+): Promise<Person> =>
+  (
+    await answer("/api/invites/accept", {
+      method: "POST",
+      json: { token, name, email: email?.trim() || undefined },
+    })
+  ).json();
 
 export const signOut = async () => {
-  await answer('/api/sign-out', { method: 'POST' });
+  await answer("/api/sign-out", { method: "POST" });
 };
 
 export const rename = async (name: string): Promise<Person> =>
-  (await answer('/api/me', { method: 'PUT', json: { name } })).json();
+  (await answer("/api/me", { method: "PUT", json: { name } })).json();
 
-export const fetchSessions = async (): Promise<SessionView[]> => (await answer('/api/me/sessions')).json();
+export const fetchSessions = async (): Promise<SessionView[]> =>
+  (await answer("/api/me/sessions")).json();
 
 export const endSession = async (id: string) => {
-  await answer(`/api/me/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  await answer(`/api/me/sessions/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
 };
 
 export const endOtherSessions = async () => {
-  await answer('/api/me/sessions/end-others', { method: 'POST' });
+  await answer("/api/me/sessions/end-others", { method: "POST" });
 };
 
 /** Uses a sign-in link an admin copied: signs this browser in as its Person. */
 export const signInWithLink = async (token: string): Promise<Person> =>
-  (await answer('/api/sign-in/link', { method: 'POST', json: { token } })).json();
+  (
+    await answer("/api/sign-in/link", { method: "POST", json: { token } })
+  ).json();
 
 // ---- Admins' invites and People
 
-export type InviteState = 'open' | 'used' | 'expired' | 'revoked';
+export type InviteState = "open" | "used" | "expired" | "revoked";
 
 /** A Person named on something, such as who made an invite. */
 export interface PersonName {
@@ -437,46 +511,83 @@ export interface PersonListed extends Person {
   removedAt: string | null;
 }
 
-export const fetchInvites = async (): Promise<Invite[]> => (await answer('/api/admin/invites')).json();
+export const fetchInvites = async (): Promise<Invite[]> =>
+  (await answer("/api/admin/invites")).json();
 
-export const makeInvite = async (invite: { role: Role; days?: number; note?: string; email?: string }): Promise<MadeInvite> =>
-  (await answer('/api/admin/invites', {
-    method: 'POST',
-    json: { ...invite, note: invite.note?.trim() || undefined, email: invite.email?.trim() || undefined },
-  })).json();
+export const makeInvite = async (invite: {
+  role: Role;
+  days?: number;
+  note?: string;
+  email?: string;
+}): Promise<MadeInvite> =>
+  (
+    await answer("/api/admin/invites", {
+      method: "POST",
+      json: {
+        ...invite,
+        note: invite.note?.trim() || undefined,
+        email: invite.email?.trim() || undefined,
+      },
+    })
+  ).json();
 
 /** A new link for an open invite. The old one stops working. */
 export const newInviteLink = async (id: string): Promise<MadeInvite> =>
-  (await answer(`/api/admin/invites/${encodeURIComponent(id)}/link`, { method: 'POST' })).json();
+  (
+    await answer(`/api/admin/invites/${encodeURIComponent(id)}/link`, {
+      method: "POST",
+    })
+  ).json();
 
 export const revokeInvite = async (id: string) => {
-  await answer(`/api/admin/invites/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  await answer(`/api/admin/invites/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
 };
 
-export const fetchPeople = async (): Promise<PersonListed[]> => (await answer('/api/admin/people')).json();
+export const fetchPeople = async (): Promise<PersonListed[]> =>
+  (await answer("/api/admin/people")).json();
 
-export const changePerson = async (id: string, change: { role?: Role; name?: string; email?: string }): Promise<Person> =>
-  (await answer(`/api/admin/people/${encodeURIComponent(id)}`, { method: 'PUT', json: change })).json();
+export const changePerson = async (
+  id: string,
+  change: { role?: Role; name?: string; email?: string },
+): Promise<Person> =>
+  (
+    await answer(`/api/admin/people/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      json: change,
+    })
+  ).json();
 
 /** A one-time sign-in link for someone, to send them. */
-export const copySignInLink = async (id: string): Promise<{ link: string; expiresAt: string }> =>
-  (await answer(`/api/admin/people/${encodeURIComponent(id)}/sign-in-link`, { method: 'POST' })).json();
+export const copySignInLink = async (
+  id: string,
+): Promise<{ link: string; expiresAt: string }> =>
+  (
+    await answer(`/api/admin/people/${encodeURIComponent(id)}/sign-in-link`, {
+      method: "POST",
+    })
+  ).json();
 
 /** Ends all of someone's sessions. */
 export const signPersonOut = async (id: string) => {
-  await answer(`/api/admin/people/${encodeURIComponent(id)}/sign-out`, { method: 'POST' });
+  await answer(`/api/admin/people/${encodeURIComponent(id)}/sign-out`, {
+    method: "POST",
+  });
 };
 
 export const removePerson = async (id: string) => {
-  await answer(`/api/admin/people/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  await answer(`/api/admin/people/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
 };
 
 const signInExpired = new EventTarget();
 
 /** Calls back once a request finds the sign-in has run out. Returns a function that stops it. */
 export function onSignInExpired(listener: () => void): () => void {
-  signInExpired.addEventListener('expired', listener);
-  return () => signInExpired.removeEventListener('expired', listener);
+  signInExpired.addEventListener("expired", listener);
+  return () => signInExpired.removeEventListener("expired", listener);
 }
 
 /**
@@ -486,28 +597,44 @@ export function onSignInExpired(listener: () => void): () => void {
  */
 async function send(url: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
-  headers.set('X-Requested-With', 'XMLHttpRequest');
+  headers.set("X-Requested-With", "XMLHttpRequest");
   let response: Response;
   try {
     response = await fetch(url, { ...init, headers });
   } catch (error) {
     if (init.signal?.aborted) throw error;
-    throw new ConceptError("Couldn't reach the Lapillos server. Is it running?");
+    throw new ConceptError(
+      "Couldn't reach the Lapillos server. Is it running?",
+    );
   }
   if (response.status === 401) {
-    signInExpired.dispatchEvent(new Event('expired'));
-    throw new SignInExpiredError('Your sign-in has run out. Load the page again to sign in.');
+    signInExpired.dispatchEvent(new Event("expired"));
+    throw new SignInExpiredError(
+      "Your sign-in has run out. Load the page again to sign in.",
+    );
   }
-  if (response.status === 409 && !url.startsWith('/api/database')) {
-    const held: { code?: string; database?: DatabaseStatus } | null = await response.clone().json().catch(() => null);
-    if (held?.code === 'databaseVersionUnsupported' && held.database) {
-      databaseHeld.dispatchEvent(new CustomEvent('held', { detail: held.database }));
-      throw new ConceptError(held.database.message ?? "Lapillos can't use its database.");
+  if (response.status === 409 && !url.startsWith("/api/database")) {
+    const held: { code?: string; database?: DatabaseStatus } | null =
+      await response
+        .clone()
+        .json()
+        .catch(() => null);
+    if (held?.code === "databaseVersionUnsupported" && held.database) {
+      databaseHeld.dispatchEvent(
+        new CustomEvent("held", { detail: held.database }),
+      );
+      throw new ConceptError(
+        held.database.message ?? "Lapillos can't use its database.",
+      );
     }
   }
   if (response.status === 403 || response.status === 503) {
-    const refused: { code?: string; message?: string } | null = await response.clone().json().catch(() => null);
-    if (refused?.code && refused.message) throw new RefusedError(refused.message, refused.code);
+    const refused: { code?: string; message?: string } | null = await response
+      .clone()
+      .json()
+      .catch(() => null);
+    if (refused?.code && refused.message)
+      throw new RefusedError(refused.message, refused.code);
   }
   return response;
 }
@@ -524,7 +651,8 @@ export class OutOfQuotaError extends ConceptError {
 }
 
 /** Where a provider stands, as the server last found it. */
-export type ModelState = 'Checking' | 'Ready' | 'NotAccepted' | 'OutOfQuota' | 'Unavailable';
+export type ModelState =
+  "Checking" | "Ready" | "NotAccepted" | "OutOfQuota" | "Unavailable";
 
 /** One provider with a key on the server. Keys never leave the server. */
 export interface ModelView {
@@ -543,35 +671,50 @@ export interface ModelsView {
   models: ModelView[];
 }
 
-export const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+export const sameName = (a: string, b: string) =>
+  a.trim().toLowerCase() === b.trim().toLowerCase();
 
 type CallOptions = RequestInit & { json?: unknown };
 
 /** Calls the server at /api/journeys{path}. */
-const call = (path: string, init?: CallOptions) => request(`/api/journeys${path}`, init);
+const call = (path: string, init?: CallOptions) =>
+  request(`/api/journeys${path}`, init);
 
 /** What the AI has cost the whole app. */
-export const fetchSpending = async (): Promise<SpendingView> => (await request('/api/costs')).json();
+export const fetchSpending = async (): Promise<SpendingView> =>
+  (await request("/api/costs")).json();
 
 /** What one journey has cost so far. */
-export const fetchJourneyCosts = async (journeyId: string): Promise<JourneyCostsView> =>
-  (await call(`/${journeyId}/costs`)).json();
+export const fetchJourneyCosts = async (
+  journeyId: string,
+): Promise<JourneyCostsView> => (await call(`/${journeyId}/costs`)).json();
 
 async function request(url: string, init?: CallOptions): Promise<Response> {
   const { json, ...rest } = init ?? {};
   const response = await send(url, {
     ...rest,
-    ...(json !== undefined && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(json) }),
+    ...(json !== undefined && {
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(json),
+    }),
   });
-  if (response.status === 409) throw new LostTouchError('This is already being written.');
-  if (response.status === 404) throw new ConceptError("This journey couldn't be found.");
-  if (response.status === 429) throw new ConceptError("That's as much writing as Lapillos allows for now. Try again in a few minutes.");
+  if (response.status === 409)
+    throw new LostTouchError("This is already being written.");
+  if (response.status === 404)
+    throw new ConceptError("This journey couldn't be found.");
+  if (response.status === 429)
+    throw new ConceptError(
+      "That's as much writing as Lapillos allows for now. Try again in a few minutes.",
+    );
   // A Picture the AI couldn't name, or the AI failing at it, is said in the server's words.
   if (response.status === 422 || response.status === 502) {
     const said = await response.json().catch(() => null);
-    if (typeof said?.message === 'string') throw new ConceptError(said.message);
+    if (typeof said?.message === "string") throw new ConceptError(said.message);
   }
-  if (!response.ok) throw new ConceptError(`The Lapillos server didn't answer properly (${response.status}). Is it running?`);
+  if (!response.ok)
+    throw new ConceptError(
+      `The Lapillos server didn't answer properly (${response.status}). Is it running?`,
+    );
   return response;
 }
 
@@ -585,8 +728,14 @@ export interface PictureUpload {
  * Starts a journey written from the Sources named, by their ids, in the order the server lists them. With a Picture,
  * the AI names the starting Concept from it, and the concept given is the reader's question about it, if any.
  */
-export const startJourney = async (concept: string, sources: string[] = [], picture?: PictureUpload): Promise<JourneyView> =>
-  (await call('', { method: 'POST', json: { concept, sources, picture } })).json();
+export const startJourney = async (
+  concept: string,
+  sources: string[] = [],
+  picture?: PictureUpload,
+): Promise<JourneyView> =>
+  (
+    await call("", { method: "POST", json: { concept, sources, picture } })
+  ).json();
 
 /** One Source this server can read, from its manifest. */
 export interface SourceManifest {
@@ -603,27 +752,41 @@ export interface AvailableSources {
   sources: SourceManifest[];
 }
 
-export const getSources = async (): Promise<AvailableSources> => (await request('/api/sources')).json();
+export const getSources = async (): Promise<AvailableSources> =>
+  (await request("/api/sources")).json();
 
 /** The journeys that fit, a page at a time. */
 export const findJourneys = async (
-  asked: Partial<LibraryFilter> & { sort?: JourneySort; skip?: number; take?: number },
+  asked: Partial<LibraryFilter> & {
+    sort?: JourneySort;
+    skip?: number;
+    take?: number;
+  },
   signal?: AbortSignal,
 ): Promise<LibraryPage> => (await call(query(asked), { signal })).json();
 
-export const fetchJourney = async (id: string): Promise<JourneyView> => (await call(`/${id}`)).json();
+export const fetchJourney = async (id: string): Promise<JourneyView> =>
+  (await call(`/${id}`)).json();
 
-export const fetchHistory = async (id: string): Promise<JourneyHistory> => (await call(`/${id}/history`)).json();
+export const fetchHistory = async (id: string): Promise<JourneyHistory> =>
+  (await call(`/${id}/history`)).json();
 
 /** Finds explored Concepts in the journeys that fit, best matches first. */
-export const searchConcepts = async (text: string, filter: LibraryFilter, signal?: AbortSignal): Promise<SearchResult[]> =>
-  (await request(`/api/search${query({ q: text, ...filter })}`, { signal })).json();
+export const searchConcepts = async (
+  text: string,
+  filter: LibraryFilter,
+  signal?: AbortSignal,
+): Promise<SearchResult[]> =>
+  (
+    await request(`/api/search${query({ q: text, ...filter })}`, { signal })
+  ).json();
 
 const query = (values: Record<string, string | number | null | undefined>) =>
   `?${new URLSearchParams(Object.entries(values).flatMap(([k, v]) => (v == null ? [] : [[k, String(v)]])))}`;
 
 /** Where to download a journey with everything in it, as one JSON file. */
-export const exportUrl = (id: string) => `/api/journeys/${encodeURIComponent(id)}/export`;
+export const exportUrl = (id: string) =>
+  `/api/journeys/${encodeURIComponent(id)}/export`;
 
 /** The largest journey file the server imports. */
 const LARGEST_IMPORT = 20 * 1024 * 1024;
@@ -631,42 +794,61 @@ const LARGEST_IMPORT = 20 * 1024 * 1024;
 /** Makes a new journey from a file another reader exported. Says why the server refused it, if it did. */
 export async function importJourney(file: File): Promise<JourneyView> {
   // The server would refuse it too, but the browser would only hear that the connection closed.
-  if (file.size > LARGEST_IMPORT) throw new ConceptError('This file is larger than 20 MB, the most a journey can be.');
-  const response = await send('/api/journeys/import', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+  if (file.size > LARGEST_IMPORT)
+    throw new ConceptError(
+      "This file is larger than 20 MB, the most a journey can be.",
+    );
+  const response = await send("/api/journeys/import", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
     body: file,
   });
   if (response.ok) return response.json();
-  const refused: { message?: string } | null = await response.json().catch(() => null);
-  throw new ConceptError(refused?.message ?? `The Lapillos server didn't answer properly (${response.status}). Is it running?`);
+  const refused: { message?: string } | null = await response
+    .json()
+    .catch(() => null);
+  throw new ConceptError(
+    refused?.message ??
+      `The Lapillos server didn't answer properly (${response.status}). Is it running?`,
+  );
 }
 
 /** The providers that can write, and the one that writes now. */
-export const getModels = async (): Promise<ModelsView> => (await request('/api/models')).json();
+export const getModels = async (): Promise<ModelsView> =>
+  (await request("/api/models")).json();
 
 /**
  * Makes a provider the one that writes, for everyone. The server refuses one whose key hasn't been accepted or that is
  * out of credit, and answers with where each provider stands, so the reason can be shown.
  */
-export async function switchModel(provider: string): Promise<{ switched: boolean; models: ModelsView }> {
-  const response = await reach('/api/models/current', {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+export async function switchModel(
+  provider: string,
+): Promise<{ switched: boolean; models: ModelsView }> {
+  const response = await reach("/api/models/current", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ provider }),
   });
-  if (response.ok || response.status === 409) return { switched: response.ok, models: await response.json() };
+  if (response.ok || response.status === 409)
+    return { switched: response.ok, models: await response.json() };
   throw new ConceptError(
-    response.status === 404 ? `${provider} isn't one of this server's providers.` : `Couldn't switch to ${provider} (${response.status}).`,
+    response.status === 404
+      ? `${provider} isn't one of this server's providers.`
+      : `Couldn't switch to ${provider} (${response.status}).`,
   );
 }
 
 /** Checks a provider's key again. For one out of credit, it also asks for a few words, which costs a fraction of a cent. */
 export async function checkModel(provider: string): Promise<ModelsView> {
-  const response = await reach(`/api/models/${encodeURIComponent(provider)}/test`, { method: 'POST' });
+  const response = await reach(
+    `/api/models/${encodeURIComponent(provider)}/test`,
+    { method: "POST" },
+  );
   if (response.ok) return response.json();
   if (response.status === 429) {
-    throw new ConceptError(`${provider} was checked a moment ago. Try again in a few seconds.`);
+    throw new ConceptError(
+      `${provider} was checked a moment ago. Try again in a few seconds.`,
+    );
   }
   throw new ConceptError(`Couldn't check ${provider} (${response.status}).`);
 }
@@ -676,14 +858,17 @@ const reach = send;
 
 /** Deletes a journey with everything in it, for good. */
 export const deleteJourney = async (id: string) => {
-  await call(`/${id}`, { method: 'DELETE' });
+  await call(`/${id}`, { method: "DELETE" });
 };
 
-export const fetchSections = async (journeyId: string, conceptId: string): Promise<SectionView[]> =>
+export const fetchSections = async (
+  journeyId: string,
+  conceptId: string,
+): Promise<SectionView[]> =>
   (await call(`/${journeyId}/concepts/${conceptId}/sections`)).json();
 
 export const saveLastRead = async (journeyId: string, conceptId: string) => {
-  await call(`/${journeyId}/last-read`, { method: 'PUT', json: { conceptId } });
+  await call(`/${journeyId}/last-read`, { method: "PUT", json: { conceptId } });
 };
 
 /** Throws a ConceptError if generation fails, and a LostTouchError if the stream ends early. */
@@ -694,7 +879,11 @@ export async function* askAbout(
   signal: AbortSignal,
   details?: Details,
 ): AsyncGenerator<ConceptEvent> {
-  const response = await call(`/${journeyId}/concepts/${conceptId}/${kind}`, { method: 'POST', signal, json: details });
+  const response = await call(`/${journeyId}/concepts/${conceptId}/${kind}`, {
+    method: "POST",
+    signal,
+    json: details,
+  });
   yield* eventsOf(response, signal) as AsyncGenerator<ConceptEvent>;
 }
 
@@ -702,20 +891,42 @@ export async function* askAbout(
  * Writes an explored Concept's text afresh, Section by Section, with the model chosen now. The text it had is kept as an
  * earlier Version. Throws as askAbout does, and then nothing has changed.
  */
-export async function* writeAfresh(journeyId: string, conceptId: string, signal: AbortSignal): AsyncGenerator<RefreshEvent> {
-  const response = await call(`/${journeyId}/concepts/${conceptId}/refresh`, { method: 'POST', signal });
+export async function* writeAfresh(
+  journeyId: string,
+  conceptId: string,
+  signal: AbortSignal,
+): AsyncGenerator<RefreshEvent> {
+  const response = await call(`/${journeyId}/concepts/${conceptId}/refresh`, {
+    method: "POST",
+    signal,
+  });
   yield* eventsOf(response, signal) as AsyncGenerator<RefreshEvent>;
 }
 
 /** Every Version of a Concept's text, newest first. */
-export const fetchVersions = async (journeyId: string, conceptId: string): Promise<VersionView[]> =>
+export const fetchVersions = async (
+  journeyId: string,
+  conceptId: string,
+): Promise<VersionView[]> =>
   (await call(`/${journeyId}/concepts/${conceptId}/versions`)).json();
 
 /** Makes an earlier Version the Concept's text again, keeping the one it has now as another. */
-export const restoreVersion = async (journeyId: string, conceptId: string, version: number): Promise<VersionView[]> =>
-  (await call(`/${journeyId}/concepts/${conceptId}/versions/${version}/restore`, { method: 'POST' })).json();
+export const restoreVersion = async (
+  journeyId: string,
+  conceptId: string,
+  version: number,
+): Promise<VersionView[]> =>
+  (
+    await call(
+      `/${journeyId}/concepts/${conceptId}/versions/${version}/restore`,
+      { method: "POST" },
+    )
+  ).json();
 
-async function* eventsOf(response: Response, signal: AbortSignal): AsyncGenerator<ConceptEvent | RefreshEvent> {
+async function* eventsOf(
+  response: Response,
+  signal: AbortSignal,
+): AsyncGenerator<ConceptEvent | RefreshEvent> {
   const lines = readLines(response.body!);
   for (;;) {
     let line: IteratorResult<string>;
@@ -727,26 +938,28 @@ async function* eventsOf(response: Response, signal: AbortSignal): AsyncGenerato
     }
     if (line.done) break;
     const event = JSON.parse(line.value) as WireEvent;
-    if (event.type === 'done') return;
-    if (event.type === 'error') {
-      throw event.code === 'outOfQuota'
+    if (event.type === "done") return;
+    if (event.type === "error") {
+      throw event.code === "outOfQuota"
         ? new OutOfQuotaError(event.message, event.provider ?? null)
         : new ConceptError(event.message);
     }
     yield event;
   }
-  throw new LostTouchError('The connection dropped before this was finished.');
+  throw new LostTouchError("The connection dropped before this was finished.");
 }
 
-export async function* readLines(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+export async function* readLines(
+  body: ReadableStream<Uint8Array>,
+): AsyncGenerator<string> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
-  let pending = '';
+  let pending = "";
   try {
     for (;;) {
       const { done, value } = await reader.read();
       pending += decoder.decode(value, { stream: !done });
-      const lines = pending.split('\n');
+      const lines = pending.split("\n");
       pending = lines.pop()!;
       for (const line of lines) if (line.trim()) yield line;
       if (done) break;

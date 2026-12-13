@@ -1,5 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { checkModel, ConceptError, getModels, switchModel, type ModelState, type ModelsView, type ModelView } from './ai';
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  checkModel,
+  ConceptError,
+  getModels,
+  switchModel,
+  type ModelState,
+  type ModelsView,
+  type ModelView,
+} from "./ai";
 
 /** Why the dialog opened by itself: writing failed because the provider writing ran out of credit. */
 export interface RanOut {
@@ -22,18 +30,19 @@ const CHECKING_EVERY = 1500;
 
 interface Working {
   provider: string;
-  action: 'use' | 'check';
+  action: "use" | "check";
 }
 
 const STATE: Record<ModelState, string> = {
-  Checking: 'Checking…',
-  Ready: 'Ready',
-  NotAccepted: 'Key not accepted',
-  OutOfQuota: 'Out of credit',
-  Unavailable: 'Unavailable',
+  Checking: "Checking…",
+  Ready: "Ready",
+  NotAccepted: "Key not accepted",
+  OutOfQuota: "Out of credit",
+  Unavailable: "Unavailable",
 };
 
-const messageOf = (error: unknown) => (error instanceof ConceptError ? error.message : 'Something went wrong.');
+const messageOf = (error: unknown) =>
+  error instanceof ConceptError ? error.message : "Something went wrong.";
 
 /**
  * The AI providers this server has keys for, and which one writes. Switching is for everyone using this Lapillos, and
@@ -65,7 +74,7 @@ export function Models({ onClose, ranOut = null, onTryAgain }: Props) {
   }, [load]);
 
   // Keys are checked when the server starts, and before a switch: follow along until each has an answer.
-  const checking = models?.models.some((m) => m.state === 'Checking') ?? false;
+  const checking = models?.models.some((m) => m.state === "Checking") ?? false;
   useEffect(() => {
     if (!checking) return;
     const timer = setTimeout(() => void load(), CHECKING_EVERY);
@@ -73,7 +82,7 @@ export function Models({ onClose, ranOut = null, onTryAgain }: Props) {
   }, [checking, load, models]);
 
   const use = async (provider: string) => {
-    setWorking({ provider, action: 'use' });
+    setWorking({ provider, action: "use" });
     setError(null);
     try {
       const { switched, models: now } = await switchModel(provider);
@@ -81,7 +90,9 @@ export function Models({ onClose, ranOut = null, onTryAgain }: Props) {
       if (switched) setSwitchedTo(provider);
       else {
         const refused = now.models.find((m) => m.provider === provider);
-        setError(`${provider} can't write yet${refused?.problem ? `: ${refused.problem}` : '.'}`);
+        setError(
+          `${provider} can't write yet${refused?.problem ? `: ${refused.problem}` : "."}`,
+        );
       }
     } catch (e) {
       setError(messageOf(e));
@@ -91,7 +102,7 @@ export function Models({ onClose, ranOut = null, onTryAgain }: Props) {
   };
 
   const check = async (provider: string) => {
-    setWorking({ provider, action: 'check' });
+    setWorking({ provider, action: "check" });
     setError(null);
     try {
       setModels(await checkModel(provider));
@@ -103,7 +114,10 @@ export function Models({ onClose, ranOut = null, onTryAgain }: Props) {
   };
 
   const others = models?.models.filter((m) => !m.current) ?? [];
-  const heading = ranOut && !switchedTo ? `${ranOut.provider ?? 'The AI provider'} is out of credit` : 'AI models';
+  const heading =
+    ranOut && !switchedTo
+      ? `${ranOut.provider ?? "The AI provider"} is out of credit`
+      : "AI models";
 
   return (
     <dialog
@@ -118,15 +132,22 @@ export function Models({ onClose, ranOut = null, onTryAgain }: Props) {
       <h2 id="models-title">{heading}</h2>
       {switchedTo ? (
         <p role="status">
-          <strong>{switchedTo}</strong> writes from now on, for everyone using this Lapillos.
-          {ranOut && !onTryAgain && ' Ask again on the card to write it with the new model.'}
+          <strong>{switchedTo}</strong> writes from now on, for everyone using
+          this Lapillos.
+          {ranOut &&
+            !onTryAgain &&
+            " Ask again on the card to write it with the new model."}
         </p>
       ) : ranOut ? (
         <p>
-          Nothing was written. Switch to another provider to keep going, or add credit to the account and check it again.
+          Nothing was written. Switch to another provider to keep going, or add
+          credit to the account and check it again.
         </p>
       ) : (
-        <p>Choose which provider writes. The choice is for everyone using this Lapillos, and lasts after a restart.</p>
+        <p>
+          Choose which provider writes. The choice is for everyone using this
+          Lapillos, and lasts after a restart.
+        </p>
       )}
 
       {models === null && !error && <p className="models-loading">Loading…</p>}
@@ -145,8 +166,9 @@ export function Models({ onClose, ranOut = null, onTryAgain }: Props) {
       )}
       {models && others.length === 0 && (
         <p className="models-note">
-          Only {models.current} has a key. To switch, give the server another provider’s key, such as{' '}
-          <code>Gemini:ApiKey</code> or <code>Anthropic:ApiKey</code> in user secrets, and restart it.
+          Only {models.current} has a key. To switch, give the server another
+          provider’s key, such as <code>Gemini:ApiKey</code> or{" "}
+          <code>Anthropic:ApiKey</code> in user secrets, and restart it.
         </p>
       )}
       {error && <p role="alert">{error}</p>}
@@ -163,7 +185,7 @@ export function Models({ onClose, ranOut = null, onTryAgain }: Props) {
           </button>
         )}
         <button onClick={onClose} autoFocus={!switchedTo}>
-          {switchedTo || !ranOut ? 'Done' : 'Close'}
+          {switchedTo || !ranOut ? "Done" : "Close"}
         </button>
       </div>
     </dialog>
@@ -181,28 +203,35 @@ function Provider({ model: m, working, onUse, onCheck }: ProviderProps) {
   const busy = working !== null;
   const mine = working?.provider === m.provider ? working.action : null;
   // Only a provider whose key has been accepted can write; the server checks again before switching if it must.
-  const canUse = !m.current && (m.state === 'Ready' || m.state === 'Unavailable');
-  const canCheck = m.state !== 'Checking' && (m.state !== 'Ready' || !m.current);
+  const canUse =
+    !m.current && (m.state === "Ready" || m.state === "Unavailable");
+  const canCheck =
+    m.state !== "Checking" && (m.state !== "Ready" || !m.current);
   return (
     <li data-state={m.state} aria-current={m.current || undefined}>
       <div className="model-name">
         <strong>{m.provider}</strong>
         <code>{m.model}</code>
       </div>
-      <span className="model-state">{m.current ? `Writing now · ${STATE[m.state]}` : STATE[m.state]}</span>
+      <span className="model-state">
+        {m.current ? `Writing now · ${STATE[m.state]}` : STATE[m.state]}
+      </span>
       {m.problem && <p className="model-problem">{m.problem}</p>}
-      {m.state === 'OutOfQuota' && (
-        <p className="model-note">Checking it again asks for a few words, which costs a fraction of a cent.</p>
+      {m.state === "OutOfQuota" && (
+        <p className="model-note">
+          Checking it again asks for a few words, which costs a fraction of a
+          cent.
+        </p>
       )}
       <div className="model-buttons">
         {canUse && (
           <button onClick={onUse} disabled={busy}>
-            {mine === 'use' ? 'Switching…' : 'Use this one'}
+            {mine === "use" ? "Switching…" : "Use this one"}
           </button>
         )}
         {canCheck && (
           <button className="quiet" onClick={onCheck} disabled={busy}>
-            {mine === 'check' ? 'Checking…' : 'Check again'}
+            {mine === "check" ? "Checking…" : "Check again"}
           </button>
         )}
       </div>

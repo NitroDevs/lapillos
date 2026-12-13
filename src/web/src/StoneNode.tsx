@@ -1,17 +1,48 @@
-import { createContext, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useViewportStore, type Node, type NodeProps } from '@xyflow/react';
-import Markdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import { StoneActionsContext } from './actions';
-import { LONGEST_QUESTION, type AssetView, type SectionView, type VersionView } from './ai';
-import { citedArticles, dayOf, numberOffsets, remarkCitations, sourceLabel, writerLabel, writtenLabel } from './citations';
-import { HighlightButton, HighlightLink } from './Highlight';
-import { rehypeHighlights } from './highlights';
-import { pick } from './layout';
-import { addsText, type Concept } from './journey';
-import { prefersReducedMotion } from './motion';
-import { ago } from './shelf';
-import { CitationNote, noteAt, passageLabel, showInSources, SourceList, type Noted } from './Sources';
+import {
+  createContext,
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useViewportStore, type Node, type NodeProps } from "@xyflow/react";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { StoneActionsContext } from "./actions";
+import {
+  LONGEST_QUESTION,
+  type AssetView,
+  type SectionView,
+  type VersionView,
+} from "./ai";
+import {
+  citedArticles,
+  dayOf,
+  numberOffsets,
+  remarkCitations,
+  sourceLabel,
+  writerLabel,
+  writtenLabel,
+} from "./citations";
+import { HighlightButton, HighlightLink } from "./Highlight";
+import { rehypeHighlights } from "./highlights";
+import { pick } from "./layout";
+import { addsText, type Concept } from "./journey";
+import { prefersReducedMotion } from "./motion";
+import { ago } from "./shelf";
+import {
+  CitationNote,
+  noteAt,
+  passageLabel,
+  showInSources,
+  SourceList,
+  type Noted,
+} from "./Sources";
 
 export interface CardLink {
   id: string;
@@ -46,7 +77,7 @@ export interface StoneData extends Record<string, unknown> {
   /** Who is reading now, when they are named. */
   reader: string | null;
 }
-export type StoneNodeType = Node<StoneData, 'stone'>;
+export type StoneNodeType = Node<StoneData, "stone">;
 
 /** Below this zoom a card is too small to read, so it shows its title instead. */
 const READABLE_ZOOM = 0.62;
@@ -57,7 +88,10 @@ export const StoneNode = ({ data }: NodeProps<StoneNodeType>) => {
     <>
       <StoneFace {...data} />
       {/* Beside the stone, which cuts off whatever reaches past its edge. */}
-      {concept.status === 'Unexplored' && !isOpen && !folded && !alreadyOnMap && <ForLater concept={concept} />}
+      {concept.status === "Unexplored" &&
+        !isOpen &&
+        !folded &&
+        !alreadyOnMap && <ForLater concept={concept} />}
     </>
   );
 };
@@ -65,13 +99,15 @@ export const StoneNode = ({ data }: NodeProps<StoneNodeType>) => {
 const StoneFace = memo(function StoneFace(data: StoneData) {
   const { concept, isOpen, isCursor, folded, dimmed } = data;
   // An open Concept can be Unexplored when writing it failed. It still looks like a card.
-  const isTopic = concept.status === 'Unexplored' && !isOpen;
+  const isTopic = concept.status === "Unexplored" && !isOpen;
   const card = useLingering(isOpen, 260);
   const { setHover } = useContext(StoneActionsContext);
   return (
     <div
       className="stone"
-      data-status={concept.status === 'Unexplored' && isOpen ? 'Failed' : concept.status}
+      data-status={
+        concept.status === "Unexplored" && isOpen ? "Failed" : concept.status
+      }
       data-tone={concept.tone}
       data-shape={pick(concept.id, 5)}
       data-open={isOpen || undefined}
@@ -110,11 +146,19 @@ function TopicFace({ concept, folded, alreadyOnMap }: StoneData) {
       title="Click to explore. Ctrl-click to explore it without leaving this one."
       onFocus={() => actions.setCursor(concept.id)}
       onClick={(e) =>
-        e.ctrlKey || e.metaKey ? actions.exploreInBackground(concept.id) : actions.open(concept.id)
+        e.ctrlKey || e.metaKey
+          ? actions.exploreInBackground(concept.id)
+          : actions.open(concept.id)
       }
     >
       <span className="name">{concept.name}</span>
-      <span className="why">{concept.error ? "Couldn't be written. Click to try again." : alreadyOnMap ? 'Already on your map' : concept.why}</span>
+      <span className="why">
+        {concept.error
+          ? "Couldn't be written. Click to try again."
+          : alreadyOnMap
+            ? "Already on your map"
+            : concept.why}
+      </span>
     </button>
   );
 }
@@ -137,17 +181,26 @@ function ForLater({ concept }: { concept: Concept }) {
 /** What a Related Topic listed in the card says about itself. */
 function aboutTopic(topic: Concept) {
   if (topic.error) return "Couldn't be written. Choose it to try again.";
-  if (topic.status === 'Unexplored') return topic.why;
-  if (topic.status === 'Loading') return 'Being written…';
+  if (topic.status === "Unexplored") return topic.why;
+  if (topic.status === "Loading") return "Being written…";
   return topic.opened ? topic.summary : <b>Ready to read</b>;
 }
 
-function PebbleFace({ concept, isOpen, unexplored, crossLinks, showAge, reader }: StoneData) {
+function PebbleFace({
+  concept,
+  isOpen,
+  unexplored,
+  crossLinks,
+  showAge,
+  reader,
+}: StoneData) {
   const actions = useContext(StoneActionsContext);
-  const isNew = concept.status === 'Reading' && !concept.opened;
-  const isYours = concept.origin === 'Section' || concept.origin === 'Highlight';
+  const isNew = concept.status === "Reading" && !concept.opened;
+  const isYours =
+    concept.origin === "Section" || concept.origin === "Highlight";
   // In a journey another reader shared, what they thought of carries their name.
-  const byOther = concept.reader && concept.reader !== reader ? concept.reader : null;
+  const byOther =
+    concept.reader && concept.reader !== reader ? concept.reader : null;
   return (
     <button
       className="face pebble"
@@ -159,30 +212,46 @@ function PebbleFace({ concept, isOpen, unexplored, crossLinks, showAge, reader }
     >
       <span className="name">{concept.name}</span>
       <span className="summary" data-age={showAge || undefined}>
-        {concept.status === 'Loading' ? 'Loading…'
-          : showAge && concept.exploredAt ? `Explored ${ago(concept.exploredAt)}`
-          : concept.summary}
+        {concept.status === "Loading"
+          ? "Loading…"
+          : showAge && concept.exploredAt
+            ? `Explored ${ago(concept.exploredAt)}`
+            : concept.summary}
       </span>
       {(isNew || isYours || unexplored > 0 || crossLinks > 0) && (
         <span className="marks">
           {isYours && (
-            <span className="yours" title={byOther ? `${byOther} thought of this one` : 'You thought of this one'}>
+            <span
+              className="yours"
+              title={
+                byOther
+                  ? `${byOther} thought of this one`
+                  : "You thought of this one"
+              }
+            >
               <svg viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M2.6 13.4l.8-3.3 7.4-7.4 2.5 2.5-7.4 7.4z" />
               </svg>
-              {byOther ?? 'Yours'}
+              {byOther ?? "Yours"}
             </span>
           )}
           {isNew && <span className="new">Ready to read</span>}
           {!isNew && unexplored > 0 && (
-            <span className="grit" aria-label={`${unexplored} Related Topics not explored yet`}>
+            <span
+              className="grit"
+              aria-label={`${unexplored} Related Topics not explored yet`}
+            >
               {Array.from({ length: Math.min(unexplored, 8) }, (_, i) => (
                 <i key={i} />
               ))}
             </span>
           )}
           {crossLinks > 0 && (
-            <span className="link-mark" role="img" aria-label={`${crossLinks} Cross-link${crossLinks > 1 ? 's' : ''}`}>
+            <span
+              className="link-mark"
+              role="img"
+              aria-label={`${crossLinks} Cross-link${crossLinks > 1 ? "s" : ""}`}
+            >
               <svg viewBox="0 0 20 12" aria-hidden="true">
                 <path d="M3 9Q10 -3 17 9" />
                 <circle cx="3" cy="9" r="2.4" />
@@ -199,20 +268,36 @@ function PebbleFace({ concept, isOpen, unexplored, crossLinks, showAge, reader }
 
 const scrollMemory = new Map<string, number>();
 
-function CardFace({ concept, isOpen, links, topics, usesWikipedia, usesZotero }: StoneData) {
+function CardFace({
+  concept,
+  isOpen,
+  links,
+  topics,
+  usesWikipedia,
+  usesZotero,
+}: StoneData) {
   const actions = useContext(StoneActionsContext);
   const body = useRef<HTMLDivElement>(null);
   /** The position of the Section the reader asked for, while it should be brought into view. */
   const follow = useRef<number | null>(null);
   const tooFar = useViewportStore((s) => s.transform[2] < READABLE_ZOOM);
-  const loading = concept.status === 'Loading';
-  const reading = concept.status === 'Reading';
+  const loading = concept.status === "Loading";
+  const reading = concept.status === "Reading";
   const sections = concept.sections ?? [];
   const offsets = numberOffsets(sections);
   const articles = citedArticles(sections);
-  const ownTopic = useCallback((section: number) => actions.openAsTopic(concept.id, section), [actions, concept.id]);
-  const readWhole = useCallback((number: number) => showInSources(body.current!, number), []);
-  const extraText = sections.slice(1).map((s) => s.text).join('');
+  const ownTopic = useCallback(
+    (section: number) => actions.openAsTopic(concept.id, section),
+    [actions, concept.id],
+  );
+  const readWhole = useCallback(
+    (number: number) => showInSources(body.current!, number),
+    [],
+  );
+  const extraText = sections
+    .slice(1)
+    .map((s) => s.text)
+    .join("");
 
   useLayoutEffect(() => {
     body.current!.scrollTop = scrollMemory.get(concept.id) ?? 0;
@@ -225,25 +310,38 @@ function CardFace({ concept, isOpen, links, topics, usesWikipedia, usesZotero }:
   // "Tell me more" or a question brings the start of its new text to the top, until the reader scrolls somewhere
   // else. Following the end instead would carry a long answer's beginning out of sight.
   useEffect(() => {
-    const added = follow.current === null ? null : body.current!.querySelectorAll(':scope > section')[follow.current];
+    const added =
+      follow.current === null
+        ? null
+        : body.current!.querySelectorAll(":scope > section")[follow.current];
     if (added) {
-      const top = added.getBoundingClientRect().top - body.current!.getBoundingClientRect().top;
+      const top =
+        added.getBoundingClientRect().top -
+        body.current!.getBoundingClientRect().top;
       body.current!.scrollTo({
         top: body.current!.scrollTop + top - 8,
-        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+        behavior: prefersReducedMotion() ? "auto" : "smooth",
       });
     }
     if (!addsText(concept.busy)) follow.current = null;
   }, [concept.busy, extraText]);
 
   return (
-    <article className={`face card ${tooFar ? 'far' : 'nowheel nopan'}`} aria-label={concept.name} aria-hidden={!isOpen}>
+    <article
+      className={`face card ${tooFar ? "far" : "nowheel nopan"}`}
+      aria-label={concept.name}
+      aria-hidden={!isOpen}
+    >
       <header>
         <h1>{concept.name}</h1>
         <span className="status" role="status">
           {concept.status}
         </span>
-        <button className="close" onClick={actions.showWholeMap} aria-label="Close and show the whole map">
+        <button
+          className="close"
+          onClick={actions.showWholeMap}
+          aria-label="Close and show the whole map"
+        >
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path d="M3.5 3.5l9 9m0-9l-9 9" />
           </svg>
@@ -256,15 +354,18 @@ function CardFace({ concept, isOpen, links, topics, usesWikipedia, usesZotero }:
         tabIndex={0}
         data-stone={isOpen ? concept.id : undefined}
         onFocus={() => actions.setCursor(concept.id)}
-        onScroll={(e) => scrollMemory.set(concept.id, e.currentTarget.scrollTop)}
+        onScroll={(e) =>
+          scrollMemory.set(concept.id, e.currentTarget.scrollTop)
+        }
         onWheel={() => (follow.current = null)}
         onPointerDown={() => (follow.current = null)}
         data-rewriting={concept.rewriting ? true : undefined}
       >
         {concept.rewriting && (
           <p className="rewriting" role="status">
-            Writing afresh: part {concept.rewriting.part + 1} of {concept.rewriting.of}… The text below stays until the new
-            one is whole.
+            Writing afresh: part {concept.rewriting.part + 1} of{" "}
+            {concept.rewriting.of}… The text below stays until the new one is
+            whole.
           </p>
         )}
         {!sections.length && !concept.error && (
@@ -274,12 +375,18 @@ function CardFace({ concept, isOpen, links, topics, usesWikipedia, usesZotero }:
             </span>
             {(usesWikipedia || usesZotero) && loading && (
               <span className="reading-sources">
-                Reading {[usesWikipedia && 'Wikipedia', usesZotero && 'your library'].filter(Boolean).join(' and ')}…
+                Reading{" "}
+                {[usesWikipedia && "Wikipedia", usesZotero && "your library"]
+                  .filter(Boolean)
+                  .join(" and ")}
+                …
               </span>
             )}
           </div>
         )}
-        {sections[0]?.asset && <Picture key={sections[0].asset.url} asset={sections[0].asset} />}
+        {sections[0]?.asset && (
+          <Picture key={sections[0].asset.url} asset={sections[0].asset} />
+        )}
         {sections.map((section, i) => {
           const last = i === sections.length - 1;
           return (
@@ -296,16 +403,34 @@ function CardFace({ concept, isOpen, links, topics, usesWikipedia, usesZotero }:
             />
           );
         })}
-        {isOpen && reading && <HighlightButton key={concept.id} conceptId={concept.id} body={body} busy={!!concept.busy} />}
+        {isOpen && reading && (
+          <HighlightButton
+            key={concept.id}
+            conceptId={concept.id}
+            body={body}
+            busy={!!concept.busy}
+          />
+        )}
         {concept.error && (
           <div className="failure" role="alert">
             <p>
-              <strong>{reading ? "That didn't work." : "This couldn't be written."}</strong> {concept.error}
+              <strong>
+                {reading ? "That didn't work." : "This couldn't be written."}
+              </strong>{" "}
+              {concept.error}
             </p>
             {(!reading || concept.outOfQuota) && (
               <div className="failure-actions">
-                {!reading && <button onClick={() => actions.open(concept.id)}>Try again</button>}
-                {concept.outOfQuota && <button onClick={actions.chooseModel}>Choose another model</button>}
+                {!reading && (
+                  <button onClick={() => actions.open(concept.id)}>
+                    Try again
+                  </button>
+                )}
+                {concept.outOfQuota && (
+                  <button onClick={actions.chooseModel}>
+                    Choose another model
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -321,7 +446,7 @@ function CardFace({ concept, isOpen, links, topics, usesWikipedia, usesZotero }:
                       <strong>{t.name}</strong>
                       <span>{aboutTopic(t)}</span>
                     </button>
-                    {t.status === 'Unexplored' && <ForLater concept={t} />}
+                    {t.status === "Unexplored" && <ForLater concept={t} />}
                   </div>
                 ))}
               </nav>
@@ -332,7 +457,11 @@ function CardFace({ concept, isOpen, links, topics, usesWikipedia, usesZotero }:
                 <ul>
                   {links.map((l) => (
                     <li key={l.id}>
-                      {l.outgoing ? <span>{concept.name} {l.label} </span> : null}
+                      {l.outgoing ? (
+                        <span>
+                          {concept.name} {l.label}{" "}
+                        </span>
+                      ) : null}
                       <button
                         onClick={() => actions.open(l.otherId)}
                         onPointerEnter={() => actions.pointAtLink(l.id)}
@@ -342,7 +471,12 @@ function CardFace({ concept, isOpen, links, topics, usesWikipedia, usesZotero }:
                       >
                         {l.otherName}
                       </button>
-                      {l.outgoing ? null : <span> {l.label} {concept.name}</span>}
+                      {l.outgoing ? null : (
+                        <span>
+                          {" "}
+                          {l.label} {concept.name}
+                        </span>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -358,25 +492,28 @@ function CardFace({ concept, isOpen, links, topics, usesWikipedia, usesZotero }:
 
       <div className="asks">
         <QuestionBox
-          asking={concept.busy === 'question'}
+          asking={concept.busy === "question"}
           failed={concept.error !== null}
           disabled={!reading || !!concept.busy}
           onAsk={(question) => {
             follow.current = sections.length;
-            actions.ask(concept.id, 'question', { question });
+            actions.ask(concept.id, "question", { question });
           }}
         />
         <button
           disabled={!reading || !!concept.busy}
           onClick={() => {
             follow.current = sections.length;
-            actions.ask(concept.id, 'tellMeMore');
+            actions.ask(concept.id, "tellMeMore");
           }}
         >
-          {concept.busy === 'tellMeMore' ? 'Adding more…' : 'Tell me more'}
+          {concept.busy === "tellMeMore" ? "Adding more…" : "Tell me more"}
         </button>
-        <button disabled={!reading || !!concept.busy} onClick={() => actions.ask(concept.id, 'moreTopics')}>
-          {concept.busy === 'moreTopics' ? 'Finding topics…' : 'More topics'}
+        <button
+          disabled={!reading || !!concept.busy}
+          onClick={() => actions.ask(concept.id, "moreTopics")}
+        >
+          {concept.busy === "moreTopics" ? "Finding topics…" : "More topics"}
         </button>
       </div>
 
@@ -387,21 +524,33 @@ function CardFace({ concept, isOpen, links, topics, usesWikipedia, usesZotero }:
   );
 }
 
-const timeOf = (date: string) => new Date(date).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' });
+const timeOf = (date: string) =>
+  new Date(date).toLocaleTimeString("en", {
+    hour: "numeric",
+    minute: "2-digit",
+  });
 
 /** Writing the text afresh, and bringing back a text it had before. */
-function TextVersions({ concept, isOpen }: { concept: Concept; isOpen: boolean }) {
+function TextVersions({
+  concept,
+  isOpen,
+}: {
+  concept: Concept;
+  isOpen: boolean;
+}) {
   const actions = useContext(StoneActionsContext);
   const [versions, setVersions] = useState<VersionView[] | null>(null);
   const [showing, setShowing] = useState(false);
   const busy = !!concept.busy;
   // Asked again whenever the text changes.
-  const written = concept.sections?.map((s) => s.writtenAt).join() ?? '';
+  const written = concept.sections?.map((s) => s.writtenAt).join() ?? "";
 
   useEffect(() => {
     if (!isOpen || busy) return;
     let gone = false;
-    actions.versionsOf(concept.id).then((v) => !gone && setVersions(v), console.warn);
+    actions
+      .versionsOf(concept.id)
+      .then((v) => !gone && setVersions(v), console.warn);
     return () => {
       gone = true;
     };
@@ -417,13 +566,21 @@ function TextVersions({ concept, isOpen }: { concept: Concept; isOpen: boolean }
           onClick={() => actions.refresh(concept.id)}
           title="Writes each part of the text again, with the model chosen now. The text it has now is kept, and can be brought back."
         >
-          {concept.busy === 'refresh' ? 'Writing afresh…' : 'Write afresh'}
+          {concept.busy === "refresh" ? "Writing afresh…" : "Write afresh"}
         </button>
         {earlier > 0 && (
           <>
-            {' · '}
-            <button className="link" aria-expanded={showing} onClick={() => setShowing((s) => !s)}>
-              {showing ? 'Hide earlier versions' : earlier === 1 ? 'An earlier version' : `${earlier} earlier versions`}
+            {" · "}
+            <button
+              className="link"
+              aria-expanded={showing}
+              onClick={() => setShowing((s) => !s)}
+            >
+              {showing
+                ? "Hide earlier versions"
+                : earlier === 1
+                  ? "An earlier version"
+                  : `${earlier} earlier versions`}
             </button>
           </>
         )}
@@ -433,12 +590,19 @@ function TextVersions({ concept, isOpen }: { concept: Concept; isOpen: boolean }
           {versions.map((v) => (
             <li key={v.version}>
               <span>
-                {dayOf(v.writtenAt)}, {timeOf(v.writtenAt)}, by {v.writers.map((w) => writerLabel(w.model, w.provider)).join(' and ')}
+                {dayOf(v.writtenAt)}, {timeOf(v.writtenAt)}, by{" "}
+                {v.writers
+                  .map((w) => writerLabel(w.model, w.provider))
+                  .join(" and ")}
               </span>
               {v.current ? (
                 <em>Showing now</em>
               ) : (
-                <button className="link" disabled={busy} onClick={() => actions.restore(concept.id, v.version)}>
+                <button
+                  className="link"
+                  disabled={busy}
+                  onClick={() => actions.restore(concept.id, v.version)}
+                >
                   Bring back
                 </button>
               )}
@@ -458,7 +622,7 @@ function Picture({ asset }: { asset: AssetView }) {
     <figure
       className="picture"
       data-tall={asset.height > asset.width || undefined}
-      style={{ '--ratio': asset.width / asset.height } as React.CSSProperties}
+      style={{ "--ratio": asset.width / asset.height } as React.CSSProperties}
     >
       <img
         src={asset.url}
@@ -488,10 +652,10 @@ interface QuestionBoxProps {
 
 /** Keeps the question until it is answered, so that a failure does not lose it. */
 function QuestionBox({ asking, failed, disabled, onAsk }: QuestionBoxProps) {
-  const [question, setQuestion] = useState('');
+  const [question, setQuestion] = useState("");
   const wasAsking = useRef(false);
   useEffect(() => {
-    if (wasAsking.current && !asking && !failed) setQuestion('');
+    if (wasAsking.current && !asking && !failed) setQuestion("");
     wasAsking.current = asking;
   }, [asking, failed]);
   return (
@@ -501,7 +665,8 @@ function QuestionBox({ asking, failed, disabled, onAsk }: QuestionBoxProps) {
         e.preventDefault();
         if (disabled || !question.trim()) return;
         // Puts a phone's keyboard away, which would cover the answer.
-        if (matchMedia('(pointer: coarse)').matches) (document.activeElement as HTMLElement).blur();
+        if (matchMedia("(pointer: coarse)").matches)
+          (document.activeElement as HTMLElement).blur();
         onAsk(question);
       }}
     >
@@ -538,7 +703,15 @@ interface SectionProps {
   onReadWhole: (number: number) => void;
 }
 
-const Section = memo(function Section({ section, position, busy, offset, arriving, onReadWhole, onOwnTopic }: SectionProps) {
+const Section = memo(function Section({
+  section,
+  position,
+  busy,
+  offset,
+  arriving,
+  onReadWhole,
+  onOwnTopic,
+}: SectionProps) {
   const [naming, setNaming] = useState(false);
   useEffect(() => {
     if (!busy) setNaming(false);
@@ -549,28 +722,52 @@ const Section = memo(function Section({ section, position, busy, offset, arrivin
   const passage = section.passages.find((p) => p.number === noted?.number);
   // Links and images never render from the text, whoever wrote it: only from the server's Passages.
   const highlights = section.highlights;
-  const rehypePlugins = useMemo(() => [() => rehypeHighlights(highlights ?? [])], [highlights]);
+  const rehypePlugins = useMemo(
+    () => [() => rehypeHighlights(highlights ?? [])],
+    [highlights],
+  );
   const components = useMemo(
     () => ({
-      mark: ({ children, ...props }: React.ComponentProps<'mark'> & { 'data-topic'?: string; 'data-name'?: string }) => (
-        <HighlightLink topicId={props['data-topic']!} name={props['data-name']!}>{children}</HighlightLink>
+      mark: ({
+        children,
+        ...props
+      }: React.ComponentProps<"mark"> & {
+        "data-topic"?: string;
+        "data-name"?: string;
+      }) => (
+        <HighlightLink
+          topicId={props["data-topic"]!}
+          name={props["data-name"]!}
+        >
+          {children}
+        </HighlightLink>
       ),
-      sup: ({ children, ...props }: React.ComponentProps<'sup'> & { 'data-cite'?: string }) => {
-        const number = Number(props['data-cite']);
+      sup: ({
+        children,
+        ...props
+      }: React.ComponentProps<"sup"> & { "data-cite"?: string }) => {
+        const number = Number(props["data-cite"]);
         if (!number) return <sup {...props}>{children}</sup>;
         const passage = section.passages.find((p) => p.number === number);
-        return <Citation number={number} shown={offset + number} known={!!passage} label={passageLabel(passage, offset + number)} />;
+        return (
+          <Citation
+            number={number}
+            shown={offset + number}
+            known={!!passage}
+            label={passageLabel(passage, offset + number)}
+          />
+        );
       },
     }),
     [section.passages, offset],
   );
   return (
-    <section className={arriving ? 'arriving' : undefined}>
+    <section className={arriving ? "arriving" : undefined}>
       <NoteContext.Provider value={{ noted, setNoted, noteId }}>
         <Markdown
           remarkPlugins={[remarkGfm, remarkCitations]}
           rehypePlugins={rehypePlugins}
-          disallowedElements={['img', 'a']}
+          disallowedElements={["img", "a"]}
           unwrapDisallowed
           skipHtml
           components={components}
@@ -587,7 +784,11 @@ const Section = memo(function Section({ section, position, busy, offset, arrivin
             onOwnTopic(position);
           }}
         >
-          {section.topic ? `Go to ${section.topic.name}` : naming ? 'Finding its name…' : 'Explore this as its own topic'}
+          {section.topic
+            ? `Go to ${section.topic.name}`
+            : naming
+              ? "Finding its name…"
+              : "Explore this as its own topic"}
         </button>
       )}
       {noted && passage && (
@@ -616,7 +817,17 @@ interface OpenNote {
 /** Kept out of the markdown's components: a change there would replace the buttons, and lose the focus. */
 const NoteContext = createContext<OpenNote>(null!);
 
-function Citation({ number, shown, known, label }: { number: number; shown: number; known: boolean; label: string }) {
+function Citation({
+  number,
+  shown,
+  known,
+  label,
+}: {
+  number: number;
+  shown: number;
+  known: boolean;
+  label: string;
+}) {
   const { noted, setNoted, noteId } = useContext(NoteContext);
   const button = useRef<HTMLButtonElement>(null);
   const isOpen = noted !== null && noted.button === button.current;
@@ -629,7 +840,9 @@ function Citation({ number, shown, known, label }: { number: number; shown: numb
           aria-label={label}
           aria-expanded={isOpen}
           aria-controls={isOpen ? noteId : undefined}
-          onClick={(e) => setNoted(isOpen ? null : noteAt(e.currentTarget, number))}
+          onClick={(e) =>
+            setNoted(isOpen ? null : noteAt(e.currentTarget, number))
+          }
         >
           {shown}
         </button>
@@ -641,12 +854,13 @@ function Citation({ number, shown, known, label }: { number: number; shown: numb
 }
 /** Keeps half-arrived markdown from flashing raw symbols. */
 function closeOpenMarkup(text: string): string {
-  const start = text.lastIndexOf('\n\n') + 1;
+  const start = text.lastIndexOf("\n\n") + 1;
   let block = text.slice(start);
-  if (block.trimStart().startsWith('|') && block.trim().split('\n').length < 3) return text.slice(0, start);
-  block = block.replace(/\n?(#{1,4}|-|>|\d+\.)\s*$/, '').replace(/\*+$/, '');
-  const line = block.slice(block.lastIndexOf('\n') + 1);
+  if (block.trimStart().startsWith("|") && block.trim().split("\n").length < 3)
+    return text.slice(0, start);
+  block = block.replace(/\n?(#{1,4}|-|>|\d+\.)\s*$/, "").replace(/\*+$/, "");
+  const line = block.slice(block.lastIndexOf("\n") + 1);
   const strong = (line.match(/\*\*/g) ?? []).length % 2;
-  const emphasis = (line.replace(/\*\*/g, '').match(/\*/g) ?? []).length % 2;
-  return text.slice(0, start) + block + '*'.repeat(emphasis + strong * 2);
+  const emphasis = (line.replace(/\*\*/g, "").match(/\*/g) ?? []).length % 2;
+  return text.slice(0, start) + block + "*".repeat(emphasis + strong * 2);
 }

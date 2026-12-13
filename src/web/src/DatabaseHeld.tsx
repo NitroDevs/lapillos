@@ -1,21 +1,37 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from "react";
 import {
-  ConceptError, databaseCopyUrl, fetchDatabase, onDatabaseHeld, RefusedError, replaceDatabase, type DatabaseStatus,
-} from './ai';
-import { Logo } from './Logo';
+  ConceptError,
+  databaseCopyUrl,
+  fetchDatabase,
+  onDatabaseHeld,
+  RefusedError,
+  replaceDatabase,
+  type DatabaseStatus,
+} from "./ai";
+import { Logo } from "./Logo";
 
-const WHY: Record<NonNullable<DatabaseStatus['problem']>, string> = {
-  unstamped: 'It was made by an earlier build of Lapillos, from before databases had a version.',
-  older: 'It was made by an earlier build of Lapillos, and this one has no way to bring it up to date.',
-  newer: 'It was made by a newer build of Lapillos than this one.',
+const WHY: Record<NonNullable<DatabaseStatus["problem"]>, string> = {
+  unstamped:
+    "It was made by an earlier build of Lapillos, from before databases had a version.",
+  older:
+    "It was made by an earlier build of Lapillos, and this one has no way to bring it up to date.",
+  newer: "It was made by a newer build of Lapillos than this one.",
   unreadable: "It isn't a database Lapillos can read.",
 };
 
 const sizeOf = (bytes: number) =>
-  bytes < 1_000_000 ? `${Math.max(1, Math.round(bytes / 1000))} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`;
+  bytes < 1_000_000
+    ? `${Math.max(1, Math.round(bytes / 1000))} KB`
+    : `${(bytes / 1_000_000).toFixed(1)} MB`;
 
 const dayOf = (date: string) =>
-  new Date(date).toLocaleString('en', { day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  new Date(date).toLocaleString("en", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
 
 /**
  * Shows the app, unless the server can't use its database: then, what is wrong, and how to get going again without
@@ -27,10 +43,12 @@ export function DatabaseGate({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     // An older server has no such request, and goes on as before.
-    fetchDatabase().then(
-      (status) => setHeld(status.state === 'held' ? status : null),
-      () => setHeld(null),
-    ).finally(() => setChecked(true));
+    fetchDatabase()
+      .then(
+        (status) => setHeld(status.state === "held" ? status : null),
+        () => setHeld(null),
+      )
+      .finally(() => setChecked(true));
     return onDatabaseHeld(setHeld);
   }, []);
 
@@ -41,30 +59,30 @@ export function DatabaseGate({ children }: { children: React.ReactNode }) {
 function DatabaseHeld({ status }: { status: DatabaseStatus }) {
   /** Deleting asks twice. */
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const [working, setWorking] = useState<'rename' | 'delete' | null>(null);
+  const [working, setWorking] = useState<"rename" | "delete" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<DatabaseStatus | null>(null);
   /** With sign-in on, the choices need the code from the server's log, as nobody can be looked up meanwhile. */
   const [askingCode, setAskingCode] = useState(!!status.codeRequired);
-  const [code, setCode] = useState('');
+  const [code, setCode] = useState("");
   const codeInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    document.title = 'Database · Lapillos';
+    document.title = "Database · Lapillos";
   }, []);
 
-  const replace = async (how: 'rename' | 'delete') => {
+  const replace = async (how: "rename" | "delete") => {
     setWorking(how);
     setError(null);
     try {
       setDone(await replaceDatabase(how, status.file, code));
     } catch (e) {
       // A server that doesn't say in its status that it needs the code says so now.
-      if (e instanceof RefusedError && e.code === 'codeRequired') {
+      if (e instanceof RefusedError && e.code === "codeRequired") {
         setAskingCode(true);
         requestAnimationFrame(() => codeInput.current?.focus());
       }
-      setError(e instanceof ConceptError ? e.message : 'Something went wrong.');
+      setError(e instanceof ConceptError ? e.message : "Something went wrong.");
     } finally {
       setWorking(null);
     }
@@ -83,11 +101,11 @@ function DatabaseHeld({ status }: { status: DatabaseStatus }) {
                 The old one is kept beside it as <code>{renamedTo}</code>.
               </>
             ) : (
-              'The old one is deleted.'
+              "The old one is deleted."
             )}
           </p>
           <div className="database-choices">
-            <button className="primary" onClick={() => location.assign('/')}>
+            <button className="primary" onClick={() => location.assign("/")}>
               Start exploring
             </button>
           </div>
@@ -102,9 +120,10 @@ function DatabaseHeld({ status }: { status: DatabaseStatus }) {
         <Logo />
         <h1>Lapillos can't use its database</h1>
         <p>
-          {status.problem ? WHY[status.problem] : status.message} This build reads version {status.supportedVersion}
-          {status.version ? `; the database is version ${status.version}` : ''}. Lapillos hasn't changed it, and won't
-          until you choose what to do.
+          {status.problem ? WHY[status.problem] : status.message} This build
+          reads version {status.supportedVersion}
+          {status.version ? `; the database is version ${status.version}` : ""}.
+          Lapillos hasn't changed it, and won't until you choose what to do.
         </p>
         <dl>
           <dt>File</dt>
@@ -126,12 +145,18 @@ function DatabaseHeld({ status }: { status: DatabaseStatus }) {
         </dl>
 
         <h2>To get going again</h2>
-        <p>Either choice starts a new, empty database. Its journeys aren't carried over.</p>
+        <p>
+          Either choice starts a new, empty database. Its journeys aren't
+          carried over.
+        </p>
         {askingCode && (
           <label className="database-code">
             <span>
               <strong>Code from the server's log</strong>
-              <span>Lapillos signs people in, but can't tell who is an admin while it can't use its database.</span>
+              <span>
+                Lapillos signs people in, but can't tell who is an admin while
+                it can't use its database.
+              </span>
             </span>
             <input
               ref={codeInput}
@@ -147,7 +172,9 @@ function DatabaseHeld({ status }: { status: DatabaseStatus }) {
           <li>
             <div>
               <strong>Download a copy</strong>
-              <span>The database as it is, zipped, to keep wherever you like.</span>
+              <span>
+                The database as it is, zipped, to keep wherever you like.
+              </span>
             </div>
             <a className="button" href={databaseCopyUrl(code)} download>
               Download
@@ -157,30 +184,48 @@ function DatabaseHeld({ status }: { status: DatabaseStatus }) {
             <div>
               <strong>Keep it, and start a new one</strong>
               <span>
-                It's renamed, with its version and today's date, and kept beside the new one. A build of Lapillos that
-                reads it can export its journeys, to import here.
+                It's renamed, with its version and today's date, and kept beside
+                the new one. A build of Lapillos that reads it can export its
+                journeys, to import here.
               </span>
             </div>
-            <button className="primary" disabled={!!working} onClick={() => void replace('rename')}>
-              {working === 'rename' ? 'Starting…' : 'Keep it'}
+            <button
+              className="primary"
+              disabled={!!working}
+              onClick={() => void replace("rename")}
+            >
+              {working === "rename" ? "Starting…" : "Keep it"}
             </button>
           </li>
           <li>
             <div>
               <strong>Delete it, and start a new one</strong>
-              <span>Its journeys, and the record of what the AI cost, are gone for good.</span>
+              <span>
+                Its journeys, and the record of what the AI cost, are gone for
+                good.
+              </span>
             </div>
             {confirmingDelete ? (
               <span className="database-confirm">
-                <button className="danger" disabled={!!working} onClick={() => void replace('delete')}>
-                  {working === 'delete' ? 'Deleting…' : `Delete ${status.file}`}
+                <button
+                  className="danger"
+                  disabled={!!working}
+                  onClick={() => void replace("delete")}
+                >
+                  {working === "delete" ? "Deleting…" : `Delete ${status.file}`}
                 </button>
-                <button disabled={!!working} onClick={() => setConfirmingDelete(false)}>
+                <button
+                  disabled={!!working}
+                  onClick={() => setConfirmingDelete(false)}
+                >
                   Cancel
                 </button>
               </span>
             ) : (
-              <button disabled={!!working} onClick={() => setConfirmingDelete(true)}>
+              <button
+                disabled={!!working}
+                onClick={() => setConfirmingDelete(true)}
+              >
                 Delete it
               </button>
             )}
@@ -188,7 +233,8 @@ function DatabaseHeld({ status }: { status: DatabaseStatus }) {
         </ul>
         {error && <p role="alert">{error}</p>}
         <p className="database-more">
-          Or stop Lapillos and start the build that made it. docs/database-versions.md says more.
+          Or stop Lapillos and start the build that made it.
+          docs/database-versions.md says more.
         </p>
       </div>
     </main>

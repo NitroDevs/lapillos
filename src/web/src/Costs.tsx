@@ -1,12 +1,24 @@
-import { useEffect, useRef, useState } from 'react';
-import { ConceptError, fetchJourneyCosts, fetchSpending } from './ai';
-import { writerLabel } from './citations';
-import { money, tokens, unpricedNote, type CostView, type JourneyCostsView, type ModelCostView, type SpendingView } from './spending';
+import { useEffect, useRef, useState } from "react";
+import { ConceptError, fetchJourneyCosts, fetchSpending } from "./ai";
+import { writerLabel } from "./citations";
+import {
+  money,
+  tokens,
+  unpricedNote,
+  type CostView,
+  type JourneyCostsView,
+  type ModelCostView,
+  type SpendingView,
+} from "./spending";
 
 interface Props {
   onClose: () => void;
   /** The journey open now, to show what it has cost as well. */
-  journey?: { id: string; name: string; nameOf: (conceptId: string) => string | undefined } | null;
+  journey?: {
+    id: string;
+    name: string;
+    nameOf: (conceptId: string) => string | undefined;
+  } | null;
 }
 
 /** How many of a journey's dearest Concepts to list. */
@@ -19,7 +31,9 @@ const DEAREST = 8;
 export function Costs({ onClose, journey = null }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [spending, setSpending] = useState<SpendingView | null>(null);
-  const [journeyCosts, setJourneyCosts] = useState<JourneyCostsView | null>(null);
+  const [journeyCosts, setJourneyCosts] = useState<JourneyCostsView | null>(
+    null,
+  );
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -28,7 +42,8 @@ export function Costs({ onClose, journey = null }: Props) {
 
   const journeyId = journey?.id;
   useEffect(() => {
-    const failed = (e: unknown) => setError(e instanceof ConceptError ? e.message : 'Something went wrong.');
+    const failed = (e: unknown) =>
+      setError(e instanceof ConceptError ? e.message : "Something went wrong.");
     fetchSpending().then(setSpending, failed);
     if (journeyId) fetchJourneyCosts(journeyId).then(setJourneyCosts, failed);
   }, [journeyId]);
@@ -50,8 +65,8 @@ export function Costs({ onClose, journey = null }: Props) {
     >
       <h2 id="costs-title">What the AI has cost</h2>
       <p>
-        Estimates from the prices in the server's settings, for every call to an AI provider. Your provider's bill is
-        what counts.
+        Estimates from the prices in the server's settings, for every call to an
+        AI provider. Your provider's bill is what counts.
       </p>
       {error && <p role="alert">{error}</p>}
 
@@ -67,7 +82,9 @@ export function Costs({ onClose, journey = null }: Props) {
                   <tbody>
                     {dearest.map((c) => (
                       <tr key={c.conceptId}>
-                        <th scope="row">{journey.nameOf(c.conceptId) ?? c.conceptId}</th>
+                        <th scope="row">
+                          {journey.nameOf(c.conceptId) ?? c.conceptId}
+                        </th>
                         <td>{money(c.cost.cost)}</td>
                       </tr>
                     ))}
@@ -83,13 +100,16 @@ export function Costs({ onClose, journey = null }: Props) {
       )}
 
       <section aria-labelledby="costs-all">
-        <h3 id="costs-all">{journey ? 'All journeys' : 'Every journey'}</h3>
+        <h3 id="costs-all">{journey ? "All journeys" : "Every journey"}</h3>
         {spending ? (
           <>
             <Total label="This month" cost={spending.thisMonth} />
             <Total label="In all" cost={spending.total} />
             <ByModel models={spending.models} />
-            <p className="costs-note">Deleted journeys, and checks of each provider's key, are counted too.</p>
+            <p className="costs-note">
+              Deleted journeys, and checks of each provider's key, are counted
+              too.
+            </p>
           </>
         ) : (
           !error && <p className="costs-loading">Adding it up…</p>
@@ -110,8 +130,9 @@ function Total({ label, cost }: { label: string; cost: CostView }) {
       <span>{label}</span>
       <strong>{money(cost.cost)}</strong>
       <small>
-        {cost.calls} {cost.calls === 1 ? 'call' : 'calls'}, {tokens(cost.inputTokens)} tokens in and{' '}
-        {tokens(cost.outputTokens)} out{unpriced && `; ${unpriced}`}
+        {cost.calls} {cost.calls === 1 ? "call" : "calls"},{" "}
+        {tokens(cost.inputTokens)} tokens in and {tokens(cost.outputTokens)} out
+        {unpriced && `; ${unpriced}`}
       </small>
     </p>
   );
@@ -128,7 +149,11 @@ function ByModel({ models }: { models: ModelCostView[] }) {
           .map((m) => (
             <tr key={`${m.provider}/${m.model}`}>
               <th scope="row">{writerLabel(m.model, m.provider)}</th>
-              <td>{m.cost.unpriced === m.cost.calls ? 'No price set' : money(m.cost.cost)}</td>
+              <td>
+                {m.cost.unpriced === m.cost.calls
+                  ? "No price set"
+                  : money(m.cost.cost)}
+              </td>
             </tr>
           ))}
       </tbody>

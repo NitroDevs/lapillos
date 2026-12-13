@@ -1,10 +1,29 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
-  acceptInvite, ConceptError, endOtherSessions, endSession, fetchSessions, fetchSignIn, lookAtInvite, rename, signInWithLink, signOut,
-  type InviteLook, type Person, type SessionView, type SignInStatus,
-} from './ai';
-import { Logo } from './Logo';
-import { ago } from './shelf';
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  acceptInvite,
+  ConceptError,
+  endOtherSessions,
+  endSession,
+  fetchSessions,
+  fetchSignIn,
+  lookAtInvite,
+  rename,
+  signInWithLink,
+  signOut,
+  type InviteLook,
+  type Person,
+  type SessionView,
+  type SignInStatus,
+} from "./ai";
+import { Logo } from "./Logo";
+import { ago } from "./shelf";
 
 // Who is using the app, and the pages before it: the setup and invite links, and being signed out or not invited. See
 // docs/sign-in-and-sharing.md.
@@ -22,13 +41,17 @@ const SignedInContext = createContext<SignedIn | null>(null);
 export const useSignedIn = () => useContext(SignedInContext);
 
 /** Admins see the app's settings, models and costs. So does everyone on a server from before sign-in. */
-export const useIsAdmin = () => useSignedIn()?.person.role !== 'reader';
+export const useIsAdmin = () => useSignedIn()?.person.role !== "reader";
 
-const messageOf = (error: unknown) => (error instanceof ConceptError ? error.message : 'Something went wrong.');
+const messageOf = (error: unknown) =>
+  error instanceof ConceptError ? error.message : "Something went wrong.";
 
 /** The link a page was opened from, with its token after the #, which browsers never send to the server. */
 function linkIn(where: { pathname: string; hash: string }) {
-  const page = ({ '/setup': 'setup', '/invite': 'invite', '/sign-in': 'sign-in' } as const)[where.pathname] ?? null;
+  const page =
+    (
+      { "/setup": "setup", "/invite": "invite", "/sign-in": "sign-in" } as const
+    )[where.pathname] ?? null;
   return page ? { page, token: decodeURIComponent(where.hash.slice(1)) } : null;
 }
 
@@ -36,7 +59,9 @@ function linkIn(where: { pathname: string; hash: string }) {
 export function SignInGate({ children }: { children: React.ReactNode }) {
   const [link, setLink] = useState(() => linkIn(location));
   /** Undefined until asked; null from a server that doesn't know about sign-in. */
-  const [status, setStatus] = useState<SignInStatus | null | undefined>(undefined);
+  const [status, setStatus] = useState<SignInStatus | null | undefined>(
+    undefined,
+  );
 
   const refresh = useCallback(async () => {
     try {
@@ -51,11 +76,12 @@ export function SignInGate({ children }: { children: React.ReactNode }) {
 
   const joined = async () => {
     // Replaced, so that Back doesn't return to a link that is used up.
-    history.replaceState(null, '', '/');
+    history.replaceState(null, "", "/");
     await refresh();
     setLink(null);
   };
-  if (link?.page === 'sign-in') return <SignInLinkPage token={link.token} onSignedIn={joined} />;
+  if (link?.page === "sign-in")
+    return <SignInLinkPage token={link.token} onSignedIn={joined} />;
   if (link)
     return (
       <InvitePage
@@ -66,13 +92,28 @@ export function SignInGate({ children }: { children: React.ReactNode }) {
     );
   if (status === undefined) return null;
   if (status === null) return children;
-  if (!status.person) return status.mode === 'access' ? <NotInvited email={status.accessEmail} /> : <SignedOut />;
+  if (!status.person)
+    return status.mode === "access" ? (
+      <NotInvited email={status.accessEmail} />
+    ) : (
+      <SignedOut />
+    );
   return (
-    <SignedInContext.Provider value={{ status, person: status.person, refresh }}>{children}</SignedInContext.Provider>
+    <SignedInContext.Provider
+      value={{ status, person: status.person, refresh }}
+    >
+      {children}
+    </SignedInContext.Provider>
   );
 }
 
-function GatePage({ title, children }: { title: string; children: React.ReactNode }) {
+function GatePage({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
   useEffect(() => {
     document.title = `${title} · Lapillos`;
   }, [title]);
@@ -91,10 +132,13 @@ function SignedOut() {
   return (
     <GatePage title="Sign in to Lapillos">
       <p>
-        Lapillos signs people in with links that work once. Ask its admin for a sign-in link, or open the invite you were
-        sent.
+        Lapillos signs people in with links that work once. Ask its admin for a
+        sign-in link, or open the invite you were sent.
       </p>
-      <p>If you set this Lapillos up, its server printed a setup link in its log when it started.</p>
+      <p>
+        If you set this Lapillos up, its server printed a setup link in its log
+        when it started.
+      </p>
     </GatePage>
   );
 }
@@ -105,11 +149,12 @@ function NotInvited({ email }: { email: string | null }) {
       <p>
         {email ? (
           <>
-            You signed in as <strong>{email}</strong>, but that address isn't one of this Lapillos's People.
+            You signed in as <strong>{email}</strong>, but that address isn't
+            one of this Lapillos's People.
           </>
         ) : (
           "You're signed in, but not as one of this Lapillos's People."
-        )}{' '}
+        )}{" "}
         Ask its admin for an invite, then open it in this browser.
       </p>
     </GatePage>
@@ -117,25 +162,40 @@ function NotInvited({ email }: { email: string | null }) {
 }
 
 const longDate = (date: string) =>
-  new Date(date).toLocaleString('en', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+  new Date(date).toLocaleString("en", {
+    day: "numeric",
+    month: "long",
+    hour: "numeric",
+    minute: "2-digit",
+  });
 
 /** The setup link and invites: says what the link is, and does nothing until its button is pressed. */
-function InvitePage({ token, status, onJoined }: { token: string; status: SignInStatus | null; onJoined: () => Promise<void> }) {
+function InvitePage({
+  token,
+  status,
+  onJoined,
+}: {
+  token: string;
+  status: SignInStatus | null;
+  onJoined: () => Promise<void>;
+}) {
   const [look, setLook] = useState<InviteLook | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
   const [joining, setJoining] = useState(false);
 
   useEffect(() => {
     if (!token) {
-      setProblem('This link is missing the part after its #. Copy the whole link, and open it again.');
+      setProblem(
+        "This link is missing the part after its #. Copy the whole link, and open it again.",
+      );
       return;
     }
     lookAtInvite(token).then(
       (found) => {
         setLook(found);
-        setEmail(found.email ?? '');
+        setEmail(found.email ?? "");
       },
       (e) => setProblem(messageOf(e)),
     );
@@ -149,7 +209,7 @@ function InvitePage({ token, status, onJoined }: { token: string; status: SignIn
           <>
             <p>You're signed in as {status.person.name}.</p>
             <div className="database-choices">
-              <button className="primary" onClick={() => location.assign('/')}>
+              <button className="primary" onClick={() => location.assign("/")}>
                 Go to Lapillos
               </button>
             </div>
@@ -162,8 +222,8 @@ function InvitePage({ token, status, onJoined }: { token: string; status: SignIn
   }
   if (!look) return null;
 
-  const access = status?.mode === 'access';
-  const asWhat = look.role === 'admin' ? 'an admin' : 'a reader';
+  const access = status?.mode === "access";
+  const asWhat = look.role === "admin" ? "an admin" : "a reader";
   const join = async (e: React.FormEvent) => {
     e.preventDefault();
     setJoining(true);
@@ -178,28 +238,38 @@ function InvitePage({ token, status, onJoined }: { token: string; status: SignIn
   };
 
   return (
-    <GatePage title={look.setup ? 'Set up Lapillos' : 'Join Lapillos'}>
+    <GatePage title={look.setup ? "Set up Lapillos" : "Join Lapillos"}>
       {look.setup ? (
         <p>
-          You'll be its first admin: you invite others, and choose its AI models and settings. Journeys already made here
-          stay yours.
+          You'll be its first admin: you invite others, and choose its AI models
+          and settings. Journeys already made here stay yours.
         </p>
       ) : (
         <p>
-          {look.invitedBy ?? 'An admin'} invited you to Lapillos as {asWhat}.
-          {look.expiresAt && <> The invite works until {longDate(look.expiresAt)}.</>}
+          {look.invitedBy ?? "An admin"} invited you to Lapillos as {asWhat}.
+          {look.expiresAt && (
+            <> The invite works until {longDate(look.expiresAt)}.</>
+          )}
         </p>
       )}
       <form className="gate-form" onSubmit={join}>
         <label>
           Your name
           <small>Shown on the topics you think of.</small>
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} autoComplete="name" autoFocus required />
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={100}
+            autoComplete="name"
+            autoFocus
+            required
+          />
         </label>
         {access ? (
           status?.accessEmail && (
             <p className="gate-signed-in">
-              You'll join as <strong>{status.accessEmail}</strong>, the address you signed in with.
+              You'll join as <strong>{status.accessEmail}</strong>, the address
+              you signed in with.
             </p>
           )
         ) : (
@@ -207,8 +277,8 @@ function InvitePage({ token, status, onJoined }: { token: string; status: SignIn
             Your email address
             <small>
               {look.setup
-                ? 'Where your sign-in links go.'
-                : 'Where your sign-in links go. Without one, ask an admin for a link each time you sign in.'}
+                ? "Where your sign-in links go."
+                : "Where your sign-in links go. Without one, ask an admin for a link each time you sign in."}
             </small>
             <input
               type="email"
@@ -223,7 +293,7 @@ function InvitePage({ token, status, onJoined }: { token: string; status: SignIn
         {problem && <p role="alert">{problem}</p>}
         <div className="database-choices">
           <button className="primary" disabled={joining || !name.trim()}>
-            {joining ? 'Joining…' : look.setup ? 'Become the admin' : 'Join'}
+            {joining ? "Joining…" : look.setup ? "Become the admin" : "Join"}
           </button>
         </div>
       </form>
@@ -232,9 +302,17 @@ function InvitePage({ token, status, onJoined }: { token: string; status: SignIn
 }
 
 /** A sign-in link an admin copied: like an invite, nothing happens until its button is pressed. */
-function SignInLinkPage({ token, onSignedIn }: { token: string; onSignedIn: () => Promise<void> }) {
+function SignInLinkPage({
+  token,
+  onSignedIn,
+}: {
+  token: string;
+  onSignedIn: () => Promise<void>;
+}) {
   const [problem, setProblem] = useState<string | null>(
-    token ? null : 'This link is missing the part after its #. Copy the whole link, and open it again.',
+    token
+      ? null
+      : "This link is missing the part after its #. Copy the whole link, and open it again.",
   );
   const [signingIn, setSigningIn] = useState(false);
   const signIn = async () => {
@@ -259,8 +337,12 @@ function SignInLinkPage({ token, onSignedIn }: { token: string; onSignedIn: () =
       )}
       {token && (
         <div className="database-choices">
-          <button className="primary" disabled={signingIn} onClick={() => void signIn()}>
-            {signingIn ? 'Signing in…' : 'Sign in'}
+          <button
+            className="primary"
+            disabled={signingIn}
+            onClick={() => void signIn()}
+          >
+            {signingIn ? "Signing in…" : "Sign in"}
           </button>
         </div>
       )}
@@ -273,7 +355,7 @@ export async function signOutHere() {
   try {
     await signOut();
   } finally {
-    location.assign('/');
+    location.assign("/");
   }
 }
 
@@ -286,7 +368,7 @@ export function You({ onClose }: { onClose: () => void }) {
   const [saved, setSaved] = useState(false);
   const [sessions, setSessions] = useState<SessionView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const links = status.mode === 'links';
+  const links = status.mode === "links";
 
   useEffect(() => {
     dialog.current?.showModal();
@@ -306,8 +388,9 @@ export function You({ onClose }: { onClose: () => void }) {
   const end = (session: SessionView) =>
     act(async () => {
       await endSession(session.id);
-      if (session.current) location.assign('/');
-      else setSessions((all) => all?.filter((s) => s.id !== session.id) ?? null);
+      if (session.current) location.assign("/");
+      else
+        setSessions((all) => all?.filter((s) => s.id !== session.id) ?? null);
     });
 
   return (
@@ -322,7 +405,7 @@ export function You({ onClose }: { onClose: () => void }) {
     >
       <h2 id="you-title">You</h2>
       <p className="you-who">
-        {person.role === 'admin' ? 'Admin' : 'Reader'}
+        {person.role === "admin" ? "Admin" : "Reader"}
         {person.email && <>, {person.email}</>}
       </p>
       {error && <p role="alert">{error}</p>}
@@ -350,9 +433,13 @@ export function You({ onClose }: { onClose: () => void }) {
             maxLength={100}
             required
           />
-          <button disabled={!name.trim() || name.trim() === person.name}>Save</button>
+          <button disabled={!name.trim() || name.trim() === person.name}>
+            Save
+          </button>
         </form>
-        <p className="models-note">{saved ? 'Saved.' : 'Shown on the topics you think of.'}</p>
+        <p className="models-note">
+          {saved ? "Saved." : "Shown on the topics you think of."}
+        </p>
       </section>
       {links && (
         <section aria-labelledby="you-devices">
@@ -362,9 +449,12 @@ export function You({ onClose }: { onClose: () => void }) {
               {sessions.map((s) => (
                 <li key={s.id}>
                   <div>
-                    <strong>{s.current ? `${s.device}, this browser` : s.device}</strong>
+                    <strong>
+                      {s.current ? `${s.device}, this browser` : s.device}
+                    </strong>
                     <small>
-                      Signed in {ago(s.createdAt)}, last used {ago(s.lastSeenAt)}
+                      Signed in {ago(s.createdAt)}, last used{" "}
+                      {ago(s.lastSeenAt)}
                     </small>
                   </div>
                   <button className="quiet" onClick={() => void end(s)}>
@@ -377,10 +467,15 @@ export function You({ onClose }: { onClose: () => void }) {
             !error && <p className="models-loading">Looking…</p>
           )}
           {sessions && sessions.length > 1 && (
-            <button className="quiet" onClick={() => void act(async () => {
-              await endOtherSessions();
-              setSessions((all) => all?.filter((s) => s.current) ?? null);
-            })}>
+            <button
+              className="quiet"
+              onClick={() =>
+                void act(async () => {
+                  await endOtherSessions();
+                  setSessions((all) => all?.filter((s) => s.current) ?? null);
+                })
+              }
+            >
               Sign out everywhere else
             </button>
           )}

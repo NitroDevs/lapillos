@@ -1,237 +1,460 @@
-import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import assert from "node:assert/strict";
+import { test } from "node:test";
 import {
-  citationParts, citedArticles, closestPart, numberOffsets, readableUrl, remarkCitations, safeLink, sourceLabel,
+  citationParts,
+  citedArticles,
+  closestPart,
+  numberOffsets,
+  readableUrl,
+  remarkCitations,
+  safeLink,
+  sourceLabel,
   writtenLabel,
-} from './citations.ts';
+} from "./citations.ts";
 
-test('a text says when it was written, and when it last gained some on a later day', () => {
-  const at = (writtenAt) => ({ text: '', writtenAt, wikipedia: 'Off', passages: [] });
+test("a text says when it was written, and when it last gained some on a later day", () => {
+  const at = (writtenAt) => ({
+    text: "",
+    writtenAt,
+    wikipedia: "Off",
+    passages: [],
+  });
   assert.equal(writtenLabel([at(null)]), null);
-  assert.equal(writtenLabel([at('2026-03-03T12:00:00Z'), at('2026-03-03T12:05:00Z'), at(null)]), 'Written on March 3, 2026.');
   assert.equal(
-    writtenLabel([at('2026-03-03T12:00:00Z'), at('2026-12-12T12:00:00Z')]),
-    'Written on March 3, 2026, and last added to on December 12, 2026.',
+    writtenLabel([
+      at("2026-03-03T12:00:00Z"),
+      at("2026-03-03T12:05:00Z"),
+      at(null),
+    ]),
+    "Written on March 3, 2026.",
+  );
+  assert.equal(
+    writtenLabel([at("2026-03-03T12:00:00Z"), at("2026-12-12T12:00:00Z")]),
+    "Written on March 3, 2026, and last added to on December 12, 2026.",
   );
 });
 
-test('a text says which models wrote it, so the reader can tell whether to write it afresh', () => {
-  const by = (model, provider, writtenAt = '2026-03-03T12:00:00Z') => ({ text: '', writtenAt, wikipedia: 'Off', passages: [], model, provider });
-  assert.equal(writtenLabel([by('gpt-6', 'OpenAI'), by('gpt-6', 'OpenAI')]), 'Written on March 3, 2026 by OpenAI · gpt-6.');
-  assert.equal(writtenLabel([by('old-model', null)]), 'Written on March 3, 2026 by old-model.');
+test("a text says which models wrote it, so the reader can tell whether to write it afresh", () => {
+  const by = (model, provider, writtenAt = "2026-03-03T12:00:00Z") => ({
+    text: "",
+    writtenAt,
+    wikipedia: "Off",
+    passages: [],
+    model,
+    provider,
+  });
   assert.equal(
-    writtenLabel([by('gpt-6', 'OpenAI'), by('gemini-4', 'Gemini', '2026-12-12T12:00:00Z')]),
-    'Written on March 3, 2026, and last added to on December 12, 2026, by OpenAI · gpt-6 and Gemini · gemini-4.',
+    writtenLabel([by("gpt-6", "OpenAI"), by("gpt-6", "OpenAI")]),
+    "Written on March 3, 2026 by OpenAI · gpt-6.",
+  );
+  assert.equal(
+    writtenLabel([by("old-model", null)]),
+    "Written on March 3, 2026 by old-model.",
+  );
+  assert.equal(
+    writtenLabel([
+      by("gpt-6", "OpenAI"),
+      by("gemini-4", "Gemini", "2026-12-12T12:00:00Z"),
+    ]),
+    "Written on March 3, 2026, and last added to on December 12, 2026, by OpenAI · gpt-6 and Gemini · gemini-4.",
   );
 });
 
-test('citations split from the text after punctuation or a space', () => {
-  assert.deepEqual(citationParts('Green.[1] Wet,[2][3] and cold [4].'), [
-    { text: 'Green.' },
+test("citations split from the text after punctuation or a space", () => {
+  assert.deepEqual(citationParts("Green.[1] Wet,[2][3] and cold [4]."), [
+    { text: "Green." },
     { number: 1 },
-    { text: ' Wet,' },
+    { text: " Wet," },
     { number: 2 },
     { number: 3 },
-    { text: ' and cold ' },
+    { text: " and cold " },
     { number: 4 },
-    { text: '.' },
+    { text: "." },
   ]);
-  assert.deepEqual(citationParts('[1] at the start'), [{ number: 1 }, { text: ' at the start' }]);
+  assert.deepEqual(citationParts("[1] at the start"), [
+    { number: 1 },
+    { text: " at the start" },
+  ]);
 });
 
-test('brackets that are not citations stay text', () => {
-  for (const text of ['arr[1]', '[1234]', '[a]', '[1, 2]', 'Plain.']) {
+test("brackets that are not citations stay text", () => {
+  for (const text of ["arr[1]", "[1234]", "[a]", "[1, 2]", "Plain."]) {
     assert.deepEqual(citationParts(text), [{ text }]);
   }
 });
 
-test('the plugin makes citations elements, and leaves code alone', () => {
+test("the plugin makes citations elements, and leaves code alone", () => {
   const tree = {
-    type: 'root',
+    type: "root",
     children: [
-      { type: 'paragraph', children: [{ type: 'text', value: 'Green.[' }, { type: 'text', value: '2]' }] },
-      { type: 'code', value: 'x = [1]' },
-      { type: 'paragraph', children: [{ type: 'inlineCode', value: '[1]' }] },
+      {
+        type: "paragraph",
+        children: [
+          { type: "text", value: "Green.[" },
+          { type: "text", value: "2]" },
+        ],
+      },
+      { type: "code", value: "x = [1]" },
+      { type: "paragraph", children: [{ type: "inlineCode", value: "[1]" }] },
     ],
   };
   remarkCitations()(tree);
   assert.deepEqual(tree.children[0].children, [
-    { type: 'text', value: 'Green.' },
+    { type: "text", value: "Green." },
     {
-      type: 'citation',
-      data: { hName: 'sup', hProperties: { dataCite: '2' } },
-      children: [{ type: 'text', value: '2' }],
+      type: "citation",
+      data: { hName: "sup", hProperties: { dataCite: "2" } },
+      children: [{ type: "text", value: "2" }],
     },
   ]);
-  assert.deepEqual(tree.children[1], { type: 'code', value: 'x = [1]' });
-  assert.deepEqual(tree.children[2].children, [{ type: 'inlineCode', value: '[1]' }]);
+  assert.deepEqual(tree.children[1], { type: "code", value: "x = [1]" });
+  assert.deepEqual(tree.children[2].children, [
+    { type: "inlineCode", value: "[1]" },
+  ]);
 });
 
-test('only links to English Wikipedia are shown', () => {
-  assert.equal(safeLink('https://en.wikipedia.org/w/index.php?oldid=12'), 'https://en.wikipedia.org/w/index.php?oldid=12');
-  assert.equal(safeLink('https://en.wikipedia.org.example.com/wiki/X'), null);
-  assert.equal(safeLink('http://en.wikipedia.org/wiki/X'), null);
-  assert.equal(safeLink('https://docs.kentico.com/documentation/business-users/content-hub.html'), 'https://docs.kentico.com/documentation/business-users/content-hub.html');
-  assert.equal(safeLink('https://docs.kentico.com.example.com/x'), null);
-  assert.equal(safeLink('https://github.com/o/r/blob/abc/a.cs#L1-L9'), 'https://github.com/o/r/blob/abc/a.cs#L1-L9');
-  assert.equal(safeLink('https://github.com.example.com/o/r'), null);
-  assert.equal(safeLink('javascript:alert(1)'), null);
+test("only links to English Wikipedia are shown", () => {
+  assert.equal(
+    safeLink("https://en.wikipedia.org/w/index.php?oldid=12"),
+    "https://en.wikipedia.org/w/index.php?oldid=12",
+  );
+  assert.equal(safeLink("https://en.wikipedia.org.example.com/wiki/X"), null);
+  assert.equal(safeLink("http://en.wikipedia.org/wiki/X"), null);
+  assert.equal(
+    safeLink(
+      "https://docs.kentico.com/documentation/business-users/content-hub.html",
+    ),
+    "https://docs.kentico.com/documentation/business-users/content-hub.html",
+  );
+  assert.equal(safeLink("https://docs.kentico.com.example.com/x"), null);
+  assert.equal(
+    safeLink("https://github.com/o/r/blob/abc/a.cs#L1-L9"),
+    "https://github.com/o/r/blob/abc/a.cs#L1-L9",
+  );
+  assert.equal(safeLink("https://github.com.example.com/o/r"), null);
+  assert.equal(safeLink("javascript:alert(1)"), null);
 });
 
 const passage = (title, number = 1) => ({
-  number, title, heading: null, text: 't', articleUrl: '', revisionUrl: '', licence: 'CC BY-SA 4.0',
+  number,
+  title,
+  heading: null,
+  text: "t",
+  articleUrl: "",
+  revisionUrl: "",
+  licence: "CC BY-SA 4.0",
 });
-const section = (wikipedia, passages = []) => ({ text: 't', wikipedia, passages });
+const section = (wikipedia, passages = []) => ({
+  text: "t",
+  wikipedia,
+  passages,
+});
 
-test('numbers run on from one Section to the next', () => {
+test("numbers run on from one Section to the next", () => {
   assert.deepEqual(
-    numberOffsets([section('Cited', [passage('Leaf', 2), passage('Leaf', 5)]), section('Off'), section('Cited', [passage('Stem', 1)])]),
+    numberOffsets([
+      section("Cited", [passage("Leaf", 2), passage("Leaf", 5)]),
+      section("Off"),
+      section("Cited", [passage("Stem", 1)]),
+    ]),
     [0, 5, 5],
   );
 });
 
-test('Sources are listed by article, and a Passage cited by two Sections once', () => {
-  const from = (title, number, text) => ({ ...passage(title, number), text, articleUrl: `https://en.wikipedia.org/wiki/${title}` });
+test("Sources are listed by article, and a Passage cited by two Sections once", () => {
+  const from = (title, number, text) => ({
+    ...passage(title, number),
+    text,
+    articleUrl: `https://en.wikipedia.org/wiki/${title}`,
+  });
   const articles = citedArticles([
-    section('Cited', [from('Leaf', 1, 'a'), from('Stem', 2, 'b')]),
-    section('Cited', [from('Leaf', 1, 'c'), from('Leaf', 2, 'a')]),
+    section("Cited", [from("Leaf", 1, "a"), from("Stem", 2, "b")]),
+    section("Cited", [from("Leaf", 1, "c"), from("Leaf", 2, "a")]),
   ]);
   assert.deepEqual(
-    articles.map((a) => [a.title, a.url, a.passages.map((p) => [p.numbers, p.passage.text])]),
+    articles.map((a) => [
+      a.title,
+      a.url,
+      a.passages.map((p) => [p.numbers, p.passage.text]),
+    ]),
     [
-      ['Leaf', 'https://en.wikipedia.org/wiki/Leaf', [[[1, 4], 'a'], [[3], 'c']]],
-      ['Stem', 'https://en.wikipedia.org/wiki/Stem', [[[2], 'b']]],
+      [
+        "Leaf",
+        "https://en.wikipedia.org/wiki/Leaf",
+        [
+          [[1, 4], "a"],
+          [[3], "c"],
+        ],
+      ],
+      ["Stem", "https://en.wikipedia.org/wiki/Stem", [[[2], "b"]]],
     ],
   );
-  assert.equal(citedArticles([section('Cited', [{ ...passage('Leaf'), articleUrl: 'javascript:alert(1)' }])])[0].url, null);
-});
-
-test('a note shows the part of a Passage closest to the sentence citing it', () => {
-  const festivals = 'The calendar had many festivals' + ', and more'.repeat(30) + '.';
-  const text = `Priests read omens. Magistrates built temples to fulfil a vow. ${festivals}`;
-  assert.deepEqual(closestPart(text, 'A magistrate might vow to build a temple.'), {
-    text: 'Magistrates built temples to fulfil a vow.', cutBefore: true, cutAfter: true,
-  });
-  // Nothing in common: start from the beginning.
-  assert.deepEqual(closestPart(text, 'Zinc'), { text: 'Priests read omens.', cutBefore: false, cutAfter: true });
-  // Short enough to show whole.
-  assert.deepEqual(closestPart('Only this. And that.', 'that'), { text: 'Only this. And that.', cutBefore: false, cutAfter: false });
-});
-
-test('addresses are readable, even when badly encoded', () => {
-  assert.equal(readableUrl('https://en.wikipedia.org/wiki/Caf%C3%A9'), 'en.wikipedia.org/wiki/Café');
-  assert.equal(readableUrl('https://en.wikipedia.org/wiki/%E0%A4'), 'en.wikipedia.org/wiki/%E0%A4');
-});
-
-test('the label says what was really used', () => {
-  assert.equal(sourceLabel([section('Off')]), 'Source: Model. Written by AI and not checked against references.');
   assert.equal(
-    sourceLabel([section('Cited', [passage('Leaf'), passage('Leaf', 2)]), section('Cited', [passage('Stem')])]),
-    'Sources: Wikipedia (2 articles) and Model. Numbered sentences draw on Wikipedia. The rest is AI knowledge, not checked.',
+    citedArticles([
+      section("Cited", [
+        { ...passage("Leaf"), articleUrl: "javascript:alert(1)" },
+      ]),
+    ])[0].url,
+    null,
+  );
+});
+
+test("a note shows the part of a Passage closest to the sentence citing it", () => {
+  const festivals =
+    "The calendar had many festivals" + ", and more".repeat(30) + ".";
+  const text = `Priests read omens. Magistrates built temples to fulfil a vow. ${festivals}`;
+  assert.deepEqual(
+    closestPart(text, "A magistrate might vow to build a temple."),
+    {
+      text: "Magistrates built temples to fulfil a vow.",
+      cutBefore: true,
+      cutAfter: true,
+    },
+  );
+  // Nothing in common: start from the beginning.
+  assert.deepEqual(closestPart(text, "Zinc"), {
+    text: "Priests read omens.",
+    cutBefore: false,
+    cutAfter: true,
+  });
+  // Short enough to show whole.
+  assert.deepEqual(closestPart("Only this. And that.", "that"), {
+    text: "Only this. And that.",
+    cutBefore: false,
+    cutAfter: false,
+  });
+});
+
+test("addresses are readable, even when badly encoded", () => {
+  assert.equal(
+    readableUrl("https://en.wikipedia.org/wiki/Caf%C3%A9"),
+    "en.wikipedia.org/wiki/Café",
   );
   assert.equal(
-    sourceLabel([section('Cited', [passage('Leaf')]), section('Unreachable')]),
-    'Sources: Wikipedia (1 article) and Model. Numbered sentences draw on Wikipedia. The rest is AI knowledge, not checked.' +
+    readableUrl("https://en.wikipedia.org/wiki/%E0%A4"),
+    "en.wikipedia.org/wiki/%E0%A4",
+  );
+});
+
+test("the label says what was really used", () => {
+  assert.equal(
+    sourceLabel([section("Off")]),
+    "Source: Model. Written by AI and not checked against references.",
+  );
+  assert.equal(
+    sourceLabel([
+      section("Cited", [passage("Leaf"), passage("Leaf", 2)]),
+      section("Cited", [passage("Stem")]),
+    ]),
+    "Sources: Wikipedia (2 articles) and Model. Numbered sentences draw on Wikipedia. The rest is AI knowledge, not checked.",
+  );
+  assert.equal(
+    sourceLabel([section("Cited", [passage("Leaf")]), section("Unreachable")]),
+    "Sources: Wikipedia (1 article) and Model. Numbered sentences draw on Wikipedia. The rest is AI knowledge, not checked." +
       " Wikipedia couldn't be reached for part of it.",
   );
-  assert.equal(sourceLabel([section('Unreachable')]), "Source: Model. Wikipedia couldn't be reached.");
-  assert.equal(sourceLabel([section('TooSlow'), section('TooSlow')]), 'Source: Model. Wikipedia took too long to answer.');
-  assert.equal(sourceLabel([section('Limited')]), 'Source: Model. Wikipedia asked the app to slow down.');
   assert.equal(
-    sourceLabel([section('NothingSuitable')]),
-    'Source: Model. Wikipedia had nothing suitable. Written by AI and not checked against references.',
+    sourceLabel([section("Unreachable")]),
+    "Source: Model. Wikipedia couldn't be reached.",
+  );
+  assert.equal(
+    sourceLabel([section("TooSlow"), section("TooSlow")]),
+    "Source: Model. Wikipedia took too long to answer.",
+  );
+  assert.equal(
+    sourceLabel([section("Limited")]),
+    "Source: Model. Wikipedia asked the app to slow down.",
+  );
+  assert.equal(
+    sourceLabel([section("NothingSuitable")]),
+    "Source: Model. Wikipedia had nothing suitable. Written by AI and not checked against references.",
   );
   // Still being written.
-  assert.equal(sourceLabel([section(null)]), 'Source: Model. Written by AI and not checked against references.');
+  assert.equal(
+    sourceLabel([section(null)]),
+    "Source: Model. Written by AI and not checked against references.",
+  );
 });
 
-const fromLibrary = (title, number = 1, reference = 'Smith, 2024', citationKey = 'smith2024') => ({
-  number, source: 'Zotero', title, heading: 'Abstract', text: 't', articleUrl: null, revisionUrl: null, licence: null,
-  reference, citationKey,
+const fromLibrary = (
+  title,
+  number = 1,
+  reference = "Smith, 2024",
+  citationKey = "smith2024",
+) => ({
+  number,
+  source: "Zotero",
+  title,
+  heading: "Abstract",
+  text: "t",
+  articleUrl: null,
+  revisionUrl: null,
+  licence: null,
+  reference,
+  citationKey,
 });
-const both = (wikipedia, zotero, passages = []) => ({ text: 't', wikipedia, zotero, passages });
+const both = (wikipedia, zotero, passages = []) => ({
+  text: "t",
+  wikipedia,
+  zotero,
+  passages,
+});
 
-test('references from the Zotero library are listed apart from articles, without links', () => {
+test("references from the Zotero library are listed apart from articles, without links", () => {
   const articles = citedArticles([
-    both('Cited', 'Cited', [
-      { ...passage('Leaf'), articleUrl: 'https://en.wikipedia.org/wiki/Leaf' },
-      fromLibrary('Leaf'),
-      { ...fromLibrary('Leaf', 3), text: 'u', heading: 'Full text' },
-      fromLibrary('Leaf', 4, 'Lee, 2023', 'lee2023'),
+    both("Cited", "Cited", [
+      { ...passage("Leaf"), articleUrl: "https://en.wikipedia.org/wiki/Leaf" },
+      fromLibrary("Leaf"),
+      { ...fromLibrary("Leaf", 3), text: "u", heading: "Full text" },
+      fromLibrary("Leaf", 4, "Lee, 2023", "lee2023"),
     ]),
   ]);
   assert.deepEqual(
-    articles.map((a) => [a.source, a.title, a.url, a.reference, a.citationKey, a.passages.map((p) => p.numbers)]),
+    articles.map((a) => [
+      a.source,
+      a.title,
+      a.url,
+      a.reference,
+      a.citationKey,
+      a.passages.map((p) => p.numbers),
+    ]),
     [
-      ['Wikipedia', 'Leaf', 'https://en.wikipedia.org/wiki/Leaf', null, null, [[1]]],
-      ['Zotero', 'Leaf', null, 'Smith, 2024', 'smith2024', [[1], [3]]],
-      ['Zotero', 'Leaf', null, 'Lee, 2023', 'lee2023', [[4]]],
+      [
+        "Wikipedia",
+        "Leaf",
+        "https://en.wikipedia.org/wiki/Leaf",
+        null,
+        null,
+        [[1]],
+      ],
+      ["Zotero", "Leaf", null, "Smith, 2024", "smith2024", [[1], [3]]],
+      ["Zotero", "Leaf", null, "Lee, 2023", "lee2023", [[4]]],
     ],
   );
   assert.equal(safeLink(null), null);
 });
 
-test('the label names the Zotero library, and why it gave nothing', () => {
+test("the label names the Zotero library, and why it gave nothing", () => {
   assert.equal(
-    sourceLabel([both('Off', 'Cited', [fromLibrary('A'), fromLibrary('A', 2)])]),
-    'Sources: your Zotero library (1 reference) and Model. Numbered sentences draw on your library. The rest is AI knowledge, not checked.',
+    sourceLabel([
+      both("Off", "Cited", [fromLibrary("A"), fromLibrary("A", 2)]),
+    ]),
+    "Sources: your Zotero library (1 reference) and Model. Numbered sentences draw on your library. The rest is AI knowledge, not checked.",
   );
   assert.equal(
-    sourceLabel([both('Cited', 'Cited', [passage('Leaf'), fromLibrary('A'), fromLibrary('B', 3, 'Lee, 2023', 'lee2023')])]),
-    'Sources: Wikipedia (1 article), your Zotero library (2 references) and Model. ' +
-      'Numbered sentences draw on Wikipedia and your library. The rest is AI knowledge, not checked.',
+    sourceLabel([
+      both("Cited", "Cited", [
+        passage("Leaf"),
+        fromLibrary("A"),
+        fromLibrary("B", 3, "Lee, 2023", "lee2023"),
+      ]),
+    ]),
+    "Sources: Wikipedia (1 article), your Zotero library (2 references) and Model. " +
+      "Numbered sentences draw on Wikipedia and your library. The rest is AI knowledge, not checked.",
   );
   assert.equal(
-    sourceLabel([both('Cited', 'Limited', [passage('Leaf')])]),
-    'Sources: Wikipedia (1 article) and Model. Numbered sentences draw on Wikipedia. The rest is AI knowledge, not checked.' +
-      ' Your Zotero library asked the app to slow down for part of it.',
-  );
-  assert.equal(sourceLabel([both('Off', 'Unreachable')]), "Source: Model. Your Zotero library couldn't be reached.");
-  assert.equal(
-    sourceLabel([both('Off', 'NothingSuitable')]),
-    'Source: Model. Your Zotero library had nothing suitable. Written by AI and not checked against references.',
+    sourceLabel([both("Cited", "Limited", [passage("Leaf")])]),
+    "Sources: Wikipedia (1 article) and Model. Numbered sentences draw on Wikipedia. The rest is AI knowledge, not checked." +
+      " Your Zotero library asked the app to slow down for part of it.",
   );
   assert.equal(
-    sourceLabel([both('NothingSuitable', 'NothingSuitable')]),
-    'Source: Model. Neither Wikipedia nor your Zotero library had anything suitable. Written by AI and not checked against references.',
+    sourceLabel([both("Off", "Unreachable")]),
+    "Source: Model. Your Zotero library couldn't be reached.",
+  );
+  assert.equal(
+    sourceLabel([both("Off", "NothingSuitable")]),
+    "Source: Model. Your Zotero library had nothing suitable. Written by AI and not checked against references.",
+  );
+  assert.equal(
+    sourceLabel([both("NothingSuitable", "NothingSuitable")]),
+    "Source: Model. Neither Wikipedia nor your Zotero library had anything suitable. Written by AI and not checked against references.",
   );
 });
 
 const fromKentico = (title, number = 1) => ({
-  number, source: 'KenticoDocs', sourceId: 'kentico-docs', title, heading: null, text: 't',
-  articleUrl: `https://docs.kentico.com/${title}.html`, revisionUrl: null, licence: null,
+  number,
+  source: "KenticoDocs",
+  sourceId: "kentico-docs",
+  title,
+  heading: null,
+  text: "t",
+  articleUrl: `https://docs.kentico.com/${title}.html`,
+  revisionUrl: null,
+  licence: null,
 });
-const using = (sources, passages = []) =>
-  ({ text: 't', wikipedia: 'Off', zotero: 'Off', sources: sources.map(([sourceId, use]) => ({ sourceId, use })), passages });
+const using = (sources, passages = []) => ({
+  text: "t",
+  wikipedia: "Off",
+  zotero: "Off",
+  sources: sources.map(([sourceId, use]) => ({ sourceId, use })),
+  passages,
+});
 
-test('the label names any other Source by its id, and why it gave nothing', () => {
+test("the label names any other Source by its id, and why it gave nothing", () => {
   assert.equal(
-    sourceLabel([using([['kentico-docs', 'Cited']], [fromKentico('content-hub'), fromKentico('folders', 2)])]),
-    'Sources: Kentico documentation (2 pages) and Model. Numbered sentences draw on Kentico documentation. The rest is AI knowledge, not checked.',
+    sourceLabel([
+      using(
+        [["kentico-docs", "Cited"]],
+        [fromKentico("content-hub"), fromKentico("folders", 2)],
+      ),
+    ]),
+    "Sources: Kentico documentation (2 pages) and Model. Numbered sentences draw on Kentico documentation. The rest is AI knowledge, not checked.",
   );
   assert.equal(
-    sourceLabel([using([['wikipedia', 'Cited'], ['kentico-docs', 'TooSlow']], [passage('Leaf')])]),
-    'Sources: Wikipedia (1 article) and Model. Numbered sentences draw on Wikipedia. The rest is AI knowledge, not checked.' +
-      ' Kentico documentation took too long to answer for part of it.',
+    sourceLabel([
+      using(
+        [
+          ["wikipedia", "Cited"],
+          ["kentico-docs", "TooSlow"],
+        ],
+        [passage("Leaf")],
+      ),
+    ]),
+    "Sources: Wikipedia (1 article) and Model. Numbered sentences draw on Wikipedia. The rest is AI knowledge, not checked." +
+      " Kentico documentation took too long to answer for part of it.",
   );
   assert.equal(
-    sourceLabel([using([['kentico-docs', 'NothingSuitable']])]),
-    'Source: Model. Kentico documentation had nothing suitable. Written by AI and not checked against references.',
+    sourceLabel([using([["kentico-docs", "NothingSuitable"]])]),
+    "Source: Model. Kentico documentation had nothing suitable. Written by AI and not checked against references.",
   );
-  const [article] = citedArticles([using([['kentico-docs', 'Cited']], [fromKentico('content-hub')])]);
-  assert.equal(article.url, 'https://docs.kentico.com/content-hub.html');
+  const [article] = citedArticles([
+    using([["kentico-docs", "Cited"]], [fromKentico("content-hub")]),
+  ]);
+  assert.equal(article.url, "https://docs.kentico.com/content-hub.html");
 });
 
 const fromRepository = (title, repository, number = 1) => ({
-  number, source: 'Git', sourceId: 'git', title, heading: 'Lines 1 to 9', text: 't', reference: `${repository} at abc1234`,
-  articleUrl: `https://github.com/${repository}/blob/abc1234/${title}#L1-L9`, revisionUrl: null, licence: null,
+  number,
+  source: "Git",
+  sourceId: "git",
+  title,
+  heading: "Lines 1 to 9",
+  text: "t",
+  reference: `${repository} at abc1234`,
+  articleUrl: `https://github.com/${repository}/blob/abc1234/${title}#L1-L9`,
+  revisionUrl: null,
+  licence: null,
 });
 
-test('the label counts files of code repositories, one path in two repositories as two', () => {
+test("the label counts files of code repositories, one path in two repositories as two", () => {
   assert.equal(
-    sourceLabel([using([['git', 'Cited']], [fromRepository('README.md', 'o/a'), fromRepository('README.md', 'o/b', 2), fromRepository('README.md', 'o/a', 3)])]),
-    'Sources: code repositories (2 files) and Model. Numbered sentences draw on code repositories. The rest is AI knowledge, not checked.',
+    sourceLabel([
+      using(
+        [["git", "Cited"]],
+        [
+          fromRepository("README.md", "o/a"),
+          fromRepository("README.md", "o/b", 2),
+          fromRepository("README.md", "o/a", 3),
+        ],
+      ),
+    ]),
+    "Sources: code repositories (2 files) and Model. Numbered sentences draw on code repositories. The rest is AI knowledge, not checked.",
   );
-  const [article] = citedArticles([using([['git', 'Cited']], [fromRepository('src/A.cs', 'o/a')])]);
-  assert.equal(article.url, 'https://github.com/o/a/blob/abc1234/src/A.cs#L1-L9');
+  const [article] = citedArticles([
+    using([["git", "Cited"]], [fromRepository("src/A.cs", "o/a")]),
+  ]);
+  assert.equal(
+    article.url,
+    "https://github.com/o/a/blob/abc1234/src/A.cs#L1-L9",
+  );
 });

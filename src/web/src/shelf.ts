@@ -1,33 +1,33 @@
 // What the Library shows, and the address that says so, so that Back, reload and bookmarks keep it.
 
-import type { JourneyAge, JourneySort, LibraryFilter, Subject } from './ai';
+import type { JourneyAge, JourneySort, LibraryFilter, Subject } from "./ai";
 
 export const SUBJECTS: Record<Subject, string> = {
-  EarthAndSpace: 'Earth and space',
-  LivingThings: 'Living things',
-  PhysicsAndChemistry: 'Physics and chemistry',
-  MathsAndComputing: 'Maths and computing',
-  Technology: 'Technology',
-  MindAndBody: 'Mind and body',
-  History: 'History',
-  Society: 'Society',
-  Arts: 'Arts',
-  IdeasAndBeliefs: 'Ideas and beliefs',
-  EverydayLife: 'Everyday life',
+  EarthAndSpace: "Earth and space",
+  LivingThings: "Living things",
+  PhysicsAndChemistry: "Physics and chemistry",
+  MathsAndComputing: "Maths and computing",
+  Technology: "Technology",
+  MindAndBody: "Mind and body",
+  History: "History",
+  Society: "Society",
+  Arts: "Arts",
+  IdeasAndBeliefs: "Ideas and beliefs",
+  EverydayLife: "Everyday life",
 };
 
 export const AGES: Record<JourneyAge, string> = {
-  PastWeek: 'Past week',
-  PastMonth: 'Past month',
-  PastYear: 'Past year',
-  Older: 'Over a year ago',
+  PastWeek: "Past week",
+  PastMonth: "Past month",
+  PastYear: "Past year",
+  Older: "Over a year ago",
 };
 
 export const SORTS: Record<JourneySort, string> = {
-  Latest: 'Latest first',
-  Oldest: 'Longest untouched first',
-  Largest: 'Largest first',
-  Name: 'By name',
+  Latest: "Latest first",
+  Oldest: "Longest untouched first",
+  Largest: "Largest first",
+  Name: "By name",
 };
 
 export interface LibraryView extends LibraryFilter {
@@ -35,47 +35,65 @@ export interface LibraryView extends LibraryFilter {
   sort: JourneySort;
 }
 
-export const WHOLE_LIBRARY: LibraryView = { search: '', subject: null, age: null, sort: 'Latest' };
+export const WHOLE_LIBRARY: LibraryView = {
+  search: "",
+  subject: null,
+  age: null,
+  sort: "Latest",
+};
 
-const oneOf = <K extends string>(known: Record<K, string>, value: string | null) =>
-  value !== null && Object.hasOwn(known, value) ? (value as K) : null;
+const oneOf = <K extends string>(
+  known: Record<K, string>,
+  value: string | null,
+) => (value !== null && Object.hasOwn(known, value) ? (value as K) : null);
 
 /** What the address asks the Library to show, or null when it is not the Library's address. */
-export function libraryIn(where: { pathname: string; search: string }): LibraryView | null {
+export function libraryIn(where: {
+  pathname: string;
+  search: string;
+}): LibraryView | null {
   if (!/^\/journeys\/?$/.test(where.pathname)) return null;
   const asked = new URLSearchParams(where.search);
   return {
-    search: asked.get('q') ?? '',
-    subject: oneOf(SUBJECTS, asked.get('subject')),
-    age: oneOf(AGES, asked.get('age')),
-    sort: oneOf(SORTS, asked.get('sort')) ?? 'Latest',
+    search: asked.get("q") ?? "",
+    subject: oneOf(SUBJECTS, asked.get("subject")),
+    age: oneOf(AGES, asked.get("age")),
+    sort: oneOf(SORTS, asked.get("sort")) ?? "Latest",
   };
 }
 
 export function addressOfLibrary({ search, subject, age, sort }: LibraryView) {
   const asked = new URLSearchParams();
-  if (search) asked.set('q', search);
-  if (subject) asked.set('subject', subject);
-  if (age) asked.set('age', age);
-  if (sort !== 'Latest') asked.set('sort', sort);
-  return `/journeys${asked.size > 0 ? `?${asked}` : ''}`;
+  if (search) asked.set("q", search);
+  if (subject) asked.set("subject", subject);
+  if (age) asked.set("age", age);
+  if (sort !== "Latest") asked.set("sort", sort);
+  return `/journeys${asked.size > 0 ? `?${asked}` : ""}`;
 }
 
 /** The stretch of time a date falls in: finer for recent dates, whole years for old ones. */
 export function periodOf(date: Date, now: Date): string {
-  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const midnight = (d: Date) =>
+    new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const days = Math.round((midnight(now) - midnight(date)) / 86_400_000);
-  if (days <= 0) return 'Today';
-  if (days === 1) return 'Yesterday';
-  if (days < 7) return 'Past week';
-  const months = (now.getFullYear() - date.getFullYear()) * 12 + now.getMonth() - date.getMonth();
-  if (months === 0) return 'Earlier this month';
-  if (months < 12) return date.toLocaleDateString('en', { month: 'long', year: 'numeric' });
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days < 7) return "Past week";
+  const months =
+    (now.getFullYear() - date.getFullYear()) * 12 +
+    now.getMonth() -
+    date.getMonth();
+  if (months === 0) return "Earlier this month";
+  if (months < 12)
+    return date.toLocaleDateString("en", { month: "long", year: "numeric" });
   return String(date.getFullYear());
 }
 
 /** Splits journeys, already sorted by date, into the stretches of time they fall in. */
-export function byPeriod<T extends { updatedAt: string }>(journeys: T[], now: Date): { period: string; journeys: T[] }[] {
+export function byPeriod<T extends { updatedAt: string }>(
+  journeys: T[],
+  now: Date,
+): { period: string; journeys: T[] }[] {
   const groups: { period: string; journeys: T[] }[] = [];
   for (const journey of journeys) {
     const period = periodOf(new Date(journey.updatedAt), now);
@@ -85,15 +103,22 @@ export function byPeriod<T extends { updatedAt: string }>(journeys: T[], now: Da
   return groups;
 }
 
-const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+const relative = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 
 export function ago(date: string) {
   const minutes = (Date.now() - Date.parse(date)) / 60_000;
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return relative.format(-Math.floor(minutes), 'minute');
-  if (minutes < 60 * 24) return relative.format(-Math.floor(minutes / 60), 'hour');
-  if (minutes < 60 * 24 * 30) return relative.format(-Math.floor(minutes / 60 / 24), 'day');
-  return new Date(date).toLocaleDateString('en', { day: 'numeric', month: 'long', year: 'numeric' });
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return relative.format(-Math.floor(minutes), "minute");
+  if (minutes < 60 * 24)
+    return relative.format(-Math.floor(minutes / 60), "hour");
+  if (minutes < 60 * 24 * 30)
+    return relative.format(-Math.floor(minutes / 60 / 24), "day");
+  return new Date(date).toLocaleDateString("en", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
 }
 
-export const conceptCount = (n: number) => `${n} ${n === 1 ? 'concept' : 'concepts'}`;
+export const conceptCount = (n: number) =>
+  `${n} ${n === 1 ? "concept" : "concepts"}`;

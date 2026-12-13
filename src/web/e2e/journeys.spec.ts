@@ -1,5 +1,5 @@
-import { readFile } from 'node:fs/promises';
-import { expect, test, type Page } from '@playwright/test';
+import { readFile } from "node:fs/promises";
+import { expect, test, type Page } from "@playwright/test";
 
 // The server runs with the scripted model (see playwright.config.ts): every Concept gets the same few sentences,
 // which start with its name, and its Related Topics come from a fixed list that starts Obsidian, Pumice, Tephra.
@@ -14,29 +14,40 @@ const unique = () => `x${Date.now().toString(36)}`;
 const card = (page: Page) => page.locator('article.card[aria-hidden="false"]');
 
 async function expectReading(page: Page, concept: string) {
-  await expect(card(page).getByRole('heading', { level: 1 })).toHaveText(concept);
-  await expect(card(page).getByRole('status')).toHaveText('Reading');
-  await expect(card(page)).toContainText(`${concept} is explained here by the scripted model`);
+  await expect(card(page).getByRole("heading", { level: 1 })).toHaveText(
+    concept,
+  );
+  await expect(card(page).getByRole("status")).toHaveText("Reading");
+  await expect(card(page)).toContainText(
+    `${concept} is explained here by the scripted model`,
+  );
 }
 
 /** Starts a Knowledge Journey from the start page and waits until its first Concept is written. */
-async function startJourney(page: Page, concept: string, { useWikipedia = false, useZotero = false } = {}) {
-  await page.goto('/');
-  await page.getByLabel('What are you curious about?').fill(concept);
+async function startJourney(
+  page: Page,
+  concept: string,
+  { useWikipedia = false, useZotero = false } = {},
+) {
+  await page.goto("/");
+  await page.getByLabel("What are you curious about?").fill(concept);
   await expect(page.getByLabel(/^Use Wikipedia/)).not.toBeChecked();
   await expect(page.getByLabel(/^Use my Zotero library/)).not.toBeChecked();
   if (useWikipedia) await page.getByLabel(/^Use Wikipedia/).check();
   if (useZotero) await page.getByLabel(/^Use my Zotero library/).check();
-  await page.getByRole('button', { name: 'Explore', exact: true }).click();
+  await page.getByRole("button", { name: "Explore", exact: true }).click();
   await expectReading(page, concept);
 }
 
-const MODEL_ONLY = 'Source: Model. Written by AI and not checked against references.';
+const MODEL_ONLY =
+  "Source: Model. Written by AI and not checked against references.";
 
 const journeyIdIn = (url: string) => /\/journeys\/([\w-]+)/.exec(url)![1];
 
-test('the choice of Wikipedia is kept for the next journey', async ({ page }) => {
-  await page.goto('/');
+test("the choice of Wikipedia is kept for the next journey", async ({
+  page,
+}) => {
+  await page.goto("/");
   await page.getByLabel(/^Use Wikipedia/).check();
   await page.reload();
   await expect(page.getByLabel(/^Use Wikipedia/)).toBeChecked();
@@ -46,545 +57,822 @@ test('the choice of Wikipedia is kept for the next journey', async ({ page }) =>
 });
 
 /** A one-pixel PNG: the scripted model names every Picture Pumice, whatever it shows. */
-const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+const PIXEL = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
 
-test('a picture, with a question about it, starts a journey at the Concept the AI names', async ({ page }) => {
-  await page.goto('/');
-  await page.locator('input[type="file"]').setInputFiles({ name: 'flower.png', mimeType: 'image/png', buffer: PIXEL });
-  await expect(page.getByRole('img', { name: 'Your picture, flower.png' })).toBeVisible();
-  const field = page.getByLabel('What are you curious about?');
-  await expect(field).toHaveAttribute('placeholder', 'Ask about it, or just Explore');
-  await field.fill('What flower is this?');
+test("a picture, with a question about it, starts a journey at the Concept the AI names", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "flower.png",
+    mimeType: "image/png",
+    buffer: PIXEL,
+  });
+  await expect(
+    page.getByRole("img", { name: "Your picture, flower.png" }),
+  ).toBeVisible();
+  const field = page.getByLabel("What are you curious about?");
+  await expect(field).toHaveAttribute(
+    "placeholder",
+    "Ask about it, or just Explore",
+  );
+  await field.fill("What flower is this?");
 
-  const sent = page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname === '/api/journeys');
-  await page.getByRole('button', { name: 'Explore', exact: true }).click();
+  const sent = page.waitForRequest(
+    (r) =>
+      r.method() === "POST" && new URL(r.url()).pathname === "/api/journeys",
+  );
+  await page.getByRole("button", { name: "Explore", exact: true }).click();
   const body = (await sent).postDataJSON();
-  expect([body.concept, body.picture.mediaType]).toEqual(['What flower is this?', 'image/jpeg']);
-  await expectReading(page, 'Pumice');
+  expect([body.concept, body.picture.mediaType]).toEqual([
+    "What flower is this?",
+    "image/jpeg",
+  ]);
+  await expectReading(page, "Pumice");
 });
 
-test('a picture can be taken away again, and the name typed is what starts the journey', async ({ page }) => {
-  await page.goto('/');
-  await page.locator('input[type="file"]').setInputFiles({ name: 'flower.png', mimeType: 'image/png', buffer: PIXEL });
-  await page.getByRole('button', { name: 'Remove the picture' }).click();
-  await expect(page.getByRole('img', { name: /^Your picture/ })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Explore', exact: true })).toBeDisabled();
-  await expect(page.getByLabel('What are you curious about?')).toHaveAttribute('placeholder', 'Name a concept');
+test("a picture can be taken away again, and the name typed is what starts the journey", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "flower.png",
+    mimeType: "image/png",
+    buffer: PIXEL,
+  });
+  await page.getByRole("button", { name: "Remove the picture" }).click();
+  await expect(page.getByRole("img", { name: /^Your picture/ })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Explore", exact: true }),
+  ).toBeDisabled();
+  await expect(page.getByLabel("What are you curious about?")).toHaveAttribute(
+    "placeholder",
+    "Name a concept",
+  );
 });
 
-test('a search result opens its journey at the Concept found', async ({ page }) => {
+test("a search result opens its journey at the Concept found", async ({
+  page,
+}) => {
   const root = `Volcano ${unique()}`;
   await startJourney(page, root);
   const journeyId = journeyIdIn(page.url());
 
-  await page.getByRole('button', { name: /^Obsidian/ }).click();
-  await expectReading(page, 'Obsidian');
+  await page.getByRole("button", { name: /^Obsidian/ }).click();
+  await expectReading(page, "Obsidian");
 
-  await page.getByRole('link', { name: 'Lapillos: all journeys' }).click();
-  await page.getByLabel('Search your journeys').fill('obsid');
-  const found = page.getByRole('list', { name: 'Concepts found' }).getByRole('link').filter({ hasText: root });
+  await page.getByRole("link", { name: "Lapillos: all journeys" }).click();
+  await page.getByLabel("Search your journeys").fill("obsid");
+  const found = page
+    .getByRole("list", { name: "Concepts found" })
+    .getByRole("link")
+    .filter({ hasText: root });
   await expect(found).toHaveCount(1);
-  await expect(found.locator('strong')).toHaveText('Obsidian');
-  await expect(found.locator('mark')).toHaveText(['Obsidian']);
-  await page.screenshot({ path: test.info().outputPath('search-results.png') });
+  await expect(found.locator("strong")).toHaveText("Obsidian");
+  await expect(found.locator("mark")).toHaveText(["Obsidian"]);
+  await page.screenshot({ path: test.info().outputPath("search-results.png") });
 
   await found.click();
 
-  await expectReading(page, 'Obsidian');
+  await expectReading(page, "Obsidian");
   await expect(page).toHaveURL(`/journeys/${journeyId}`);
-  await page.screenshot({ path: test.info().outputPath('opened-at-concept.png') });
+  await page.screenshot({
+    path: test.info().outputPath("opened-at-concept.png"),
+  });
 });
 
-test('searching for a word nobody explored says so', async ({ page }) => {
+test("searching for a word nobody explored says so", async ({ page }) => {
   await startJourney(page, `Volcano ${unique()}`);
-  await expect(card(page).locator('.source')).toHaveText(MODEL_ONLY);
-  await expect(card(page).locator('.written')).toHaveText(/^Written on \w+ \d+, \d{4} by Scripted · scripted\.$/);
-  await expect(card(page).getByRole('button', { name: /^Wikipedia passage/ })).toHaveCount(0);
-  await page.getByRole('link', { name: 'Lapillos: all journeys' }).click();
+  await expect(card(page).locator(".source")).toHaveText(MODEL_ONLY);
+  await expect(card(page).locator(".written")).toHaveText(
+    /^Written on \w+ \d+, \d{4} by Scripted · scripted\.$/,
+  );
+  await expect(
+    card(page).getByRole("button", { name: /^Wikipedia passage/ }),
+  ).toHaveCount(0);
+  await page.getByRole("link", { name: "Lapillos: all journeys" }).click();
 
-  await page.getByLabel('Search your journeys').fill('zeolite');
+  await page.getByLabel("Search your journeys").fill("zeolite");
 
-  await expect(page.getByText('No explored concept mentions “zeolite”.')).toBeVisible();
+  await expect(
+    page.getByText("No explored concept mentions “zeolite”."),
+  ).toBeVisible();
 });
 
-test('a journey is deleted for good only after confirming', async ({ page, request }) => {
+test("a journey is deleted for good only after confirming", async ({
+  page,
+  request,
+}) => {
   const root = `Cinder cone ${unique()}`;
   await startJourney(page, root);
   const journeyId = journeyIdIn(page.url());
   // It's in the journey's menu, which closes once something in it is chosen.
   const deleteJourney = {
     click: async () => {
-      await page.locator('.masthead').getByRole('button', { name: 'Menu' }).click();
-      await page.locator('.masthead').getByRole('button', { name: 'Delete journey' }).click();
+      await page
+        .locator(".masthead")
+        .getByRole("button", { name: "Menu" })
+        .click();
+      await page
+        .locator(".masthead")
+        .getByRole("button", { name: "Delete journey" })
+        .click();
     },
   };
-  const dialog = page.getByRole('dialog', { name: `Delete “${root}” for good?` });
+  const dialog = page.getByRole("dialog", {
+    name: `Delete “${root}” for good?`,
+  });
 
   await deleteJourney.click();
-  await expect(dialog).toContainText('Its one explored concept goes with it');
-  await page.screenshot({ path: test.info().outputPath('delete-dialog.png') });
-  await dialog.getByRole('button', { name: 'Keep it' }).click();
+  await expect(dialog).toContainText("Its one explored concept goes with it");
+  await page.screenshot({ path: test.info().outputPath("delete-dialog.png") });
+  await dialog.getByRole("button", { name: "Keep it" }).click();
   await expect(dialog).toBeHidden();
   await expectReading(page, root);
 
   // Escape keeps it too.
   await deleteJourney.click();
   await expect(dialog).toBeVisible();
-  await page.keyboard.press('Escape');
+  await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   expect((await request.get(`/api/journeys/${journeyId}`)).status()).toBe(200);
 
   await deleteJourney.click();
-  await dialog.getByRole('button', { name: 'Delete journey' }).click();
+  await dialog.getByRole("button", { name: "Delete journey" }).click();
 
-  await expect(page).toHaveURL('/journeys');
-  await expect(page.getByLabel('Search your journeys')).toBeVisible();
-  await expect(page.getByRole('link', { name: root })).toHaveCount(0);
+  await expect(page).toHaveURL("/journeys");
+  await expect(page.getByLabel("Search your journeys")).toBeVisible();
+  await expect(page.getByRole("link", { name: root })).toHaveCount(0);
   expect((await request.get(`/api/journeys/${journeyId}`)).status()).toBe(404);
-  expect(await (await request.get(`/api/search?q=${encodeURIComponent(root.split(' ').at(-1)!)}`)).json()).toEqual([]);
-  await page.screenshot({ path: test.info().outputPath('after-delete.png') });
+  expect(
+    await (
+      await request.get(
+        `/api/search?q=${encodeURIComponent(root.split(" ").at(-1)!)}`,
+      )
+    ).json(),
+  ).toEqual([]);
+  await page.screenshot({ path: test.info().outputPath("after-delete.png") });
 
   // Back does not return to the journey that is gone.
   await page.goBack();
   await expect(card(page)).toHaveCount(0);
 });
 
-test('a journey that uses the Zotero library cites its references by citation key, with no links', async ({ page }) => {
+test("a journey that uses the Zotero library cites its references by citation key, with no links", async ({
+  page,
+}) => {
   const root = `Ignimbrite ${unique()}`;
   await startJourney(page, root, { useZotero: true });
 
-  await expect(card(page).locator('.source')).toHaveText(
-    'Sources: your Zotero library (1 reference) and Model. Numbered sentences draw on your library. ' +
-      'The rest is AI knowledge, not checked.',
+  await expect(card(page).locator(".source")).toHaveText(
+    "Sources: your Zotero library (1 reference) and Model. Numbered sentences draw on your library. " +
+      "The rest is AI knowledge, not checked.",
   );
-  const citation = card(page).getByRole('button', { name: 'Zotero passage 1' });
-  const passage = card(page).getByRole('complementary', { name: 'Zotero passage 1' });
+  const citation = card(page).getByRole("button", { name: "Zotero passage 1" });
+  const passage = card(page).getByRole("complementary", {
+    name: "Zotero passage 1",
+  });
   await citation.click();
-  await expect(passage).toContainText(`A scripted paper on ${root}, Scripted, 2026, Abstract`);
+  await expect(passage).toContainText(
+    `A scripted paper on ${root}, Scripted, 2026, Abstract`,
+  );
   await expect(passage).toContainText(`A scripted abstract about ${root}.`);
-  await expect(passage.getByRole('link')).toHaveCount(0);
-  await page.screenshot({ path: test.info().outputPath('zotero-passage.png') });
-  await passage.getByRole('button', { name: 'Close the note' }).click();
+  await expect(passage.getByRole("link")).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("zotero-passage.png") });
+  await passage.getByRole("button", { name: "Close the note" }).click();
 
-  const sources = card(page).getByRole('region', { name: 'Sources' });
-  await expect(sources).toContainText('Scripted, 2026, your Zotero library · scripted2026');
-  await expect(sources.getByRole('link')).toHaveCount(0);
-  await expect(sources).toContainText('Quoted from your Zotero library for your own reading.');
-  await expect(sources).not.toContainText('Text from Wikipedia');
+  const sources = card(page).getByRole("region", { name: "Sources" });
+  await expect(sources).toContainText(
+    "Scripted, 2026, your Zotero library · scripted2026",
+  );
+  await expect(sources.getByRole("link")).toHaveCount(0);
+  await expect(sources).toContainText(
+    "Quoted from your Zotero library for your own reading.",
+  );
+  await expect(sources).not.toContainText("Text from Wikipedia");
 
   // The choice is kept for the next journey, like Wikipedia's.
-  await page.goto('/');
+  await page.goto("/");
   await expect(page.getByLabel(/^Use my Zotero library/)).toBeChecked();
   await page.getByLabel(/^Use my Zotero library/).uncheck();
 });
 
-test('a journey that uses Wikipedia cites its passages, and shows the one chosen', async ({ page }) => {
+test("a journey that uses Wikipedia cites its passages, and shows the one chosen", async ({
+  page,
+}) => {
   const root = `Tephra ${unique()}`;
-  await page.route('https://upload.wikimedia.org/**', (route) =>
+  await page.route("https://upload.wikimedia.org/**", (route) =>
     route.fulfill({
-      contentType: 'image/svg+xml',
+      contentType: "image/svg+xml",
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="960" height="640"><rect width="960" height="640" fill="#c96"/></svg>',
-    }));
+    }),
+  );
   await startJourney(page, root, { useWikipedia: true });
 
-  const image = card(page).getByRole('img', { name: `The main image of Wikipedia's article ${root}` });
+  const image = card(page).getByRole("img", {
+    name: `The main image of Wikipedia's article ${root}`,
+  });
   await expect(image).toBeVisible();
-  await expect(card(page).getByRole('figure')).toHaveText('Image by The scripted author, CC BY-SA 4.0');
-  await expect(card(page).getByRole('link', { name: 'Image' })).toHaveAttribute(
-    'href', 'https://en.wikipedia.org/wiki/File%3AScripted.png',
+  await expect(card(page).getByRole("figure")).toHaveText(
+    "Image by The scripted author, CC BY-SA 4.0",
   );
-  await page.screenshot({ path: test.info().outputPath('picture.png') });
+  await expect(card(page).getByRole("link", { name: "Image" })).toHaveAttribute(
+    "href",
+    "https://en.wikipedia.org/wiki/File%3AScripted.png",
+  );
+  await page.screenshot({ path: test.info().outputPath("picture.png") });
 
-  await expect(card(page)).toContainText('This sentence stands in for one drawn from Wikipedia.');
+  await expect(card(page)).toContainText(
+    "This sentence stands in for one drawn from Wikipedia.",
+  );
   // The number the model made up never reaches the reader.
-  await expect(card(page)).toContainText('This one cites a passage that was never given.');
-  await expect(card(page)).not.toContainText('given.99');
-  await expect(card(page).locator('.source')).toHaveText(
-    'Sources: Wikipedia (1 article) and Model. Numbered sentences draw on Wikipedia. The rest is AI knowledge, not checked.',
+  await expect(card(page)).toContainText(
+    "This one cites a passage that was never given.",
+  );
+  await expect(card(page)).not.toContainText("given.99");
+  await expect(card(page).locator(".source")).toHaveText(
+    "Sources: Wikipedia (1 article) and Model. Numbered sentences draw on Wikipedia. The rest is AI knowledge, not checked.",
   );
 
-  const citation = card(page).getByRole('button', { name: 'Wikipedia passage 1' });
-  const passage = card(page).getByRole('complementary', { name: 'Wikipedia passage 1' });
+  const citation = card(page).getByRole("button", {
+    name: "Wikipedia passage 1",
+  });
+  const passage = card(page).getByRole("complementary", {
+    name: "Wikipedia passage 1",
+  });
   await citation.click();
-  await expect(citation).toHaveAttribute('aria-expanded', 'true');
+  await expect(citation).toHaveAttribute("aria-expanded", "true");
   await expect(passage).toContainText(`${root}, Introduction`);
-  await expect(passage).toContainText(`A scripted passage that introduces ${root}.`);
-  await expect(passage.getByRole('link', { name: 'Open on Wikipedia' })).toHaveAttribute(
-    'href',
-    'https://en.wikipedia.org/w/index.php?oldid=1',
+  await expect(passage).toContainText(
+    `A scripted passage that introduces ${root}.`,
   );
-  await page.screenshot({ path: test.info().outputPath('wikipedia-passage.png') });
-  await passage.getByRole('button', { name: 'Close the note' }).click();
+  await expect(
+    passage.getByRole("link", { name: "Open on Wikipedia" }),
+  ).toHaveAttribute("href", "https://en.wikipedia.org/w/index.php?oldid=1");
+  await page.screenshot({
+    path: test.info().outputPath("wikipedia-passage.png"),
+  });
+  await passage.getByRole("button", { name: "Close the note" }).click();
   await expect(passage).toHaveCount(0);
 
   // Every article cited is listed below the text, with its address.
-  const sources = card(page).getByRole('region', { name: 'Sources' });
-  await expect(sources.getByRole('link').first()).toContainText('en.wikipedia.org/');
-  await sources.locator('summary').click();
-  await expect(sources.locator('blockquote')).toContainText(`A scripted passage that introduces ${root}.`);
+  const sources = card(page).getByRole("region", { name: "Sources" });
+  await expect(sources.getByRole("link").first()).toContainText(
+    "en.wikipedia.org/",
+  );
+  await sources.locator("summary").click();
+  await expect(sources.locator("blockquote")).toContainText(
+    `A scripted passage that introduces ${root}.`,
+  );
 
   // What was cited is saved with the text.
   await page.reload();
   await expectReading(page, root);
   await citation.click();
-  await expect(passage).toContainText(`A scripted passage that introduces ${root}.`);
+  await expect(passage).toContainText(
+    `A scripted passage that introduces ${root}.`,
+  );
 
   // More text reads Wikipedia again, and its numbers run on.
-  await card(page).getByRole('button', { name: 'Tell me more' }).click();
+  await card(page).getByRole("button", { name: "Tell me more" }).click();
   await expect(card(page)).toContainText(`More about ${root}`);
-  await expect(card(page).getByRole('button', { name: 'Wikipedia passage 2' })).toBeVisible();
-  await expect(card(page).locator('.source')).toContainText('Sources: Wikipedia (1 article) and Model.');
+  await expect(
+    card(page).getByRole("button", { name: "Wikipedia passage 2" }),
+  ).toBeVisible();
+  await expect(card(page).locator(".source")).toContainText(
+    "Sources: Wikipedia (1 article) and Model.",
+  );
 });
 
-test('a question is answered in the text, and its answer becomes a topic', async ({ page }) => {
+test("a question is answered in the text, and its answer becomes a topic", async ({
+  page,
+}) => {
   const root = `Fumarole ${unique()}`;
   await startJourney(page, root);
-  const box = card(page).getByRole('textbox', { name: 'Ask a question about this' });
+  const box = card(page).getByRole("textbox", {
+    name: "Ask a question about this",
+  });
 
   // These letters are shortcuts on the map, but not in the box.
-  await box.pressSequentially('if fcf?');
-  await expect(box).toHaveValue('if fcf?');
-  await page.keyboard.press('Escape');
+  await box.pressSequentially("if fcf?");
+  await expect(box).toHaveValue("if fcf?");
+  await page.keyboard.press("Escape");
   await expectReading(page, root);
 
-  await box.fill('Why does it smell?');
-  await box.press('Enter');
-  const answer = card(page).locator('.text > section').last();
-  await expect(answer.getByRole('heading', { name: 'Why does it smell?' })).toBeInViewport();
-  await expect(answer).toContainText('The scripted model answers every question');
-  await expect(box).toHaveValue('');
-  await page.screenshot({ path: test.info().outputPath('answer.png') });
+  await box.fill("Why does it smell?");
+  await box.press("Enter");
+  const answer = card(page).locator(".text > section").last();
+  await expect(
+    answer.getByRole("heading", { name: "Why does it smell?" }),
+  ).toBeInViewport();
+  await expect(answer).toContainText(
+    "The scripted model answers every question",
+  );
+  await expect(box).toHaveValue("");
+  await page.screenshot({ path: test.info().outputPath("answer.png") });
 
-  await answer.getByRole('button', { name: 'Explore this as its own topic' }).click();
-  await expect(card(page).getByRole('heading', { level: 1 })).not.toHaveText(root);
-  await expect(card(page).getByRole('status')).toHaveText('Reading');
-  const topic = await card(page).getByRole('heading', { level: 1 }).innerText();
+  await answer
+    .getByRole("button", { name: "Explore this as its own topic" })
+    .click();
+  await expect(card(page).getByRole("heading", { level: 1 })).not.toHaveText(
+    root,
+  );
+  await expect(card(page).getByRole("status")).toHaveText("Reading");
+  const topic = await card(page).getByRole("heading", { level: 1 }).innerText();
 
   // From now on the answer leads to that topic, after a reload too, and never to another.
-  await page.getByRole('button', { name: `Back to ${root}` }).click();
-  await expect(answer.getByRole('button', { name: `Go to ${topic}` })).toBeVisible();
+  await page.getByRole("button", { name: `Back to ${root}` }).click();
+  await expect(
+    answer.getByRole("button", { name: `Go to ${topic}` }),
+  ).toBeVisible();
   const count = async () =>
-    (await (await page.request.get(`/api/journeys/${journeyIdIn(page.url())}`)).json()).concepts.length;
+    (
+      await (
+        await page.request.get(`/api/journeys/${journeyIdIn(page.url())}`)
+      ).json()
+    ).concepts.length;
   const before = await count();
   // Going back counts as a visit, so the journey opens here again.
   await page.reload();
   await expectReading(page, root);
-  await answer.getByRole('button', { name: `Go to ${topic}` }).click();
+  await answer.getByRole("button", { name: `Go to ${topic}` }).click();
   await expectReading(page, topic);
   expect(await count()).toBe(before);
 });
 
-test('highlighted words become a topic, and Escape lets go of them', async ({ page }) => {
+test("highlighted words become a topic, and Escape lets go of them", async ({
+  page,
+}) => {
   const root = `Lahar ${unique()}`;
   await startJourney(page, root, { useWikipedia: true });
   /** Selects from one piece of text to the end of another, as a drag would leave it. */
   const select = (from: string, to: string) =>
-    card(page).locator('.text > section').first().evaluate((section, [from, to]) => {
-      const walker = document.createTreeWalker(section, NodeFilter.SHOW_TEXT);
-      const range = document.createRange();
-      let started = false;
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        const at = node.textContent!.indexOf(from);
-        if (!started && at >= 0) {
-          range.setStart(node, at);
-          started = true;
-        }
-        const end = node.textContent!.indexOf(to);
-        if (started && end >= 0) {
-          range.setEnd(node, end + to.length);
-          break;
-        }
-      }
-      getSelection()!.removeAllRanges();
-      getSelection()!.addRange(range);
-    }, [from, to]);
+    card(page)
+      .locator(".text > section")
+      .first()
+      .evaluate(
+        (section, [from, to]) => {
+          const walker = document.createTreeWalker(
+            section,
+            NodeFilter.SHOW_TEXT,
+          );
+          const range = document.createRange();
+          let started = false;
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const at = node.textContent!.indexOf(from);
+            if (!started && at >= 0) {
+              range.setStart(node, at);
+              started = true;
+            }
+            const end = node.textContent!.indexOf(to);
+            if (started && end >= 0) {
+              range.setEnd(node, end + to.length);
+              break;
+            }
+          }
+          getSelection()!.removeAllRanges();
+          getSelection()!.addRange(range);
+        },
+        [from, to],
+      );
 
-  await select('the app can be tried', 'the app can be tried');
-  const offer = card(page).getByRole('button', { name: /^Explore “/ });
+  await select("the app can be tried", "the app can be tried");
+  const offer = card(page).getByRole("button", { name: /^Explore “/ });
   await expect(offer).toBeVisible();
-  await page.keyboard.press('Escape');
+  await page.keyboard.press("Escape");
   await expect(offer).toHaveCount(0);
   await expectReading(page, root);
 
   // A citation's number between the words is not one of them.
-  await select('Wikipedia.', 'This one');
-  await expect(offer).toHaveAccessibleName('Explore “Wikipedia. This one” as its own topic');
+  await select("Wikipedia.", "This one");
+  await expect(offer).toHaveAccessibleName(
+    "Explore “Wikipedia. This one” as its own topic",
+  );
 
   // Ctrl-click explores it while the reader reads on.
-  await select('AI provider', 'AI provider');
-  await expect(offer).toHaveAccessibleName('Explore “AI provider” as its own topic');
-  await page.screenshot({ path: test.info().outputPath('highlight.png') });
-  await offer.click({ modifiers: ['Control'] });
-  await expect(page.locator('button.pebble', { hasText: 'AI provider' })).toContainText('Ready to read');
+  await select("AI provider", "AI provider");
+  await expect(offer).toHaveAccessibleName(
+    "Explore “AI provider” as its own topic",
+  );
+  await page.screenshot({ path: test.info().outputPath("highlight.png") });
+  await offer.click({ modifiers: ["Control"] });
+  await expect(
+    page.locator("button.pebble", { hasText: "AI provider" }),
+  ).toContainText("Ready to read");
   await expect(offer).toHaveCount(0);
   await expectReading(page, root);
 
-  await select('fixed list', 'fixed list');
+  await select("fixed list", "fixed list");
   await offer.click();
-  await expectReading(page, 'fixed list');
+  await expectReading(page, "fixed list");
 
   // The words stay marked, after a reload too, and lead to what they became.
-  await page.getByRole('button', { name: `Back to ${root}` }).click();
+  await page.getByRole("button", { name: `Back to ${root}` }).click();
   await expectReading(page, root);
   await page.reload();
-  await expect(card(page).locator('.text mark')).toHaveText(['AI provider', 'fixed list']);
-  await page.screenshot({ path: test.info().outputPath('marked.png') });
+  await expect(card(page).locator(".text mark")).toHaveText([
+    "AI provider",
+    "fixed list",
+  ]);
+  await page.screenshot({ path: test.info().outputPath("marked.png") });
   // Pressing on marked words can still select them.
-  const marked = (await card(page).getByRole('link', { name: 'fixed list' }).boundingBox())!;
+  const marked = (await card(page)
+    .getByRole("link", { name: "fixed list" })
+    .boundingBox())!;
   await page.mouse.move(marked.x + 2, marked.y + marked.height / 2);
   await page.mouse.down();
-  await page.mouse.move(marked.x + marked.width - 2, marked.y + marked.height / 2, { steps: 5 });
+  await page.mouse.move(
+    marked.x + marked.width - 2,
+    marked.y + marked.height / 2,
+    { steps: 5 },
+  );
   await page.mouse.up();
   await expect(offer).toBeVisible();
-  await page.keyboard.press('Escape');
-  await card(page).getByRole('link', { name: 'fixed list' }).click();
-  await expectReading(page, 'fixed list');
-  await page.getByRole('button', { name: 'Whole map', exact: true }).click();
-  await expect(page.locator('button.pebble', { hasText: 'Yours' })).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await card(page).getByRole("link", { name: "fixed list" }).click();
+  await expectReading(page, "fixed list");
+  await page.getByRole("button", { name: "Whole map", exact: true }).click();
+  await expect(page.locator("button.pebble", { hasText: "Yours" })).toHaveCount(
+    2,
+  );
 
   // The export tells who thought of what, and where the reader went.
-  const file = await (await page.request.get(`/api/journeys/${journeyIdIn(page.url())}/export`)).json();
-  const named = (id: string) => file.concepts.find((c: { id: string }) => c.id === id).name;
-  expect(file.visits.map((v: { conceptId: string }) => named(v.conceptId))).toEqual([root, 'fixed list', root, 'fixed list']);
-  expect(file.concepts.filter((c: { origin: string }) => c.origin === 'Highlight')).toHaveLength(2);
+  const file = await (
+    await page.request.get(`/api/journeys/${journeyIdIn(page.url())}/export`)
+  ).json();
+  const named = (id: string) =>
+    file.concepts.find((c: { id: string }) => c.id === id).name;
+  expect(
+    file.visits.map((v: { conceptId: string }) => named(v.conceptId)),
+  ).toEqual([root, "fixed list", root, "fixed list"]);
+  expect(
+    file.concepts.filter((c: { origin: string }) => c.origin === "Highlight"),
+  ).toHaveLength(2);
 });
 
-test('a replay shows how the map grew, and any stone in it can be opened', async ({ page }) => {
+test("a replay shows how the map grew, and any stone in it can be opened", async ({
+  page,
+}) => {
   const root = `Fumarole ${unique()}`;
   await startJourney(page, root);
-  const pebble = (name: string) => page.locator('button.pebble', { hasText: name });
+  const pebble = (name: string) =>
+    page.locator("button.pebble", { hasText: name });
   // One in the background, one to read, and back again.
-  await page.getByRole('button', { name: /^Pumice/ }).click({ modifiers: ['Control'] });
-  await expect(pebble('Pumice')).toContainText('Ready to read');
-  await page.getByRole('button', { name: /^Obsidian/ }).first().click();
-  await expectReading(page, 'Obsidian');
-  await page.getByRole('button', { name: `Back to ${root}` }).click();
+  await page
+    .getByRole("button", { name: /^Pumice/ })
+    .click({ modifiers: ["Control"] });
+  await expect(pebble("Pumice")).toContainText("Ready to read");
+  await page
+    .getByRole("button", { name: /^Obsidian/ })
+    .first()
+    .click();
+  await expectReading(page, "Obsidian");
+  await page.getByRole("button", { name: `Back to ${root}` }).click();
   await expectReading(page, root);
-  await page.getByRole('button', { name: 'Whole map', exact: true }).click();
+  await page.getByRole("button", { name: "Whole map", exact: true }).click();
 
-  await page.getByRole('button', { name: 'Replay' }).click();
-  const replay = page.getByRole('region', { name: 'Replay' });
-  const slider = replay.getByRole('slider', { name: 'Step' });
+  await page.getByRole("button", { name: "Replay" }).click();
+  const replay = page.getByRole("region", { name: "Replay" });
+  const slider = replay.getByRole("slider", { name: "Step" });
   await expect(replay).toContainText(`You started with ${root}`);
-  await expect(page.locator('.stone')).toHaveCount(1);
+  await expect(page.locator(".stone")).toHaveCount(1);
   // It plays by itself to the end, and can then be moved by hand.
-  await expect(replay).toContainText(`You went back to ${root}`, { timeout: 15_000 });
-  await expect(replay).toContainText('step 4 of 4');
-  await expect(replay.getByRole('button', { name: 'Play' })).toBeVisible();
-  await page.screenshot({ path: test.info().outputPath('replay.png') });
-  await slider.fill('1');
-  await expect(replay).toContainText(`Pumice joined in the background, suggested in ${root}`);
-  await expect(page.locator('.stone')).toHaveCount(2);
-  await page.keyboard.press('ArrowRight');
-  await expect(replay).toContainText(`You explored Obsidian, suggested in ${root}`);
-  await expect(page.locator('.stone')).toHaveCount(3);
+  await expect(replay).toContainText(`You went back to ${root}`, {
+    timeout: 15_000,
+  });
+  await expect(replay).toContainText("step 4 of 4");
+  await expect(replay.getByRole("button", { name: "Play" })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("replay.png") });
+  await slider.fill("1");
+  await expect(replay).toContainText(
+    `Pumice joined in the background, suggested in ${root}`,
+  );
+  await expect(page.locator(".stone")).toHaveCount(2);
+  await page.keyboard.press("ArrowRight");
+  await expect(replay).toContainText(
+    `You explored Obsidian, suggested in ${root}`,
+  );
+  await expect(page.locator(".stone")).toHaveCount(3);
 
-  await page.keyboard.press('Escape');
+  await page.keyboard.press("Escape");
   await expect(replay).toHaveCount(0);
-  await page.getByRole('button', { name: 'Replay' }).click();
+  await page.getByRole("button", { name: "Replay" }).click();
   await pebble(root).click();
   await expectReading(page, root);
   await expect(replay).toHaveCount(0);
 });
 
-test('the library narrows by subject, keeps its place, and deletes', async ({ page }) => {
+test("the library narrows by subject, keeps its place, and deletes", async ({
+  page,
+}) => {
   const root = `Maar ${unique()}`;
   await startJourney(page, root);
-  await page.getByRole('link', { name: 'Lapillos: all journeys' }).click();
+  await page.getByRole("link", { name: "Lapillos: all journeys" }).click();
 
-  await page.getByRole('button', { name: /^Earth and space/ }).click();
-  await page.getByLabel('Order').selectOption('By name');
-  await expect(page).toHaveURL('/journeys?subject=EarthAndSpace&sort=Name');
-  await page.screenshot({ path: test.info().outputPath('library.png') });
-  await page.getByRole('link', { name: root }).click();
+  await page.getByRole("button", { name: /^Earth and space/ }).click();
+  await page.getByLabel("Order").selectOption("By name");
+  await expect(page).toHaveURL("/journeys?subject=EarthAndSpace&sort=Name");
+  await page.screenshot({ path: test.info().outputPath("library.png") });
+  await page.getByRole("link", { name: root }).click();
   await expectReading(page, root);
-  await page.getByRole('link', { name: 'Lapillos: all journeys' }).click();
-  await expect(page).toHaveURL('/journeys?subject=EarthAndSpace&sort=Name');
+  await page.getByRole("link", { name: "Lapillos: all journeys" }).click();
+  await expect(page).toHaveURL("/journeys?subject=EarthAndSpace&sort=Name");
 
-  await page.getByRole('button', { name: `Delete ${root}` }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Delete journey' }).click();
-  await expect(page.getByRole('dialog')).toBeHidden();
-  await expect(page.getByRole('link', { name: root })).toHaveCount(0);
+  await page.getByRole("button", { name: `Delete ${root}` }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Delete journey" })
+    .click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(page.getByRole("link", { name: root })).toHaveCount(0);
 
-  await page.getByLabel('Last added to').selectOption('Over a year ago');
-  await expect(page.getByText('No journeys here.')).toBeVisible();
-  await page.getByRole('button', { name: 'Look in all subjects and times' }).click();
-  await expect(page).toHaveURL('/journeys?sort=Name');
+  await page.getByLabel("Last added to").selectOption("Over a year ago");
+  await expect(page.getByText("No journeys here.")).toBeVisible();
+  await page
+    .getByRole("button", { name: "Look in all subjects and times" })
+    .click();
+  await expect(page).toHaveURL("/journeys?sort=Name");
 });
 
-test('a journey is exported as one JSON file, with its text and the passages it cites', async ({ page }) => {
+test("a journey is exported as one JSON file, with its text and the passages it cites", async ({
+  page,
+}) => {
   const root = `Tephra ${unique()}`;
   await startJourney(page, root, { useWikipedia: true });
   const journeyId = journeyIdIn(page.url());
-  await page.getByRole('button', { name: /^Obsidian/ }).click();
-  await expectReading(page, 'Obsidian');
+  await page.getByRole("button", { name: /^Obsidian/ }).click();
+  await expectReading(page, "Obsidian");
 
-  const downloading = page.waitForEvent('download');
-  await page.locator('.masthead').getByRole('button', { name: 'Menu' }).click();
-  await page.locator('.masthead').getByRole('link', { name: 'Export journey' }).click();
+  const downloading = page.waitForEvent("download");
+  await page.locator(".masthead").getByRole("button", { name: "Menu" }).click();
+  await page
+    .locator(".masthead")
+    .getByRole("link", { name: "Export journey" })
+    .click();
   const download = await downloading;
 
   expect(download.suggestedFilename()).toMatch(
-    new RegExp(`^lapillos-${root.toLowerCase().replace(' ', '-')}-\\d{4}-\\d{2}-\\d{2}\\.json$`),
+    new RegExp(
+      `^lapillos-${root.toLowerCase().replace(" ", "-")}-\\d{4}-\\d{2}-\\d{2}\\.json$`,
+    ),
   );
-  const file = JSON.parse(await readFile(await download.path(), 'utf8'));
+  const file = JSON.parse(await readFile(await download.path(), "utf8"));
   expect(file).toMatchObject({
-    format: 'lapillos-journey',
+    format: "lapillos-journey",
     version: 12,
-    journey: { id: journeyId, name: root, subject: 'EarthAndSpace', useWikipedia: true, useZotero: false, sources: ['wikipedia'] },
+    journey: {
+      id: journeyId,
+      name: root,
+      subject: "EarthAndSpace",
+      useWikipedia: true,
+      useZotero: false,
+      sources: ["wikipedia"],
+    },
     crossLinks: [],
   });
 
-  type Exported = { id: string; name: string; parentId: string | null; status: string; sections: any[] };
-  const concept = (name: string): Exported => file.concepts.find((c: Exported) => c.name === name);
+  type Exported = {
+    id: string;
+    name: string;
+    parentId: string | null;
+    status: string;
+    sections: any[];
+  };
+  const concept = (name: string): Exported =>
+    file.concepts.find((c: Exported) => c.name === name);
   const tephra = concept(root);
-  expect(tephra).toMatchObject({ parentId: null, status: 'Reading', summary: `A scripted summary of ${root}.` });
+  expect(tephra).toMatchObject({
+    parentId: null,
+    status: "Reading",
+    summary: `A scripted summary of ${root}.`,
+  });
   expect(tephra.sections).toHaveLength(1);
-  expect(tephra.sections[0].text).toContain(`${root} is explained here by the scripted model`);
-  expect(tephra.sections[0].text).toContain('This sentence stands in for one drawn from Wikipedia.[1]');
+  expect(tephra.sections[0].text).toContain(
+    `${root} is explained here by the scripted model`,
+  );
+  expect(tephra.sections[0].text).toContain(
+    "This sentence stands in for one drawn from Wikipedia.[1]",
+  );
   expect(tephra.sections[0]).toMatchObject({
-    model: 'scripted',
-    wikipedia: 'Cited',
-    zotero: 'Off',
+    model: "scripted",
+    wikipedia: "Cited",
+    zotero: "Off",
     passages: [
       {
         number: 1,
-        source: 'wikipedia',
+        source: "wikipedia",
         title: root,
         heading: null,
-        text: expect.stringContaining(`A scripted passage that introduces ${root}.`),
-        revisionUrl: 'https://en.wikipedia.org/w/index.php?oldid=1',
-        link: 'https://en.wikipedia.org/w/index.php?oldid=1',
-        licence: 'CC BY-SA 4.0',
+        text: expect.stringContaining(
+          `A scripted passage that introduces ${root}.`,
+        ),
+        revisionUrl: "https://en.wikipedia.org/w/index.php?oldid=1",
+        link: "https://en.wikipedia.org/w/index.php?oldid=1",
+        licence: "CC BY-SA 4.0",
       },
     ],
   });
-  expect(concept('Obsidian')).toMatchObject({ parentId: tephra.id, status: 'Reading' });
-  expect(concept('Obsidian').sections[0].text).toContain('Obsidian is explained here by the scripted model');
+  expect(concept("Obsidian")).toMatchObject({
+    parentId: tephra.id,
+    status: "Reading",
+  });
+  expect(concept("Obsidian").sections[0].text).toContain(
+    "Obsidian is explained here by the scripted model",
+  );
   // Related Topics nobody explored are in it too, without text.
-  expect(concept('Pumice')).toMatchObject({ parentId: tephra.id, status: 'Unexplored', sections: [] });
+  expect(concept("Pumice")).toMatchObject({
+    parentId: tephra.id,
+    status: "Unexplored",
+    sections: [],
+  });
 
   // Exporting leaves the journey open where it was.
-  await expectReading(page, 'Obsidian');
+  await expectReading(page, "Obsidian");
   await expect(page).toHaveURL(`/journeys/${journeyId}`);
 
   // Imported, as another reader would, it is a new journey that opens where reading stopped.
-  await page.getByRole('link', { name: 'Lapillos: all journeys' }).click();
-  await page.getByLabel('Import journey').setInputFiles(await download.path());
+  await page.getByRole("link", { name: "Lapillos: all journeys" }).click();
+  await page.getByLabel("Import journey").setInputFiles(await download.path());
   await expect(page).not.toHaveURL(/\/journeys(\?.*)?$/);
   await expect(page).not.toHaveURL(`/journeys/${journeyId}`);
-  await expectReading(page, 'Obsidian');
+  await expectReading(page, "Obsidian");
   // The library fades out as the journey opens, and only a library opened afresh lists the new journey.
-  await expect(page.locator('main.library')).toHaveCount(0);
-  await page.getByRole('link', { name: 'Lapillos: all journeys' }).click();
-  await expect(page.getByRole('link', { name: root })).toHaveCount(2);
+  await expect(page.locator("main.library")).toHaveCount(0);
+  await page.getByRole("link", { name: "Lapillos: all journeys" }).click();
+  await expect(page.getByRole("link", { name: root })).toHaveCount(2);
 });
 
-test('a file that is not a journey is refused, and says why', async ({ page }) => {
-  await page.goto('/journeys');
-  await page.getByLabel('Import journey').setInputFiles({
-    name: 'notes.json',
-    mimeType: 'application/json',
+test("a file that is not a journey is refused, and says why", async ({
+  page,
+}) => {
+  await page.goto("/journeys");
+  await page.getByLabel("Import journey").setInputFiles({
+    name: "notes.json",
+    mimeType: "application/json",
     buffer: Buffer.from('{ "hello": "world" }'),
   });
-  await expect(page.getByRole('alert')).toHaveText("This file isn't a journey exported from Lapillos.");
-  await expect(page).toHaveURL('/journeys');
+  await expect(page.getByRole("alert")).toHaveText(
+    "This file isn't a journey exported from Lapillos.",
+  );
+  await expect(page).toHaveURL("/journeys");
 });
 
-test.describe('on a tablet', () => {
-  test.use({ viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true });
+test.describe("on a tablet", () => {
+  test.use({
+    viewport: { width: 1180, height: 820 },
+    hasTouch: true,
+    isMobile: true,
+  });
 
-  test('a Related Topic and highlighted words are explored for later', async ({ page }) => {
+  test("a Related Topic and highlighted words are explored for later", async ({
+    page,
+  }) => {
     const root = `Maar ${unique()}`;
     await startJourney(page, root);
-    await page.getByRole('button', { name: 'Explore Pumice for later' }).tap();
-    await expect(page.locator('button.pebble', { hasText: 'Pumice' })).toContainText('Ready to read');
+    await page.getByRole("button", { name: "Explore Pumice for later" }).tap();
+    await expect(
+      page.locator("button.pebble", { hasText: "Pumice" }),
+    ).toContainText("Ready to read");
 
-    await card(page).locator('.text > section p').first().evaluate((p) => getSelection()!.selectAllChildren(p));
-    const later = card(page).getByRole('button', { name: 'For later', exact: true });
+    await card(page)
+      .locator(".text > section p")
+      .first()
+      .evaluate((p) => getSelection()!.selectAllChildren(p));
+    const later = card(page).getByRole("button", {
+      name: "For later",
+      exact: true,
+    });
     await expect(later).toBeVisible();
-    await page.screenshot({ path: test.info().outputPath('tablet-later.png') });
+    await page.screenshot({ path: test.info().outputPath("tablet-later.png") });
     await later.tap();
     await expect(later).toHaveCount(0);
-    await expect(page.locator('button.pebble', { hasText: 'Ready to read' })).toHaveCount(2);
+    await expect(
+      page.locator("button.pebble", { hasText: "Ready to read" }),
+    ).toHaveCount(2);
     await expectReading(page, root);
   });
 });
 
-test.describe('on a phone', () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-
-  test('the library narrows by subject', async ({ page }) => {
-    const root = `Geyser ${unique()}`;
-    await startJourney(page, root);
-    await page.getByRole('link', { name: 'Lapillos: all journeys' }).tap();
-
-    const subject = page.getByRole('combobox', { name: /^Subject/ });
-    await expect(subject.getByRole('option', { name: /^Earth and space \(\d+\)$/ })).toBeAttached();
-    await subject.selectOption('EarthAndSpace');
-    await expect(page).toHaveURL('/journeys?subject=EarthAndSpace');
-    await expect(page.getByRole('link', { name: root })).toBeVisible();
-    await page.screenshot({ path: test.info().outputPath('phone-library.png') });
-    await subject.selectOption('');
-    await expect(page).toHaveURL('/journeys');
+test.describe("on a phone", () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
   });
 
-  test('a journey is read, followed and seen as a map', async ({ page }) => {
+  test("the library narrows by subject", async ({ page }) => {
+    const root = `Geyser ${unique()}`;
+    await startJourney(page, root);
+    await page.getByRole("link", { name: "Lapillos: all journeys" }).tap();
+
+    const subject = page.getByRole("combobox", { name: /^Subject/ });
+    await expect(
+      subject.getByRole("option", { name: /^Earth and space \(\d+\)$/ }),
+    ).toBeAttached();
+    await subject.selectOption("EarthAndSpace");
+    await expect(page).toHaveURL("/journeys?subject=EarthAndSpace");
+    await expect(page.getByRole("link", { name: root })).toBeVisible();
+    await page.screenshot({
+      path: test.info().outputPath("phone-library.png"),
+    });
+    await subject.selectOption("");
+    await expect(page).toHaveURL("/journeys");
+  });
+
+  test("a journey is read, followed and seen as a map", async ({ page }) => {
     const root = `Caldera ${unique()}`;
     await startJourney(page, root, { useWikipedia: true });
 
     const expectOnScreen = async (what: ReturnType<typeof card>) =>
-      expect.poll(async () => {
-        const box = (await what.boundingBox())!;
-        return box.x >= 0 && box.y >= 0 && box.x + box.width <= 390 && box.y + box.height <= 844;
-      }).toBe(true);
+      expect
+        .poll(async () => {
+          const box = (await what.boundingBox())!;
+          return (
+            box.x >= 0 &&
+            box.y >= 0 &&
+            box.x + box.width <= 390 &&
+            box.y + box.height <= 844
+          );
+        })
+        .toBe(true);
     await expectOnScreen(card(page));
-    await expectOnScreen(page.getByRole('navigation', { name: 'Map' }));
+    await expectOnScreen(page.getByRole("navigation", { name: "Map" }));
 
-    await card(page).getByRole('button', { name: 'Wikipedia passage 1' }).tap();
-    const note = card(page).getByRole('complementary', { name: 'Wikipedia passage 1' });
+    await card(page).getByRole("button", { name: "Wikipedia passage 1" }).tap();
+    const note = card(page).getByRole("complementary", {
+      name: "Wikipedia passage 1",
+    });
     await expectOnScreen(note);
-    await page.screenshot({ path: test.info().outputPath('phone-note.png') });
-    await note.getByRole('button', { name: 'Close the note' }).tap();
+    await page.screenshot({ path: test.info().outputPath("phone-note.png") });
+    await note.getByRole("button", { name: "Close the note" }).tap();
 
     // A finger scrolls the text, not the map.
-    const text = card(page).locator('.text');
+    const text = card(page).locator(".text");
     const before = (await card(page).boundingBox())!;
     const touch = await page.context().newCDPSession(page);
-    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 195, y: 600 }] });
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: 195, y: 600 }],
+    });
     for (let y = 580; y >= 300; y -= 20) {
-      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 195, y }] });
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: 195, y }],
+      });
     }
     // The finger rests before it lifts. Lifted at full speed from moves sent all at once, it left Chrome sending no
     // click for the next tap, however long the test waited (likely a fling of no real duration that the tap "stops").
     await page.waitForTimeout(300);
-    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 195, y: 300 }] });
-    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await expect.poll(() => text.evaluate((e) => e.scrollTop)).toBeGreaterThan(50);
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: 195, y: 300 }],
+    });
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await expect
+      .poll(() => text.evaluate((e) => e.scrollTop))
+      .toBeGreaterThan(50);
     expect(await card(page).boundingBox()).toEqual(before);
 
     // Without a Ctrl key, a button explores a Related Topic while the reader reads on.
-    const related = card(page).getByRole('navigation', { name: 'Related topics' });
-    await related.getByRole('button', { name: 'Explore Pumice for later' }).tap();
-    await expect(related.getByRole('button', { name: /^Pumice/ })).toContainText('Ready to read');
+    const related = card(page).getByRole("navigation", {
+      name: "Related topics",
+    });
+    await related
+      .getByRole("button", { name: "Explore Pumice for later" })
+      .tap();
+    await expect(
+      related.getByRole("button", { name: /^Pumice/ }),
+    ).toContainText("Ready to read");
     await expectReading(page, root);
-    await page.screenshot({ path: test.info().outputPath('phone-later.png') });
+    await page.screenshot({ path: test.info().outputPath("phone-later.png") });
 
     // There is no room for the Related Topics beside the card, so it lists them.
-    await card(page).getByRole('navigation', { name: 'Related topics' }).getByRole('button', { name: /^Obsidian/ }).tap();
-    await expectReading(page, 'Obsidian');
+    await card(page)
+      .getByRole("navigation", { name: "Related topics" })
+      .getByRole("button", { name: /^Obsidian/ })
+      .tap();
+    await expectReading(page, "Obsidian");
     await expectOnScreen(card(page));
-    await page.screenshot({ path: test.info().outputPath('phone-topic.png') });
+    await page.screenshot({ path: test.info().outputPath("phone-topic.png") });
 
-    await page.getByRole('button', { name: 'Map', exact: true }).tap();
+    await page.getByRole("button", { name: "Map", exact: true }).tap();
     await expect(card(page)).toHaveCount(0);
-    const pebble = page.locator('button.pebble', { hasText: 'Obsidian' });
+    const pebble = page.locator("button.pebble", { hasText: "Obsidian" });
     await expectOnScreen(pebble);
-    await expectOnScreen(page.getByRole('navigation', { name: 'Map' }));
-    await page.getByRole('checkbox', { name: 'Age' }).check();
-    await expect(pebble.getByText('Explored just now')).toHaveCSS('opacity', '1');
-    await page.screenshot({ path: test.info().outputPath('phone-map.png') });
+    await expectOnScreen(page.getByRole("navigation", { name: "Map" }));
+    await page.getByRole("checkbox", { name: "Age" }).check();
+    await expect(pebble.getByText("Explored just now")).toHaveCSS(
+      "opacity",
+      "1",
+    );
+    await page.screenshot({ path: test.info().outputPath("phone-map.png") });
     await pebble.tap();
-    await expectReading(page, 'Obsidian');
+    await expectReading(page, "Obsidian");
   });
 });

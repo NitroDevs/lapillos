@@ -1,4 +1,4 @@
-import type { Concept, KnowledgeJourney } from './journey';
+import type { Concept, KnowledgeJourney } from "./journey";
 
 /** Centre point and size, in canvas units. */
 export interface Stone {
@@ -45,27 +45,34 @@ export function layOut(
   const folded: Concept[] = [];
   for (const c of Object.values(journey.concepts)) {
     if (!c.parentId) continue;
-    if (c.status === 'Unexplored' && !unfolded.has(c.parentId)) folded.push(c);
+    if (c.status === "Unexplored" && !unfolded.has(c.parentId)) folded.push(c);
     else children.set(c.parentId, [...(children.get(c.parentId) ?? []), c]);
   }
 
-  const size = (c: Concept) => (c.id === openId ? card : c.status === 'Unexplored' ? GHOST : PEBBLE);
+  const size = (c: Concept) =>
+    c.id === openId ? card : c.status === "Unexplored" ? GHOST : PEBBLE;
   const stack = (list: Concept[]): number =>
-    list.reduce((sum, c) => sum + band(c), 0) + GAP_Y * Math.max(0, list.length - 1);
-  const band = (c: Concept): number => Math.max(size(c).h, stack(children.get(c.id) ?? []));
+    list.reduce((sum, c) => sum + band(c), 0) +
+    GAP_Y * Math.max(0, list.length - 1);
+  const band = (c: Concept): number =>
+    Math.max(size(c).h, stack(children.get(c.id) ?? []));
 
   const placeChildren = (parent: Concept, list: Concept[], side: -1 | 1) => {
     const p = stones.get(parent.id)!;
     let top = p.y - stack(list) / 2;
-    const reach = parent.id === openId || list.some((c) => c.id === openId) ? 54 : 84;
+    const reach =
+      parent.id === openId || list.some((c) => c.id === openId) ? 54 : 84;
     // Neighbours of the open card line up with its middle, where they peek out above and below it.
     const besideCard = list.some((c) => c.id === openId);
     for (const c of list) {
       const { w, h } = size(c);
       const height = band(c);
-      const wander = hash(c.id) * (parent.id === openId || c.id === openId ? 10 : 44);
+      const wander =
+        hash(c.id) * (parent.id === openId || c.id === openId ? 10 : 44);
       stones.set(c.id, {
-        x: p.x + side * (p.w / 2 + reach + (besideCard ? card.w / 2 : wander + w / 2)),
+        x:
+          p.x +
+          side * (p.w / 2 + reach + (besideCard ? card.w / 2 : wander + w / 2)),
         y: top + height / 2,
         w,
         h,
@@ -78,10 +85,24 @@ export function layOut(
   };
 
   const root = journey.concepts[journey.rootId];
-  stones.set(root.id, { x: 0, y: 0, ...size(root), folded: false, parentId: null });
+  stones.set(root.id, {
+    x: 0,
+    y: 0,
+    ...size(root),
+    folded: false,
+    parentId: null,
+  });
   const branches = children.get(root.id) ?? [];
-  placeChildren(root, branches.filter((c) => c.side === 1), 1);
-  placeChildren(root, branches.filter((c) => c.side === -1), -1);
+  placeChildren(
+    root,
+    branches.filter((c) => c.side === 1),
+    1,
+  );
+  placeChildren(
+    root,
+    branches.filter((c) => c.side === -1),
+    -1,
+  );
 
   const before = previous.get(anchorId);
   const now = stones.get(anchorId);
@@ -96,7 +117,14 @@ export function layOut(
 
   for (const c of folded) {
     const p = stones.get(c.parentId!)!;
-    stones.set(c.id, { x: p.x, y: p.y, w: GHOST.w * 0.5, h: GHOST.h * 0.5, folded: true, parentId: c.parentId });
+    stones.set(c.id, {
+      x: p.x,
+      y: p.y,
+      w: GHOST.w * 0.5,
+      h: GHOST.h * 0.5,
+      folded: true,
+      parentId: c.parentId,
+    });
   }
   return stones;
 }
