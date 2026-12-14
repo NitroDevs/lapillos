@@ -116,6 +116,10 @@ Wikipedia, or the reader's Zotero library, a Section can also draw on Wikipedia 
 references, through the Passages it cites. Each Section records what each Source gave it (its `SourceUse`): off,
 cited, nothing suitable, or why it gave nothing (unreachable, too slow, limited).
 
+**Default Sources**:
+The Sources a Person usually writes from, which the start page ticks for them and a new journey copies when it names
+none. Each Person's own; changing them never changes a journey.
+
 **Passage**:
 A numbered piece of a Source, such as part of a Wikipedia article or a reference's abstract in Zotero, that the
 server fetches and gives the model before it writes. The model cites it by its number, and the server keeps only

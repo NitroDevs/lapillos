@@ -342,6 +342,25 @@ public sealed class PeopleTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_reader_cant_make_a_personal_source_their_default_and_each_person_has_their_own()
+    {
+        var app = await StartWithAdminAsync("--Zotero:Scripted", "true");
+        var reader = await AddReaderAsync(app, "Bea", "bea@example.com");
+
+        var saved = await reader.PutAsJsonAsync("/api/me/default-sources", new { sources = new[] { "zotero", "wikipedia" } });
+        var adminSaved = await app.Client.PutAsJsonAsync("/api/me/default-sources", new { sources = new[] { "zotero" } });
+
+        Assert.Equal(["wikipedia"], Defaults(await saved.Content.ReadFromJsonAsync<JsonElement>()));
+        Assert.Equal(["zotero"], Defaults(await adminSaved.Content.ReadFromJsonAsync<JsonElement>()));
+        Assert.Equal(["wikipedia"], Defaults(await GetJsonAsync(reader, "/api/sources")));
+        Assert.Equal(["zotero"], Defaults(await GetJsonAsync(app.Client, "/api/sources")));
+        var journey = await GetJsonAsync(reader, "/api/journeys", new { concept = "Lava" });
+        Assert.Equal(["wikipedia"], journey.GetProperty("sources").EnumerateArray().Select(s => s.GetString()!));
+    }
+
+    private static string[] Defaults(JsonElement json) => [.. json.GetProperty("defaults").EnumerateArray().Select(s => s.GetString()!)];
+
+    [Fact]
     public void A_reader_may_use_public_repositories_but_not_folders_on_the_servers_disk_unless_git_is_open_to_everyone()
     {
         var reader = new SourceGrant(false, new HashSet<string>());

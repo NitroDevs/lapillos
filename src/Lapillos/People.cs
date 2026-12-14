@@ -46,6 +46,13 @@ public class Person
 
     /// <summary>Set when an admin removes them. A removed Person can't sign in and has no Sessions.</summary>
     public DateTime? RemovedAt { get; set; }
+
+    /// <summary>
+    /// The Sources, by id and in their order, a new journey of theirs starts with unless it names its own: what the start
+    /// page ticks for them. Empty until they first choose. Ids of Sources the server no longer has, or they may no longer
+    /// use, are kept but skipped, so that a Source switched off and on again comes back.
+    /// </summary>
+    public List<string>? DefaultSources { get; set; }
 }
 
 /// <summary>
