@@ -197,6 +197,61 @@ public class JourneyWriter(
         }
     }
 
+    public enum ConceptDeleted { NotFound, Root, Busy, Done }
+
+    /// <param name="Deleted">Every Concept that went, the one asked for first.</param>
+    /// <param name="ParentId">The Concept it grew from, where the reader goes next.</param>
+    public record ConceptDeletion(ConceptDeleted Result, IReadOnlyList<int> Deleted, int? ParentId = null);
+
+    /// <summary>
+    /// Deletes one Concept for good, with its whole branch: every Concept that grows from it, explored or not, their
+    /// text, Cross-links, highlights, Visits and their earlier versions. A Section elsewhere that was made into a topic
+    /// in the branch stays, no longer a topic. Each Person's place in the branch moves to the Concept it grew from. What
+    /// the AI cost stays recorded. Only the owner can, and not the starting Concept, nor while any of the branch is
+    /// being written.
+    /// </summary>
+    public async Task<ConceptDeletion> DeleteConceptAsync(Guid journeyId, Guid ownerId, int conceptId)
+    {
+        await changing.WaitAsync();
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            var journey = await LoadAsync(db, journeyId, ownerId, null, JourneyAccess.Owner);
+            if (journey?.Concepts.Find(c => c.Id == conceptId) is not { } concept)
+            {
+                return new(ConceptDeleted.NotFound, []);
+            }
+
+            if (concept.Parent is not { } parent)
+            {
+                return new(ConceptDeleted.Root, []);
+            }
+
+            var branch = journey.BranchOf(concept);
+            if (branch.Exists(c => _writing.ContainsKey(c.Id)))
+            {
+                return new(ConceptDeleted.Busy, []);
+            }
+
+            List<int> ids = [.. branch.Select(c => c.Id)];
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            await db.RemoveFromSearchAsync(ids);
+            await db.Set<JourneyReading>()
+                .Where(r => EF.Property<Guid>(r, "JourneyId") == journeyId && ids.Contains(r.ConceptId))
+                .ExecuteUpdateAsync(r => r.SetProperty(x => x.ConceptId, parent.Id));
+            await db.Journeys.Where(j => j.Id == journeyId).ExecuteUpdateAsync(j => j.SetProperty(x => x.UpdatedAt, DateTime.UtcNow));
+            // Their Sections, Cross-links, highlights and Visits go with them, by the database's cascading deletes.
+            await db.Set<Concept>().Where(c => ids.Contains(c.Id)).ExecuteDeleteAsync();
+            await transaction.CommitAsync();
+            return new(ConceptDeleted.Done, ids, parent.Id);
+        }
+        finally
+        {
+            changing.Release();
+        }
+    }
+
     /// <summary>Turns the journey's public link on, or keeps the one it has.</summary>
     /// <returns>The link's token and when it was turned on, or null when the Person doesn't own such a journey.</returns>
     public async Task<(string Token, DateTime Since)?> TurnPublicLinkOnAsync(Guid journeyId, Guid ownerId)

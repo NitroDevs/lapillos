@@ -24,7 +24,8 @@ _Avoid_: Topic, category, tag
 **Concept**:
 A topic on a Knowledge Journey's map. A name appears as an explored Concept at most once per journey:
 following a Related Topic whose name is already explored leads to the existing Concept and adds a
-Cross-link.
+Cross-link. The owner can delete a Concept other than the starting one; its branch, everything that grows from it,
+goes with it.
 _Avoid_: Node (unless specifically talking about rendering), topic (use Concept unless specifically
 referring to a Related Topic before it's explored)
 

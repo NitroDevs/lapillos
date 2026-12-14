@@ -40,6 +40,12 @@ public static class JourneyAccessCodes
     /// <summary>400: <c>archived</c> is neither true nor false.</summary>
     public const string ArchivedInvalid = "archivedInvalid";
 
+    /// <summary>409: the starting Concept can't be deleted, only the whole journey.</summary>
+    public const string ConceptIsRoot = "conceptIsRoot";
+
+    /// <summary>409: a Concept in the branch is being written, so it can't be deleted yet.</summary>
+    public const string ConceptBusy = "conceptBusy";
+
     /// <summary>409: the journey is shared more widely than asked for, and sharing never narrows.</summary>
     public const string CantNarrow = "cantNarrow";
 }
