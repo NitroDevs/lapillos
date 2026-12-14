@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Lapillos.Migrations;
 
 /// <inheritdoc />
-public partial class _20261214051436_CreateJourneys : Migration
+public partial class _20261214052911_CreateJourneys : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -194,6 +194,7 @@ public partial class _20261214051436_CreateJourneys : Migration
                 Side = table.Column<int>(type: "INTEGER", nullable: false),
                 Tone = table.Column<int>(type: "INTEGER", nullable: false),
                 Summary = table.Column<string>(type: "TEXT", nullable: false),
+                OtherNames = table.Column<string>(type: "TEXT", nullable: false),
                 Reader = table.Column<string>(type: "TEXT", maxLength: 100, nullable: true),
                 ReaderId = table.Column<Guid>(type: "TEXT", nullable: true),
                 AnchorSourceId = table.Column<string>(type: "TEXT", maxLength: 40, nullable: true),
@@ -691,10 +692,10 @@ public partial class _20261214051436_CreateJourneys : Migration
 
         // Keyword search over explored Concepts, kept up to date by LapillosDb.IndexAsync rather than by triggers,
         // which SQLite drops when a migration rebuilds a table. The rowid is the Concept's id. tokenchars keeps
-        // "C++" and "C#" whole words.
+        // "C++" and "C#" whole words. OtherNames holds a Concept's other names, one after another.
         migrationBuilder.Sql("""
             CREATE VIRTUAL TABLE ConceptSearch USING fts5(
-                Name, Summary, Body, tokenize = "porter unicode61 tokenchars '+#'");
+                Name, OtherNames, Summary, Body, tokenize = "porter unicode61 tokenchars '+#'");
             """);
     }
 

@@ -66,9 +66,11 @@ public record JourneyView(
 /// <param name="Writing">True until everything asked for has been written and saved, Related Topics included.</param>
 /// <param name="Reader">The reader who thought of it, when one was named.</param>
 /// <param name="ReaderId">The Person who thought of it. Empty for the AI's, and in a journey imported from a file.</param>
+/// <param name="OtherNames">Other names it is known by, which search finds it by too. Empty when it has none, as before it is explored.</param>
 public record ConceptView(
     string Id, string Name, string Why, string? ParentId, ConceptOrigin Origin, int Side, int Tone, ExplorationStatus Status, string Summary, bool Opened, bool Writing,
-    DateTime? ExploredAt, string? Reader = null, ConceptAnchor? Anchor = null, Guid? ReaderId = null);
+    DateTime? ExploredAt, string? Reader = null, ConceptAnchor? Anchor = null, Guid? ReaderId = null,
+    IReadOnlyList<string>? OtherNames = null);
 public record CrossLinkView(string Id, string From, string To, string Label);
 /// <param name="Topic">The Concept it was made into, if it was.</param>
 /// <param name="Model">The model that wrote it, as its provider names it.</param>
@@ -183,7 +185,7 @@ public static class View
 
     public static ConceptView Of(Concept c) => new(
         Id(c), c.Name, c.Why, c.Parent is null ? null : Id(c.Parent), c.Origin, c.Side, c.Tone, c.Status, c.Summary, c.OpenedAt is not null, c.IsWriting,
-        c.ExploredAt, c.Reader, c.Anchor, c.ReaderId);
+        c.ExploredAt, c.Reader, c.Anchor, c.ReaderId, c.OtherNames.Count == 0 ? null : c.OtherNames);
 
     public static CrossLinkView Of(CrossLink l) => new($"l{l.Id}", Id(l.From), Id(l.To), l.Label);
 

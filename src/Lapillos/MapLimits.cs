@@ -15,6 +15,9 @@ public static partial class MapLimits
     public const int StartName = 200;
     /// <summary>Why a Related Topic is worth a look: at most 7 words asked for.</summary>
     public const int Why = 80;
+    /// <summary>How many other names a Concept keeps.</summary>
+    public const int OtherNames = 5;
+
     /// <summary>A Concept's summary: one sentence of at most 14 words asked for.</summary>
     public const int Summary = 160;
     /// <summary>A Cross-link's label: a verb phrase of at most 6 words asked for.</summary>

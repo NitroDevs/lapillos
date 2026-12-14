@@ -142,6 +142,8 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
         {
             summary = $"A scripted summary of {concept}.",
             subject = nameof(Subject.EarthAndSpace),
+            // A made-up word no text holds, so that search can be seen to find a Concept by another name alone.
+            otherNames = new[] { $"{concept}ite" },
             relatedTopics = Topics
                 .Where(t => !taken.Contains(t) && !t.Equals(concept, StringComparison.OrdinalIgnoreCase))
                 .Select(t => new { name = t, why = "From the scripted model's list" }),

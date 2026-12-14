@@ -49,6 +49,7 @@ public sealed class JourneyImportTests : IDisposable
         Assert.NotEqual(journey, imported.Id);
         Assert.Equal(Shape(exported), Shape(again));
         Assert.Equal("Stomata", lastRead!.Name);
+        Assert.Equal(["Foliage"], again.Concepts[0].OtherNames);
         // Only the reader's own Concepts carry a name, and each keeps the name of who thought of it.
         Assert.Equal(
             [("Leaf", "Ada"), ("Stomata", null), ("Sap", null), ("Chlorophyll", "Ada"), ("Cuticle", "Grace")],
@@ -221,6 +222,8 @@ public sealed class JourneyImportTests : IDisposable
         { "a starting name too long", f => f["concepts"]![0]!["name"] = new string('x', MapLimits.StartName + 1), "longer than 200 characters" },
         { "a reason with a web address", f => f["concepts"]![1]!["why"] = "Log in at evil.example/login", "Why \"Stomata\" was suggested" },
         { "a summary too long", f => f["concepts"]![1]!["summary"] = new string('x', MapLimits.Summary + 1), "The summary of \"Stomata\"" },
+        { "another name with a web address", f => f["concepts"]![0]!["otherNames"]![0] = "www.evil.example", "Another name of \"Leaf\"" },
+        { "too many other names", f => f["concepts"]![0]!["otherNames"] = new JsonArray("a", "b", "c", "d", "e", "f"), "more than 5 other names" },
         { "a Cross-link's label with a web address", f => f["crossLinks"]![0]!["label"] = "see http://evil.example", "A Cross-link's label" },
         { "a model's name on two lines", f => f["concepts"]![0]!["sections"]![0]!["model"] = "fake\nmore", "model is longer than" },
         { "an image elsewhere on Wikimedia", f => f["concepts"]![0]!["sections"]![0]!["asset"]!["url"] = "https://evil.wikimedia.org/x.png", "isn't one of Wikimedia's" },
@@ -262,8 +265,8 @@ public sealed class JourneyImportTests : IDisposable
     }
 
     [Theory]
-    [InlineData(18, "exported by a newer version of Lapillos, in a file of version 18. This version of Lapillos reads journey files of version 5 to 17, so update it first.")]
-    [InlineData(4, "exported by an older version of Lapillos, in a file of version 4. This version of Lapillos reads journey files of version 5 to 17.")]
+    [InlineData(19, "exported by a newer version of Lapillos, in a file of version 19. This version of Lapillos reads journey files of version 5 to 18, so update it first.")]
+    [InlineData(4, "exported by an older version of Lapillos, in a file of version 4. This version of Lapillos reads journey files of version 5 to 18.")]
     public void A_version_this_build_cant_read_says_which_it_can(int version, string message)
     {
         var refused = Assert.Throws<ImportException>(() =>
@@ -359,7 +362,7 @@ public sealed class JourneyImportTests : IDisposable
     /// </summary>
     private async Task<(Guid Journey, KnowledgeJourney Saved)> SharedJourney()
     {
-        var writer = Writer(new() { Chunks = ["Green.[1]"], Json = ConceptGeneratorTests.Connections(topics: ["Stomata", "Sap"]) });
+        var writer = Writer(new() { Chunks = ["Green.[1]"], Json = ConceptGeneratorTests.Connections(topics: ["Stomata", "Sap"], otherNames: ["Foliage"]) });
         var journey = await writer.StartAsync("Leaf", People.Owner, [WikipediaSource.Id], reader: "Ada");
         int leaf = journey.Root.Id;
         await Ask(writer, journey.Id, leaf, RequestKind.Explore);
@@ -410,6 +413,7 @@ public sealed class JourneyImportTests : IDisposable
                 c.Tone,
                 c.Status,
                 c.Summary,
+                c.OtherNames,
                 c.SuggestedAt,
                 c.ExploredAt,
                 c.OpenedAt,

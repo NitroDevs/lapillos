@@ -59,10 +59,11 @@ public record JourneyExport(
     /// <param name="Origin">Whether the reader or the AI thought of it.</param>
     /// <param name="Status">Unexplored or Reading. Text still being written is not saved, so it is not here.</param>
     /// <param name="Reader">The reader who thought of it, when one was named. Not in version 5.</param>
+    /// <param name="OtherNames">Other names it is known by, as the model gave them. Not before version 18.</param>
     public record ConceptPart(
         string Id, string Name, string Why, string? ParentId, ConceptOrigin Origin, int Side, int Tone, ExplorationStatus Status, string Summary,
         DateTime SuggestedAt, DateTime? ExploredAt, DateTime? OpenedAt, IReadOnlyList<SectionPart> Sections, string? Reader = null,
-        ConceptAnchor? Anchor = null);
+        ConceptAnchor? Anchor = null, IReadOnlyList<string>? OtherNames = null);
 
     /// <param name="Model">The AI model that wrote it.</param>
     /// <param name="Wikipedia">What Wikipedia gave it.</param>
@@ -166,7 +167,8 @@ public record JourneyExport(
                 s.Provider,
                 s.Sources))],
             c.Reader,
-            c.Anchor))],
+            c.Anchor,
+            c.OtherNames.Count == 0 ? null : c.OtherNames))],
         [.. journey.CrossLinks.Select(l => new CrossLinkPart(
             $"l{l.Id}", View.Id(l.From), View.Id(l.To), l.Label, $"{l.From.Name} {l.Label} {l.To.Name}", l.CreatedAt))],
         [.. journey.Visits.Where(v => v.PersonId == (personId ?? journey.OwnerId)).OrderBy(v => v.Id).Select(v => new VisitPart(View.Id(v.Concept), v.At))]);

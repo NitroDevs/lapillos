@@ -63,6 +63,23 @@ public sealed class ConceptSearchTests : IDisposable
     }
 
     [Fact]
+    public async Task A_Concept_is_found_by_another_name_and_says_which()
+    {
+        var model = new FakeModel { Chunks = ["Leaves hold chlorophyll."], Json = ConceptGeneratorTests.Connections(otherNames: ["Foliage", "Blade"]) };
+        var writer = new JourneyWriter(
+            services.GetRequiredService<IServiceScopeFactory>(), new ConceptGenerator(model, new ScriptedWikipedia()), model, NullLogger<JourneyWriter>.Instance);
+        var journey = await writer.StartAsync("Leaf", People.Owner);
+        await Explore(writer, journey.Id, journey.Root.Id);
+
+        var byOtherName = Assert.Single(await Search("blade"));
+        var byName = Assert.Single(await Search("leaf"));
+
+        Assert.Equal(("Leaf", "Blade"), (byOtherName.Name, byOtherName.AlsoCalled));
+        Assert.Null(byName.AlsoCalled);
+        Assert.Equal(["Foliage", "Blade"], (await writer.FindAsync(journey.Id, People.Owner))!.Root.OtherNames);
+    }
+
+    [Fact]
     public async Task The_last_word_matches_while_it_is_being_typed()
     {
         await Leaf();
