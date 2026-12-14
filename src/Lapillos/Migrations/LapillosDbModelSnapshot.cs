@@ -15,12 +15,76 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261214061927_CreateJourneys";
+    public override string LastMigrationId => "20261214183012_CreateJourneys";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder.HasAnnotation("ProductVersion", "11.0.1");
+
+        modelBuilder.Entity("Lapillos.Chat", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("ConceptId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<bool>("DrawOnSources")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("JourneyId")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("PersonId")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("PersonId");
+
+                b.HasIndex("ConceptId", "PersonId")
+                    .IsUnique();
+
+                b.HasIndex("JourneyId", "PersonId");
+
+                b.ToTable("Chats");
+            });
+
+        modelBuilder.Entity("Lapillos.ChatEntry", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("At")
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("ChatId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Model")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Provider")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Speaker")
+                    .IsRequired()
+                    .HasMaxLength(10)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Text")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ChatId");
+
+                b.ToTable("ChatEntries");
+            });
 
         modelBuilder.Entity("Lapillos.Concept", b =>
             {
@@ -702,6 +766,35 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                 b.ToTable("Visits");
             });
 
+        modelBuilder.Entity("Lapillos.Chat", b =>
+            {
+                b.HasOne("Lapillos.Concept", null)
+                    .WithMany()
+                    .HasForeignKey("ConceptId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Lapillos.KnowledgeJourney", null)
+                    .WithMany()
+                    .HasForeignKey("JourneyId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Lapillos.Person", null)
+                    .WithMany()
+                    .HasForeignKey("PersonId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Lapillos.ChatEntry", b =>
+            {
+                b.HasOne("Lapillos.Chat", null)
+                    .WithMany("Messages")
+                    .HasForeignKey("ChatId")
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
         modelBuilder.Entity("Lapillos.Concept", b =>
             {
                 b.HasOne("Lapillos.KnowledgeJourney", null)
@@ -1047,6 +1140,11 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .IsRequired();
 
                 b.Navigation("Concept");
+            });
+
+        modelBuilder.Entity("Lapillos.Chat", b =>
+            {
+                b.Navigation("Messages");
             });
 
         modelBuilder.Entity("Lapillos.Concept", b =>

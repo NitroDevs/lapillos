@@ -10,6 +10,12 @@ export interface StoneActions {
   isPublic: boolean;
   /** The journey is the reader's own: only they can delete a Concept from it. */
   isOwner: boolean;
+  /** Anyone signed in may chat, read-only or not. A public link has nobody to chat. */
+  canChat: boolean;
+  /** Whether the Chat panel is open beside the map. */
+  chatting: boolean;
+  /** Opens the Chat panel about the open Concept, or closes it. */
+  toggleChat: () => void;
   /** Asks before deleting a Concept and everything that grew from it. */
   deleteConcept: (id: string) => void;
   open: (id: string) => void;

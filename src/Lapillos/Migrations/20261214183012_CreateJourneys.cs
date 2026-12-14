@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Lapillos.Migrations;
 
 /// <inheritdoc />
-public partial class _20261214061927_CreateJourneys : Migration
+public partial class _20261214183012_CreateJourneys : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -255,6 +255,40 @@ public partial class _20261214061927_CreateJourneys : Migration
             });
 
         migrationBuilder.CreateTable(
+            name: "Chats",
+            columns: table => new
+            {
+                Id = table.Column<int>(type: "INTEGER", nullable: false)
+                    .Annotation("Sqlite:Autoincrement", true),
+                JourneyId = table.Column<Guid>(type: "TEXT", nullable: false),
+                ConceptId = table.Column<int>(type: "INTEGER", nullable: false),
+                PersonId = table.Column<Guid>(type: "TEXT", nullable: false),
+                DrawOnSources = table.Column<bool>(type: "INTEGER", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_Chats", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_Chats_Concepts_ConceptId",
+                    column: x => x.ConceptId,
+                    principalTable: "Concepts",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_Chats_Journeys_JourneyId",
+                    column: x => x.JourneyId,
+                    principalTable: "Journeys",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_Chats_People_PersonId",
+                    column: x => x.PersonId,
+                    principalTable: "People",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
+            });
+
+        migrationBuilder.CreateTable(
             name: "CrossLinks",
             columns: table => new
             {
@@ -416,6 +450,30 @@ public partial class _20261214061927_CreateJourneys : Migration
             });
 
         migrationBuilder.CreateTable(
+            name: "ChatEntries",
+            columns: table => new
+            {
+                Id = table.Column<int>(type: "INTEGER", nullable: false)
+                    .Annotation("Sqlite:Autoincrement", true),
+                Speaker = table.Column<string>(type: "TEXT", maxLength: 10, nullable: false),
+                Text = table.Column<string>(type: "TEXT", nullable: false),
+                At = table.Column<DateTime>(type: "TEXT", nullable: false),
+                Model = table.Column<string>(type: "TEXT", nullable: true),
+                Provider = table.Column<string>(type: "TEXT", nullable: true),
+                ChatId = table.Column<int>(type: "INTEGER", nullable: true)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_ChatEntries", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_ChatEntries_Chats_ChatId",
+                    column: x => x.ChatId,
+                    principalTable: "Chats",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+            });
+
+        migrationBuilder.CreateTable(
             name: "Highlights",
             columns: table => new
             {
@@ -526,6 +584,27 @@ public partial class _20261214061927_CreateJourneys : Migration
             table: "People",
             columns: new[] { "Id", "CreatedAt", "DefaultSources", "Email", "EmailConfirmed", "InvitedById", "Name", "RemovedAt", "Role" },
             values: new object[] { new Guid("019b1a00-0000-7000-8000-000000000001"), new DateTime(2026, 12, 13, 0, 0, 0, 0, DateTimeKind.Utc), null, null, false, null, "", null, "Admin" });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_ChatEntries_ChatId",
+            table: "ChatEntries",
+            column: "ChatId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Chats_ConceptId_PersonId",
+            table: "Chats",
+            columns: new[] { "ConceptId", "PersonId" },
+            unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Chats_JourneyId_PersonId",
+            table: "Chats",
+            columns: new[] { "JourneyId", "PersonId" });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Chats_PersonId",
+            table: "Chats",
+            column: "PersonId");
 
         migrationBuilder.CreateIndex(
             name: "IX_Concepts_ExploredOnce",
@@ -741,6 +820,10 @@ public partial class _20261214061927_CreateJourneys : Migration
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.Sql("DROP TABLE ConceptSearch;");
+
+        migrationBuilder.DropTable(
+            name: "ChatEntries");
+
         migrationBuilder.DropTable(
             name: "CrossLinks");
 
@@ -776,6 +859,9 @@ public partial class _20261214061927_CreateJourneys : Migration
 
         migrationBuilder.DropTable(
             name: "Visits");
+
+        migrationBuilder.DropTable(
+            name: "Chats");
 
         migrationBuilder.DropTable(
             name: "Sections");

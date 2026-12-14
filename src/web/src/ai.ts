@@ -362,9 +362,37 @@ export interface VersionView {
   writers: WriterView[];
 }
 
+/** One message in a Person's own Chat at a Concept. */
+export interface ChatEntryView {
+  id: string;
+  speaker: "reader" | "model";
+  text: string;
+  /** ISO 8601. */
+  at: string;
+  /** The model that wrote a reply. */
+  model?: string | null;
+}
+
+/** A Person's own Chat at a Concept, which nobody else sees. */
+export interface ChatView {
+  /** Whether replies read the journey's Sources first. Always false for now. */
+  drawOnSources: boolean;
+  /** Oldest first. */
+  messages: ChatEntryView[];
+}
+
+/** What the browser hears while a reply in a Chat is being written. */
+export type ChatEvent =
+  | { type: "text"; chunk: string }
+  | { type: "replied"; said: ChatEntryView; reply: ChatEntryView };
+
+/** The most a reader may say in one message of a Chat. */
+export const LONGEST_CHAT_MESSAGE = 2000;
+
 type WireEvent =
   | ConceptEvent
   | RefreshEvent
+  | ChatEvent
   | { type: "done" }
   | {
       type: "error";
@@ -1266,10 +1294,42 @@ export const restoreVersion = async (
     )
   ).json();
 
+const chatPath = (journeyId: string, conceptId: string) =>
+  `/${journeyId}/concepts/${conceptId}/chat`;
+
+/** The reader's own Chat at a Concept: empty until they say something there. */
+export const fetchChat = async (
+  journeyId: string,
+  conceptId: string,
+): Promise<ChatView> => (await call(chatPath(journeyId, conceptId))).json();
+
+/** Deletes the reader's own Chat at a Concept, for good. */
+export const clearChat = async (journeyId: string, conceptId: string) => {
+  await call(chatPath(journeyId, conceptId), { method: "DELETE" });
+};
+
+/**
+ * Says something in the reader's own Chat at a Concept, and hears the reply as it is written. Both are kept only once
+ * the reply is whole. Throws as askAbout does.
+ */
+export async function* chatAbout(
+  journeyId: string,
+  conceptId: string,
+  message: string,
+  signal: AbortSignal,
+): AsyncGenerator<ChatEvent> {
+  const response = await call(chatPath(journeyId, conceptId), {
+    method: "POST",
+    signal,
+    json: { message },
+  });
+  yield* eventsOf(response, signal) as AsyncGenerator<ChatEvent>;
+}
+
 async function* eventsOf(
   response: Response,
   signal: AbortSignal,
-): AsyncGenerator<ConceptEvent | RefreshEvent> {
+): AsyncGenerator<ConceptEvent | RefreshEvent | ChatEvent> {
   const lines = readLines(response.body!);
   for (;;) {
     let line: IteratorResult<string>;

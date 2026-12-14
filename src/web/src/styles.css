@@ -3338,3 +3338,193 @@ button:disabled {
 .media a {
   color: var(--link);
 }
+
+/* ---- Chat ------------------------------------------------------------------------------------ */
+
+/* The reader's own Chat about the open Concept, along the right of the map, which gives way to it. */
+.chat {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  width: 400px;
+  background: var(--paper);
+  border-left: 1px solid #d5dad2;
+  box-shadow: -10px 0 30px rgb(43 50 48 / 0.08);
+  font: 400 16px / 1.5 var(--sans);
+}
+.chat header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px 18px 4px 24px;
+}
+.chat h2 {
+  flex: 1;
+  margin: 0;
+  font: 500 22px / 1.25 var(--serif);
+}
+.chat h2 span {
+  display: block;
+  color: var(--ink-soft);
+  font: 400 15px / 1.4 var(--sans);
+}
+.chat .close {
+  width: 36px;
+  height: 36px;
+  padding: 9px;
+  border-radius: 50%;
+}
+.chat .close:hover {
+  background: #e6e9e2;
+}
+.chat-note {
+  margin: 0;
+  padding: 0 24px 10px;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+.chat-log {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 24px 16px;
+  border-top: 1px solid #e3e7df;
+  scrollbar-width: thin;
+}
+.chat-empty {
+  color: var(--ink-soft);
+}
+.said {
+  margin: 14px 0;
+}
+.said p {
+  margin: 0 0 0.6em;
+}
+.said > :last-child {
+  margin-bottom: 0;
+}
+.said.reader {
+  width: fit-content;
+  max-width: 85%;
+  margin-left: auto;
+  padding: 9px 14px;
+  border-radius: 18px 16px 4px 18px;
+  background: #e1e5dc;
+  white-space: pre-wrap;
+}
+.said.model {
+  font: 400 16px / 1.6 var(--serif);
+}
+.said.model :is(ul, ol) {
+  padding-left: 1.3em;
+}
+.chat-thinking {
+  display: inline-flex;
+  gap: 5px;
+}
+.chat-thinking i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--line);
+  animation: pulse 700ms ease-in-out infinite alternate;
+}
+.chat-thinking i:nth-child(2) {
+  animation-delay: 200ms;
+}
+.chat-thinking i:nth-child(3) {
+  animation-delay: 400ms;
+}
+.chat-error {
+  margin: 0;
+  padding: 8px 24px;
+  color: #9b2c1f;
+  font-size: 14px;
+}
+.chat-say {
+  position: relative;
+  padding: 10px 18px 6px;
+}
+.chat > :last-child {
+  margin-bottom: max(10px, env(safe-area-inset-bottom));
+}
+.chat-say textarea {
+  display: block;
+  width: 100%;
+  max-height: 30vh;
+  padding: 10px 48px 10px 16px;
+  border: 1.5px solid #a9b2ab;
+  border-radius: 20px 22px 19px 21px;
+  background: none;
+  color: var(--ink);
+  /* Smaller, and an iPhone zooms in when it is tapped. */
+  font: 400 16px / 1.45 var(--sans);
+  resize: none;
+  field-sizing: content;
+  min-height: 46px;
+}
+.chat-say textarea::placeholder {
+  color: #626b66;
+}
+.chat-say textarea:focus-visible {
+  outline: 3px solid var(--basalt);
+  outline-offset: 1px;
+}
+.chat-say button {
+  position: absolute;
+  right: 25px;
+  bottom: 13px;
+  width: 32px;
+  height: 32px;
+  padding: 7px;
+  border-radius: 50%;
+  background: var(--basalt);
+  color: var(--paper);
+}
+.chat-say button:disabled {
+  background: #c9cfc7;
+}
+.chat-say button svg {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.chat footer {
+  padding: 2px 24px 14px;
+  font-size: 14px;
+}
+.chat-clear {
+  margin: 0;
+}
+.asks > .chat-toggle[aria-pressed="true"] {
+  background: var(--basalt);
+  color: var(--paper);
+}
+.asks.read-only {
+  align-items: center;
+}
+.asks.read-only p {
+  flex: 1 1 200px;
+  margin: 0;
+}
+/* The map's own controls stay clear of the panel. */
+.canvas[data-chatting] :is(.toolbar, .keys, .react-flow__minimap) {
+  margin-right: 400px;
+}
+/* On a phone the Chat covers the screen, as the open card does. */
+@media (max-width: 719px), (max-height: 499px) {
+  .chat {
+    width: auto;
+    inset: 0;
+    border-left: 0;
+  }
+  .canvas[data-chatting] :is(.toolbar, .keys, .react-flow__minimap) {
+    margin-right: 0;
+  }
+}

@@ -136,6 +136,7 @@ public record PassageView(
 [JsonDerivedType(typeof(RewritingEvent), "rewriting")]
 [JsonDerivedType(typeof(RewrittenEvent), "rewritten")]
 [JsonDerivedType(typeof(RefreshedEvent), "refreshed")]
+[JsonDerivedType(typeof(ChatRepliedEvent), "replied")]
 [JsonDerivedType(typeof(FinishedEvent), "done")]
 [JsonDerivedType(typeof(FailedEvent), "error")]
 public abstract record JourneyEvent;
@@ -532,28 +533,28 @@ public static class JourneyEndpoints
             SourceAccess access) =>
             await StreamAsync(await writer.AskAsync(id, me.Id, IdOf(conceptId), kind, grant: access.For(me)), response, ct))
             .RequireJourney(JourneyAccess.Edit).LimitWriting();
+    }
 
-        // Streams one JSON event per line.
-        static async Task StreamAsync(JourneyWriter.Answer answer, HttpResponse response, CancellationToken ct)
+    /// <summary>Streams one JSON event per line: 404 when nothing was found, and 409 when it can't be answered now.</summary>
+    internal static async Task StreamAsync(JourneyWriter.Answer answer, HttpResponse response, CancellationToken ct)
+    {
+        if (answer.Events is null)
         {
-            if (answer.Events is null)
+            response.StatusCode = answer.Found ? StatusCodes.Status409Conflict : StatusCodes.Status404NotFound;
+            return;
+        }
+        response.ContentType = "application/x-ndjson";
+        try
+        {
+            await foreach (var e in answer.Events.ReadAllAsync(ct))
             {
-                response.StatusCode = answer.Found ? StatusCodes.Status409Conflict : StatusCodes.Status404NotFound;
-                return;
+                await response.WriteAsync(JsonSerializer.Serialize(e, Json) + "\n", ct);
+                await response.Body.FlushAsync(ct);
             }
-            response.ContentType = "application/x-ndjson";
-            try
-            {
-                await foreach (var e in answer.Events.ReadAllAsync(ct))
-                {
-                    await response.WriteAsync(JsonSerializer.Serialize(e, Json) + "\n", ct);
-                    await response.Body.FlushAsync(ct);
-                }
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                // The reader left. The writer carries on.
-            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // The reader left. The writer carries on.
         }
     }
 

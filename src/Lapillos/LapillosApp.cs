@@ -24,6 +24,7 @@ public static class LapillosApp
         builder.Services.AddSingleton(ModelPrices.Read(builder.Configuration));
         builder.Services.AddSingleton<Spending>();
         builder.Services.AddSingleton<JourneyWriter>();
+        builder.Services.AddSingleton<ConceptChat>();
         builder.Services.AddWritingLimit(builder.Configuration);
         builder.Services.AddCloudflareAccess(access);
         builder.Services.AddSignIn(signIn);
@@ -73,6 +74,7 @@ public static class LapillosApp
         app.MapSignIn();
         app.MapPeople();
         app.MapJourneys();
+        app.MapChats();
         app.MapPublicLinks();
         app.MapPasskeys();
         app.MapSources();

@@ -194,6 +194,41 @@ In the web app:
   the branch leads nowhere, and `openId` opens.
 - **On `conceptBusy`**, it says part of the branch is being written, and to try again once it's done.
 
+## Chatting about a Concept
+
+Chat, beside Tell me more and More topics, opens a panel on the right of the map: a conversation about the open Concept,
+for asking about it, going deeper or wandering off. Nothing said there joins the Concept's text. Each Person has their own
+Chat at each Concept, which nobody else sees, not even the journey's owner. Anyone signed in who can read the journey
+may chat, including on a journey shared only to read; a public link can't.
+
+- **What the model is given:** the Concept's text, the route to it, the journey's goal, the names and summaries of the
+  Concept it grew from, those that grow from it and those it shares a Cross-link with, then the Chat so far, up to about
+  24,000 characters with the oldest messages left out first, and the new message. All of it is fenced as material, never
+  instructions.
+- **Sources:** not yet. Replies cite nothing, and the panel says so. A "Draw on Sources" switch is to come (see
+  [ideas](ideas.md#a-side-chat-about-a-concept)).
+- **What is kept:** both messages, once the reply is whole. A reply that fails, or is stopped by the time limit, keeps
+  nothing, and the message goes back in the box. A reply still being written when the reader moves on carries on, and
+  is there when they come back.
+- **What it costs:** each reply is a Model Call of the kind Chat, counted at the Concept, in the Person's own costs, and
+  against the writing limit like a Question.
+- **When it goes:** with its Concept or its journey, when its Person is removed, or when they clear it.
+
+| Request | What it does |
+| --- | --- |
+| GET /api/journeys/{id}/concepts/{conceptId}/chat | The Person's own Chat there: drawOnSources and messages, oldest first, each with id, speaker (eader or model), 	ext, t and, for a reply, model. Empty before anything is said. |
+| POST .../chat with {message} | Says something, at most 2,000 characters, and streams the reply as NDJSON: 	ext chunks, then eplied with both messages as kept, then done, or rror. 409 while a reply is being written in this Chat, or before the Concept is explored. |
+| DELETE .../chat | Clears the Person's own Chat there, for good. 409 while a reply is being written. |
+
+In the web app:
+
+- **The panel follows the open Concept**, showing its Chat. On a wide screen the map gives way, so that the open card
+  stays in view beside it. On a phone it fills the screen, as the card does.
+- **Enter sends, and Shift+Enter starts a new line.** Escape closes the panel and goes back to the text, as does its
+  close button. Chat on the card closes it too.
+- **Replies are markdown, without links or images**, as the card's text is.
+- **Clear chat…** asks first, as it can't be undone.
+
 ## Default Sources
 
 Each Person can make the Sources they usually tick their defaults, and the start page ticks those for them. A journey

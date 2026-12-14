@@ -20,6 +20,8 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
 
     public DbSet<SignInLink> SignInLinks => Set<SignInLink>();
 
+    public DbSet<Chat> Chats => Set<Chat>();
+
     /// <summary>
     /// Loads the map of a Knowledge Journey, or nothing if it does not exist or the Person may not
     /// <paramref name="need"/> it. Text can be long, so only the Sections of the Concept <paramref name="withTextOf"/> are
@@ -243,6 +245,23 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             link.Property(l => l.Kind).HasConversion<string>().HasMaxLength(10);
             link.HasOne<Person>().WithMany().HasForeignKey(l => l.PersonId).OnDelete(DeleteBehavior.Cascade);
             link.HasOne<Person>().WithMany().HasForeignKey(l => l.CreatedById).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<Chat>(chat =>
+        {
+            chat.ToTable("Chats");
+            // A Chat goes with its journey or its Concept.
+            chat.HasOne<KnowledgeJourney>().WithMany().HasForeignKey(c => c.JourneyId).OnDelete(DeleteBehavior.Cascade);
+            chat.HasOne<Concept>().WithMany().HasForeignKey(c => c.ConceptId).OnDelete(DeleteBehavior.Cascade);
+            // People are never deleted, only removed, and a removed Person's Chats are deleted then.
+            chat.HasOne<Person>().WithMany().HasForeignKey(c => c.PersonId).OnDelete(DeleteBehavior.Restrict);
+            chat.HasIndex(c => new { c.ConceptId, c.PersonId }).IsUnique();
+            chat.HasIndex(c => new { c.JourneyId, c.PersonId });
+            chat.HasMany(c => c.Messages).WithOne().HasForeignKey("ChatId").OnDelete(DeleteBehavior.Cascade);
+        });
+        model.Entity<ChatEntry>(entry =>
+        {
+            entry.ToTable("ChatEntries");
+            entry.Property(m => m.Speaker).HasConversion<string>().HasMaxLength(10);
         });
         model.Entity<CrossLink>(link =>
         {

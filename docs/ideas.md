@@ -95,6 +95,14 @@ the first useful on its own.
 
 **First step: the chat, and adding a Concept from it.**
 
+Built (14 December 2026), without Sources: the Chat itself, kept, costed, private and deleted as below. See
+[Chatting about a Concept](using-the-app.md#chatting-about-a-concept). Still to build in this step:
+
+- the "Draw on Sources" switch and PUT .../chat/sources, which needs ConceptGenerator's reading of Sources and its
+  CitationFilter moved where ConceptChat can call them too;
+- adding a Concept from words selected in a reply;
+- telling the Owner, before they delete the journey, how many other People have Chats in it.
+
 - **What it is.** A new glossary term, **Chat**: a conversation beside the map about one Concept. Unlike a Question,
   nothing said there joins the Concept's text.
 - **Private to its Person.** Each Person has their own Chat at each Concept, as they have their own Visits. Nobody
@@ -137,8 +145,8 @@ the first useful on its own.
     links never may: they have no Person, and never reach the AI.
 - **Kept as.**
   - A `Chat` row: journey, Concept, Person, and whether it draws on Sources.
-  - Its `ChatMessage` rows: when, who spoke (the reader or the model), the text, the model's name, and the cited
-    Passages.
+  - Its `ChatEntry` rows (`ChatMessage` is taken by the AI library): when, who spoke (the reader or the model), the
+    text, the model's name, and, once Sources come, the cited Passages.
   - They are deleted as above. Deleting one Concept, now being built, must take its Chats with it.
 - **What it costs.** Each reply is a Model Call of the new kind `RequestKind.Chat`. It is counted at the Concept,
   shown in Costs, and counted against the writing limit like a Question. The input grows with the Chat, so a long Chat

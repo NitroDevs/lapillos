@@ -579,13 +579,17 @@ function CardFace({
           >
             {concept.busy === "moreTopics" ? "Finding topics…" : "More topics"}
           </button>
+          {actions.canChat && <ChatButton disabled={!reading} />}
         </div>
       ) : (
-        <p className="asks read-only">
-          {actions.isPublic
-            ? "Shared by its link, to read."
-            : "Shared with you to read, so it can’t be added to."}
-        </p>
+        <div className="asks read-only">
+          <p>
+            {actions.isPublic
+              ? "Shared by its link, to read."
+              : "Shared with you to read, so it can’t be added to."}
+          </p>
+          {actions.canChat && <ChatButton disabled={!reading} />}
+        </div>
       )}
 
       <div className="title-from-afar" aria-hidden="true">
@@ -816,6 +820,21 @@ function MediaItem({ item }: { item: AssetView }) {
       )}
       {credit}
     </li>
+  );
+}
+
+/** Opens the reader's own Chat about this Concept beside the map, or closes it. */
+function ChatButton({ disabled }: { disabled: boolean }) {
+  const actions = useContext(StoneActionsContext);
+  return (
+    <button
+      className="chat-toggle"
+      disabled={disabled}
+      aria-pressed={actions.chatting}
+      onClick={actions.toggleChat}
+    >
+      Chat
+    </button>
   );
 }
 

@@ -77,7 +77,9 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
     {
         string concept = ConceptIn(input);
         FailIfOutOfQuota(concept);
-        string text = input.Contains("is being written afresh")
+        string text = input.Contains("The reader says:")
+            ? $"The scripted model chats about {concept} with this reply, whatever was said."
+            : input.Contains("is being written afresh")
             ? $"{concept} is written afresh here by the scripted model, as a newer model or new Sources would write it again."
             : input.Contains("The reader asks:")
             ? "The scripted model answers every question with this sentence, whatever was asked."

@@ -15,6 +15,8 @@ public enum RequestKind
     Refresh,
     /// <summary>Names the starting Concept from the reader's Picture.</summary>
     Picture,
+    /// <summary>Replies to what a Person says in their own Chat at a Concept.</summary>
+    Chat,
 }
 
 /// <param name="Path">Names of the Concepts leading here, starting at the root. Excludes this one.</param>

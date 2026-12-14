@@ -26,6 +26,7 @@ import {
   type Sharing,
 } from "./ai";
 import { ShareJourney } from "./ShareJourney";
+import { ChatPanel } from "./Chat";
 import { Logo } from "./Logo";
 import { Connections } from "./Connections";
 import { DeleteConcept } from "./DeleteConcept";
@@ -55,6 +56,12 @@ const NO_TOPICS: Concept[] = [];
 
 /** A screen with no room for anything beside the card, such as a phone's: the card fills it. */
 const isSmall = () => innerWidth < 720 || innerHeight < 500;
+/** How wide the Chat panel is beside the map. On a small screen it covers the whole of it instead. */
+const CHAT_WIDTH = 400;
+/** What the Chat panel takes of the screen's width now: the map centres the card in what is left. */
+let aside = 0;
+/** The width the map has to show the card in, beside the Chat panel when it is open. */
+const mapWidth = () => innerWidth - aside;
 /** Space left above and below the card, so that the topics beside the open one stay in sight. */
 const margins = () =>
   isSmall() ? { top: 48, bottom: 70 } : { top: 70, bottom: 74 };
@@ -70,14 +77,14 @@ const cardSize = () => {
     ? { small: true, w: Math.min(700, innerWidth - 16), h: room }
     : {
         small: false,
-        w: innerWidth < 1400 ? 620 : 700,
+        w: Math.min(mapWidth() - 32, mapWidth() < 1400 ? 620 : 700),
         h: Math.round(Math.max(380, Math.min(800, room))),
       };
 };
 const viewportOn = (s: { x: number; y: number }, zoom = 1, below = 0) => {
   const { top, bottom } = margins();
   return {
-    x: Math.round(innerWidth / 2 - s.x * zoom),
+    x: Math.round(mapWidth() / 2 - s.x * zoom),
     y: Math.round(top + (innerHeight - top - bottom - below) / 2 - s.y * zoom),
     zoom,
   };
@@ -170,6 +177,8 @@ function JourneyMap({
   });
   const [strayed, setStrayed] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  /** The reader's own Chat about the open Concept, beside the map. Never on a public link. */
+  const [chatting, setChatting] = useState(false);
 
   // ---- Layout -------------------------------------------------------------------------------------
 
@@ -251,7 +260,7 @@ function JourneyMap({
       const height = innerHeight - top - bottom - below - 60;
       const fit = Math.min(
         1,
-        (innerWidth - 120) / (b.x1 - b.x0),
+        (mapWidth() - 120) / (b.x1 - b.x0),
         height / (b.y1 - b.y0),
       );
       const middle = { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 };
@@ -268,6 +277,20 @@ function JourneyMap({
 
   const latest = useRef({ isOpen, activeId });
   latest.current = { isOpen, activeId };
+
+  // The map gives way to the Chat panel, so that the open card stays in sight beside it.
+  useLayoutEffect(() => {
+    aside = chatting && !isSmall() ? CHAT_WIDTH : 0;
+    setCard(cardSize());
+    moveCamera(latest.current.isOpen ? "card" : "map");
+    return () => {
+      aside = 0;
+    };
+  }, [chatting, moveCamera]);
+  const closeChat = () => {
+    setChatting(false);
+    focusStone(activeId);
+  };
 
   useEffect(() => {
     const onResize = () => {
@@ -287,8 +310,8 @@ function JourneyMap({
     const dx =
       left < 30
         ? 30 - left
-        : right > innerWidth - 30
-          ? innerWidth - 30 - right
+        : right > mapWidth() - 30
+          ? mapWidth() - 30 - right
           : 0;
     const dy = top < 20 ? 20 - top : bottom > lowest ? lowest - bottom : 0;
     if (dx || dy) {
@@ -551,6 +574,9 @@ function JourneyMap({
       canEdit,
       isPublic,
       isOwner: isOwner && !isPublic,
+      canChat: !isPublic,
+      chatting,
+      toggleChat: () => setChatting((on) => !on),
       deleteConcept: (id) => {
         if (isOwner && id !== saved.rootId) setDeletingId(id);
       },
@@ -575,6 +601,7 @@ function JourneyMap({
     [
       ask,
       canEdit,
+      chatting,
       isPublic,
       isOwner,
       saved.rootId,
@@ -656,6 +683,7 @@ function JourneyMap({
       <div
         className="canvas"
         data-reading={isOpen || undefined}
+        data-chatting={chatting || undefined}
         data-small={card.small || undefined}
         style={
           {
@@ -691,7 +719,7 @@ function JourneyMap({
             setStrayed(
               view.zoom < 0.75 ||
                 cx < 0 ||
-                cx > innerWidth ||
+                cx > mapWidth() ||
                 cy < 0 ||
                 cy > innerHeight,
             );
@@ -907,6 +935,13 @@ function JourneyMap({
           />
         )}
 
+        {chatting && !isPublic && !isReplaying && (
+          <ChatPanel
+            journeyId={journey.id}
+            concept={active}
+            onClose={closeChat}
+          />
+        )}
         {isReplaying && <ReplayBar replay={replay} onDone={stopReplay} />}
         <nav className="toolbar" aria-label="Map" hidden={isReplaying}>
           <button
