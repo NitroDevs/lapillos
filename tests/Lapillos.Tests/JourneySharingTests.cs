@@ -57,6 +57,7 @@ public sealed class JourneySharingTests : IAsyncDisposable
         new(HttpMethod.Put, $"/api/journeys/{id}/sharing", new { sharing = "edit" }, JourneyAccess.Owner, Changes: true),
         new(HttpMethod.Put, $"/api/journeys/{id}/public", null, JourneyAccess.Owner),
         new(HttpMethod.Delete, $"/api/journeys/{id}/public", null, JourneyAccess.Owner),
+        new(HttpMethod.Put, $"/api/journeys/{id}/archived", new { archived = true }, JourneyAccess.Owner),
         new(HttpMethod.Delete, $"/api/journeys/{id}", null, JourneyAccess.Owner, Changes: true),
     ];
 
@@ -224,6 +225,29 @@ public sealed class JourneySharingTests : IAsyncDisposable
             .Distinct().OrderBy(r => r.Item2).ToList();
 
         Assert.Equal([(own, "mine", "Bea"), (shared, "shared", "Ada")], found);
+    }
+
+    [Fact]
+    public async Task Archiving_sorts_only_the_owners_own_library()
+    {
+        var app = await StartWithAdminAsync();
+        var bea = await AddPersonAsync(app, "Bea", "bea@example.com");
+        var (shared, root) = await StartJourneyAsync(app.Client, "Lava");
+        await ExploreAsync(app.Client, shared, root);
+        await ShareAsync(app.Client, shared, "edit");
+
+        var refused = await PutAsync(bea, $"/api/journeys/{shared}/archived", new { archived = true });
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await PutAsync(app.Client, $"/api/journeys/{shared}/archived", new { archived = true })).StatusCode);
+
+        var others = await GetJsonAsync(bea, "/api/journeys?whose=shared");
+        var listed = Assert.Single(others.GetProperty("journeys").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, listed.GetProperty("archivedAt").ValueKind);
+        Assert.Equal(0, others.GetProperty("archived").GetInt32());
+        Assert.Equal(0, (await GetJsonAsync(bea, "/api/journeys?whose=shared&archived=true")).GetProperty("journeys").GetArrayLength());
+        Assert.Equal(JsonValueKind.Null, (await GetJsonAsync(bea, $"/api/journeys/{shared}")).GetProperty("archivedAt").ValueKind);
+        Assert.All((await GetJsonAsync(bea, "/api/search?q=lava")).EnumerateArray(), r => Assert.False(r.GetProperty("archived").GetBoolean()));
+        Assert.All((await GetJsonAsync(app.Client, "/api/search?q=lava")).EnumerateArray(), r => Assert.True(r.GetProperty("archived").GetBoolean()));
     }
 
     [Fact]

@@ -10,9 +10,11 @@ namespace Lapillos;
 /// <param name="Route">Names from the root of its journey down to its parent. Empty for a root.</param>
 /// <param name="Whose"><c>mine</c> for the Person's own journey, <c>shared</c> for another Person's shared with everyone.</param>
 /// <param name="Owner">Whose journey it is.</param>
+/// <param name="Archived">True when it is the reader's own journey and they archived it: archived journeys are searched too.</param>
 public record SearchResult(
     Guid JourneyId, string JourneyName, string ConceptId, string Name, string Excerpt, IReadOnlyList<string> Route,
-    DateTime ExploredAt, [property: JsonConverter(typeof(CamelCaseEnum<Whose>))] Whose Whose = Whose.Mine, OwnerView? Owner = null);
+    DateTime ExploredAt, [property: JsonConverter(typeof(CamelCaseEnum<Whose>))] Whose Whose = Whose.Mine, OwnerView? Owner = null,
+    bool Archived = false);
 
 /// <summary>
 /// Keyword search across a Person's own Knowledge Journeys and those other People shared with everyone, with SQLite's FTS5.
@@ -76,9 +78,9 @@ public static class ConceptSearch
         var concepts = db.Set<Concept>().AsNoTracking();
         var journeyIds = await concepts.Where(c => ids.Contains(c.Id))
             .Select(c => EF.Property<Guid>(c, "JourneyId")).Distinct().ToListAsync(ct);
-        var owners = await db.Journeys.AsNoTracking().Where(j => journeyIds.Contains(j.Id))
-            .ToDictionaryAsync(j => j.Id, j => j.OwnerId, ct);
-        var names = await JourneyAccessRules.NamesAsync(db, owners.Values, ct);
+        var journeys = await db.Journeys.AsNoTracking().Where(j => journeyIds.Contains(j.Id))
+            .ToDictionaryAsync(j => j.Id, j => new { j.OwnerId, Archived = j.ArchivedAt != null }, ct);
+        var names = await JourneyAccessRules.NamesAsync(db, journeys.Values.Select(j => j.OwnerId), ct);
         var explored = await concepts
             .Where(c => journeyIds.Contains(EF.Property<Guid>(c, "JourneyId")) && c.ExploredAt != null)
             .Select(c => new
@@ -96,11 +98,11 @@ public static class ConceptSearch
             var concept = explored[h.ConceptId];
             var route = new List<string>();
             for (int? id = concept.ParentId; id is { } parent && explored.TryGetValue(parent, out var above); id = above.ParentId) { route.Insert(0, above.Name); }
-            var owner = owners[concept.JourneyId];
+            var (owner, archived) = (journeys[concept.JourneyId].OwnerId, journeys[concept.JourneyId].Archived);
             return new SearchResult(
                 concept.JourneyId, route.FirstOrDefault() ?? concept.Name, View.Id(concept.Id), concept.Name, h.Excerpt,
                 route, concept.ExploredAt, owner == personId ? Whose.Mine : Whose.Shared,
-                new OwnerView(owner, names.GetValueOrDefault(owner, "")));
+                new OwnerView(owner, names.GetValueOrDefault(owner, "")), archived && owner == personId);
         })];
     }
 

@@ -107,6 +107,56 @@ public sealed class JourneyLibraryTests : IDisposable
     }
 
     [Fact]
+    public async Task Archived_journeys_leave_the_main_list_for_one_of_their_own()
+    {
+        await SaveThree();
+        var basalt = await db.Journeys.SingleAsync(j => j.Concepts.Any(c => c.Name == "Basalt"));
+        var changed = basalt.UpdatedAt;
+        basalt.Archive(Now);
+        await db.SaveChangesAsync();
+
+        var main = await Find();
+        var archived = await JourneyLibrary.FindAsync(db, People.Owner, Now, archived: true);
+
+        Assert.Equal(["Jazz", "Algebra"], main.Journeys.Select(j => j.Name));
+        Assert.Equal((2, 1), (main.Total, main.Archived));
+        Assert.DoesNotContain(main.Subjects, s => s.Subject == Subject.EarthAndSpace);
+        var shown = Assert.Single(archived.Journeys);
+        Assert.Equal(("Basalt", Now, changed), (shown.Name, shown.ArchivedAt, shown.UpdatedAt));
+        Assert.Equal((1, 1), (archived.Total, archived.Archived));
+    }
+
+    [Fact]
+    public async Task An_archived_journey_comes_back_as_it_was()
+    {
+        await SaveThree();
+        var basalt = await db.Journeys.SingleAsync(j => j.Concepts.Any(c => c.Name == "Basalt"));
+        basalt.Archive(Now);
+        basalt.Archive(Now.AddDays(1));
+        Assert.Equal(Now, basalt.ArchivedAt);
+
+        basalt.Unarchive();
+        await db.SaveChangesAsync();
+
+        Assert.Equal(["Jazz", "Basalt", "Algebra"], (await Find()).Journeys.Select(j => j.Name));
+        Assert.Equal(0, (await Find()).Archived);
+    }
+
+    [Fact]
+    public async Task Search_still_finds_archived_journeys_and_says_so()
+    {
+        await SaveThree();
+        var jazz = await db.Journeys.SingleAsync(j => j.Concepts.Any(c => c.Name == "Jazz"));
+        jazz.Archive(Now);
+        await db.SaveChangesAsync();
+
+        var results = await ConceptSearch.FindAsync(db, People.Owner, "about");
+
+        Assert.Equal(3, results.Count);
+        Assert.Equal(["Jazz"], results.Where(r => r.Archived).Select(r => r.Name));
+    }
+
+    [Fact]
     public void The_subject_comes_from_the_start_and_is_kept()
     {
         var journey = KnowledgeJourney.Start("Leaf", People.Owner, Now);

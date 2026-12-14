@@ -29,6 +29,8 @@ public record StartRequest(
 /// <summary>Why a Picture couldn't start a journey, for the reader.</summary>
 public record PictureProblem(string Message);
 public record LastReadRequest(string ConceptId);
+/// <param name="Archived">True to archive the journey, false to bring it back to the library's main list.</param>
+public record ArchiveRequest(bool? Archived);
 /// <param name="Sharing"><c>read</c> or <c>edit</c>. Sharing only widens, so <c>private</c> is never taken.</param>
 public record SharingRequest([property: JsonConverter(typeof(CamelCaseEnum<Sharing>))] Sharing? Sharing);
 
@@ -49,12 +51,14 @@ public record HighlightRequest(string? Highlight, int Section, int Start);
 /// <param name="Access">What the reading Person may do with it: <c>owner</c>, <c>edit</c> or <c>read</c>.</param>
 /// <param name="Sharing">Who else may read it: <c>private</c>, <c>read</c> or <c>edit</c>, with every Person.</param>
 /// <param name="PublicLink">Its public link, for its owner only, while it is on.</param>
+/// <param name="ArchivedAt">When its owner archived it, shown to the owner alone. Empty while it isn't archived.</param>
 public record JourneyView(
     Guid Id, string RootId, string? LastReadId, bool UseWikipedia,
     IEnumerable<ConceptView> Concepts, IEnumerable<CrossLinkView> CrossLinks, bool UseZotero = false, string? Reader = null,
     IReadOnlyList<string>? Sources = null, Guid? ReaderId = null, OwnerView? Owner = null,
     [property: JsonConverter(typeof(CamelCaseEnum<JourneyAccess>))] JourneyAccess Access = JourneyAccess.Owner,
-    [property: JsonConverter(typeof(CamelCaseEnum<Sharing>))] Sharing Sharing = Sharing.Private, PublicLinkView? PublicLink = null);
+    [property: JsonConverter(typeof(CamelCaseEnum<Sharing>))] Sharing Sharing = Sharing.Private, PublicLinkView? PublicLink = null,
+    DateTime? ArchivedAt = null);
 /// <param name="Writing">True until everything asked for has been written and saved, Related Topics included.</param>
 /// <param name="Reader">The reader who thought of it, when one was named.</param>
 /// <param name="ReaderId">The Person who thought of it. Empty for the AI's, and in a journey imported from a file.</param>
@@ -164,13 +168,14 @@ public static class View
     public static JourneyView Of(KnowledgeJourney journey, string? reader = null) => new(
         journey.Id, Id(journey.Root), journey.LastReadBy(journey.OwnerId) is { } id ? Id(id) : null, journey.UseWikipedia,
         journey.Concepts.Select(Of), journey.CrossLinks.Select(Of), journey.UseZotero, reader, journey.Sources, journey.OwnerId,
-        Sharing: journey.Sharing);
+        Sharing: journey.Sharing, ArchivedAt: journey.ArchivedAt);
 
     /// <summary>The map as one Person sees it: where their own reading stopped, and what they may do with it.</summary>
     public static JourneyView Of(KnowledgeJourney journey, CurrentPerson reader, OwnerView owner) => new(
         journey.Id, Id(journey.Root), journey.LastReadBy(reader.Id) is { } id ? Id(id) : null, journey.UseWikipedia,
         journey.Concepts.Select(Of), journey.CrossLinks.Select(Of), journey.UseZotero, reader.ReaderName, journey.Sources, reader.Id,
-        owner, JourneyAccessRules.Of(journey, reader.Id), journey.Sharing);
+        owner, JourneyAccessRules.Of(journey, reader.Id), journey.Sharing,
+        ArchivedAt: journey.OwnerId == reader.Id ? journey.ArchivedAt : null);
 
     public static ConceptView Of(Concept c) => new(
         Id(c), c.Name, c.Why, c.Parent is null ? null : Id(c.Parent), c.Origin, c.Side, c.Tone, c.Status, c.Summary, c.OpenedAt is not null, c.IsWriting,
@@ -285,13 +290,14 @@ public static class JourneyEndpoints
             .WithMetadata(new RequestSizeLimitAttribute(JourneyImport.MaxBytes));
 
         // whose=mine (the default) lists the Person's own journeys; whose=shared, other People's shared with everyone.
+        // archived=true lists the archived ones instead of the rest.
         journeys.MapGet("", async (
             Subject? subject, JourneyAge? age, JourneySort? sort, int? skip, int? take, LapillosDb db, CurrentPerson me,
-            CancellationToken ct, string? whose = null) =>
+            CancellationToken ct, string? whose = null, bool archived = false) =>
             Enum.TryParse(whose ?? nameof(Whose.Mine), ignoreCase: true, out Whose which) && Enum.IsDefined(which)
                 ? Results.Json(await JourneyLibrary.FindAsync(
                     db, me.Id, DateTime.UtcNow, subject, age, sort ?? JourneySort.Latest, skip ?? 0, take ?? JourneyLibrary.MaxTake, ct,
-                    which), Json)
+                    which, archived), Json)
                 : SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.WhoseInvalid, "Ask for whose=mine or whose=shared."));
 
         journeys.MapGet("{id:guid}", async (
@@ -333,6 +339,13 @@ public static class JourneyEndpoints
                 true => Results.NoContent(),
             };
         }).RequireJourney(JourneyAccess.Owner);
+
+        // Archives the journey, or brings it back to the library's main list. Nothing in it changes.
+        journeys.MapPut("{id:guid}/archived", async (Guid id, ArchiveRequest request, JourneyWriter writer, CurrentPerson me) =>
+            request.Archived is not { } archived
+                ? SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.ArchivedInvalid, "Say archived: true or false.")
+                : await writer.ArchiveAsync(id, me.Id, archived) ? Results.NoContent() : Results.NotFound())
+            .RequireJourney(JourneyAccess.Owner);
 
         // personalText=false leaves out the text of Passages from the reader's own Sources, such as their Zotero library.
         // Only the owner may have that text: anyone else's export leaves it out, whatever they ask.
