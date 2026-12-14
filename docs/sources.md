@@ -1,7 +1,8 @@
 # Sources
 
 A journey can be written from the model alone, or also from any of the Sources the server can read: Wikipedia, your
-Zotero library, Kentico's documentation and public GitHub repositories. The start page offers each Source the server can read, and a journey keeps
+Zotero library, Kentico's documentation, public GitHub repositories, websites the server trusts and MCP servers it
+trusts. The start page offers each Source the server can read, and a journey keeps
 the choice it started with.
 
 ## How Sources fit together
@@ -145,6 +146,89 @@ To check it against the live server: set `Sources:KenticoDocs:Enabled` to `true`
 a Concept such as "Content hub" with Kentico documentation ticked, and see that the text cites pages on
 docs.kentico.com and that the last line says the documentation was used, not that it took too long or couldn't be
 reached. The server's log has the details of any failure.
+
+## Trusted websites
+
+A journey can also be written from a short list of websites the server's admin trusts. It is off by default. Turn it
+on with `Sources:Websites:Enabled` set to `true`, and the start page offers it as **Trusted websites**, with the sites
+it reads in `includes`. It is one Source for the whole list: a reader ticks it or doesn't.
+
+- **The sites.** `Sources:Websites:Sites` lists them as domains, such as `britannica.com`, and each one's subdomains
+  count too: at most 100, written as a list or on one line separated by commas or spaces. Left empty, it is
+  `plato.stanford.edu`, `britannica.com`, `ourworldindata.org`, `quantamagazine.org`, `openstax.org`, `nasa.gov`,
+  `noaa.gov`, `usgs.gov` and `si.edu`: careful, edited sites where the public can't post. Leave out sites where the
+  public can post, whole suffixes such as `.edu`, and paywalled sites, whose pages the server can't read.
+- **The search.** OpenAI's or Anthropic's web search finds the pages, kept to the sites, with that provider's key:
+  `Sources:Websites:SearchWith` says `OpenAI` or `Anthropic`, or is left empty for the first of the two with a key. It
+  searches with that provider's writing model, or with `Sources:Websites:Model`, such as a cheaper one. The server
+  refuses to start when it is on and neither has a key. OpenAI's search reads its own cache unless
+  `Sources:Websites:LiveSearch` is `true`. Anthropic's is always live.
+
+Before each piece of text, the server asks the provider once, with the search as its only tool and at most two
+searches, for the three pages that explain the Concept best, with the reader's question when there is one. It keeps
+only https addresses on the sites. Then the server reads each page itself, at most 2 MB of HTML, following at most two
+redirects and only to the sites, and keeps only its words: no scripts, menus, headers, footers, forms, links or images,
+and only the page's main part where it marks one. From each page it gives the model the opening part and the part that
+shares the most words with the Concept, each at most 3,000 characters, six passages and 12,000 characters in all. So
+the model that writes never has a tool, and every citation shows the words it rests on, as with every other Source
+([ADR 0010](adr/0010-trusted-websites-and-mcp-servers-as-sources.md)).
+
+A passage's title is the page's title, its heading the page's section, its byline the site, and its key the page's
+address, which is its link. Since the sites are a setting, a link is kept only when it is on a site the server trusts
+when the passage is made, and again when a journey is imported: a journey from a server that trusted other sites keeps
+its text but not those links.
+
+It is slower than the other Sources, since it waits on a search and then the pages: the server waits up to 15 seconds
+for it, and the text is written without it after that, with the last line saying why. The search is a call to the AI,
+so its tokens are counted in Costs with the Section's own and against nothing new. The provider's fee per search, about
+1 cent, is not counted yet. Its text is public, so it always goes into exports and shows on public links.
+
+`Sources:Websites:Scripted` set to `true` gives one made-up page on the first site for every Concept, without going
+online or needing a key.
+
+To check it live: set `Sources:Websites:Enabled` to `true` with an OpenAI or Anthropic key, start a journey on a
+Concept such as "Plate tectonics" with Trusted websites ticked, and see that the text cites pages on the sites, that
+each citation opens the page, and that the last line says the websites were used. The server's log says how long the
+search and the pages took.
+
+## Trusted MCP servers
+
+A journey can also be written from MCP servers the server's admin trusts, such as a team's handbook or a project's
+documentation, each through its own search tool. It is off by default. Turn it on with `Sources:Mcp:Enabled` set to
+`true` and one section under `Sources:Mcp:Servers` for each server, at most 10, and the start page offers them together
+as **Trusted MCP servers**, with each server's name in `includes`:
+
+| Setting | What it is |
+| --- | --- |
+| `Name` | What readers see it called, on each passage. One line, at most 60 characters. Required |
+| `Url` | Its Streamable HTTP address, https, or http only to `localhost`. Required |
+| `Tool` | The one tool the server calls, its search. Required |
+| `Argument` | The tool's argument for the search words. `query` when left out |
+| `LinkHosts` | The hosts its passages may link to, such as `handbook.example.com`. None when left out |
+| `Describe` | What the model is told its text is, such as "the team's engineering handbook". Its name when left out |
+| `Token` | A bearer token, for a server that asks for one. Keep it in user secrets or the environment |
+
+So, in `.env`: `Sources__Mcp__Enabled=true`, `Sources__Mcp__Servers__Handbook__Name=Engineering handbook`,
+`Sources__Mcp__Servers__Handbook__Url=https://handbook.example.com/mcp` and
+`Sources__Mcp__Servers__Handbook__Tool=search`.
+
+Before each piece of text, the server asks every server at once, with the Concept and the reader's question, and
+shares the Source's budget between them: up to three results from each, each at most 4,000 characters, six passages
+and 12,000 characters in all. It reads each answer as it reads Kentico's: as JSON with a list of results, or as plain
+text split by `---` lines. No other tool is ever called, no redirect is followed, and an answer over 2 MB is refused.
+A passage's title is the result's, its byline the server's name, and its link the result's address only when that is
+https on that server's `LinkHosts`, checked again when a journey is imported. One server failing leaves the others.
+If none has answered within 5 seconds, the text is written without them.
+
+Their text counts as public: it always goes into exports and shows on public links, and every reader can use them. So
+list only servers whose text anyone who may use the app may read. A server holding the reader's own text, kept back
+from exports and from readers who aren't admins, is in [Ideas](ideas.md#more-mcp-servers).
+
+`Sources:Mcp:Scripted` set to `true` adds a made-up server, **Scripted MCP server**, that answers without going online.
+
+To check it live: point `Sources:Mcp:Servers:{name}` at a real server, such as Kentico's (`Url`
+`https://docs.kentico.com/mcp`, `Tool` `kentico_docs_search`, `LinkHosts` `docs.kentico.com`), start a journey with
+Trusted MCP servers ticked, and see that its passages name the server and link to its pages.
 
 ## Code repositories
 

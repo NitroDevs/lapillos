@@ -86,18 +86,29 @@ public record SourceManifest(
     /// </summary>
     public Func<string?, bool>? PersonalItem { get; init; }
 
+    /// <summary>
+    /// True for a Source whose link hosts are set in the server's settings, such as trusted websites: its Passages' links
+    /// are checked against those settings when a Passage is made and when a journey is imported, and are shown on any
+    /// https host after that. False for every Source whose hosts are fixed in <see cref="LinkHosts"/>.
+    /// </summary>
+    public bool LinksCheckedWhenStored { get; init; }
+
+    /// <summary>What the Source holds on this server, for the start page, such as the sites or servers it reads.</summary>
+    public IReadOnlyList<string>? Includes { get; init; }
+
     /// <summary>Whether a Passage's text is the reader's own, so that it may be left out of an export.</summary>
     public bool IsPersonal(string? itemKey) => Data.Kind != DataKind.Public || PersonalItem?.Invoke(itemKey) == true;
 }
 
 /// <summary>A Source as the start page sees it: what it is, and nothing secret.</summary>
 /// <param name="WaitSeconds">How long a Section waits for it.</param>
+/// <param name="Includes">What it holds on this server, such as the trusted sites or servers it reads. Empty for most.</param>
 public record SourceView(
     string Id, string Name, IReadOnlyList<SourceRole> Roles, IReadOnlyList<Presentation> Presentations, IReadOnlyList<string> LinkHosts,
-    SourceData Data, string? Credit, double WaitSeconds)
+    SourceData Data, string? Credit, double WaitSeconds, IReadOnlyList<string>? Includes = null)
 {
     public static SourceView Of(SourceManifest m) => new(
-        m.Id, m.Name, m.Roles, m.Presentations, m.LinkHosts, m.Data, m.Credit, m.Wait.TotalSeconds);
+        m.Id, m.Name, m.Roles, m.Presentations, m.LinkHosts, m.Data, m.Credit, m.Wait.TotalSeconds, m.Includes);
 }
 
 /// <summary>What one Source is asked for a Section.</summary>
@@ -109,7 +120,13 @@ public record SourceView(
 /// The item of this Source that the Concept's nearest tied ancestor, or the Concept itself, is tied to, so that the Source
 /// can keep to the part of it the journey is about.
 /// </param>
-public record SourceQuery(string Concept, string? Start, string? Question, int MaxCharacters, string? AnchorKey = null, string? ScopeKey = null);
+/// <param name="Used">
+/// Told what each call to an AI provider the Source makes used, such as trusted websites' search, so that it is counted
+/// with the Section's own.
+/// </param>
+public record SourceQuery(
+    string Concept, string? Start, string? Question, int MaxCharacters, string? AnchorKey = null, string? ScopeKey = null,
+    Action<ModelUsage>? Used = null);
 
 /// <summary>What one Source gave for a Concept.</summary>
 /// <param name="Passages">Best match first. Empty when nothing suitable was found.</param>
@@ -136,6 +153,16 @@ public interface ISource
     /// Source's own failures: those come back as the finding's Failure. Throws only when <paramref name="ct"/> is cancelled.
     /// </summary>
     public Task<SourceFinding> FindAsync(SourceQuery query, CancellationToken ct);
+}
+
+/// <summary>
+/// A Source whose Passages link to hosts set in the server's settings, as <see cref="SourceManifest.LinksCheckedWhenStored"/>
+/// says, so that a journey imported here keeps only the links this server's settings allow.
+/// </summary>
+public interface ISettingsLinkedSource : ISource
+{
+    /// <summary>Whether a Passage's item key is an address this server's settings let it link to.</summary>
+    public bool MayLinkTo(string? itemKey);
 }
 
 /// <summary>A Source that can give a picture to go with its first Passage.</summary>
@@ -188,7 +215,10 @@ public interface IExplorableSource : ISource
 public static partial class SourceCatalog
 {
     public static IReadOnlyList<SourceManifest> All { get; } =
-        [WikipediaSource.Manifest, ZoteroSource.Manifest, KenticoDocsSource.Manifest, GitRepositorySource.Manifest];
+        [
+            WikipediaSource.Manifest, ZoteroSource.Manifest, KenticoDocsSource.Manifest, GitRepositorySource.Manifest,
+            TrustedWebsitesSource.Manifest, TrustedMcpServersSource.Manifest,
+        ];
 
     public static SourceManifest? Find(string? id) => All.FirstOrDefault(m => m.Id == id);
 
@@ -209,7 +239,8 @@ public static partial class SourceCatalog
         }
 
         return link.Length <= MapLimits.Link && Uri.TryCreate(link, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps
-            && manifest.LinkHosts.Contains(url.Host, StringComparer.Ordinal) && url.IsDefaultPort && url.UserInfo.Length == 0
+            && (manifest.LinksCheckedWhenStored || manifest.LinkHosts.Contains(url.Host, StringComparer.Ordinal))
+            && url.IsDefaultPort && url.UserInfo.Length == 0
             ? link
             : null;
     }
@@ -305,6 +336,26 @@ public static class SourceEndpoints
                 s.GetRequiredService<ILogger<RepositoryLibrary>>()));
             services.AddHostedService(s => s.GetRequiredService<RepositoryLibrary>());
             services.AddSingleton<ISource>(s => new GitRepositorySource(s.GetRequiredService<RepositoryLibrary>()));
+        }
+
+        if (TrustedWebsitesSettings.From(config) is { } websites)
+        {
+            services.AddSingleton(websites);
+            services.AddSingleton<ISource>(s => new TrustedWebsitesSource(
+                websites,
+                websites.Scripted ? new ScriptedWebSearch() : WebSearch.For(websites),
+                websites.Scripted ? new ScriptedWebPages() : new WebPages(config["Wikipedia:Contact"]!),
+                s.GetRequiredService<ILogger<TrustedWebsitesSource>>()));
+        }
+
+        if (TrustedMcpServersSettings.From(config) is { } servers)
+        {
+            services.AddSingleton<ISource>(s => new TrustedMcpServersSource(
+                servers,
+                server => server.Scripted
+                    ? new ScriptedMcpServer(server)
+                    : new McpTools(server.Url, new HashSet<string> { server.Tool }, s.GetRequiredService<ILoggerFactory>(), token: server.Token),
+                s.GetRequiredService<ILogger<TrustedMcpServersSource>>()));
         }
 
         services.AddSingleton(s => new SourceRegistry(s.GetServices<ISource>()));

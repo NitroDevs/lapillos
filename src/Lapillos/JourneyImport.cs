@@ -76,7 +76,8 @@ public static partial class JourneyImport
             // A reader's journey goes on writing only from the Sources they may use.
             var grant = access.For(me);
             var (journey, lastRead) = Build(
-                Read(file), me.Id, DateTime.UtcNow, [.. sources.All.Select(s => s.Manifest.Id).Where(grant.MayUse)]);
+                Read(file), me.Id, DateTime.UtcNow, [.. sources.All.Select(s => s.Manifest.Id).Where(grant.MayUse)],
+                (id, key) => sources.Find(id) is ISettingsLinkedSource linked && linked.MayLinkTo(key));
             await writer.ImportAsync(journey, lastRead);
             return Results.Json(View.Of(journey, me, new OwnerView(me.Id, me.Name)), JourneyEndpoints.Json);
         }
@@ -161,8 +162,12 @@ public static partial class JourneyImport
     /// The Sources this server has switched on. The journey goes on writing from those of its Sources that are among them,
     /// and its Sections keep what every Source gave them.
     /// </param>
+    /// <param name="mayLink">
+    /// Whether a Passage of a Source whose links are set in this server's settings, such as trusted websites, may keep its
+    /// link: a page on a site this server trusts. Its text is kept either way. Without it, no such link is kept.
+    /// </param>
     public static (KnowledgeJourney Journey, Concept? LastRead) Build(
-        JourneyExport file, Guid ownerId, DateTime now, IReadOnlyCollection<string> usable)
+        JourneyExport file, Guid ownerId, DateTime now, IReadOnlyCollection<string> usable, Func<string, string?, bool>? mayLink = null)
     {
         Require(file.Concepts.Count is > 0 and <= MaxConcepts, $"A journey has from 1 to {MaxConcepts} Concepts.");
         Require(file.CrossLinks.Count <= MaxCrossLinks, $"A journey has at most {MaxCrossLinks} Cross-links.");
@@ -229,7 +234,7 @@ public static partial class JourneyImport
             var concept = concepts[part.Id];
             foreach (var (section, position) in part.Sections.OrderBy(s => s.Position).Select((s, i) => (s, i)))
             {
-                concept.Sections.Add(SectionFrom(section, position, concept, concepts));
+                concept.Sections.Add(SectionFrom(section, position, concept, concepts, mayLink));
             }
 
             if (concept.Sections.Count > 0)
@@ -261,7 +266,8 @@ public static partial class JourneyImport
     }
 
     private static Section SectionFrom(
-        JourneyExport.SectionPart part, int position, Concept concept, Dictionary<string, Concept> concepts)
+        JourneyExport.SectionPart part, int position, Concept concept, Dictionary<string, Concept> concepts,
+        Func<string, string?, bool>? mayLink)
     {
         string about = $"A Section of \"{concept.Name}\"";
         Require(part.Passages.Count <= MaxPassages && part.Highlights.Count <= MaxHighlights, $"{about} cites or highlights too much.");
@@ -289,7 +295,7 @@ public static partial class JourneyImport
             Passages = [.. part.Passages.Select(p =>
             {
                 Require(p.Number > 0 && numbers.Add(p.Number), $"{about} cites two Passages by one number.");
-                return PassageFrom(p, about);
+                return PassageFrom(p, about, mayLink);
             })],
             Asset = part.Asset is null ? null : AssetFrom(part.Asset, about),
             Media = [.. MediaFrom(part.Media, about)],
@@ -327,9 +333,10 @@ public static partial class JourneyImport
 
     /// <summary>
     /// The links a Passage shows are built by its Source from its ids, never taken from the file. Its text may be left out
-    /// only when its Source is one of the reader's own, as whoever exported it may choose.
+    /// only when its Source is one of the reader's own, as whoever exported it may choose. A Passage of a Source whose links
+    /// are set in the server's settings keeps its link only when this server's settings allow it.
     /// </summary>
-    private static Passage PassageFrom(JourneyExport.PassagePart p, string about)
+    private static Passage PassageFrom(JourneyExport.PassagePart p, string about, Func<string, string?, bool>? mayLink)
     {
         string problem = $"{about} cites a Passage Lapillos can't place.";
         string? source = SourceCatalog.IdOf(p.Source);
@@ -339,6 +346,12 @@ public static partial class JourneyImport
         Require(source != KenticoDocsSource.Id || p.ItemKey is null || KenticoDocsSource.IsPath(p.ItemKey), problem);
         Require(source != GitRepositorySource.Id || GitRepositorySource.IsPassage(p.ItemKey, p.Locator), problem);
         bool personal = SourceCatalog.IsPersonal(source, p.ItemKey);
+        string? itemKey = Optional(p.ItemKey, MapLimits.ItemKey, "A Passage's key");
+        if (SourceCatalog.Find(source!)?.LinksCheckedWhenStored == true && mayLink?.Invoke(source!, itemKey) != true)
+        {
+            itemKey = null;
+        }
+
         bool keptBack = p.TextKeptBack && personal;
         Require(!p.TextKeptBack || keptBack, problem);
         return new Passage(
@@ -348,7 +361,7 @@ public static partial class JourneyImport
             Utc(p.RetrievedAt))
         {
             SourceId = source!,
-            ItemKey = Optional(p.ItemKey, Short, "A Passage's key"),
+            ItemKey = itemKey,
             Byline = Optional(p.Byline ?? p.Reference, Short, "A Passage's byline"),
             Handle = Optional(p.Handle ?? p.CitationKey, Short, "A citation key"),
             Presentation = p.Presentation,

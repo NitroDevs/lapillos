@@ -35,10 +35,11 @@ only those paths and the web app's own files without a token. See
 
 ## Text from outside
 
-The model's text, Wikipedia's and Zotero's passages, and imported journeys can all carry words someone else wrote, so
+The model's text, every Source's passages, and imported journeys can all carry words someone else wrote, so
 none of it can put a link or an image on the page. Links and images in a Concept's text show as plain words, raw HTML
 is left out, and a citation opens only when its number is one of the passages the server keeps for that text. The only
-links are the ones the server builds, to Wikipedia's articles and Wikimedia's file pages. Passages reach the model
+links are the ones the server builds or checks, each on a host its Source names, such as Wikipedia's articles and
+Wikimedia's file pages, or on a site or host the server's settings trust. Passages reach the model
 marked as untrusted, and every prompt says that names and earlier text are material, not instructions.
 
 What reaches the map is kept short: a topic name is one line of at most 60 characters with no web address in it (200
@@ -55,8 +56,21 @@ image, sound, film or document is kept, from Wikipedia or from an imported journ
 a host its own Source declares. In development Vite serves the pages, so the policy applies only to the built app, as in
 [One process](getting-started.md#one-process-as-when-deployed).
 
-Apart from the AI provider, the server fetches only from `en.wikipedia.org`, `api.zotero.org` and, with Access on, the
-team's Access keys, at addresses it builds itself, and never follows a redirect.
+Apart from the AI provider, the server fetches only from these, each only when it is switched on:
+
+- `en.wikipedia.org`, and Wikimedia's hosts for a Concept's picture.
+- `api.zotero.org`, for a Zotero library.
+- `docs.kentico.com/mcp`, for Kentico's documentation.
+- `api.github.com`, and `codeload.github.com` for the one redirect a repository's archive takes.
+- The trusted websites in `Sources:Websites:Sites`, for pages their search found, following at most two redirects and
+  only to those sites, and reading HTML only. Their search is a call to the AI provider, kept to those sites.
+- The trusted MCP servers in `Sources:Mcp:Servers`, each at its one address and only through its one search tool.
+- With Access on, the team's Access keys, and an offsite backup's storage when one is set.
+- The mail server, when email is set.
+
+It builds each address itself or checks it against the list, and follows no other redirect. Text from trusted websites
+and MCP servers is treated like Wikipedia's: passages marked as untrusted for the model, no link or markup kept, and a
+citation links only to a page on a site or host the settings trust.
 
 ## Access, checked by the server too
 

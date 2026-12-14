@@ -190,6 +190,25 @@ The web app's side, still to build:
 - **After deleting**, take the `deleted` Concepts and any Cross-link touching them off the map, and open `openId`.
 - **On `conceptBusy`**, say part of the branch is being written and to try again once it's done.
 
+## Trusted websites and MCP servers
+
+A server can offer two more Sources on the start page: **Trusted websites**, pages from a short list of websites its
+admin trusts, and **Trusted MCP servers**, documents from MCP servers its admin trusts. Each is one tick-box for its
+whole list. See [Sources](sources.md#trusted-websites).
+
+In `GET /api/sources`, each has `includes`: the sites it searches, or the names of its servers. Every other Source has
+none. A passage from either has the page's or document's address as its `link`, or none, and its `byline` is the site,
+or the server's name.
+
+The web app's side, still to build:
+
+- **Under each tick-box, what it includes**, from `includes`: "britannica.com, usgs.gov and 7 more", with the full list
+  on demand.
+- **A note under Trusted websites that it is slower**, since the text waits for a web search and then the pages: "Text
+  starts a few seconds later."
+- **Each passage's byline** (the site, or the server's name) beside its title in Sources below the text and in a
+  citation's look, as Zotero's authors are shown.
+
 ## Sharing journeys
 
 With sign-in on, the owner of a journey can share it from Share… in its Menu: with everyone to read, or with everyone

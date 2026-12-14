@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Net;
-using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -111,7 +110,7 @@ public sealed partial class KenticoDocsSource(IMcpTools tools, ILogger<KenticoDo
     {
         var found = new List<Passage>();
         int used = 0;
-        foreach (var item in Results(result))
+        foreach (var item in McpResults.Items(result, [Host]))
         {
             if (found.Count == MaxPassages)
             {
@@ -145,125 +144,6 @@ public sealed partial class KenticoDocsSource(IMcpTools tools, ILogger<KenticoDo
             used += text.Length;
         }
         return found;
-    }
-
-    private sealed record Item(string? Title, string? Heading, string? Text, string? Url);
-
-    /// <summary>Every result in the answer, whichever of the shapes it came in.</summary>
-    private static IEnumerable<Item> Results(McpToolResult result)
-    {
-        if (result.Structured is { } structured)
-        {
-            var items = ItemsIn(structured).ToList();
-            if (items.Count > 0)
-            {
-                return items;
-            }
-        }
-        var all = new List<Item>();
-        foreach (string block in result.Texts)
-        {
-            string trimmed = block.TrimStart();
-            if (trimmed.StartsWith('{') || trimmed.StartsWith('['))
-            {
-                try
-                {
-                    using var json = JsonDocument.Parse(block, new JsonDocumentOptions { MaxDepth = 16 });
-                    all.AddRange(ItemsIn(json.RootElement));
-                    continue;
-                }
-                catch (JsonException)
-                {
-                    // Plain text that starts like JSON.
-                }
-            }
-            all.AddRange(ItemsInText(block));
-        }
-        return all;
-    }
-
-    private static readonly string[] ListNames = ["results", "items", "documents", "chunks", "data", "matches"];
-    private static readonly string[] TitleNames = ["title", "pageTitle", "page_title", "name"];
-    private static readonly string[] HeadingNames = ["section", "heading", "sectionTitle", "section_title", "subtitle"];
-    private static readonly string[] TextNames = ["content", "text", "snippet", "chunk", "markdown", "body", "excerpt"];
-    private static readonly string[] UrlNames = ["contentUrl", "url", "link", "href", "source", "pageUrl", "page_url"];
-
-    private static IEnumerable<Item> ItemsIn(JsonElement json)
-    {
-        if (json.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var element in json.EnumerateArray().Take(50))
-            {
-                if (element.ValueKind == JsonValueKind.Object)
-                {
-                    yield return ItemOf(element);
-                }
-            }
-
-            yield break;
-        }
-        if (json.ValueKind != JsonValueKind.Object)
-        {
-            yield break;
-        }
-
-        foreach (string name in ListNames)
-        {
-            if (json.TryGetProperty(name, out var list) && list.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var item in ItemsIn(list))
-                {
-                    yield return item;
-                }
-
-                yield break;
-            }
-        }
-
-        if (Field(json, TextNames) is not null)
-        {
-            yield return ItemOf(json);
-        }
-    }
-
-    private static Item ItemOf(JsonElement e) => new(Field(e, TitleNames), Field(e, HeadingNames), Field(e, TextNames), Field(e, UrlNames));
-
-    private static string? Field(JsonElement e, string[] names)
-    {
-        foreach (string name in names)
-        {
-            if (e.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String)
-            {
-                return value.GetString();
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    /// Results written as text: one to a block, or several split by a line of dashes. The first Markdown heading is the
-    /// title, and the first address on docs.kentico.com is the page.
-    /// </summary>
-    private static IEnumerable<Item> ItemsInText(string block)
-    {
-        foreach (string? part in Separator().Split(block).Take(50))
-        {
-            string? title = null;
-            var body = new StringBuilder();
-            foreach (string line in part.Split('\n'))
-            {
-                string trimmed = line.Trim();
-                if (title is null && trimmed.StartsWith('#'))
-                {
-                    title = trimmed.TrimStart('#').Trim();
-                    continue;
-                }
-                body.AppendLine(line);
-            }
-            string? url = DocsAddress().Match(part) is { Success: true } m ? m.Value : null;
-            yield return new(title, null, body.ToString(), url);
-        }
     }
 
     /// <summary>The path of a page on docs.kentico.com, with its anchor, or nothing for an address anywhere else.</summary>
@@ -306,11 +186,11 @@ public sealed partial class KenticoDocsSource(IMcpTools tools, ILogger<KenticoDo
         return char.ToUpperInvariant(words[0]) + words[1..];
     }
 
-    private static string? Line(string? words, int max) =>
+    internal static string? Line(string? words, int max) =>
         words is null ? null : MapLimits.Line(new string([.. words.Where(c => !char.IsControl(c) || c == '\n')]).Trim(), max) is { Length: > 0 } line ? line : null;
 
     /// <summary>Text with nothing unprintable but line breaks and tabs, and no more than one empty line in a row.</summary>
-    private static string Tidy(string? text)
+    internal static string Tidy(string? text)
     {
         if (text is null)
         {
@@ -325,12 +205,6 @@ public sealed partial class KenticoDocsSource(IMcpTools tools, ILogger<KenticoDo
 
     [GeneratedRegex(@"^/[A-Za-z0-9\-._~/%()]*(#[A-Za-z0-9\-._~]*)?$")]
     private static partial Regex PathShape();
-
-    [GeneratedRegex(@"^\s*-{3,}\s*$", RegexOptions.Multiline)]
-    private static partial Regex Separator();
-
-    [GeneratedRegex(@"https://docs\.kentico\.com/[^\s)\]>""'`]*")]
-    private static partial Regex DocsAddress();
 
     [GeneratedRegex(@"\n{3,}")]
     private static partial Regex EmptyLines();

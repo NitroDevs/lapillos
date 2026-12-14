@@ -26,6 +26,12 @@ public static partial class MapLimits
     public const int Link = 2_000;
 
     /// <summary>
+    /// The longest key a Passage may keep, as an imported journey's must be. A page's address used as its key, as trusted
+    /// websites' are, is kept within it.
+    /// </summary>
+    public const int ItemKey = 1_000;
+
+    /// <summary>
     /// The model's words as one line, with runs of spaces and line breaks made one space, or nothing if they are longer
     /// than <paramref name="max"/> or hold a web address.
     /// </summary>

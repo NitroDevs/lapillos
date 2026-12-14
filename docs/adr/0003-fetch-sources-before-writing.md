@@ -20,7 +20,7 @@ cited Passage with its Section, so a citation can always show the words it rests
 
 - **The provider's web search** (OpenAI's, limited to trusted sites): wider coverage, but text starts 5 to 10 seconds
   later, each search costs more, the model reads untrusted pages with a tool in hand, and the citations give a URL and
-  title, not the passage. Kept as an idea in [Ideas](../ideas.md#trusted-websites).
+  title, not the passage. Built instead as a separate search that only finds pages, which the server then reads itself ([ADR 0010](0010-trusted-websites-and-mcp-servers-as-sources.md)).
 - **Asking the model for sources after it writes**: cheaper, but the sources did not inform the text.
 
 ## Consequences
