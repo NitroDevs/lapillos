@@ -95,6 +95,11 @@ check, and nothing else.
 3. Check it in a private window, signed out of Access: a public link opens the journey, and the address with nothing
    after it, or `/api/journeys`, still goes to Access's login page.
 
+With or without Access, don't let Cloudflare cache these paths. Their answers say `Cache-Control: private, no-cache`, which Cloudflare
+already honours, so leave them out of any Cache Rule or Page Rule that caches everything or overrides the origin's
+headers ("Cache Everything", an Edge TTL). A cached answer would keep a link working after its owner turned it off.
+Browsers still keep each answer and ask again with its `ETag`, so a journey that hasn't changed costs only a 304.
+
 Access matches the more specific application first, so the first application still covers the rest of the hostname.
 Skip this if no one will turn on a public link: without it, public links reach only those who can sign in to Access.
 

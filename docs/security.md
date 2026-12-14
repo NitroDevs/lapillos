@@ -29,7 +29,7 @@ See [Sign-in and sharing](sign-in-and-sharing.md#passkeys).
 
 Public links are the one way in without signing in: `GET` only, under `/api/public`, for the journey whose 256-bit
 token is in the address, with personal Sources' text left out, no names, and no call to the AI. They have their own
-limit per client, are never cached or indexed, and send no `Referer` on. With Access on, the server lets through
+limit per client, are never kept by shared caches (browsers ask again each load, by ETag) or indexed, and send no `Referer` on. With Access on, the server lets through
 only those paths and the web app's own files without a token. See
 [Sign-in and sharing](sign-in-and-sharing.md#public-links).
 
