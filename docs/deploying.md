@@ -37,6 +37,8 @@ The journeys are kept in the Docker volume `lapillos-try`, so they are still the
 | `WritingLimit__PerHour`, `WritingLimit__AtOnce` | The limits on writing for everyone together, if not 300 and 6. `WritingLimit__PerPerson__PerHour` and `WritingLimit__PerPerson__AtOnce` are each Person's, if not 120 and 3. See [Costs and limits](costs-and-limits.md) |
 | `Zotero__Library`, `Zotero__ApiKey`, `Zotero__FullText` | Optional. The Zotero library to write from, as in [Sources](sources.md#zotero). The key is a secret |
 | `Sources__KenticoDocs__Enabled` | Optional. `true` offers Kentico's documentation, as in [Sources](sources.md#kentico-documentation) |
+| `Sources__Websites__Enabled`, `Sources__Websites__Sites`, `Sources__Websites__SearchWith`, `Sources__Websites__Model` | Optional. Pages from trusted websites, found with OpenAI's or Anthropic's search, as in [Sources](sources.md#trusted-websites) |
+| `Sources__Mcp__Enabled`, `Sources__Mcp__Servers__{name}__Name`, `__Url`, `__Tool`, `__Argument`, `__LinkHosts`, `__Token` | Optional. Documents from trusted MCP servers, as in [Sources](sources.md#trusted-mcp-servers). A token is a secret |
 | `Database__WhenUnsupported` | Optional. What the server does when it starts with a database from another version: `Hold` (the default) waits for someone to choose in the app, `Rename` keeps the old one beside a new one, `Delete` deletes it. See [Database versions](database-versions.md) |
 | `Backup__Enabled`, `Backup__Endpoint`, `Backup__Bucket`, `Backup__AccessKeyId`, `Backup__SecretAccessKey` | Optional. Where to keep copies of the database, as in [Copies of the database](backups.md). The secret access key is a secret |
 

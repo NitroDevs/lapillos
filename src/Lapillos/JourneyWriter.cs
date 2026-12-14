@@ -589,7 +589,7 @@ public class JourneyWriter(
                 var request = basis with { Text = string.Join("\n\n", rewritten.Select(r => r.Text)), Earlier = old };
                 var text = new StringBuilder();
                 events.TryWrite(new RewritingEvent(position));
-                await foreach (var e in generator.StreamAsync(request, limit.Token, writer))
+                await foreach (var e in generator.StreamAsync(request, limit.Token, writer, used.Enqueue))
                 {
                     switch (e)
                     {

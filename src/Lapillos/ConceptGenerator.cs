@@ -147,7 +147,10 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
     /// The model to write with, for writing that takes more than one request, such as a refresh. Otherwise the one chosen
     /// now.
     /// </param>
-    /// <param name="used">Told what each call to the AI used, where the provider says, when no writer is given.</param>
+    /// <param name="used">
+    /// Told what each call to the AI used, where the provider says: the writer's own when no writer is given, and always a
+    /// Source's, such as trusted websites' search.
+    /// </param>
     public async IAsyncEnumerable<ConceptEvent> StreamAsync(
         ConceptRequest request, [EnumeratorCancellation] CancellationToken ct, ILanguageModel? writer = null,
         Action<ModelUsage>? used = null)
@@ -178,7 +181,7 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
                 yield return new TextEvent($"{heading}\n\n");
             }
 
-            var findings = await ReadSourcesAsync(request, heading is null ? request.Question : Unheaded(heading), ct);
+            var findings = await ReadSourcesAsync(request, heading is null ? request.Question : Unheaded(heading), used, ct);
             // One set of numbers for all, in the journey's order of Sources.
             var passages = (IReadOnlyList<Passage>)
                 [.. findings.SelectMany(f => f.Finding.Passages).Select((p, i) => p.Numbered(i + 1))];
@@ -359,8 +362,9 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
     /// Unreachable. Each Source's passages are kept within its share of <see cref="PassageBudget"/>.
     /// </summary>
     /// <param name="focus">What the text is to be about within the Concept, such as the reader's question.</param>
+    /// <param name="used">Told what a Source's own calls to an AI provider used.</param>
     private async Task<IReadOnlyList<(string Id, ISource? Source, SourceFinding Finding)>> ReadSourcesAsync(
-        ConceptRequest request, string? focus, CancellationToken ct)
+        ConceptRequest request, string? focus, Action<ModelUsage>? used, CancellationToken ct)
     {
         var ids = (request.Sources ?? []).Distinct().ToList();
         if (ids.Count == 0)
@@ -369,7 +373,7 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
         }
 
         int share = PassageBudget / ids.Count;
-        var query = new SourceQuery(request.Concept, request.Path.FirstOrDefault(), focus, share);
+        var query = new SourceQuery(request.Concept, request.Path.FirstOrDefault(), focus, share, Used: used);
         var found = await Task.WhenAll(ids.Select(async Task<(string Id, ISource? Source, SourceFinding Finding)> (id) =>
         {
             // A Source the one who asks may not use is left out, as if the journey didn't use it.

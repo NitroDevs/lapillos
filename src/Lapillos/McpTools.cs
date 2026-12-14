@@ -24,7 +24,9 @@ public interface IMcpTools
 /// server that forgets its sessions costs nothing but a handshake. Anything a server offers besides tool results, such
 /// as UI, prompts or requests to the client, is ignored: the client advertises no capabilities.
 /// </summary>
-public sealed class McpTools(Uri endpoint, IReadOnlySet<string> allowed, ILoggerFactory logs, HttpMessageHandler? handler = null)
+/// <param name="token">Sent as a bearer token with every request, for a server that asks for a key. Empty for none.</param>
+public sealed class McpTools(
+    Uri endpoint, IReadOnlySet<string> allowed, ILoggerFactory logs, HttpMessageHandler? handler = null, string? token = null)
     : IMcpTools
 {
     /// <summary>The most a server's answer to one request may be.</summary>
@@ -60,6 +62,7 @@ public sealed class McpTools(Uri endpoint, IReadOnlySet<string> allowed, ILogger
             EnableStandaloneGetStream = false,
             MaxReconnectionAttempts = 0,
             Name = endpoint.Host,
+            AdditionalHeaders = token is null ? null : new Dictionary<string, string> { ["Authorization"] = $"Bearer {token}" },
         }, http, logs, ownsHttpClient: false);
         await using var client = await McpClient.CreateAsync(transport, new()
         {

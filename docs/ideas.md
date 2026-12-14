@@ -39,21 +39,15 @@ Mamas and the Papas, through the artists in the library). Home only, since the P
 - **A deeper public API scan.** Roslyn would give exact C# symbols and references, but is a large dependency. Measure
   what the light scan misses on a real repository first.
 
-### Trusted websites
+### More MCP servers
 
-Text from a short list of trusted sites, through OpenAI's web search with allowed domains (up to 100, subdomains
-included). Deferred: it is OpenAI's only, starts text 5 to 10 seconds later, costs a few cents more per Concept, and
-gives a URL and title for each citation, not the passage ([ADR 0003](adr/0003-fetch-sources-before-writing.md)).
+Trusted websites and trusted MCP servers are built (see [Sources](sources.md#trusted-websites)). Still open:
 
-- Start with cache-only mode (`external_web_access: false`), at most two searches per Concept, and the search in the
-  writing call only: reports say structured output empties its citations.
-- Keep the list in configuration, with one switch for the group. Accept only https addresses on the list that OpenAI
-  reports as consulted. Its citations must be prominent, clickable links.
-- A first list: `plato.stanford.edu`, `britannica.com`, `ourworldindata.org`, `quantamagazine.org`, `openstax.org`,
-  `nasa.gov`, `noaa.gov`, `usgs.gov`, `si.edu`. Leave out sites where the public can post, whole suffixes such as
-  `.edu`, and `nature.com`, which is partly paywalled and blocks OpenAI's fetcher.
-- If text starting late is a problem, offer it as a "Check trusted sites" button.
-- Time 20 requests before committing to it.
+- **An MCP server holding the reader's own text**, such as a personal notes server: its passages would count as the
+  reader's, left out of exports on request, and admin-only unless opened to everyone, like Zotero. Needs a per-server
+  setting, since `PersonalItem` today is per Source.
+- **The provider's per-search fee** for trusted websites, about 1 cent a search, counted in Costs beside the tokens.
+- **Choosing sites per journey**, from the trusted list, if one switch for all of them turns out too coarse.
 
 ### YouTube
 

@@ -24,6 +24,9 @@ public sealed class FakeMcpServer : HttpMessageHandler
 
     public List<(string Name, JsonObject Arguments)> Calls { get; } = [];
 
+    /// <summary>The Authorization header of each request, or nothing where it had none.</summary>
+    public List<string?> Authorizations { get; } = [];
+
     public static JsonNode Text(params string[] blocks) => new JsonObject
     {
         ["content"] = new JsonArray([.. blocks.Select(b => (JsonNode)new JsonObject { ["type"] = "text", ["text"] = b })]),
@@ -35,6 +38,7 @@ public sealed class FakeMcpServer : HttpMessageHandler
         var body = request.Content is null ? null : JsonNode.Parse(await request.Content.ReadAsStringAsync(ct)) as JsonObject;
         string? method = body?["method"]?.GetValue<string>();
         Requests.Add((request.Method, request.RequestUri!, method, body));
+        Authorizations.Add(request.Headers.Authorization?.ToString());
         if (Instead is { } instead)
         {
             return instead;
