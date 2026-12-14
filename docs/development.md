@@ -84,6 +84,7 @@ dotnet ef migrations add CreateJourneys --project src/Lapillos -- --LanguageMode
 Then raise `DataVersion.Current`, and add the new version to `Layouts` in `DatabaseVersionTests` with the hash the test
 gives. The test fails until both are done, so that a database of the old layout is never taken for one of the new. A
 change to the journey file's shape raises the version too, and `JourneyImport` has to read files of the versions before.
+The end-to-end test of exporting checks the file's version, so raise it in `src/web/e2e/journeys.spec.ts` too.
 
 Once databases have to be kept, a change gets a new migration beside the old ones, and an upgrade from the version
 before: a step in `DatabaseUpgrades`, under the version it starts from, registered in `LapillosApp`. The server runs
