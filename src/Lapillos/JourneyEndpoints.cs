@@ -29,6 +29,10 @@ public record StartRequest(
 /// <summary>Why a Picture couldn't start a journey, for the reader.</summary>
 public record PictureProblem(string Message);
 public record LastReadRequest(string ConceptId);
+/// <summary>What deleting a Concept took off the map.</summary>
+/// <param name="Deleted">The ids of every Concept that went, the one asked for first.</param>
+/// <param name="OpenId">The Concept it grew from, to open next.</param>
+public record ConceptDeletionView(IReadOnlyList<string> Deleted, string OpenId);
 /// <param name="Archived">True to archive the journey, false to bring it back to the library's main list.</param>
 public record ArchiveRequest(bool? Archived);
 /// <param name="Sharing"><c>read</c> or <c>edit</c>. Sharing only widens, so <c>private</c> is never taken.</param>
@@ -395,6 +399,20 @@ public static class JourneyEndpoints
                 ? Results.Json(sections.Select(View.Of), Json)
                 : Results.NotFound())
             .RequireJourney(JourneyAccess.Read);
+
+        // Deletes one Concept and everything that grows from it. The owner's alone, as deleting the journey is.
+        journeys.MapDelete("{id:guid}/concepts/{conceptId}", async (Guid id, string conceptId, JourneyWriter writer, CurrentPerson me) =>
+            await writer.DeleteConceptAsync(id, me.Id, IdOf(conceptId)) switch
+            {
+                { Result: JourneyWriter.ConceptDeleted.Done } done => Results.Json(
+                    new ConceptDeletionView([.. done.Deleted.Select(View.Id)], View.Id(done.ParentId!.Value)), Json),
+                { Result: JourneyWriter.ConceptDeleted.Root } => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.ConceptIsRoot,
+                    "The starting Concept can't be deleted. Delete the journey instead."),
+                { Result: JourneyWriter.ConceptDeleted.Busy } => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.ConceptBusy,
+                    "Part of this branch is being written. Try again once it's done."),
+                _ => Results.NotFound(),
+            })
+            .RequireJourney(JourneyAccess.Owner);
 
         journeys.MapPost("{id:guid}/concepts/{conceptId}/versions/{version:int}/restore", async (
             Guid id, string conceptId, int version, JourneyWriter writer, LapillosDb db, CurrentPerson me, CancellationToken ct) =>

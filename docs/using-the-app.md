@@ -125,6 +125,34 @@ gives a Concept tied to an item in a Source, such as a file in a repository, its
 changed only the database, for sign-in, sharing and archiving, so their files are written as version 10's are. Files of
 version 5 to 17 import.
 
+## Deleting a Concept
+
+The owner of a journey can delete one Concept from it for good. Everything that grows from it goes too: its Related
+Topics, explored or not, and theirs, with all their text, earlier versions, Cross-links, highlights and Visits. Nothing
+else on the map changes, except that:
+
+- a Section elsewhere that was made into a topic in the branch stays, no longer leading anywhere, and words highlighted
+  elsewhere that led into the branch are no longer highlighted;
+- a Cross-link with either end in the branch goes;
+- anyone whose reading stopped in the branch picks up again at the Concept it grew from.
+
+What the AI cost for the branch stays in Costs, under the journey but no longer under a topic. Search stops finding it.
+The starting Concept can't be deleted, only the whole journey, and nothing can be deleted while any Concept in the
+branch is being written. A Person the journey is shared with, even to add to, can't delete a Concept. A topic of the
+same name can be explored again later, and is written afresh.
+
+| Request | What it does |
+| --- | --- |
+| `DELETE /api/journeys/{id}/concepts/{conceptId}` | Deletes the Concept and its branch. Returns `deleted`, the ids of every Concept that went, the one asked for first, and `openId`, the Concept it grew from. `409` with `conceptIsRoot` for the starting Concept, `409` with `conceptBusy` while any of the branch is being written; owner only. |
+
+The web app's side, still to build:
+
+- **Delete…, for the owner, beside Write afresh and Earlier versions** on an explored Concept, and on an unexplored
+  Related Topic's stone. Not on the starting Concept. It asks first, and says how many Concepts go with it and how
+  many of them are explored (both can be counted from the map, by `parentId`), since it can't be undone.
+- **After deleting**, take the `deleted` Concepts and any Cross-link touching them off the map, and open `openId`.
+- **On `conceptBusy`**, say part of the branch is being written and to try again once it's done.
+
 ## Sharing journeys
 
 With sign-in on, the owner of a journey can share it from Share… in its Menu: with everyone to read, or with everyone

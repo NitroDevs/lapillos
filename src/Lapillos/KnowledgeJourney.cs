@@ -214,6 +214,21 @@ public class KnowledgeJourney
     public IEnumerable<Concept> ChildrenOf(Concept concept) => Concepts.Where(c => c.Parent == concept);
 
     /// <summary>
+    /// The Concept and every Concept that grows from it, explored or not: what goes when it is deleted. The Concept
+    /// comes first.
+    /// </summary>
+    public List<Concept> BranchOf(Concept concept)
+    {
+        List<Concept> branch = [concept];
+        for (int i = 0; i < branch.Count; i++)
+        {
+            branch.AddRange(ChildrenOf(branch[i]));
+        }
+
+        return branch;
+    }
+
+    /// <summary>
     /// Returns the Concept to show for a Related Topic. If its name is already on the map, the topic becomes
     /// a Cross-link to the existing Concept instead of a second copy.
     /// </summary>
