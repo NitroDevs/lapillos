@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 namespace Lapillos;
 
@@ -13,7 +14,7 @@ public class ImportException(string message) : Exception(message);
 /// come from anyone, so nothing in it is trusted: it gets new ids, every reference inside it must point to something in
 /// it, every link is built here again, and its size is limited. Importing asks the model for nothing.
 /// </summary>
-public static class JourneyImport
+public static partial class JourneyImport
 {
     /// <summary>The largest file taken. An export with a few hundred Concepts and their Passages is a few megabytes.</summary>
     public const long MaxBytes = 20 * 1024 * 1024;
@@ -291,6 +292,7 @@ public static class JourneyImport
                 return PassageFrom(p, about);
             })],
             Asset = part.Asset is null ? null : AssetFrom(part.Asset, about),
+            Media = [.. MediaFrom(part.Media, about)],
             Topic = part.TopicId is null ? null : Find(concepts, part.TopicId, about),
         };
         foreach (var h in part.Highlights)
@@ -359,7 +361,26 @@ public static class JourneyImport
     /// </summary>
     private static Asset AssetFrom(AssetView a, string about)
     {
-        string problem = $"{about} shows an image that isn't one of Wikimedia's.";
+        Require(a.Kind == AssetKind.Image && a.MediaType is null, $"{about} shows as its picture something that isn't one.");
+        return WikimediaFile(a, $"{about} shows an image that isn't one of Wikimedia's.", media: false);
+    }
+
+    /// <summary>Sound, film and documents, each one of Wikimedia's files as the server itself would have found it.</summary>
+    private static IEnumerable<Asset> MediaFrom(IReadOnlyList<AssetView>? media, string about)
+    {
+        Require((media?.Count ?? 0) <= Section.MostMedia, $"{about} has more than {Section.MostMedia} sounds, films and documents.");
+        foreach (var m in media ?? [])
+        {
+            string problem = $"{about} has sound, film or a document that isn't one of Wikimedia's.";
+            Require(m.Kind is AssetKind.Audio or AssetKind.Video or AssetKind.Document, problem);
+            Require(m.MediaType is null || MediaType().IsMatch(m.MediaType), problem);
+            yield return WikimediaFile(m, problem, media: true);
+        }
+    }
+
+    /// <summary>One of Wikimedia's files. A picture has a size; sound and documents may not.</summary>
+    private static Asset WikimediaFile(AssetView a, string problem, bool media)
+    {
         // Every Asset comes from Wikipedia today, so its address must be on a host Wikipedia declares.
         Require(SourceCatalog.IdOf(a.Source) == WikipediaSource.Id, problem);
         Require(Uri.TryCreate(a.Url, UriKind.Absolute, out var url) && MediaHosts.Serves(WikipediaSource.Id, url), problem);
@@ -368,12 +389,22 @@ public static class JourneyImport
         Require(a.PageUrl.StartsWith(page, StringComparison.Ordinal), problem);
         string fileName = Uri.UnescapeDataString(a.PageUrl[page.Length..]).Replace('_', ' ');
         Require(fileName.Length is > 0 and <= 255 && !fileName.Any(c => char.IsControl(c) || c is '/' or '#' or '?'), problem);
-        Require(a.Width is > 0 and <= 10_000 && a.Height is > 0 and <= 10_000, problem);
+        Require(media
+            ? a.Width is >= 0 and <= 100_000 && a.Height is >= 0 and <= 100_000
+            : a.Width is > 0 and <= 10_000 && a.Height is > 0 and <= 10_000, problem);
 
         return new Asset(
             Text(a.Article, Short, "An image's article", required: true), fileName, url!.GetLeftPart(UriPartial.Path), a.Width, a.Height,
-            Optional(a.Author, Short, "An image's author"), Text(a.Licence, 200, "An image's licence", required: true));
+            Optional(a.Author, Short, "An image's author"), Text(a.Licence, 200, "An image's licence", required: true))
+        {
+            Kind = a.Kind,
+            MediaType = a.MediaType,
+        };
     }
+
+    /// <summary>A file's type as Wikimedia gives it, such as <c>audio/ogg</c>.</summary>
+    [GeneratedRegex("^(audio|video|application)/[a-z0-9.+-]{1,60}$")]
+    private static partial Regex MediaType();
 
     /// <summary>A reader's name, cut to the longest kept. One that holds a web address names nobody.</summary>
     private static string? ReaderOf(string? name) =>

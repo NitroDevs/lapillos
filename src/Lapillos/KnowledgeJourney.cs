@@ -299,13 +299,15 @@ public class KnowledgeJourney
     /// <param name="sources">What each Source the journey uses gave the text.</param>
     public void AddSection(
         Concept concept, string text, string model, DateTime now,
-        IEnumerable<SectionSource>? sources = null, IEnumerable<Passage>? cited = null, Asset? asset = null, string? provider = null)
+        IEnumerable<SectionSource>? sources = null, IEnumerable<Passage>? cited = null, Asset? asset = null, string? provider = null,
+        IEnumerable<Asset>? media = null)
     {
         concept.Sections.Add(new Section(concept.Sections.Count, text, model, now)
         {
             Sources = [.. sources ?? []],
             Passages = [.. cited ?? []],
             Asset = asset,
+            Media = [.. media ?? []],
             Provider = provider,
             // A Section added to text written afresh, or to text brought back, belongs to that Version.
             Version = concept.Sections.FirstOrDefault()?.Version ?? 1,
@@ -340,6 +342,7 @@ public class KnowledgeJourney
                 Sources = [.. part.Sources],
                 Passages = [.. part.Cited],
                 Asset = part.Asset,
+                Media = [.. part.Media ?? []],
                 Topic = earlier[position].Topic,
             });
         }
@@ -629,6 +632,10 @@ public class Section(int position, string text, string model, DateTime writtenAt
     /// <summary>The Passages the text cites, by their numbers in it. Only these are kept.</summary>
     public List<Passage> Passages { get; init; } = [];
     public Asset? Asset { get; init; }
+    /// <summary>The most sound, film and documents one Section keeps.</summary>
+    public const int MostMedia = 3;
+    /// <summary>Sound, film and documents that go with its text, besides its picture, in its Source's order.</summary>
+    public List<Asset> Media { get; init; } = [];
     /// <summary>In the order they were made.</summary>
     public List<Highlight> Highlights { get; private set; } = [];
     /// <summary>The Concept it was made into, so that it always leads to the same one. Empty until the reader asks.</summary>
@@ -638,7 +645,7 @@ public class Section(int position, string text, string model, DateTime writtenAt
 /// <summary>One Section of a Concept's text, written afresh but not yet saved.</summary>
 public record RewrittenSection(
     string Text, string Model, string? Provider, DateTime WrittenAt, IReadOnlyList<SectionSource> Sources,
-    IReadOnlyList<Passage> Cited, Asset? Asset);
+    IReadOnlyList<Passage> Cited, Asset? Asset, IReadOnlyList<Asset>? Media = null);
 
 /// <summary>What one Source gave one Section.</summary>
 /// <param name="SourceId">The Source's id, as in <see cref="SourceManifest.Id"/>.</param>
@@ -651,9 +658,22 @@ public static class SectionSources
         sources.FirstOrDefault(s => s.SourceId == sourceId)?.Use ?? SourceUse.Off;
 }
 
+/// <summary>What an Asset is, so that the web app knows how to show it.</summary>
+public enum AssetKind
+{
+    /// <summary>A picture, shown in the page.</summary>
+    Image,
+    /// <summary>Sound, played in the page.</summary>
+    Audio,
+    /// <summary>Film, played in the page.</summary>
+    Video,
+    /// <summary>A document such as a PDF, opened in a tab of its own.</summary>
+    Document,
+}
+
 /// <summary>
-/// The main image of what a Section draws on, such as a Wikipedia article's. The image itself is never stored: its address
-/// is on a host its Source declares in its manifest.
+/// The main image of what a Section draws on, such as a Wikipedia article's, or sound, film or a document that goes with
+/// it. The file itself is never stored: its address is on a host its Source declares in its manifest.
 /// </summary>
 /// <param name="title">What it is the image of, such as the article's title. Shown as the first cited Passage's title.</param>
 /// <param name="key">What its Source knows it by, such as a Wikipedia image's file name.</param>
@@ -662,6 +682,9 @@ public class Asset(string title, string key, string url, int width, int height, 
 {
     /// <summary>The Source it comes from.</summary>
     public string SourceId { get; init; } = WikipediaSource.Id;
+    public AssetKind Kind { get; init; } = AssetKind.Image;
+    /// <summary>The file's type, such as <c>audio/ogg</c>, as its Source names it. Null when it named none.</summary>
+    public string? MediaType { get; init; }
     public string Title { get; private set; } = title;
     public string Key { get; private set; } = key;
     public string Url { get; private set; } = url;

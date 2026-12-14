@@ -60,6 +60,10 @@ The card also shows the article's main image, if it has one that may be used fre
 with its author and licence, and a link to its page. The app keeps only the image's address: your browser loads it
 from Wikimedia each time you open the card.
 
+Below it go up to three of the article's recordings, films and PDFs, on the same terms: only files on Wikimedia
+Commons with a licence named, only when the text cites the article, and only their addresses. See
+[Sound, film and documents](using-the-app.md#sound-film-and-documents).
+
 Passages are Wikipedia's text, under CC BY-SA 4.0. The model is asked to put them in its own words, and each passage
 shown links to its article.
 

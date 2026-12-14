@@ -80,12 +80,16 @@ public record CrossLinkView(string Id, string From, string To, string Label);
 public record SectionView(
     string Text, DateTime WrittenAt, SourceUse Wikipedia, IReadOnlyList<PassageView> Passages, TopicView? Topic,
     IReadOnlyList<HighlightView> Highlights, AssetView? Asset, SourceUse Zotero = SourceUse.Off, string? Model = null,
-    string? Provider = null, IReadOnlyList<SectionSource>? Sources = null);
+    string? Provider = null, IReadOnlyList<SectionSource>? Sources = null, IReadOnlyList<AssetView>? Media = null);
 /// <param name="Article">The title of what it is the image of, such as a Wikipedia article.</param>
 /// <param name="PageUrl">Where its Source says who made it and how it may be used.</param>
 /// <param name="Source">The id of the Source it comes from.</param>
+/// <param name="Kind">How to show it: a picture, sound or film to play, or a document to open in a tab of its own.</param>
+/// <param name="MediaType">The file's type, such as <c>audio/ogg</c>, when its Source named one.</param>
+/// <param name="Width">Zero for sound and documents, and wherever its Source gave none.</param>
 public record AssetView(
-    string Article, string Url, int Width, int Height, string? Author, string Licence, string PageUrl, string Source = WikipediaSource.Id);
+    string Article, string Url, int Width, int Height, string? Author, string Licence, string PageUrl, string Source = WikipediaSource.Id,
+    AssetKind Kind = AssetKind.Image, string? MediaType = null);
 public record HighlightView(string Words, int Start, TopicView Topic);
 public record TopicView(string Id, string Name);
 /// <summary>
@@ -131,9 +135,11 @@ public record WritingEvent(string Chunk) : JourneyEvent;
 /// <summary>An image to go with the text about to arrive.</summary>
 public record PicturedEvent(AssetView Asset) : JourneyEvent;
 /// <summary>The text is whole and saved, with the Passages it cites. Without an Asset, one sent before doesn't fit.</summary>
+/// <param name="Media">Sound, film and documents that go with it. Null when there are none.</param>
 public record WrittenEvent(
     DateTime WrittenAt, SourceUse Wikipedia, IReadOnlyList<PassageView> Passages, AssetView? Asset,
-    SourceUse Zotero = SourceUse.Off, string? Model = null, string? Provider = null, IReadOnlyList<SectionSource>? Sources = null)
+    SourceUse Zotero = SourceUse.Off, string? Model = null, string? Provider = null, IReadOnlyList<SectionSource>? Sources = null,
+    IReadOnlyList<AssetView>? Media = null)
     : JourneyEvent;
 public record ConnectedEvent(
     string Summary, IReadOnlyList<ConceptView> Concepts, IReadOnlyList<CrossLinkView> CrossLinks) : JourneyEvent;
@@ -150,7 +156,7 @@ public record RewritingEvent(int Section) : JourneyEvent;
 /// </summary>
 public record RewrittenEvent(
     int Section, SourceUse Wikipedia, IReadOnlyList<PassageView> Passages, AssetView? Asset, SourceUse Zotero,
-    IReadOnlyList<SectionSource>? Sources = null) : JourneyEvent;
+    IReadOnlyList<SectionSource>? Sources = null, IReadOnlyList<AssetView>? Media = null) : JourneyEvent;
 /// <summary>The new text is saved, and is the Concept's text now. The text it replaced is kept as an earlier Version.</summary>
 /// <param name="Version">The new text's Version.</param>
 public record RefreshedEvent(int Version, DateTime WrittenAt) : JourneyEvent;
@@ -192,11 +198,15 @@ public static class View
     public static SectionView Of(Section s) => new(
         s.Text, s.WrittenAt, s.Wikipedia, [.. s.Passages.OrderBy(p => p.Number).Select(Of)], s.Topic is null ? null : Topic(s.Topic),
         [.. s.Highlights.OrderBy(h => h.Id).Select(h => new HighlightView(h.Words, h.Start, Topic(h.Topic)))],
-        s.Asset is null ? null : Of(s.Asset), s.Zotero, s.Model, s.Provider, s.Sources);
+        s.Asset is null ? null : Of(s.Asset), s.Zotero, s.Model, s.Provider, s.Sources, Of(s.Media));
 
     public static AssetView Of(Asset a) => new(
         a.Title, a.Url, a.Width, a.Height, a.Author, a.Licence,
-        a.SourceId == WikipediaSource.Id ? WikipediaClient.ArticleUrl($"File:{a.Key}") : a.Url, a.SourceId);
+        a.SourceId == WikipediaSource.Id ? WikipediaClient.ArticleUrl($"File:{a.Key}") : a.Url, a.SourceId, a.Kind, a.MediaType);
+
+    /// <summary>Null when there are none, so that a Section without them reads as it always has.</summary>
+    public static IReadOnlyList<AssetView>? Of(IEnumerable<Asset>? media) =>
+        media?.Select(Of).ToList() is { Count: > 0 } views ? views : null;
 
     private static TopicView Topic(Concept c) => new(Id(c), c.Name);
 

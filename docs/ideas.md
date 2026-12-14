@@ -178,7 +178,8 @@ fits nowhere can go under the Concept the Chat is about, as the first step does.
 - **Searching by meaning**: the first step is built: the model gives a few other names for each Concept, and search
   finds them. See [ADR 0009](adr/0009-search-by-other-names-before-embeddings.md). Embeddings are the next step if
   that isn't enough.
-- **More kinds of Asset**: audio, video and PDFs, kept as addresses, never files.
+- **More kinds of Asset**: built for Wikipedia's own recordings, films and PDFs, kept as addresses, never files. See
+  [Sound, film and documents](using-the-app.md#sound-film-and-documents). Other Sources can give them too.
 
 ## AI providers
 

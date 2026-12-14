@@ -128,9 +128,9 @@ Its abstract, and with full text on, parts of its PDF, are Passages. The reader'
 _Avoid_: Item (Zotero's word, which also covers notes and attachments)
 
 **Asset**:
-A public image that goes with a Concept's text: the main image of the Wikipedia article the text draws on, if it has
-one that may be used freely. The app stores only the URL, its author and its licence, never the file. Audio, video and
-PDFs may follow.
+A public file that goes with a Concept's text: the main image of the Wikipedia article the text draws on, if it has
+one that may be used freely, and up to three of the article's recordings, films and PDFs. Its kind is Image, Audio,
+Video or Document. The app stores only the URL, its author and its licence, never the file.
 
 **Picture**:
 An image the reader gives when starting a Knowledge Journey, alone or with a question about it, such as "What flower

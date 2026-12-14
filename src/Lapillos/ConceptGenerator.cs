@@ -192,6 +192,10 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
                 : default;
             var lookup = Source is IMediaSource media ? media.AssetAsync(Finding, ct) : null;
             Asset? asset = null;
+            // Sound, film and documents come with the first Section too, from the first Source that can give them, and are
+            // not waited for until the text is whole.
+            var withMedia = first ? findings.FirstOrDefault(f => f.Source is IMediaSource && f.Finding.Passages.Count > 0) : default;
+            var mediaLookup = withMedia.Source is IMediaSource other ? other.MediaAsync(withMedia.Finding, ct) : null;
             await foreach (string chunk in writer.StreamTextAsync(WritingRules, WritingTask(request, passages), ct))
             {
                 if (lookup is not null)
@@ -222,13 +226,18 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
 
             text = CitationFilter.Strip(written.ToString());
             Passage[] cited = [.. passages.Where(p => citations.Cited.Contains(p.Number))];
+            // Kept only when the text cites the item they go with, as the picture is.
+            Asset[] alongside = mediaLookup is null
+                ? []
+                : [.. (await mediaLookup).Where(m => cited.Any(p => p.SourceId == m.SourceId && p.Title == m.Title)).Take(Section.MostMedia)];
             yield return new TextCompleteEvent(
                 [.. findings.Select(f => new SectionSource(
                     f.Id, f.Finding.Failure ?? (cited.Any(p => p.SourceId == f.Id) ? SourceUse.Cited : SourceUse.NothingSuitable)))],
                 cited,
                 cited.Any(p => p.SourceId == asset?.SourceId && p.Title == asset.Title) ? asset : null,
                 writer.Name,
-                (writer as IProviderModel)?.Provider);
+                (writer as IProviderModel)?.Provider,
+                alongside.Length == 0 ? null : alongside);
         }
 
         if (request.Kind is RequestKind.Explore or RequestKind.MoreTopics)

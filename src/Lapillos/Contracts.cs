@@ -76,9 +76,10 @@ public record AssetEvent(Asset Asset) : ConceptEvent;
 /// <param name="Asset">Null when the text cites nothing of its item, which may then be about something else.</param>
 /// <param name="Model">The model that wrote it.</param>
 /// <param name="Provider">The provider of that model, when it is known.</param>
+/// <param name="Media">Sound, film and documents from the items the text cites. Null when there are none.</param>
 public record TextCompleteEvent(
     IReadOnlyList<SectionSource> Sources, IReadOnlyList<Passage> Cited, Asset? Asset = null, string? Model = null,
-    string? Provider = null)
+    string? Provider = null, IReadOnlyList<Asset>? Media = null)
     : ConceptEvent
 {
     public SourceUse Wikipedia => Sources.UseOf(WikipediaSource.Id);

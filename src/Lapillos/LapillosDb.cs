@@ -131,7 +131,23 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             section.HasOne(s => s.Topic).WithMany().HasForeignKey("TopicId").OnDelete(DeleteBehavior.SetNull);
             section.HasMany(s => s.Highlights).WithOne().HasForeignKey("SectionId").IsRequired();
             section.HasMany(s => s.Passages).WithOne().HasForeignKey("SectionId").IsRequired();
-            section.OwnsOne(s => s.Asset, asset => asset.Property(a => a.SourceId).HasMaxLength(40));
+            section.OwnsOne(s => s.Asset, asset =>
+            {
+                asset.Property(a => a.SourceId).HasMaxLength(40);
+                asset.Property(a => a.Kind).HasConversion<string>().HasMaxLength(20);
+                asset.Property(a => a.MediaType).HasMaxLength(100);
+            });
+            // Sound, film and documents, one row each, in the order their Source gave them.
+            section.OwnsMany(s => s.Media, media =>
+            {
+                media.ToTable("SectionMedia");
+                media.WithOwner().HasForeignKey("SectionId");
+                media.Property<int>("Id");
+                media.HasKey("Id");
+                media.Property(a => a.SourceId).HasMaxLength(40);
+                media.Property(a => a.Kind).HasConversion<string>().HasMaxLength(20);
+                media.Property(a => a.MediaType).HasMaxLength(100);
+            });
         });
         model.Entity<Highlight>(highlight =>
         {
