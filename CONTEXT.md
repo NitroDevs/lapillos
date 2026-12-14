@@ -12,7 +12,8 @@ _Avoid_: Session, project, exploration (as a noun)
 
 **Library**:
 All of an Owner's Knowledge Journeys, at `/journeys`, and apart from them those other People shared: browsed by Subject
-and age, searched, and, for the Owner, deleted.
+and age, searched, and, for the Owner, archived or deleted. An archived journey is listed apart, under Archived, and
+keeps everything.
 _Avoid_: Dashboard
 
 **Subject**:

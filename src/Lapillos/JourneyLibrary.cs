@@ -14,21 +14,26 @@ public enum JourneyAge { PastWeek, PastMonth, PastYear, Older }
 /// <param name="Owner">Whose journey it is.</param>
 /// <param name="Access">What the Person may do with it: <c>owner</c>, <c>edit</c> or <c>read</c>.</param>
 /// <param name="Sharing">Who else may read it: <c>private</c>, <c>read</c> or <c>edit</c>, with every Person.</param>
+/// <param name="ArchivedAt">When the reader archived it, in their own library only. Empty while it isn't archived.</param>
 public record JourneySummary(
     Guid Id, string Name, string Summary, Subject? Subject, DateTime UpdatedAt, int Explored, IReadOnlyList<string> Includes,
     OwnerView? Owner = null,
     [property: JsonConverter(typeof(CamelCaseEnum<JourneyAccess>))] JourneyAccess Access = JourneyAccess.Owner,
-    [property: JsonConverter(typeof(CamelCaseEnum<Sharing>))] Sharing Sharing = Sharing.Private);
+    [property: JsonConverter(typeof(CamelCaseEnum<Sharing>))] Sharing Sharing = Sharing.Private, DateTime? ArchivedAt = null);
 
 /// <param name="Subject">Null for journeys that have none yet.</param>
 public record SubjectCount(Subject? Subject, int Count);
 
 /// <param name="Total">How many there are in all, beyond this page.</param>
 /// <param name="Subjects">How many each Subject has, whichever one was asked for.</param>
-public record LibraryPage(int Total, IReadOnlyList<SubjectCount> Subjects, IReadOnlyList<JourneySummary> Journeys);
+/// <param name="Archived">
+/// How many of these journeys, the Person's own or those shared, are archived, whatever Subject or age was asked for.
+/// </param>
+public record LibraryPage(int Total, IReadOnlyList<SubjectCount> Subjects, IReadOnlyList<JourneySummary> Journeys, int Archived = 0);
 
 /// <summary>
 /// Finds a Person's own Knowledge Journeys, or other People's journeys shared with everyone, among many, a page at a time.
+/// Archived journeys are listed apart from the rest.
 /// </summary>
 public static class JourneyLibrary
 {
@@ -38,13 +43,18 @@ public static class JourneyLibrary
     public static async Task<LibraryPage> FindAsync(
         LapillosDb db, Guid personId, DateTime now, Subject? subject = null, JourneyAge? age = null,
         JourneySort sort = JourneySort.Latest, int skip = 0, int take = MaxTake, CancellationToken ct = default,
-        Whose whose = Whose.Mine)
+        Whose whose = Whose.Mine, bool archived = false)
     {
         var (from, to) = SpanOf(age, now);
         var theirs = whose == Whose.Shared
             ? db.Journeys.Where(j => j.OwnerId != personId && j.Sharing != Sharing.Private)
             : db.Journeys.Where(j => j.OwnerId == personId);
-        var ofAge = theirs.Where(j => j.UpdatedAt >= from && j.UpdatedAt < to);
+        // Archiving sorts only the owner's own library: a journey shared with others stays where it was for them.
+        bool own = whose == Whose.Mine;
+        int archivedCount = own ? await theirs.CountAsync(j => j.ArchivedAt != null, ct) : 0;
+        var listed = !own ? (archived ? theirs.Where(j => false) : theirs)
+            : archived ? theirs.Where(j => j.ArchivedAt != null) : theirs.Where(j => j.ArchivedAt == null);
+        var ofAge = listed.Where(j => j.UpdatedAt >= from && j.UpdatedAt < to);
         var subjects = await ofAge.GroupBy(j => j.Subject)
             .Select(g => new SubjectCount(g.Key, g.Count()))
             .ToListAsync(ct);
@@ -71,7 +81,8 @@ public static class JourneyLibrary
                     j.Concepts.Where(c => c.Parent != null && c.ExploredAt != null).OrderBy(c => c.Id).Take(MaxIncludes).Select(c => c.Name).ToList(),
                     null,
                     JourneyAccess.Owner,
-                    Sharing.Private),
+                    Sharing.Private,
+                    own ? j.ArchivedAt : null),
                 j.OwnerId,
                 j.Sharing,
             })
@@ -84,7 +95,7 @@ public static class JourneyLibrary
             Sharing = f.Sharing,
         }).ToList();
 
-        return new(subjects.Where(s => subject is null || s.Subject == subject).Sum(s => s.Count), subjects, journeys);
+        return new(subjects.Where(s => subject is null || s.Subject == subject).Sum(s => s.Count), subjects, journeys, archivedCount);
     }
 
     /// <summary>When a journey of this age last changed: from the first date, up to but not including the second.</summary>

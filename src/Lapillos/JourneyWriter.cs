@@ -165,6 +165,38 @@ public class JourneyWriter(
         }
     }
 
+    /// <summary>Archives the journey, or brings it back to the library's main list. Only its owner can.</summary>
+    /// <returns>False when the Person doesn't own such a journey.</returns>
+    public async Task<bool> ArchiveAsync(Guid journeyId, Guid ownerId, bool archived)
+    {
+        await changing.WaitAsync();
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            if (await db.Journeys.Allowing(ownerId, JourneyAccess.Owner).SingleOrDefaultAsync(j => j.Id == journeyId) is not { } journey)
+            {
+                return false;
+            }
+
+            if (archived)
+            {
+                journey.Archive(DateTime.UtcNow);
+            }
+            else
+            {
+                journey.Unarchive();
+            }
+
+            await db.SaveChangesAsync();
+            return true;
+        }
+        finally
+        {
+            changing.Release();
+        }
+    }
+
     /// <summary>Turns the journey's public link on, or keeps the one it has.</summary>
     /// <returns>The link's token and when it was turned on, or null when the Person doesn't own such a journey.</returns>
     public async Task<(string Token, DateTime Since)?> TurnPublicLinkOnAsync(Guid journeyId, Guid ownerId)

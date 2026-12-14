@@ -37,6 +37,9 @@ public static class JourneyAccessCodes
     /// <summary>400: <c>whose</c> is neither <c>mine</c> nor <c>shared</c>.</summary>
     public const string WhoseInvalid = "whoseInvalid";
 
+    /// <summary>400: <c>archived</c> is neither true nor false.</summary>
+    public const string ArchivedInvalid = "archivedInvalid";
+
     /// <summary>409: the journey is shared more widely than asked for, and sharing never narrows.</summary>
     public const string CantNarrow = "cantNarrow";
 }

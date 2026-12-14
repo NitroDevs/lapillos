@@ -103,8 +103,7 @@ exported. It could:
 
 ### More
 
-- **Archiving journeys**, from the first plan: an archived journey leaves the library's main list but keeps everything,
-  and can be resumed.
+- **Archiving journeys**: built. See [Archiving a journey](using-the-app.md#archiving-a-journey).
 - **Deleting one Concept.** Its branch goes with it, so it needs its own design.
 - **Searching by meaning.** Cost isn't the obstacle (about $0.10 to embed 10,000 Concepts), but it means a call per
   search, vectors to keep current, and results that are hard to explain. If keyword search misses things, first have

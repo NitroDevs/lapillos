@@ -91,6 +91,11 @@ public class KnowledgeJourney
     /// <summary>When the public link was turned on. Empty while it is off.</summary>
     public DateTime? PublicSince { get; private set; }
     /// <summary>
+    /// When its owner archived it, which takes it out of the library's main list and keeps everything in it. Empty while it
+    /// isn't archived.
+    /// </summary>
+    public DateTime? ArchivedAt { get; private set; }
+    /// <summary>
     /// Where each Person's reading stopped, one each. <see cref="LapillosDb.FindJourneyAsync"/> loads only the reading
     /// Person's.
     /// </summary>
@@ -196,6 +201,15 @@ public class KnowledgeJourney
         PublicToken = null;
         PublicSince = null;
     }
+
+    /// <summary>
+    /// Takes it out of the library's main list, into the archived ones. Nothing in it changes, it opens as before, and it
+    /// doesn't count as changed. Archiving it again keeps when it was first archived.
+    /// </summary>
+    public void Archive(DateTime now) => ArchivedAt ??= now;
+
+    /// <summary>Brings it back to the library's main list, where it was.</summary>
+    public void Unarchive() => ArchivedAt = null;
 
     public IEnumerable<Concept> ChildrenOf(Concept concept) => Concepts.Where(c => c.Parent == concept);
 

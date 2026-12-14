@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Lapillos.Migrations;
 
 /// <inheritdoc />
-public partial class _20261213211851_CreateJourneys : Migration
+public partial class _20261214051436_CreateJourneys : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -81,7 +81,8 @@ public partial class _20261213211851_CreateJourneys : Migration
                 Sharing = table.Column<string>(type: "TEXT", maxLength: 10, nullable: false),
                 SharedAt = table.Column<DateTime>(type: "TEXT", nullable: true),
                 PublicToken = table.Column<string>(type: "TEXT", maxLength: 43, nullable: true),
-                PublicSince = table.Column<DateTime>(type: "TEXT", nullable: true)
+                PublicSince = table.Column<DateTime>(type: "TEXT", nullable: true),
+                ArchivedAt = table.Column<DateTime>(type: "TEXT", nullable: true)
             },
             constraints: table =>
             {

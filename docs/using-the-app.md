@@ -50,6 +50,31 @@ browser can't read, such as an iPhone's HEIC in some browsers, is refused: save 
   matches whole words and the start of the last word typed, with English word endings.
 - Import journey, in the library, opens a journey file as a new journey. See [Sharing journeys](#sharing-journeys).
 
+### Archiving a journey
+
+A journey you are done with for now can be archived. It leaves the library's main list and its Subjects, and Archived,
+with how many there are, lists it instead. Nothing in it changes or is lost: it opens, reads and works as before, search
+still finds it (each result says when its journey is archived), and archiving doesn't count as adding to it. Bring it
+back to put it in the main list again; only that does, so writing in an archived journey leaves it archived. Only the
+owner archives or brings back a journey, and the choice is the owner's alone: a Person it is shared with sees it where
+it was. An export doesn't say whether a journey was archived, and an imported journey starts in the main list.
+
+| Request | What it does |
+| --- | --- |
+| `PUT /api/journeys/{id}/archived` | `{"archived": true}` archives the journey, `{"archived": false}` brings it back. `204`; `400` with `archivedInvalid` without a true or false; owner only. |
+| `GET /api/journeys?archived=true` | The library's archived journeys, with the same paging, Subjects and ages as the main list. Every page has `archived`, how many of the chosen journeys (Mine or Shared) are archived, whatever Subject or age is picked. |
+
+A journey, in the library or opened, has `archivedAt`, empty while it isn't archived, and a search result has
+`archived`.
+
+The web app's side, still to build:
+
+- **Menu, on the map:** Archive journey for the owner, or Bring back when it is archived. No need to ask first.
+- **Library:** an Archived (n) choice beside the Subjects, shown when n is above 0, listing the archived journeys; each
+  can be brought back from there.
+- **Map of an archived journey:** a quiet line under the masthead saying it is archived, with Bring back.
+- **Search results:** a small Archived mark on results from archived journeys.
+
 ## Menu
 
 Menu, beside the mark at the top left of every page, holds what can be done from there. AI models and Costs are on every page,
@@ -93,12 +118,12 @@ The web app uses these endpoints:
 | `GET /api/journeys/{id}/concepts/{conceptId}/versions/{version}/sections` | That version's Sections, as `sections` gives the current ones. |
 | `POST /api/journeys/{id}/concepts/{conceptId}/versions/{version}/restore` | Brings that version back, keeping the current one as another. Returns the versions. `409` while the Concept is being written. |
 
-Exports are now version 14. Version 7 added each Section's provider, version 9 names every passage's Source by its
+Exports are now version 17. Version 7 added each Section's provider, version 9 names every passage's Source by its
 id, keeps each Source's own fields (its locator, link, byline and handle) in the same shape for all of them, and can
 leave out text from the reader's own Sources, as in [Sources](sources.md#how-sources-fit-together), and version 10
-gives a Concept tied to an item in a Source, such as a file in a repository, its `anchor`. Versions 11 to 14
-changed only the database, for sign-in and sharing, so their files are written as version 10's are. Files of version 5
-to 14 import.
+gives a Concept tied to an item in a Source, such as a file in a repository, its `anchor`. Versions 11 to 17
+changed only the database, for sign-in, sharing and archiving, so their files are written as version 10's are. Files of
+version 5 to 17 import.
 
 ## Sharing journeys
 
