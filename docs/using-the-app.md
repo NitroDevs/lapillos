@@ -121,17 +121,46 @@ The web app uses these endpoints:
 
 | Request | What it does |
 | --- | --- |
-| `POST /api/journeys/{id}/concepts/{conceptId}/refresh` | Writes the Concept afresh, streamed as one JSON event per line: `rewriting` (the Section's position) before each Section, `text` and `pictured` as when exploring, `rewritten` after each (its Sources, passages and picture), then `refreshed` (the new version and when) and `done`, or `failed`, which leaves the text as it was. `409` when the Concept is unexplored or being written, `429` over the writing limit. |
+| `POST /api/journeys/{id}/concepts/{conceptId}/refresh` | Writes the Concept afresh, streamed as one JSON event per line: `rewriting` (the Section's position) before each Section, `text` and `pictured` as when exploring, `rewritten` after each (its Sources, passages, picture and `media`), then `refreshed` (the new version and when) and `done`, or `failed`, which leaves the text as it was. `409` when the Concept is unexplored or being written, `429` over the writing limit. |
 | `GET /api/journeys/{id}/concepts/{conceptId}/versions` | Every version of its text, newest first: `version`, `current`, how many `sections`, when it was written, and its `writers` (model and provider). |
 | `GET /api/journeys/{id}/concepts/{conceptId}/versions/{version}/sections` | That version's Sections, as `sections` gives the current ones. |
 | `POST /api/journeys/{id}/concepts/{conceptId}/versions/{version}/restore` | Brings that version back, keeping the current one as another. Returns the versions. `409` while the Concept is being written. |
 
-Exports are now version 18. Version 7 added each Section's provider, version 9 names every passage's Source by its
+Exports are now version 19. Version 7 added each Section's provider, version 9 names every passage's Source by its
 id, keeps each Source's own fields (its locator, link, byline and handle) in the same shape for all of them, and can
 leave out text from the reader's own Sources, as in [Sources](sources.md#how-sources-fit-together), and version 10
 gives a Concept tied to an item in a Source, such as a file in a repository, its `anchor`. Versions 11 to 17
 changed only the database, for sign-in, sharing and archiving. Version 18 gives a Concept its `otherNames`, left out
-when it has none. Files of version 5 to 18 import.
+when it has none, and version 19 gives a Section its `media`, also left out when it has none. Files of version 5 to 19
+import.
+
+## Sound, film and documents
+
+Besides its picture, the first text of a Concept written from Wikipedia can come with up to three of the article's own
+recordings, films and PDFs, such as a bird's call or a video of an eruption. Only files on Wikimedia Commons with a
+licence named are kept, only when the text cites the article, and only as addresses: your browser loads them from
+Wikimedia when you play or open them, and Lapillos never stores the files. "Tell me more" and questions add none.
+
+Each Section's `media`, in `sections`, the `written` event and an export, lists them, or is null when there are none.
+Each has the same fields as its `asset`, the picture, and two more:
+
+- `kind`: `Audio`, `Video` or `Document`. The picture's own `kind` is always `Image`.
+- `mediaType`: the file's type as Wikimedia gives it, such as `audio/ogg`, `video/webm` or `application/pdf`.
+
+`width` and `height` are 0 where there is none, as for sound. `pageUrl` is the file's page on Wikipedia, with who made
+it and its licence. A public link shows them too, since Wikipedia's are anyone's to see. The content security policy
+lets sound and film play from Wikimedia's hosts only.
+
+The web app's side, still to build:
+
+- **Below the picture, a player for each sound or film**, with the browser's own controls (`<audio controls>`,
+  `<video controls>`, `preload="none"` so nothing loads until it is played), its file name and the credit line as the
+  picture has: author, licence, and a link to `pageUrl`.
+- **A document as a link** with its file name and "PDF", opening `url` in a new tab with `rel="noopener noreferrer"`,
+  never in a frame.
+- **A link to `pageUrl` when a format won't play**, such as Ogg in Safari: the player's `error` event can swap it for
+  the link.
+- **The same in Earlier versions, Replay and the public page**, wherever a Section's picture shows.
 
 ## Deleting a Concept
 
@@ -179,7 +208,7 @@ A journey exported from one Lapillos can be imported into another, or into the s
 journeys, takes the file and opens it as a new journey of its own. Nothing in it is written again, and the model is not
 asked. A file that isn't a journey, that is damaged, or that a newer version of Lapillos exported is refused, and the
 app says why. A file can be at most 20 MB. The importing server makes its own addresses, ignores the ids in the file,
-and keeps only Wikimedia images. A journey that used Zotero keeps its citations, but goes on without Zotero where the
+and keeps only Wikimedia's images, sound, film and documents. A journey that used Zotero keeps its citations, but goes on without Zotero where the
 server has no library.
 
 Stones that a reader thought of, not the AI, carry that reader's name: the name of the Person who signed in, at most

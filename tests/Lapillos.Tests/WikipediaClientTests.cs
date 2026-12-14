@@ -287,6 +287,49 @@ public class WikipediaClientTests
         """;
 
     [Fact]
+    public async Task Sound_film_and_pdfs_from_commons_with_a_licence_are_kept_and_nothing_else()
+    {
+        string[] pages =
+        [
+            Media("Bird.ogg", "audio/ogg", "https://upload.wikimedia.org/c/Bird.ogg"),
+            Media("Leaf.jpg", "image/jpeg", "https://upload.wikimedia.org/c/Leaf.jpg"),
+            Media("Song.mid", "audio/midi", "https://upload.wikimedia.org/c/Song.mid"),
+            Media("Local.ogg", "audio/ogg", "https://upload.wikimedia.org/c/Local.ogg", repository: "local"),
+            Media("Away.webm", "video/webm", "https://evil.example/Away.webm"),
+            Media("Free.webm", "video/webm", "https://upload.wikimedia.org/c/Free.webm", licence: false),
+            Media("Growth.webm", "video/webm", "https://upload.wikimedia.org/c/Growth.webm"),
+            Media("Paper.pdf", "application/pdf", "https://upload.wikimedia.org/c/Paper.pdf"),
+            Media("More.ogg", "audio/ogg", "https://upload.wikimedia.org/c/More.ogg"),
+        ];
+        var answers = new Answers($$"""{ "query": { "pages": [ {{string.Join(", ", pages)}} ] } }""");
+
+        var found = await Client(answers).MediaAsync("Leaf", CancellationToken.None);
+
+        Assert.Equal(
+            [("Bird.ogg", AssetKind.Audio, "audio/ogg"), ("Growth.webm", AssetKind.Video, "video/webm"), ("Paper.pdf", AssetKind.Document, "application/pdf")],
+            found.Select(m => (m.Key, m.Kind, m.MediaType)));
+        Assert.All(found, m => Assert.Equal(("Leaf", "CC BY-SA 4.0", "Ann", WikipediaSource.Id), (m.Title, m.Licence, m.Author, m.SourceId)));
+        Assert.Contains("generator=images", answers.Asked.Single().Query);
+    }
+
+    [Fact]
+    public async Task An_article_without_files_has_no_sound_film_or_pdfs()
+    {
+        Assert.Empty(await Client(new Answers("""{ "batchcomplete": true }""")).MediaAsync("Leaf", CancellationToken.None));
+        Assert.Empty(await Client(new Answers((HttpStatusCode.InternalServerError, ""))).MediaAsync("Leaf", CancellationToken.None));
+    }
+
+    private static string Media(string file, string mime, string url, string repository = "shared", bool licence = true)
+    {
+        string licensed = licence ? """, "LicenseShortName": { "value": "CC BY-SA 4.0" }""" : "";
+        return $$"""
+            { "title": "File:{{file}}", "missing": true, "known": true, "imagerepository": "{{repository}}", "imageinfo": [ {
+              "url": "{{url}}", "mime": "{{mime}}", "width": 0, "height": 0,
+              "extmetadata": { "Artist": { "value": "Ann" }{{licensed}} } } ] }
+            """;
+    }
+
+    [Fact]
     public void Links_are_built_from_the_title_and_revision()
     {
         Assert.Equal("https://en.wikipedia.org/wiki/AC%2FDC_%28band%29", WikipediaClient.ArticleUrl("AC/DC (band)"));

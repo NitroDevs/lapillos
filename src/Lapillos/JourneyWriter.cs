@@ -452,11 +452,11 @@ public class JourneyWriter(
                         var writtenAt = DateTime.UtcNow;
                         await ChangeAsync(journeyId, personId, conceptId, (journey, concept) => journey.AddSection(
                             concept, text.ToString(), complete.Model ?? model.Name, writtenAt, complete.Sources, complete.Cited, complete.Asset,
-                            complete.Provider));
+                            complete.Provider, complete.Media));
                         events.TryWrite(new WrittenEvent(
                             writtenAt, complete.Wikipedia, [.. complete.Cited.Select(View.Of)],
                             complete.Asset is null ? null : View.Of(complete.Asset), complete.Zotero, complete.Model ?? model.Name,
-                            complete.Provider, complete.Sources));
+                            complete.Provider, complete.Sources, View.Of(complete.Media)));
                         break;
                     case SummaryEvent s:
                         about = s;
@@ -603,10 +603,11 @@ public class JourneyWriter(
                         case TextCompleteEvent complete:
                             rewritten.Add(new(
                                 text.ToString(), complete.Model ?? writer.Name, complete.Provider, DateTime.UtcNow, complete.Sources,
-                                complete.Cited, complete.Asset));
+                                complete.Cited, complete.Asset, complete.Media));
                             events.TryWrite(new RewrittenEvent(
                                 position, complete.Wikipedia, [.. complete.Cited.Select(View.Of)],
-                                complete.Asset is null ? null : View.Of(complete.Asset), complete.Zotero, complete.Sources));
+                                complete.Asset is null ? null : View.Of(complete.Asset), complete.Zotero, complete.Sources,
+                                View.Of(complete.Media)));
                             break;
                         default:
                             break;

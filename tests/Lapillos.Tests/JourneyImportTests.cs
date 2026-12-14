@@ -50,6 +50,9 @@ public sealed class JourneyImportTests : IDisposable
         Assert.Equal(Shape(exported), Shape(again));
         Assert.Equal("Stomata", lastRead!.Name);
         Assert.Equal(["Foliage"], again.Concepts[0].OtherNames);
+        var sound = Assert.Single(again.Concepts[0].Sections[0].Media!);
+        Assert.Equal((AssetKind.Audio, "audio/ogg", "https://upload.wikimedia.org/Scripted.ogg"), (sound.Kind, sound.MediaType, sound.Url));
+        Assert.Null(again.Concepts[0].Sections[1].Media);
         // Only the reader's own Concepts carry a name, and each keeps the name of who thought of it.
         Assert.Equal(
             [("Leaf", "Ada"), ("Stomata", null), ("Sap", null), ("Chlorophyll", "Ada"), ("Cuticle", "Grace")],
@@ -226,6 +229,13 @@ public sealed class JourneyImportTests : IDisposable
         { "too many other names", f => f["concepts"]![0]!["otherNames"] = new JsonArray("a", "b", "c", "d", "e", "f"), "more than 5 other names" },
         { "a Cross-link's label with a web address", f => f["crossLinks"]![0]!["label"] = "see http://evil.example", "A Cross-link's label" },
         { "a model's name on two lines", f => f["concepts"]![0]!["sections"]![0]!["model"] = "fake\nmore", "model is longer than" },
+        { "sound from elsewhere", f => f["concepts"]![0]!["sections"]![0]!["media"]![0]!["url"] = "https://evil.example/x.ogg", "isn't one of Wikimedia's" },
+        { "a picture among the sounds", f => f["concepts"]![0]!["sections"]![0]!["media"]![0]!["kind"] = "Image", "isn't one of Wikimedia's" },
+        { "a web page among the sounds", f => f["concepts"]![0]!["sections"]![0]!["media"]![0]!["mediaType"] = "text/html", "isn't one of Wikimedia's" },
+        { "a sound as the picture", f => f["concepts"]![0]!["sections"]![0]!["asset"]!["kind"] = "Audio", "as its picture something that isn't one" },
+        { "too many sounds", f => f["concepts"]![0]!["sections"]![0]!["media"] = new JsonArray(
+            [.. Enumerable.Range(0, Section.MostMedia + 1).Select(_ => f["concepts"]![0]!["sections"]![0]!["media"]![0]!.DeepClone())]),
+            "more than 3 sounds, films and documents" },
         { "an image elsewhere on Wikimedia", f => f["concepts"]![0]!["sections"]![0]!["asset"]!["url"] = "https://evil.wikimedia.org/x.png", "isn't one of Wikimedia's" },
         { "a Zotero item key Zotero wouldn't give", f =>
             {
@@ -265,8 +275,8 @@ public sealed class JourneyImportTests : IDisposable
     }
 
     [Theory]
-    [InlineData(19, "exported by a newer version of Lapillos, in a file of version 19. This version of Lapillos reads journey files of version 5 to 18, so update it first.")]
-    [InlineData(4, "exported by an older version of Lapillos, in a file of version 4. This version of Lapillos reads journey files of version 5 to 18.")]
+    [InlineData(20, "exported by a newer version of Lapillos, in a file of version 20. This version of Lapillos reads journey files of version 5 to 19, so update it first.")]
+    [InlineData(4, "exported by an older version of Lapillos, in a file of version 4. This version of Lapillos reads journey files of version 5 to 19.")]
     public void A_version_this_build_cant_read_says_which_it_can(int version, string message)
     {
         var refused = Assert.Throws<ImportException>(() =>
@@ -428,6 +438,7 @@ public sealed class JourneyImportTests : IDisposable
                     s.Zotero,
                     Topic = Name(s.TopicId),
                     s.Asset,
+                    s.Media,
                     s.Passages,
                     Highlights = s.Highlights.Select(h => new { h.Words, h.Start, Topic = Name(h.TopicId), h.CreatedAt }),
                 }),

@@ -25,6 +25,9 @@ public sealed class WikipediaSource(IWikipedia wikipedia) : IMediaSource
 
     public async Task<Asset?> AssetAsync(SourceFinding finding, CancellationToken ct) =>
         finding is { MediaKey: { } file, Passages: [var first, ..] } ? await wikipedia.ImageAsync(file, first.Title, ct) : null;
+
+    public async Task<IReadOnlyList<Asset>> MediaAsync(SourceFinding finding, CancellationToken ct) =>
+        finding is { Passages: [var first, ..] } ? await wikipedia.MediaAsync(first.Title, ct) : [];
 }
 
 /// <summary>The reader's Zotero library as a Source, through <see cref="IZotero"/>. On only when a library is set.</summary>

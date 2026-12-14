@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Lapillos.Migrations;
 
 /// <inheritdoc />
-public partial class _20261214052911_CreateJourneys : Migration
+public partial class _20261214054041_CreateJourneys : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -342,6 +342,8 @@ public partial class _20261214052911_CreateJourneys : Migration
                 Version = table.Column<int>(type: "INTEGER", nullable: false),
                 WrittenAt = table.Column<DateTime>(type: "TEXT", nullable: false),
                 Asset_SourceId = table.Column<string>(type: "TEXT", maxLength: 40, nullable: true),
+                Asset_Kind = table.Column<string>(type: "TEXT", maxLength: 20, nullable: true),
+                Asset_MediaType = table.Column<string>(type: "TEXT", maxLength: 100, nullable: true),
                 Asset_Title = table.Column<string>(type: "TEXT", nullable: true),
                 Asset_Key = table.Column<string>(type: "TEXT", nullable: true),
                 Asset_Url = table.Column<string>(type: "TEXT", nullable: true),
@@ -464,6 +466,35 @@ public partial class _20261214052911_CreateJourneys : Migration
                 table.PrimaryKey("PK_Passages", x => x.Id);
                 table.ForeignKey(
                     name: "FK_Passages_Sections_SectionId",
+                    column: x => x.SectionId,
+                    principalTable: "Sections",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "SectionMedia",
+            columns: table => new
+            {
+                Id = table.Column<int>(type: "INTEGER", nullable: false)
+                    .Annotation("Sqlite:Autoincrement", true),
+                SourceId = table.Column<string>(type: "TEXT", maxLength: 40, nullable: false),
+                Kind = table.Column<string>(type: "TEXT", maxLength: 20, nullable: false),
+                MediaType = table.Column<string>(type: "TEXT", maxLength: 100, nullable: true),
+                Title = table.Column<string>(type: "TEXT", nullable: false),
+                Key = table.Column<string>(type: "TEXT", nullable: false),
+                Url = table.Column<string>(type: "TEXT", nullable: false),
+                Width = table.Column<int>(type: "INTEGER", nullable: false),
+                Height = table.Column<int>(type: "INTEGER", nullable: false),
+                Author = table.Column<string>(type: "TEXT", nullable: true),
+                Licence = table.Column<string>(type: "TEXT", nullable: false),
+                SectionId = table.Column<int>(type: "INTEGER", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_SectionMedia", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_SectionMedia_Sections_SectionId",
                     column: x => x.SectionId,
                     principalTable: "Sections",
                     principalColumn: "Id",
@@ -632,6 +663,11 @@ public partial class _20261214052911_CreateJourneys : Migration
             column: "InvitedById");
 
         migrationBuilder.CreateIndex(
+            name: "IX_SectionMedia_SectionId",
+            table: "SectionMedia",
+            column: "SectionId");
+
+        migrationBuilder.CreateIndex(
             name: "IX_Sections_ConceptId_Position",
             table: "Sections",
             columns: new[] { "ConceptId", "Position" },
@@ -723,6 +759,9 @@ public partial class _20261214052911_CreateJourneys : Migration
 
         migrationBuilder.DropTable(
             name: "Passkeys");
+
+        migrationBuilder.DropTable(
+            name: "SectionMedia");
 
         migrationBuilder.DropTable(
             name: "SectionSources");

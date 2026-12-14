@@ -29,6 +29,12 @@ public interface IWikipedia
 
     /// <summary>Where an article's image is and whom to credit. Nothing if that can't be found out: never throws.</summary>
     public Task<Asset?> ImageAsync(string fileName, string article, CancellationToken ct);
+
+    /// <summary>
+    /// Sound, film and PDFs that an article shows, free to use, at most <see cref="Section.MostMedia"/>. Nothing if that
+    /// can't be found out: never throws.
+    /// </summary>
+    public Task<IReadOnlyList<Asset>> MediaAsync(string article, CancellationToken ct) => Task.FromResult<IReadOnlyList<Asset>>([]);
 }
 
 /// <summary>
@@ -67,6 +73,27 @@ public sealed partial class WikipediaClient : IWikipedia, IDisposable
     private const int ImageWidth = 960;
     private const int LongestAuthor = 80;
     private static readonly TimeSpan ImageWait = TimeSpan.FromSeconds(2);
+    /// <summary>Looked up while the text is written, so it may take longer than the image, which comes first.</summary>
+    private static readonly TimeSpan MediaWait = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// The kinds of file a browser plays or opens itself, by the type Wikimedia gives them. Anything else, such as MIDI,
+    /// is left out.
+    /// </summary>
+    private static readonly Dictionary<string, AssetKind> MediaTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["audio/ogg"] = AssetKind.Audio,
+        ["audio/webm"] = AssetKind.Audio,
+        ["audio/mpeg"] = AssetKind.Audio,
+        ["audio/wav"] = AssetKind.Audio,
+        ["audio/x-wav"] = AssetKind.Audio,
+        ["audio/flac"] = AssetKind.Audio,
+        ["audio/x-flac"] = AssetKind.Audio,
+        ["video/ogg"] = AssetKind.Video,
+        ["video/webm"] = AssetKind.Video,
+        ["video/mp4"] = AssetKind.Video,
+        ["application/pdf"] = AssetKind.Document,
+    };
 
     private static readonly Uri Api = new($"https://{Host}/w/api.php");
     private readonly HttpClient http;
@@ -172,6 +199,76 @@ public sealed partial class WikipediaClient : IWikipedia, IDisposable
             _log.LogWarning("Wrote without the image of {Article} ({Failure}): {Reason}", article, FailureOf(e), e.Message);
             return null;
         }
+    }
+
+    public async Task<IReadOnlyList<Asset>> MediaAsync(string article, CancellationToken ct)
+    {
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        wait.CancelAfter(MediaWait);
+        try
+        {
+            var json = await GetAsync(new()
+            {
+                ["generator"] = "images",
+                ["titles"] = article,
+                ["gimlimit"] = "50",
+                ["prop"] = "imageinfo",
+                ["iiprop"] = "url|mime|size|extmetadata",
+                ["iiextmetadatafilter"] = "Artist|LicenseShortName",
+                ["iiextmetadatalanguage"] = "en",
+            }, wait.Token);
+            if (!json.TryGetProperty("query", out var query) || !query.TryGetProperty("pages", out var pages))
+            {
+                return [];
+            }
+
+            var found = new List<Asset>();
+            foreach (var page in pages.EnumerateArray())
+            {
+                if (found.Count == Section.MostMedia)
+                {
+                    break;
+                }
+                // Only Wikimedia Commons, which keeps nothing that isn't free to use; English Wikipedia's own files may not be.
+                if ((page.TryGetProperty("imagerepository", out var repository) && repository.GetString() != "shared")
+                    || !page.TryGetProperty("imageinfo", out var infos) || infos.GetArrayLength() == 0)
+                {
+                    continue;
+                }
+
+                var info = infos[0];
+                string? mime = info.TryGetProperty("mime", out var m) ? m.GetString() : null;
+                string? title = page.GetProperty("title").GetString();
+                if (mime is null || !MediaTypes.TryGetValue(mime, out var kind) || title is null || !title.StartsWith("File:", StringComparison.Ordinal)
+                    || !Uri.TryCreate(info.GetProperty("url").GetString(), UriKind.Absolute, out var url) || !MediaHosts.Serves(WikipediaSource.Id, url)
+                    || !info.TryGetProperty("extmetadata", out var about))
+                {
+                    continue;
+                }
+
+                string? ValueOf(string name) =>
+                    about.TryGetProperty(name, out var field) ? FirstLine(field.GetProperty("value").ToString()) : null;
+                // Without a licence, nobody has said that it may be used.
+                if (ValueOf("LicenseShortName") is not { } licence)
+                {
+                    continue;
+                }
+
+                found.Add(new(
+                    article, title["File:".Length..], url.GetLeftPart(UriPartial.Path), SizeOf(info, "width"), SizeOf(info, "height"),
+                    ValueOf("Artist"), licence)
+                { Kind = kind, MediaType = mime.ToLowerInvariant() });
+            }
+            return found;
+        }
+        catch (Exception e) when (IsWikipediasFault(e) || e is InvalidOperationException or KeyNotFoundException or UriFormatException)
+        {
+            _log.LogWarning("Wrote without the sound, film or documents of {Article} ({Failure}): {Reason}", article, FailureOf(e), e.Message);
+            return [];
+        }
+
+        static int SizeOf(JsonElement info, string name) =>
+            info.TryGetProperty(name, out var size) && size.TryGetInt32(out int value) && value is > 0 and <= 100_000 ? value : 0;
     }
 
     /// <summary>The first line with any text in it of a piece of HTML, such as a credit. Anyone may have written it.</summary>

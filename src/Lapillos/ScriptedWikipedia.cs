@@ -18,4 +18,14 @@ public class ScriptedWikipedia : IWikipedia
 
     public Task<Asset?> ImageAsync(string fileName, string article, CancellationToken ct) => Task.FromResult<Asset?>(new(
         article, fileName, $"https://upload.wikimedia.org/{fileName}", 960, 640, "The scripted author", "CC BY-SA 4.0"));
+
+    /// <summary>One recording, as if the article played a sound.</summary>
+    public Task<IReadOnlyList<Asset>> MediaAsync(string article, CancellationToken ct) => Task.FromResult<IReadOnlyList<Asset>>(
+    [
+        new(article, "Scripted.ogg", "https://upload.wikimedia.org/Scripted.ogg", 0, 0, "The scripted recordist", "CC BY-SA 4.0")
+        {
+            Kind = AssetKind.Audio,
+            MediaType = "audio/ogg",
+        },
+    ]);
 }

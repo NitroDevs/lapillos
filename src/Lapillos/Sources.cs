@@ -54,7 +54,9 @@ public record SourceData(DataKind Kind, ToModel ToModel, SourceHosting Hosting);
 /// <param name="Id">Stored in the database and in exports, such as <c>wikipedia</c>. Never changes.</param>
 /// <param name="ModelDescription">What the model is told the Source's passages come from.</param>
 /// <param name="LinkHosts">A Passage's link is kept only when it is https on one of these hosts.</param>
-/// <param name="MediaHosts">The hosts its pictures load from, for the content security policy. Empty for none.</param>
+/// <param name="MediaHosts">
+/// The hosts its pictures, sound, film and documents load from, for the content security policy. Empty for none.
+/// </param>
 /// <param name="Credit">The line that credits the Source under the Passages, where it asks for one.</param>
 /// <param name="Wait">How long a Section waits for it before being written without it.</param>
 /// <param name="Concurrency">How many questions it is asked at once, at most.</param>
@@ -141,6 +143,13 @@ public interface IMediaSource : ISource
 {
     /// <summary>The picture for a finding's <see cref="SourceFinding.MediaKey"/>. Nothing if there is none: never throws.</summary>
     public Task<Asset?> AssetAsync(SourceFinding finding, CancellationToken ct);
+
+    /// <summary>
+    /// Sound, film and documents that go with a finding's first item, at most <see cref="Section.MostMedia"/>, each with
+    /// its Source's id. Only addresses on the Source's media hosts. Nothing if there are none: never throws.
+    /// </summary>
+    public Task<IReadOnlyList<Asset>> MediaAsync(SourceFinding finding, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Asset>>([]);
 }
 
 /// <summary>An item a Source can be browsed by, such as a repository, a project in it, or a package it depends on.</summary>

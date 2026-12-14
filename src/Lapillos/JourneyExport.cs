@@ -71,10 +71,11 @@ public record JourneyExport(
     /// <param name="TopicId">The Concept it was made into, if it was.</param>
     /// <param name="Provider">The provider of the model that wrote it, when it is known. Not before version 7.</param>
     /// <param name="Sources">What each of the journey's Sources gave it. Not before version 9.</param>
+    /// <param name="Media">Sound, film and documents that go with it, as addresses. Null when none. Not before version 19.</param>
     public record SectionPart(
         int Position, string Text, string Model, DateTime WrittenAt, SourceUse Wikipedia, string? TopicId,
         IReadOnlyList<HighlightPart> Highlights, IReadOnlyList<PassagePart> Passages, AssetView? Asset, SourceUse Zotero,
-        string? Provider = null, IReadOnlyList<SectionSource>? Sources = null);
+        string? Provider = null, IReadOnlyList<SectionSource>? Sources = null, IReadOnlyList<AssetView>? Media = null);
 
     /// <param name="Start">How many characters of the Section come before it, not counting spaces or citations.</param>
     public record HighlightPart(string Words, int Start, string TopicId, DateTime CreatedAt);
@@ -165,7 +166,8 @@ public record JourneyExport(
                 s.Asset is null ? null : View.Of(s.Asset),
                 s.Zotero,
                 s.Provider,
-                s.Sources))],
+                s.Sources,
+                View.Of(s.Media)))],
             c.Reader,
             c.Anchor,
             c.OtherNames.Count == 0 ? null : c.OtherNames))],

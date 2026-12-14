@@ -287,8 +287,8 @@ public static class PublicLinks
     };
 
     /// <summary>
-    /// A Section as anyone may see it: a Passage from the owner's own Sources keeps its title but not its text, a picture
-    /// from them is left out, and a topic leads somewhere only once it has been explored.
+    /// A Section as anyone may see it: a Passage from the owner's own Sources keeps its title but not its text, a picture,
+    /// sound, film or document from them is left out, and a topic leads somewhere only once it has been explored.
     /// </summary>
     private static SectionView PublicSection(Section s)
     {
@@ -299,6 +299,7 @@ public static class PublicLinks
                 ? View.Of(p) with { Text = "", TextKeptBack = true }
                 : View.Of(p))],
             Asset = s.Asset is { } asset && !SourceCatalog.IsPersonal(asset.SourceId, asset.Key) ? view.Asset : null,
+            Media = View.Of(s.Media.Where(m => !SourceCatalog.IsPersonal(m.SourceId, m.Key))),
             Topic = s.Topic?.ExploredAt is null ? null : view.Topic,
             Highlights = [.. s.Highlights.Where(h => h.Topic.ExploredAt is not null).OrderBy(h => h.Id)
                 .Select(h => new HighlightView(h.Words, h.Start, new(View.Id(h.Topic), h.Topic.Name)))],

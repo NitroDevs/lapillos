@@ -573,6 +573,29 @@ public class ConceptGeneratorTests
     }
 
     [Fact]
+    public async Task Sound_film_and_documents_come_with_the_first_text_only_if_the_article_is_cited()
+    {
+        Asset sound = new("Chlorophyll", "Leaf.ogg", "https://upload.wikimedia.org/leaf.ogg", 0, 0, null, "CC0")
+        {
+            Kind = AssetKind.Audio,
+            MediaType = "audio/ogg",
+        };
+        Asset elsewhere = new("Photosynthesis", "Sun.pdf", "https://upload.wikimedia.org/sun.pdf", 0, 0, null, "CC0") { Kind = AssetKind.Document };
+
+        var cited = await Played(RequestKind.Explore, "Green.[2]");
+        var uncited = await Played(RequestKind.Explore, "Green.");
+        var more = await Played(RequestKind.TellMeMore, "Green.[2]");
+
+        Assert.Equal([sound], cited.OfType<TextCompleteEvent>().Single().Media!);
+        Assert.Null(uncited.OfType<TextCompleteEvent>().Single().Media);
+        Assert.Null(more.OfType<TextCompleteEvent>().Single().Media);
+
+        Task<List<ConceptEvent>> Played(RequestKind kind, string text) => Run(
+            new FakeModel { Chunks = [text] }, Explore with { Kind = kind, Text = "Earlier.", Sources = ["wikipedia"] },
+            new FakeWikipedia(Passages(2)) { Media = [sound, elsewhere] });
+    }
+
+    [Fact]
     public async Task Writing_afresh_keeps_the_heading_asks_the_Sources_about_it_and_fences_the_earlier_text()
     {
         var model = new FakeModel { Chunks = ["New words."] };
@@ -615,6 +638,9 @@ public class ConceptGeneratorTests
         /// <summary>Answers only once given up on, as the real client does.</summary>
         public bool Slow { get; init; }
         public string? ImageFile { get; init; }
+        public IReadOnlyList<Asset> Media { get; init; } = [];
+
+        public Task<IReadOnlyList<Asset>> MediaAsync(string article, CancellationToken ct) => Task.FromResult(Media);
 
         public Task<Asset?> ImageAsync(string fileName, string article, CancellationToken ct) => Task.FromResult<Asset?>(
             new(article, fileName, "https://upload.wikimedia.org/leaf.jpg", 960, 640, "Ann", "CC BY 4.0"));

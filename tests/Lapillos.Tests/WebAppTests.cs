@@ -66,7 +66,7 @@ public sealed class WebAppTests : IAsyncLifetime
     }
 
     [Fact]
-    public void Pages_load_scripts_and_requests_from_the_app_and_images_from_wikimedia_only()
+    public void Pages_load_scripts_and_requests_from_the_app_and_images_sound_and_film_from_wikimedia_only()
     {
         var policy = ContentSecurityPolicy.Policy.Split(';', StringSplitOptions.TrimEntries)
             .ToDictionary(d => d.Split(' ')[0], d => d.Split(' ')[1..]);
@@ -75,6 +75,7 @@ public sealed class WebAppTests : IAsyncLifetime
         Assert.Equal(["'self'"], policy["script-src"]);
         Assert.Equal(["'self'"], policy["connect-src"]);
         Assert.Equal(["'self'", "blob:", "https://upload.wikimedia.org", "https://thumb.wikimedia.org"], policy["img-src"]);
+        Assert.Equal(["https://upload.wikimedia.org", "https://thumb.wikimedia.org"], policy["media-src"]);
         Assert.Equal(["'none'"], policy["frame-ancestors"]);
         Assert.False(policy.ContainsKey("frame-src"));
         Assert.DoesNotContain(policy.Values.SelectMany(v => v), v => v.Contains("unsafe") || v is "data:" or "*" or "https:");

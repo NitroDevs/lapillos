@@ -15,7 +15,7 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261214052911_CreateJourneys";
+    public override string LastMigrationId => "20261214054041_CreateJourneys";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -872,8 +872,17 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                             .IsRequired()
                             .HasColumnType("TEXT");
 
+                        b1.Property<string>("Kind")
+                            .IsRequired()
+                            .HasMaxLength(20)
+                            .HasColumnType("TEXT");
+
                         b1.Property<string>("Licence")
                             .IsRequired()
+                            .HasColumnType("TEXT");
+
+                        b1.Property<string>("MediaType")
+                            .HasMaxLength(100)
                             .HasColumnType("TEXT");
 
                         b1.Property<string>("SourceId")
@@ -895,6 +904,64 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                         b1.HasKey("SectionId");
 
                         b1.ToTable("Sections");
+
+                        b1.WithOwner()
+                            .HasForeignKey("SectionId");
+                    });
+
+                b.OwnsMany("Lapillos.Asset", "Media", b1 =>
+                    {
+                        b1.Property<int>("Id")
+                            .ValueGeneratedOnAdd()
+                            .HasColumnType("INTEGER");
+
+                        b1.Property<string>("Author")
+                            .HasColumnType("TEXT");
+
+                        b1.Property<int>("Height")
+                            .HasColumnType("INTEGER");
+
+                        b1.Property<string>("Key")
+                            .IsRequired()
+                            .HasColumnType("TEXT");
+
+                        b1.Property<string>("Kind")
+                            .IsRequired()
+                            .HasMaxLength(20)
+                            .HasColumnType("TEXT");
+
+                        b1.Property<string>("Licence")
+                            .IsRequired()
+                            .HasColumnType("TEXT");
+
+                        b1.Property<string>("MediaType")
+                            .HasMaxLength(100)
+                            .HasColumnType("TEXT");
+
+                        b1.Property<int>("SectionId")
+                            .HasColumnType("INTEGER");
+
+                        b1.Property<string>("SourceId")
+                            .IsRequired()
+                            .HasMaxLength(40)
+                            .HasColumnType("TEXT");
+
+                        b1.Property<string>("Title")
+                            .IsRequired()
+                            .HasColumnType("TEXT");
+
+                        b1.Property<string>("Url")
+                            .IsRequired()
+                            .HasColumnType("TEXT");
+
+                        b1.Property<int>("Width")
+                            .HasColumnType("INTEGER");
+
+                        b1.HasKey("Id");
+
+                        b1.HasIndex("SectionId");
+
+                        b1.ToTable("SectionMedia");
 
                         b1.WithOwner()
                             .HasForeignKey("SectionId");
@@ -922,6 +989,8 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     });
 
                 b.Navigation("Asset");
+
+                b.Navigation("Media");
 
                 b.Navigation("Sources");
 
