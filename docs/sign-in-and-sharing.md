@@ -7,7 +7,7 @@ the end.
 
 ## What is built
 
-The server's first seven slices. The first, the People, roles and modes, with the setup link and Links mode's sessions:
+The server's first seven slices, and locking a journey for editing. The first, the People, roles and modes, with the setup link and Links mode's sessions:
 
 - `SignIn:Mode`, `PublicUrl`, `AllowHttp` and `SessionDays`, and the refusals to start in [Settings](#settings).
   `Access:Enabled=true` now stops the server starting, with a message saying to use `SignIn:Mode=Access`.
@@ -260,6 +260,31 @@ The web app's side of slice 7, built, but for browser autofill:
 - `passkeyRefused`, `signInAgain`, `tooManyPasskeys`, `passkeyLimit` and `passkeysUnavailable` shown in the server's
   words.
 
+Locking a journey for editing, data version 22, as in [ADR 0012](adr/0012-locking-a-journey-for-editing.md):
+
+- `LockedById`, `LockedAt` and `LockedUntil` on each journey, as in [Data](#data).
+- `PUT /api/journeys/{id}/lock` and `DELETE /api/journeys/{id}/lock`, and `lock` in a journey's view.
+- Every route that changes what a journey holds refuses anyone but the lock's holder, the owner too, with 423
+  `locked`, as in [Who may do what](#who-may-do-what).
+
+What the routes do, for the web app:
+
+- `PUT /api/journeys/{id}/lock` locks the journey for the Person asking, or renews their own lock, and answers 200
+  with the lock, `{ by: { id, name }, since, until }`. Anyone who may edit the journey may: the owner, or anyone it is
+  shared with to edit. It is 403 `readOnly` for a journey shared to read, and 404 for one they can't read. When someone
+  else holds the lock it is 423 `locked`, with a `message` naming them, the owner included.
+- `DELETE /api/journeys/{id}/lock` unlocks it, 204, also when it isn't locked. The lock's holder may, and so may the
+  owner, whoever holds it. Anyone else who may edit is 423 `locked`. Access is checked as for locking.
+- A journey's view, from `GET /api/journeys/{id}`, has `lock`: `{ by: { id, name }, since, until }`, or null when it
+  isn't locked. A lock past its `until` is none. When `lock.by.id` isn't the view's `readerId`, the Person can't change
+  the journey until it is unlocked.
+- While another Person holds the lock, Explore, Tell me more, more topics, Question, own topic, highlight, write
+  afresh, restore a Version, delete a Concept and the goal are 423 `locked`, with a `message` naming who holds it,
+  before the writing limit, so a refused request counts against nothing. Everything else on the journey answers as
+  before. The holder's own changes renew the lock once half of it has gone.
+- A lock runs out 12 hours after it was taken or last renewed. Removing a Person lets go of their locks. Writing
+  already under way when a journey is locked finishes. An export, an import and the public link carry no lock.
+
 Closing the browser's own prompt says nothing, as nothing went wrong. The one-time offer comes after any sign-in by an
 invite, the setup link or a sign-in link, whether copied or emailed. The end-to-end tests make and use passkeys with
 Chrome's virtual authenticator, on the Links server at `http://localhost:5181`.
@@ -298,8 +323,9 @@ From Sean's answers on 13 December 2026:
 - **Roles**: admin, for settings, AI models and keys, Sources, People and invites; and reader.
 - **Journeys are private by default.** The owner can share one with the app's other People, to read or to edit. Once
   shared, it can't be unshared.
-- **Shared to edit: the last write wins.** No editing together live. Concept Versions keep the old text. Locking a
-  journey for editing may come later.
+- **Shared to edit: the last write wins**, unless someone locks the journey. No editing together live. Concept Versions
+  keep the old text. Locking is in [ADR 0012](adr/0012-locking-a-journey-for-editing.md): anyone who may edit locks it,
+  and then only they change it, the owner too, until they or the owner unlock it, or 12 hours pass.
 - **Public links**: read-only, for anyone, at a public address. Public Sources' text only, not Zotero's or a folder's,
   as an export without personal text. Public readers never cause a call to the AI. Never publicly editable.
 - **One set of AI keys** for the app. Someone with keys of their own can run their own copy.
@@ -412,6 +438,8 @@ There is always at least one admin who isn't removed: the server refuses a chang
 
 - `KnowledgeJourney.OwnerId` becomes the owning Person's `Id`, with a foreign key. The constant `me` goes.
 - `Sharing`: `Private`, `Read` or `Edit`, and `SharedAt`. It only ever widens.
+- `LockedById`, `LockedAt`, `LockedUntil`: who locked it for editing, when, and when the lock runs out. Empty while
+  it isn't locked. `LockedById` has a foreign key to People, and removing a Person empties it.
 - `PublicToken`: empty, or the public link's token, unique, stored as it is so the owner can copy the link again.
   `PublicSince`.
 - `Concept.ReaderId`: the Person who made it, beside the `Reader` name that is kept and exported. "Yours" is a Concept
@@ -559,9 +587,15 @@ The server works out, for each journey and Person, one of `Owner`, `Edit`, `Read
 | Where reading stopped, Visits (their own) | Yes | Yes | Yes | No | No |
 | Explore, Tell me more, more topics, Question, own topic, highlight, write afresh, restore a Version | Yes | Yes | No | No | No |
 | Export | Yes, with or without personal text | Without personal text | Without personal text | No | No |
+| Lock it for editing, or unlock their own lock | Yes | Yes | No | No | No |
+| Unlock anyone's lock | Yes | No | No | No | No |
 | Costs of the journey | Yes | No | No | No | No |
 | Share, turn the public link on or off | Yes | No | No | No | No |
 | Delete | Yes | No | No | No | No |
+
+While another Person holds a journey's lock, the rows above that change what it holds, and deleting a Concept, are
+refused with 423 `locked`, for its owner too. The rest, the owner's sharing, public link, archive and delete among them,
+aren't.
 
 **Admin only:** switching and testing AI models, updating a code repository, the held database's choices, the app's
 costs, People, invites and copied sign-in links, and the server's settings once they can be changed in the app.
@@ -773,7 +807,8 @@ database.
    the access table above, tested route by route.
 6. **Public links.** Built. The token, the public routes and their limit, the headers, and Access's bypass in the docs.
 7. **Passkeys.** Built. As in [Passkeys](#passkeys).
-8. **Later, if wanted:** OAuth as another way to accept an invite, locking a journey for editing.
+8. **Locking a journey for editing.** Built, as in [ADR 0012](adr/0012-locking-a-journey-for-editing.md).
+9. **Later, if wanted:** OAuth as another way to accept an invite.
 
 The web app's pages for each slice (sign-in, setup and invite pages, devices, People and invites, the sharing and public
 link controls, and the public page) are built locally with Claude Code, against these contracts.

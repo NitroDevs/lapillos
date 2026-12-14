@@ -255,6 +255,15 @@ partial class _20261214061927_CreateJourneys
                 b.Property<string>("Goal")
                     .HasColumnType("TEXT");
 
+                b.Property<DateTime?>("LockedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid?>("LockedById")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime?>("LockedUntil")
+                    .HasColumnType("TEXT");
+
                 b.Property<Guid>("OwnerId")
                     .HasColumnType("TEXT");
 
@@ -287,6 +296,8 @@ partial class _20261214061927_CreateJourneys
                     .HasColumnType("TEXT");
 
                 b.HasKey("Id");
+
+                b.HasIndex("LockedById");
 
                 b.HasIndex("PublicToken")
                     .IsUnique()
@@ -793,6 +804,11 @@ partial class _20261214061927_CreateJourneys
 
         modelBuilder.Entity("Lapillos.KnowledgeJourney", b =>
             {
+                b.HasOne("Lapillos.Person", null)
+                    .WithMany()
+                    .HasForeignKey("LockedById")
+                    .OnDelete(DeleteBehavior.Restrict);
+
                 b.HasOne("Lapillos.Person", null)
                     .WithMany()
                     .HasForeignKey("OwnerId")

@@ -27,9 +27,9 @@ public static class DataVersion
     /// everyone, to read or to change, and keeps each Person's own visits and reading place in it. Version 15 keeps each
     /// journey's public link, and version 16 each Person's passkeys. Version 17 keeps when a journey was archived, and version 18 each Concept's other names.
     /// Version 19 keeps a Section's sound, film and documents, and version 20 each Person's default Sources.
-    /// Version 21 keeps each journey's goal, in the database and in its file.
+    /// Version 21 keeps each journey's goal, in the database and in its file, and version 22 who locked it for editing.
     /// </summary>
-    public const int Current = 21;
+    public const int Current = 22;
 }
 
 /// <summary>One step from a version of the database to the next. It is run on a copy, which replaces the database only

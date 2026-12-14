@@ -102,6 +102,16 @@ public class KnowledgeJourney
     /// </summary>
     public DateTime? ArchivedAt { get; private set; }
     /// <summary>
+    /// The Person who locked it for editing, the one who may change it until it is unlocked. Empty while it isn't locked.
+    /// <see cref="JourneyLocks"/> takes and releases it, in one statement each, so that two People can't both take it: the
+    /// setters are for the database and tests alone.
+    /// </summary>
+    public Guid? LockedById { get; internal set; }
+    /// <summary>When it was locked. Empty while it isn't.</summary>
+    public DateTime? LockedAt { get; internal set; }
+    /// <summary>When the lock runs out by itself, unless its holder renews it. A lock past this time holds no more.</summary>
+    public DateTime? LockedUntil { get; internal set; }
+    /// <summary>
     /// Where each Person's reading stopped, one each. <see cref="LapillosDb.FindJourneyAsync"/> loads only the reading
     /// Person's.
     /// </summary>

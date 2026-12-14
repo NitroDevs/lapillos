@@ -65,13 +65,17 @@ public record HighlightRequest(string? Highlight, int Section, int Start);
 /// <param name="Sharing">Who else may read it: <c>private</c>, <c>read</c> or <c>edit</c>, with every Person.</param>
 /// <param name="PublicLink">Its public link, for its owner only, while it is on.</param>
 /// <param name="ArchivedAt">When its owner archived it, shown to the owner alone. Empty while it isn't archived.</param>
+/// <param name="Lock">
+/// Who locked it for editing, and until when. While another Person holds it, the reading Person can't change it, even as
+/// its owner. Empty while it isn't locked.
+/// </param>
 public record JourneyView(
     Guid Id, string RootId, string? LastReadId, bool UseWikipedia,
     IEnumerable<ConceptView> Concepts, IEnumerable<CrossLinkView> CrossLinks, bool UseZotero = false, string? Reader = null,
     IReadOnlyList<string>? Sources = null, Guid? ReaderId = null, OwnerView? Owner = null,
     [property: JsonConverter(typeof(CamelCaseEnum<JourneyAccess>))] JourneyAccess Access = JourneyAccess.Owner,
     [property: JsonConverter(typeof(CamelCaseEnum<Sharing>))] Sharing Sharing = Sharing.Private, PublicLinkView? PublicLink = null,
-    DateTime? ArchivedAt = null, string? Goal = null);
+    DateTime? ArchivedAt = null, string? Goal = null, JourneyLockView? Lock = null);
 /// <param name="Writing">True until everything asked for has been written and saved, Related Topics included.</param>
 /// <param name="Reader">The reader who thought of it, when one was named.</param>
 /// <param name="ReaderId">The Person who thought of it. Empty for the AI's, and in a journey imported from a file.</param>
@@ -336,7 +340,8 @@ public static class JourneyEndpoints
                 : SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.WhoseInvalid, "Ask for whose=mine or whose=shared."));
 
         journeys.MapGet("{id:guid}", async (
-            Guid id, JourneyWriter writer, LapillosDb db, CurrentPerson me, SignInSettings settings, CancellationToken ct) =>
+            Guid id, JourneyWriter writer, LapillosDb db, CurrentPerson me, SignInSettings settings, TimeProvider time,
+            CancellationToken ct) =>
         {
             if (await writer.FindAsync(id, me.Id) is not { } journey)
             {
@@ -344,7 +349,10 @@ public static class JourneyEndpoints
             }
 
             var names = await JourneyAccessRules.NamesAsync(db, [journey.OwnerId], ct);
-            var view = View.Of(journey, me, new OwnerView(journey.OwnerId, names.GetValueOrDefault(journey.OwnerId, "")));
+            var view = View.Of(journey, me, new OwnerView(journey.OwnerId, names.GetValueOrDefault(journey.OwnerId, ""))) with
+            {
+                Lock = await JourneyLocks.ViewAsync(db, JourneyLocks.Of(journey, time.GetUtcNow().UtcDateTime), ct),
+            };
             // Only the owner sees the public link: it is theirs to give out or turn off.
             if (journey.OwnerId == me.Id && journey is { PublicToken: { } token, PublicSince: { } since })
             {
@@ -380,7 +388,7 @@ public static class JourneyEndpoints
             !KnowledgeJourney.GoalFrom(request.Goal, out string? goal)
                 ? GoalInvalid()
                 : await writer.SetGoalAsync(id, me.Id, goal) ? Results.NoContent() : Results.NotFound())
-            .RequireJourney(JourneyAccess.Owner);
+            .RequireJourney(JourneyAccess.Owner, heedLock: true);
 
         // Archives the journey, or brings it back to the library's main list. Nothing in it changes.
         journeys.MapPut("{id:guid}/archived", async (Guid id, ArchiveRequest request, JourneyWriter writer, CurrentPerson me) =>
@@ -450,7 +458,7 @@ public static class JourneyEndpoints
                     "Part of this branch is being written. Try again once it's done."),
                 _ => Results.NotFound(),
             })
-            .RequireJourney(JourneyAccess.Owner);
+            .RequireJourney(JourneyAccess.Owner, heedLock: true);
 
         journeys.MapPost("{id:guid}/concepts/{conceptId}/versions/{version:int}/restore", async (
             Guid id, string conceptId, int version, JourneyWriter writer, LapillosDb db, CurrentPerson me, CancellationToken ct) =>
@@ -461,6 +469,9 @@ public static class JourneyEndpoints
                 _ => Results.NotFound(),
             })
             .RequireJourney(JourneyAccess.Edit);
+
+        // Locking it for editing, and unlocking it.
+        journeys.MapJourneyLocks();
 
         // The requests that ask the model to write, and cost money. Each counts against the writing limit.
         MapAsk("explore", RequestKind.Explore);

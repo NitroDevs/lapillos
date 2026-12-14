@@ -84,11 +84,20 @@ public partial class _20261214061927_CreateJourneys : Migration
                 SharedAt = table.Column<DateTime>(type: "TEXT", nullable: true),
                 PublicToken = table.Column<string>(type: "TEXT", maxLength: 43, nullable: true),
                 PublicSince = table.Column<DateTime>(type: "TEXT", nullable: true),
-                ArchivedAt = table.Column<DateTime>(type: "TEXT", nullable: true)
+                ArchivedAt = table.Column<DateTime>(type: "TEXT", nullable: true),
+                LockedById = table.Column<Guid>(type: "TEXT", nullable: true),
+                LockedAt = table.Column<DateTime>(type: "TEXT", nullable: true),
+                LockedUntil = table.Column<DateTime>(type: "TEXT", nullable: true)
             },
             constraints: table =>
             {
                 table.PrimaryKey("PK_Journeys", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_Journeys_People_LockedById",
+                    column: x => x.LockedById,
+                    principalTable: "People",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
                 table.ForeignKey(
                     name: "FK_Journeys_People_OwnerId",
                     column: x => x.OwnerId,
@@ -597,6 +606,11 @@ public partial class _20261214061927_CreateJourneys : Migration
             name: "IX_JourneyReadings_PersonId",
             table: "JourneyReadings",
             column: "PersonId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Journeys_LockedById",
+            table: "Journeys",
+            column: "LockedById");
 
         migrationBuilder.CreateIndex(
             name: "IX_Journeys_OwnerId_UpdatedAt",

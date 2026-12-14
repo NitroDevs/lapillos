@@ -417,6 +417,8 @@ public static class PeopleEndpoints
 
         await db.Sessions.Where(s => s.PersonId == id).ExecuteDeleteAsync(ct);
         await db.SignInLinks.Where(l => l.PersonId == id && l.UsedAt == null).ExecuteDeleteAsync(ct);
+        // Nobody else could change a journey they had locked, and they can't unlock it any more.
+        await JourneyLocks.ReleaseAllAsync(db, id, ct);
         await transaction.CommitAsync(ct);
 
         if (id == me.Id && settings.Mode == SignInMode.Links)
