@@ -58,9 +58,10 @@ public record PublicLinkView(string Link, DateTime Since, bool PersonalText);
 /// <param name="Name">The starting Concept's name.</param>
 /// <param name="Sources">The ids of the Sources its Sections are written from, in order.</param>
 /// <param name="UpdatedAt">When what it holds last changed.</param>
+/// <param name="Goal">What its owner wants it to help them understand, as they typed it. Empty for an organic journey.</param>
 public record PublicJourneyView(
     string Name, string RootId, Subject? Subject, IReadOnlyList<string> Sources, DateTime UpdatedAt,
-    IReadOnlyList<ConceptView> Concepts, IReadOnlyList<CrossLinkView> CrossLinks);
+    IReadOnlyList<ConceptView> Concepts, IReadOnlyList<CrossLinkView> CrossLinks, string? Goal = null);
 
 /// <summary>Why a request about a public link was refused, as the api answers it.</summary>
 public static class PublicLinkCodes
@@ -273,7 +274,8 @@ public static class PublicLinks
         return new(root.Name, View.Id(root), journey.Subject, journey.Sources, journey.UpdatedAt,
             [.. shown.Select(PublicConcept)],
             [.. journey.CrossLinks.Where(l => l.From is not null && l.To is not null && shown.Contains(l.From) && shown.Contains(l.To))
-                .Select(View.Of)]);
+                .Select(View.Of)],
+            journey.Goal);
     }
 
     private static ConceptView PublicConcept(Concept c) => View.Of(c) with

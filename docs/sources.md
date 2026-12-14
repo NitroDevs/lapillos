@@ -170,7 +170,8 @@ it reads in `includes`. It is one Source for the whole list: a reader ticks it o
   `Sources:Websites:LiveSearch` is `true`. Anthropic's is always live.
 
 Before each piece of text, the server asks the provider once, with the search as its only tool and at most two
-searches, for the three pages that explain the Concept best, with the reader's question when there is one. It keeps
+searches, for the three pages that explain the Concept best, with the reader's question when there is one and the
+journey's [goal](using-the-app.md#a-journeys-goal) when it has one. It keeps
 only https addresses on the sites. Then the server reads each page itself, at most 2 MB of HTML, following at most two
 redirects and only to the sites, and keeps only its words: no scripts, menus, headers, footers, forms, links or images,
 and only the page's main part where it marks one. From each page it gives the model the opening part and the part that

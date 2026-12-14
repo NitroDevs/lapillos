@@ -58,6 +58,7 @@ public sealed class JourneySharingTests : IAsyncDisposable
         new(HttpMethod.Put, $"/api/journeys/{id}/public", null, JourneyAccess.Owner),
         new(HttpMethod.Delete, $"/api/journeys/{id}/public", null, JourneyAccess.Owner),
         new(HttpMethod.Put, $"/api/journeys/{id}/archived", new { archived = true }, JourneyAccess.Owner),
+        new(HttpMethod.Put, $"/api/journeys/{id}/goal", new { goal = "How it formed" }, JourneyAccess.Owner),
         new(HttpMethod.Delete, $"/api/journeys/{id}/concepts/{root}", null, JourneyAccess.Owner),
         new(HttpMethod.Delete, $"/api/journeys/{id}", null, JourneyAccess.Owner, Changes: true),
     ];

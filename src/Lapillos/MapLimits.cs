@@ -15,6 +15,8 @@ public static partial class MapLimits
     public const int StartName = 200;
     /// <summary>Why a Related Topic is worth a look: at most 7 words asked for.</summary>
     public const int Why = 80;
+    /// <summary>A journey's goal, typed by its owner: one line on what they want the journey to help them understand.</summary>
+    public const int Goal = 300;
     /// <summary>How many other names a Concept keeps.</summary>
     public const int OtherNames = 5;
 

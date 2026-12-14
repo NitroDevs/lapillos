@@ -52,9 +52,10 @@ public record JourneyExport(
     /// <param name="UseWikipedia">Whether <paramref name="Sources"/> holds Wikipedia. Kept for files before version 9.</param>
     /// <param name="UseZotero">Whether <paramref name="Sources"/> holds Zotero. Kept for files before version 9.</param>
     /// <param name="Sources">The ids of the Sources its Sections are written from, in order. Not before version 9.</param>
+    /// <param name="Goal">What its owner wanted it to help them understand. Empty for an organic one, and before version 21.</param>
     public record JourneyPart(
         Guid Id, string Name, DateTime StartedAt, DateTime UpdatedAt, Subject? Subject, bool UseWikipedia, string? LastReadConceptId,
-        bool UseZotero, IReadOnlyList<string>? Sources = null);
+        bool UseZotero, IReadOnlyList<string>? Sources = null, string? Goal = null);
 
     /// <param name="Origin">Whether the reader or the AI thought of it.</param>
     /// <param name="Status">Unexplored or Reading. Text still being written is not saved, so it is not here.</param>
@@ -154,7 +155,8 @@ public record JourneyExport(
     public static JourneyExport Of(KnowledgeJourney journey, DateTime now, bool personalText = true, Guid? personId = null) => new(
         FormatName, CurrentVersion, now,
         new(journey.Id, journey.Root.Name, journey.StartedAt, journey.UpdatedAt, journey.Subject, journey.UseWikipedia,
-            journey.LastReadBy(personId ?? journey.OwnerId) is { } id ? View.Id(id) : null, journey.UseZotero, journey.Sources),
+            journey.LastReadBy(personId ?? journey.OwnerId) is { } id ? View.Id(id) : null, journey.UseZotero, journey.Sources,
+            journey.Goal),
         [.. journey.Concepts.Select(c => new ConceptPart(
             View.Id(c), c.Name, c.Why, c.Parent is null ? null : View.Id(c.Parent), c.Origin, c.Side, c.Tone,
             c.ExploredAt is null ? ExplorationStatus.Unexplored : ExplorationStatus.Reading, c.Summary,

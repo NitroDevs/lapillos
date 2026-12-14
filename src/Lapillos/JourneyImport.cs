@@ -178,8 +178,12 @@ public static partial class JourneyImport
             .. file.Journey.UseWikipedia ? [WikipediaSource.Id] : Array.Empty<string>(),
             .. file.Journey.UseZotero ? [ZoteroSource.Id] : Array.Empty<string>()];
         Require(named.Count <= MaxSources, $"A journey uses at most {MaxSources} Sources.");
+        Require(file.Journey.Goal is null || (file.Journey.Goal.Trim().Length > 0 && file.Journey.Goal == file.Journey.Goal.Trim()
+            && MapLimits.Fits(file.Journey.Goal, MapLimits.Goal)),
+            $"The journey's goal is one line of at most {MapLimits.Goal} characters, with no web address.");
         var journey = KnowledgeJourney.Imported(
-            ownerId, Utc(file.Journey.StartedAt), now, named.Select(SourceCatalog.IdOf).OfType<string>().Where(usable.Contains), file.Journey.Subject);
+            ownerId, Utc(file.Journey.StartedAt), now, named.Select(SourceCatalog.IdOf).OfType<string>().Where(usable.Contains), file.Journey.Subject,
+            file.Journey.Goal);
 
         // The file's ids mean something only inside the file.
         var concepts = new Dictionary<string, Concept>(StringComparer.Ordinal);

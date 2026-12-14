@@ -120,6 +120,11 @@ cited, nothing suitable, or why it gave nothing (unreachable, too slow, limited)
 The Sources a Person usually writes from, which the start page ticks for them and a new journey copies when it names
 none. Each Person's own; changing them never changes a journey.
 
+**Goal**:
+What a Knowledge Journey's owner wants it to help them understand, in one line of their own words, which the AI keeps in
+mind as it writes each Section and offers Related Topics. A journey without one explores organically, the default.
+_Avoid_: Mode, purpose
+
 **Passage**:
 A numbered piece of a Source, such as part of a Wikipedia article or a reference's abstract in Zotero, that the
 server fetches and gives the model before it writes. The model cites it by its number, and the server keeps only

@@ -18,9 +18,13 @@ namespace Lapillos;
 /// <param name="Picture">
 /// A Picture to name the Concept from. <paramref name="Concept"/> is then the reader's question about it, if any.
 /// </param>
+/// <param name="Goal">
+/// What the reader wants the journey to help them understand, in one line, which the AI keeps in mind as it grows the
+/// journey. Empty for an organic journey, the default.
+/// </param>
 public record StartRequest(
     string? Concept, bool UseWikipedia = false, bool UseZotero = false, IReadOnlyList<string>? Sources = null, ConceptAnchor? Anchor = null,
-    PictureUpload? Picture = null)
+    PictureUpload? Picture = null, string? Goal = null)
 {
     /// <summary>Whether the request names no Sources at all, so that the journey starts with the reader's defaults.</summary>
     public bool NamesNoSources => Sources is null && !UseWikipedia && !UseZotero;
@@ -38,6 +42,8 @@ public record LastReadRequest(string ConceptId);
 public record ConceptDeletionView(IReadOnlyList<string> Deleted, string OpenId);
 /// <param name="Archived">True to archive the journey, false to bring it back to the library's main list.</param>
 public record ArchiveRequest(bool? Archived);
+/// <param name="Goal">The journey's new goal, in one line, or empty to clear it and explore organically.</param>
+public record GoalRequest(string? Goal);
 /// <param name="Sharing"><c>read</c> or <c>edit</c>. Sharing only widens, so <c>private</c> is never taken.</param>
 public record SharingRequest([property: JsonConverter(typeof(CamelCaseEnum<Sharing>))] Sharing? Sharing);
 
@@ -65,7 +71,7 @@ public record JourneyView(
     IReadOnlyList<string>? Sources = null, Guid? ReaderId = null, OwnerView? Owner = null,
     [property: JsonConverter(typeof(CamelCaseEnum<JourneyAccess>))] JourneyAccess Access = JourneyAccess.Owner,
     [property: JsonConverter(typeof(CamelCaseEnum<Sharing>))] Sharing Sharing = Sharing.Private, PublicLinkView? PublicLink = null,
-    DateTime? ArchivedAt = null);
+    DateTime? ArchivedAt = null, string? Goal = null);
 /// <param name="Writing">True until everything asked for has been written and saved, Related Topics included.</param>
 /// <param name="Reader">The reader who thought of it, when one was named.</param>
 /// <param name="ReaderId">The Person who thought of it. Empty for the AI's, and in a journey imported from a file.</param>
@@ -183,14 +189,14 @@ public static class View
     public static JourneyView Of(KnowledgeJourney journey, string? reader = null) => new(
         journey.Id, Id(journey.Root), journey.LastReadBy(journey.OwnerId) is { } id ? Id(id) : null, journey.UseWikipedia,
         journey.Concepts.Select(Of), journey.CrossLinks.Select(Of), journey.UseZotero, reader, journey.Sources, journey.OwnerId,
-        Sharing: journey.Sharing, ArchivedAt: journey.ArchivedAt);
+        Sharing: journey.Sharing, ArchivedAt: journey.ArchivedAt, Goal: journey.Goal);
 
     /// <summary>The map as one Person sees it: where their own reading stopped, and what they may do with it.</summary>
     public static JourneyView Of(KnowledgeJourney journey, CurrentPerson reader, OwnerView owner) => new(
         journey.Id, Id(journey.Root), journey.LastReadBy(reader.Id) is { } id ? Id(id) : null, journey.UseWikipedia,
         journey.Concepts.Select(Of), journey.CrossLinks.Select(Of), journey.UseZotero, reader.ReaderName, journey.Sources, reader.Id,
         owner, JourneyAccessRules.Of(journey, reader.Id), journey.Sharing,
-        ArchivedAt: journey.OwnerId == reader.Id ? journey.ArchivedAt : null);
+        ArchivedAt: journey.OwnerId == reader.Id ? journey.ArchivedAt : null, Goal: journey.Goal);
 
     public static ConceptView Of(Concept c) => new(
         Id(c), c.Name, c.Why, c.Parent is null ? null : Id(c.Parent), c.Origin, c.Side, c.Tone, c.Status, c.Summary, c.OpenedAt is not null, c.IsWriting,
@@ -234,6 +240,9 @@ public static class JourneyEndpoints
         Converters = { new JsonStringEnumConverter() },
     };
 
+    private static IResult GoalInvalid() => SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.GoalInvalid,
+        $"Give the goal as one line of at most {MapLimits.Goal} characters, with no web address.");
+
     public static void MapJourneys(this IEndpointRouteBuilder app)
     {
         // Searches the Person's own journeys and those shared with everyone, and says whose each result is.
@@ -247,6 +256,10 @@ public static class JourneyEndpoints
             ILanguageModel model, Spending spending, LapillosDb db) =>
         {
             string? name = request.Concept;
+            if (!KnowledgeJourney.GoalFrom(request.Goal, out string? goal))
+            {
+                return GoalInvalid();
+            }
             // A reader's journey can't use personal Sources, unless one is open to everyone.
             var grant = access.For(me);
             // A request that names no Sources gets the reader's defaults, copied now, so changing them later changes nothing here.
@@ -302,7 +315,7 @@ public static class JourneyEndpoints
             }
 
             string? reader = me.ReaderName;
-            var journey = await writer.StartAsync(name, me.Id, chosen, reader, request.Anchor);
+            var journey = await writer.StartAsync(name, me.Id, chosen, reader, request.Anchor, goal);
             // What naming it cost goes with the starting Concept.
             await spending.RecordAsync(used, me.Id, journey.Id, journey.Root.Id, RequestKind.Picture);
             return Results.Json(View.Of(journey, me, new OwnerView(me.Id, me.Name)), Json);
@@ -361,6 +374,13 @@ public static class JourneyEndpoints
                 true => Results.NoContent(),
             };
         }).RequireJourney(JourneyAccess.Owner);
+
+        // Sets or clears what the journey is for. Only its owner may: editors write toward the owner's goal.
+        journeys.MapPut("{id:guid}/goal", async (Guid id, GoalRequest request, JourneyWriter writer, CurrentPerson me) =>
+            !KnowledgeJourney.GoalFrom(request.Goal, out string? goal)
+                ? GoalInvalid()
+                : await writer.SetGoalAsync(id, me.Id, goal) ? Results.NoContent() : Results.NotFound())
+            .RequireJourney(JourneyAccess.Owner);
 
         // Archives the journey, or brings it back to the library's main list. Nothing in it changes.
         journeys.MapPut("{id:guid}/archived", async (Guid id, ArchiveRequest request, JourneyWriter writer, CurrentPerson me) =>

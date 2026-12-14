@@ -31,6 +31,22 @@ public sealed class PublicLinkTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task The_link_shows_the_owners_goal_and_only_the_owner_changes_it()
+    {
+        var app = await StartWithAdminAsync();
+        var bea = await AddPersonAsync(app, "Bea", "bea@example.com");
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        await ExploreAsync(app.Client, id, root);
+        Assert.Equal(HttpStatusCode.NoContent, (await app.Client.PutAsJsonAsync($"/api/journeys/{id}/goal", new { goal = "How lava shapes islands" })).StatusCode);
+        await ShareAsync(app.Client, id, "edit");
+        string link = (await PutJsonAsync(app.Client, $"/api/journeys/{id}/public")).GetProperty("link").GetString()!;
+
+        Assert.Equal("How lava shapes islands", (await GetJsonAsync(Anyone(app), $"/api/public/{Token(link)}")).GetProperty("goal").GetString());
+        Assert.Equal("How lava shapes islands", (await GetJsonAsync(bea, $"/api/journeys/{id}")).GetProperty("goal").GetString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await bea.PutAsJsonAsync($"/api/journeys/{id}/goal", new { goal = "Something else" })).StatusCode);
+    }
+
+    [Fact]
     public async Task The_owner_turns_a_link_on_and_gets_the_same_one_until_they_turn_it_off()
     {
         var app = await StartWithAdminAsync();
