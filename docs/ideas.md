@@ -101,13 +101,21 @@ exported. It could:
   Source's item;
 - bring in a Concept with no link yet, joined to the journey later by a bridge.
 
-**Proposed** (14 December 2026), not yet agreed. Built in three steps, the first useful on its own.
+**Proposed** (14 December 2026), with who may chat, Sources and privacy agreed the same day. Built in three steps,
+the first useful on its own.
 
 **First step: the chat, and adding a Concept from it.**
 
 - **What it is.** A new glossary term, **Chat**: a conversation beside the map about one Concept. Unlike a Question,
-  nothing said there joins the Concept's text. Each Person has their own Chat at each Concept, private even on a shared
-  journey, as their Visits are. It is kept, but left out of the journey file, the public link and search.
+  nothing said there joins the Concept's text.
+- **Private to its Person.** Each Person has their own Chat at each Concept, as they have their own Visits. Nobody
+  else sees it: not the Owner, not others the journey is shared with, not an admin. An admin sees only what Chats
+  cost, in Costs, as for any request. A Chat is kept on the server, but left out of the journey file, the public link
+  and search. What a Chat turns up reaches others only as a Concept added from it, which needs edit access.
+- **When others' Chats go.** Chats at a journey another Person owns go when the Owner deletes the journey or the
+  Concept they are about. Before deleting the journey, the Owner is told how many other People have Chats in it, but
+  never what they said. Sharing only ever widens, so it never takes a Chat away. A removed Person's Chats are deleted
+  with their private journeys.
 - **Where it shows.** "Chat" beside "Tell me more" and "More topics" opens a panel on the right of the map. The map
   gives way so that the open stone stays in view. The panel follows the open Concept, showing that Concept's Chat. Esc
   closes it and goes back to the text. On a phone it fills the screen, as the open Concept does.
@@ -116,9 +124,18 @@ exported. It could:
   far, up to about 24,000 characters (the oldest messages are dropped first), and the new message. All of it goes in
   fenced as material, never instructions, as it may come from someone else's shared journey. The model may digress.
   Its rules ask it to say when it is guessing.
-- **No Sources in the first step.** Replies cite nothing, and the panel says so ("From the model, not checked against
-  Sources"). Fetching passages for each message would make every reply slower and dearer. It can come later, using the
-  reader's message as the Source query.
+- **Sources, if the Chat asks for them.** Each Chat has a "Draw on Sources" switch, off by default and kept with
+  the Chat.
+  - Off, replies cite nothing, and the panel says so ("From the model, not checked against Sources").
+  - On, each message first fetches passages from the journey's Sources, with the reader's message as the query, as a
+    Question does. The reply cites them with the same small numbers and notes as a Concept's text.
+  - Each reply keeps the Passages it cites. Replies written with the switch off stay uncited.
+  - Sources make each reply slower to start, by up to the Sources' wait. They also make it dearer: up to 24,000
+    characters of passages go with every message. The switch says so.
+  - The Sources are the journey's, as the chatting Person may use them. On a shared journey, a reader's own Zotero
+    library, never the Owner's.
+  - Fetching and citing reuse `ConceptGenerator`'s reading of Sources and its `CitationFilter`, moved where both can
+    call them.
 - **No change to the AI seam.** `ILanguageModel.StreamTextAsync(instructions, input)` already serves: the server
   writes the Chat so far into the input, so no provider changes. A `ConceptChat` class beside `ConceptGenerator`
   builds the input. It streams the reply as NDJSON, as a Question's answer does, and saves both messages once the
@@ -126,18 +143,22 @@ exported. It could:
 - **Routes.**
   - `GET` and `DELETE /api/journeys/{id}/concepts/{conceptId}/chat` read and clear the Person's own Chat.
   - `POST` adds a message: at most 2,000 characters, and an answer of `409` while a reply is still being written.
-  - Read access is enough to chat: a Chat changes nothing in the journey. Not on public links, which never reach the AI.
-- **Kept as.** `ChatMessage` rows: journey, Concept, Person, when, who spoke (the reader or the model), the text, and
-  the model's name. They are deleted with their journey or Concept, or when their Person is removed. Deleting one
-  Concept, now being built, must take its Chats with it.
+  - `PUT .../chat/sources` turns Sources on or off for the Chat.
+  - A signed-in Person with read access may chat, at their own cost, as a Chat changes nothing in the journey. Public
+    links never may: they have no Person, and never reach the AI.
+- **Kept as.**
+  - A `Chat` row: journey, Concept, Person, and whether it draws on Sources.
+  - Its `ChatMessage` rows: when, who spoke (the reader or the model), the text, the model's name, and the cited
+    Passages.
+  - They are deleted as above. Deleting one Concept, now being built, must take its Chats with it.
 - **What it costs.** Each reply is a Model Call of the new kind `RequestKind.Chat`. It is counted at the Concept,
   shown in Costs, and counted against the writing limit like a Question. The input grows with the Chat, so a long Chat
-  costs more per message; the 24,000-character cap holds that to about a Concept's worth.
-- **Adding a Concept from it.** Select words in a reply, as in a Concept's text, to explore them. This makes one
-  naming call, as a Highlight does, that also picks the best parent from the explored Concepts, the Concept the Chat is
-  about included. The new Concept joins the map Unexplored under that parent, marked Yours, with a new Origin, Chat. It
-  lands where it fits, not under the Concept you chatted at. A note in the panel says where ("Added under Tephra") and
-  leads there.
+  costs more per message; the 24,000-character cap holds that to about a Concept's worth. Sources add their passages.
+- **Adding a Concept from it.** With edit access, select words in a reply, as in a Concept's text, to explore them.
+  This makes one naming call, as a Highlight does, that also picks the best parent from the explored Concepts, the
+  Concept the Chat is about included. The new Concept joins the map Unexplored under that parent, marked Yours, with a
+  new Origin, Chat. It lands where it fits, not under the Concept you chatted at. A note in the panel says where
+  ("Added under Tephra") and leads there.
 
 **Second step: a journey started from a Chat.** "Start a journey from here" in a reply's selection menu starts a
 journey in the background, with the same Sources, and anchored to a Source's item when the Concept is. A new
@@ -148,12 +169,7 @@ journey's Start leads back. This needs the library to show such links, so it wai
 Concept with no parent would be a second root, a new kind of map and a new layout. Wait for a real need. A Concept that
 fits nowhere can go under the Concept the Chat is about, as the first step does.
 
-**Still to settle:**
-
-- Should a reader with read access to a shared journey chat at its Concepts, at their own cost? Or is chat for those
-  who can edit only?
-- Should a Chat bring Sources in, and so cite, from the first step?
-- Should Chats go in the journey file for the Owner's own backups, though never in a file meant for sharing?
+**Later, if wanted:** a Person's own export of their Chats, apart from the journey file, which is made to be shared.
 
 ### More
 
