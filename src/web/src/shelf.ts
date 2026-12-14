@@ -40,6 +40,8 @@ export interface LibraryView extends LibraryFilter {
   search: string;
   sort: JourneySort;
   whose: Whose;
+  /** The reader's archived journeys, in place of the rest. Their own only. */
+  archived: boolean;
 }
 
 export const WHOLE_LIBRARY: LibraryView = {
@@ -48,6 +50,7 @@ export const WHOLE_LIBRARY: LibraryView = {
   age: null,
   sort: "Latest",
   whose: "mine",
+  archived: false,
 };
 
 const oneOf = <K extends string>(
@@ -62,12 +65,15 @@ export function libraryIn(where: {
 }): LibraryView | null {
   if (!/^\/journeys\/?$/.test(where.pathname)) return null;
   const asked = new URLSearchParams(where.search);
+  const whose = asked.get("whose") === "shared" ? "shared" : "mine";
   return {
     search: asked.get("q") ?? "",
     subject: oneOf(SUBJECTS, asked.get("subject")),
     age: oneOf(AGES, asked.get("age")),
     sort: oneOf(SORTS, asked.get("sort")) ?? "Latest",
-    whose: asked.get("whose") === "shared" ? "shared" : "mine",
+    whose,
+    // Only the reader's own journeys are archived.
+    archived: whose === "mine" && asked.get("archived") === "true",
   };
 }
 
@@ -77,9 +83,11 @@ export function addressOfLibrary({
   age,
   sort,
   whose,
+  archived,
 }: LibraryView) {
   const asked = new URLSearchParams();
   if (whose === "shared") asked.set("whose", whose);
+  else if (archived) asked.set("archived", "true");
   if (search) asked.set("q", search);
   if (subject) asked.set("subject", subject);
   if (age) asked.set("age", age);

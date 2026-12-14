@@ -68,6 +68,8 @@ export interface ConceptView {
   reader?: string | null;
   /** The Person who made it: the owner for the root, null for the AI's topics and in an imported journey. */
   readerId?: string | null;
+  /** Other names it is known by, such as a synonym or an older name, which search finds it by too. */
+  otherNames?: string[] | null;
 }
 
 /** Joins two Concepts that are not parent and child. Reads as "from label to". */
@@ -109,17 +111,28 @@ export interface PassageView {
   citationKey?: string | null;
   /** Through a public link, a Passage from the owner's own Sources has its title and reference, but no text. */
   textKeptBack?: boolean;
+  /** Who it is by, or where: a Zotero reference's authors, a trusted website, or an MCP server's name. */
+  byline?: string | null;
 }
 
-/** The main image of the Wikipedia article a Section draws on. Its addresses come from the server. */
+/** How an Asset is shown: a picture, sound or film to play, or a document to open in a tab of its own. */
+export type AssetKind = "Image" | "Audio" | "Video" | "Document";
+
+/** The main image of the Wikipedia article a Section draws on, or a recording, film or PDF from it. Its addresses come from the server. */
 export interface AssetView {
   article: string;
   url: string;
+  /** 0 where there is none, as for sound. */
   width: number;
   height: number;
   author: string | null;
   licence: string;
+  /** The file's page, with who made it and its licence. */
   pageUrl: string;
+  /** Image when the server leaves it out. */
+  kind?: AssetKind;
+  /** Such as audio/ogg, video/webm or application/pdf, where its Source named one. */
+  mediaType?: string | null;
 }
 
 /** One piece of a Concept's text, with the Passages it cites. */
@@ -138,6 +151,8 @@ export interface SectionView {
   topic?: TopicView | null;
   highlights?: HighlightView[];
   asset?: AssetView | null;
+  /** Up to three sounds, films and documents that go with the first text. Null when there are none. */
+  media?: AssetView[] | null;
   /** The model that wrote it, as its provider names it. Missing while it is being written. */
   model?: string | null;
   /** The provider that wrote it, where that was recorded. */
@@ -168,6 +183,10 @@ export interface JourneyView {
   publicLink?: PublicLink | null;
   /** Set when the journey is shown through a public link: its Sections come from the public routes. */
   publicToken?: string;
+  /** When its owner archived it, for the owner alone. Null while it isn't archived. */
+  archivedAt?: string | null;
+  /** What its owner wants it to help them understand, in one line. Null for an organic journey. */
+  goal?: string | null;
 }
 
 /** A journey's public link: an address anyone can read it at, with no sign-in. */
@@ -188,6 +207,7 @@ export interface PublicJourneyView {
   updatedAt: string;
   concepts: ConceptView[];
   crossLinks: CrossLink[];
+  goal?: string | null;
 }
 
 /** A journey's owner. A Person with no name yet has "". */
@@ -233,6 +253,10 @@ export interface SearchResult {
   exploredAt: string;
   whose?: Whose;
   owner?: Owner | null;
+  /** The reader's own journey, archived. */
+  archived?: boolean;
+  /** The Concept's other name that matched, when it was found by one. */
+  alsoCalled?: string | null;
 }
 
 /** The broad field a journey belongs to, judged by the AI from its starting Concept. */
@@ -268,6 +292,9 @@ export interface JourneySummary {
   owner?: Owner | null;
   access?: JourneyAccess;
   sharing?: Sharing;
+  /** When the reader archived it, in their own library only. */
+  archivedAt?: string | null;
+  goal?: string | null;
 }
 
 export interface LibraryPage {
@@ -276,6 +303,8 @@ export interface LibraryPage {
   /** How many each Subject has, whichever one was asked for. */
   subjects: { subject: Subject | null; count: number }[];
   journeys: JourneySummary[];
+  /** How many of the reader's own journeys are archived, whatever Subject or age is picked. */
+  archived?: number;
 }
 
 export interface LibraryFilter {
@@ -283,6 +312,8 @@ export interface LibraryFilter {
   age: JourneyAge | null;
   /** The Person's own journeys unless asked for those shared with them. Search looks in both. */
   whose?: Whose;
+  /** The archived journeys, in place of the rest. */
+  archived?: boolean;
 }
 
 export type ConceptEvent =
@@ -295,6 +326,7 @@ export type ConceptEvent =
       zotero?: SourceUse;
       passages: PassageView[];
       asset: AssetView | null;
+      media?: AssetView[] | null;
       model?: string | null;
       provider?: string | null;
     }
@@ -921,19 +953,31 @@ export interface PictureUpload {
  * Starts a journey written from the Sources named, by their ids, in the order the server lists them. With a Picture,
  * the AI names the starting Concept from it, and the concept given is the reader's question about it, if any.
  */
+/** With a goal, the AI keeps it in mind as the journey grows. A refusal, such as a goal it won't take, is in the server's words. */
 export const startJourney = async (
   concept: string,
   sources: string[] = [],
   picture?: PictureUpload,
+  goal?: string,
 ): Promise<JourneyView> =>
   (
-    await call("", { method: "POST", json: { concept, sources, picture } })
+    await answer("/api/journeys", {
+      method: "POST",
+      json: { concept, sources, picture, goal: goal?.trim() || undefined },
+    })
   ).json();
+
+/** The longest goal the server takes. */
+export const LONGEST_GOAL = 300;
 
 /** One Source this server can read, from its manifest. */
 export interface SourceManifest {
   id: string;
   name: string;
+  /** What it holds on this server, such as the sites or MCP servers it reads. Missing for most. */
+  includes?: string[] | null;
+  /** How long a Section waits for it, in seconds. */
+  waitSeconds?: number;
 }
 
 /** The Sources this server can read, for the start page to offer. */
@@ -943,10 +987,25 @@ export interface AvailableSources {
   zotero: boolean;
   /** Every Source the server can read, in the order their passages are numbered. */
   sources: SourceManifest[];
+  /** The reader's default Sources, in order, or null when they have never chosen. */
+  defaults?: string[] | null;
 }
 
 export const getSources = async (): Promise<AvailableSources> =>
   (await request("/api/sources")).json();
+
+/** Makes these Sources, in this order, the ones the reader's new journeys start with. Answers them as saved. */
+export const saveDefaultSources = async (
+  sources: string[],
+): Promise<string[]> =>
+  (
+    (await (
+      await answer("/api/me/default-sources", {
+        method: "PUT",
+        json: { sources },
+      })
+    ).json()) as { defaults: string[] }
+  ).defaults;
 
 /** The journeys that fit, a page at a time. */
 export const findJourneys = async (
@@ -956,7 +1015,13 @@ export const findJourneys = async (
     take?: number;
   },
   signal?: AbortSignal,
-): Promise<LibraryPage> => (await call(query(asked), { signal })).json();
+): Promise<LibraryPage> =>
+  (
+    await call(
+      query({ ...asked, archived: asked.archived ? "true" : undefined }),
+      { signal },
+    )
+  ).json();
 
 export const fetchJourney = async (id: string): Promise<JourneyView> =>
   (await call(`/${id}`)).json();
@@ -1102,6 +1167,42 @@ export const fetchPublicSections = async (
 export const deleteJourney = async (id: string) => {
   await call(`/${id}`, { method: "DELETE" });
 };
+
+/** Archives a journey, or brings it back to the library's main list. Its owner only. */
+export const archiveJourney = async (id: string, archived: boolean) => {
+  await answer(`/api/journeys/${encodeURIComponent(id)}/archived`, {
+    method: "PUT",
+    json: { archived },
+  });
+};
+
+/** Sets a journey's goal, or clears it with "". Its owner only. A goal the server refuses is said in its words. */
+export const setGoal = async (id: string, goal: string) => {
+  await answer(`/api/journeys/${encodeURIComponent(id)}/goal`, {
+    method: "PUT",
+    json: { goal: goal.trim() },
+  });
+};
+
+/** What deleting a Concept took off the map. */
+export interface ConceptDeletion {
+  /** Every Concept that went, the one asked for first. */
+  deleted: string[];
+  /** The Concept it grew from, to open next. */
+  openId: string;
+}
+
+/** Deletes a Concept and everything that grew from it, for good. Its owner only. */
+export const deleteConcept = async (
+  journeyId: string,
+  conceptId: string,
+): Promise<ConceptDeletion> =>
+  (
+    await answer(
+      `/api/journeys/${encodeURIComponent(journeyId)}/concepts/${encodeURIComponent(conceptId)}`,
+      { method: "DELETE" },
+    )
+  ).json();
 
 export const fetchSections = async (
   journeyId: string,

@@ -16,20 +16,26 @@ import {
 } from "@xyflow/react";
 import { StoneActionsContext, type StoneActions } from "./actions";
 import {
+  archiveJourney,
+  ConceptError,
   exportUrl,
   ownerName,
   sameName,
+  type ConceptDeletion,
   type JourneyView,
   type Sharing,
 } from "./ai";
 import { ShareJourney } from "./ShareJourney";
 import { Logo } from "./Logo";
 import { Connections } from "./Connections";
+import { DeleteConcept } from "./DeleteConcept";
 import { DeleteJourney } from "./DeleteJourney";
 import { foregroundOf, hasCrossLinks, useHover } from "./focus";
 import { Ground } from "./Ground";
+import { JourneyGoal } from "./JourneyGoal";
 import { Masthead } from "./Masthead";
 import {
+  branchOf,
   childrenOf,
   useJourney,
   type Concept,
@@ -111,6 +117,12 @@ function JourneyMap({
   const [showingShare, setShowingShare] = useState(false);
   const [sharing, setSharing] = useState<Sharing>(saved.sharing ?? "private");
   const [publicLink, setPublicLink] = useState(saved.publicLink ?? null);
+  const [archived, setArchived] = useState(!!saved.archivedAt);
+  const [archiveError, setArchiveError] = useState<string | null>(null);
+  const [goal, setGoal] = useState(saved.goal ?? null);
+  const [changingGoal, setChangingGoal] = useState(false);
+  /** The Concept whose deletion is being asked about. */
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   /** Shown to anyone through its public link: read only, with nothing of the People who read it. */
   const isPublic = !!saved.publicToken;
   const access = saved.access ?? "owner";
@@ -126,6 +138,7 @@ function JourneyMap({
     versionsOf,
     markOpened,
     loadText,
+    drop,
   } = useJourney(saved, (e, conceptId) =>
     setModels({ provider: e.provider, message: e.message, conceptId }),
   );
@@ -331,6 +344,32 @@ function JourneyMap({
     moveCamera("map");
   };
 
+  /** Takes a deleted branch off the map, and opens the Concept it grew from. */
+  const deleted = ({ deleted: gone, openId: parentId }: ConceptDeletion) => {
+    setDeletingId(null);
+    const left = new Set(gone);
+    forgetHover();
+    drop(gone);
+    setTrail((t) => {
+      const kept = t.filter((id) => !left.has(id));
+      return kept.at(-1) === parentId ? kept : [...kept, parentId];
+    });
+    markOpened(parentId);
+    show(parentId);
+  };
+
+  const archive = async (on: boolean) => {
+    setArchiveError(null);
+    try {
+      await archiveJourney(journey.id, on);
+      setArchived(on);
+    } catch (e) {
+      setArchiveError(
+        e instanceof ConceptError ? e.message : "Something went wrong.",
+      );
+    }
+  };
+
   const startReplay = async () => {
     if (await replay.start()) moveCamera("map");
   };
@@ -511,6 +550,10 @@ function JourneyMap({
     () => ({
       canEdit,
       isPublic,
+      isOwner: isOwner && !isPublic,
+      deleteConcept: (id) => {
+        if (isOwner && id !== saved.rootId) setDeletingId(id);
+      },
       open: (id) => handlers.current.open(id),
       exploreInBackground: (id) => {
         if (canEdit) explore(id);
@@ -533,6 +576,8 @@ function JourneyMap({
       ask,
       canEdit,
       isPublic,
+      isOwner,
+      saved.rootId,
       explore,
       refresh,
       restore,
@@ -703,6 +748,7 @@ function JourneyMap({
             <p className="whose-journey">
               A journey shared by its link, to read
             </p>
+            {goal && <GoalLine goal={goal} />}
           </div>
         ) : (
           <Masthead
@@ -717,7 +763,25 @@ function JourneyMap({
             items={[
               { label: "New journey", onSelect: onNew },
               ...(isOwner
-                ? [{ label: "Share…", onSelect: () => setShowingShare(true) }]
+                ? [
+                    { label: "Share…", onSelect: () => setShowingShare(true) },
+                    {
+                      label: goal ? "Change goal" : "Set goal",
+                      onSelect: () => setChangingGoal(true),
+                    },
+                    archived
+                      ? {
+                          label: "Bring back",
+                          title: "Put it in the library's main list again",
+                          onSelect: () => void archive(false),
+                        }
+                      : {
+                          label: "Archive journey",
+                          title:
+                            "Take it out of the library's main list. Nothing in it changes.",
+                          onSelect: () => void archive(true),
+                        },
+                  ]
                 : []),
               {
                 label: "Export journey",
@@ -749,7 +813,23 @@ function JourneyMap({
                   ]
                 : []),
             ]}
-          />
+          >
+            {isOwner && (archived || archiveError) && (
+              <p className="journey-note archived-note">
+                {archiveError ? (
+                  <span role="alert">{archiveError}</span>
+                ) : (
+                  <>
+                    Archived.{" "}
+                    <button onClick={() => void archive(false)}>
+                      Bring back
+                    </button>
+                  </>
+                )}
+              </p>
+            )}
+            {goal && <GoalLine goal={goal} />}
+          </Masthead>
         )}
         {showingShare && (
           <ShareJourney
@@ -759,7 +839,27 @@ function JourneyMap({
             onShared={setSharing}
             publicLink={publicLink}
             onPublicLink={setPublicLink}
+            hasGoal={!!goal}
             onClose={() => setShowingShare(false)}
+          />
+        )}
+        {changingGoal && (
+          <JourneyGoal
+            journeyId={journey.id}
+            goal={goal}
+            onSaved={(next) => {
+              setGoal(next);
+              setChangingGoal(false);
+            }}
+            onClose={() => setChangingGoal(false)}
+          />
+        )}
+        {deletingId && concepts[deletingId] && (
+          <DeleteConcept
+            journeyId={journey.id}
+            branch={branchOf(journey, deletingId)}
+            onDeleted={deleted}
+            onCancel={() => setDeletingId(null)}
           />
         )}
         {showingShortcuts && (
@@ -914,6 +1014,15 @@ function useCardLinks(
     // Names never change once a Concept exists.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [crossLinks, id],
+  );
+}
+
+/** The journey's goal, quietly, under the masthead. */
+function GoalLine({ goal }: { goal: string }) {
+  return (
+    <p className="journey-note goal-line" title={goal}>
+      Goal: {goal}
+    </p>
   );
 }
 

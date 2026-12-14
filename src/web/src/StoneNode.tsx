@@ -86,17 +86,40 @@ const READABLE_ZOOM = 0.62;
 
 export const StoneNode = ({ data }: NodeProps<StoneNodeType>) => {
   const { concept, isOpen, folded, alreadyOnMap } = data;
+  const isTopic = concept.status === "Unexplored" && !isOpen && !folded;
   return (
     <>
       <StoneFace {...data} />
       {/* Beside the stone, which cuts off whatever reaches past its edge. */}
-      {concept.status === "Unexplored" &&
-        !isOpen &&
-        !folded &&
-        !alreadyOnMap && <ForLater concept={concept} />}
+      {isTopic && !alreadyOnMap && <ForLater concept={concept} />}
+      {isTopic && <DropTopic concept={concept} />}
     </>
   );
 };
+
+/** Deletes a Related Topic, and what grew from it, after asking. Its journey's owner only. */
+function DropTopic({ concept }: { concept: Concept }) {
+  const actions = useContext(StoneActionsContext);
+  if (!actions.isOwner || concept.busy || concept.status === "Loading")
+    return null;
+  return (
+    <button
+      className="drop-topic"
+      data-side={concept.side}
+      aria-label={`Delete ${concept.name}…`}
+      title="Delete…"
+      onClick={() => actions.deleteConcept(concept.id)}
+    >
+      <TrashIcon />
+    </button>
+  );
+}
+
+const TrashIcon = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5M6.8 7v3.8M9.2 7v3.8" />
+  </svg>
+);
 
 const StoneFace = memo(function StoneFace(data: StoneData) {
   const { concept, isOpen, isCursor, folded, dimmed } = data;
@@ -351,7 +374,14 @@ function CardFace({
       aria-hidden={!isOpen}
     >
       <header>
-        <h1>{concept.name}</h1>
+        <div className="heading">
+          <h1>{concept.name}</h1>
+          {concept.otherNames && concept.otherNames.length > 0 && (
+            <p className="other-names">
+              Also called {concept.otherNames.join(", ")}
+            </p>
+          )}
+        </div>
         <span className="status" role="status">
           {concept.status}
         </span>
@@ -404,6 +434,9 @@ function CardFace({
         )}
         {sections[0]?.asset && (
           <Picture key={sections[0].asset.url} asset={sections[0].asset} />
+        )}
+        {sections[0]?.media && sections[0].media.length > 0 && (
+          <Media media={sections[0].media} />
         )}
         {sections.map((section, i) => {
           const last = i === sections.length - 1;
@@ -595,6 +628,8 @@ function TextVersions({
   }, [actions, busy, concept.id, concept.version, isOpen, written]);
 
   const earlier = versions?.filter((v) => !v.current).length ?? 0;
+  // The starting Concept goes only with the whole journey.
+  const canDelete = actions.isOwner && concept.parentId !== null;
   return (
     <div className="versions">
       <p>
@@ -621,6 +656,19 @@ function TextVersions({
                 : earlier === 1
                   ? "An earlier version"
                   : `${earlier} earlier versions`}
+            </button>
+          </>
+        )}
+        {canDelete && (
+          <>
+            {(actions.canEdit || earlier > 0) && " · "}
+            <button
+              className="link danger"
+              disabled={busy}
+              onClick={() => actions.deleteConcept(concept.id)}
+              title="Deletes it, and everything that grew from it, for good. Asks first."
+            >
+              Delete…
             </button>
           </>
         )}
@@ -680,6 +728,94 @@ function Picture({ asset }: { asset: AssetView }) {
         {asset.author && ` by ${asset.author}`}, {asset.licence}
       </figcaption>
     </figure>
+  );
+}
+
+/** A file's name from its address, as Wikimedia Commons names it. */
+function fileName(url: string) {
+  const last = url.split(/[?#]/)[0].split("/").at(-1) ?? url;
+  try {
+    return decodeURIComponent(last).replaceAll("_", " ");
+  } catch {
+    return last;
+  }
+}
+
+/** What a kind of file is called in its credit line. */
+const KIND_WORD = { Audio: "Sound", Video: "Film", Document: "Document" };
+
+/**
+ * Sounds, films and documents from the article the text draws on. The browser loads them from Wikimedia only when they
+ * are played or opened, as the app keeps only their addresses.
+ */
+function Media({ media }: { media: AssetView[] }) {
+  return (
+    <ul className="media" aria-label="Sound, film and documents">
+      {media.map((m) => (
+        <MediaItem key={m.url} item={m} />
+      ))}
+    </ul>
+  );
+}
+
+function MediaItem({ item }: { item: AssetView }) {
+  /** The browser can't play it, as Safari can't play Ogg: its page on Wikipedia is offered instead. */
+  const [unplayable, setUnplayable] = useState(false);
+  const kind = item.kind ?? "Image";
+  const name = fileName(item.url);
+  const credit = (
+    <small>
+      <a href={item.pageUrl} target="_blank" rel="noopener noreferrer">
+        {KIND_WORD[kind as keyof typeof KIND_WORD] ?? "File"}
+      </a>
+      {item.author && ` by ${item.author}`}, {item.licence}
+    </small>
+  );
+  if (kind === "Document")
+    return (
+      <li className="document">
+        <a href={item.url} target="_blank" rel="noopener noreferrer">
+          {name}
+          <span>
+            {item.mediaType === "application/pdf" || /\.pdf$/i.test(name)
+              ? "PDF"
+              : "Document"}
+          </span>
+        </a>
+        {credit}
+      </li>
+    );
+  return (
+    <li className={kind === "Video" ? "film" : "sound"}>
+      <span className="media-name">{name}</span>
+      {unplayable ? (
+        <p className="unplayable">
+          This browser can’t play it.{" "}
+          <a href={item.pageUrl} target="_blank" rel="noopener noreferrer">
+            Open it on Wikipedia
+          </a>
+        </p>
+      ) : kind === "Video" ? (
+        <video
+          controls
+          preload="none"
+          src={item.url}
+          width={item.width || undefined}
+          height={item.height || undefined}
+          aria-label={name}
+          onError={() => setUnplayable(true)}
+        />
+      ) : (
+        <audio
+          controls
+          preload="none"
+          src={item.url}
+          aria-label={name}
+          onError={() => setUnplayable(true)}
+        />
+      )}
+      {credit}
+    </li>
   );
 }
 

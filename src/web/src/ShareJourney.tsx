@@ -15,6 +15,8 @@ interface Props {
   onShared: (sharing: Sharing) => void;
   publicLink: PublicLink | null;
   onPublicLink: (link: PublicLink | null) => void;
+  /** The journey has a goal, which its public link shows too. */
+  hasGoal?: boolean;
   onClose: () => void;
 }
 
@@ -51,6 +53,7 @@ export function ShareJourney({
   onShared,
   publicLink,
   onPublicLink,
+  hasGoal = false,
   onClose,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -202,6 +205,9 @@ export function ShareJourney({
                 It leaves out the text it cites from your own Sources, but the
                 AI’s own words may still say what they said.
               </p>
+            )}
+            {hasGoal && (
+              <p className="models-note">The journey’s goal shows there too.</p>
             )}
             <div>
               {publicLink ? (

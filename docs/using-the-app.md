@@ -73,15 +73,16 @@ A search result found by another name has `alsoCalled`, the other name that matc
 A journey, in the library or opened, has `archivedAt`, empty while it isn't archived, and a search result has
 `archived`.
 
-The web app's side, still to build:
+In the web app:
 
-- **Menu, on the map:** Archive journey for the owner, or Bring back when it is archived. No need to ask first.
-- **Library:** an Archived (n) choice beside the Subjects, shown when n is above 0, listing the archived journeys; each
-  can be brought back from there.
-- **Map of an archived journey:** a quiet line under the masthead saying it is archived, with Bring back.
-- **Search results:** a small Archived mark on results from archived journeys.
-- **Search results found by another name:** "also called Magma" beside the name, from `alsoCalled`.
-- **An explored Concept's card:** its other names, quietly, under its name or summary, from `otherNames`.
+- **Menu, on the map:** Archive journey for the owner, or Bring back when it is archived. It doesn't ask first.
+- **Library:** Archived (n), beside Mine and Shared with me, shown while n is above 0, lists the archived journeys, and
+  the address keeps it (`/journeys?archived=true`). Each has Bring back. It sits with Mine and Shared, rather than with
+  the Subjects, so that a phone, which shows Subjects as a list to choose from, has it too.
+- **Map of an archived journey:** "Archived. Bring back" under the masthead, for the owner.
+- **Search results:** "also called Magma" beside the name when `alsoCalled` is set, and a small Archived mark.
+- **An explored Concept's card:** "Also called …" under its name. A Concept just explored shows them once the journey
+  is opened again, as the `connected` event doesn't carry the explored Concept itself.
 
 ## Menu
 
@@ -151,16 +152,17 @@ Each has the same fields as its `asset`, the picture, and two more:
 it and its licence. A public link shows them too, since Wikipedia's are anyone's to see. The content security policy
 lets sound and film play from Wikimedia's hosts only.
 
-The web app's side, still to build:
+In the web app, below the picture of a Concept's first text:
 
-- **Below the picture, a player for each sound or film**, with the browser's own controls (`<audio controls>`,
-  `<video controls>`, `preload="none"` so nothing loads until it is played), its file name and the credit line as the
-  picture has: author, licence, and a link to `pageUrl`.
+- **A player for each sound or film**, with the browser's own controls and `preload="none"`, so nothing loads until it
+  is played, its file name, and a credit line as the picture has: Sound or Film, linking to `pageUrl`, then author and
+  licence.
 - **A document as a link** with its file name and "PDF", opening `url` in a new tab with `rel="noopener noreferrer"`,
   never in a frame.
-- **A link to `pageUrl` when a format won't play**, such as Ogg in Safari: the player's `error` event can swap it for
-  the link.
-- **The same in Earlier versions, Replay and the public page**, wherever a Section's picture shows.
+- **"This browser can’t play it. Open it on Wikipedia"**, linking to `pageUrl`, in place of a player whose `error`
+  event fires, as for Ogg in Safari.
+- The card is the same on the public page and in a Replay. Earlier versions lists versions without their text, so it
+  shows no pictures or players.
 
 ## Deleting a Concept
 
@@ -182,13 +184,15 @@ same name can be explored again later, and is written afresh.
 | --- | --- |
 | `DELETE /api/journeys/{id}/concepts/{conceptId}` | Deletes the Concept and its branch. Returns `deleted`, the ids of every Concept that went, the one asked for first, and `openId`, the Concept it grew from. `409` with `conceptIsRoot` for the starting Concept, `409` with `conceptBusy` while any of the branch is being written; owner only. |
 
-The web app's side, still to build:
+In the web app:
 
-- **Delete…, for the owner, beside Write afresh and Earlier versions** on an explored Concept, and on an unexplored
-  Related Topic's stone. Not on the starting Concept. It asks first, and says how many Concepts go with it and how
-  many of them are explored (both can be counted from the map, by `parentId`), since it can't be undone.
-- **After deleting**, take the `deleted` Concepts and any Cross-link touching them off the map, and open `openId`.
-- **On `conceptBusy`**, say part of the branch is being written and to try again once it's done.
+- **Delete…, for the owner, beside Write afresh and Earlier versions** on an explored Concept, and as a small bin on an
+  unexplored Related Topic's stone, which shows when pointed at, or always on a touch screen. Not on the starting
+  Concept. It asks first, saying how many Concepts grew from it and how many of those are explored, counted from the
+  map.
+- **After deleting**, the `deleted` Concepts and their Cross-links leave the map, a Section or highlight that led into
+  the branch leads nowhere, and `openId` opens.
+- **On `conceptBusy`**, it says part of the branch is being written, and to try again once it's done.
 
 ## Default Sources
 
@@ -203,11 +207,12 @@ has since switched off is skipped.
 | `PUT /api/me/default-sources` | Takes `{ "sources": ["wikipedia", "websites"] }` and makes those the reader's defaults, in that order, keeping only Sources offered to them. An empty list means the model alone. Returns `defaults` as saved. `400` for a Source this build doesn't know, or more than 20 |
 | `POST /api/journeys` | With no `sources`, `useWikipedia` or `useZotero` at all, the journey starts with the reader's defaults. `"sources": []` still means none |
 
-The web app's side, still to build:
+In the web app:
 
-- **The start page ticks `defaults`** when it isn't `null`, and otherwise what it ticks today.
-- **"Make these my defaults"** beside the tick-boxes, shown only when the ticks differ from `defaults`. It saves the
-  ticked Sources in their order, then reads "Saved as your defaults" until the ticks change again.
+- **The start page ticks `defaults`** when it isn't `null`, and otherwise what this browser last ticked.
+- **"Make these my defaults"** below the tick-boxes, shown only when the ticks differ from `defaults`, and before any
+  defaults only once something is ticked. It saves the ticked Sources in their order, then reads "Saved as your
+  defaults" until the ticks change again.
 - **The web app still sends `sources`** when it starts a journey, so what is ticked is what the journey gets.
 
 ## A journey's goal
@@ -229,17 +234,17 @@ on import.
 
 A journey, opened, in the library or on its public link, has `goal`, empty for an organic journey.
 
-The web app's side, still to build:
+In the web app:
 
-- **Start page:** below what to explore, a "Give it a goal (optional)" choice that opens one line: "What do you want
-  this journey to help you understand?" Left empty, the journey explores organically. Shows how many of the 300
-  characters are left near the end, and the server's message on `goalInvalid`.
-- **Map, under the masthead:** the goal in one quiet line, "Goal: ...", for everyone who can open the journey and on
-  its public link. Nothing for an organic journey.
+- **Start page:** below what to explore, "Give it a goal (optional)" opens one line: "What do you want this journey to
+  help you understand?" Left empty, or closed again with No goal, the journey explores organically. Near the end it
+  says how many of the 300 characters are left, and it shows the server's message on `goalInvalid`.
+- **Map, under the masthead:** "Goal: ..." in a quiet line, at most two lines long, for everyone who can open the
+  journey and on its public link. Nothing for an organic journey. A phone leaves it out, having no room beside the Menu.
 - **Menu, on the map, owner only:** Set goal, or Change goal when it has one, opening the same line with Save and, when
-  there is a goal, Clear goal. A note under it: "This shapes what is written from now on."
-- **Library card:** the goal in small text under the summary, when there is one.
-- **Public link panel:** when the journey has a goal, a note that the goal shows on the link too.
+  there is a goal, Clear goal, with "This shapes what is written from now on." under it.
+- **Library card:** "Goal: ..." in small text under the summary.
+- **Public link panel:** "The journey’s goal shows there too." when it has one.
 
 ## Trusted websites and MCP servers
 
@@ -251,14 +256,14 @@ In `GET /api/sources`, each has `includes`: the sites it searches, or the names 
 none. A passage from either has the page's or document's address as its `link`, or none, and its `byline` is the site,
 or the server's name.
 
-The web app's side, still to build:
+In the web app:
 
-- **Under each tick-box, what it includes**, from `includes`: "britannica.com, usgs.gov and 7 more", with the full list
-  on demand.
-- **A note under Trusted websites that it is slower**, since the text waits for a web search and then the pages: "Text
-  starts a few seconds later."
-- **Each passage's byline** (the site, or the server's name) beside its title in Sources below the text and in a
-  citation's look, as Zotero's authors are shown.
+- **Under each tick-box, what it includes**, from `includes`: "britannica.com, usgs.gov and 7 more", where "7 more"
+  shows the whole list.
+- **Under Trusted websites, "Text starts a few seconds later."**, as the text waits for a web search and then the pages.
+- **Each passage's byline** in Sources below the text, before the address unless the address already says it, as a
+  website's does, and after the title where there is no address, as for an MCP server's document. A citation's look
+  shows it after the title, as Zotero's authors are shown.
 
 ## Sharing journeys
 

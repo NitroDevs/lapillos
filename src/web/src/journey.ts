@@ -219,6 +219,7 @@ export function useJourney(
               zotero = "Off",
               passages,
               asset,
+              media = null,
               model,
               provider,
             } = event;
@@ -232,6 +233,7 @@ export function useJourney(
                       zotero,
                       passages,
                       asset,
+                      media,
                       model,
                       provider,
                     }
@@ -480,6 +482,42 @@ export function useJourney(
     [failed, loadText, patch],
   );
 
+  /**
+   * Takes deleted Concepts off the map, as the server has: their Cross-links go, a Section made into one of them leads
+   * nowhere, and words highlighted toward one are no longer highlighted.
+   */
+  const drop = useCallback(
+    (deleted: string[]) => {
+      const gone = new Set(deleted);
+      update((j) => ({
+        ...j,
+        concepts: Object.fromEntries(
+          Object.values(j.concepts)
+            .filter((c) => !gone.has(c.id))
+            .map((c) => [
+              c.id,
+              {
+                ...c,
+                sections:
+                  c.sections &&
+                  c.sections.map((s) => ({
+                    ...s,
+                    topic: s.topic && gone.has(s.topic.id) ? null : s.topic,
+                    highlights: s.highlights?.filter(
+                      (h) => !gone.has(h.topic.id),
+                    ),
+                  })),
+              },
+            ]),
+        ),
+        crossLinks: j.crossLinks.filter(
+          (l) => !gone.has(l.from) && !gone.has(l.to),
+        ),
+      }));
+    },
+    [update],
+  );
+
   const versionsOf = useCallback(
     (id: string) => fetchVersions(ref.current.id, id),
     [],
@@ -519,5 +557,14 @@ export function useJourney(
     versionsOf,
     markOpened,
     loadText,
+    drop,
   };
+}
+
+/** A Concept and everything that grew from it, the Concept first. */
+export function branchOf(journey: KnowledgeJourney, id: string): Concept[] {
+  const branch = [journey.concepts[id]];
+  for (let i = 0; i < branch.length; i++)
+    branch.push(...childrenOf(journey, branch[i].id));
+  return branch;
 }

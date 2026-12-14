@@ -207,7 +207,7 @@ button:disabled {
   gap: 10px;
   margin-top: 18px;
 }
-.use-source {
+.use-source > label {
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -384,9 +384,14 @@ button:disabled {
   outline-offset: 2px;
 }
 
-.library nav {
+/* Whose journeys, and their Subjects, in the column beside the shelves. */
+.library-side {
   position: sticky;
   top: 110px;
+  display: grid;
+  gap: 16px;
+}
+.library nav {
   display: grid;
   gap: 2px;
   margin-left: -12px;
@@ -628,7 +633,7 @@ button:disabled {
 
 @media (max-width: 900px) {
   .library {
-    grid-template: max-content max-content 1fr / minmax(0, 1fr);
+    grid-template: max-content max-content max-content 1fr / minmax(0, 1fr);
     padding: 0 18px;
   }
   .library header {
@@ -650,8 +655,16 @@ button:disabled {
     order: 1;
     flex: 1 0 100%;
   }
+  /* The Subjects are chosen from a list among the shelves' choices instead. */
+  .library-side {
+    position: static;
+  }
   .library nav {
     display: none;
+  }
+  .library nav.whose {
+    display: flex;
+    margin: 0 0 8px;
   }
   .shelves {
     padding-top: 4px;
@@ -1816,6 +1829,7 @@ button:disabled {
 }
 .library nav.whose {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 .face.topic[aria-disabled],
@@ -3062,4 +3076,265 @@ button:disabled {
     flex-direction: column;
     align-items: stretch;
   }
+}
+
+/* ---- Archiving, goals, deleting a Concept, other names, sound and film, default and trusted Sources ---------- */
+
+/* Lines under the masthead on the map, such as the journey's goal, quieter than whose journey it is. */
+.masthead .journey-note {
+  margin: 0;
+  max-width: 22em;
+  color: var(--ink-soft);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.masthead .goal-line {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.masthead .archived-note button {
+  font-size: inherit;
+}
+/* No room for them beside the Menu on a small screen. The Menu still says whether it is archived. */
+[data-small] .masthead .journey-note {
+  display: none;
+}
+
+/* Setting a goal, from the Menu. */
+.goal-dialog form > div:last-child {
+  flex-wrap: wrap;
+}
+.goal-note {
+  margin: 8px 0 0;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+.goal-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+.goal-field label {
+  color: var(--ink-soft);
+  font-size: 15px;
+}
+.goal-field input {
+  width: 100%;
+  padding: 10px 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px var(--sans);
+}
+.goal-field input:focus-visible {
+  outline: 2px solid var(--basalt);
+  outline-offset: 1px;
+}
+.goal-left {
+  align-self: flex-end;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+/* On the start page, below what to explore. */
+.start .give-goal,
+.start .make-defaults {
+  margin-top: 14px;
+  padding: 0;
+  color: var(--link);
+  font: 15px var(--sans);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.start .make-defaults:disabled {
+  color: var(--line);
+  text-decoration: none;
+}
+.start-goal {
+  width: min(560px, 100%);
+  margin: 18px auto 0;
+}
+.start-goal > small {
+  display: block;
+  margin-top: 6px;
+  color: var(--ink-soft);
+  font-size: 13px;
+  text-align: left;
+}
+.use-source {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.source-includes,
+.source-note {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+.source-includes .link {
+  padding: 0;
+  color: var(--link);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.defaults-saved {
+  margin: 14px 0 0;
+  color: var(--ink-soft);
+  font-size: 15px;
+}
+
+/* The library's archived journeys, and goals on its cards. */
+.shelves li .goal {
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+.shelves .bring-back {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  padding: 4px 12px;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 14px;
+}
+.shelves li:has(.bring-back) a {
+  padding-bottom: 52px;
+}
+.shelves .bring-back:hover {
+  background: #e3e6df;
+}
+.found .found-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+.found .also-called,
+.found .archived-mark {
+  margin-left: 10px;
+  color: var(--ink-soft);
+  font: 400 14px var(--sans);
+}
+.found .archived-mark {
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 12px;
+}
+
+/* An explored Concept's other names, under its name. */
+.card .heading {
+  flex: 1;
+  min-width: 0;
+}
+.card .other-names {
+  margin: 6px 0 0;
+  color: var(--ink-soft);
+  font: 14px / 1.35 var(--sans);
+}
+
+/* Deleting. */
+.versions .link.danger {
+  color: var(--ember);
+}
+/* On the edge of a Related Topic, at the end away from the card, for its journey's owner. */
+.stone ~ .drop-topic {
+  scale: clamp(0, (var(--zoom) - 0.7) * 40, 1);
+  position: absolute;
+  top: -12px;
+  left: 14px;
+  width: 30px;
+  height: 30px;
+  padding: 6px;
+  border: 1.5px solid var(--line);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink-soft);
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.stone ~ .drop-topic[data-side="-1"] {
+  left: auto;
+  right: 14px;
+}
+.react-flow__node:hover .drop-topic,
+.drop-topic:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .stone ~ .drop-topic {
+    opacity: 1;
+  }
+}
+.drop-topic:hover {
+  color: var(--ember);
+}
+.drop-topic svg {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Sound, film and documents, under the picture. */
+.media {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0 0 20px;
+  padding: 0;
+  list-style: none;
+  font: 14px / 1.4 var(--sans);
+}
+.media li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.media .media-name {
+  color: var(--ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.media audio {
+  width: min(100%, 420px);
+}
+.media video {
+  width: min(100%, 480px);
+  height: auto;
+  border-radius: 10px;
+  background: var(--basalt);
+}
+.media .document a {
+  display: inline-flex;
+  gap: 8px;
+  align-items: baseline;
+  color: var(--link);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.media .document a span {
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.media small,
+.media .unplayable {
+  margin: 0;
+  color: #626b66;
+  font-size: 13px;
+}
+.media a {
+  color: var(--link);
 }

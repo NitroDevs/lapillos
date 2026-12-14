@@ -30,6 +30,7 @@ export function PublicPage({ token }: { token: string }) {
           crossLinks: view.crossLinks,
           access: "read",
           publicToken: token,
+          goal: view.goal ?? null,
         });
       },
       (e) => {

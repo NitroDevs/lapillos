@@ -7,6 +7,7 @@ import {
   getModels,
   getSources,
   onSignInExpired,
+  saveDefaultSources,
   startJourney,
   type JourneyView,
   type LibraryPage,
@@ -16,6 +17,7 @@ import {
 import { Canvas } from "./Canvas";
 import { choosePicture, pictureIn, type ChosenPicture } from "./picture";
 import { StillGround } from "./Ground";
+import { GoalField } from "./JourneyGoal";
 import { follow, Library } from "./Library";
 import { Masthead } from "./Masthead";
 import { Costs } from "./Costs";
@@ -101,6 +103,7 @@ export function App() {
     concept: string,
     sources: string[],
     picture?: ChosenPicture,
+    goal?: string,
   ) => {
     if ((!concept.trim() && !picture) || opening) return;
     setError(null);
@@ -110,6 +113,7 @@ export function App() {
         concept.trim(),
         sources,
         picture?.upload,
+        goal,
       );
       history.pushState(null, "", addressOf(started.id));
       show(started);
@@ -195,7 +199,22 @@ const OFFERS: Record<string, { label: string; does: string }> = {
     label: "Use code repositories",
     does: "write from their code and documentation, and cite them",
   },
+  websites: {
+    label: "Use trusted websites",
+    does: "write from pages on websites this server trusts, and cite them",
+  },
+  mcp: {
+    label: "Use trusted MCP servers",
+    does: "write from documents on MCP servers this server trusts, and cite them",
+  },
 };
+/** How many of what a Source includes are named before "and n more". */
+const NAMED = 2;
+/** Sources that make the text start later, as they wait for a web search and then the pages. */
+const SLOWER = new Set(["websites"]);
+
+const sameList = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((x, i) => x === b[i]);
 const offerOf = (source: SourceManifest) =>
   OFFERS[source.id] ?? {
     label: `Use ${source.name}`,
@@ -207,6 +226,7 @@ interface StartProps {
     concept: string,
     sources: string[],
     picture?: ChosenPicture,
+    goal?: string,
   ) => void;
   onOpen: (journeyId: string) => void;
   onLibrary: () => void;
@@ -262,6 +282,27 @@ function Start({
   const [wanted, setWanted] = useState<Partial<Record<string, boolean>>>({});
   /** The ticked Sources, in the server's order. */
   const chosen = offered.filter((s) => wanted[s.id]).map((s) => s.id);
+  /** The reader's default Sources, as the server keeps them, or null before they ever chose. */
+  const [defaults, setDefaults] = useState<string[] | null>(null);
+  const [savingDefaults, setSavingDefaults] = useState(false);
+  const [defaultsError, setDefaultsError] = useState<string | null>(null);
+  const areDefaults = defaults !== null && sameList(chosen, defaults);
+  /** Shown once the ticks are saved, until they change again. */
+  const [justSaved, setJustSaved] = useState(false);
+  const saveDefaults = async () => {
+    setSavingDefaults(true);
+    setDefaultsError(null);
+    try {
+      setDefaults(await saveDefaultSources(chosen));
+      setJustSaved(true);
+    } catch (e) {
+      setDefaultsError(messageOf(e));
+    } finally {
+      setSavingDefaults(false);
+    }
+  };
+  /** The journey's goal, once the reader asks to give it one. Left empty, it explores organically. */
+  const [goal, setGoal] = useState<string | null>(null);
   const [latest, setLatest] = useState<LibraryPage | null>(null);
   const [latestError, setLatestError] = useState<string | null>(null);
   /** The model that writes now, to name it. Left unnamed without an answer. */
@@ -283,11 +324,15 @@ function Start({
     getSources().then(
       (s) => {
         setOffered(s.sources);
+        setDefaults(s.defaults ?? null);
+        // The reader's defaults, once they have chosen them. Until then, what this browser last ticked.
         setWanted(
           Object.fromEntries(
             s.sources.map((x) => [
               x.id,
-              localStorage.getItem(sourceChoiceKey(x.id)) === "true",
+              s.defaults
+                ? s.defaults.includes(x.id)
+                : localStorage.getItem(sourceChoiceKey(x.id)) === "true",
             ]),
           ),
         );
@@ -295,7 +340,8 @@ function Start({
       () => setOffered([]),
     );
   }, []);
-  const problem = pictureProblem ?? error ?? latestError;
+  const problem = pictureProblem ?? error ?? defaultsError ?? latestError;
+  const goalGiven = goal?.trim() || undefined;
 
   return (
     <main className="start" data-leaving={leaving || undefined} inert={leaving}>
@@ -320,7 +366,7 @@ function Start({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          onStart(concept, chosen, picture ?? undefined);
+          onStart(concept, chosen, picture ?? undefined, goalGiven);
         }}
         onDragOver={(e) => {
           if (
@@ -394,30 +440,81 @@ function Start({
             {opening && picture ? "Looking…" : "Explore"}
           </button>
         </div>
+        {goal === null ? (
+          <button
+            type="button"
+            className="link give-goal"
+            onClick={() => setGoal("")}
+          >
+            Give it a goal (optional)
+          </button>
+        ) : (
+          <div className="start-goal">
+            <GoalField value={goal} onChange={setGoal} autoFocus />
+            <small>
+              Left empty, the journey explores wherever its topics lead.{" "}
+              <button
+                type="button"
+                className="link"
+                onClick={() => setGoal(null)}
+              >
+                No goal
+              </button>
+            </small>
+          </div>
+        )}
         {offered.length > 0 && (
           <div className="use-sources">
             {offered.map((source) => {
               const { label, does } = offerOf(source);
               return (
-                <label className="use-source" key={source.id}>
-                  <input
-                    type="checkbox"
-                    checked={wanted[source.id] ?? false}
-                    onChange={(e) => {
-                      const checked = e.target.checked;
-                      setWanted((w) => ({ ...w, [source.id]: checked }));
-                      localStorage.setItem(
-                        sourceChoiceKey(source.id),
-                        String(checked),
-                      );
-                    }}
-                  />
-                  <span>
-                    <strong>{label}</strong>: {does}
-                  </span>
-                </label>
+                <div className="use-source" key={source.id}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={wanted[source.id] ?? false}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setWanted((w) => ({ ...w, [source.id]: checked }));
+                        setJustSaved(false);
+                        localStorage.setItem(
+                          sourceChoiceKey(source.id),
+                          String(checked),
+                        );
+                      }}
+                    />
+                    <span>
+                      <strong>{label}</strong>: {does}
+                    </span>
+                  </label>
+                  {source.includes && source.includes.length > 0 && (
+                    <Includes names={source.includes} />
+                  )}
+                  {SLOWER.has(source.id) && (
+                    <small className="source-note">
+                      Text starts a few seconds later.
+                    </small>
+                  )}
+                </div>
               );
             })}
+            {justSaved && areDefaults ? (
+              <p className="defaults-saved" role="status">
+                Saved as your defaults
+              </p>
+            ) : (
+              !areDefaults &&
+              (defaults !== null || chosen.length > 0) && (
+                <button
+                  type="button"
+                  className="link make-defaults"
+                  disabled={savingDefaults}
+                  onClick={() => void saveDefaults()}
+                >
+                  {savingDefaults ? "Saving…" : "Make these my defaults"}
+                </button>
+              )
+            )}
           </div>
         )}
         {problem && <p role="alert">{problem}</p>}
@@ -460,7 +557,7 @@ function Start({
                   key={name}
                   data-tone={i + 1}
                   data-shape={i}
-                  onClick={() => onStart(name, chosen)}
+                  onClick={() => onStart(name, chosen, undefined, goalGiven)}
                 >
                   {name}
                 </button>
@@ -501,6 +598,31 @@ function Start({
       )}
       {showingCosts && <Costs onClose={() => setShowingCosts(false)} />}
     </main>
+  );
+}
+
+/** What a Source holds on this server, such as the sites it searches: a few by name, and the rest on demand. */
+function Includes({ names }: { names: string[] }) {
+  const [all, setAll] = useState(false);
+  const rest = names.length - NAMED;
+  return (
+    <small className="source-includes">
+      {all || rest <= 0 ? (
+        names.join(", ")
+      ) : (
+        <>
+          {names.slice(0, NAMED).join(", ")} and{" "}
+          <button
+            type="button"
+            className="link"
+            onClick={() => setAll(true)}
+            aria-label={`Show all ${names.length}`}
+          >
+            {rest} more
+          </button>
+        </>
+      )}
+    </small>
   );
 }
 

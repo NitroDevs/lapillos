@@ -8,6 +8,10 @@ export interface StoneActions {
   canEdit: boolean;
   /** Read through a public link: no Versions, nothing of the People who read it. */
   isPublic: boolean;
+  /** The journey is the reader's own: only they can delete a Concept from it. */
+  isOwner: boolean;
+  /** Asks before deleting a Concept and everything that grew from it. */
+  deleteConcept: (id: string) => void;
   open: (id: string) => void;
   exploreInBackground: (id: string) => void;
   setCursor: (id: string) => void;

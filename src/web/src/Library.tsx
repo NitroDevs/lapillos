@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { addressOf } from "./address";
 import {
+  archiveJourney,
   ConceptError,
   findJourneys,
   importJourney,
@@ -60,6 +61,16 @@ export function Library({
   const { page, pageError, loadingMore, more, remove } = useJourneys(view);
   const { found, searchError } = useSearch(view);
   const [deleting, setDeleting] = useState<JourneySummary | null>(null);
+  const [bringBackError, setBringBackError] = useState<string | null>(null);
+  const bringBack = async (journey: JourneySummary) => {
+    setBringBackError(null);
+    try {
+      await archiveJourney(journey.id, false);
+      remove(journey);
+    } catch (error) {
+      setBringBackError(messageOf(error));
+    }
+  };
   const [importing, setImporting] = useState(false);
   const [choosingModel, setChoosingModel] = useState(false);
   const [showingCosts, setShowingCosts] = useState(false);
@@ -87,7 +98,8 @@ export function Library({
     .filter(({ subject, count }) => count > 0 || view.subject === subject);
   const withCount = (name: string, count: number) =>
     searching || !page ? name : `${name} (${count})`;
-  const problem = importError ?? error ?? pageError ?? searchError;
+  const problem =
+    importError ?? error ?? pageError ?? searchError ?? bringBackError;
 
   return (
     <main
@@ -114,7 +126,13 @@ export function Library({
         />
       )}
       <header>
-        <h1>{view.whose === "shared" ? "Shared with you" : "Your journeys"}</h1>
+        <h1>
+          {view.whose === "shared"
+            ? "Shared with you"
+            : view.archived
+              ? "Archived journeys"
+              : "Your journeys"}
+        </h1>
         <input
           type="search"
           value={view.search}
@@ -145,46 +163,59 @@ export function Library({
         </button>
       </header>
 
-      {!searching && (
-        <nav className="whose" aria-label="Whose journeys">
-          {(
-            [
-              ["mine", "Mine"],
-              ["shared", "Shared with me"],
-            ] as [Whose, string][]
-          ).map(([whose, label]) => (
+      {/* One column beside the shelves: whose journeys, and their Subjects. */}
+      <div className="library-side">
+        {!searching && (
+          <nav className="whose" aria-label="Whose journeys">
+            {(
+              [
+                ["mine", "Mine"],
+                ["shared", "Shared with me"],
+              ] as [Whose, string][]
+            ).map(([whose, label]) => (
+              <button
+                key={whose}
+                aria-pressed={view.whose === whose && !view.archived}
+                onClick={() => change({ whose, archived: false })}
+              >
+                {label}
+              </button>
+            ))}
+            {/* Only the reader's own journeys are archived, and only when some are. */}
+            {(view.archived ||
+              (view.whose === "mine" && (page?.archived ?? 0) > 0)) && (
+              <button
+                aria-pressed={view.archived}
+                onClick={() => change({ whose: "mine", archived: true })}
+              >
+                Archived{page?.archived !== undefined && ` (${page.archived})`}
+              </button>
+            )}
+          </nav>
+        )}
+
+        <nav aria-label="Subjects">
+          <button
+            aria-pressed={view.subject === null}
+            onClick={() => change({ subject: null })}
+          >
+            <i />
+            All subjects
+            {!searching && page && <span>{all}</span>}
+          </button>
+          {counts.map(({ subject, count }) => (
             <button
-              key={whose}
-              aria-pressed={view.whose === whose}
-              onClick={() => change({ whose })}
+              key={subject}
+              aria-pressed={view.subject === subject}
+              onClick={() => change({ subject })}
             >
-              {label}
+              <i data-subject={subject} />
+              {SUBJECTS[subject]}
+              {!searching && page && <span>{count}</span>}
             </button>
           ))}
         </nav>
-      )}
-
-      <nav aria-label="Subjects">
-        <button
-          aria-pressed={view.subject === null}
-          onClick={() => change({ subject: null })}
-        >
-          <i />
-          All subjects
-          {!searching && page && <span>{all}</span>}
-        </button>
-        {counts.map(({ subject, count }) => (
-          <button
-            key={subject}
-            aria-pressed={view.subject === subject}
-            onClick={() => change({ subject })}
-          >
-            <i data-subject={subject} />
-            {SUBJECTS[subject]}
-            {!searching && page && <span>{count}</span>}
-          </button>
-        ))}
-      </nav>
+      </div>
 
       <div className="shelves">
         <div className="sorting">
@@ -244,6 +275,7 @@ export function Library({
                 journeys={page.journeys}
                 onOpen={onOpen}
                 onDelete={setDeleting}
+                onBringBack={(j) => void bringBack(j)}
               />
             )}
 
@@ -251,7 +283,13 @@ export function Library({
           <button
             className="widen"
             onClick={() =>
-              onView({ ...WHOLE_LIBRARY, search: view.search, sort: view.sort })
+              onView({
+                ...WHOLE_LIBRARY,
+                search: view.search,
+                sort: view.sort,
+                whose: view.whose,
+                archived: view.archived,
+              })
             }
           >
             Look in all subjects and times
@@ -325,18 +363,28 @@ interface ShelvesProps {
   journeys: JourneySummary[];
   onOpen: (journeyId: string) => void;
   onDelete: (journey: JourneySummary) => void;
+  /** Puts an archived journey in the main list again. */
+  onBringBack: (journey: JourneySummary) => void;
 }
 
 /** Journeys in order, under the stretch of time they belong to when the order is by date. */
-function Shelves({ view, journeys, onOpen, onDelete }: ShelvesProps) {
+function Shelves({
+  view,
+  journeys,
+  onOpen,
+  onDelete,
+  onBringBack,
+}: ShelvesProps) {
   if (journeys.length === 0) {
     return (
       <p>
         {view.subject || view.age
           ? "No journeys here."
-          : view.whose === "shared"
-            ? "Nobody has shared a journey yet. Shared ones are listed here."
-            : "No journeys yet. Start one, and it is kept here."}
+          : view.archived
+            ? "No archived journeys."
+            : view.whose === "shared"
+              ? "Nobody has shared a journey yet. Shared ones are listed here."
+              : "No journeys yet. Start one, and it is kept here."}
       </p>
     );
   }
@@ -357,6 +405,7 @@ function Shelves({ view, journeys, onOpen, onDelete }: ShelvesProps) {
               <Pebble journey={j} />
               <strong>{j.name}</strong>
               {j.summary && <p>{j.summary}</p>}
+              {j.goal && <p className="goal">Goal: {j.goal}</p>}
               {j.includes.length > 0 && (
                 <p className="includes">{includes(j)}</p>
               )}
@@ -380,6 +429,16 @@ function Shelves({ view, journeys, onOpen, onDelete }: ShelvesProps) {
                 </small>
               )}
             </a>
+            {j.archivedAt && (
+              <button
+                className="bring-back"
+                onClick={() => onBringBack(j)}
+                aria-label={`Bring back ${j.name}`}
+                title="Put it in the main list again"
+              >
+                Bring back
+              </button>
+            )}
             {(j.access ?? "owner") === "owner" && (
               <button
                 className="delete"
@@ -447,7 +506,7 @@ function More({
 }
 
 /** The journeys that fit the view so far. What was there stays until a new answer arrives. */
-function useJourneys({ subject, age, sort, whose }: LibraryView) {
+function useJourneys({ subject, age, sort, whose, archived }: LibraryView) {
   const [page, setPage] = useState<LibraryPage | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -458,7 +517,10 @@ function useJourneys({ subject, age, sort, whose }: LibraryView) {
     const abort = (asked.current = new AbortController());
     setPageError(null);
     setLoadingMore(skip > 0);
-    findJourneys({ subject, age, sort, whose, skip }, abort.signal).then(
+    findJourneys(
+      { subject, age, sort, whose, archived, skip },
+      abort.signal,
+    ).then(
       (next) => {
         if (abort.signal.aborted) return;
         setLoadingMore(false);
@@ -487,8 +549,9 @@ function useJourneys({ subject, age, sort, whose }: LibraryView) {
     return () => asked.current?.abort();
     // Loads again when the view changes; load itself is new each render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [subject, age, sort, whose]);
+  }, [subject, age, sort, whose, archived]);
 
+  /** Takes a journey off the shelves: deleted, or brought back from the archived ones. */
   const remove = (gone: JourneySummary) =>
     setPage(
       (shown) =>
@@ -498,6 +561,10 @@ function useJourneys({ subject, age, sort, whose }: LibraryView) {
             s.subject === gone.subject ? { ...s, count: s.count - 1 } : s,
           ),
           journeys: shown.journeys.filter((j) => j.id !== gone.id),
+          archived:
+            shown.archived !== undefined && gone.archivedAt
+              ? shown.archived - 1
+              : shown.archived,
         },
     );
 
@@ -560,7 +627,13 @@ function Found({ text, narrowed, results, onOpen }: FoundProps) {
             href={addressOf(r.journeyId, r.conceptId)}
             onClick={(e) => follow(e, () => onOpen(r.journeyId, r.conceptId))}
           >
-            <strong>{r.name}</strong>
+            <span className="found-name">
+              <strong>{r.name}</strong>
+              {r.alsoCalled && (
+                <span className="also-called">also called {r.alsoCalled}</span>
+              )}
+              {r.archived && <span className="archived-mark">Archived</span>}
+            </span>
             <small>
               {r.route.length > 0
                 ? r.route.join(" › ")

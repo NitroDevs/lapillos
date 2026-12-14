@@ -207,6 +207,20 @@ const SOURCE_WORDS: Record<string, SourceWords> = {
     one: "file",
     many: "files",
   },
+  websites: {
+    name: "trusted websites",
+    subject: "Trusted websites",
+    drawOn: "trusted websites",
+    one: "page",
+    many: "pages",
+  },
+  mcp: {
+    name: "trusted MCP servers",
+    subject: "Trusted MCP servers",
+    drawOn: "trusted MCP servers",
+    one: "document",
+    many: "documents",
+  },
 };
 export const wordsFor = (id: string): SourceWords =>
   SOURCE_WORDS[id] ?? {

@@ -22,13 +22,15 @@ interface Props {
   items: MenuItem[];
   /** A line below the Menu, such as whose journey this is. */
   note?: string | null;
+  /** More lines below it, such as the journey's goal. */
+  children?: React.ReactNode;
 }
 
 /**
  * The same on every page: the mark and the name, which lead to All journeys, as on most sites, and a Menu of what can
  * be done from here.
  */
-export function Masthead({ onHome, items, note }: Props) {
+export function Masthead({ onHome, items, note, children }: Props) {
   const signedIn = useSignedIn();
   const isAdmin = useIsAdmin();
   const [showingYou, setShowingYou] = useState(false);
@@ -68,6 +70,7 @@ export function Masthead({ onHome, items, note }: Props) {
       </a>
       <Menu items={all} />
       {note && <p className="whose-journey">{note}</p>}
+      {children}
       {/* Outside the masthead, whose styles aren't meant for a dialog. */}
       {showingYou &&
         createPortal(

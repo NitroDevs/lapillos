@@ -15,9 +15,23 @@ test("the address carries what the library shows", () => {
     age: "Older",
     sort: "Largest",
     whose: "shared",
+    archived: false,
   };
   const [pathname, search] = addressOfLibrary(view).split("?");
   assert.deepEqual(libraryIn({ pathname, search: `?${search}` }), view);
+
+  const archived = { ...WHOLE_LIBRARY, archived: true };
+  assert.equal(addressOfLibrary(archived), "/journeys?archived=true");
+  assert.deepEqual(
+    libraryIn({ pathname: "/journeys", search: "?archived=true" }),
+    archived,
+  );
+  // Only the reader's own journeys are archived.
+  assert.equal(
+    libraryIn({ pathname: "/journeys", search: "?whose=shared&archived=true" })
+      .archived,
+    false,
+  );
 
   assert.equal(addressOfLibrary(WHOLE_LIBRARY), "/journeys");
   assert.deepEqual(

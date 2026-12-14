@@ -170,10 +170,16 @@ export function SourceList({ articles }: { articles: CitedArticle[] }) {
             ) : article.url ? (
               <a href={article.url} target="_blank" rel="noopener noreferrer">
                 <cite>{article.title}</cite>
-                <span>{readableUrl(article.url)}</span>
+                <span>
+                  {bylineBeside(article.reference, article.url)}
+                  {readableUrl(article.url)}
+                </span>
               </a>
             ) : (
-              <cite>{article.title}</cite>
+              <span className="reference">
+                <cite>{article.title}</cite>
+                {article.reference && <span>{article.reference}</span>}
+              </span>
             )}
             {article.passages.map(({ numbers, passage }) => (
               <details key={numbers[0]} data-passages={numbers.join(" ")}>
@@ -224,11 +230,19 @@ export function SourceList({ articles }: { articles: CitedArticle[] }) {
         {/* A folder on the server's disk has no page on the web, and its text is the reader's own. */}
         {from("git", false) &&
           "Quoted from folders on this computer for your own reading. "}
+        {from("websites") && "Quoted from websites this server trusts. "}
+        {from("mcp") && "Quoted from MCP servers this server trusts. "}
         The card puts it in other words.
       </small>
     </section>
   );
 }
+
+/** Who or where an item is by, before its address, unless the address says so already, as a website's does. */
+const bylineBeside = (byline: string | null, url: string) =>
+  byline && !readableUrl(url).toLowerCase().includes(byline.toLowerCase())
+    ? `${byline} · `
+    : "";
 
 /** Opens a Passage in the list of Sources, and goes there. */
 export function showInSources(body: HTMLElement, number: number) {
