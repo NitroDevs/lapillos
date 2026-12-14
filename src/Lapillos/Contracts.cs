@@ -85,7 +85,8 @@ public record TextCompleteEvent(
     public SourceUse Zotero => Sources.UseOf(ZoteroSource.Id);
 }
 /// <param name="Subject">Null when the AI named none the app knows.</param>
-public record SummaryEvent(string Text, Subject? Subject) : ConceptEvent;
+/// <param name="OtherNames">Other names the Concept is known by. Empty when the model gave none.</param>
+public record SummaryEvent(string Text, Subject? Subject, IReadOnlyList<string>? OtherNames = null) : ConceptEvent;
 public record CrossLinksEvent(IReadOnlyList<SuggestedCrossLink> Links) : ConceptEvent;
 public record RelatedTopicsEvent(IReadOnlyList<RelatedTopic> Topics) : ConceptEvent;
 public record DoneEvent : ConceptEvent;

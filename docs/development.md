@@ -9,7 +9,7 @@ src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept
   ConceptGenerator    Prompts, and the rules for what reaches the map
   Citations           Keeps only citations of passages the server handed out, even as the text streams
   JourneyHistory      When everything came to the map, for a replay
-  ConceptSearch       Keyword search across journeys, with SQLite FTS5
+  ConceptSearch       Keyword search across journeys, by name, other names, summary and text, with SQLite FTS5
   JourneyExport       A whole journey as one readable JSON file
   JourneyImport       Reads an exported journey, checking everything in it, into a new journey
   ConceptVersions     The versions of a Concept's text, kept when it is written afresh

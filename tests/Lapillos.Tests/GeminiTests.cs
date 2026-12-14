@@ -57,7 +57,7 @@ public class GeminiTests
         Assert.Equal("LOW", config["thinkingConfig"]!["thinkingLevel"]!.GetValue<string>());
         Assert.Equal("application/json", config["responseMimeType"]!.GetValue<string>());
         var schema = config["responseJsonSchema"]!;
-        Assert.Equal(["summary", "subject", "relatedTopics", "crossLinks"], Strings(schema["required"]));
+        Assert.Equal(["summary", "subject", "otherNames", "relatedTopics", "crossLinks"], Strings(schema["required"]));
         Assert.False(schema["additionalProperties"]!.GetValue<bool>());
         Assert.Equal(Enum.GetNames<Subject>(), Strings(schema["properties"]!["subject"]!["enum"]));
         Assert.Equal(

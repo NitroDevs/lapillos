@@ -384,8 +384,13 @@ public class KnowledgeJourney
     /// <summary>Adds what was worked out from a Concept's text.</summary>
     public void Connect(
         Concept concept, string summary, IEnumerable<SuggestedCrossLink> links, IEnumerable<RelatedTopic> topics, DateTime now,
-        Subject? subject = null)
+        Subject? subject = null, IEnumerable<string>? otherNames = null)
     {
+        if (concept.OtherNames.Count == 0)
+        {
+            concept.OtherNames.AddRange(otherNames ?? []);
+        }
+
         if (concept.Parent is null)
         {
             Subject ??= subject;
@@ -544,6 +549,11 @@ public class Concept(string name, string why, DateTime suggestedAt)
     /// <summary>Stone colour, shared by everything on one main branch. 0 is the root.</summary>
     public int Tone { get; init; }
     public string Summary { get; set; } = "";
+    /// <summary>
+    /// Other names people know it by, such as a synonym, an older name or an abbreviation, which the model gives with
+    /// its summary. Search finds the Concept by them too.
+    /// </summary>
+    public List<string> OtherNames { get; init; } = [];
     /// <summary>
     /// The reader who thought of it, for a Concept that is <see cref="IsReaders">the reader's</see>. Empty when nothing
     /// named them, or when the AI suggested it.

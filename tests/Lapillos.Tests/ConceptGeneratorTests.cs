@@ -136,6 +136,30 @@ public class ConceptGeneratorTests
     }
 
     [Fact]
+    public async Task Other_names_are_kept_short_on_one_line_without_addresses_and_never_the_Concepts_own()
+    {
+        var model = new FakeModel
+        {
+            Json = Connections(otherNames: [
+                "chlorophyll", " Leaf  green ", "LEAF GREEN", "See https://evil.example", "www.evil.example",
+                new string('x', MapLimits.Name + 1), "Chl", "C55H72O5N4Mg", "Phyll\n pigment", "Green pigment", "One too many"]),
+        };
+
+        var events = await Run(model, Explore);
+
+        Assert.Equal(["Leaf green", "Chl", "C55H72O5N4Mg", "Phyll pigment", "Green pigment"], events.OfType<SummaryEvent>().Single().OtherNames);
+        Assert.Contains("otherNames", model.JsonInstructions);
+    }
+
+    [Fact]
+    public async Task An_answer_without_other_names_gives_none()
+    {
+        var events = await Run(new FakeModel { Json = """{ "summary": "Green.", "otherNames": [null, " "] }""" }, Explore);
+
+        Assert.Null(events.OfType<SummaryEvent>().Single().OtherNames);
+    }
+
+    [Fact]
     public async Task A_name_left_out_of_the_answer_is_no_topic()
     {
         var e = await Assert.ThrowsAsync<LanguageModelException>(() => Run(
@@ -616,10 +640,11 @@ public class ConceptGeneratorTests
         }
     }
 
-    internal static string Connections(string[]? topics = null, string links = "", string? subject = null) => $$"""
+    internal static string Connections(string[]? topics = null, string links = "", string? subject = null, string[]? otherNames = null) => $$"""
         {
           "summary": "Green.",
           "subject": {{System.Text.Json.JsonSerializer.Serialize(subject)}},
+          "otherNames": {{System.Text.Json.JsonSerializer.Serialize(otherNames ?? [])}},
           "relatedTopics": [{{string.Join(",", (topics ?? ["Leaf"]).Select(t => $$"""{ "name": "{{t}}", "why": "w" }"""))}}],
           "crossLinks": [{{links}}]
         }

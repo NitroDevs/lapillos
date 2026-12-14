@@ -25,9 +25,9 @@ public static class DataVersion
     /// Version 12 keeps the sign-in links an admin copies, and lets a removed Person's address be given to someone else.
     /// Version 13 records which Person asked for each call to the AI. Version 14 lets an owner share a journey with
     /// everyone, to read or to change, and keeps each Person's own visits and reading place in it. Version 15 keeps each
-    /// journey's public link, and version 16 each Person's passkeys. Version 17 keeps when a journey was archived.
+    /// journey's public link, and version 16 each Person's passkeys. Version 17 keeps when a journey was archived, and version 18 each Concept's other names.
     /// </summary>
-    public const int Current = 17;
+    public const int Current = 18;
 }
 
 /// <summary>One step from a version of the database to the next. It is run on a copy, which replaces the database only

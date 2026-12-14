@@ -175,9 +175,9 @@ fits nowhere can go under the Concept the Chat is about, as the first step does.
 
 - **Archiving journeys**: built. See [Archiving a journey](using-the-app.md#archiving-a-journey).
 - **Deleting one Concept**: built. See [Deleting a Concept](using-the-app.md#deleting-a-concept).
-- **Searching by meaning.** Cost isn't the obstacle (about $0.10 to embed 10,000 Concepts), but it means a call per
-  search, vectors to keep current, and results that are hard to explain. If keyword search misses things, first have
-  the model give a few other names for each Concept, and index those.
+- **Searching by meaning**: the first step is built: the model gives a few other names for each Concept, and search
+  finds them. See [ADR 0009](adr/0009-search-by-other-names-before-embeddings.md). Embeddings are the next step if
+  that isn't enough.
 - **More kinds of Asset**: audio, video and PDFs, kept as addresses, never files.
 
 ## AI providers

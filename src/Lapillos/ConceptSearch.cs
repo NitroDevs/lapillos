@@ -11,10 +11,11 @@ namespace Lapillos;
 /// <param name="Whose"><c>mine</c> for the Person's own journey, <c>shared</c> for another Person's shared with everyone.</param>
 /// <param name="Owner">Whose journey it is.</param>
 /// <param name="Archived">True when it is the reader's own journey and they archived it: archived journeys are searched too.</param>
+/// <param name="AlsoCalled">The Concept's other name that matched, when one did, to say why it was found.</param>
 public record SearchResult(
     Guid JourneyId, string JourneyName, string ConceptId, string Name, string Excerpt, IReadOnlyList<string> Route,
     DateTime ExploredAt, [property: JsonConverter(typeof(CamelCaseEnum<Whose>))] Whose Whose = Whose.Mine, OwnerView? Owner = null,
-    bool Archived = false);
+    bool Archived = false, string? AlsoCalled = null);
 
 /// <summary>
 /// Keyword search across a Person's own Knowledge Journeys and those other People shared with everyone, with SQLite's FTS5.
@@ -44,7 +45,7 @@ public static class ConceptSearch
         return string.Join(' ', words);
     }
 
-    /// <summary>The best matches first. A match in a name counts most, then the summary, then the text.</summary>
+    /// <summary>The best matches first. A match in a name counts most, then in another name, the summary, then the text.</summary>
     public static async Task<List<SearchResult>> FindAsync(
         LapillosDb db, Guid personId, string? text, Subject? subject = null, JourneyAge? age = null, CancellationToken ct = default)
     {
@@ -58,14 +59,15 @@ public static class ConceptSearch
         var (from, to) = JourneyLibrary.SpanOf(age, DateTime.UtcNow);
         var hits = await db.Database.SqlQuery<Hit>($"""
             SELECT ConceptSearch.rowid AS ConceptId,
-                   snippet(ConceptSearch, 2, char(2), char(3), '…', 24) AS Excerpt
+                   snippet(ConceptSearch, 3, char(2), char(3), '…', 24) AS Excerpt,
+                   highlight(ConceptSearch, 1, char(2), char(3)) AS OtherNames
             FROM ConceptSearch
             JOIN Concepts ON Concepts.Id = ConceptSearch.rowid
             JOIN Journeys ON Journeys.Id = Concepts.JourneyId
             WHERE ConceptSearch MATCH {query} AND (Journeys.OwnerId = {personId} OR Journeys.Sharing <> {privately})
               AND ({subjectName} = '' OR Journeys.Subject = {subjectName})
               AND Journeys.UpdatedAt >= {from} AND Journeys.UpdatedAt < {to}
-            ORDER BY bm25(ConceptSearch, 10.0, 5.0, 1.0)
+            ORDER BY bm25(ConceptSearch, 10.0, 8.0, 5.0, 1.0)
             LIMIT {Limit}
             """).ToListAsync(ct);
         if (hits.Count == 0)
@@ -102,9 +104,15 @@ public static class ConceptSearch
             return new SearchResult(
                 concept.JourneyId, route.FirstOrDefault() ?? concept.Name, View.Id(concept.Id), concept.Name, h.Excerpt,
                 route, concept.ExploredAt, owner == personId ? Whose.Mine : Whose.Shared,
-                new OwnerView(owner, names.GetValueOrDefault(owner, "")), archived && owner == personId);
+                new OwnerView(owner, names.GetValueOrDefault(owner, "")), archived && owner == personId, Matched(h.OtherNames));
         })];
     }
 
-    private sealed record Hit(int ConceptId, string Excerpt);
+    /// <summary>The first of the other names with a matching word in it, without the marks around the words.</summary>
+    private static string? Matched(string? otherNames) => (otherNames ?? "")
+        .Split(LapillosDb.OtherNamesBetween)
+        .FirstOrDefault(n => n.Contains(MatchStart))?
+        .Replace(MatchStart.ToString(), "").Replace(MatchEnd.ToString(), "");
+
+    private sealed record Hit(int ConceptId, string Excerpt, string? OtherNames);
 }

@@ -61,8 +61,14 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
 
         string body = CitationFilter.Strip(string.Join("\n\n", concept.Sections.OrderBy(s => s.Position).Select(s => s.Text)));
         await Database.ExecuteSqlAsync(
-            $"INSERT INTO ConceptSearch (rowid, Name, Summary, Body) VALUES ({concept.Id}, {concept.Name}, {concept.Summary}, {body})");
+            $"""
+            INSERT INTO ConceptSearch (rowid, Name, OtherNames, Summary, Body)
+            VALUES ({concept.Id}, {concept.Name}, {string.Join(OtherNamesBetween, concept.OtherNames)}, {concept.Summary}, {body})
+            """);
     }
+
+    /// <summary>What comes between a Concept's other names in search, so that each can be told apart again.</summary>
+    public const string OtherNamesBetween = " ; ";
 
     /// <summary>Takes Concepts out of search. Deleting a Concept does not do this by itself.</summary>
     public Task RemoveFromSearchAsync(IEnumerable<int> conceptIds) =>

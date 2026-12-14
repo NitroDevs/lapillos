@@ -667,7 +667,7 @@ public class JourneyWriter(
         await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
         {
             var (concepts, crossLinks) = (journey.Concepts.Count, journey.CrossLinks.Count);
-            journey.Connect(concept, about.Text, links, topics, DateTime.UtcNow, about.Subject);
+            journey.Connect(concept, about.Text, links, topics, DateTime.UtcNow, about.Subject, about.OtherNames);
             newConcepts = [.. journey.Concepts.Skip(concepts)];
             newLinks = [.. journey.CrossLinks.Skip(crossLinks)];
         });

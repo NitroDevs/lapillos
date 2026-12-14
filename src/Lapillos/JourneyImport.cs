@@ -216,6 +216,7 @@ public static class JourneyImport
                 OpenedAt = part.OpenedAt is { } opened ? Utc(opened) : null,
                 AnchorSourceId = AnchorOf(part.Anchor, name)?.SourceId,
                 AnchorKey = part.Anchor?.ItemKey,
+                OtherNames = OtherNamesOf(part.OtherNames, name),
             };
             concepts[part.Id] = concept;
             journey.Concepts.Add(concept);
@@ -395,6 +396,12 @@ public static class JourneyImport
     {
         Require(MapLimits.Fits(value, max), $"{what} is longer than {max} characters, runs over more than one line, or holds a web address.");
         return Text(value, max, what, required);
+    }
+
+    private static List<string> OtherNamesOf(IReadOnlyList<string>? names, string name)
+    {
+        Require((names?.Count ?? 0) <= MapLimits.OtherNames, $"The Concept \"{name}\" has more than {MapLimits.OtherNames} other names.");
+        return [.. (names ?? []).Select(n => Line(n ?? "", MapLimits.Name, $"Another name of \"{name}\"", required: true))];
     }
 
     private static string? Optional(string? value, int max, string what) => value is null ? null : Text(value, max, what);

@@ -48,6 +48,9 @@ browser can't read, such as an iPhone's HEIC in some browsers, is refused: save 
   and by when you last added to it. The AI picks the subject from the starting Concept. The order "Longest untouched first" brings back what you may have forgotten.
 - To find something you read, search in the library. Each result is a Concept, and opens its journey there. Search
   matches whole words and the start of the last word typed, with English word endings.
+- Search also finds a Concept by its other names: up to five that the AI gives as it writes the Concept, such as a
+  synonym, an older name or an abbreviation, so "magma" can find Lava. A result found that way says which other name
+  matched. A Concept explored before other names were kept gets them the next time more Related Topics are asked for it.
 - Import journey, in the library, opens a journey file as a new journey. See [Sharing journeys](#sharing-journeys).
 
 ### Archiving a journey
@@ -64,6 +67,9 @@ it was. An export doesn't say whether a journey was archived, and an imported jo
 | `PUT /api/journeys/{id}/archived` | `{"archived": true}` archives the journey, `{"archived": false}` brings it back. `204`; `400` with `archivedInvalid` without a true or false; owner only. |
 | `GET /api/journeys?archived=true` | The library's archived journeys, with the same paging, Subjects and ages as the main list. Every page has `archived`, how many of the chosen journeys (Mine or Shared) are archived, whatever Subject or age is picked. |
 
+A search result found by another name has `alsoCalled`, the other name that matched, and a Concept on the map has
+`otherNames` once it has any.
+
 A journey, in the library or opened, has `archivedAt`, empty while it isn't archived, and a search result has
 `archived`.
 
@@ -74,6 +80,8 @@ The web app's side, still to build:
   can be brought back from there.
 - **Map of an archived journey:** a quiet line under the masthead saying it is archived, with Bring back.
 - **Search results:** a small Archived mark on results from archived journeys.
+- **Search results found by another name:** "also called Magma" beside the name, from `alsoCalled`.
+- **An explored Concept's card:** its other names, quietly, under its name or summary, from `otherNames`.
 
 ## Menu
 
@@ -118,12 +126,12 @@ The web app uses these endpoints:
 | `GET /api/journeys/{id}/concepts/{conceptId}/versions/{version}/sections` | That version's Sections, as `sections` gives the current ones. |
 | `POST /api/journeys/{id}/concepts/{conceptId}/versions/{version}/restore` | Brings that version back, keeping the current one as another. Returns the versions. `409` while the Concept is being written. |
 
-Exports are now version 17. Version 7 added each Section's provider, version 9 names every passage's Source by its
+Exports are now version 18. Version 7 added each Section's provider, version 9 names every passage's Source by its
 id, keeps each Source's own fields (its locator, link, byline and handle) in the same shape for all of them, and can
 leave out text from the reader's own Sources, as in [Sources](sources.md#how-sources-fit-together), and version 10
 gives a Concept tied to an item in a Source, such as a file in a repository, its `anchor`. Versions 11 to 17
-changed only the database, for sign-in, sharing and archiving, so their files are written as version 10's are. Files of
-version 5 to 17 import.
+changed only the database, for sign-in, sharing and archiving. Version 18 gives a Concept its `otherNames`, left out
+when it has none. Files of version 5 to 18 import.
 
 ## Deleting a Concept
 

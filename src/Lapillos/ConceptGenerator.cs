@@ -62,6 +62,10 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
 
         subject: the one broad field this Concept, as the text explains it, fits best.
 
+        otherNames: up to 5 other names a reader might search for this Concept by: synonyms, older or foreign names,
+        abbreviations, scientific or everyday names. Each at most 4 words. Only names that mean this same thing, never
+        a broader or related topic. Give none if it has no other names.
+
         relatedTopics: places to go next. Each must be a real, specific topic that stands on its own and grows out
         of this text. Make them differ from each other: mix going deeper, sideways and somewhere surprising.
         name: 1 to 4 words, in sentence case, as an encyclopedia title. why: at most 7 words on what makes it
@@ -103,10 +107,11 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["summary", "subject", "relatedTopics", "crossLinks"],
+          "required": ["summary", "subject", "otherNames", "relatedTopics", "crossLinks"],
           "properties": {
             "summary": { "type": "string" },
             "subject": { "type": "string", "enum": {{JsonSerializer.Serialize(Enum.GetNames<Subject>())}} },
+            "otherNames": { "type": "array", "items": { "type": "string" } },
             "relatedTopics": {
               "type": "array",
               "items": {
@@ -134,7 +139,8 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
         """;
 
     // Every field may be missing or null: providers promise the schema's shape, not its values.
-    private sealed record Connections(string? Summary, string? Subject, RelatedTopic?[]? RelatedTopics, ConnectionsLink?[]? CrossLinks);
+    private sealed record Connections(
+        string? Summary, string? Subject, RelatedTopic?[]? RelatedTopics, ConnectionsLink?[]? CrossLinks, string?[]? OtherNames = null);
     private sealed record ConnectionsLink(string? Other, string? Subject, string? Label);
 
     /// <param name="writer">
@@ -233,7 +239,8 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
                 ConnectingRules, ConnectingTask(request, text, count) + Nearby(request, explorable), ConnectionsSchema, ct);
             var found = ReadJson<Connections>(json);
 
-            yield return new SummaryEvent(MapLimits.Line(found.Summary, MapLimits.Summary) ?? "", SubjectNamed(found.Subject));
+            yield return new SummaryEvent(
+                MapLimits.Line(found.Summary, MapLimits.Summary) ?? "", SubjectNamed(found.Subject), KeptOtherNames(request, found.OtherNames));
             yield return new CrossLinksEvent(UsableLinks(request, found.CrossLinks ?? []));
             yield return new RelatedTopicsEvent(Tied(request, explorable, NewTopics(request, found.RelatedTopics ?? [], count)));
         }
@@ -590,6 +597,18 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
     /// The new topics, in the order given. A name that isn't one short line with no web address is no topic, and a
     /// reason that isn't is left out.
     /// </summary>
+    /// <summary>The other names the model gave that can be kept: short, one line each, and not the Concept's own name.</summary>
+    private static List<string>? KeptOtherNames(ConceptRequest request, string?[]? names)
+    {
+        var seen = new HashSet<string>([request.Concept], StringComparer.OrdinalIgnoreCase);
+        List<string> kept = [.. (names ?? [])
+            .Select(n => MapLimits.Line(n, MapLimits.Name))
+            .OfType<string>()
+            .Where(n => n.Length > 0 && seen.Add(n))
+            .Take(MapLimits.OtherNames)];
+        return kept.Count == 0 ? null : kept;
+    }
+
     private static List<RelatedTopic> NewTopics(ConceptRequest request, RelatedTopic?[] topics, int count)
     {
         var taken = new HashSet<string>([request.Concept, .. request.OnMap, .. request.Offered], StringComparer.OrdinalIgnoreCase);
