@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
 
+using Microsoft.EntityFrameworkCore;
+
 namespace Lapillos;
 
 /// <summary>What a Source can do for a journey.</summary>
@@ -274,7 +276,11 @@ public sealed class SourceRegistry(IEnumerable<ISource> sources)
 /// <summary>The Sources this server can read, besides the model, for the start page to offer.</summary>
 /// <param name="Zotero">A Zotero library is set, so a journey can write from it. Kept for the web app as it is now.</param>
 /// <param name="Sources">Every Source switched on, in order, as the start page should list them.</param>
-public record AvailableSources(bool Zotero, IReadOnlyList<SourceView> Sources)
+/// <param name="Defaults">
+/// The Sources, in order, the reader's new journeys start with and the start page ticks: their own choice, kept to the
+/// Sources offered here. Empty when they have never chosen, for the start page to tick what it does without a choice.
+/// </param>
+public record AvailableSources(bool Zotero, IReadOnlyList<SourceView> Sources, IReadOnlyList<string>? Defaults = null)
 {
     /// <summary>Wikipedia is always there. Kept for the web app as it is now.</summary>
 #pragma warning disable S2325 // Sent to the web app as JSON, which has only instance properties.
@@ -363,18 +369,40 @@ public static class SourceEndpoints
         return services;
     }
 
-    /// <summary>The Sources switched on that a Person may use: a reader isn't offered personal Sources.</summary>
-    public static AvailableSources Available(SourceRegistry registry, SourceGrant? grant = null)
+    /// <summary>
+    /// The Sources switched on that a Person may use, a reader isn't offered personal Sources, and their default Sources
+    /// among them.
+    /// </summary>
+    public static AvailableSources Available(SourceRegistry registry, SourceGrant? grant = null, IEnumerable<string>? defaults = null)
     {
         grant ??= SourceGrant.Everything;
         var usable = registry.All.Where(s => grant.MayUse(s.Manifest.Id)).ToList();
-        return new(usable.Any(s => s.Manifest.Id == ZoteroSource.Id), [.. usable.Select(s => SourceView.Of(s.Manifest))]);
+        return new(
+            usable.Any(s => s.Manifest.Id == ZoteroSource.Id), [.. usable.Select(s => SourceView.Of(s.Manifest))],
+            defaults is null ? null : DefaultSources.Usable(defaults, registry, grant));
     }
 
     public static void MapSources(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/sources", (SourceRegistry sources, SourceAccess access, CurrentPerson me) =>
-            Results.Json(Available(sources, access.For(me)), JourneyEndpoints.Json));
+        app.MapGet("/api/sources", async (SourceRegistry sources, SourceAccess access, CurrentPerson me, LapillosDb db, CancellationToken ct) =>
+            Results.Json(Available(sources, access.For(me), await DefaultSources.OfAsync(db, me.Id, ct)), JourneyEndpoints.Json));
+
+        // The reader's own default Sources: "Make these my defaults" on the start page. Each Person sets only their own.
+        app.MapPut("/api/me/default-sources", async (
+            DefaultSourcesRequest request, SourceRegistry sources, SourceAccess access, CurrentPerson me, LapillosDb db, CancellationToken ct) =>
+        {
+            if (request.Sources is not { Count: <= DefaultSources.Max } ids || ids.Any(id => id is null || SourceCatalog.Find(id) is null))
+            {
+                return Results.BadRequest();
+            }
+
+            var grant = access.For(me);
+            var person = await db.People.SingleAsync(p => p.Id == me.Id, ct);
+            // Only what they may use now is kept: a reader can't make a personal Source their default.
+            person.DefaultSources = [.. DefaultSources.Usable(ids, sources, grant)];
+            await db.SaveChangesAsync(ct);
+            return Results.Json(new DefaultSourcesView(person.DefaultSources), JourneyEndpoints.Json);
+        });
 
         // Browsing an explorable Source: its top items without a parent, and the items under one with it. A reader sees
         // only the items they may use: no folder on the server's disk, unless it is open to everyone.
@@ -423,4 +451,28 @@ public static class SourceEndpoints
             };
         }).AdminOnly();
     }
+}
+
+/// <summary>The Sources to make the reader's defaults, by id and in order. An empty list means none: the model alone.</summary>
+public record DefaultSourcesRequest(IReadOnlyList<string>? Sources);
+
+/// <summary>The reader's default Sources, as saved.</summary>
+public record DefaultSourcesView(IReadOnlyList<string> Defaults);
+
+/// <summary>
+/// Each Person's default Sources: the ones a new journey of theirs starts with unless it names its own. A journey copies
+/// them when it starts, so changing them never changes a journey.
+/// </summary>
+public static class DefaultSources
+{
+    /// <summary>The most default Sources, as a journey may have.</summary>
+    public const int Max = 20;
+
+    /// <summary>A Person's default Sources as they chose them, or nothing when they never have.</summary>
+    public static async Task<IReadOnlyList<string>?> OfAsync(LapillosDb db, Guid personId, CancellationToken ct) =>
+        await db.People.AsNoTracking().Where(p => p.Id == personId).Select(p => p.DefaultSources).FirstOrDefaultAsync(ct);
+
+    /// <summary>Those of the ids that name a Source switched on here that the Person may use, once each, in order.</summary>
+    public static IReadOnlyList<string> Usable(IEnumerable<string> ids, SourceRegistry registry, SourceGrant grant) =>
+        [.. registry.Usable(ids).Where(grant.MayUse)];
 }

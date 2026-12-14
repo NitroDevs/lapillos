@@ -22,6 +22,9 @@ public record StartRequest(
     string? Concept, bool UseWikipedia = false, bool UseZotero = false, IReadOnlyList<string>? Sources = null, ConceptAnchor? Anchor = null,
     PictureUpload? Picture = null)
 {
+    /// <summary>Whether the request names no Sources at all, so that the journey starts with the reader's defaults.</summary>
+    public bool NamesNoSources => Sources is null && !UseWikipedia && !UseZotero;
+
     /// <summary>The Sources asked for that this server has, in order.</summary>
     public IReadOnlyList<string> SourcesIn(SourceRegistry registry) => registry.Usable(Sources ??
         [.. UseWikipedia ? [WikipediaSource.Id] : Array.Empty<string>(), .. UseZotero ? [ZoteroSource.Id] : Array.Empty<string>()]);
@@ -241,12 +244,15 @@ public static class JourneyEndpoints
 
         journeys.MapPost("", async (
             StartRequest request, JourneyWriter writer, SourceRegistry sources, SourceAccess access, CurrentPerson me, HttpContext http,
-            ILanguageModel model, Spending spending) =>
+            ILanguageModel model, Spending spending, LapillosDb db) =>
         {
             string? name = request.Concept;
             // A reader's journey can't use personal Sources, unless one is open to everyone.
             var grant = access.For(me);
-            var chosen = request.SourcesIn(sources).Where(grant.MayUse).ToList();
+            // A request that names no Sources gets the reader's defaults, copied now, so changing them later changes nothing here.
+            var chosen = request.NamesNoSources && await DefaultSources.OfAsync(db, me.Id, http.RequestAborted) is { } defaults
+                ? [.. DefaultSources.Usable(defaults, sources, grant)]
+                : request.SourcesIn(sources).Where(grant.MayUse).ToList();
             ConcurrentQueue<ModelUsage> used = [];
             if (request.Picture is { } upload)
             {

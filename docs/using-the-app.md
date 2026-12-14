@@ -190,6 +190,26 @@ The web app's side, still to build:
 - **After deleting**, take the `deleted` Concepts and any Cross-link touching them off the map, and open `openId`.
 - **On `conceptBusy`**, say part of the branch is being written and to try again once it's done.
 
+## Default Sources
+
+Each Person can make the Sources they usually tick their defaults, and the start page ticks those for them. A journey
+copies its Sources when it starts, so changing the defaults never changes a journey. Defaults are each Person's own,
+and only Sources they may use: a reader can't make a personal Source, such as Zotero, a default. A default the server
+has since switched off is skipped.
+
+| Request | What it does |
+| --- | --- |
+| `GET /api/sources` | Also gives `defaults`: the reader's default Sources among those offered, in order, or `null` when they have never chosen |
+| `PUT /api/me/default-sources` | Takes `{ "sources": ["wikipedia", "websites"] }` and makes those the reader's defaults, in that order, keeping only Sources offered to them. An empty list means the model alone. Returns `defaults` as saved. `400` for a Source this build doesn't know, or more than 20 |
+| `POST /api/journeys` | With no `sources`, `useWikipedia` or `useZotero` at all, the journey starts with the reader's defaults. `"sources": []` still means none |
+
+The web app's side, still to build:
+
+- **The start page ticks `defaults`** when it isn't `null`, and otherwise what it ticks today.
+- **"Make these my defaults"** beside the tick-boxes, shown only when the ticks differ from `defaults`. It saves the
+  ticked Sources in their order, then reads "Saved as your defaults" until the ticks change again.
+- **The web app still sends `sources`** when it starts a journey, so what is ticked is what the journey gets.
+
 ## Trusted websites and MCP servers
 
 A server can offer two more Sources on the start page: **Trusted websites**, pages from a short list of websites its

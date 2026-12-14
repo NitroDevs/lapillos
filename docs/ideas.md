@@ -71,11 +71,6 @@ Concept, and no delay to the text. Still "cited", never "verified": the model ju
 The browser loads a Concept's image from Wikimedia, which sees the reader's address. The server could fetch and serve
 it instead, as Plex's posters would be.
 
-### The reader's default Sources
-
-The start page could fill its Source tick-boxes from the reader's defaults, with "Make these my defaults". A journey
-copies them when it starts, so changing the defaults never changes a journey.
-
 ### Markdown with citation keys
 
 A journey exported as Markdown, with `[@citekey]` citations from Zotero's citation keys, ready for notes or a paper

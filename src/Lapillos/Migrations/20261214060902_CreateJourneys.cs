@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Lapillos.Migrations;
 
 /// <inheritdoc />
-public partial class _20261214054041_CreateJourneys : Migration
+public partial class _20261214060902_CreateJourneys : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -22,7 +22,8 @@ public partial class _20261214054041_CreateJourneys : Migration
                 Role = table.Column<string>(type: "TEXT", maxLength: 10, nullable: false),
                 CreatedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
                 InvitedById = table.Column<Guid>(type: "TEXT", nullable: true),
-                RemovedAt = table.Column<DateTime>(type: "TEXT", nullable: true)
+                RemovedAt = table.Column<DateTime>(type: "TEXT", nullable: true),
+                DefaultSources = table.Column<string>(type: "TEXT", nullable: true)
             },
             constraints: table =>
             {
@@ -522,8 +523,8 @@ public partial class _20261214054041_CreateJourneys : Migration
 
         migrationBuilder.InsertData(
             table: "People",
-            columns: new[] { "Id", "CreatedAt", "Email", "EmailConfirmed", "InvitedById", "Name", "RemovedAt", "Role" },
-            values: new object[] { new Guid("019b1a00-0000-7000-8000-000000000001"), new DateTime(2026, 12, 13, 0, 0, 0, 0, DateTimeKind.Utc), null, false, null, "", null, "Admin" });
+            columns: new[] { "Id", "CreatedAt", "DefaultSources", "Email", "EmailConfirmed", "InvitedById", "Name", "RemovedAt", "Role" },
+            values: new object[] { new Guid("019b1a00-0000-7000-8000-000000000001"), new DateTime(2026, 12, 13, 0, 0, 0, 0, DateTimeKind.Utc), null, null, false, null, "", null, "Admin" });
 
         migrationBuilder.CreateIndex(
             name: "IX_Concepts_ExploredOnce",

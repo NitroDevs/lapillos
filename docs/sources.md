@@ -32,6 +32,11 @@ Every Source fills the same fields of a Passage, each in its own way:
 | `Handle` | None | The citation key, such as `smith2024concrete` | None | The file and lines |
 | `Presentation` | Prose | Prose | Prose | Code |
 
+Each Person can keep their own default Sources: the ones the start page ticks for them, and the ones a journey starts
+with when it names none. A journey copies them when it starts, so changing them never changes a journey. A default the
+server no longer has, or that they may no longer use, is skipped, and comes back if the Source does. See
+[Default Sources](using-the-app.md#default-sources).
+
 An export always names each passage's Source. Whoever exports chooses whether text from the reader's own Sources (today
 Zotero) goes in the file: `GET /api/journeys/{id}/export?personalText=false` leaves that text out and marks each such
 passage `textKeptBack`, and the file still imports. Public Sources' text is always kept.
