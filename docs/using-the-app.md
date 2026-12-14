@@ -210,6 +210,37 @@ The web app's side, still to build:
   ticked Sources in their order, then reads "Saved as your defaults" until the ticks change again.
 - **The web app still sends `sources`** when it starts a journey, so what is ticked is what the journey gets.
 
+## A journey's goal
+
+A journey can have a goal: one line on what its owner wants it to help them understand, such as "Understand the overall
+architecture patterns, infrastructure technologies and code relationships of the repo". The AI keeps it in mind as the
+journey grows: each Section gives most room to what helps toward it, Related Topics lead toward it, and the trusted
+websites search prefers pages that help with it. Without a goal, a journey explores organically, as before, and that is
+the default. See [ADR 0011](adr/0011-a-journey-goal-steers-the-prompts.md).
+
+Only the owner sets the goal, when starting or later, or clears it. Changing it shapes only what is written from then
+on. People it is shared with, and the public link, see it but can't change it. It goes with an export and comes back
+on import.
+
+| Request | What it does |
+| --- | --- |
+| `POST /api/journeys` | Also takes `goal`, one line of at most 300 characters with no web address. Empty or left out for an organic journey. `400` with `goalInvalid` otherwise |
+| `PUT /api/journeys/{id}/goal` | `{"goal": "..."}` sets the goal, `{"goal": ""}` or `null` clears it. `204`; `400` with `goalInvalid`; owner only |
+
+A journey, opened, in the library or on its public link, has `goal`, empty for an organic journey.
+
+The web app's side, still to build:
+
+- **Start page:** below what to explore, a "Give it a goal (optional)" choice that opens one line: "What do you want
+  this journey to help you understand?" Left empty, the journey explores organically. Shows how many of the 300
+  characters are left near the end, and the server's message on `goalInvalid`.
+- **Map, under the masthead:** the goal in one quiet line, "Goal: ...", for everyone who can open the journey and on
+  its public link. Nothing for an organic journey.
+- **Menu, on the map, owner only:** Set goal, or Change goal when it has one, opening the same line with Save and, when
+  there is a goal, Clear goal. A note under it: "This shapes what is written from now on."
+- **Library card:** the goal in small text under the summary, when there is one.
+- **Public link panel:** when the journey has a goal, a note that the goal shows on the link too.
+
 ## Trusted websites and MCP servers
 
 A server can offer two more Sources on the start page: **Trusted websites**, pages from a short list of websites its

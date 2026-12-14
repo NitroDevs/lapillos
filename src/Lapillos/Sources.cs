@@ -128,7 +128,7 @@ public record SourceView(
 /// </param>
 public record SourceQuery(
     string Concept, string? Start, string? Question, int MaxCharacters, string? AnchorKey = null, string? ScopeKey = null,
-    Action<ModelUsage>? Used = null);
+    Action<ModelUsage>? Used = null, string? Goal = null);
 
 /// <summary>What one Source gave for a Concept.</summary>
 /// <param name="Passages">Best match first. Empty when nothing suitable was found.</param>

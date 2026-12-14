@@ -27,9 +27,10 @@ public class JourneyWriter(
 
     /// <param name="reader">Who starts it, by the name of the Person who starts it.</param>
     public async Task<KnowledgeJourney> StartAsync(
-        string startingConcept, Guid ownerId, IEnumerable<string>? sources = null, string? reader = null, ConceptAnchor? anchor = null)
+        string startingConcept, Guid ownerId, IEnumerable<string>? sources = null, string? reader = null, ConceptAnchor? anchor = null,
+        string? goal = null)
     {
-        var journey = KnowledgeJourney.Start(startingConcept, ownerId, DateTime.UtcNow, sources, reader, anchor);
+        var journey = KnowledgeJourney.Start(startingConcept, ownerId, DateTime.UtcNow, sources, reader, anchor, goal);
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
         db.Add(journey);
@@ -167,6 +168,29 @@ public class JourneyWriter(
 
     /// <summary>Archives the journey, or brings it back to the library's main list. Only its owner can.</summary>
     /// <returns>False when the Person doesn't own such a journey.</returns>
+    /// <summary>Sets or clears the goal of one of the owner's journeys. False when they have no such journey.</summary>
+    public async Task<bool> SetGoalAsync(Guid journeyId, Guid ownerId, string? goal)
+    {
+        await changing.WaitAsync();
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            if (await db.Journeys.Allowing(ownerId, JourneyAccess.Owner).SingleOrDefaultAsync(j => j.Id == journeyId) is not { } journey)
+            {
+                return false;
+            }
+
+            journey.SetGoal(goal, DateTime.UtcNow);
+            await db.SaveChangesAsync();
+            return true;
+        }
+        finally
+        {
+            changing.Release();
+        }
+    }
+
     public async Task<bool> ArchiveAsync(Guid journeyId, Guid ownerId, bool archived)
     {
         await changing.WaitAsync();

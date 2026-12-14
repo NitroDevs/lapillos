@@ -77,6 +77,12 @@ public class KnowledgeJourney
     public bool UseWikipedia => Sources.Contains(WikipediaSource.Id);
     /// <summary>Whether the reader's Zotero library is among its Sources.</summary>
     public bool UseZotero => Sources.Contains(ZoteroSource.Id);
+    /// <summary>
+    /// What its owner wants the journey to help them understand, in their own words, which the AI keeps in mind as it writes
+    /// each Section and chooses where to go next. Empty for an organic journey, which goes wherever curiosity leads, as
+    /// every journey did before goals. Only the owner sets or changes it, and a change shapes only what is written after it.
+    /// </summary>
+    public string? Goal { get; private set; }
     /// <summary>Judged by the AI from the starting Concept. Empty until that has been written.</summary>
     public Subject? Subject { get; private set; }
     /// <summary>Who besides its owner may read it, or read it and ask for more. Private until its owner shares it.</summary>
@@ -113,9 +119,10 @@ public class KnowledgeJourney
     /// <param name="reader">Who started it, by the name of the Person who started it.</param>
     /// <param name="sources">The ids of the Sources to write from, in order.</param>
     /// <param name="anchor">The item of an explorable Source the journey starts from, if it does.</param>
+    /// <param name="goal">What the journey is for, already checked with <see cref="GoalFrom"/>. Empty for an organic one.</param>
     public static KnowledgeJourney Start(
         string startingConcept, Guid ownerId, DateTime now, IEnumerable<string>? sources = null, string? reader = null,
-        ConceptAnchor? anchor = null)
+        ConceptAnchor? anchor = null, string? goal = null)
     {
         var journey = new KnowledgeJourney
         {
@@ -124,6 +131,7 @@ public class KnowledgeJourney
             StartedAt = now,
             UpdatedAt = now,
             Sources = [.. (sources ?? []).Distinct()],
+            Goal = goal,
         };
         journey.Add(Tidy(startingConcept), "", null, ConceptOrigin.Start, now, reader, ownerId, anchor);
         return journey;
@@ -134,7 +142,7 @@ public class KnowledgeJourney
     /// It counts as changed now, so that it shows first among the reader's journeys.
     /// </summary>
     public static KnowledgeJourney Imported(
-        Guid ownerId, DateTime startedAt, DateTime now, IEnumerable<string> sources, Subject? subject) => new()
+        Guid ownerId, DateTime startedAt, DateTime now, IEnumerable<string> sources, Subject? subject, string? goal = null) => new()
         {
             Id = Guid.CreateVersion7(),
             OwnerId = ownerId,
@@ -142,7 +150,37 @@ public class KnowledgeJourney
             UpdatedAt = now,
             Sources = [.. sources.Distinct()],
             Subject = subject,
+            Goal = goal,
         };
+
+    /// <summary>
+    /// A goal as the reader typed it, made one line, or empty for none. False when it is longer than
+    /// <see cref="MapLimits.Goal"/> or holds a web address, as no line on the map may.
+    /// </summary>
+    public static bool GoalFrom(string? typed, out string? goal)
+    {
+        goal = null;
+        if (string.IsNullOrWhiteSpace(typed))
+        {
+            return true;
+        }
+
+        goal = MapLimits.Line(typed, MapLimits.Goal);
+        return goal is not null;
+    }
+
+    /// <summary>
+    /// Sets or clears what the journey is for, already checked with <see cref="GoalFrom"/>. What is already written stays as
+    /// it is: the goal shapes only what is written from now on. It counts as a change to the journey.
+    /// </summary>
+    public void SetGoal(string? goal, DateTime now)
+    {
+        if (Goal != goal)
+        {
+            Goal = goal;
+            UpdatedAt = now;
+        }
+    }
 
     /// <summary>
     /// Where to pick up again, without counting as a Visit: for a journey just imported, once it is saved.
@@ -278,7 +316,8 @@ public class KnowledgeJourney
         question,
         highlight,
         Anchor: concept.Anchor,
-        Scope: ScopeOf(concept));
+        Scope: ScopeOf(concept),
+        Goal: Goal);
 
     /// <summary>The tie of a Concept, or of its nearest tied ancestor.</summary>
     public static ConceptAnchor? ScopeOf(Concept concept)

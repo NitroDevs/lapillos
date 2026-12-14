@@ -37,6 +37,10 @@ public enum RequestKind
 /// The Sources and items the one who asks may write from. A Source they may not use is recorded as Off, and an item they
 /// may not use is neither read nor tied to. Everything when left out.
 /// </param>
+/// <param name="Goal">
+/// What the journey's owner wants it to help them understand, which the writing, the Related Topics and the naming keep
+/// in mind. Empty for an organic journey.
+/// </param>
 public record ConceptRequest(
     RequestKind Kind,
     string Concept,
@@ -50,7 +54,8 @@ public record ConceptRequest(
     string? Earlier = null,
     ConceptAnchor? Anchor = null,
     ConceptAnchor? Scope = null,
-    SourceGrant? Grant = null);
+    SourceGrant? Grant = null,
+    string? Goal = null);
 
 public record RelatedTopic(string Name, string Why)
 {

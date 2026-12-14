@@ -37,6 +37,9 @@ public static class JourneyAccessCodes
     /// <summary>400: <c>whose</c> is neither <c>mine</c> nor <c>shared</c>.</summary>
     public const string WhoseInvalid = "whoseInvalid";
 
+    /// <summary>400: the goal is longer than one line of 300 characters, or holds a web address.</summary>
+    public const string GoalInvalid = "goalInvalid";
+
     /// <summary>400: <c>archived</c> is neither true nor false.</summary>
     public const string ArchivedInvalid = "archivedInvalid";
 

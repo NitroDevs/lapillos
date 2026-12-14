@@ -15,11 +15,13 @@ public enum JourneyAge { PastWeek, PastMonth, PastYear, Older }
 /// <param name="Access">What the Person may do with it: <c>owner</c>, <c>edit</c> or <c>read</c>.</param>
 /// <param name="Sharing">Who else may read it: <c>private</c>, <c>read</c> or <c>edit</c>, with every Person.</param>
 /// <param name="ArchivedAt">When the reader archived it, in their own library only. Empty while it isn't archived.</param>
+/// <param name="Goal">What its owner wants it to help them understand. Empty for an organic journey.</param>
 public record JourneySummary(
     Guid Id, string Name, string Summary, Subject? Subject, DateTime UpdatedAt, int Explored, IReadOnlyList<string> Includes,
     OwnerView? Owner = null,
     [property: JsonConverter(typeof(CamelCaseEnum<JourneyAccess>))] JourneyAccess Access = JourneyAccess.Owner,
-    [property: JsonConverter(typeof(CamelCaseEnum<Sharing>))] Sharing Sharing = Sharing.Private, DateTime? ArchivedAt = null);
+    [property: JsonConverter(typeof(CamelCaseEnum<Sharing>))] Sharing Sharing = Sharing.Private, DateTime? ArchivedAt = null,
+    string? Goal = null);
 
 /// <param name="Subject">Null for journeys that have none yet.</param>
 public record SubjectCount(Subject? Subject, int Count);
@@ -82,7 +84,8 @@ public static class JourneyLibrary
                     null,
                     JourneyAccess.Owner,
                     Sharing.Private,
-                    own ? j.ArchivedAt : null),
+                    own ? j.ArchivedAt : null,
+                    j.Goal),
                 j.OwnerId,
                 j.Sharing,
             })

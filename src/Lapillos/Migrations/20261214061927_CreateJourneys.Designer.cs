@@ -11,8 +11,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Lapillos.Migrations;
 
 [DbContext(typeof(LapillosDb))]
-[Migration("20261214060902_CreateJourneys")]
-partial class _20261214060902_CreateJourneys
+[Migration("20261214061927_CreateJourneys")]
+partial class _20261214061927_CreateJourneys
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -250,6 +250,9 @@ partial class _20261214060902_CreateJourneys
                     .HasColumnType("TEXT");
 
                 b.Property<DateTime?>("ArchivedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Goal")
                     .HasColumnType("TEXT");
 
                 b.Property<Guid>("OwnerId")
