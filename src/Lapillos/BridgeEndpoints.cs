@@ -42,6 +42,11 @@ public static class BridgeCodes
 
     /// <summary>409: Write the bridge is running for this Bridge already.</summary>
     public const string BridgeWriting = "bridgeWriting";
+    /// <summary>
+    /// 409: nothing is kept for one more try at this Loose topic: its first try didn't reach its cap, or the one more
+    /// try was used, or what was kept ran out, or it was another Person's.
+    /// </summary>
+    public const string NoMoreTry = "noMoreTry";
 }
 
 public static class BridgeEndpoints
@@ -78,26 +83,24 @@ public static class BridgeEndpoints
             await writer.DeleteLooseTopicAsync(id, me.Id, looseId) is { } refused ? Refused(refused) : Results.NoContent())
             .RequireJourney(JourneyAccess.Edit);
 
-        // Asks the model for a Bridge to a Loose topic, and streams what happens: progress as "step" lines, then "bridged"
-        // with its new Concepts, already saved, or "noBridge" with the reason, then "done" or "error". It finishes, and is
-        // saved, if the reader leaves.
-        journeys.MapPost("{id:guid}/loose-topics/{looseId:guid}/bridge", async (
+        // Asks the model for a Bridge to a Loose topic, and streams what happens: progress as "step" lines, with what it
+        // has spent, then "bridged" with its new Concepts, already saved, or "noBridge" with the reason, or "capReached"
+        // when it spent its cap with no Bridge, then "done" or "error". It finishes, and is saved, if the reader leaves.
+        journeys.MapPost("{id:guid}/loose-topics/{looseId:guid}/bridge", (
             Guid id, Guid looseId, BridgeRequest request, JourneyWriter writer, CurrentPerson me) =>
-        {
-            int? from = null;
-            if (request.From is { } picked)
-            {
-                from = JourneyEndpoints.IdOf(picked);
-                if (from == 0)
-                {
-                    return Refused(BridgeRefusal.FromInvalid);
-                }
-            }
+            BridgeAsync(id, looseId, request, writer, me, more: false))
+            .RequireJourney(JourneyAccess.Edit).LimitWriting();
 
-            var start = await writer.BridgeAsync(
-                id, me.Id, looseId, request.Reach ?? BridgeReach.Middling, from, request.Replacing, me.ReaderName);
-            return start.Events is { } events ? new Streamed(events) : Refused(start.Refused!.Value, start.ConceptId);
-        }).RequireJourney(JourneyAccess.Edit).LimitWriting();
+        // One more try after "capReached": the same events, with more room to think, under a cap of its own. If it finds
+        // no Bridge either, it answers "noBridge", and nothing more is offered.
+        journeys.MapPost("{id:guid}/loose-topics/{looseId:guid}/bridge/more", (
+            Guid id, Guid looseId, BridgeRequest request, JourneyWriter writer, CurrentPerson me) =>
+            BridgeAsync(id, looseId, request, writer, me, more: true))
+            .RequireJourney(JourneyAccess.Edit).LimitWriting();
+
+        // What a Bridge may cost, for the estimate beside Bridge it.
+        journeys.MapGet("{id:guid}/bridge-costs", (JourneyWriter writer) => Results.Json(writer.BridgeCosts(), JourneyEndpoints.Json))
+            .RequireJourney(JourneyAccess.Edit);
 
         // Write the bridge: explores the Bridge's Unexplored stones in order, each knowing its neighbours, and streams what
         // happens: "writing" with a stone's conceptId, what exploring it streams, and "written" once it is saved, for each
@@ -135,6 +138,24 @@ public static class BridgeEndpoints
             .RequireJourney(JourneyAccess.Edit);
     }
 
+    private static async Task<IResult> BridgeAsync(
+        Guid id, Guid looseId, BridgeRequest request, JourneyWriter writer, CurrentPerson me, bool more)
+    {
+        int? from = null;
+        if (request.From is { } picked)
+        {
+            from = JourneyEndpoints.IdOf(picked);
+            if (from == 0)
+            {
+                return Refused(BridgeRefusal.FromInvalid);
+            }
+        }
+
+        var start = await writer.BridgeAsync(
+            id, me.Id, looseId, request.Reach ?? BridgeReach.Middling, from, request.Replacing, me.ReaderName, more);
+        return start.Events is { } events ? new Streamed(events) : Refused(start.Refused!.Value, start.ConceptId);
+    }
+
     private static IResult Refused(BridgeRefusal refused, int? conceptId = null, string? name = null) => refused switch
     {
         BridgeRefusal.AlreadyOnMap => Results.Json(
@@ -157,6 +178,8 @@ public static class BridgeEndpoints
             "This bridge is being written. Its topics will appear as each is written."),
         BridgeRefusal.Busy => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.ConceptBusy,
             "Part of this bridge is being written. Try again once it's done."),
+        BridgeRefusal.NoMoreTry => SignIn.Problem(StatusCodes.Status409Conflict, BridgeCodes.NoMoreTry,
+            "There's no earlier try to carry on from. Ask for the bridge again."),
         _ => Results.NotFound(),
     };
 

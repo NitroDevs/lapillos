@@ -179,11 +179,26 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
 
     /// <summary>
     /// The fewest Hops asked for, through topics from <see cref="Topics"/> not on the map, from the stone asked for or the
-    /// first numbered. A Loose topic whose name says "nowhere" has no Bridge.
+    /// first numbered. A Loose topic whose name says "nowhere" has no Bridge. One whose name says "elusive" gets only
+    /// Bridges too long for the map until one more try, so that the first try reaches its cap; one whose name says
+    /// "unreachable" gets them on one more try too.
     /// </summary>
     private static string BridgeJson(string input)
     {
         string loose = Regex.Match(input, @"<loose>\s*(.+?)\s*$", RegexOptions.Multiline, TimeSpan.FromSeconds(1)).Groups[1].Value;
+        if (loose.Contains("unreachable", StringComparison.OrdinalIgnoreCase)
+            || (loose.Contains("elusive", StringComparison.OrdinalIgnoreCase) && !input.Contains(BridgePlans.MoreMarker)))
+        {
+            return JsonSerializer.Serialize(new
+            {
+                from = 1,
+                hops = Enumerable.Range(1, BridgeSettings.MostHops + 1)
+                    .Select(i => new { name = $"Step {i} towards {loose}", label = "leads to", why = "A step too many" }),
+                looseOtherNames = Array.Empty<string>(),
+                noBridge = "",
+            }, JsonSerializerOptions.Web);
+        }
+
         if (loose.Contains("nowhere", StringComparison.OrdinalIgnoreCase))
         {
             return JsonSerializer.Serialize(new

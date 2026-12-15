@@ -765,7 +765,7 @@ public partial class ConceptChat(
     /// <summary>Keeps material from closing the tags around it, and so from passing for the task's own words.</summary>
     internal static string Fenced(string text) => MaterialTag().Replace(text, m => $"({m.Groups[1].Value.ToLowerInvariant()})");
 
-    [GeneratedRegex(@"<\s*/?\s*(material|chat|message|goal|passages|reply|words|map|loose)\b[^>]*>", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"<\s*/?\s*(material|chat|message|goal|passages|reply|words|map|loose|earlier)\b[^>]*>", RegexOptions.IgnoreCase)]
     private static partial Regex MaterialTag();
 
     private async Task RecordAsync(

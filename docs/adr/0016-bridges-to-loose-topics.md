@@ -39,6 +39,14 @@ Concepts from an explored Concept, ending on the Loose topic ([ideas](../ideas.m
   Concept instead, and the stone stays Unexplored, so the database's rule of one explored Concept a name holds.
 - **It travels in the journey's file, not its public link's tray.** Loose topics and Bridges go in the file (data
   version 26); a public link shows a Bridge's stones only on the way to something explored, and never the tray.
+- **A cap per try, and one more try** (added 15 December 2026, #25). An answer the map can't take is no longer left to
+  the reader: the server asks again, showing the model its latest answers and why each failed, until one fits, the
+  model says there is none, or the try has spent its cap (`Bridge:Cap`, 10¢) or asked three times. Spending is added
+  up by the prices set as each call comes back, so a call under way can go over. A first try that stops so says
+  `capReached` and keeps what it found, in memory for 30 minutes and for its asker alone, for one more try: high
+  effort and 32,000 tokens, under `Bridge:MoreCap` (30¢), at most twice; if that fails too, it is `noBridge`, and
+  nothing more is offered. Keeping it in memory needs no data version, and losing it on a restart costs only the
+  carry-on: asking again starts afresh. The ask limit stands in for the cap where no price is set.
 
 ## Considered
 

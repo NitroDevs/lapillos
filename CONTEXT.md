@@ -65,6 +65,11 @@ them, and puts the Loose topic back in the tray; the Owner may, and whoever aske
 its stones, until it is cemented. A stone named as a Concept explored elsewhere leads to that Concept.
 _Avoid_: Path, chain, link
 
+**One more try**:
+A second try at a Bridge, offered once when the first spent its cap with no Bridge the map could take. It thinks harder,
+from what the first found, under a bigger cap of its own; if it finds none either, nothing more is offered.
+_Avoid_: Retry, second attempt
+
 **Cemented**:
 A Bridge once any of its stones, its Loose topic included, is no longer Unexplored. It is then part of the map: it can't
 be replaced by another or removed as a Bridge, by anyone, and goes only as any branch does, by deleting a Concept on it.

@@ -231,6 +231,16 @@ public class Spending(IServiceScopeFactory scopes, ModelPrices prices, TimeProvi
         }
     }
 
+    /// <summary>What these calls cost by the prices set now, a call whose model has no price counting as nothing.</summary>
+    public decimal CostOf(IEnumerable<ModelUsage> calls)
+    {
+        var at = time.GetUtcNow().UtcDateTime;
+        return calls.Sum(u => prices.For(u.Provider, u.Model, at)?.CostOf(u) ?? 0m);
+    }
+
+    /// <summary>The price set now for a provider's model, or nothing when none is.</summary>
+    public ModelPrice? PriceOf(string provider, string model) => prices.For(provider, model, time.GetUtcNow().UtcDateTime);
+
     private async Task SaveAsync(List<ModelCall> rows)
     {
         await using var scope = scopes.CreateAsyncScope();
