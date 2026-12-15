@@ -9,7 +9,9 @@ namespace Lapillos;
 /// </summary>
 /// <param name="sources">The Sources this server has switched on.</param>
 /// <param name="wait">How long to wait for each Source before writing without it. Each Source's own wait when empty.</param>
-public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sources, TimeSpan? wait = null)
+/// <param name="log">Told, for each Section written, what each Source offered and which of it the text cites.</param>
+public partial class ConceptGenerator(
+    ILanguageModel model, SourceRegistry sources, TimeSpan? wait = null, ILogger<ConceptGenerator>? log = null)
 {
     /// <summary>With Wikipedia, and with the reader's Zotero library when one is given: for tests.</summary>
     public ConceptGenerator(ILanguageModel model, IWikipedia wikipedia, TimeSpan? waitForWikipedia = null, IZotero? zotero = null)
@@ -229,6 +231,7 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
 
             text = CitationFilter.Strip(written.ToString());
             Passage[] cited = [.. passages.Where(p => citations.Cited.Contains(p.Number))];
+            LogOffered(request, findings, passages, citations.Cited);
             // Kept only when the text cites the item they go with, as the picture is.
             Asset[] alongside = mediaLookup is null
                 ? []
@@ -411,6 +414,36 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
         // Only the reader leaving ends this. A source being slow means writing without it.
         ct.ThrowIfCancellationRequested();
         return found;
+    }
+
+    /// <summary>
+    /// Logs, for one Section, what each Source offered and which of it the text cites, so that a Source whose passages are
+    /// seldom cited can be told apart from one that seldom finds anything. Each passage is named by its handle or title,
+    /// never by its text. A star marks a cited one.
+    /// </summary>
+    private void LogOffered(
+        ConceptRequest request, IReadOnlyList<(string Id, ISource? Source, SourceFinding Finding)> findings,
+        IReadOnlyList<Passage> passages, IReadOnlyCollection<int> cited)
+    {
+        if (log is null || !log.IsEnabled(LogLevel.Information))
+        {
+            return;
+        }
+
+        string anchor = request.Anchor is { } a ? $"{a.SourceId} {a.ItemKey}" : "none";
+        foreach (var (id, _, finding) in findings)
+        {
+            var offered = passages.Where(p => p.SourceId == id).ToList();
+            int citedCount = offered.Count(p => cited.Contains(p.Number));
+            log.LogInformation(
+                "Passages for {Concept} ({Kind}, tied to {Anchor}) from {SourceId}: {Outcome}, {Offered} offered, {CitedCount} cited: {Passages}",
+                request.Concept, request.Kind, anchor, id, finding.Failure?.ToString() ?? (citedCount > 0 ? "Cited" : "NotCited"),
+                offered.Count, citedCount,
+                string.Join("; ", offered.Select(p => $"[{p.Number}]{(cited.Contains(p.Number) ? "*" : "")} {Named(p)}")));
+        }
+
+        static string Named(Passage p) =>
+            p.Handle is { Length: > 0 } handle ? handle : p.Heading is null ? p.Title : $"{p.Title}, {p.Heading}";
     }
 
     /// <summary>

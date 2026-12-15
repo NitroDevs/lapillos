@@ -1,5 +1,7 @@
 using System.Runtime.CompilerServices;
 
+using Microsoft.Extensions.Logging;
+
 namespace Lapillos.Tests;
 
 public class ConceptGeneratorTests
@@ -517,6 +519,34 @@ public class ConceptGeneratorTests
         Assert.DoesNotContain("Form", model.TextInput);
 
         static Passage Long(string title) => new(1, title, null, new string('x', 2_500), null, DateTime.UtcNow) { SourceId = KenticoDocsSource.Id };
+    }
+
+    [Fact]
+    public async Task Each_Section_logs_what_a_Source_offered_and_which_of_it_is_cited()
+    {
+        var model = new FakeModel { Chunks = ["Widgets hold content.[2]"] };
+        var docs = new FakeSource(KenticoDocsSource.Manifest, Doc("Widget", null), Doc("Zone", "Zones"));
+        var logs = new LogRecorder();
+        using var factory = LoggerFactory.Create(b => b.AddProvider(logs));
+        var generator = new ConceptGenerator(model, new SourceRegistry([docs]), log: factory.CreateLogger<ConceptGenerator>());
+
+        var events = new List<ConceptEvent>();
+        await foreach (var e in generator.StreamAsync(Explore with { Sources = [KenticoDocsSource.Id] }, CancellationToken.None))
+        {
+            events.Add(e);
+        }
+
+        Assert.Single(events.OfType<TextCompleteEvent>());
+
+        Assert.Equal(KenticoDocsSource.Id, logs.Newest("SourceId"));
+        Assert.Equal("2", logs.Newest("Offered"));
+        Assert.Equal("1", logs.Newest("CitedCount"));
+        Assert.Equal("Cited", logs.Newest("Outcome"));
+        Assert.Equal("[1] Widget; [2]* Zone, Zones", logs.Newest("Passages"));
+        Assert.Equal("none", logs.Newest("Anchor"));
+
+        static Passage Doc(string title, string? heading) =>
+            new(1, title, heading, "Text about " + title, null, DateTime.UtcNow) { SourceId = KenticoDocsSource.Id };
     }
 
     [Fact]

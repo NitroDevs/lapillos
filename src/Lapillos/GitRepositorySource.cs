@@ -339,6 +339,7 @@ public sealed class RepositoryLibrary(GitSettings settings, IGitHub github, stri
             {
                 // A scan reads the disk without waiting on anything, so it runs apart from the server's start.
                 var scan = await Task.Run(() => LocalFolder.Scan(folderPath, settings.Skip, ct), ct);
+                await CheckOnGitHubAsync(spec.Name, scan, ct);
                 if (state.Index?.Fingerprint == scan.Fingerprint)
                 {
                     lock (_lock)
@@ -425,6 +426,66 @@ public sealed class RepositoryLibrary(GitSettings settings, IGitHub github, stri
         }
     }
 
+    /// <summary>
+    /// For a local folder that is a clone of a public GitHub repository, asks GitHub whether it has the commit checked out,
+    /// and compares each file read with the commit's, so that a Passage from the folder can link to GitHub, with its lines
+    /// only where the file is the same there. One request each time the folder is read or an update is asked for, so a
+    /// commit pushed after the server started is found at the next update. Never throws but when stopping.
+    /// </summary>
+    private async Task CheckOnGitHubAsync(RepositoryName folder, FolderScan scan, CancellationToken ct)
+    {
+        if (scan.GitHub is not { } remote || scan.Head is not { } head)
+        {
+            LocalClones.Forget(folder);
+            return;
+        }
+
+        try
+        {
+            if (await github.TreeAsync(remote, head, ct) is not { } tree)
+            {
+                LocalClones.Forget(folder);
+                return;
+            }
+
+            var (onGitHub, same) = await Task.Run(() =>
+            {
+                var there = new HashSet<string>(StringComparer.Ordinal);
+                var unchanged = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var file in scan.Files)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (!tree.Blobs.TryGetValue(file.Path, out string? id))
+                    {
+                        continue;
+                    }
+
+                    there.Add(file.Path);
+                    if (LocalFolder.BlobIdsOf(file.FullPath) is var (asIs, withLf) && (asIs == id || withLf == id))
+                    {
+                        unchanged.Add(file.Path);
+                    }
+                }
+                return (there, unchanged);
+            }, ct);
+            LocalClones.Set(folder, new LocalClone(remote, head, onGitHub, same));
+            log.LogInformation(
+                "{Folder} is a clone of {GitHub} at {Commit}, which GitHub has: its passages link there, {Same} of its {Files} files with their lines",
+                folder, remote, head[..7], same.Count, scan.Files.Count);
+        }
+        catch (GitHubException e) when (e.NotFound)
+        {
+            LocalClones.Forget(folder);
+            log.LogInformation("{Folder} is a clone of {GitHub}, but GitHub hasn't commit {Commit}, so its passages don't link there until it is pushed",
+                folder, remote, head[..7]);
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested)
+        {
+            LocalClones.Forget(folder);
+            log.LogWarning("Couldn't ask GitHub about {GitHub} for {Folder}, so its passages don't link there: {Reason}", remote, folder, e.Message);
+        }
+    }
+
     private static string Prefix(RepositoryName name) => $"{name.Owner}~{name.Repo}~".ToLowerInvariant();
 
     private void TryDelete(string file)
@@ -438,6 +499,35 @@ public sealed class RepositoryLibrary(GitSettings settings, IGitHub github, stri
             log.LogWarning("Couldn't delete {File}: {Reason}", file, e.Message);
         }
     }
+}
+
+/// <summary>A local clone whose commit GitHub has, and which of the files read from it are there, and the same there.</summary>
+/// <param name="GitHub">The repository the clone's origin remote names.</param>
+/// <param name="Commit">The commit checked out, which GitHub has.</param>
+/// <param name="OnGitHub">The files read from the folder that the commit has on GitHub.</param>
+/// <param name="SameOnGitHub">Of those, the ones whose content on disk is the commit's, so that their lines match.</param>
+public sealed record LocalClone(
+    RepositoryName GitHub, string Commit, IReadOnlySet<string> OnGitHub, IReadOnlySet<string> SameOnGitHub)
+{
+    public bool Has(string path) => OnGitHub.Contains(path);
+    public bool Same(string path) => SameOnGitHub.Contains(path);
+}
+
+/// <summary>
+/// The local folders that are clones of a public GitHub repository at a commit GitHub has, so that a Passage read from one
+/// can link to the file on GitHub when it is shown. Kept for the whole server, since links are built where Passages are
+/// shown, from the Passage alone. A folder is known here only after <see cref="RepositoryLibrary"/> has checked it with
+/// GitHub, and is forgotten when a check fails or finds the commit isn't there, as when it hasn't been pushed.
+/// </summary>
+public static class LocalClones
+{
+    private static readonly ConcurrentDictionary<RepositoryName, LocalClone> Known = new();
+
+    public static LocalClone? Find(RepositoryName folder) => Known.GetValueOrDefault(folder);
+
+    public static void Set(RepositoryName folder, LocalClone clone) => Known[folder] = clone;
+
+    public static void Forget(RepositoryName folder) => Known.TryRemove(folder, out _);
 }
 
 /// <summary>
@@ -499,22 +589,37 @@ public sealed partial class GitRepositorySource(RepositoryLibrary library) : IEx
         Split(itemKey) is not null && locator is not null && Locator().IsMatch(locator);
 
     /// <summary>
-    /// A Passage's page on GitHub at its commit, built from its key and version, never from its text. Nothing for a local
-    /// folder's, whose files have no page.
+    /// A Passage's page on GitHub at its commit, built from its key and version, never from its text. For a local folder's,
+    /// only while <see cref="LocalClones"/> knows the folder as a clone whose commit is on GitHub: see there.
     /// </summary>
     public static string? LinkOf(Passage p)
     {
-        if (Split(p.ItemKey) is not var (repository, local) || repository.IsLocal || p.Locator is null
+        if (Split(p.ItemKey) is not var (repository, local) || p.Locator is null
             || Locator().Match(p.Locator) is not { Success: true } m)
         {
             return null;
         }
 
         string commit = m.Groups[1].Value;
-        string root = $"https://{Host}/{repository.Owner}/{repository.Repo}";
+        // A local clone's Passage leads to GitHub only while the clone is known to be at that commit there, and with its
+        // lines only while the file is on GitHub as it is on disk.
+        var clone = repository.IsLocal ? LocalClones.Find(repository) : null;
+        if (repository.IsLocal && (clone is null || clone.Commit != commit))
+        {
+            return null;
+        }
+
+        var (owner, repo) = clone is null ? (repository.Owner, repository.Repo) : (clone.GitHub.Owner, clone.GitHub.Repo);
+        string root = $"https://{Host}/{owner}/{repo}";
         if (local.StartsWith("file:", StringComparison.Ordinal) && RepositoryIndexer.PathOf("x/" + local[5..]) is { } path)
         {
-            return $"{root}/blob/{commit}/{Escape(path)}" + (m.Groups[2].Success ? $"#L{m.Groups[2].Value}-L{m.Groups[3].Value}" : "");
+            if (clone is not null && !clone.Has(path))
+            {
+                return null;
+            }
+
+            bool lines = m.Groups[2].Success && (clone is null || clone.Same(path));
+            return $"{root}/blob/{commit}/{Escape(path)}" + (lines ? $"#L{m.Groups[2].Value}-L{m.Groups[3].Value}" : "");
         }
 
         if (local.StartsWith("folder:", StringComparison.Ordinal) && RepositoryIndexer.PathOf("x/" + local[7..]) is { } folder)

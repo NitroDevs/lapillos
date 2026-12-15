@@ -295,8 +295,14 @@ a git clone: any folder works.
   out. When the server starts, or when the update below is asked for, it scans the folder again, and reads it again
   only if that changed. A clone shows the commit and branch checked out, and its index includes edits not yet
   committed. A folder that isn't a clone has no commit, only when it was read.
-- **No links.** Its files have no page on the web, so a citation shows the file and lines without a link, and its
-  items have none either.
+- **Links only for a clone that is on GitHub.** A citation always shows the file and lines. When the folder is a clone
+  whose `origin` remote is a public github.com repository, the server asks GitHub, once each time it scans the folder,
+  for the list of files at the commit checked out (one request to `api.github.com`). If GitHub has that commit, a
+  citation links to the file there at that commit. It links to the lines too when the file on disk is the same as at
+  that commit (CRLF line ends counted as git counts them), and to the file alone when it has changed since. A file
+  GitHub hasn't got, a commit not pushed yet, a private repository, or GitHub not answering, means no link. After
+  pushing, ask for the update below and the links come. Only the remote's owner and name are kept, never the rest of
+  its address, which may hold a token. The folder's items have no links.
 - **Yours.** A folder's text is your own, as your Zotero library is, so when you export a journey you can leave its
   text out, as for Zotero. GitHub repositories' text always goes in.
 - **Home only.** It reads the disk of the computer the server runs on, so it is no use on Fly.
@@ -321,7 +327,13 @@ Ticked beside other Sources, it complements them: before each piece of text, the
 files for the Concept, and the reader's question when there is one, and gives the model up to six numbered passages,
 each a file's lines, of at most 3,000 characters and about 12,000 in all. A citation shows the file and lines, and links
 to them on github.com at the commit that was read, so a link never moves when the branch does. A local folder's
-citations have no link.
+citations link there only when it is a clone of a public GitHub repository whose commit GitHub has, as above.
+
+For each piece of text, the server logs, for each Source, what it offered the model and which of it the text cites:
+`Passages for {Concept} ({Kind}, tied to {Anchor}) from {SourceId}: {Outcome}, {Offered} offered, {CitedCount} cited:
+{Passages}`, where each passage is named by its file and lines (or title) and a star marks one that is cited. Nothing
+of a passage's text is logged. It tells a Source that finds nothing apart from one whose passages the model passes
+over.
 
 A journey can also start from an item. Its first Concept is then tied to that item, and written from it first: a
 dependency from where it is declared and used, a type from its definition and where it is used, a project from its
@@ -375,5 +387,6 @@ Set `Sources:Git:Folders` to your clone of Lapillos, such as `~/code/lapillos`, 
 2. Open `/api/sources/git/items?parent=~/lapillos:folder:src` and see that `node_modules` and `bin` aren't there.
 3. Change a line in a file without committing it, then ask for `POST /api/sources/git/repositories/~/lapillos/update`
    and see `indexedAt` change. Asked again with nothing changed, it stays as it was.
-4. Start a journey on "Source plugins" with Code repositories ticked, and see that its citations show files and lines
-   with no link. Export it with your own Sources' text left out, and see the folder's Passages without their text.
+4. Start a journey on "Source plugins" with Code repositories ticked, and see that its citations show files and lines.
+   With your clone at a commit that is on GitHub, the log says it links there, and each citation links to github.com
+   at that commit, with its lines unless you changed the file. With a commit not pushed yet, no citation links. Export it with your own Sources' text left out, and see the folder's Passages without their text.
