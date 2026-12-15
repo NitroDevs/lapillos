@@ -487,6 +487,13 @@ agent token you make for it: one to read, or one to write too where `Mcp:Write` 
 link shows them. What an agent writes is marked with the token's name. The routes, the tools and what the web app shows
 are in [Lapillos as an MCP server](mcp-server.md).
 
+In the web app, **Agent tokens** in Menu, You lists your tokens: what each may do, whether it reads personal text, until
+when it works and when it was last used, with **Revoke**. **Make a token** asks for a name, Read or Read and write (the
+second only where the server lets agents write), how many days it works, and whether it includes personal text. The
+token is then shown once, with Copy, and the `claude mcp add` line that connects Claude Code to this app. In development
+the web app passes `/mcp` on to the server, as it does `/api`, so that line works there too. An admin sees in People how
+many agent tokens each Person has, and **Revoke their agent tokens**.
+
 ## Sharing journeys
 
 ![The Share dialog for Coffee, shared with everyone to read and add to, with its public link](screenshots/share.png)

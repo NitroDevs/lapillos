@@ -6,6 +6,7 @@ export default defineConfig({
   server: {
     // Hot reloading restarts an open journey, which repeats its paid AI call. Reload the page instead.
     hmr: false,
-    proxy: { "/api": "http://localhost:5180" },
+    // /mcp too, so the command an agent token gives works against the dev server.
+    proxy: { "/api": "http://localhost:5180", "/mcp": "http://localhost:5180" },
   },
 });

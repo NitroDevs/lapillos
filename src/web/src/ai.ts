@@ -688,6 +688,66 @@ export const removePasskey = async (id: string) => {
   });
 };
 
+/** Whether agents can use this server's MCP server, and whether they may write. */
+export interface McpStatus {
+  enabled: boolean;
+  write: boolean;
+}
+
+/** Whether agent tokens can be made here, from the signed-in Person's own view. Off when the server doesn't say. */
+export const fetchMcpStatus = async (): Promise<McpStatus> => {
+  const me = (await (await answer("/api/me")).json()) as {
+    mcp?: McpStatus | null;
+  };
+  return me.mcp ?? { enabled: false, write: false };
+};
+
+/** A token an agent, such as Claude Code, signs in with as its Person. The token itself is shown only once. */
+export interface AgentTokenView {
+  id: string;
+  /** Marks what the agent writes, such as "Claude Code". */
+  name: string;
+  access: "read" | "write";
+  /** The agent reads personal text, as its Person does; without it, as a public link shows the journey. */
+  includesPersonal: boolean;
+  createdAt: string;
+  expiresAt: string;
+  lastUsedAt: string | null;
+}
+
+export const fetchAgentTokens = async (): Promise<AgentTokenView[]> =>
+  (await answer("/api/me/agent-tokens")).json();
+
+/** Makes a token, answered with the token itself, to show this once. */
+export const makeAgentToken = async (asked: {
+  name: string;
+  access: "read" | "write";
+  days: number;
+  includesPersonal: boolean;
+}): Promise<AgentTokenView & { token: string }> =>
+  (
+    await answer("/api/me/agent-tokens", {
+      method: "POST",
+      json: { ...asked, name: asked.name.trim() },
+    })
+  ).json();
+
+export const revokeAgentToken = async (id: string) => {
+  await answer(`/api/me/agent-tokens/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+};
+
+/** Revokes all of someone's agent tokens. Answers how many went. */
+export const revokePersonAgentTokens = async (id: string): Promise<number> =>
+  (
+    (await (
+      await answer(`/api/admin/people/${encodeURIComponent(id)}/agent-tokens`, {
+        method: "DELETE",
+      })
+    ).json()) as { deleted: number }
+  ).deleted;
+
 /** Removes all of someone's passkeys. Answers how many went. */
 export const removePersonPasskeys = async (id: string): Promise<number> =>
   (
@@ -825,6 +885,8 @@ export interface PersonListed extends Person {
   privateJourneys?: number;
   /** How many passkeys they sign in with. */
   passkeys?: number;
+  /** How many agent tokens they have, while agents can use the MCP server here. */
+  agentTokens?: number;
   removed: boolean;
   removedAt: string | null;
   /** What their requests have cost since the 1st of this month, in UTC. */

@@ -10,6 +10,7 @@ import {
   removePerson,
   deletePrivateJourneys,
   removePersonPasskeys,
+  revokePersonAgentTokens,
   revokeInvite,
   signPersonOut,
   type EmailNotSent,
@@ -210,6 +211,9 @@ const journeysOf = (p: PersonListed) =>
 
 const passkeysOf = (count: number) =>
   count === 1 ? "1 passkey" : `${count} passkeys`;
+
+const agentTokensOf = (count: number) =>
+  count === 1 ? "1 agent token" : `${count} agent tokens`;
 
 const privateOf = (count: number) =>
   count === 1 ? "1 private journey" : `${count} private journeys`;
@@ -578,6 +582,8 @@ function PersonRow({
   const [removing, setRemoving] = useState(false);
   const [removingPasskeys, setRemovingPasskeys] = useState(false);
   const passkeys = person.passkeys ?? 0;
+  const [revokingTokens, setRevokingTokens] = useState(false);
+  const agentTokens = person.agentTokens ?? 0;
   const [link, setLink] = useState<{ link: string; expiresAt: string } | null>(
     null,
   );
@@ -608,6 +614,7 @@ function PersonRow({
         : "not signed in"),
     links && person.sessions > 1 && `${person.sessions} browsers`,
     passkeys > 0 && passkeysOf(passkeys),
+    agentTokens > 0 && agentTokensOf(agentTokens),
     journeysOf(person),
     person.costThisMonth.calls > 0 && costThisMonth(person.costThisMonth),
   ].filter(Boolean);
@@ -682,6 +689,15 @@ function PersonRow({
             Remove {isMe ? "your" : "their"} passkeys
           </button>
         )}
+        {agentTokens > 0 && (
+          <button
+            className="quiet"
+            onClick={() => setRevokingTokens(true)}
+            aria-expanded={revokingTokens}
+          >
+            Revoke {isMe ? "your" : "their"} agent tokens
+          </button>
+        )}
         <button
           className="quiet danger"
           disabled={lastAdmin}
@@ -721,6 +737,37 @@ function PersonRow({
               }
             >
               Remove {passkeysOf(passkeys)}
+            </button>
+          </div>
+        </div>
+      )}
+      {revokingTokens && (
+        <div
+          className="people-confirm"
+          role="group"
+          aria-label={`Revoke ${person.name}'s agent tokens`}
+        >
+          <p>
+            Revoke {isMe ? "your" : `${person.name}’s`}{" "}
+            {agentTokensOf(agentTokens)}? The agents using{" "}
+            {agentTokens === 1 ? "it" : "them"} can't read or write here any
+            more, until {isMe ? "you make" : "they make"} new ones.
+          </p>
+          <div className="people-buttons">
+            <button className="quiet" onClick={() => setRevokingTokens(false)}>
+              Keep
+            </button>
+            <button
+              className="danger"
+              onClick={() =>
+                void act(async () => {
+                  const deleted = await revokePersonAgentTokens(person.id);
+                  setRevokingTokens(false);
+                  setNote(`Revoked ${agentTokensOf(deleted)}.`);
+                })
+              }
+            >
+              Revoke {agentTokensOf(agentTokens)}
             </button>
           </div>
         </div>

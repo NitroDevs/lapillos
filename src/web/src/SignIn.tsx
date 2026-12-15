@@ -28,6 +28,7 @@ import {
   type SignInStatus,
 } from "./ai";
 import { Logo } from "./Logo";
+import { AgentTokens } from "./AgentTokens";
 import { addPasskey, PasskeyCancelled, signInWithPasskey } from "./passkeys";
 import { ago } from "./shelf";
 
@@ -837,6 +838,7 @@ export function You({ onClose }: { onClose: () => void }) {
         </section>
       )}
       {links && status.passkeys && <Passkeys />}
+      <AgentTokens />
       <div className="models-actions">
         <button onClick={onClose}>Done</button>
       </div>

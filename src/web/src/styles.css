@@ -4167,3 +4167,113 @@ button:disabled {
 .start-from li .model-buttons button {
   margin-top: 0;
 }
+
+/* Agent tokens, in You: a token is made in a small form, then shown once to copy. */
+.you-sessions li:has(.people-confirm) {
+  flex-wrap: wrap;
+}
+.you-sessions li .people-confirm {
+  flex: 1 1 100%;
+}
+.agent-token-form {
+  display: grid;
+  gap: 12px;
+  margin: 4px 0 8px;
+  padding: 14px 16px;
+  border-radius: 16px 18px 15px 17px;
+  background: var(--ash);
+}
+.agent-token-form > label {
+  display: grid;
+  gap: 3px;
+  font-weight: 600;
+}
+.agent-token-form small {
+  color: var(--ink-soft);
+  font-size: 13.5px;
+  font-weight: 400;
+}
+.agent-token-form fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.agent-token-form legend {
+  margin-bottom: 4px;
+  padding: 0;
+  font-weight: 600;
+}
+.agent-token-form fieldset label,
+.agent-token-form .agent-token-personal {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-weight: 400;
+}
+.agent-token-personal span {
+  display: grid;
+  gap: 2px;
+}
+.agent-token-form select {
+  justify-self: start;
+}
+.agent-token-form .people-buttons {
+  justify-content: flex-end;
+}
+.agent-token-form .people-buttons button,
+.agent-token-made button {
+  margin-top: 0;
+  height: 34px;
+  padding: 0 14px;
+}
+.agent-token-made {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 10px;
+  padding: 14px 16px;
+  border-radius: 16px 18px 15px 17px;
+  background: #e2e9f2;
+}
+.agent-token-made p {
+  margin: 0;
+}
+.agent-token-made > button {
+  justify-self: end;
+}
+.agent-token-copy {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.agent-token-copy input,
+.agent-token-copy code {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--paper);
+  font:
+    13px / 1.45 ui-monospace,
+    monospace;
+  overflow-wrap: anywhere;
+}
+
+.agent-token-form :is(input[type="radio"], input[type="checkbox"]) {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  align-self: center;
+}
+.agent-token-personal input[type="checkbox"] {
+  align-self: start;
+  margin-top: 3px;
+}
+.agent-token-form select {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+}
