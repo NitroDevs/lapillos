@@ -40,9 +40,11 @@ public record InviteLinkRequest(bool Send = false);
 /// <param name="Journeys">How many journeys they own.</param>
 /// <param name="CostThisMonth">What their own requests have cost since the start of this calendar month, in UTC.</param>
 /// <param name="PrivateJourneys">How many of their journeys are private: what deleting a removed Person's would delete.</param>
+/// <param name="AgentTokens">How many Agent tokens they have, which an admin can revoke.</param>
 public record PersonAdminView(
     Guid Id, string Name, string? Email, bool EmailConfirmed, PersonRole Role, DateTime CreatedAt, DateTime? LastSeenAt,
-    int Sessions, int Journeys, CostView CostThisMonth, bool Removed, DateTime? RemovedAt, int PrivateJourneys = 0, int Passkeys = 0);
+    int Sessions, int Journeys, CostView CostThisMonth, bool Removed, DateTime? RemovedAt, int PrivateJourneys = 0, int Passkeys = 0,
+    int AgentTokens = 0);
 
 /// <param name="Deleted">How many private journeys were deleted.</param>
 public record JourneysDeleted(int Deleted);
@@ -224,7 +226,8 @@ public static class PeopleEndpoints
                     db.Journeys.Count(j => j.OwnerId == p.Id),
                     CostView.None, p.RemovedAt != null, p.RemovedAt,
                     db.Journeys.Count(j => j.OwnerId == p.Id && j.Sharing == Sharing.Private),
-                    db.Passkeys.Count(k => k.PersonId == p.Id)))
+                    db.Passkeys.Count(k => k.PersonId == p.Id),
+                    db.AgentTokens.Count(t => t.PersonId == p.Id)))
                 .ToListAsync(ct);
             return Results.Json(
                 people.Select(p => p with { CostThisMonth = costs.GetValueOrDefault(p.Id) ?? CostView.None }), SignIn.Json);
@@ -417,6 +420,7 @@ public static class PeopleEndpoints
 
         await db.Sessions.Where(s => s.PersonId == id).ExecuteDeleteAsync(ct);
         await db.SignInLinks.Where(l => l.PersonId == id && l.UsedAt == null).ExecuteDeleteAsync(ct);
+        await AgentTokens.RevokeAllAsync(db, id, ct);
         // Private to them, so nobody is left to read them.
         await db.Chats.Where(c => c.PersonId == id).ExecuteDeleteAsync(ct);
         // Nobody else could change a journey they had locked, and they can't unlock it any more.
