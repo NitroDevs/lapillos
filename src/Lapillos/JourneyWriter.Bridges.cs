@@ -29,6 +29,8 @@ public enum BridgeRefusal
     /// as a Bridge. Deleting a Concept on it takes it away.
     /// </summary>
     Cemented,
+    /// <summary>Write the bridge is running for this Bridge.</summary>
+    Writing,
 }
 
 /// <summary>A Loose topic in the tray, as the journey's view lists it.</summary>
@@ -45,19 +47,23 @@ public record LooseTopicView(Guid Id, string Name, string? Why, string? Reader, 
 /// <param name="Cemented">
 /// Whether one of its stones is no longer Unexplored, so that it is part of the map and can't be replaced or removed.
 /// </param>
+/// <param name="Writing">Whether Write the bridge is running for it, writing its stones in turn.</param>
 public record BridgeView(
     Guid Id, string FromId, Guid? ReaderId, string? Reader,
     [property: System.Text.Json.Serialization.JsonConverter(typeof(CamelCaseEnum<BridgeReach>))] BridgeReach Reach,
-    DateTime CreatedAt, bool Cemented)
+    DateTime CreatedAt, bool Cemented, bool Writing)
 {
     public static BridgeView Of(KnowledgeJourney journey, Bridge b) =>
-        new(b.Id, View.Id(b.From), b.PersonId, b.Reader, b.Reach, b.CreatedAt, journey.IsCemented(b));
+        new(b.Id, View.Id(b.From), b.PersonId, b.Reader, b.Reach, b.CreatedAt, journey.IsCemented(b), b.IsWriting);
 }
 
 public partial class JourneyWriter
 {
     /// <summary>The Loose topics a Bridge is being made to, with the stone it starts from, or 0 while the model picks.</summary>
     private readonly ConcurrentDictionary<Guid, int> _bridging = [];
+
+    /// <summary>The Bridges Write the bridge is running for, with the Person who asked.</summary>
+    private readonly ConcurrentDictionary<Guid, Guid> _bridgeWriting = [];
 
     /// <param name="Refused">Why nothing was done, or nothing when it was.</param>
     /// <param name="Loose">The Loose topic made, or the one in the tray by that name already.</param>
@@ -255,7 +261,8 @@ public partial class JourneyWriter
         }
 
         var branch = journey.BranchOf(replaced);
-        return branch.Exists(c => _writing.ContainsKey(c.Id)) ? ([], BridgeRefusal.Busy) : ([.. branch], null);
+        return branch.Exists(c => _writing.ContainsKey(c.Id)) || _bridgeWriting.ContainsKey(replaced.Id)
+            ? ([], BridgeRefusal.Busy) : ([.. branch], null);
     }
 
     private async Task PlanBridgeAsync(
@@ -366,6 +373,139 @@ public partial class JourneyWriter
         }
     }
 
+    /// <param name="Refused">Why nothing is being written, or nothing when it is.</param>
+    public record BridgeWrite(ChannelReader<JourneyEvent>? Events, BridgeRefusal? Refused = null);
+
+    /// <summary>How many of a Bridge's stones are still Unexplored: what Write the bridge would write.</summary>
+    public async Task<int> UnexploredStoneCountAsync(Guid journeyId, Guid personId, Guid bridgeId) =>
+        await FindAsync(journeyId, personId) is { } journey && journey.Bridges.Find(b => b.Id == bridgeId) is { } bridge
+            ? journey.StonesOf(bridge).Count(c => c.ExploredAt is null && !c.IsWriting)
+            : 0;
+
+    /// <summary>
+    /// Write the bridge: explores a Bridge's Unexplored stones in order, from the first to its Loose topic, one at a time,
+    /// so that each is written with the one before it already written. Each is explored as any Concept is, its costs
+    /// counted at it, and its text keeps its neighbours on the Bridge in mind. Writing carries on, and is saved, after the
+    /// reader leaves, and a stone written stays written if a later one fails. Stones already explored are skipped.
+    /// </summary>
+    /// <param name="reader">Who asks, named on the topics the stones' writing makes.</param>
+    /// <param name="grant">The Sources and items the one who asks may write from. Everything when left out.</param>
+    public async Task<BridgeWrite> WriteBridgeAsync(Guid journeyId, Guid personId, Guid bridgeId, string? reader, SourceGrant? grant = null)
+    {
+        List<int> stones;
+        await changing.WaitAsync();
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            if (await LoadAsync(db, journeyId, personId, null, JourneyAccess.Edit) is not { } journey
+                || journey.Bridges.Find(b => b.Id == bridgeId) is not { } bridge)
+            {
+                return new(null, BridgeRefusal.NotFound);
+            }
+
+            if (_bridgeWriting.ContainsKey(bridge.Id))
+            {
+                return new(null, BridgeRefusal.Writing);
+            }
+
+            var unexplored = journey.StonesOf(bridge).Where(c => c.ExploredAt is null).ToList();
+            if (unexplored.Exists(c => _writing.ContainsKey(c.Id)))
+            {
+                return new(null, BridgeRefusal.Busy);
+            }
+
+            stones = [.. unexplored.Select(c => c.Id)];
+            _bridgeWriting[bridge.Id] = personId;
+        }
+        finally
+        {
+            changing.Release();
+        }
+
+        var events = Channel.CreateUnbounded<JourneyEvent>();
+        _ = Task.Run(() => WriteStonesAsync(journeyId, personId, bridgeId, stones, reader, grant, events.Writer));
+        return new(events.Reader);
+    }
+
+    private async Task WriteStonesAsync(
+        Guid journeyId, Guid personId, Guid bridgeId, List<int> stones, string? reader, SourceGrant? grant,
+        ChannelWriter<JourneyEvent> events)
+    {
+        JourneyEvent last = new FinishedEvent();
+        try
+        {
+            foreach (int stone in stones)
+            {
+                var answer = await AskAsync(journeyId, personId, stone, RequestKind.Explore, reader: reader, grant: grant);
+                if (!answer.Found)
+                {
+                    last = new FailedEvent("The bridge was taken off the map meanwhile.");
+                    break;
+                }
+
+                if (answer.Events is null)
+                {
+                    // Someone explored it meanwhile: once its text is written, the next stone can follow on from it.
+                    await WhileWritingAsync(stone);
+                    continue;
+                }
+
+                events.TryWrite(new StoneWritingEvent(View.Id(stone)));
+                FailedEvent? failed = null;
+                bool written = false;
+                // Not cancelled when the reader leaves: what the stone streams is kept and saved as exploring it is.
+                await foreach (var e in answer.Events.ReadAllAsync())
+                {
+                    switch (e)
+                    {
+                        case FinishedEvent:
+                            break;
+                        case FailedEvent f:
+                            failed = f;
+                            break;
+                        default:
+                            written |= e is WrittenEvent;
+                            events.TryWrite(e);
+                            break;
+                    }
+                }
+
+                if (failed is not null)
+                {
+                    last = failed;
+                    break;
+                }
+
+                if (written)
+                {
+                    events.TryWrite(new StoneWrittenEvent(View.Id(stone)));
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            last = Failed(e, RequestKind.Explore);
+        }
+        finally
+        {
+            _bridgeWriting.TryRemove(bridgeId, out _);
+        }
+
+        events.TryWrite(last);
+        events.Complete();
+    }
+
+    /// <summary>Waits while a Concept is being written by another request, for as long as one may take.</summary>
+    private async Task WhileWritingAsync(int conceptId)
+    {
+        var until = DateTime.UtcNow + TimeLimit;
+        while (_writing.ContainsKey(conceptId) && DateTime.UtcNow < until)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(200));
+        }
+    }
+
     /// <param name="Deleted">Every Concept that went, the Bridge's first stone first.</param>
     /// <param name="OpenId">The Concept it started from, where the reader goes next.</param>
     /// <param name="Returned">The Loose topics that went back to the tray.</param>
@@ -400,7 +540,7 @@ public partial class JourneyWriter
             }
 
             var branch = journey.BranchOf(bridge);
-            if (branch.Exists(c => _writing.ContainsKey(c.Id)))
+            if (branch.Exists(c => _writing.ContainsKey(c.Id)) || _bridgeWriting.ContainsKey(bridge.Id))
             {
                 return new(BridgeRefusal.Busy);
             }

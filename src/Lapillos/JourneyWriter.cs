@@ -268,7 +268,9 @@ public partial class JourneyWriter(
 
             var branch = journey.BranchOf(concept);
             // A Bridge being made from a stone in the branch counts as writing it.
-            if (branch.Exists(c => _writing.ContainsKey(c.Id) || _bridging.Values.Contains(c.Id)))
+            // So does a Bridge being written whose stones are in it, since the next stone may start at any moment.
+            if (branch.Exists(c => _writing.ContainsKey(c.Id) || _bridging.Values.Contains(c.Id)
+                || (c.BridgeId is { } bridgeId && _bridgeWriting.ContainsKey(bridgeId))))
             {
                 return new(ConceptDeleted.Busy, []);
             }
@@ -403,6 +405,7 @@ public partial class JourneyWriter(
         Concept? existing = null;
         Concept? topic = null;
         CrossLink? link = null;
+        int? before = null;
         bool found = await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
         {
             var expected = kind == RequestKind.Explore ? ExplorationStatus.Unexplored : ExplorationStatus.Reading;
@@ -444,11 +447,17 @@ public partial class JourneyWriter(
             }
             _writing[concept.Id] = kind;
             request = journey.RequestFor(concept, kind, question, part, highlight);
+            before = BeforeOf(concept, request);
         });
 
         if (request is not null && grant is not null)
         {
             request = request with { Grant = grant };
+        }
+
+        if (request is not null && before is { } beforeId)
+        {
+            request = await WithBeforeTextAsync(journeyId, personId, beforeId, request);
         }
 
         var events = Channel.CreateUnbounded<JourneyEvent>();
@@ -539,6 +548,28 @@ public partial class JourneyWriter(
         events.Complete();
     }
 
+    /// <summary>
+    /// The explored stone before a Bridge stone being written, whose text the request still lacks because only the
+    /// Concept being written has its text loaded. Nothing for a Concept on no Bridge.
+    /// </summary>
+    private static int? BeforeOf(Concept concept, ConceptRequest request) =>
+        request.Bridge is { BeforeText: null } && concept.Parent is { ExploredAt: not null } parent ? parent.Id : null;
+
+    /// <summary>Gives a Bridge stone's request what the reader read of the stone before it, trimmed.</summary>
+    private async Task<ConceptRequest> WithBeforeTextAsync(Guid journeyId, Guid personId, int beforeId, ConceptRequest request)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var texts = await scope.ServiceProvider.GetRequiredService<LapillosDb>().Journeys
+            .Allowing(personId, JourneyAccess.Edit).Where(j => j.Id == journeyId)
+            .SelectMany(j => j.Concepts).Where(c => c.Id == beforeId)
+            .SelectMany(c => c.Sections).OrderBy(s => s.Position).Select(s => s.Text)
+            .ToListAsync();
+        return texts.Count == 0 ? request : request with
+        {
+            Bridge = request.Bridge! with { BeforeText = KnowledgeJourney.Trimmed(string.Join("\n\n", texts), KnowledgeJourney.NeighbourText) },
+        };
+    }
+
     /// <param name="personId">Who asked: the owner, or anyone the journey is shared with to edit.</param>
     private async Task RecordAsync(Guid personId, Guid journeyId, int conceptId, RequestKind kind, ConcurrentQueue<ModelUsage> used)
     {
@@ -597,6 +628,7 @@ public partial class JourneyWriter(
     public async Task<Answer> RefreshAsync(Guid journeyId, Guid personId, int conceptId, SourceGrant? grant = null)
     {
         ConceptRequest? basis = null;
+        int? before = null;
         List<string> earlier = [];
         bool found = await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
         {
@@ -607,11 +639,17 @@ public partial class JourneyWriter(
 
             _writing[concept.Id] = RequestKind.Refresh;
             basis = journey.RequestFor(concept, RequestKind.Refresh);
+            before = BeforeOf(concept, basis);
             earlier = [.. concept.Sections.OrderBy(s => s.Position).Select(s => s.Text)];
         });
         if (basis is null)
         {
             return new(found, null);
+        }
+
+        if (before is { } beforeId)
+        {
+            basis = await WithBeforeTextAsync(journeyId, personId, beforeId, basis);
         }
 
         if (grant is not null)
@@ -780,6 +818,11 @@ public partial class JourneyWriter(
         foreach (var concept in journey?.Concepts ?? [])
         {
             concept.IsWriting = _writing.ContainsKey(concept.Id);
+        }
+
+        foreach (var bridge in journey?.Bridges ?? [])
+        {
+            bridge.IsWriting = _bridgeWriting.ContainsKey(bridge.Id);
         }
 
         return journey;

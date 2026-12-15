@@ -29,6 +29,11 @@ Concepts from an explored Concept, ending on the Loose topic ([ideas](../ideas.m
   included, is no longer Unexplored, it can't be replaced or removed as a Bridge, by the Owner either (`409`
   `bridgeCemented`): replacing it would delete text someone paid for. It leaves only as any branch does, by deleting a
   Concept on it, which still puts its Loose topic back in the tray.
+- **A stone's text knows its neighbours** (added 15 December 2026, #24). Exploring a stone of a Bridge, its Loose topic
+  included, gives the model the Hop into it, the Hop out of it, the Loose topic the Bridge ends on with its maker's
+  reason, and the start of the stone before's text, fenced as material, so that the text says how it links the two
+  sides, as a goal steers writing (ADR 0011). **Write the bridge** explores the Unexplored stones in order, each after
+  the one before is saved, as ordinary explores: one permit and one `explore` cost each, counted at the stone.
 - **One explored Concept of a name.** A Bridge's stones are left out of the step that turns an Unexplored topic named as
   an explored Concept into a Cross-link, since that would cut the Bridge. Exploring such a stone leads to the explored
   Concept instead, and the stone stays Unexplored, so the database's rule of one explored Concept a name holds.

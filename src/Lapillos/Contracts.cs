@@ -49,6 +49,10 @@ public enum RequestKind
 /// What the journey's owner wants it to help them understand, which the writing, the Related Topics and the naming keep
 /// in mind. Empty for an organic journey.
 /// </param>
+/// <param name="Bridge">
+/// For a stone on a <see cref="Lapillos.Bridge"/>, its Loose topic included, its neighbours on the Bridge, which its
+/// text keeps in mind when it is explored or written afresh. Empty for every other Concept, and for other requests.
+/// </param>
 public record ConceptRequest(
     RequestKind Kind,
     string Concept,
@@ -63,7 +67,22 @@ public record ConceptRequest(
     ConceptAnchor? Anchor = null,
     ConceptAnchor? Scope = null,
     SourceGrant? Grant = null,
-    string? Goal = null);
+    string? Goal = null,
+    BridgeNeighbours? Bridge = null);
+
+/// <summary>
+/// Where a stone stands on its <see cref="Bridge"/>: how the Bridge comes into it and goes on from it, so that
+/// its text can say how it links the two sides, as a journey's goal steers the writing.
+/// </summary>
+/// <param name="Before">The stone before it, or the explored Concept the Bridge starts from.</param>
+/// <param name="Label">The Hop's label into it: "Before, Label, this" reads as a sentence.</param>
+/// <param name="Next">The stone after it. Empty for the Loose topic, which the Bridge ends on.</param>
+/// <param name="NextLabel">The Hop's label out of it, to <paramref name="Next"/>.</param>
+/// <param name="EndsOn">The Loose topic the Bridge ends on.</param>
+/// <param name="Why">What the reader who named the Loose topic said about why it interests them, if they did.</param>
+/// <param name="BeforeText">What the reader read of the stone before, trimmed, when it is explored. Empty when it isn't.</param>
+public record BridgeNeighbours(
+    string Before, string? Label, string? Next, string? NextLabel, string EndsOn, string? Why, string? BeforeText);
 
 public record RelatedTopic(string Name, string Why)
 {

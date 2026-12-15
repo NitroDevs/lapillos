@@ -39,6 +39,9 @@ public static class BridgeCodes
     /// Bridge. Deleting a Concept on it takes it away.
     /// </summary>
     public const string BridgeCemented = "bridgeCemented";
+
+    /// <summary>409: Write the bridge is running for this Bridge already.</summary>
+    public const string BridgeWriting = "bridgeWriting";
 }
 
 public static class BridgeEndpoints
@@ -96,6 +99,31 @@ public static class BridgeEndpoints
             return start.Events is { } events ? new Streamed(events) : Refused(start.Refused!.Value, start.ConceptId);
         }).RequireJourney(JourneyAccess.Edit).LimitWriting();
 
+        // Write the bridge: explores the Bridge's Unexplored stones in order, each knowing its neighbours, and streams what
+        // happens: "writing" with a stone's conceptId, what exploring it streams, and "written" once it is saved, for each
+        // stone in turn, then "done" or "error". It finishes, and is saved, if the reader leaves. Each stone counts once
+        // against the writing limit, as exploring it would.
+        journeys.MapPost("{id:guid}/bridges/{bridgeId:guid}/write", async Task<IResult> (
+            Guid id, Guid bridgeId, JourneyWriter writer, HttpResponse response, CancellationToken ct, CurrentPerson me,
+            SourceAccess access) =>
+        {
+            var start = await writer.WriteBridgeAsync(id, me.Id, bridgeId, me.ReaderName, access.For(me));
+            if (start.Events is null)
+            {
+                return Refused(start.Refused!.Value);
+            }
+
+            await JourneyEndpoints.StreamAsync(new JourneyWriter.Answer(true, start.Events), response, ct);
+            return Results.Empty;
+        })
+            .RequireJourney(JourneyAccess.Edit)
+            .LimitWriting(
+                writesNothing: async c => await StonesToWrite(c) == 0,
+                pieces: StonesToWrite);
+
+        static Task<int> StonesToWrite(EndpointFilterInvocationContext c) => c.GetArgument<JourneyWriter>(2).UnexploredStoneCountAsync(
+            c.GetArgument<Guid>(0), CurrentPerson.Of(c.HttpContext).Id, c.GetArgument<Guid>(1));
+
         // Removes a Bridge, its stones and whatever grew from them. Its Loose topic goes back to the tray.
         journeys.MapDelete("{id:guid}/bridges/{bridgeId:guid}", async (Guid id, Guid bridgeId, JourneyWriter writer, CurrentPerson me) =>
             await writer.RemoveBridgeAsync(id, me.Id, bridgeId) switch
@@ -125,6 +153,8 @@ public static class BridgeEndpoints
             "Only the journey's owner can do that, or whoever made it while nothing has grown from it."),
         BridgeRefusal.Cemented => SignIn.Problem(StatusCodes.Status409Conflict, BridgeCodes.BridgeCemented,
             "This bridge is part of the map now: delete one of its topics to take it away."),
+        BridgeRefusal.Writing => SignIn.Problem(StatusCodes.Status409Conflict, BridgeCodes.BridgeWriting,
+            "This bridge is being written. Its topics will appear as each is written."),
         BridgeRefusal.Busy => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.ConceptBusy,
             "Part of this bridge is being written. Try again once it's done."),
         _ => Results.NotFound(),

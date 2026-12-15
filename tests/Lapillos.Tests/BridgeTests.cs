@@ -514,6 +514,66 @@ public sealed class BridgeTests : IAsyncDisposable
         Assert.False(after.TryGetProperty("looseTopics", out _));
     }
 
+    [Fact]
+    public async Task Writing_a_Bridge_explores_its_stones_in_turn_and_counts_each_at_its_stone()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        await ExploreAsync(app.Client, id, root);
+        string looseId = await AddLooseAsync(app.Client, id, "Magma chamber");
+        var bridged = (await BridgeAsync(app.Client, id, looseId, new { reach = "middling", from = root }))
+            .Single(l => l.GetProperty("type").GetString() == "bridged");
+        string bridgeId = bridged.GetProperty("bridgeId").GetString()!;
+        List<string> stones = [.. bridged.GetProperty("concepts").EnumerateArray().Select(c => c.GetProperty("id").GetString()!)];
+
+        var lines = await WriteBridgeAsync(app.Client, id, bridgeId);
+
+        Assert.Equal(
+            [$"writing {stones[0]}", $"written {stones[0]}", $"writing {stones[1]}", $"written {stones[1]}", "done"],
+            lines.Select(l => l.GetProperty("type").GetString() switch
+            {
+                var type when type is "writing" or "written" => $"{type} {l.GetProperty("conceptId").GetString()}",
+                "done" => "done",
+                _ => null,
+            }).OfType<string>());
+        // Between, each stone streams what exploring it streams.
+        Assert.Equal(2, lines.Count(l => l.GetProperty("type").GetString() == "textComplete"));
+        var journey = await GetJsonAsync(app.Client, $"/api/journeys/{id}");
+        var bridge = Assert.Single(journey.GetProperty("bridges").EnumerateArray());
+        Assert.Equal((true, false), (bridge.GetProperty("cemented").GetBoolean(), bridge.GetProperty("writing").GetBoolean()));
+        Assert.All(journey.GetProperty("concepts").EnumerateArray().Where(c => stones.Contains(c.GetProperty("id").GetString()!)),
+            c => Assert.Equal("Reading", c.GetProperty("status").GetString()));
+        using (var scope = app.Services.CreateScope())
+        {
+            var written = await scope.ServiceProvider.GetRequiredService<LapillosDb>().ModelCalls
+                .Where(c => c.Kind == RequestKind.Explore).Select(c => c.ConceptId).ToListAsync();
+            Assert.Subset(written.Select(c => $"c{c}").ToHashSet(), stones.ToHashSet());
+        }
+
+        // Nothing is left to write, so nothing is written, and an unknown Bridge isn't found.
+        Assert.Equal(["done"], (await WriteBridgeAsync(app.Client, id, bridgeId)).Select(l => l.GetProperty("type").GetString()));
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(app.Client, HttpMethod.Post, $"/api/journeys/{id}/bridges/{Guid.NewGuid()}/write", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Only_those_who_may_add_to_a_journey_can_write_its_Bridge()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        await ExploreAsync(app.Client, id, root);
+        string looseId = await AddLooseAsync(app.Client, id, "Magma chamber");
+        string bridgeId = (await BridgeAsync(app.Client, id, looseId, new { reach = "middling" }))
+            .Single(l => l.GetProperty("type").GetString() == "bridged").GetProperty("bridgeId").GetString()!;
+        var bea = await AddPersonAsync(app, "Bea", "bea@example.com");
+        await ShareAsync(app.Client, id, "read");
+
+        var refused = await SendAsync(bea, HttpMethod.Post, $"/api/journeys/{id}/bridges/{bridgeId}/write", null);
+
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        await ShareAsync(app.Client, id, "edit");
+        Assert.Equal("done", (await WriteBridgeAsync(bea, id, bridgeId))[^1].GetProperty("type").GetString());
+    }
+
     private async Task<RunningApp> StartWithAdminAsync()
     {
         var app = await RunningApp.StartAsync(
@@ -562,6 +622,17 @@ public sealed class BridgeTests : IAsyncDisposable
     private static async Task<List<JsonElement>> BridgeAsync(HttpClient client, string id, string looseId, object body)
     {
         var response = await SendAsync(client, HttpMethod.Post, $"/api/journeys/{id}/loose-topics/{looseId}/bridge", body);
+        string text = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.OK, text);
+        var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => JsonDocument.Parse(l).RootElement).ToList();
+        Assert.DoesNotContain(lines, l => l.GetProperty("type").GetString() == "error");
+        return lines;
+    }
+
+    /// <summary>Asks to write a Bridge, and reads every line of the answer.</summary>
+    private static async Task<List<JsonElement>> WriteBridgeAsync(HttpClient client, string id, string bridgeId)
+    {
+        var response = await SendAsync(client, HttpMethod.Post, $"/api/journeys/{id}/bridges/{bridgeId}/write", null);
         string text = await response.Content.ReadAsStringAsync();
         Assert.True(response.StatusCode == HttpStatusCode.OK, text);
         var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => JsonDocument.Parse(l).RootElement).ToList();
