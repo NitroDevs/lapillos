@@ -105,7 +105,6 @@ function DropTopic({ concept }: { concept: Concept }) {
   return (
     <button
       className="drop-topic"
-      data-side={concept.side}
       aria-label={`Delete ${concept.name}…`}
       title="Delete…"
       onClick={() => actions.deleteConcept(concept.id)}

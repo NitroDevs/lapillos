@@ -3264,7 +3264,7 @@ button:disabled {
   scale: clamp(0, (var(--zoom) - 0.7) * 40, 1);
   position: absolute;
   top: -12px;
-  left: 14px;
+  right: 14px;
   width: 30px;
   height: 30px;
   padding: 6px;
@@ -3274,10 +3274,6 @@ button:disabled {
   color: var(--ink-soft);
   opacity: 0;
   transition: opacity 120ms;
-}
-.stone ~ .drop-topic[data-side="-1"] {
-  left: auto;
-  right: 14px;
 }
 .react-flow__node:hover .drop-topic,
 .drop-topic:focus-visible {
