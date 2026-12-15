@@ -571,7 +571,7 @@ public sealed partial class PlexSource(PlexLibrary library, IPlex plex, ILogger<
         }
     }
 
-    public IReadOnlyDictionary<string, SourceItem> Match(string scopeKey, IEnumerable<string> names)
+    public IReadOnlyDictionary<string, SourceItem> Match(string? scopeKey, IEnumerable<string> names)
     {
         string? section = SectionOf(scopeKey) ?? (ItemKeyOf(scopeKey) is { } rk ? library.Item(rk)?.SectionKey : null);
         var byTitle = library.Items.Values
