@@ -332,6 +332,7 @@ public static partial class JourneyImport
         Require(source is not null && SourceCatalog.Find(source)?.Roles.Contains(SourceRole.Explorable) != false, problem);
         Require(anchor.ItemKey is { Length: > 0 and <= 1_000 } key && !key.Any(char.IsControl), problem);
         Require(source != GitRepositorySource.Id || GitRepositorySource.Split(anchor.ItemKey) is not null, problem);
+        Require(source != PlexSource.Id || PlexSource.IsItemKey(anchor.ItemKey), problem);
         return new(source!, anchor.ItemKey);
     }
 
@@ -349,6 +350,7 @@ public static partial class JourneyImport
         Require(!zotero || p.ItemKey is null || ZoteroClient.ItemKey().IsMatch(p.ItemKey), $"{about} cites a Zotero item by a key Zotero wouldn't give.");
         Require(source != KenticoDocsSource.Id || p.ItemKey is null || KenticoDocsSource.IsPath(p.ItemKey), problem);
         Require(source != GitRepositorySource.Id || GitRepositorySource.IsPassage(p.ItemKey, p.Locator), problem);
+        Require(source != PlexSource.Id || p.ItemKey is null || PlexSource.IsPassageKey(p.ItemKey), problem);
         bool personal = SourceCatalog.IsPersonal(source, p.ItemKey);
         string? itemKey = Optional(p.ItemKey, MapLimits.ItemKey, "A Passage's key");
         if (SourceCatalog.Find(source!)?.LinksCheckedWhenStored == true && mayLink?.Invoke(source!, itemKey) != true)

@@ -296,8 +296,8 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
             {Fenced(string.Join("; ", items))}
             </passages>
 
-            Where it fits the text, make some relatedTopics the patterns, technologies, tools and packages these show, named
-            as they are known in general. A topic named exactly as one of these items is tied to it.
+            Where it fits the text, make some relatedTopics {source.Manifest.NearbyHint}. A topic named exactly as one of
+            these items is tied to it.
             """;
     }
 

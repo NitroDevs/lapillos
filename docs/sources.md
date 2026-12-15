@@ -1,8 +1,8 @@
 # Sources
 
 A journey can be written from the model alone, or also from any of the Sources the server can read: Wikipedia, your
-Zotero library, Kentico's documentation, public GitHub repositories, websites the server trusts and MCP servers it
-trusts. The start page offers each Source the server can read, and a journey keeps
+Zotero library, Kentico's documentation, public GitHub repositories, websites the server trusts, MCP servers it
+trusts and your Plex library. The start page offers each Source the server can read, and a journey keeps
 the choice it started with.
 
 ## How Sources fit together
@@ -22,28 +22,29 @@ when the server builds it from what it stored, on a host the Source's manifest n
 
 Every Source fills the same fields of a Passage, each in its own way:
 
-| Field | Wikipedia | Zotero | Kentico documentation | Code repositories |
-| --- | --- | --- | --- | --- |
-| `Title` | The article | The reference's title | The page's title | The file's path |
-| `Heading` | The article's section, none for the introduction | Abstract, Full text or Web page | The page's section | The lines, such as "Lines 12 to 40" |
-| `Locator` | The article's revision | The item's version | None | The commit and lines, such as `<commit>:12-40`; for a folder that isn't a clone, a fingerprint of its files |
-| `ItemKey` | None | The item's key | The page's path | The repository and file |
-| `Byline` | None | Authors and year, such as "Smith and Jones, 2024" | None | The repository and commit, such as "NitroDevs/lapillos at 5c41b7e" |
-| `Handle` | None | The citation key, such as `smith2024concrete` | None | The file and lines |
-| `Presentation` | Prose | Prose | Prose | Code |
+| Field | Wikipedia | Zotero | Kentico documentation | Code repositories | Plex |
+| --- | --- | --- | --- | --- | --- |
+| `Title` | The article | The reference's title | The page's title | The file's path | The item's title |
+| `Heading` | The article's section, none for the introduction | Abstract, Full text or Web page | The page's section | The lines, such as "Lines 12 to 40" | What it is: Film, TV show, Season, Episode, Artist, Album or Track |
+| `Locator` | The article's revision | The item's version | None | The commit and lines, such as `<commit>:12-40`; for a folder that isn't a clone, a fingerprint of its files | Plex's rating key |
+| `ItemKey` | None | The item's key | The page's path | The repository and file | The Plex server and rating key, such as `5c41b7e0.../101` |
+| `Byline` | None | Authors and year, such as "Smith and Jones, 2024" | None | The repository and commit, such as "NitroDevs/lapillos at 5c41b7e" | Year and director, such as "1974, Roman Polanski", or artist and year |
+| `Handle` | None | The citation key, such as `smith2024concrete` | None | The file and lines | None |
+| `Presentation` | Prose | Prose | Prose | Code | Record |
 
 Each Person can keep their own default Sources: the ones the start page ticks for them, and the ones a journey starts
 with when it names none. A journey copies them when it starts, so changing them never changes a journey. A default the
 server no longer has, or that they may no longer use, is skipped, and comes back if the Source does. See
 [Default Sources](using-the-app.md#default-sources).
 
-An export always names each passage's Source. Whoever exports chooses whether text from the reader's own Sources (today
-Zotero) goes in the file: `GET /api/journeys/{id}/export?personalText=false` leaves that text out and marks each such
+An export always names each passage's Source. Whoever exports chooses whether text from the reader's own Sources (Zotero,
+Plex and folders on the server's disk) goes in the file: `GET /api/journeys/{id}/export?personalText=false` leaves that text out and marks each such
 passage `textKeptBack`, and the file still imports. Public Sources' text is always kept.
 
-With sign-in on, personal Sources (Zotero, and folders on the server's disk) are for admins only: a reader isn't
+With sign-in on, personal Sources (Zotero, Plex, and folders on the server's disk) are for admins only: a reader isn't
 offered them, can't browse them, and a journey they write from doesn't use them. Setting `Sources:{id}:Everyone` to
-`true` opens one to everyone, such as `Sources:zotero:Everyone` or, for folders, `Sources:git:Everyone`. Public
+`true` opens one to everyone, such as `Sources:zotero:Everyone`, `Sources:plex:Everyone` or, for folders,
+`Sources:git:Everyone`. Public
 Sources are everyone's. See [Sign-in and sharing](sign-in-and-sharing.md#who-may-do-what).
 
 ## Wikipedia
@@ -377,3 +378,126 @@ Set `Sources:Git:Folders` to your clone of Lapillos, such as `~/code/lapillos`, 
    and see `indexedAt` change. Asked again with nothing changed, it stays as it was.
 4. Start a journey on "Source plugins" with Code repositories ticked, and see that its citations show files and lines
    with no link. Export it with your own Sources' text left out, and see the folder's Passages without their text.
+
+## Plex
+
+A journey can also be written from your own Plex library: your films, shows and music, by their titles, summaries,
+genres, collections and credits. It can complement a Concept, as "Film noir" cites the films noirs in your library, and
+it can be explored, from a library to an artist to their albums, and a journey started from any of them. It is off
+until you set your Plex server's address and token. Then the start page offers **Your Plex library**.
+
+See [ADR 0013](adr/0013-plex-library-read-into-memory-with-built-links.md).
+
+### What is read, and what never is
+
+Only what an item is: its title, year, summary, genres, styles, collections, country, studio, who directed, wrote and
+starred in it, and for an artist the similar artists Plex names. Never whether or when anyone watched or played it, how
+far they got, or how they rated it: Plex's answers carry those fields, and the server never reads them. Only film,
+show and music libraries are read, never photo libraries, and `Sources:Plex:Libraries` can keep it to some of them.
+
+The text goes to the AI provider, as every Source's does. It is your own, as your Zotero library is: an export can
+leave it out (`personalText=false`), a public link never shows it, and with sign-in on only admins can use it, unless
+`Sources:plex:Everyone` is `true`. Nothing is ever written to Plex.
+
+### Setting it up
+
+Plex is on your home network, so this Source is for Lapillos running at home, or reaching home through a tunnel. It
+can't read a Plex server on Fly.
+
+1. Find your server's token, as Plex explains in
+   [Finding an authentication token](https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/):
+   open any item in Plex Web, choose **Get Info**, then **View XML**, and the address ends in `X-Plex-Token=...`.
+2. Save the server's address and the token:
+
+   ```powershell
+   dotnet user-secrets set "Sources:Plex:Url" "http://192.168.1.20:32400" --id lapillos
+   dotnet user-secrets set "Sources:Plex:Token" (Read-Host "Plex token" -MaskInput) --id lapillos
+   ```
+
+In Docker, set `Sources__Plex__Url` and `Sources__Plex__Token` in `.env`. The address is the server's own, http or
+https, with no name, password or query in it, and may end in a folder when a proxy serves Plex there. With https, the
+server's certificate has to be one the computer trusts, such as Plex's own `plex.direct` address, so on the home
+network http is simplest. The server won't start if only one of the two is set.
+
+| Setting | What it is |
+| --- | --- |
+| `Sources:Plex:Url` | The Plex server's address, such as `http://192.168.1.20:32400`. Required |
+| `Sources:Plex:Token` | The server's token. Required. Keep it in user secrets or the environment |
+| `Sources:Plex:Libraries` | The libraries to read, by the names Plex shows, separated by commas, such as `Films, Music`. Every film, show and music library when left out |
+| `Sources:Plex:ServerId` | The server's machine identifier, from `http://<your server>:32400/identity`. Only needed for links while Plex can't be reached |
+| `Sources:Plex:Scripted` | `true` reads a small made-up library instead, without going online |
+
+The token stays on the server. It goes to Plex in a header, never in an address, so no log, error or link carries it,
+and no page shows it.
+
+### How it is read
+
+When the server starts, and every six hours after, it asks Plex for its machine identifier, at `/identity`, and its
+libraries, and reads each library's items, 200 at a time, at most 20,000 from one library and 50,000 in all. It keeps
+what it read in memory, to browse, to find genres and collections in, and to tie topics to. If Plex can't be reached,
+what was read before stays, and it asks again five minutes later. An admin can ask for a new read with
+`POST /api/sources/plex/update`.
+
+Before each piece of text, the server asks Plex's own search for the Concept, which finds titles and people, and looks
+through what it read for the Concept's words, and the reader's question when there is one, in titles, genres, styles,
+collections, credits and summaries. It gives the model the best six items, each a numbered passage drawn as a Record,
+such as:
+
+```text
+Kind: Film
+Year: 1974
+Genres: Crime, Drama, Mystery
+Directed by: Roman Polanski
+Starring: Jack Nicholson, Faye Dunaway, John Huston
+Summary: ...
+```
+
+If Plex has not answered within 3 seconds, the text is written without it, and the last line says why. Plex is asked
+at most four questions at once, no redirect is followed and an answer over 8 MB is refused.
+
+### Links to Plex
+
+Every passage and every item links to it in Plex Web, where you can press play:
+`https://app.plex.tv/desktop#!/server/{machine identifier}/details?key=%2Flibrary%2Fmetadata%2F{rating key}`. The
+server builds it from the machine identifier, checked as letters a to f and digits, and the item's rating key, checked
+as digits, never from text, and with no token in it. Whether an `app.plex.tv` link opens the Plex app on a phone isn't
+checked yet.
+
+A journey imported from another Plex server keeps its passages' text, but not their links, since that server's rating
+keys name other items here. Its Concepts' ties to Plex items are kept as they are.
+
+### In a journey, and exploring
+
+A journey can start from a library, or from a film, show, artist, album or any item in one. A Concept tied to an item
+is written from that item first, with its albums or seasons named. When the model suggests related topics, it is
+given the items near it in the same library: the same collection, the same people, the same genres, and an artist's
+similar artists, as material, and nudged toward people, genres, styles, movements and works. A topic named as an item
+in the library is tied to it, so exploring it starts from your library.
+
+### The api, for the web app
+
+| Request | What it gives |
+| --- | --- |
+| `GET /api/sources` | Plex has the id `plex`, the roles `Complements` and `Explorable`, the presentation `Record`, and `data.kind` `Personal` |
+| `GET /api/sources/plex/items` | The libraries read: `section/{key}`, kind `library`, with what each holds and how many items |
+| `GET /api/sources/plex/items?parent=section/{key}` | A library's items, by title, at most 500 |
+| `GET /api/sources/plex/items?parent=item/{key}` | A show's seasons, a season's episodes, an artist's albums or an album's tracks |
+| `GET /api/sources/plex/item?key={key}` | One library or item. `404` when there is none, or it is in a library not read |
+| `GET /api/sources/plex/libraries` | `status` (`Waiting`, `Reading`, `Ready` or `Failed`), `server` (the machine identifier), `readAt`, `problem`, and each library's `key`, `name`, `kind` (`films`, `shows` or `music`), `items` and `capped`. `404` for someone who may not use Plex |
+| `POST /api/sources/plex/update` | Reads the libraries again now. `202`, `409` `running` while they are read, `429` `tooSoon` within a minute of the last ask. Admins only |
+| `POST /api/journeys` | Takes `anchor`: `{ "sourceId": "plex", "itemKey": "item/101" }` |
+
+An item is `key`, `name`, `kind` (`library`, `film`, `tv show`, `season`, `episode`, `artist`, `album` or `track`),
+`detail` (such as `1974, Crime, Drama`), `hasChildren` and `link` (to Plex Web, none for a library).
+
+### Checking it against your Plex server
+
+Set `Sources:Plex:Url` and `Sources:Plex:Token`, and start the server. Then:
+
+1. Open `/api/sources/plex/libraries` until it shows `Ready`, with your server's machine identifier and each library
+   with its number of items. The log says how long it took.
+2. Start a journey on "Film noir", or a genre your library has, with Your Plex library ticked, and see that the text
+   cites films in your library and that each citation opens it in Plex Web.
+3. Start a journey from an artist, through `/api/sources/plex/items?parent=section/{key}`, and see that it is written
+   from the artist and their albums, and that some related topics are tied to other artists in the library.
+4. Export the journey with your own Sources' text left out, and see the Plex passages without their text.

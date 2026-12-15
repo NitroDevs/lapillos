@@ -66,6 +66,10 @@ Apart from the AI provider, the server fetches only from these, each only when i
 - The trusted websites in `Sources:Websites:Sites`, for pages their search found, following at most two redirects and
   only to those sites, and reading HTML only. Their search is a call to the AI provider, kept to those sites.
 - The trusted MCP servers in `Sources:Mcp:Servers`, each at its one address and only through its one search tool.
+- The Plex server at `Sources:Plex:Url`, usually on the home network, for its identity, its film, show and music
+  libraries, its search and the items in them. The token goes in the `X-Plex-Token` header, never in an address, a log
+  or a link. No redirect is followed and an answer over 8 MB is refused. Fields on watching, ratings and play counts
+  are never read.
 - With Access on, the team's Access keys, and an offsite backup's storage when one is set.
 - The mail server, when email is set.
 
