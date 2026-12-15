@@ -147,6 +147,8 @@ public sealed class TrustedMcpServersSource : ISettingsLinkedSource
         Link = p => p.ItemKey,
         LinksCheckedWhenStored = true,
         PromptLabel = p => $"{p.Byline}: \"{p.Title}\"{(p.Heading is null ? "" : $", section \"{p.Heading}\"")}",
+        // Set up by an admin, who knows what the servers take: no limit unless Sources:mcp:Mcp:PerMinute sets one (ADR 0019).
+        Agents = new(PerMinute: null),
     };
 
     private readonly TrustedMcpServersSettings settings;

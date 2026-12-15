@@ -54,7 +54,9 @@ its Person's, with their rules: 404 for journeys they can't read, 403 on one sha
 lock. It refuses plain HTTP unless the app is local or `SignIn:AllowHttp` is on, a request with an `Origin` other than
 the app's, so that a page can't use a token it found, and more than `Mcp:PerToken:PerMinute` calls a minute. Writing
 needs a write token and `Mcp:Write`. What agents read leaves personal text out unless the token was made to include it,
-and what they write is checked as an import is. See [Lapillos as an MCP server](mcp-server.md).
+and what they write is checked as an import is. With `Mcp:Sources`, agents also search the Sources the app holds, as
+their Person may in the app: personal ones only with a token that includes personal text, never with a Source's key,
+token, path or address, and within each Source's agent searches a minute. See [Lapillos as an MCP server](mcp-server.md).
 
 ## Content security policy
 

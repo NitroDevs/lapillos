@@ -74,8 +74,9 @@ public static class AgentTokenCodes
 }
 
 /// <summary>
-/// The settings in the section <c>Mcp</c>, both switches off by default while the server is worked on (ADR 0017):
-/// <c>Mcp:Enabled</c> turns on <c>/mcp</c>, tokens and the read tools, and <c>Mcp:Write</c> the tools that write.
+/// The settings in the section <c>Mcp</c>, every switch off by default while the server is worked on (ADR 0017):
+/// <c>Mcp:Enabled</c> turns on <c>/mcp</c>, tokens and the read tools, <c>Mcp:Write</c> the tools that write, and
+/// <c>Mcp:Sources</c> the tools that search the Sources the app holds (ADR 0019).
 /// </summary>
 public sealed class McpSettings
 {
@@ -87,6 +88,12 @@ public sealed class McpSettings
     /// <summary>Whether the tools that write are listed. Only while <see cref="Enabled"/> is on.</summary>
     public bool Write { get; init; }
 
+    /// <summary>
+    /// Whether the tools that search the Sources the app holds are listed (ADR 0019), with any token. Only while
+    /// <see cref="Enabled"/> is on.
+    /// </summary>
+    public bool Sources { get; init; }
+
     /// <summary>How many calls of any kind each token may make a minute.</summary>
     public int PerMinute { get; init; } = DefaultPerMinute;
 
@@ -96,6 +103,7 @@ public sealed class McpSettings
         var problems = new List<string>();
         bool enabled = Switch("Mcp:Enabled");
         bool write = Switch("Mcp:Write");
+        bool sources = Switch("Mcp:Sources");
         int perMinute = DefaultPerMinute;
         string? text = config["Mcp:PerToken:PerMinute"];
         if (!string.IsNullOrWhiteSpace(text) && !(int.TryParse(text, out perMinute) && perMinute is >= 1 and <= 10_000))
@@ -106,7 +114,7 @@ public sealed class McpSettings
 
         return problems.Count > 0
             ? throw new SettingsException(problems)
-            : new McpSettings { Enabled = enabled, Write = enabled && write, PerMinute = perMinute };
+            : new McpSettings { Enabled = enabled, Write = enabled && write, Sources = enabled && sources, PerMinute = perMinute };
 
         bool Switch(string key)
         {
@@ -128,9 +136,10 @@ public sealed class McpSettings
 }
 
 /// <summary>Whether agents can use the MCP server here, for the web app to show the token screen.</summary>
-public record McpStatus(bool Enabled, bool Write)
+/// <param name="Sources">Agents can search the Sources the app holds, and a token made with personal text its personal ones.</param>
+public record McpStatus(bool Enabled, bool Write, bool Sources = false)
 {
-    public static McpStatus Of(McpSettings settings) => new(settings.Enabled, settings.Write);
+    public static McpStatus Of(McpSettings settings) => new(settings.Enabled, settings.Write, settings.Sources);
 }
 
 /// <param name="Access"><c>read</c> or <c>write</c>.</param>

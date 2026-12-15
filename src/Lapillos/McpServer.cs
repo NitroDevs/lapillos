@@ -28,7 +28,8 @@ public sealed record AgentCaller(Guid TokenId, string Name, AgentAccess Access, 
 /// <summary>
 /// Lapillos as an MCP server for agents (ADR 0017): <c>/mcp</c>, over Streamable HTTP, stateless, signed in to only with an
 /// <see cref="AgentToken"/>. Off, and answering 404, unless <c>Mcp:Enabled</c>; the tools that write are listed only with
-/// <c>Mcp:Write</c> and a <c>write</c> token.
+/// <c>Mcp:Write</c> and a <c>write</c> token, and those that search the Sources the app holds only with <c>Mcp:Sources</c>
+/// (ADR 0019).
 /// </summary>
 public static class McpServer
 {
@@ -55,6 +56,9 @@ public static class McpServer
     public static IServiceCollection AddLapillosMcp(this IServiceCollection services)
     {
         services.AddHttpContextAccessor();
+        services.AddSingleton(provider => new AgentSourceLimits(
+            provider.GetRequiredService<IConfiguration>(), provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton(provider => new AgentPassageRefs(provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton(provider => PartitionedRateLimiter.Create<Guid, Guid>(token =>
             RateLimitPartition.GetSlidingWindowLimiter(token, _ => new SlidingWindowRateLimiterOptions
             {
@@ -72,7 +76,7 @@ public static class McpServer
                     "Ids of Concepts look like c12. The app checks a journey's shape, not whether what it says is true.";
             })
             .WithHttpTransport(options => options.Stateless = true)
-            .WithTools([typeof(AgentTools)], Json)
+            .WithTools([typeof(AgentTools), typeof(AgentSourceTools)], Json)
             .WithRequestFilters(filters =>
             {
                 filters.AddListToolsFilter(next => async (context, ct) =>
@@ -83,16 +87,26 @@ public static class McpServer
                         result.Tools = [.. result.Tools.Where(t => !WriteTools.Contains(t.Name))];
                     }
 
+                    if (!MaySearch(context.Services))
+                    {
+                        result.Tools = [.. result.Tools.Where(t => !AgentSourceTools.Names.Contains(t.Name))];
+                    }
+
                     return result;
                 });
                 filters.AddCallToolFilter(next => async (context, ct) =>
                     WriteTools.Contains(context.Params?.Name ?? "") && !MayWrite(context.Services)
                         ? AgentTools.Refused(StatusCodes.Status403Forbidden, "writeRefused",
                             "This token may only read, or the server doesn't let agents write yet (Mcp:Write).")
+                        : AgentSourceTools.Names.Contains(context.Params?.Name ?? "") && !MaySearch(context.Services)
+                        ? AgentTools.Refused(StatusCodes.Status403Forbidden, "sourcesRefused",
+                            "The server doesn't let agents search its Sources yet (Mcp:Sources).")
                         : await next(context, ct));
             });
         return services;
     }
+
+    private static bool MaySearch(IServiceProvider? services) => services?.GetService<McpSettings>()?.Sources == true;
 
     private static bool MayWrite(IServiceProvider? services)
     {

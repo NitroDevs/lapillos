@@ -113,6 +113,27 @@ public record SourceManifest(
 
     /// <summary>Whether a Passage's text is the reader's own, so that it may be left out of an export.</summary>
     public bool IsPersonal(string? itemKey) => Data.Kind != DataKind.Public || PersonalItem?.Invoke(itemKey) == true;
+
+    /// <summary>
+    /// How agents search and browse this Source through <c>/mcp</c> (ADR 0019), for a Source the app holds: one whose
+    /// data is personal, or one an admin set up. Null for a Source agents reach themselves, such as Wikipedia.
+    /// </summary>
+    public AgentReach? Agents { get; init; }
+}
+
+/// <summary>How agents reach a Source the app holds, through <c>/mcp</c>'s search tools (ADR 0019).</summary>
+/// <param name="PerMinute">
+/// How many agent searches a minute the whole app makes of it, unless <c>Sources:{id}:Mcp:PerMinute</c> says otherwise.
+/// Null for no limit, for a Source the app reads into memory or from its own disk.
+/// </param>
+/// <param name="Items">
+/// Which of its items agents may reach, by key, for a Source that holds both kinds: of code, only folders on the server's
+/// disk, since an agent clones a public repository itself. All of them when null.
+/// </param>
+public record AgentReach(int? PerMinute, Func<string?, bool>? Items = null)
+{
+    /// <summary>Whether agents may reach the item with this key.</summary>
+    public bool Reaches(string? itemKey) => Items?.Invoke(itemKey) ?? true;
 }
 
 /// <summary>A Source as the start page sees it: what it is, and nothing secret.</summary>
@@ -141,7 +162,15 @@ public record SourceView(
 /// </param>
 public record SourceQuery(
     string Concept, string? Start, string? Question, int MaxCharacters, string? AnchorKey = null, string? ScopeKey = null,
-    Action<ModelUsage>? Used = null, string? Goal = null);
+    Action<ModelUsage>? Used = null, string? Goal = null)
+{
+    /// <summary>
+    /// Which items may be read, by key, for a Source that holds both kinds, such as code, when only some may: an agent's
+    /// search reaches only folders on the server's disk. A Source that can't tell may ignore it: what it finds is
+    /// filtered again. Every item when null.
+    /// </summary>
+    public Func<string, bool>? Reaches { get; init; }
+}
 
 /// <summary>What one Source gave for a Concept.</summary>
 /// <param name="Passages">Best match first. Empty when nothing suitable was found.</param>

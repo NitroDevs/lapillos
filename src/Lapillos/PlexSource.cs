@@ -266,6 +266,8 @@ public sealed partial class PlexSource(PlexLibrary library, IPlex plex, ILogger<
         // The machine identifier in a Passage's key is checked against this server's Plex when a journey is imported.
         LinksCheckedWhenStored = true,
         NearbyHint = "the people, genres, styles, movements and works these show, named as they are known in general",
+        // Searched in the copy the app keeps in memory, so an agent's search seldom reaches the Plex server (ADR 0019).
+        Agents = new(PerMinute: null),
     };
 
     SourceManifest ISource.Manifest => Manifest;

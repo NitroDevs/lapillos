@@ -4,22 +4,30 @@ namespace Lapillos;
 
 /// <summary>
 /// A Passage an agent cites through the MCP server: the schema's Passage, without what only an export carries, such as its
-/// link, which its Source builds from these parts.
+/// link, which its Source builds from these parts. Or one that <c>search_sources</c> found, by its <c>ref</c> alone, which
+/// the server fills in from what the Source gave (ADR 0019).
 /// </summary>
 /// <param name="Number">The number the Section's text cites it by, as [1].</param>
-/// <param name="Source">The id of its Source, such as <c>git</c> for code or <c>wikipedia</c>.</param>
+/// <param name="Source">The id of its Source, such as <c>git</c> for code or <c>wikipedia</c>. Required without a ref.</param>
+/// <param name="Title">Required without a ref.</param>
+/// <param name="Text">Required without a ref.</param>
 /// <param name="Visibility">
-/// <c>public</c> or <c>personal</c>, which keeps its text off a public link. Required: an agent says which, rather than
-/// leak or hide by surprise. A Passage of a personal Source is kept back whatever it says.
+/// <c>public</c> or <c>personal</c>, which keeps its text off a public link. Required without a ref: an agent says which,
+/// rather than leak or hide by surprise. With one, what the search gave unless it says. A Passage of a personal Source is
+/// kept back whatever it says.
 /// </param>
 /// <param name="ItemKey">What its Source knows the item by. For code, <c>owner/repo@commit:path</c>, as an export has it.</param>
 /// <param name="Locator">Which part or version was read. For code, the lines, such as <c>L10-L24</c>.</param>
 /// <param name="RetrievedAt">When it was read. Now, when left out.</param>
+/// <param name="Ref">
+/// A Passage <c>search_sources</c> gave this token within the hour, cited by its ref with only a number and, if wanted, a
+/// visibility. Nothing else may be given with it.
+/// </param>
 public record AgentPassagePart(
-    int Number, string Source, string Title, string Text,
-    [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility? Visibility,
+    int Number, string? Source = null, string? Title = null, string? Text = null,
+    [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility? Visibility = null,
     string? Heading = null, string? Locator = null, string? ItemKey = null, string? Byline = null, string? Handle = null,
-    Presentation Presentation = Presentation.Prose, DateTime? RetrievedAt = null);
+    Presentation Presentation = Presentation.Prose, DateTime? RetrievedAt = null, string? Ref = null);
 
 /// <summary>A Section an agent writes, or writes again, through the MCP server.</summary>
 /// <param name="Text">Markdown, citing its Passages as [1], with no links, images or raw HTML. At most 20,000 characters.</param>
@@ -59,9 +67,23 @@ public static partial class JourneyImport
         var passages = part.Passages ?? [];
         for (int i = 0; i < passages.Count; i++)
         {
+            if (passages[i].Ref is not null)
+            {
+                problems.Add(new($"$.passages[{i}].ref", $"A Passage {about} cites by ref wasn't found. Search again with search_sources."));
+                continue;
+            }
+
             if (passages[i].Visibility is null)
             {
                 problems.Add(new($"$.passages[{i}].visibility", $"A Passage {about} cites says nothing of its visibility. Give public or personal."));
+            }
+
+            foreach (var (name, value) in new[] { ("source", passages[i].Source), ("title", passages[i].Title), ("text", passages[i].Text) })
+            {
+                if (value is null)
+                {
+                    problems.Add(new($"$.passages[{i}].{name}", $"A Passage {about} cites has no {name}. Give it, or cite a search result by its ref."));
+                }
             }
         }
 
