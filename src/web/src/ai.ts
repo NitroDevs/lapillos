@@ -1392,12 +1392,18 @@ export async function importJourney(file: File): Promise<JourneyView> {
     body: file,
   });
   if (response.ok) return response.json();
-  const refused: { message?: string } | null = await response
-    .json()
-    .catch(() => null);
+  const refused: {
+    message?: string;
+    problems?: { path: string; message: string }[] | null;
+  } | null = await response.json().catch(() => null);
+  // The message is the first problem the server found. It says how many more there are.
+  const more = (refused?.problems?.length ?? 0) - 1;
   throw new ConceptError(
-    refused?.message ??
-      `The Lapillos server didn't answer properly (${response.status}). Is it running?`,
+    refused?.message
+      ? more > 0
+        ? `${refused.message} The file has ${more === 1 ? "1 more problem" : `${more} more problems`} too.`
+        : refused.message
+      : `The Lapillos server didn't answer properly (${response.status}). Is it running?`,
   );
 }
 

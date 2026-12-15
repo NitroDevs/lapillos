@@ -248,3 +248,39 @@ test("an open journey shows what an agent adds without a reload, and exports for
 
   await request.delete(`/api/me/agent-tokens/${tokenId}`);
 });
+
+test("an import the server refuses says its first problem and how many more there are", async ({
+  page,
+  request,
+}) => {
+  const made = await request.post("/api/me/agent-tokens", {
+    data: { name: "Claude Code", access: "write", days: 1 },
+  });
+  const { token, id: tokenId } = (await made.json()) as {
+    token: string;
+    id: string;
+  };
+  const journey = await callTool(request, token, "start_journey", {
+    name: `Shingle ${unique()}`,
+    sources: ["wikipedia"],
+  });
+  const file = await (
+    await request.get(`/api/journeys/${journey.id}/export`)
+  ).json();
+  file.visits = ["nowhere", "elsewhere", "nothing"].map((conceptId) => ({
+    at: "2026-01-01T00:00:00Z",
+    conceptId,
+  }));
+
+  await page.goto("/journeys");
+  await page.getByLabel("Import journey").setInputFiles({
+    name: "broken.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(file)),
+  });
+  await expect(page.getByRole("alert")).toContainText(
+    "The file has 2 more problems too.",
+  );
+
+  await request.delete(`/api/me/agent-tokens/${tokenId}`);
+});
