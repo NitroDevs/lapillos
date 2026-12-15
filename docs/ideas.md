@@ -343,6 +343,34 @@ settings chosen and the cap ("About 2¢ to 10¢"), not loudly in the panel.
 **To tune once tried.** The tuner's ranges and both caps start as above, to be tuned once Bridges are tried on real
 journeys.
 
+### A journey started from a topic
+
+A reader can start a journey from a topic on the map, without a Chat. There are two reasons to do this instead of
+exploring further in the same journey:
+
+- **A tangent**: a journey of its own keeps the first one focused.
+- **A different goal or perspective**: "Lava, for a geology exam" and "Lava, for a novel set in Iceland" are two
+  journeys, not two branches of one.
+
+It follows [ADR 0014](adr/0014-journeys-started-from-a-chat.md), as a journey started from a Chat does. It belongs to the
+reader, reading the first journey is enough to start one, and a `JourneyLink` from the topic keeps where it came from.
+So the ripples, "Journeys started here" and "Started from …" need nothing new.
+
+- **On the card**: "Start a journey from this topic…", for anyone who may read the journey.
+- **The same setup as New journey on the home screen.** The name starts as the topic's and can be changed. The Sources
+  start as the first journey's, as far as the reader may use them, rather than the reader's defaults. The goal starts
+  empty, with the focus there, since a new goal is the usual reason. The Source item the topic, or the nearest topic
+  above it, is tied to carries over, as from a Chat.
+- **"Knows where it came from"**: the reader chooses, with a checkbox in the form, off by default. On, the Start is
+  written knowing the topic it came from: that topic's summary, and the first journey's goal when the reader owns it.
+  The Start can then say how it connects, and leaves out what the reader has just read. Off, the journey starts fresh,
+  as if from the home screen, with only the link back.
+- **More than one journey per topic**: each start makes a new journey, since different goals are the point. Unlike
+  Chat, which finds the same words' journey again, there is no lookup. The form says "You started 1 journey from this
+  topic", with a link that opens it.
+
+Server side: [#28](https://github.com/NitroDevs/lapillos/issues/28), with Duet. The web side is the card action and the form.
+
 ### More
 
 - **Archiving journeys**: built. See [Archiving a journey](using-the-app.md#archiving-a-journey).
