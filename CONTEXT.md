@@ -53,8 +53,8 @@ Words the reader selects in a Concept's text to make a Concept of. The AI names 
 that Concept already, they lead there by a Cross-link. They stay marked in the text, and lead to it from then on.
 
 **Origin**:
-How a Concept came to be on the map: the journey's Start, Suggested by the AI, or made by the reader from a Section or a
-Highlight. It never changes. The map marks the reader's own as Yours.
+How a Concept came to be on the map: the journey's Start, Suggested by the AI, or made by the reader from a Section, a
+Highlight or a Chat's reply. It never changes. The map marks the reader's own as Yours.
 
 **Reader**:
 Who made a Concept that is not Suggested: their sign-in email with Access on, otherwise the name in the settings, or

@@ -11,8 +11,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Lapillos.Migrations;
 
 [DbContext(typeof(LapillosDb))]
-[Migration("20261215001657_CreateJourneys")]
-partial class _20261215001657_CreateJourneys
+[Migration("20261215004105_CreateJourneys")]
+partial class _20261215004105_CreateJourneys
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -61,6 +61,9 @@ partial class _20261215001657_CreateJourneys
 
                 b.Property<int?>("ChatId")
                     .HasColumnType("INTEGER");
+
+                b.Property<string>("Cited")
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Model")
                     .HasColumnType("TEXT");

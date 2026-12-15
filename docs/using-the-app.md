@@ -217,20 +217,32 @@ may chat, including on a journey shared only to read; a public link can't.
   Concept it grew from, those that grow from it and those it shares a Cross-link with, then the Chat so far, up to about
   24,000 characters with the oldest messages left out first, and the new message. All of it is fenced as material, never
   instructions.
-- **Sources:** not yet. Replies cite nothing, and the panel says so. A "Draw on Sources" switch is to come (see
-  [ideas](ideas.md#a-side-chat-about-a-concept)).
+- **Draw on Sources:** a switch in the panel, off until the Person turns it on, and kept with their Chat. Off, replies
+  cite nothing, and the panel says so. On, each message first reads the journey's Sources, as the Person may use them,
+  with what they said as what to look for, as a Question does; the reply cites the passages with the same small numbers
+  as a Concept's text, and keeps the passages it cites. Only replies written from then on change. Reading the Sources
+  makes a reply start a few seconds later, and its passages make it dearer. The switch shows only on a journey written
+  from Sources.
+- **A Concept from a reply:** with edit access, select words in a reply to explore them as a Concept of their own. One
+  naming call, counted as part of the Chat, names the topic and picks the explored Concept it fits under best, which may
+  be another than the one the Chat is about. It joins the map Unexplored there, with the Origin Chat, and leads to the
+  Concept the map has when it has one by that name. A note below the reply says where it went, with Explore it now.
 - **What is kept:** both messages, once the reply is whole. A reply that fails, or is stopped by the time limit, keeps
   nothing, and the message goes back in the box. A reply still being written when the reader moves on carries on, and
   is there when they come back.
 - **What it costs:** each reply is a Model Call of the kind Chat, counted at the Concept, in the Person's own costs, and
   against the writing limit like a Question.
-- **When it goes:** with its Concept or its journey, when its Person is removed, or when they clear it.
+- **When it goes:** with its Concept or its journey, when its Person is removed, or when they clear it. Before deleting
+  a journey, its owner is told how many other People have Chats in it, never what they said.
 
 | Request | What it does |
 | --- | --- |
-| GET /api/journeys/{id}/concepts/{conceptId}/chat | The Person's own Chat there: drawOnSources and messages, oldest first, each with id, speaker (eader or model), 	ext, t and, for a reply, model. Empty before anything is said. |
-| POST .../chat with {message} | Says something, at most 2,000 characters, and streams the reply as NDJSON: 	ext chunks, then eplied with both messages as kept, then done, or rror. 409 while a reply is being written in this Chat, or before the Concept is explored. |
-| DELETE .../chat | Clears the Person's own Chat there, for good. 409 while a reply is being written. |
+| `GET /api/journeys/{id}/concepts/{conceptId}/chat` | The Person's own Chat there: `drawOnSources` and `messages`, oldest first, each with `id`, `speaker` (`reader` or `model`), `text`, `at` and, for a reply, `model` and, when it was written from Sources, the `passages` it cites. Empty before anything is said |
+| `POST .../chat` with `{message}` | Says something, at most 2,000 characters, and streams the reply as NDJSON: `text` chunks, then `replied` with both messages as kept, then `done`, or `error`. `409` while a reply is being written in this Chat, or before the Concept is explored |
+| `PUT .../chat/sources` with `{on}` | Turns drawing on Sources on or off for the Person's own Chat there. `204` |
+| `POST .../chat/topic` with `{entry, words}` | Makes `words`, at most 1,000 characters, selected in the reply `entry`, a topic on the map. `200` with `topic`, the Concept, and `under`, `{id, name}` of the one it went under; `404` for no such reply of the Person's own; `502` with `message` when the AI fails or names nothing new. Needs edit access |
+| `DELETE .../chat` | Clears the Person's own Chat there, for good. `409` while a reply is being written |
+| `GET /api/journeys/{id}/chats` | `{others}`: how many People other than the owner have said something in a Chat in the journey. Owner only |
 
 In the web app:
 
@@ -238,8 +250,11 @@ In the web app:
   stays in view beside it. On a phone it fills the screen, as the card does.
 - **Enter sends, and Shift+Enter starts a new line.** Escape closes the panel and goes back to the text, as does its
   close button. Chat on the card closes it too.
-- **Replies are markdown, without links or images**, as the card's text is.
+- **Replies are markdown, without links or images**, as the card's text is. A reply's citations are small numbers, and
+  "Drawn from 2 passages" below it lists them, each with a link to its page.
+- **Selecting words in a reply** shows Explore "…" below it, for anyone who may add to the journey.
 - **Clear chat…** asks first, as it can't be undone.
+- **Delete journey** says "2 other people have Chats in it, which go too." when they do.
 
 ## Default Sources
 

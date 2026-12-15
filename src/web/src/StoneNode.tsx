@@ -232,7 +232,7 @@ function PebbleFace({
   // Through a public link nobody is reading as themself, and no names are given.
   const isYours =
     !actions.isPublic &&
-    (concept.origin === "Section" || concept.origin === "Highlight");
+    ["Section", "Highlight", "Chat"].includes(concept.origin);
   // In a journey another reader shared, what they thought of carries their name. The Person who made it says whose it
   // is; without one, as in an imported journey, the name does.
   const byOther = concept.readerId

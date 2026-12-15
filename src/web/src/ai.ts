@@ -31,7 +31,8 @@ export interface Details {
 export const LONGEST_QUESTION = 300;
 
 /** How a Concept came to be on the map. From a whole Section or a Highlight, the reader thought of it. */
-export type ConceptOrigin = "Start" | "Suggested" | "Section" | "Highlight";
+export type ConceptOrigin =
+  "Start" | "Suggested" | "Section" | "Highlight" | "Chat";
 
 /** A Concept that something in a text leads to. */
 export interface TopicView {
@@ -168,6 +169,8 @@ export interface JourneyView {
   useWikipedia: boolean;
   /** Each Section is also written from the reader's Zotero library. Chosen when the journey starts. */
   useZotero?: boolean;
+  /** The ids of the Sources it is written from, as GET /api/sources lists them. Empty for the model alone. */
+  sources?: string[] | null;
   concepts: ConceptView[];
   crossLinks: CrossLink[];
   /** Who is reading now, when they are named, to tell their own Concepts from another reader's. */
@@ -371,11 +374,13 @@ export interface ChatEntryView {
   at: string;
   /** The model that wrote a reply. */
   model?: string | null;
+  /** What a reply written from the journey's Sources cites, by the numbers in its text. Null without Sources. */
+  passages?: PassageView[] | null;
 }
 
 /** A Person's own Chat at a Concept, which nobody else sees. */
 export interface ChatView {
-  /** Whether replies read the journey's Sources first. Always false for now. */
+  /** Whether replies read the journey's Sources first, and cite them. */
   drawOnSources: boolean;
   /** Oldest first. */
   messages: ChatEntryView[];
@@ -388,6 +393,16 @@ export type ChatEvent =
 
 /** The most a reader may say in one message of a Chat. */
 export const LONGEST_CHAT_MESSAGE = 2000;
+
+/** The most words a reader may select in a reply in their Chat to make a topic of. */
+export const LONGEST_CHAT_WORDS = 1000;
+
+/** A topic made from words in a Chat, and the explored Concept it went under. */
+export interface ChatTopicView {
+  /** New and Unexplored, or a Concept the map had by that name. */
+  topic: ConceptView;
+  under: { id: string; name: string };
+}
 
 type WireEvent =
   | ConceptEvent
@@ -950,7 +965,8 @@ async function request(url: string, init?: CallOptions): Promise<Response> {
   if (response.status === 429)
     throw new ConceptError(await limitReached(response));
   // A Picture the AI couldn't name, or the AI failing at it, is said in the server's words.
-  if (response.status === 422 || response.status === 502) {
+  // So is a journey someone else has locked, or one that can only be read.
+  if ([403, 422, 423, 502].includes(response.status)) {
     const said = await response.json().catch(() => null);
     if (typeof said?.message === "string") throw new ConceptError(said.message);
   }
@@ -1302,6 +1318,40 @@ export const fetchChat = async (
   journeyId: string,
   conceptId: string,
 ): Promise<ChatView> => (await call(chatPath(journeyId, conceptId))).json();
+
+/** How many People other than the Owner have Chats in their journey, which go with it. Never what was said. */
+export const fetchOthersChatting = async (journeyId: string): Promise<number> =>
+  ((await (await call(`/${journeyId}/chats`)).json()) as { others: number })
+    .others;
+
+/** Turns drawing on Sources on or off for the reader's own Chat at a Concept: only later replies change. */
+export const setChatSources = async (
+  journeyId: string,
+  conceptId: string,
+  on: boolean,
+) => {
+  await call(`${chatPath(journeyId, conceptId)}/sources`, {
+    method: "PUT",
+    json: { on },
+  });
+};
+
+/**
+ * Puts words selected in a reply in the reader's own Chat on the map, as a topic under the explored Concept the AI says
+ * they fit best. Needs what adding to the journey needs.
+ */
+export const addChatTopic = async (
+  journeyId: string,
+  conceptId: string,
+  entry: string,
+  words: string,
+): Promise<ChatTopicView> =>
+  (
+    await call(`${chatPath(journeyId, conceptId)}/topic`, {
+      method: "POST",
+      json: { entry, words },
+    })
+  ).json();
 
 /** Deletes the reader's own Chat at a Concept, for good. */
 export const clearChat = async (journeyId: string, conceptId: string) => {

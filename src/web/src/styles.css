@@ -3504,6 +3504,60 @@ button:disabled {
   padding: 2px 24px 14px;
   font-size: 14px;
 }
+.chat-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  padding: 0 24px 10px;
+  font-size: 14px;
+}
+.chat-sources small {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+/* A reply's citations, as quiet as the card's, and what they were drawn from below it. */
+.said.model sup[data-cite] {
+  margin-left: 1px;
+  padding: 1px 4px;
+  border-radius: 7px;
+  background: #e6e9e2;
+  color: var(--ink-soft);
+  font: 600 11px var(--sans);
+  line-height: 0;
+}
+.chat-cited {
+  margin-top: 4px;
+  color: var(--ink-soft);
+  font: 400 13px / 1.45 var(--sans);
+}
+.chat-cited summary {
+  cursor: pointer;
+}
+.chat-cited ol {
+  margin: 4px 0 0;
+  padding-left: 1.6em;
+}
+.chat-explore {
+  display: block;
+  max-width: 100%;
+  margin-top: 6px;
+  padding: 5px 12px;
+  border-radius: 14px;
+  background: var(--basalt);
+  color: var(--paper);
+  font: 500 14px var(--sans);
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.chat-made {
+  margin: 6px 0 0;
+  color: var(--ink-soft);
+  font: 400 14px / 1.45 var(--sans);
+}
+.chat-made.error {
+  color: #9b2c1f;
+}
 .chat-clear {
   margin: 0;
 }

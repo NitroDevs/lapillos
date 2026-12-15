@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ConceptError, deleteJourney } from "./ai";
+import { ConceptError, deleteJourney, fetchOthersChatting } from "./ai";
 
 interface Props {
   journeyId: string;
@@ -21,10 +21,23 @@ export function DeleteJourney({
   const dialog = useRef<HTMLDialogElement>(null);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Other People's Chats go with the journey. The Owner is told how many, never what was said.
+  const [othersChatting, setOthersChatting] = useState(0);
 
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
+
+  useEffect(() => {
+    let current = true;
+    fetchOthersChatting(journeyId).then(
+      (n) => current && setOthersChatting(n),
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, [journeyId]);
 
   const confirm = async () => {
     setDeleting(true);
@@ -55,6 +68,13 @@ export function DeleteJourney({
           : `${explored === 1 ? "Its one explored concept goes" : `All ${explored} explored concepts go`} with it, with their text and Cross-links.`}{" "}
         This can’t be undone.
       </p>
+      {othersChatting > 0 && (
+        <p className="others-chatting">
+          {othersChatting === 1
+            ? "Someone else has a Chat in it, which goes too."
+            : `${othersChatting} other people have Chats in it, which go too.`}
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
       <div>
         <button className="danger" onClick={confirm} disabled={deleting}>

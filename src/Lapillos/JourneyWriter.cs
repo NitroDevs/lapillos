@@ -358,6 +358,24 @@ public class JourneyWriter(
         return highlighted.Any(h => Concept.KeyOf(h) == Concept.KeyOf(words));
     }
 
+    /// <summary>
+    /// Puts a topic the reader found in their Chat on the map, under the explored Concept it fits best, or leads there to
+    /// the Concept the map has by that name. Null when that Concept is gone, or not explored.
+    /// </summary>
+    /// <param name="reader">Who chatted, named on the topic if it is new.</param>
+    public async Task<ConceptView?> AddChatTopicAsync(Guid journeyId, Guid personId, int underId, RelatedTopic named, string? reader)
+    {
+        Concept? topic = null;
+        await ChangeAsync(journeyId, personId, underId, (journey, under) =>
+        {
+            if (under.Status != ExplorationStatus.Unexplored)
+            {
+                topic = journey.MakeTopic(under, named, DateTime.UtcNow, reader, personId);
+            }
+        });
+        return topic is null ? null : View.Of(topic);
+    }
+
     /// <param name="question">What the reader asks, for <see cref="RequestKind.Question"/>.</param>
     /// <param name="section">
     /// The position of the Section to name, for <see cref="RequestKind.OwnTopic"/>, or that holds the highlight.

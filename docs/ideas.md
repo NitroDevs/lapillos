@@ -95,13 +95,11 @@ the first useful on its own.
 
 **First step: the chat, and adding a Concept from it.**
 
-Built (14 December 2026), without Sources: the Chat itself, kept, costed, private and deleted as below. See
-[Chatting about a Concept](using-the-app.md#chatting-about-a-concept). Still to build in this step:
-
-- the "Draw on Sources" switch and PUT .../chat/sources, which needs ConceptGenerator's reading of Sources and its
-  CitationFilter moved where ConceptChat can call them too;
-- adding a Concept from words selected in a reply;
-- telling the Owner, before they delete the journey, how many other People have Chats in it.
+Built (14 December 2026): the Chat itself, kept, costed, private and deleted as below, the "Draw on Sources" switch,
+adding a Concept from words selected in a reply, and telling the Owner how many other People have Chats in a journey
+before they delete it. See [Chatting about a Concept](using-the-app.md#chatting-about-a-concept). As built, a reply's
+citations are listed below it rather than opened as notes, as a Concept's are, and words picked in a reply go
+straight to the map, with no menu of other choices yet.
 
 - **What it is.** A new glossary term, **Chat**: a conversation beside the map about one Concept. Unlike a Question,
   nothing said there joins the Concept's text.

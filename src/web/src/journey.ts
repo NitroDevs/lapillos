@@ -558,6 +558,7 @@ export function useJourney(
     markOpened,
     loadText,
     drop,
+    catchUp,
   };
 }
 

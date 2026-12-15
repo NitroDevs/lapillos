@@ -15,6 +15,8 @@ public enum ConceptOrigin
     Section,
     /// <summary>The reader made it from words they highlighted.</summary>
     Highlight,
+    /// <summary>The reader made it from words in a reply in their Chat. It goes under the Concept it fits best.</summary>
+    Chat,
 }
 
 /// <summary>The broad field a Knowledge Journey belongs to, for finding it again among many.</summary>
@@ -474,6 +476,12 @@ public class KnowledgeJourney
     public Concept MakeTopic(
         Concept concept, Section section, RelatedTopic named, DateTime now, string? reader = null, Guid? readerId = null) =>
         section.Topic ??= TopicNamed(named, concept, ConceptOrigin.Section, now, reader, readerId);
+
+    /// <summary>Makes words from a Chat a topic, under the explored Concept it fits best.</summary>
+    /// <param name="reader">Who chatted, named on the topic if it is new.</param>
+    /// <param name="readerId">The Person who chatted, kept on the topic if it is new.</param>
+    public Concept MakeTopic(Concept under, RelatedTopic named, DateTime now, string? reader = null, Guid? readerId = null) =>
+        TopicNamed(named, under, ConceptOrigin.Chat, now, reader, readerId);
 
     /// <summary>What the same words, highlighted in this Concept before, became.</summary>
     public static Concept? FindHighlighted(Concept concept, string words) =>

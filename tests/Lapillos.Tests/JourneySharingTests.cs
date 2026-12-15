@@ -58,7 +58,12 @@ public sealed class JourneySharingTests : IAsyncDisposable
         // Each Person's own Chat: reading a journey is enough, as a Chat changes nothing in it.
         new(HttpMethod.Get, $"/api/journeys/{id}/concepts/{root}/chat", null, JourneyAccess.Read),
         new(HttpMethod.Post, $"/api/journeys/{id}/concepts/{root}/chat", new { message = "Why is it hot?" }, JourneyAccess.Read),
+        new(HttpMethod.Put, $"/api/journeys/{id}/concepts/{root}/chat/sources", new { on = true }, JourneyAccess.Read),
+        // Words from a reply become a topic on the map, which is adding to the journey. The reply is m2, the second
+        // message kept in a new app: the one to what the route above said.
+        new(HttpMethod.Post, $"/api/journeys/{id}/concepts/{root}/chat/topic", new { words = "Basalt", entry = "m2" }, JourneyAccess.Edit),
         new(HttpMethod.Delete, $"/api/journeys/{id}/concepts/{root}/chat", null, JourneyAccess.Read),
+        new(HttpMethod.Get, $"/api/journeys/{id}/chats", null, JourneyAccess.Owner),
         new(HttpMethod.Get, $"/api/journeys/{id}/costs", null, JourneyAccess.Owner),
         new(HttpMethod.Put, $"/api/journeys/{id}/sharing", new { sharing = "edit" }, JourneyAccess.Owner, Changes: true),
         new(HttpMethod.Put, $"/api/journeys/{id}/public", null, JourneyAccess.Owner),
@@ -369,18 +374,25 @@ public sealed class JourneySharingTests : IAsyncDisposable
         await ExploreAsync(app.Client, id, root);
         await ShareAsync(app.Client, id, "read");
         string chat = $"/api/journeys/{id}/concepts/{root}/chat";
+        string others = $"/api/journeys/{id}/chats";
+        Assert.Equal(0, (await GetJsonAsync(app.Client, others)).GetProperty("others").GetInt32());
 
         Assert.Contains("\"type\":\"replied\"", await (await bea.PostAsJsonAsync(chat, new { message = "Is it always red?" })).Content.ReadAsStringAsync());
+        // The owner's own Chat isn't counted, as they know of it.
+        Assert.Contains("\"type\":\"replied\"", await (await app.Client.PostAsJsonAsync(chat, new { message = "Hot?" })).Content.ReadAsStringAsync());
+        Assert.Equal(1, (await GetJsonAsync(app.Client, others)).GetProperty("others").GetInt32());
 
         Assert.Equal(2, (await GetJsonAsync(bea, chat)).GetProperty("messages").GetArrayLength());
         // Not the owner's to read, nor anyone else's.
-        Assert.Equal(0, (await GetJsonAsync(app.Client, chat)).GetProperty("messages").GetArrayLength());
+        Assert.Equal(2, (await GetJsonAsync(app.Client, chat)).GetProperty("messages").GetArrayLength());
+        Assert.DoesNotContain("Is it always red?", await app.Client.GetStringAsync(chat));
         Assert.DoesNotContain("Is it always red?", await app.Client.GetStringAsync($"/api/journeys/{id}/export"));
 
         var beaId = (await GetJsonAsync(bea, "/api/me")).GetProperty("id").GetGuid();
         (await app.Client.DeleteAsync($"/api/admin/people/{beaId}")).EnsureSuccessStatusCode();
         await using var scope = app.Services.CreateAsyncScope();
-        Assert.Equal(0, scope.ServiceProvider.GetRequiredService<LapillosDb>().Chats.Count());
+        Assert.Equal(0, scope.ServiceProvider.GetRequiredService<LapillosDb>().Chats.Count(c => c.PersonId == beaId));
+        Assert.Equal(0, (await GetJsonAsync(app.Client, others)).GetProperty("others").GetInt32());
     }
 
     private async Task<RunningApp> StartWithAdminAsync(params string[] more)

@@ -60,6 +60,59 @@ test("a Chat beside the map replies, keeps what was said, and can be cleared", a
   await expect(log.getByText(/^Ask about/)).toBeVisible();
 });
 
+test("a Chat can draw on Sources, and words in a reply go on the map", async ({
+  page,
+}) => {
+  const name = `Obsidian ${unique()}`;
+  await page.goto("/");
+  await page.getByLabel("What are you curious about?").fill(name);
+  const wikipedia = page.getByRole("checkbox", { name: /Use Wikipedia/ });
+  if (!(await wikipedia.isChecked())) await wikipedia.check();
+  await page.getByRole("button", { name: "Explore", exact: true }).click();
+  await expect(card(page).getByRole("status")).toHaveText("Reading");
+
+  await card(page).getByRole("button", { name: "Chat", exact: true }).click();
+  const chat = page.getByRole("complementary", { name: `Chat about ${name}` });
+  await chat.getByRole("checkbox", { name: /Draw on Sources/ }).check();
+  await expect(
+    chat.getByText(/Replies read the journey’s Sources first/),
+  ).toBeVisible();
+  const box = chat.getByLabel(`Say something about ${name}`);
+  await box.fill("Where is it found?");
+  await box.press("Enter");
+  const log = chat.getByRole("log");
+  await expect(log.getByText("Drawn from 1 passage")).toBeVisible();
+  // The number nobody issued is taken out.
+  await expect(log.locator("sup[data-cite]")).toHaveText(["1"]);
+
+  // Words selected in the reply become a topic.
+  await log.getByText(/^The scripted model chats about/).evaluate((p) => {
+    const text = p.firstChild!;
+    const at = text.textContent!.indexOf("scripted model");
+    const range = document.createRange();
+    range.setStart(text, at);
+    range.setEnd(text, at + "scripted model".length);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
+    p.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+  });
+  await chat.getByRole("button", { name: "Explore “scripted model”" }).click();
+  await expect(chat.getByRole("status")).toContainText(
+    `Added scripted model under ${name}.`,
+  );
+  await expect(
+    page.locator(".react-flow__node", { hasText: "You found it in your Chat" }),
+  ).toBeVisible();
+
+  // The switch stays on for this Chat.
+  await page.reload();
+  await expect(card(page).getByRole("status")).toHaveText("Reading");
+  await card(page).getByRole("button", { name: "Chat", exact: true }).click();
+  await expect(
+    chat.getByRole("checkbox", { name: /Draw on Sources/ }),
+  ).toBeChecked();
+});
+
 test("a journey shared to read can still be chatted about", async ({
   page,
 }) => {

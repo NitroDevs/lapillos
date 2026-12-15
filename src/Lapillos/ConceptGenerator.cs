@@ -450,8 +450,26 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
         return finding with { Passages = kept, MediaKey = kept.Count > 0 ? finding.MediaKey : null };
     }
 
+    /// <summary>
+    /// What the journey's Sources give for a focus within a Concept, read as for its text: the passages, numbered from 1,
+    /// and the part of a task that gives them to the model with the rules for citing them, empty when there are none. A
+    /// Chat that draws on Sources reads them through this.
+    /// </summary>
+    /// <param name="focus">What to look for within the Concept, such as what the reader said.</param>
+    /// <param name="used">Told what a Source's own calls to an AI provider used.</param>
+    public async Task<(IReadOnlyList<Passage> Passages, string Task)> PassagesAsync(
+        ConceptRequest request, string focus, Action<ModelUsage>? used, CancellationToken ct)
+    {
+        var findings = await ReadSourcesAsync(Granted(request), focus, used, ct);
+        var passages = (IReadOnlyList<Passage>)[.. findings.SelectMany(f => f.Finding.Passages).Select((p, i) => p.Numbered(i + 1))];
+        return (passages, CitingTask(passages));
+    }
+
     private static string WritingTask(ConceptRequest request, IReadOnlyList<Passage> passages) =>
-        WritingTask(request) + (passages.Count == 0 ? "" : $"""
+        WritingTask(request) + CitingTask(passages);
+
+    private static string CitingTask(IReadOnlyList<Passage> passages) =>
+        passages.Count == 0 ? "" : $"""
 
 
             {CitingRules}
@@ -463,7 +481,7 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
             <passages>
             {string.Join("\n\n", passages.Select(p => $"[{p.Number}] {Fenced(Heading(p))}\n{Fenced(p.Text)}"))}
             </passages>
-            """);
+            """;
 
     /// <summary>
     /// Keeps a passage, or text written before, from closing the tags around it, and so from passing for the task's own

@@ -146,6 +146,7 @@ function JourneyMap({
     markOpened,
     loadText,
     drop,
+    catchUp,
   } = useJourney(saved, (e, conceptId) =>
     setModels({ provider: e.provider, message: e.message, conceptId }),
   );
@@ -939,6 +940,14 @@ function JourneyMap({
           <ChatPanel
             journeyId={journey.id}
             concept={active}
+            hasSources={
+              (saved.sources?.length ?? 0) > 0 ||
+              saved.useWikipedia ||
+              !!saved.useZotero
+            }
+            canAdd={canEdit}
+            onAdded={catchUp}
+            onOpen={(id) => handlers.current.open(id)}
             onClose={closeChat}
           />
         )}

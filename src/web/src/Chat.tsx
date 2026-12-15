@@ -2,19 +2,33 @@ import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
+  addChatTopic,
   chatAbout,
   clearChat,
   ConceptError,
   fetchChat,
   LONGEST_CHAT_MESSAGE,
+  LONGEST_CHAT_WORDS,
+  setChatSources,
   type ChatEntryView,
+  type ChatTopicView,
+  type PassageView,
 } from "./ai";
+import { remarkCitations, safeLink } from "./citations";
 import type { Concept } from "./journey";
 
 interface ChatPanelProps {
   journeyId: string;
   /** The open Concept: the panel follows it, showing its Chat. */
   concept: Concept;
+  /** Whether the journey is written from any Sources, so that replies can draw on them too. */
+  hasSources: boolean;
+  /** Whether the reader may add to the journey, and so make topics of words in a reply. */
+  canAdd: boolean;
+  /** Told once words from a reply are on the map, to show it there. */
+  onAdded: (made: ChatTopicView) => Promise<void>;
+  /** Opens a Concept, exploring it if it has no text yet. */
+  onOpen: (id: string) => void;
   /** Closes the panel, and goes back to the text. */
   onClose: () => void;
 }
@@ -25,16 +39,39 @@ interface Pending {
   reply: string;
 }
 
+/** Words selected in a reply, which can become a topic. */
+interface Picked {
+  entry: string;
+  words: string;
+}
+
+/** What became of words made a topic, shown below the reply they came from. */
+type Made =
+  | { entry: string; adding: string }
+  | { entry: string; made: ChatTopicView }
+  | { entry: string; error: string };
+
 /**
  * The reader's own Chat about the open Concept, beside the map. Nobody else sees it, and nothing said in it joins the
  * Concept's text.
  */
-export function ChatPanel({ journeyId, concept, onClose }: ChatPanelProps) {
+export function ChatPanel({
+  journeyId,
+  concept,
+  hasSources,
+  canAdd,
+  onAdded,
+  onOpen,
+  onClose,
+}: ChatPanelProps) {
   const [messages, setMessages] = useState<ChatEntryView[] | null>(null);
+  const [drawOnSources, setDrawOnSources] = useState(false);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState<Pending | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmingClear, setConfirmingClear] = useState(false);
+  const [picked, setPicked] = useState<Picked | null>(null);
+  const [made, setMade] = useState<Made | null>(null);
   const writing = useRef<AbortController | null>(null);
   const log = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -43,13 +80,20 @@ export function ChatPanel({ journeyId, concept, onClose }: ChatPanelProps) {
   // A reply still being written when the reader moves on carries on, and is kept: it shows when they come back.
   useEffect(() => {
     setMessages(null);
+    setDrawOnSources(false);
     setPending(null);
     setError(null);
     setConfirmingClear(false);
+    setPicked(null);
+    setMade(null);
     if (!explored) return;
     let gone = false;
     fetchChat(journeyId, concept.id).then(
-      (chat) => !gone && setMessages(chat.messages),
+      (chat) => {
+        if (gone) return;
+        setMessages(chat.messages);
+        setDrawOnSources(chat.drawOnSources);
+      },
       (e: unknown) =>
         !gone &&
         setError(
@@ -80,6 +124,7 @@ export function ChatPanel({ journeyId, concept, onClose }: ChatPanelProps) {
     writing.current = controller;
     setError(null);
     setDraft("");
+    setPicked(null);
     setPending({ said: message, reply: "" });
     try {
       for await (const e of chatAbout(
@@ -108,10 +153,67 @@ export function ChatPanel({ journeyId, concept, onClose }: ChatPanelProps) {
       await clearChat(journeyId, concept.id);
       setMessages([]);
       setConfirmingClear(false);
+      setMade(null);
     } catch (e) {
       setError(
         e instanceof ConceptError ? e.message : "The chat couldn't be cleared.",
       );
+    }
+  };
+
+  const switchSources = async (on: boolean) => {
+    setDrawOnSources(on);
+    try {
+      await setChatSources(journeyId, concept.id, on);
+    } catch (e) {
+      setDrawOnSources(!on);
+      setError(
+        e instanceof ConceptError ? e.message : "That couldn't be changed.",
+      );
+    }
+  };
+
+  // Words selected within one reply can become a topic; anything else selected lets go of them.
+  const notice = () => {
+    if (!canAdd || pending) return;
+    const selection = document.getSelection();
+    const words = selection?.toString().replace(/\s+/g, " ").trim() ?? "";
+    const range =
+      selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
+    const reply = (node: Node | null | undefined) =>
+      (node instanceof Element
+        ? node
+        : node?.parentElement
+      )?.closest<HTMLElement>(".said.model[data-entry]");
+    const from = reply(range?.startContainer);
+    if (
+      !words ||
+      words.length > LONGEST_CHAT_WORDS ||
+      !from ||
+      from !== reply(range?.endContainer)
+    ) {
+      setPicked(null);
+      return;
+    }
+    setPicked({ entry: from.dataset.entry!, words: withoutCitations(words) });
+  };
+
+  const addTopic = async ({ entry, words }: Picked) => {
+    setPicked(null);
+    setMade({ entry, adding: words });
+    document.getSelection()?.removeAllRanges();
+    try {
+      const topic = await addChatTopic(journeyId, concept.id, entry, words);
+      await onAdded(topic);
+      setMade({ entry, made: topic });
+    } catch (e) {
+      setMade({
+        entry,
+        error:
+          e instanceof ConceptError
+            ? e.message
+            : "That couldn't be put on the map.",
+      });
     }
   };
 
@@ -141,10 +243,32 @@ export function ChatPanel({ journeyId, concept, onClose }: ChatPanelProps) {
         </button>
       </header>
       <p className="chat-note">
-        Only you see this chat. From the model, not checked against Sources.
+        Only you see this chat.{" "}
+        {drawOnSources
+          ? "Replies read the journey’s Sources first, and cite them."
+          : "From the model, not checked against Sources."}
       </p>
+      {hasSources && explored && (
+        <label className="chat-sources">
+          <input
+            type="checkbox"
+            checked={drawOnSources}
+            disabled={!messages}
+            onChange={(e) => void switchSources(e.target.checked)}
+          />
+          Draw on Sources
+          <small>Replies start a few seconds later.</small>
+        </label>
+      )}
 
-      <div className="chat-log" ref={log} role="log" aria-live="polite">
+      <div
+        className="chat-log"
+        ref={log}
+        role="log"
+        aria-live="polite"
+        onMouseUp={notice}
+        onKeyUp={notice}
+      >
         {!explored ? (
           <p className="chat-empty">
             Explore {concept.name} first, then chat about it here.
@@ -153,10 +277,29 @@ export function ChatPanel({ journeyId, concept, onClose }: ChatPanelProps) {
           <p className="chat-empty">
             Ask about {concept.name}, go deeper, or wander off somewhere else.
             Nothing said here joins its text.
+            {canAdd &&
+              " Select words in a reply to explore them as a Concept of their own."}
           </p>
         ) : null}
         {messages?.map((m) => (
-          <Said key={m.id} speaker={m.speaker} text={m.text} />
+          <Said
+            key={m.id}
+            entry={m.id}
+            speaker={m.speaker}
+            text={m.text}
+            passages={m.passages}
+          >
+            {picked?.entry === m.id && (
+              <button
+                className="chat-explore"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => void addTopic(picked)}
+              >
+                Explore “{shortened(picked.words)}”
+              </button>
+            )}
+            {made?.entry === m.id && <MadeNote made={made} onOpen={onOpen} />}
+          </Said>
         ))}
         {pending && (
           <>
@@ -238,14 +381,65 @@ export function ChatPanel({ journeyId, concept, onClose }: ChatPanelProps) {
   );
 }
 
+/** Selected text takes in the numbers of citations, which are no part of the words. */
+const withoutCitations = (words: string) =>
+  words.replace(/(?<=[.,;:!?)\]”’"'])\d{1,3}(?=\s|$)/g, "").trim();
+
+const shortened = (words: string) =>
+  words.length > 60 ? `${words.slice(0, 57).trimEnd()}…` : words;
+
+function MadeNote({
+  made,
+  onOpen,
+}: {
+  made: Made;
+  onOpen: (id: string) => void;
+}) {
+  if ("adding" in made)
+    return (
+      <p className="chat-made" role="status">
+        Putting “{shortened(made.adding)}” on the map…
+      </p>
+    );
+  if ("error" in made)
+    return (
+      <p className="chat-made error" role="alert">
+        {made.error}
+      </p>
+    );
+  const { topic, under } = made.made;
+  return (
+    <p className="chat-made" role="status">
+      {topic.status === "Unexplored" ? (
+        <>
+          Added <strong>{topic.name}</strong> under {under.name}.
+        </>
+      ) : (
+        <>
+          <strong>{topic.name}</strong> is on the map already.
+        </>
+      )}{" "}
+      <button className="link" onClick={() => onOpen(topic.id)}>
+        {topic.status === "Unexplored" ? "Explore it now" : "Open it"}
+      </button>
+    </p>
+  );
+}
+
 function Said({
+  entry,
   speaker,
   text,
+  passages,
   arriving = false,
+  children,
 }: {
+  entry?: string;
   speaker: ChatEntryView["speaker"];
   text: string;
+  passages?: PassageView[] | null;
   arriving?: boolean;
+  children?: React.ReactNode;
 }) {
   if (speaker === "reader")
     return (
@@ -254,11 +448,15 @@ function Said({
       </div>
     );
   return (
-    <div className="said model" aria-busy={arriving || undefined}>
+    <div
+      className="said model"
+      data-entry={entry}
+      aria-busy={arriving || undefined}
+    >
       {text ? (
         // Links and images never render from what the model wrote.
         <Markdown
-          remarkPlugins={[remarkGfm]}
+          remarkPlugins={[remarkGfm, remarkCitations]}
           disallowedElements={["img", "a"]}
           unwrapDisallowed
           skipHtml
@@ -270,6 +468,40 @@ function Said({
           <i /> <i /> <i />
         </span>
       )}
+      {!!passages?.length && <Cited passages={passages} />}
+      {children}
     </div>
+  );
+}
+
+/** What a reply drew on, by the numbers in its text. */
+function Cited({ passages }: { passages: PassageView[] }) {
+  return (
+    <details className="chat-cited">
+      <summary>
+        Drawn from{" "}
+        {passages.length === 1 ? "1 passage" : `${passages.length} passages`}
+      </summary>
+      <ol>
+        {passages.map((p) => {
+          const link = safeLink(p.revisionUrl) ?? safeLink(p.articleUrl);
+          return (
+            <li key={p.number} value={p.number}>
+              <cite>{p.title}</cite>
+              {p.heading && `, ${p.heading}`}
+              {p.byline && ` · ${p.byline}`}
+              {link && (
+                <>
+                  {" "}
+                  <a href={link} target="_blank" rel="noopener noreferrer">
+                    Open
+                  </a>
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </details>
   );
 }

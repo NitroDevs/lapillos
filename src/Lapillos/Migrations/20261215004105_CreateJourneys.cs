@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Lapillos.Migrations;
 
 /// <inheritdoc />
-public partial class _20261215001657_CreateJourneys : Migration
+public partial class _20261215004105_CreateJourneys : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -469,6 +469,7 @@ public partial class _20261215001657_CreateJourneys : Migration
                 At = table.Column<DateTime>(type: "TEXT", nullable: false),
                 Model = table.Column<string>(type: "TEXT", nullable: true),
                 Provider = table.Column<string>(type: "TEXT", nullable: true),
+                Cited = table.Column<string>(type: "TEXT", nullable: true),
                 ChatId = table.Column<int>(type: "INTEGER", nullable: true)
             },
             constraints: table =>
@@ -587,7 +588,7 @@ public partial class _20261215001657_CreateJourneys : Migration
                     principalTable: "Sections",
                     principalColumn: "Id",
                     onDelete: ReferentialAction.Cascade);
-            });
+        });
 
         migrationBuilder.InsertData(
             table: "People",

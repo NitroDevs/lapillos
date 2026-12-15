@@ -28,7 +28,7 @@ public static class DataVersion
     /// journey's public link, and version 16 each Person's passkeys. Version 17 keeps when a journey was archived, and version 18 each Concept's other names.
     /// Version 19 keeps a Section's sound, film and documents, and version 20 each Person's default Sources.
     /// Version 21 keeps each journey's goal, in the database and in its file, and version 22 who locked it for editing.
-    /// Version 23 keeps each Person's Chats, in the database only.
+    /// Version 23 keeps each Person's Chats, in the database only, with the Passages each reply cites.
     /// </summary>
     public const int Current = 23;
 }
