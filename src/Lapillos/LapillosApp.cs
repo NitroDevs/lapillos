@@ -20,7 +20,8 @@ public static class LapillosApp
         builder.Services.AddLanguageModel(builder.Configuration);
         builder.Services.AddSources(builder.Configuration);
         builder.Services.AddSingleton(s => new ConceptGenerator(
-            s.GetRequiredService<ILanguageModel>(), s.GetRequiredService<SourceRegistry>()));
+            s.GetRequiredService<ILanguageModel>(), s.GetRequiredService<SourceRegistry>(),
+            log: s.GetRequiredService<ILogger<ConceptGenerator>>()));
         builder.Services.AddSingleton(ModelPrices.Read(builder.Configuration));
         builder.Services.AddSingleton<Spending>();
         builder.Services.AddSingleton(BridgeSettings.Read(builder.Configuration));

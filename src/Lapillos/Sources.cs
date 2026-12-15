@@ -72,6 +72,12 @@ public record SourceManifest(
     /// </summary>
     public Func<Passage, string?> Link { get; init; } = _ => null;
 
+    /// <summary>
+    /// What the model is told about citing this Source's passages, beside the citing rules every Source shares, when a
+    /// Section is given some of them. Null for nothing more.
+    /// </summary>
+    public string? CitingNote { get; init; }
+
     /// <summary>How a Passage is introduced to the model, before its text.</summary>
     public Func<Passage, string> PromptLabel { get; init; } =
         p => $"{p.Title}{(p.Heading is null ? "" : $", section \"{p.Heading}\"")}";
@@ -204,10 +210,10 @@ public interface IExplorableSource : ISource
     public Task<SourceItem?> ItemAsync(string key, CancellationToken ct);
 
     /// <summary>
-    /// The items, among those under <paramref name="scopeKey"/>'s top item, whose names are among those given, by name,
-    /// so that topics the model suggests can be tied to them.
+    /// The items, among those under <paramref name="scopeKey"/>'s top item or anywhere in the Source when it is null, that
+    /// the names given stand for, by the name given, so that topics the model suggests can be tied to them.
     /// </summary>
-    public IReadOnlyDictionary<string, SourceItem> Match(string scopeKey, IEnumerable<string> names);
+    public IReadOnlyDictionary<string, SourceItem> Match(string? scopeKey, IEnumerable<string> names);
 
     /// <summary>The items near one that are worth suggesting as topics from it.</summary>
     public IReadOnlyList<SourceItem> Neighbours(string key);

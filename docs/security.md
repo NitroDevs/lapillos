@@ -62,7 +62,7 @@ Apart from the AI provider, the server fetches only from these, each only when i
 - `en.wikipedia.org`, and Wikimedia's hosts for a Concept's picture.
 - `api.zotero.org`, for a Zotero library.
 - `docs.kentico.com/mcp`, for Kentico's documentation.
-- `api.github.com`, and `codeload.github.com` for the one redirect a repository's archive takes.
+- `api.github.com`, and `codeload.github.com` for the one redirect a repository's archive takes, and for a local folder that is a clone of a public GitHub repository, the list of files at the commit checked out.
 - The trusted websites in `Sources:Websites:Sites`, for pages their search found, following at most two redirects and
   only to those sites, and reading HTML only. Their search is a call to the AI provider, kept to those sites.
 - The trusted MCP servers in `Sources:Mcp:Servers`, each at its one address and only through its one search tool.

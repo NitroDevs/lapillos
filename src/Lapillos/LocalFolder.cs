@@ -18,7 +18,13 @@ public record FoundFile(string Path, string FullPath, long Length, long Written)
 /// <param name="Head">The commit checked out, when the folder is a git clone.</param>
 /// <param name="Branch">The branch checked out, when one is.</param>
 /// <param name="Skipped">Files and folders left out.</param>
-public record FolderScan(IReadOnlyList<FoundFile> Files, int Skipped, bool Capped, string Fingerprint, string? Head, string? Branch)
+/// <param name="GitHub">
+/// The public GitHub repository the clone's <c>origin</c> remote names, when it names one on github.com. Only its owner
+/// and name are kept, never the rest of the remote's address, which may hold a token.
+/// </param>
+public record FolderScan(
+    IReadOnlyList<FoundFile> Files, int Skipped, bool Capped, string Fingerprint, string? Head, string? Branch,
+    RepositoryName? GitHub = null)
 {
     /// <summary>What the index calls its commit: the commit checked out, or the fingerprint's first 40 digits.</summary>
     public string Version => Head ?? Fingerprint[..40];
@@ -30,7 +36,7 @@ public record FolderScan(IReadOnlyList<FoundFile> Files, int Skipped, bool Cappe
 /// file is followed only when the file is inside the folder. The same files are left out as from a GitHub repository,
 /// and also any that <c>.gitignore</c> files and <c>.git/info/exclude</c> name, as git would.
 /// </summary>
-public static class LocalFolder
+public static partial class LocalFolder
 {
     private static readonly StringComparison PathComparison =
         OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
@@ -154,7 +160,7 @@ public static class LocalFolder
         }
 
         string hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(fingerprint.ToString())));
-        return new FolderScan(files, skipped, capped, hash, head, branch);
+        return new FolderScan(files, skipped, capped, hash, head, branch, git is null ? null : GitHubRemoteOf(git, root));
     }
 
     /// <summary>
@@ -351,6 +357,150 @@ public static class LocalFolder
             return (null, null);
         }
     }
+
+    /// <summary>
+    /// The GitHub repository a clone's <c>origin</c> remote names, read from its config file, or, without an origin, the one
+    /// remote on github.com when there is only one. Nothing when none is on github.com.
+    /// </summary>
+    private static RepositoryName? GitHubRemoteOf(string git, string root)
+    {
+        try
+        {
+            var places = new List<string> { git };
+            if (ReadSmall(Path.Combine(git, "commondir"), 4096)?.Trim() is { Length: > 0 } common
+                && RealPath(Path.GetFullPath(common, git)) is var shared && IsInside(shared, root))
+            {
+                places.Add(shared);
+            }
+
+            foreach (string place in places)
+            {
+                if (ReadSmall(Path.Combine(place, "config"), 256 * 1024) is { } config)
+                {
+                    return GitHubRemote(config);
+                }
+            }
+            return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The GitHub repository that a git config file's <c>origin</c> remote names, as <see cref="GitHubRemoteOf"/> says.</summary>
+    public static RepositoryName? GitHubRemote(string config)
+    {
+        var remotes = new List<(string Name, RepositoryName Repository)>();
+        string? remote = null;
+        foreach (string raw in config.Split('\n'))
+        {
+            string line = raw.Trim();
+            if (line.StartsWith('['))
+            {
+                var section = RemoteSection().Match(line);
+                remote = section.Success ? section.Groups[1].Value : null;
+            }
+            else if (remote is not null && UrlLine().Match(line) is { Success: true } url
+                && GitHubRepositoryOf(url.Groups[1].Value.Trim().Trim('"')) is { } repository)
+            {
+                remotes.Add((remote, repository));
+            }
+        }
+
+        return remotes.FirstOrDefault(r => r.Name == "origin").Repository
+            ?? (remotes.Select(r => r.Repository).Distinct().Count() == 1 ? remotes[0].Repository : null);
+    }
+
+    /// <summary>
+    /// The repository a remote's address names on github.com, in any of the forms git takes: https, ssh, scp-like
+    /// (<c>git@github.com:owner/repo.git</c>) or git. Nothing for any other host.
+    /// </summary>
+    private static RepositoryName? GitHubRepositoryOf(string url)
+    {
+        string? path = null;
+        if (ScpLike().Match(url) is { Success: true } scp)
+        {
+            path = scp.Groups[1].Value;
+        }
+        else if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http" or "ssh" or "git"
+            && string.Equals(uri.Host, GitRepositorySource.Host, StringComparison.OrdinalIgnoreCase))
+        {
+            path = uri.AbsolutePath.Trim('/');
+        }
+
+        if (path is null)
+        {
+            return null;
+        }
+
+        path = path.TrimEnd('/');
+        if (path.EndsWith(".git", StringComparison.OrdinalIgnoreCase))
+        {
+            path = path[..^4];
+        }
+
+        return path.Count(c => c == '/') == 1 && RepositoryName.Parse(path) is { IsLocal: false } name ? name : null;
+    }
+
+    /// <summary>
+    /// The id git gives a file's content, as a blob: the SHA-1 of its header and bytes. Also, when the file has CRLF line
+    /// ends, the id of the same file with LF ends, which is what a clone made with <c>core.autocrlf</c> holds. Nothing when
+    /// the file can't be read.
+    /// </summary>
+    public static (string Id, string? WithLf)? BlobIdsOf(string file, long max = RepositoryIndexer.MaxFileBytes)
+    {
+        try
+        {
+            var info = new FileInfo(file);
+            if (!info.Exists || info.Length > max)
+            {
+                return null;
+            }
+
+            byte[] bytes = File.ReadAllBytes(file);
+            string id = BlobId(bytes);
+            if (bytes.AsSpan().IndexOf("\r\n"u8) < 0)
+            {
+                return (id, null);
+            }
+
+            var lf = new List<byte>(bytes.Length);
+            for (int i = 0; i < bytes.Length; i++)
+            {
+                if (!(bytes[i] == (byte)'\r' && i + 1 < bytes.Length && bytes[i + 1] == (byte)'\n'))
+                {
+                    lf.Add(bytes[i]);
+                }
+            }
+            return (id, BlobId([.. lf]));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The id git gives these bytes as a blob.</summary>
+    public static string BlobId(ReadOnlySpan<byte> bytes)
+    {
+        byte[] header = Encoding.ASCII.GetBytes($"blob {bytes.Length}\0");
+#pragma warning disable S4790 // Git names content by SHA-1; this only matches that name, it secures nothing.
+        using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
+#pragma warning restore S4790
+        sha.AppendData(header);
+        sha.AppendData(bytes);
+        return Convert.ToHexStringLower(sha.GetHashAndReset());
+    }
+
+    [GeneratedRegex("""^\[\s*remote\s+"([^"\\]{1,100})"\s*\]$""")]
+    private static partial Regex RemoteSection();
+
+    [GeneratedRegex(@"^url\s*=\s*(.{1,1000})$", RegexOptions.IgnoreCase)]
+    private static partial Regex UrlLine();
+
+    [GeneratedRegex(@"^(?:[A-Za-z0-9._-]{1,100}@)?github\.com:([^/\s]{1,100}/[^/\s]{1,200})$", RegexOptions.IgnoreCase)]
+    private static partial Regex ScpLike();
 
     private static string? PackedRef(string file, string name)
     {
