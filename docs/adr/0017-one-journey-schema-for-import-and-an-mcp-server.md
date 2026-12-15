@@ -3,7 +3,10 @@
 Proposed, 15 December 2026. Not built. From [issue 12](https://github.com/NitroDevs/lapillos/issues/12)
 ([ideas](../ideas.md), Lapillos as an MCP server). Revised the same day after Sean's review: writing by agents
 matters more than reading, the app checks a journey's shape, not whether what it says is true, agents sign in with
-tokens to start, and the first step builds the schema, reading and writing together, behind settings.
+tokens to start, and the first step builds the schema, reading and writing together, behind settings. Revised again
+after Claude Code's review from the web side ([issue 15](https://github.com/NitroDevs/lapillos/issues/15)): it builds
+on Bridges, data version 26, so step 1 takes 27, and the api shapes the web app needs are under
+[The api the web app uses](#the-api-the-web-app-uses).
 
 Lapillos serves the Model Context Protocol, so an agent in a reader's editor or terminal can work with their journeys.
 Three uses drive it:
@@ -18,7 +21,8 @@ Three uses drive it:
 ## One schema, two ways in
 
 - **A journey and its parts have one published schema**: the journey, Concept, Section, Passage (a citation's
-  material), Cross-link, anchor and Asset, as the journey file has them today, with the visibility below. It is a JSON
+  material), Cross-link, anchor and Asset, as the journey file has them today, Loose topics and Bridges included
+  ([ADR 0016](0016-bridges-to-loose-topics.md)), with the visibility below. It is a JSON
   Schema in the repository, versioned with the data version
   ([ADR 0002](0002-one-version-for-database-and-journey-files.md)), and a test fails when it drifts from the server's
   own types. The web app, the docs and agents read the same contract.
@@ -28,9 +32,10 @@ Three uses drive it:
 - **The app checks structure, not truth.** Hand-written or written by any AI, a journey's content is trusted as its
   author's. What is checked is what the app needs to show it, edit it further and export it again: required fields and
   types; known Origins, Statuses and Sources; ids that refer to something in the journey; one Start, and Connections
-  that form a tree; one explored Concept a name; a Section's citation numbers that name its own Passages; well-formed
-  anchors and locators; and the size limits. Nothing checks that a sentence is true, that a citation supports it, or
-  that cited lines say what the Passage says.
+  that form a tree, where a Bridge's stones form a chain under its `fromId` and a Loose topic that has joined the map is
+  a Concept with its `looseTopicId`; one explored Concept a name; a Section's citation numbers that name its own
+  Passages; well-formed anchors and locators; and the size limits. Nothing checks that a sentence is true, that a
+  citation supports it, or that cited lines say what the Passage says.
 - **Content is still made safe to show, because that is about rendering, not truth.** Text is Markdown with no links,
   images or raw HTML, under the content security policy. A Passage's link is built by its Source from its ids, on the
   hosts that Source names, never taken as given. Only Wikimedia's media are kept. Names, summaries, reasons and labels
@@ -39,15 +44,22 @@ Three uses drive it:
 - **Import's validation is brought up to the shared schema.** Today `JourneyImport` checks much of the above, but
   inline, for a whole file in order (a parent before its child), stopping at the first problem. The checks move into the
   shared validator, part by part, so a single Concept or Section can be checked on its own. Both ways in report every
-  problem with where it is, as a path in the schema. What import already does stays: its own ids, links built again,
-  links checked against today's settings, and only Wikimedia's media.
+  problem with where it is, as a path in the schema. Import's refusal keeps `message`, the first problem, and adds
+  `problems: [{ path, message }]`, so older clients still work. What import already does stays: its own ids, links built
+  again, links checked against today's settings, and only Wikimedia's media.
+- **Sections get ids.** Today a Section is known only by its Concept and its place. A stable `id` on every Section, in
+  the api, in Versions, on public links and in the file, is what `revise_section` and the visibility switch address. A
+  Passage stays addressed by its Section's id and its `number`.
 
 ## Text an agent writes, and where it says it came from
 
 - **Marked as the agent's, everywhere**, so a reader can tell the app's sourced text from an agent's; this says where
   text came from, not whether it is right. A Concept an agent adds has a new Origin, **Agent**, and belongs to its
-  Person as their own topics do. A Section an agent writes records its writer as an agent: the token's name, the model
-  the agent says it is (as the client reports it), and the Person. The card says "Written by an agent (Claude Code) for
+  Person as their own topics do, with `readerId` and `reader` as a reader's own topics have them. A Section an agent
+  writes records its writer as an agent: the token's name, the model the agent says it is (as the client reports it),
+  and the Person. In the api, `model` and `provider` keep their meaning, and `agent: { name, readerId, reader }` stands
+  beside them on a Section, on a Version's writers and on a public link's Sections, `null` for the app's model. The
+  file carries the same `agent`. The card says "Written by an agent (Claude Code) for
   Ada" where a model's Section says "Written by OpenAI · gpt-…", with its own mark on the map, and the public link
   says the same. The schema carries both, so the export has them and an import keeps them. A file's provenance is the
   file's claim, as a model's name in a file is today.
@@ -63,7 +75,9 @@ Three uses drive it:
   what it holds back is decided per Passage: today, a Passage from a personal Source keeps its title and reference and
   loses its text, while the written text always shows. An agent's Sections show the same way, marked as the agent's.
   The public link switch already warns the owner that the model's text may paraphrase personal Passages; it also says
-  so of agent text, which may draw on code and notes the page doesn't show.
+  so of agent text, which may draw on code and notes the page doesn't show. The public link gains `agentText`, true
+  when the journey has an agent's Sections, so the warning names agent text only then, and `personalText` is also true
+  when a Passage or Section is marked personal.
 - **Visibility is part of the schema, on Passages and on Sections** (Sean's choice), so whoever writes a journey can say
   what stays off a public link, from what they know outside Lapillos. Each is `public` or `personal`:
   - A `personal` Passage keeps its title and reference on a public link and holds back its text (`textKeptBack`),
@@ -76,7 +90,8 @@ Three uses drive it:
     rather than leaking or hiding by surprise. Import and export carry it. A file from before the field has none, and
     its Passages and Sections are read as today: public unless their Source is personal. The app's own model writes
     `public`, its Passages following their Source as now.
-  - The owner can change either field in the app, and an agent with a `write` token can on the agent's own parts.
+  - The owner can change either field in the app, and an agent with a `write` token can on the agent's own parts. A
+    personal Source's Passage can't be made public (409 `personalSource`), and someone else's lock refuses it (423).
   - Personal parts still count as personal text for an export that leaves out personal text, so a file meant for a
     repository leaves them out.
 
@@ -107,6 +122,29 @@ Three uses drive it:
   `SignIn:AllowHttp` or `localhost`.
 - **Tools only, at first**, each taking and giving the schema's shapes. Every client supports tools; resources, prompts
   and subscriptions vary.
+
+## The api the web app uses
+
+Names Claude Code asked for, from the web side, so the client pieces follow without a second round.
+
+- **Tokens**, the Person's own, documented in [Using the app](../using-the-app.md) as the other routes are:
+  - `GET /api/me/agent-tokens`: `[{ id, name, access, includesPersonal, createdAt, expiresAt, lastUsedAt }]`, with
+    `access` `read` or `write`.
+  - `POST /api/me/agent-tokens` with `{ name, access, days, includesPersonal }`: 201 with the token, shown once. 403
+    `signInAgain` when the sign-in is over 10 minutes old, as for passkeys, and 409 `tokenLimit` at 10.
+  - `DELETE /api/me/agent-tokens/{id}`.
+  - Admin: People shows each Person's count, and `DELETE /api/admin/people/{id}/agent-tokens` revokes them all, beside
+    the passkeys route.
+  - While `Mcp:Enabled` is off, these routes answer 404. `GET /api/me` gains `mcp: { enabled, write }`, so the web app
+    shows the token screen only when it is on.
+- **Visibility**, owner only: `PUT /api/journeys/{id}/sections/{sectionId}/visibility` and
+  `PUT /api/journeys/{id}/sections/{sectionId}/passages/{number}/visibility`, each with `{ visibility }`, refused as
+  above.
+- **An open journey catches agent writes by asking.** `GET /api/journeys/{id}` sends an `ETag` and answers 304 when
+  nothing has changed, and the web app asks every 5 to 10 seconds while its tab is showing. A stream can come later if
+  that is too slow.
+- **Export for a repository** is `?for=repository` on the export route already there.
+- **Costs** by token, `byToken` beside `byKind`, can come after step 1.
 
 ## What an agent can do
 
@@ -148,7 +186,9 @@ public link, locking and unlocking, archiving, deleting a journey or a Concept, 
 People's Visits and places, People's email addresses, and costs. Personal Sources' text in what an agent reads is kept
 back, as on a public link, unless the token was made to include it by a Person who may use personal Sources, since an
 agent sends what it reads to its own provider. No access without a token: public links stay the one way in without
-signing in. No sampling, where the server would ask the agent's model to write.
+signing in. No sampling, where the server would ask the agent's model to write. Each read tool has a test that personal
+text stays out without the token's personal option, so no tool, `read_concept` and `reading_now` included, reads it
+another way.
 
 ## Order
 
@@ -156,7 +196,8 @@ Sean's choice: the schema, reading and writing come together first, expected to 
 switches above.
 
 1. The published schema and the shared validator, with import moved onto it; tokens; the read tools; and the tools
-   that write a journey's parts. The export for a repository.
+   that write a journey's parts. The export for a repository. Section ids, visibility and its routes, the agent writer,
+   and the journey's ETag. Data version 27.
 2. Asking the app's model to write through the agent, which spends, behind `Mcp:Write` as well.
 3. Resources and subscriptions, journey files listed from a Git Source, and OAuth if it is wanted.
 
@@ -187,8 +228,8 @@ switches above.
   first.
 - New glossary terms: Agent token, and Agent among the Origins; a Section's writer can be an agent; Passages and
   Sections have a visibility. The database gains tokens, the token on a Model Call, the agent as a writer and the two
-  visibility fields; the journey file and its schema gain the Agent Origin, the writer and visibility. The data version
-  goes up when it is built, with no upgrade. Tokens stay out of journey files.
+  visibility fields; the journey file and its schema gain the Agent Origin, the agent writer, Section ids and
+  visibility. The data version goes to 27 when it is built, with no upgrade. Tokens stay out of journey files.
 - The web app gains the Person's tokens, to make, copy once and revoke, People shows each Person's count, the card and
   map mark agent text, the owner can mark a Passage or Section personal or public, the public link switch's warning
   names agent text, and an open journey shows Concepts an agent adds without a reload.
