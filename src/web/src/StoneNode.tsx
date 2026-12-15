@@ -586,7 +586,9 @@ function CardFace({
           <p>
             {actions.isPublic
               ? "Shared by its link, to read."
-              : "Shared with you to read, so it can’t be added to."}
+              : actions.lockedBy
+                ? `${actions.lockedBy} locked it for editing, so it can’t be added to until it is unlocked.`
+                : "Shared with you to read, so it can’t be added to."}
           </p>
           {actions.canChat && <ChatButton disabled={!reading} />}
         </div>

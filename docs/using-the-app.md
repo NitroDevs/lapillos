@@ -380,20 +380,22 @@ its holder. See [ADR 0012](adr/0012-locking-a-journey-for-editing.md).
 A journey, opened, has `lock`, the same `{ by, since, until }`, or null. While someone else holds it, every request that
 changes the journey is `423` with `locked` and a `message` that names them.
 
-In the web app, still to build:
+In the web app:
 
-- **Menu, on the map:** "Lock for editing" for anyone whose `access` is `owner` or `edit` while there is no `lock`, with
-  "Only you can change it until you unlock it. It unlocks by itself after 12 hours without a change." Best offered only
-  once the journey is shared to edit, where it means something. "Unlock" for the lock's holder, and for the owner while
-  someone else holds it, which then asks first: "Bea is working on this journey. Unlock it anyway?"
-- **Masthead:** a padlock and "Locked by Bea until 9:40 PM" while someone else holds the lock, or "Locked by you" with
-  Unlock beside it while the reader does. The time in the reader's own clock.
-- **While someone else holds it:** the controls that change the journey (Explore, Tell me more, more topics, Question,
-  own topic, highlight, write afresh, restore, delete a Concept, Set goal) are off, as for a journey shared to read,
-  with the padlock line saying why. Reading, Versions, Replay and export stay.
-- **`423 locked` anywhere:** show the server's `message`, then load the journey again, as the lock may have been taken
-  since the page last looked.
-- **Refresh:** load the journey again when the page comes back into view, so a lock taken or let go elsewhere shows.
+- **Menu, on the map:** "Lock for editing", for anyone who may add to the journey while nobody holds the lock, once it
+  is shared with everyone to add to, where a lock means something. Its title says "Only you can change it until you
+  unlock it. It unlocks by itself after 12 hours without a change." "Unlock" for the lock's holder, and "Unlock…" for
+  the owner while someone else holds it, which first asks "Bea is working on this journey. Unlock it anyway?"
+- **Masthead:** a padlock and "Locked by Bea until 9:40 PM", in the reader's own clock, while someone else holds the
+  lock, with Unlock for the owner; or "Locked by you" with Unlock while the reader does. A phone leaves it out, having no
+  room beside the Menu, and the card says why it can't be added to.
+- **While someone else holds it:** the controls that change the journey are gone, as on a journey shared to read, and
+  the card says "Bea locked it for editing, so it can't be added to until it is unlocked." Set goal and deleting a
+  Concept go too. Reading, Versions, Replay, export and the Chat stay.
+- **`423 locked` anywhere:** the server's message shows where the request was made, and the journey is loaded again,
+  as the lock may have been taken since the page last looked.
+- **Loaded again** when the page comes back into view, and when the lock runs out, so a lock taken, renewed or let go
+  elsewhere shows.
 
 ## People and signing in
 

@@ -190,6 +190,17 @@ export interface JourneyView {
   archivedAt?: string | null;
   /** What its owner wants it to help them understand, in one line. Null for an organic journey. */
   goal?: string | null;
+  /** Who locked it for editing, while the lock holds. Null when nobody has. */
+  lock?: JourneyLock | null;
+}
+
+/** A lock on a journey: until it is let go or runs out, only its holder may change the journey. */
+export interface JourneyLock {
+  by: Owner;
+  /** When it was locked. ISO 8601. */
+  since: string;
+  /** When it runs out by itself, unless its holder changes something or locks it again first. ISO 8601. */
+  until: string;
 }
 
 /** A journey's public link: an address anyone can read it at, with no sign-in. */
@@ -448,6 +459,22 @@ export interface DatabaseStatus {
   /** With sign-in on, the choices need the code the server printed in its log. Missing from servers that don't say. */
   codeRequired?: boolean;
 }
+
+const lockedOut = new EventTarget();
+/** Heard when a request is refused because someone else has locked the journey, which may have happened just now. */
+export function onLockedOut(listener: () => void): () => void {
+  lockedOut.addEventListener("locked", listener);
+  return () => lockedOut.removeEventListener("locked", listener);
+}
+
+/** Locks the journey for the reader, or renews their own lock. Throws with the server's words if someone else holds it. */
+export const lockJourney = async (journeyId: string): Promise<JourneyLock> =>
+  (await call(`/${journeyId}/lock`, { method: "PUT" })).json();
+
+/** Lets go of the journey's lock: the reader's own, or anyone's for its owner. */
+export const unlockJourney = async (journeyId: string) => {
+  await call(`/${journeyId}/lock`, { method: "DELETE" });
+};
 
 const databaseHeld = new EventTarget();
 /** Heard when a request finds the server holding its database, as when another tab started a newer build. */
@@ -966,6 +993,7 @@ async function request(url: string, init?: CallOptions): Promise<Response> {
     throw new ConceptError(await limitReached(response));
   // A Picture the AI couldn't name, or the AI failing at it, is said in the server's words.
   // So is a journey someone else has locked, or one that can only be read.
+  if (response.status === 423) lockedOut.dispatchEvent(new Event("locked"));
   if ([403, 422, 423, 502].includes(response.status)) {
     const said = await response.json().catch(() => null);
     if (typeof said?.message === "string") throw new ConceptError(said.message);

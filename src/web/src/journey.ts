@@ -164,15 +164,17 @@ export function useJourney(
     [listening, patch, publicToken],
   );
 
+  /** Loads the journey again, and takes in what changed elsewhere. Returns it as the server has it now. */
   const catchUp = useCallback(async () => {
     const view = await fetchJourney(ref.current.id);
-    if (abort.signal.aborted) return;
+    if (abort.signal.aborted) return view;
     const before = ref.current.concepts;
     update((j) => caughtUp(j, view, listening));
     for (const c of Object.values(ref.current.concepts)) {
       if (before[c.id]?.writing && !c.writing && c.sections?.length)
         void loadText(c.id);
     }
+    return view;
   }, [abort, listening, loadText, update]);
 
   const run = useCallback(

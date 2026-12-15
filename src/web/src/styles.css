@@ -3099,8 +3099,18 @@ button:disabled {
   -webkit-line-clamp: 2;
   overflow: hidden;
 }
-.masthead .archived-note button {
+.masthead .archived-note button,
+.masthead .lock-note button {
   font-size: inherit;
+}
+.masthead .lock-note svg {
+  width: 13px;
+  height: 13px;
+  margin-right: 5px;
+  vertical-align: -1px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
 }
 /* No room for them beside the Menu on a small screen. The Menu still says whether it is archived. */
 [data-small] .masthead .journey-note {

@@ -19,9 +19,13 @@ import {
   archiveJourney,
   ConceptError,
   exportUrl,
+  lockJourney,
+  onLockedOut,
   ownerName,
   sameName,
+  unlockJourney,
   type ConceptDeletion,
+  type JourneyLock,
   type JourneyView,
   type Sharing,
 } from "./ai";
@@ -134,8 +138,18 @@ function JourneyMap({
   const isPublic = !!saved.publicToken;
   const access = saved.access ?? "owner";
   const isOwner = access === "owner";
-  /** Shared to read, a journey is only read: nothing in it can be explored, asked or written again. */
-  const canEdit = access !== "read";
+  /** Who locked the journey for editing, while it holds. */
+  const [lock, setLock] = useState<JourneyLock | null>(saved.lock ?? null);
+  const [lockError, setLockError] = useState<string | null>(null);
+  const [confirmingUnlock, setConfirmingUnlock] = useState(false);
+  const holdsLock = !!lock && lock.by.id === saved.readerId;
+  /** While someone else holds the lock, the journey is read as if it were shared to read. */
+  const lockedByOther = !!lock && !holdsLock;
+  /** A lock means something only where others may add to the journey too. */
+  const canLock =
+    !isPublic && (access === "edit" || (isOwner && sharing === "edit"));
+  /** Shared to read, or locked by someone else, a journey is only read: nothing in it can be explored, asked or written again. */
+  const canEdit = access !== "read" && !lockedByOther;
   const {
     journey,
     explore,
@@ -382,6 +396,60 @@ function JourneyMap({
     show(parentId);
   };
 
+  /** Loads the journey again, for a lock taken or let go elsewhere, and what was written meanwhile. */
+  const reload = useCallback(async () => {
+    try {
+      setLock((await catchUp()).lock ?? null);
+    } catch {
+      // It is loaded again on the next look, or the next refusal.
+    }
+  }, [catchUp]);
+
+  // A refusal because of a lock, and coming back to the page, both may mean the lock changed elsewhere.
+  useEffect(() => {
+    if (isPublic) return;
+    const onLook = () => {
+      if (document.visibilityState === "visible") void reload();
+    };
+    document.addEventListener("visibilitychange", onLook);
+    const stop = onLockedOut(() => void reload());
+    return () => {
+      document.removeEventListener("visibilitychange", onLook);
+      stop();
+    };
+  }, [isPublic, reload]);
+
+  // A lock runs out by itself: look again then, as its holder may have renewed it.
+  useEffect(() => {
+    if (!lock) return;
+    const wait = Date.parse(lock.until) - Date.now();
+    const timer = setTimeout(() => void reload(), Math.max(wait, 0) + 1000);
+    return () => clearTimeout(timer);
+  }, [lock, reload]);
+
+  const takeLock = async () => {
+    setLockError(null);
+    try {
+      setLock(await lockJourney(journey.id));
+    } catch (e) {
+      setLockError(
+        e instanceof ConceptError ? e.message : "It couldn't be locked.",
+      );
+    }
+  };
+  const letGo = async () => {
+    setLockError(null);
+    setConfirmingUnlock(false);
+    try {
+      await unlockJourney(journey.id);
+      setLock(null);
+    } catch (e) {
+      setLockError(
+        e instanceof ConceptError ? e.message : "It couldn't be unlocked.",
+      );
+    }
+  };
+
   const archive = async (on: boolean) => {
     setArchiveError(null);
     try {
@@ -574,7 +642,8 @@ function JourneyMap({
     () => ({
       canEdit,
       isPublic,
-      isOwner: isOwner && !isPublic,
+      isOwner: isOwner && !isPublic && !lockedByOther,
+      lockedBy: lockedByOther ? lock.by.name || "Someone else" : null,
       canChat: !isPublic,
       chatting,
       toggleChat: () => setChatting((on) => !on),
@@ -605,6 +674,8 @@ function JourneyMap({
       chatting,
       isPublic,
       isOwner,
+      lockedByOther,
+      lock,
       saved.rootId,
       explore,
       refresh,
@@ -794,10 +865,14 @@ function JourneyMap({
               ...(isOwner
                 ? [
                     { label: "Share…", onSelect: () => setShowingShare(true) },
-                    {
-                      label: goal ? "Change goal" : "Set goal",
-                      onSelect: () => setChangingGoal(true),
-                    },
+                    ...(lockedByOther
+                      ? []
+                      : [
+                          {
+                            label: goal ? "Change goal" : "Set goal",
+                            onSelect: () => setChangingGoal(true),
+                          },
+                        ]),
                     archived
                       ? {
                           label: "Bring back",
@@ -812,6 +887,26 @@ function JourneyMap({
                         },
                   ]
                 : []),
+              ...(canLock && !lock
+                ? [
+                    {
+                      label: "Lock for editing",
+                      title:
+                        "Only you can change it until you unlock it. It unlocks by itself after 12 hours without a change.",
+                      onSelect: () => void takeLock(),
+                    },
+                  ]
+                : []),
+              ...(holdsLock
+                ? [{ label: "Unlock", onSelect: () => void letGo() }]
+                : lockedByOther && isOwner
+                  ? [
+                      {
+                        label: "Unlock…",
+                        onSelect: () => setConfirmingUnlock(true),
+                      },
+                    ]
+                  : []),
               {
                 label: "Export journey",
                 download: exportUrl(journey.id),
@@ -856,6 +951,20 @@ function JourneyMap({
                   </>
                 )}
               </p>
+            )}
+            {(lock || lockError) && (
+              <LockLine
+                lock={lock}
+                holdsLock={holdsLock}
+                canUnlock={holdsLock || isOwner}
+                confirming={confirmingUnlock}
+                error={lockError}
+                onUnlock={() =>
+                  holdsLock ? void letGo() : setConfirmingUnlock(true)
+                }
+                onConfirm={() => void letGo()}
+                onKeep={() => setConfirmingUnlock(false)}
+              />
             )}
             {goal && <GoalLine goal={goal} />}
           </Masthead>
@@ -946,7 +1055,9 @@ function JourneyMap({
               !!saved.useZotero
             }
             canAdd={canEdit}
-            onAdded={catchUp}
+            onAdded={async () => {
+              await catchUp();
+            }}
             onOpen={(id) => handlers.current.open(id)}
             onClose={closeChat}
           />
@@ -1080,5 +1191,66 @@ function MiniStone({ x, y, width, height, className }: MiniMapNodeProps) {
       height={height}
       rx={Math.min(width, height) * 0.45}
     />
+  );
+}
+
+const timeOf = (date: string) =>
+  new Date(date).toLocaleTimeString([], {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
+/** Who holds the journey's lock, under the masthead, and the way to let go of it. */
+function LockLine({
+  lock,
+  holdsLock,
+  canUnlock,
+  confirming,
+  error,
+  onUnlock,
+  onConfirm,
+  onKeep,
+}: {
+  lock: JourneyLock | null;
+  holdsLock: boolean;
+  canUnlock: boolean;
+  confirming: boolean;
+  error: string | null;
+  onUnlock: () => void;
+  onConfirm: () => void;
+  onKeep: () => void;
+}) {
+  const who = lock?.by.name || "Someone else";
+  return (
+    <p className="journey-note lock-note">
+      {lock && (
+        <>
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <rect x="3.5" y="7" width="9" height="6.5" rx="1.5" />
+            <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
+          </svg>
+          {confirming ? (
+            <>
+              {who} is working on this journey. Unlock it anyway?{" "}
+              <button onClick={onConfirm}>Unlock</button>{" "}
+              <button onClick={onKeep}>Keep it</button>
+            </>
+          ) : (
+            <>
+              {holdsLock
+                ? "Locked by you"
+                : `Locked by ${who} until ${timeOf(lock.until)}`}
+              {canUnlock && (
+                <>
+                  {" "}
+                  <button onClick={onUnlock}>Unlock</button>
+                </>
+              )}
+            </>
+          )}
+        </>
+      )}
+      {error && <span role="alert"> {error}</span>}
+    </p>
   );
 }

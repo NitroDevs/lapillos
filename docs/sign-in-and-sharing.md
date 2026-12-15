@@ -2,9 +2,8 @@
 
 **Designed 13 December 2026, built 14 December.** This began as the plan agreed in
 [ADR 0008](adr/0008-invite-only-sign-in-with-one-time-links.md), with the server's contracts for the web app, and is now
-how it works. Every slice in [Build order](#build-order) is built, apart from OAuth, which waits for a need. The web
-app's side of locking a journey is still to build, as [Using the app](using-the-app.md#locking-a-journey-for-editing)
-lists. What was settled after the first draft is at the end.
+how it works. Every slice in [Build order](#build-order) is built, apart from OAuth, which waits for a need. What was
+settled after the first draft is at the end.
 
 ## What is built
 

@@ -10,6 +10,8 @@ export interface StoneActions {
   isPublic: boolean;
   /** The journey is the reader's own: only they can delete a Concept from it. */
   isOwner: boolean;
+  /** Who locked the journey for editing, while someone other than the reader holds it. */
+  lockedBy: string | null;
   /** Anyone signed in may chat, read-only or not. A public link has nobody to chat. */
   canChat: boolean;
   /** Whether the Chat panel is open beside the map. */
