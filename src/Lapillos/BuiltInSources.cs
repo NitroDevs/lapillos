@@ -43,7 +43,12 @@ public sealed class ZoteroSource(IZotero zotero) : ISource
         PromptLabel = p =>
             $"From the reader's library: {(p.Byline is null ? "" : $"{p.Byline}, ")}\"{p.Title}\", {p.Heading?.ToLowerInvariant()}",
         LegacyName = "Zotero",
+        // One key for the whole app, so agents share a limit kept well within what Zotero's Web API takes (ADR 0019).
+        Agents = new(PerMinute: ZoteroAgentSearches),
     };
+
+    /// <summary>How many agent searches a minute the app makes of Zotero, unless <c>Sources:zotero:Mcp:PerMinute</c> says otherwise.</summary>
+    public const int ZoteroAgentSearches = 20;
 
     SourceManifest ISource.Manifest => Manifest;
 

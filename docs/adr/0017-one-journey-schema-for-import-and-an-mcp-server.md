@@ -199,7 +199,8 @@ switches above.
 1. The published schema and the shared validator, with import moved onto it; tokens; the read tools; and the tools
    that write a journey's parts. The export for a repository. Section ids, visibility and its routes, the agent writer,
    and the journey's ETag. Data version 27.
-2. Asking the app's model to write through the agent, which spends, behind `Mcp:Write` as well.
+2. Asking the app's model to write through the agent, which spends, behind `Mcp:Write` as well. Became searching the
+   Sources the app holds, which spends nothing: see [ADR 0019](0019-agents-search-the-sources-the-app-holds.md).
 3. Resources and subscriptions, journey files listed from a Git Source, and OAuth if it is wanted.
 
 ### Built in step 1

@@ -24,7 +24,8 @@ public record AgentWriteView(
     int? Version = null);
 
 /// <summary>Why a tool refused, as its result's text: what the api would answer, with every problem a check found.</summary>
-public record ToolRefusal(int Status, string Code, string Message, IReadOnlyList<ProblemAt>? Problems = null);
+/// <param name="RetryAfter">For a limit: in how many seconds to try again.</param>
+public record ToolRefusal(int Status, string Code, string Message, IReadOnlyList<ProblemAt>? Problems = null, int? RetryAfter = null);
 
 /// <summary>
 /// The tools agents call through <c>/mcp</c> (ADR 0017). Every call is the token's Person, with the same rules as in the
@@ -324,9 +325,10 @@ public static class AgentTools
     [McpServerTool(Name = "add_section", Destructive = false)]
     [Description(
         "Adds a Section to the end of a Concept's text, marked as written by this agent. The first makes an unexplored " +
-        "Concept explored. Each Passage it cites, and the Section itself, must say whether it is public or personal.")]
+        "Concept explored. Each Passage it cites, and the Section itself, must say whether it is public or personal. A " +
+        "Passage from search_sources can be cited as { ref, number } instead, which the server fills in.")]
     public static async Task<CallToolResult> AddSection(
-        IHttpContextAccessor accessor, JourneyWriter writer, SourceRegistry sources,
+        IHttpContextAccessor accessor, JourneyWriter writer, SourceRegistry sources, AgentPassageRefs refs,
         [Description(Journey)] Guid journeyId,
         [Description(ConceptIdIs)] string conceptId,
         [Description("The Section: its text, the model that wrote it, its visibility and the Passages it cites.")] AgentSectionPart section,
@@ -341,7 +343,7 @@ public static class AgentTools
         Section checkedSection;
         try
         {
-            checkedSection = JourneyImport.AgentSection(section, conceptId, DateTime.UtcNow, MayLink(sources));
+            checkedSection = JourneyImport.AgentSection(Filled(refs, me, section), conceptId, DateTime.UtcNow, MayLink(sources));
         }
         catch (ImportException e)
         {
@@ -380,7 +382,7 @@ public static class AgentTools
         "Writes one of this agent's own Sections again. The Concept's text becomes a new Version, and the text it had is " +
         "kept as an earlier one. Only a Section an agent wrote for this Person, in the current text, can be.")]
     public static async Task<CallToolResult> ReviseSection(
-        IHttpContextAccessor accessor, JourneyWriter writer, SourceRegistry sources,
+        IHttpContextAccessor accessor, JourneyWriter writer, SourceRegistry sources, AgentPassageRefs refs,
         [Description(Journey)] Guid journeyId,
         [Description("The Section's id, as read_concept gives it.")] int sectionId,
         [Description("The Section as it should be now, whole.")] AgentSectionPart section,
@@ -395,7 +397,7 @@ public static class AgentTools
         Section checkedSection;
         try
         {
-            checkedSection = JourneyImport.AgentSection(section, $"section {sectionId}", DateTime.UtcNow, MayLink(sources));
+            checkedSection = JourneyImport.AgentSection(Filled(refs, me, section), $"section {sectionId}", DateTime.UtcNow, MayLink(sources));
         }
         catch (ImportException e)
         {
@@ -466,21 +468,22 @@ public static class AgentTools
 
     // What the tools share.
 
-    internal static CallToolResult Refused(int status, string code, string message, IReadOnlyList<ProblemAt>? problems = null) => new()
-    {
-        IsError = true,
-        Content = [new TextContentBlock { Text = JsonSerializer.Serialize(new ToolRefusal(status, code, message, problems), McpServer.Json) }],
-    };
+    internal static CallToolResult Refused(
+        int status, string code, string message, IReadOnlyList<ProblemAt>? problems = null, int? retryAfter = null) => new()
+        {
+            IsError = true,
+            Content = [new TextContentBlock { Text = JsonSerializer.Serialize(new ToolRefusal(status, code, message, problems, retryAfter), McpServer.Json) }],
+        };
 
     private static CallToolResult Refused(JourneyAccessRules.Refusal refusal) => Refused(refusal.Status, refusal.Code, refusal.Message);
 
-    private static CallToolResult NotFound() =>
+    internal static CallToolResult NotFound() =>
         Refused(StatusCodes.Status404NotFound, "notFound", "There is no such journey, Concept or Section that this token may use.");
 
     private static CallToolResult Invalid(ImportException e) =>
         Refused(StatusCodes.Status400BadRequest, "journeyInvalid", e.Message, e.Problems);
 
-    private static CallToolResult Answer<T>(T value, JsonSerializerOptions options) =>
+    internal static CallToolResult Answer<T>(T value, JsonSerializerOptions options) =>
         new() { Content = [new TextContentBlock { Text = JsonSerializer.Serialize(value, options) }] };
 
     private static CallToolResult Written(AgentResult result) => result switch
@@ -513,18 +516,27 @@ public static class AgentTools
         return problems.Count == 0 ? null : Refused(StatusCodes.Status400BadRequest, "journeyInvalid", problems[0].Message, problems);
     }
 
+    /// <summary>The Section with the Passages it cites by ref filled in from search_sources (ADR 0019).</summary>
+    /// <exception cref="ImportException">A ref is unknown, has run out, or was given with fields of its own.</exception>
+    private static AgentSectionPart Filled(AgentPassageRefs refs, AgentCaller me, AgentSectionPart section)
+    {
+        var problems = new List<ProblemAt>();
+        var filled = refs.Fill(section, me.TokenId, problems);
+        return problems.Count > 0 ? throw new ImportException(problems[0].Message, problems[0].Path) { Problems = problems } : filled;
+    }
+
     private static Func<string, string?, bool> MayLink(SourceRegistry sources) =>
         (id, key) => sources.Find(id) is ISettingsLinkedSource linked && linked.MayLinkTo(key);
 
-    private static (HttpContext Http, AgentCaller Me) Caller(IHttpContextAccessor accessor)
+    internal static (HttpContext Http, AgentCaller Me) Caller(IHttpContextAccessor accessor)
     {
         var http = accessor.HttpContext ?? throw new InvalidOperationException("An agent's tool ran outside a request to /mcp.");
         return (http, AgentCaller.Find(http) ?? throw new InvalidOperationException("An agent's tool ran without a token's Person."));
     }
 
-    private static LapillosDb Db(HttpContext http) => http.RequestServices.GetRequiredService<LapillosDb>();
+    internal static LapillosDb Db(HttpContext http) => http.RequestServices.GetRequiredService<LapillosDb>();
 
-    private static async Task<CallToolResult?> CheckAsync(HttpContext http, AgentCaller me, Guid journeyId, JourneyAccess need, CancellationToken ct)
+    internal static async Task<CallToolResult?> CheckAsync(HttpContext http, AgentCaller me, Guid journeyId, JourneyAccess need, CancellationToken ct)
     {
         var (_, refusal) = await JourneyAccessRules.CheckAsync(
             Db(http), http.RequestServices.GetRequiredService<TimeProvider>(), journeyId, me.Person.Id, need, heedLock: need >= JourneyAccess.Edit, ct);

@@ -556,6 +556,8 @@ public sealed partial class GitRepositorySource(RepositoryLibrary library) : IEx
         Link = LinkOf,
         // A local folder is the reader's own, as their Zotero library is, so its text can be left out of an export.
         PersonalItem = key => Split(key)?.Repository.IsLocal == true,
+        // Agents clone a public repository themselves, so they reach only the folders on the server's disk (ADR 0019).
+        Agents = new(PerMinute: null, Items: key => Split(key)?.Repository.IsLocal == true),
         // Models tend to cite prose and pass over code that shows the same thing, so they are told code counts as evidence.
         CitingNote = """
             Passages of source code are evidence too. Where a sentence says what a type, method, setting or package does,
@@ -647,7 +649,8 @@ public sealed partial class GitRepositorySource(RepositoryLibrary library) : IEx
         var found = new List<Passage>();
         var anchor = query.AnchorKey is { } a && Split(a) is var (anchored, local) ? (anchored, local) : ((RepositoryName, string)?)null;
         var scope = Split(query.ScopeKey)?.Repository ?? anchor?.Item1;
-        var indexes = library.Ready.Where(i => scope is null || i.Repository == scope).ToList();
+        var indexes = library.Ready
+            .Where(i => (scope is null || i.Repository == scope) && query.Reaches?.Invoke(KeyOf(i.Repository, "")) != false).ToList();
         if (indexes.Count == 0)
         {
             return Task.FromResult(new SourceFinding([]));

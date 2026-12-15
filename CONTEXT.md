@@ -124,7 +124,8 @@ Links mode only; a Person still joins by an invite.
 
 **Agent**:
 A program outside the app, such as Claude Code, that reads and writes a Person's journeys through `/mcp` with an
-Agent token. A Section it writes, and a Concept it adds, are marked as its own, by the token's name.
+Agent token. A Section it writes, and a Concept it adds, are marked as its own, by the token's name. It can also search
+the Sources the app holds, such as Plex or a Zotero library, as its Person may, and never gets their setup.
 _Avoid_: Bot, client
 
 **Agent token**:

@@ -390,8 +390,16 @@ published schema for a journey and its parts, which import writes whole and an M
 live, through the same validation. The app checks a journey's structure, not whether it is true. An agent in a reader's
 editor or terminal, acting as that Person through an Agent token, can build a journey from its own understanding of a
 code base while it talks with its user, marked as its own, and the user carries on in the app. Repositories can ship
-such journeys as journey files. An agent can also read journeys, follow where its user is reading, and ask the app's
-model to write; that last part is step 2, still to come. See [ADR 0017](adr/0017-one-journey-schema-for-import-and-an-mcp-server.md).
+such journeys as journey files. An agent can also read journeys and follow where its user is reading. See [ADR 0017](adr/0017-one-journey-schema-for-import-and-an-mcp-server.md).
+
+**Step 2 built** (15 December 2026), off by default behind `Mcp:Sources`: agents search and browse the Sources the app
+holds (Zotero, Plex, folders on the server's disk, trusted MCP servers) and cite what they find, by ref if they like.
+See [ADR 0019](adr/0019-agents-search-the-sources-the-app-holds.md). Still open, if ever wanted:
+
+- **Asking the app's model to write for an agent**: Explore, Tell me more, a question, through the journey's Sources and
+  model, behind a switch and a "may spend" token, with its own limits and Costs by token (`ModelCall.AgentTokenId`,
+  there since data version 27 and never set). Likely never needed: a local agent writes better without the cost or
+  time limits, and search already reaches the Sources it lacks.
 
 ## AI providers
 

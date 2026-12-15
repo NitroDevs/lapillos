@@ -2,8 +2,9 @@
 
 Agents such as Claude Code or Cursor can read a Person's journeys, and build new ones, through an MCP server at `/mcp`.
 An agent that knows a codebase can map it as a journey while it talks with its user, and the user carries on reading
-it in the app. The design is [ADR 0017](adr/0017-one-journey-schema-for-import-and-an-mcp-server.md). This is step 1:
-it is off by default and may change while it is tried.
+it in the app. The design is [ADR 0017](adr/0017-one-journey-schema-for-import-and-an-mcp-server.md), and searching the Sources the app
+holds is [ADR 0019](adr/0019-agents-search-the-sources-the-app-holds.md). Both are off by default and may change while
+they are tried.
 
 ## Turning it on
 
@@ -11,9 +12,11 @@ it is off by default and may change while it is tried.
 | --- | --- |
 | `Mcp:Enabled` | `true` turns on `/mcp` and the token routes. Off, both answer 404 and the Menu shows no tokens |
 | `Mcp:Write` | `true` adds the write tools for write tokens. It does nothing while `Mcp:Enabled` is off |
+| `Mcp:Sources` | `true` adds the tools that search the Sources the app holds, for any token. It does nothing while `Mcp:Enabled` is off |
 | `Mcp:PerToken:PerMinute` | The calls a token makes in a minute, 120 if not set, from 1 to 10,000 |
+| `Sources:{id}:Mcp:PerMinute` | The agent searches a minute the whole app makes of one Source, from 1 to 10,000. Zotero has 20 if not set; the others none |
 
-`/api/me` says which are on, as `mcp: { enabled, write }`, so the web app knows what to show.
+`/api/me` says which are on, as `mcp: { enabled, write, sources }`, so the web app knows what to show.
 
 ## Agent tokens
 
@@ -138,6 +141,33 @@ text is checked as an import's is: at most 20,000 characters, with only the link
 People's, it leaves as it is. A journey made by `import_journey` is the Person's, and its Concepts aren't marked as an
 agent's.
 
+Searching the Sources the app holds, with any token while `Mcp:Sources` is on. Without it they aren't listed, and
+calling one is refused with 403 `sourcesRefused`:
+
+| Tool | Arguments | What it gives |
+| --- | --- | --- |
+| `list_sources` | | The Sources this token may search: `id`, `name`, `about`, `personal`, `explorable`, `presentations`, `includes` and `perMinute` |
+| `browse_source` | `source`, `parent` | An explorable Source's items, as the start page browses them: `key`, `name`, `kind`, `detail`, `hasChildren`, `link`, `path`, `line` |
+| `search_sources` | `query`, `sources`, `journeyId`, `conceptId`, `within`, `maxCharacters` | For each Source asked, its Passages best first, or its `failure` (`Unreachable`, `TooSlow` or `Limited`) |
+
+- **Which Sources.** Only those the app holds: a Zotero library, Plex, folders on the server's disk (of code, nothing
+  else) and trusted MCP servers. Public Sources, such as Wikipedia, the Kentico docs and trusted websites, aren't
+  offered: an agent reaches them itself. Personal Sources, and folders, only with a token made with `includesPersonal`,
+  and only those its Person may use in the app. A Source's key, token, path or address is never given.
+- **What a search asks.** The `sources` named, else the journey's when `journeyId` is given, else the Person's default
+  Sources, else every one the token may search. `conceptId` searches as writing that Concept would: within the item it
+  or its nearest ancestor is tied to, and with the journey's goal. `within` is an item's key from `browse_source`, with
+  `sources` naming its one Source. `maxCharacters`, 2,000 to 24,000 and 12,000 if left out, is shared between them.
+- **What it gives.** Each Passage as the schema has it (`source`, `title`, `heading`, `text`, `locator`, `itemKey`,
+  `byline`, `handle`, `presentation`, `retrievedAt`), with `visibility` (`personal` for a personal Source or folder),
+  the `link` the server builds from its ids, and a `ref`.
+- **Citing.** In `add_section` or `revise_section`, a Passage can be `{ ref, number }`, with `visibility` if wanted,
+  and the server fills in the rest as the Source gave it. A ref works for an hour, for the token that searched only,
+  and is forgotten on restart; an unknown or spent one is a `journeyInvalid` problem at its path. The agent may cite a
+  result by its own fields instead.
+- **Limits.** Over a Source's agent searches a minute, the search answers 429 `sourceLimit`, naming it, with
+  `retryAfter` in seconds, and counts none of the Sources asked. Search the others without it, or wait.
+
 ## The journey schema
 
 `docs/journey.schema.json` is made from the types an import reads, and a test checks that it is the same as the app's.
@@ -151,4 +181,4 @@ LAPILLOS_WRITE_SCHEMA=1 dotnet test --filter JourneySchemaTests
 
 - The limits on calls at once and calls an hour, as for writing in the app.
 - OAuth sign-in for agents, in place of tokens.
-- Writing that runs the app's model, such as Explore, from an agent.
+- Writing that runs the app's model, such as Explore, from an agent: likely never, as in ADR 0019.
