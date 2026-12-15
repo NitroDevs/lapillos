@@ -155,10 +155,11 @@ straight to the map, with no menu of other choices yet.
   new Origin, Chat. It lands where it fits, not under the Concept you chatted at. A note in the panel says where
   ("Added under Tephra") and leads there.
 
-**Second step: a journey started from a Chat.** "Start a journey from here" in a reply's selection menu starts a
-journey in the background, with the same Sources, and anchored to a Source's item when the Concept is. A new
-`JourneyLink` keeps where it came from. On the map, the Concept shows a small mark that opens the new journey. The new
-journey's Start leads back. This needs the library to show such links, so it waits until the first step has been used.
+**Second step: a journey started from a Chat.** Built on the server (15 December 2026): words selected in a reply
+start a journey of the Person's own, written in the background, with the same Sources and tied to the Concept's
+Source item, and a `JourneyLink` keeps where it came from. See
+[Journeys started from a Chat](using-the-app.md#journeys-started-from-a-chat) and
+[ADR 0014](adr/0014-journeys-started-from-a-chat.md). The web app's part is listed there.
 
 **Third step, on hold: a Concept with no link yet.** Connections always form a tree, and the tree lays out the map. A
 Concept with no parent would be a second root, a new kind of map and a new layout. Wait for a real need. A Concept that

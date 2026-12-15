@@ -75,6 +75,47 @@ public class AnthropicProviderTests
     }
 
     [Fact]
+    public async Task An_input_in_parts_marks_its_first_part_and_the_last_part_sent_again_to_be_kept()
+    {
+        var recorder = new Recorder(Recorder.Sse(
+            Event(new
+            {
+                type = "message_start",
+                message = new
+                {
+                    id = "msg_1",
+                    type = "message",
+                    role = "assistant",
+                    model = Model,
+                    content = Array.Empty<object>(),
+                    stop_reason = (string?)null,
+                    stop_sequence = (string?)null,
+                    usage = new { input_tokens = 10, cache_read_input_tokens = 600, cache_creation_input_tokens = 300, output_tokens = 1 },
+                },
+            }),
+            Event(new { type = "content_block_start", index = 0, content_block = new { type = "text", text = "" } }),
+            Event(new { type = "content_block_delta", index = 0, delta = new { type = "text_delta", text = "Basalt." } }),
+            Event(new { type = "content_block_stop", index = 0 }),
+            Event(new { type = "message_delta", delta = new { stop_reason = "end_turn", stop_sequence = (string?)null }, usage = new { output_tokens = 5 } }),
+            Event(new { type = "message_stop" })));
+        var used = new List<ModelUsage>();
+        var model = New(recorder).ForRequest(used.Add);
+
+        string text = string.Concat(await model.StreamTextAsync("rules", ["Concept: Lava", "\n\nReader: Hi", "\n\nYou: Hello", "\n\nThe reader says: More"], CancellationToken.None).ToListAsync());
+
+        Assert.Equal("Basalt.", text);
+        var content = Assert.Single(recorder.Requests).Body!["messages"]![0]!["content"]!.AsArray();
+        Assert.Equal(4, content.Count);
+        Assert.Equal(
+            [true, false, true, false],
+            content.Select(c => c!["cache_control"]?["type"]?.GetValue<string>() == "ephemeral"));
+        Assert.Equal("Concept: Lava\n\nReader: Hi\n\nYou: Hello\n\nThe reader says: More", Flat(content));
+        // Read from what Anthropic kept, and written to it, are both input.
+        var usage = Assert.Single(used);
+        Assert.Equal((910, 600), (usage.InputTokens, usage.CachedInputTokens));
+    }
+
+    [Fact]
     public async Task Asking_for_json_sends_the_schema()
     {
         var recorder = Answer("""{"name":"Leaf"}""");

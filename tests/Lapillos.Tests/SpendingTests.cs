@@ -30,6 +30,9 @@ public class SpendingTests
         Assert.Equal(total.GetRawText(), concept.GetProperty("cost").GetRawText());
         var model = Assert.Single(costs.GetProperty("models").EnumerateArray());
         Assert.Equal(("Scripted", "scripted"), (model.GetProperty("provider").GetString(), model.GetProperty("model").GetString()));
+        var kind = Assert.Single(costs.GetProperty("kinds").EnumerateArray());
+        Assert.Equal("explore", kind.GetProperty("kind").GetString());
+        Assert.Equal(total.GetRawText(), kind.GetProperty("cost").GetRawText());
     }
 
     [Fact]

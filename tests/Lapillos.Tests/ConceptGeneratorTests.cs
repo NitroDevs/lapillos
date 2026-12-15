@@ -519,6 +519,20 @@ public class ConceptGeneratorTests
         static Passage Long(string title) => new(1, title, null, new string('x', 2_500), null, DateTime.UtcNow) { SourceId = KenticoDocsSource.Id };
     }
 
+    [Fact]
+    public async Task A_lower_budget_for_passages_is_shared_between_the_Sources_and_never_raised()
+    {
+        var docs = new FakeSource(KenticoDocsSource.Manifest);
+        var generator = new ConceptGenerator(new FakeModel(), new SourceRegistry([docs]));
+        var request = Explore with { Sources = [KenticoDocsSource.Id, WikipediaSource.Id] };
+
+        await generator.PassagesAsync(request, "Widgets", null, CancellationToken.None, budget: 6_000);
+        Assert.Equal(3_000, docs.Asked!.MaxCharacters);
+
+        await generator.PassagesAsync(request, "Widgets", null, CancellationToken.None, budget: 100_000);
+        Assert.Equal(ConceptGenerator.PassageBudget / 2, docs.Asked.MaxCharacters);
+    }
+
     private sealed class FakeSource(SourceManifest manifest, params Passage[] passages) : ISource
     {
         public SourceManifest Manifest => manifest;

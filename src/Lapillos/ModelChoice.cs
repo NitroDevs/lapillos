@@ -111,6 +111,9 @@ public class ModelChoice : ILanguageModel
     public IAsyncEnumerable<string> StreamTextAsync(string instructions, string input, CancellationToken ct) =>
         ForRequest().StreamTextAsync(instructions, input, ct);
 
+    public IAsyncEnumerable<string> StreamTextAsync(string instructions, IReadOnlyList<string> parts, CancellationToken ct) =>
+        ForRequest().StreamTextAsync(instructions, parts, ct);
+
     public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct) =>
         ForRequest().GetJsonAsync(instructions, input, jsonSchema, ct);
 
@@ -280,10 +283,21 @@ public class ModelChoice : ILanguageModel
 
         public Task CheckCreditAsync(Action<ModelUsage>? used, CancellationToken ct) => provider.CheckCreditAsync(used, ct);
 
-        public async IAsyncEnumerable<string> StreamTextAsync(
-            string instructions, string input, [EnumeratorCancellation] CancellationToken ct)
+        public IAsyncEnumerable<string> StreamTextAsync(string instructions, string input, CancellationToken ct) =>
+            Heard(writer.StreamTextAsync(instructions, input, ct), ct);
+
+        public IAsyncEnumerable<string> StreamTextAsync(string instructions, IReadOnlyList<string> parts, CancellationToken ct) =>
+            Heard(writer.StreamTextAsync(instructions, parts, ct), ct);
+
+        public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct) =>
+            Heard(() => writer.GetJsonAsync(instructions, input, jsonSchema, ct));
+
+        public Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, CancellationToken ct) =>
+            Heard(() => writer.GetJsonAsync(instructions, input, picture, jsonSchema, ct));
+
+        private async IAsyncEnumerable<string> Heard(IAsyncEnumerable<string> text, [EnumeratorCancellation] CancellationToken ct)
         {
-            await using var chunks = writer.StreamTextAsync(instructions, input, ct).GetAsyncEnumerator(ct);
+            await using var chunks = text.GetAsyncEnumerator(ct);
             while (true)
             {
                 try
@@ -301,12 +315,6 @@ public class ModelChoice : ILanguageModel
                 yield return chunks.Current;
             }
         }
-
-        public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct) =>
-            Heard(() => writer.GetJsonAsync(instructions, input, jsonSchema, ct));
-
-        public Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, CancellationToken ct) =>
-            Heard(() => writer.GetJsonAsync(instructions, input, picture, jsonSchema, ct));
 
         private async Task<string> Heard(Func<Task<string>> call)
         {

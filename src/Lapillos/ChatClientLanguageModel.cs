@@ -1,4 +1,6 @@
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
 using Microsoft.Extensions.AI;
@@ -25,6 +27,10 @@ public record Described(string Message, ModelProblem Problem = ModelProblem.Othe
 /// True where the adapter counts the model's thinking apart from its output, rather than as part of it as
 /// Microsoft.Extensions.AI asks. Providers charge for thinking as output either way.
 /// </param>
+/// <param name="keep">
+/// Asks the provider to keep the start of an input given in parts, where it can't see for itself what repeats: given the
+/// request's options, the parts, all but the last of which are likely sent again, and a name for the start they make.
+/// </param>
 public class ChatClientLanguageModel(
     string provider,
     string model,
@@ -33,7 +39,8 @@ public class ChatClientLanguageModel(
     Func<CancellationToken, Task> checkKey,
     Action<ChatOptions>? adjust = null,
     Func<object?, Described?>? stopped = null,
-    bool reasoningApart = false) : IProviderModel
+    bool reasoningApart = false,
+    Action<ChatOptions, IList<AIContent>, string>? keep = null) : IProviderModel
 {
     public string Name => model;
 
@@ -42,7 +49,10 @@ public class ChatClientLanguageModel(
     public ILanguageModel ForRequest(Action<ModelUsage>? used = null) => used is null ? this : new Metered(this, used);
 
     public IAsyncEnumerable<string> StreamTextAsync(string instructions, string input, CancellationToken ct) =>
-        StreamTextAsync(instructions, input, null, ct);
+        StreamTextAsync(instructions, [input], null, ct);
+
+    public IAsyncEnumerable<string> StreamTextAsync(string instructions, IReadOnlyList<string> parts, CancellationToken ct) =>
+        StreamTextAsync(instructions, parts, null, ct);
 
     public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct) =>
         GetJsonAsync(instructions, input, jsonSchema, null, ct);
@@ -67,9 +77,16 @@ public class ChatClientLanguageModel(
     }, ct);
 
     private async IAsyncEnumerable<string> StreamTextAsync(
-        string instructions, string input, Action<ModelUsage>? used, [EnumeratorCancellation] CancellationToken ct)
+        string instructions, IReadOnlyList<string> parts, Action<ModelUsage>? used, [EnumeratorCancellation] CancellationToken ct)
     {
-        await using var updates = client.GetStreamingResponseAsync(Messages(input), Options(instructions), ct)
+        var options = Options(instructions);
+        List<AIContent> contents = [.. parts.Where(p => p.Length > 0).Select(p => new TextContent(p))];
+        if (keep is not null && contents.Count > 1)
+        {
+            keep(options, contents, KeyOf(instructions, parts[0]));
+        }
+
+        await using var updates = client.GetStreamingResponseAsync([new ChatMessage(ChatRole.User, contents)], options, ct)
             .GetAsyncEnumerator(ct);
 
         UsageDetails? usage = null;
@@ -126,6 +143,13 @@ public class ChatClientLanguageModel(
     }
 
     private static ChatMessage[] Messages(string input) => [new(ChatRole.User, input)];
+
+    /// <summary>
+    /// A name for requests that start the same way, from the instructions and the first part, which says nothing of what
+    /// they hold.
+    /// </summary>
+    private static string KeyOf(string instructions, string first) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{instructions}\n{first}")))[..32];
 
     private static ChatMessage[] Messages(string input, Picture picture) =>
         [new(ChatRole.User, [new DataContent(picture.Bytes, picture.MediaType), new TextContent(input)])];
@@ -197,7 +221,10 @@ public class ChatClientLanguageModel(
         public ILanguageModel ForRequest(Action<ModelUsage>? used = null) => model.ForRequest(used);
 
         public IAsyncEnumerable<string> StreamTextAsync(string instructions, string input, CancellationToken ct) =>
-            model.StreamTextAsync(instructions, input, used, ct);
+            model.StreamTextAsync(instructions, [input], used, ct);
+
+        public IAsyncEnumerable<string> StreamTextAsync(string instructions, IReadOnlyList<string> parts, CancellationToken ct) =>
+            model.StreamTextAsync(instructions, parts, used, ct);
 
         public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct) =>
             model.GetJsonAsync(instructions, input, jsonSchema, used, ct);

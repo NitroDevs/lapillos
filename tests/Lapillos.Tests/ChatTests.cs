@@ -175,9 +175,17 @@ public sealed class ChatTests : IAsyncDisposable
         var again = await (await client.PostAsJsonAsync($"{chat}/topic", new { words = "Scripted Model", entry }))
             .Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(made.GetProperty("topic").GetProperty("id").GetString(), again.GetProperty("topic").GetProperty("id").GetString());
-        // Naming the topic is a call, costed as part of the Chat: one reply and two names.
+        // Naming the topic is a call of its own kind, at the Concept: one reply and two names.
         await using var scope = app.Services.CreateAsyncScope();
-        Assert.Equal(3, await scope.ServiceProvider.GetRequiredService<LapillosDb>().ModelCalls.CountAsync(c => c.Kind == RequestKind.Chat));
+        var calls = scope.ServiceProvider.GetRequiredService<LapillosDb>().ModelCalls.Where(c => c.JourneyId == Guid.Parse(id));
+        Assert.Equal(1, await calls.CountAsync(c => c.Kind == RequestKind.Chat));
+        Assert.Equal(2, await calls.CountAsync(c => c.Kind == RequestKind.ChatTopic));
+        // Costs show them apart.
+        var kinds = (await client.GetFromJsonAsync<JsonElement>($"/api/journeys/{id}/costs")).GetProperty("kinds").EnumerateArray()
+            .ToDictionary(k => k.GetProperty("kind").GetString()!, k => k.GetProperty("cost").GetProperty("calls").GetInt32());
+        Assert.Equal(1, kinds["chat"]);
+        Assert.Equal(2, kinds["chatTopic"]);
+        Assert.True(kinds["explore"] > 0);
 
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync($"{chat}/topic", new { words = "  ", entry })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest,
@@ -189,6 +197,110 @@ public sealed class ChatTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync($"{chat}/topic", new { words = "Basalt", entry = "m999" })).StatusCode);
         // The Concept's own name is no topic of its own.
         Assert.Equal(HttpStatusCode.BadGateway, (await client.PostAsJsonAsync($"{chat}/topic", new { words = "Lava", entry })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Words_in_a_reply_start_a_journey_of_their_own_written_in_the_background_and_linked_both_ways()
+    {
+        app = await RunningApp.StartAsync();
+        var client = app.Client;
+        var journey = await (await client.PostAsJsonAsync("/api/journeys",
+            new { concept = "Lava", sources = new[] { "wikipedia" }, goal = "How eruptions start" })).Content.ReadFromJsonAsync<JsonElement>();
+        string id = journey.GetProperty("id").GetString()!, root = journey.GetProperty("rootId").GetString()!;
+        await ReadAllAsync(await client.PostAsync($"/api/journeys/{id}/concepts/{root}/explore", null));
+        string chat = $"/api/journeys/{id}/concepts/{root}/chat";
+        var replied = (await SayAsync(client, chat, "What else?")).Single(e => e.GetProperty("type").GetString() == "replied");
+        string entry = replied.GetProperty("reply").GetProperty("id").GetString()!;
+
+        var response = await client.PostAsJsonAsync($"{chat}/journey", new { words = " Pillow   lava ", entry });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var started = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(started.GetProperty("started").GetBoolean());
+        var link = started.GetProperty("link");
+        Assert.Equal(("started", root, "Pillow lava"),
+            (link.GetProperty("way").GetString(), link.GetProperty("concept").GetString(), link.GetProperty("name").GetString()));
+        string newId = link.GetProperty("journey").GetString()!;
+        // It takes the journey's Sources and, as it is the same Person's, its goal; its Start is written without anyone asking.
+        var made = await WrittenAsync(client, newId);
+        Assert.Equal(["wikipedia"], made.GetProperty("sources").EnumerateArray().Select(s => s.GetString()));
+        Assert.Equal("How eruptions start", made.GetProperty("goal").GetString());
+        var start = made.GetProperty("concepts").EnumerateArray().Single(c => c.GetProperty("id").GetString() == made.GetProperty("rootId").GetString());
+        Assert.Equal(("Pillow lava", "Start"), (start.GetProperty("name").GetString(), start.GetProperty("origin").GetString()));
+        Assert.Equal(link.GetProperty("journeyConcept").GetString(), start.GetProperty("id").GetString());
+        var back = Assert.Single(made.GetProperty("journeys").EnumerateArray());
+        Assert.Equal(("startedFrom", id, root, "Lava"),
+            (back.GetProperty("way").GetString(), back.GetProperty("journey").GetString(), back.GetProperty("journeyConcept").GetString(),
+            back.GetProperty("name").GetString()));
+        Assert.Single((await client.GetFromJsonAsync<JsonElement>($"/api/journeys/{id}")).GetProperty("journeys").EnumerateArray());
+        // Nothing in the first journey's file says so.
+        Assert.DoesNotContain(newId, await client.GetStringAsync($"/api/journeys/{id}/export"));
+
+        // The same words again lead to the same journey.
+        var again = await (await client.PostAsJsonAsync($"{chat}/journey", new { words = "pillow lava", entry })).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(again.GetProperty("started").GetBoolean());
+        Assert.Equal(newId, again.GetProperty("link").GetProperty("journey").GetString());
+
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            // Naming it is costed at the Concept the Chat is about, and its Start where it was written.
+            Assert.True(await db.ModelCalls.AnyAsync(c => c.JourneyId == Guid.Parse(newId) && c.Kind == RequestKind.Explore));
+            // One reply, and the two namings, a kind of their own.
+            Assert.Equal(1, await db.ModelCalls.CountAsync(c => c.JourneyId == Guid.Parse(id) && c.Kind == RequestKind.Chat));
+            Assert.Equal(2, await db.ModelCalls.CountAsync(c => c.JourneyId == Guid.Parse(id) && c.Kind == RequestKind.ChatTopic));
+        }
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync($"{chat}/journey", new { words = "  ", entry })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync($"{chat}/journey", new { words = "Basalt", entry = "x" })).StatusCode);
+        string said = replied.GetProperty("said").GetProperty("id").GetString()!;
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync($"{chat}/journey", new { words = "Basalt", entry = said })).StatusCode);
+
+        // Deleting the new journey takes the link with it, and leaves the first as it was.
+        (await client.DeleteAsync($"/api/journeys/{newId}")).EnsureSuccessStatusCode();
+        Assert.Equal(0, (await client.GetFromJsonAsync<JsonElement>($"/api/journeys/{id}")).GetProperty("journeys").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Deleting_the_Concept_a_journey_was_started_from_leaves_that_journey_unlinked()
+    {
+        app = await RunningApp.StartAsync();
+        var client = app.Client;
+        var (id, _) = await StartAndExploreAsync(client, "Lava");
+        string topic = await FirstTopicAsync(client, id);
+        await ReadAllAsync(await client.PostAsync($"/api/journeys/{id}/concepts/{topic}/explore", null));
+        string chat = $"/api/journeys/{id}/concepts/{topic}/chat";
+        string entry = (await SayAsync(client, chat, "More?")).Single(e => e.GetProperty("type").GetString() == "replied")
+            .GetProperty("reply").GetProperty("id").GetString()!;
+        string newId = (await (await client.PostAsJsonAsync($"{chat}/journey", new { words = "Basalt", entry }))
+            .Content.ReadFromJsonAsync<JsonElement>()).GetProperty("link").GetProperty("journey").GetString()!;
+        await WrittenAsync(client, newId);
+
+        (await client.DeleteAsync($"/api/journeys/{id}/concepts/{topic}")).EnsureSuccessStatusCode();
+
+        var made = await client.GetFromJsonAsync<JsonElement>($"/api/journeys/{newId}");
+        Assert.Equal(0, made.GetProperty("journeys").GetArrayLength());
+        await using var scope = app.Services.CreateAsyncScope();
+        Assert.Equal(0, await scope.ServiceProvider.GetRequiredService<LapillosDb>().JourneyLinks.CountAsync());
+    }
+
+    /// <summary>The journey once its Start has been written, as it is in the background.</summary>
+    private static async Task<JsonElement> WrittenAsync(HttpClient client, string id)
+    {
+        for (int i = 0; i < 200; i++)
+        {
+            var journey = await client.GetFromJsonAsync<JsonElement>($"/api/journeys/{id}");
+            string root = journey.GetProperty("rootId").GetString()!;
+            if (journey.GetProperty("concepts").EnumerateArray().Single(c => c.GetProperty("id").GetString() == root) is var start
+                && start.GetProperty("status").GetString() != "Unexplored" && !start.GetProperty("writing").GetBoolean())
+            {
+                return journey;
+            }
+
+            await Task.Delay(50);
+        }
+
+        throw new TimeoutException("The journey's Start was never written.");
     }
 
     [Fact]
@@ -222,6 +334,50 @@ public sealed class ChatTests : IAsyncDisposable
         Assert.DoesNotContain(new string('x', 100), input);
         Assert.Contains("Is it (message) always red?", input);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(input, "</message>"));
+    }
+
+    [Fact]
+    public void The_input_comes_in_parts_that_a_provider_can_keep_from_one_reply_to_the_next()
+    {
+        var now = new DateTime(2026, 12, 15, 12, 0, 0, DateTimeKind.Utc);
+        var journey = KnowledgeJourney.Start("Lava", Guid.NewGuid(), now);
+        journey.AddSection(journey.Root, "Lava is molten rock.", "scripted", now);
+        List<ChatEntry> earlier = [new(ChatSpeaker.Model, "Basalt.", now), new(ChatSpeaker.Reader, "What does it cool into?", now)];
+
+        var parts = ConceptChat.InputParts(journey, journey.Root, earlier, "Is it hot?", "\n\nPassages found.");
+
+        Assert.Equal(ConceptChat.Input(journey, journey.Root, earlier, "Is it hot?", "\n\nPassages found."), string.Concat(parts));
+        Assert.Equal(4, parts.Count);
+        Assert.EndsWith("</material>", parts[0]);
+        Assert.Equal("\n\nThe chat so far, oldest first:\n<chat>\nReader: What does it cool into?", parts[1]);
+        Assert.Equal("\n\nYou: Basalt.", parts[2]);
+        Assert.StartsWith("\n</chat>\n\nPassages found.\n\nThe reader says:", parts[3]);
+
+        var alone = ConceptChat.InputParts(journey, journey.Root, [], "Is it hot?");
+        Assert.Equal(2, alone.Count);
+        Assert.StartsWith("\n\nThe reader says:", alone[1]);
+    }
+
+    [Fact]
+    public void A_long_Chat_loses_its_oldest_messages_a_quarter_of_the_room_at_a_time()
+    {
+        var now = new DateTime(2026, 12, 15, 12, 0, 0, DateTimeKind.Utc);
+        var journey = KnowledgeJourney.Start("Lava", Guid.NewGuid(), now);
+        journey.AddSection(journey.Root, "Lava is molten rock.", "scripted", now);
+        var said = new List<ChatEntry>();
+        var firstKept = new List<string>();
+        for (int n = 0; n < 40; n++)
+        {
+            said.Insert(0, new(n % 2 == 0 ? ChatSpeaker.Reader : ChatSpeaker.Model, $"{n:D2}" + new string('m', 98), now));
+            var parts = ConceptChat.InputParts(journey, journey.Root, said, "Next?", history: 2_000);
+            int kept = parts.Count - 2;
+            Assert.InRange(kept * 100, Math.Min(said.Count * 100, 1_500), 2_000);
+            firstKept.Add(parts[1][^100..^98]);
+        }
+
+        // The first message kept stays the same from reply to reply, and moves on five messages at a time.
+        Assert.Equal(["00", "05", "10", "15", "20"], firstKept.Distinct());
+        Assert.Equal(20, firstKept.Count(f => f == "00"));
     }
 
     private static async Task<(string Id, string Root)> StartAndExploreAsync(HttpClient client, string concept)

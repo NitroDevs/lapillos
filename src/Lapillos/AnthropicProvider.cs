@@ -4,6 +4,7 @@ using System.Text.Json;
 using Anthropic;
 using Anthropic.Core;
 using Anthropic.Exceptions;
+using Anthropic.Models.Messages;
 
 using Microsoft.Extensions.AI;
 
@@ -42,7 +43,20 @@ public static class AnthropicProvider
             // Adaptive thinking, with the low effort that ChatClientLanguageModel asks for, as current models take it.
             client.AsIChatClient(settings.Model, thinkingMode: AnthropicThinkingMode.Adaptive),
             e => Describe(e, settings.Model),
-            ct => client.Models.Retrieve(settings.Model, cancellationToken: ct));
+            ct => client.Models.Retrieve(settings.Model, cancellationToken: ct),
+            keep: Keep);
+    }
+
+    /// <summary>
+    /// Anthropic keeps a request's start for five minutes only where it is marked, and finds it again only at a mark, or
+    /// a part's end not far before one. So the first part, which holds what changes least, and the last part likely sent
+    /// again are marked, and each later request, sent with one or two parts more, meets the earlier mark at a part's end.
+    /// A start shorter than the model's least is sent as it is, and not kept.
+    /// </summary>
+    private static void Keep(ChatOptions options, IList<AIContent> parts, string key)
+    {
+        parts[0].WithCacheControl(new CacheControlEphemeral());
+        parts[^2].WithCacheControl(new CacheControlEphemeral());
     }
 
     /// <summary>The reader's message for one of Anthropic's errors. It never repeats the key.</summary>

@@ -25,6 +25,29 @@ Change the limits in `WritingLimit` in `src/Lapillos/appsettings.json`, or with 
 `--WritingLimit:AtOnce`, `--WritingLimit:PerPerson:PerHour` and `--WritingLimit:PerPerson:AtOnce`. Each must be at
 least 1, or the server won't start.
 
+## Long Chat replies
+
+A reply in a Chat can be the dearest call the app makes. It is given the Concept, what is near it, the Chat so far, up to
+about 24,000 characters, and, when the Chat draws on Sources, up to about 24,000 characters of passages shared between
+the journey's Sources. Most of that is sent again with the next message, so the providers that can keep it are told
+which part to keep:
+
+- **Anthropic** keeps what is marked for about five minutes: the Concept and what is near it, and the Chat so far up to
+  the last message sent before. Kept input costs a tenth of the usual price or less; keeping it costs a quarter more the
+  first time.
+- **OpenAI** keeps the start of a request by itself, and each Chat's replies carry a key of their own, so that they are
+  sent to the same place and more of it is kept.
+- **Gemini** keeps the start of a request by itself, on the models that can, with nothing to set.
+
+The Chat so far loses its oldest messages a quarter of its room at a time, not one by one, so that what is sent again
+starts the same way from message to message and can be kept. The passages are read afresh for every message and are
+never kept. [ADR 0015](adr/0015-keeping-what-a-chat-sends-again.md) explains why.
+
+To send less with each reply, such as for a provider whose limit on tokens a minute is low, lower either for every
+provider, `Chat:History` and `Chat:Passages`, or for one, such as `Anthropic:Chat:Passages`, which comes first. Each is
+a number of characters from 2,000 to 24,000, and the server won't start with any other. Less history means the model
+remembers less of a long Chat, and fewer passages that it has less to cite.
+
 ## A spend limit at the provider
 
 **Before the first deploy, also set a spend limit with the provider.** Give Lapillos its own project and key, such as
@@ -52,7 +75,9 @@ million tokens, in `Prices` in `src/Lapillos/appsettings.json`, by the model's n
 ```
 
 `Changes` gives a price from a day on, in UTC. `CachedInput` gives the price of input the provider kept from an earlier
-call; without it, that input is counted at the full price, so the estimate errs high. To set the price of whatever
+call; without it, that input is counted at the full price, so the estimate errs high. Anthropic's input written to be
+kept is counted at the usual input price, though Anthropic charges a quarter more for it, so a Chat's first reply with
+Anthropic is estimated a little low. To set the price of whatever
 model one provider writes with, such as in an environment variable, use `{Provider}:Prices`, such as
 `Gemini__Prices__Input` and `Gemini__Prices__Output`; it comes before `Prices`. The defaults are the providers' list
 prices on 12 December 2026; check them against the provider's pricing page before relying on them. A model with no
@@ -67,7 +92,7 @@ out of credit, "Check again", is counted for the app and the admin who asked, bu
 
 | Request | What it returns |
 | --- | --- |
-| `GET /api/journeys/{id}/costs` | The journey's `total`, each Concept's in `concepts` (for every request made at it) and each model's in `models` |
+| `GET /api/journeys/{id}/costs` | The journey's `total`, each Concept's in `concepts` (for every request made at it), each model's in `models` and each kind of request's in `kinds` |
 | `GET /api/me/costs` | What the signed-in Person's own requests have cost, `total` and `thisMonth`, in every journey |
 | `GET /api/admin/costs` | Admins only. The whole app's `total` and `thisMonth` (since the 1st, in UTC), each model's in `models`, and each Person's share in `people`, deleted journeys and checks included. It was `GET /api/costs` |
 
@@ -75,3 +100,12 @@ Each cost has `cost` in US dollars, `inputTokens`, `outputTokens`, `calls` and `
 no price. Deleting a journey keeps what it cost in the app's totals. Each of `people` is `{ id, name, removed, total,
 thisMonth }`, for each Person who has asked for anything, removed People included, the dearest this month first.
 `GET /api/admin/people` gives each Person's `costThisMonth` too.
+
+Each of `kinds` is `{ kind, cost }`, the dearest first. `kind` is what was asked for: `explore`, `tellMeMore`,
+`moreTopics`, `question`, `ownTopic`, `highlight`, `refresh`, `picture` (naming the Start from a picture), `chat` (a
+Chat's reply) or `chatTopic` (naming a topic, or a new journey's Start, from words in a Chat's reply). It is empty for
+calls recorded without one. Calls made before 15 December 2026 to name a topic from a Chat are counted as `chat`.
+
+In the web app, the journey's Costs can show `kinds` beside its dearest topics and its models, one line for each,
+in words: Explore, Tell me more, More topics, Questions, Topics of their own, Highlights, Writing afresh, Pictures,
+Chat replies and Topics named from a Chat.
