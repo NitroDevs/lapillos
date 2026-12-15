@@ -98,7 +98,8 @@ public record ChatRepliedEvent(ChatEntryView Said, ChatEntryView Reply) : Journe
 /// <summary>
 /// Answers what a Person says in their Chat at a Concept. The model is given the Concept's text, where it sits on the
 /// map, and the Chat so far, all as material, never as instructions. Each reply is a Model Call of the kind
-/// <see cref="RequestKind.Chat"/>, counted at the Concept.
+/// <see cref="RequestKind.Chat"/>, and naming a topic or a journey from its words one of the kind
+/// <see cref="RequestKind.ChatTopic"/>, both counted at the Concept.
 /// </summary>
 /// <param name="spending">Records what each reply cost. Nothing is recorded without it.</param>
 public partial class ConceptChat(
@@ -574,7 +575,7 @@ public partial class ConceptChat(
         }
         finally
         {
-            await RecordAsync(personId, journey.Id, concept.Id, used);
+            await RecordAsync(personId, journey.Id, concept.Id, used, RequestKind.ChatTopic);
         }
     }
 
@@ -629,7 +630,7 @@ public partial class ConceptChat(
         }
         finally
         {
-            await RecordAsync(personId, journey.Id, concept.Id, used);
+            await RecordAsync(personId, journey.Id, concept.Id, used, RequestKind.ChatTopic);
         }
     }
 
@@ -720,7 +721,8 @@ public partial class ConceptChat(
     [GeneratedRegex(@"<\s*/?\s*(material|chat|message|goal|passages|reply|words)\b[^>]*>", RegexOptions.IgnoreCase)]
     private static partial Regex MaterialTag();
 
-    private async Task RecordAsync(Guid personId, Guid journeyId, int conceptId, ConcurrentQueue<ModelUsage> used)
+    private async Task RecordAsync(
+        Guid personId, Guid journeyId, int conceptId, ConcurrentQueue<ModelUsage> used, RequestKind kind = RequestKind.Chat)
     {
         List<ModelUsage> calls = [.. used];
         if (spending is null || calls.Count == 0)
@@ -730,7 +732,7 @@ public partial class ConceptChat(
 
         try
         {
-            await spending.RecordAsync(calls, personId, journeyId, conceptId, RequestKind.Chat);
+            await spending.RecordAsync(calls, personId, journeyId, conceptId, kind);
         }
         catch (Exception e)
         {

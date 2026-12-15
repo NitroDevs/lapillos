@@ -67,7 +67,7 @@ out of credit, "Check again", is counted for the app and the admin who asked, bu
 
 | Request | What it returns |
 | --- | --- |
-| `GET /api/journeys/{id}/costs` | The journey's `total`, each Concept's in `concepts` (for every request made at it) and each model's in `models` |
+| `GET /api/journeys/{id}/costs` | The journey's `total`, each Concept's in `concepts` (for every request made at it), each model's in `models` and each kind of request's in `kinds` |
 | `GET /api/me/costs` | What the signed-in Person's own requests have cost, `total` and `thisMonth`, in every journey |
 | `GET /api/admin/costs` | Admins only. The whole app's `total` and `thisMonth` (since the 1st, in UTC), each model's in `models`, and each Person's share in `people`, deleted journeys and checks included. It was `GET /api/costs` |
 
@@ -75,3 +75,12 @@ Each cost has `cost` in US dollars, `inputTokens`, `outputTokens`, `calls` and `
 no price. Deleting a journey keeps what it cost in the app's totals. Each of `people` is `{ id, name, removed, total,
 thisMonth }`, for each Person who has asked for anything, removed People included, the dearest this month first.
 `GET /api/admin/people` gives each Person's `costThisMonth` too.
+
+Each of `kinds` is `{ kind, cost }`, the dearest first. `kind` is what was asked for: `explore`, `tellMeMore`,
+`moreTopics`, `question`, `ownTopic`, `highlight`, `refresh`, `picture` (naming the Start from a picture), `chat` (a
+Chat's reply) or `chatTopic` (naming a topic, or a new journey's Start, from words in a Chat's reply). It is empty for
+calls recorded without one. Calls made before 15 December 2026 to name a topic from a Chat are counted as `chat`.
+
+In the web app, the journey's Costs can show `kinds` beside its dearest topics and its models, one line for each,
+in words: Explore, Tell me more, More topics, Questions, Topics of their own, Highlights, Writing afresh, Pictures,
+Chat replies and Topics named from a Chat.

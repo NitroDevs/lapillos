@@ -175,9 +175,17 @@ public sealed class ChatTests : IAsyncDisposable
         var again = await (await client.PostAsJsonAsync($"{chat}/topic", new { words = "Scripted Model", entry }))
             .Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(made.GetProperty("topic").GetProperty("id").GetString(), again.GetProperty("topic").GetProperty("id").GetString());
-        // Naming the topic is a call, costed as part of the Chat: one reply and two names.
+        // Naming the topic is a call of its own kind, at the Concept: one reply and two names.
         await using var scope = app.Services.CreateAsyncScope();
-        Assert.Equal(3, await scope.ServiceProvider.GetRequiredService<LapillosDb>().ModelCalls.CountAsync(c => c.Kind == RequestKind.Chat));
+        var calls = scope.ServiceProvider.GetRequiredService<LapillosDb>().ModelCalls.Where(c => c.JourneyId == Guid.Parse(id));
+        Assert.Equal(1, await calls.CountAsync(c => c.Kind == RequestKind.Chat));
+        Assert.Equal(2, await calls.CountAsync(c => c.Kind == RequestKind.ChatTopic));
+        // Costs show them apart.
+        var kinds = (await client.GetFromJsonAsync<JsonElement>($"/api/journeys/{id}/costs")).GetProperty("kinds").EnumerateArray()
+            .ToDictionary(k => k.GetProperty("kind").GetString()!, k => k.GetProperty("cost").GetProperty("calls").GetInt32());
+        Assert.Equal(1, kinds["chat"]);
+        Assert.Equal(2, kinds["chatTopic"]);
+        Assert.True(kinds["explore"] > 0);
 
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync($"{chat}/topic", new { words = "  ", entry })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest,
@@ -238,8 +246,9 @@ public sealed class ChatTests : IAsyncDisposable
             var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
             // Naming it is costed at the Concept the Chat is about, and its Start where it was written.
             Assert.True(await db.ModelCalls.AnyAsync(c => c.JourneyId == Guid.Parse(newId) && c.Kind == RequestKind.Explore));
-            // One reply, and the two namings.
-            Assert.Equal(3, await db.ModelCalls.CountAsync(c => c.JourneyId == Guid.Parse(id) && c.Kind == RequestKind.Chat));
+            // One reply, and the two namings, a kind of their own.
+            Assert.Equal(1, await db.ModelCalls.CountAsync(c => c.JourneyId == Guid.Parse(id) && c.Kind == RequestKind.Chat));
+            Assert.Equal(2, await db.ModelCalls.CountAsync(c => c.JourneyId == Guid.Parse(id) && c.Kind == RequestKind.ChatTopic));
         }
 
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync($"{chat}/journey", new { words = "  ", entry })).StatusCode);

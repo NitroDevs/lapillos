@@ -17,6 +17,10 @@ public enum RequestKind
     Picture,
     /// <summary>Replies to what a Person says in their own Chat at a Concept.</summary>
     Chat,
+    /// <summary>
+    /// Names what words selected in a Chat's reply stand for: a topic for the map, or the Start of a journey of their own.
+    /// </summary>
+    ChatTopic,
 }
 
 /// <param name="Path">Names of the Concepts leading here, starting at the root. Excludes this one.</param>

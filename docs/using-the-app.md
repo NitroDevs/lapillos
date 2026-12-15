@@ -224,12 +224,12 @@ may chat, including on a journey shared only to read; a public link can't.
   makes a reply start a few seconds later, and its passages make it dearer. The switch shows only on a journey written
   from Sources.
 - **A Concept from a reply:** with edit access, select words in a reply to explore them as a Concept of their own. One
-  naming call, counted as part of the Chat, names the topic and picks the explored Concept it fits under best, which may
+  naming call, a Model Call of the kind Chat topic, names the topic and picks the explored Concept it fits under best, which may
   be another than the one the Chat is about. It joins the map Unexplored there, with the Origin Chat, and leads to the
   Concept the map has when it has one by that name. A note below the reply says where it went, with Explore it now.
 - **A journey from a reply:** select words in a reply to start a journey of your own from them, apart from this map.
   Anyone who may chat may, even on a journey shared only to read, as it changes nothing in this one. One naming call,
-  counted as part of the Chat, names its Start. The new journey takes this journey's Sources, as far as you may use
+  of the kind Chat topic as for a topic, names its Start. The new journey takes this journey's Sources, as far as you may use
   them, and its goal when this journey is yours; it is tied to the Source item this Concept, or the nearest Concept
   above it, is tied to. Its Start is written straight away in the background, so it is ready to read when you open it,
   and costs what exploring a Start costs. The same words started from the same Concept again lead to the journey they
@@ -237,8 +237,9 @@ may chat, including on a journey shared only to read; a public link can't.
 - **What is kept:** both messages, once the reply is whole. A reply that fails, or is stopped by the time limit, keeps
   nothing, and the message goes back in the box. A reply still being written when the reader moves on carries on, and
   is there when they come back.
-- **What it costs:** each reply is a Model Call of the kind Chat, counted at the Concept, in the Person's own costs, and
-  against the writing limit like a Question.
+- **What it costs:** each reply is a Model Call of the kind Chat, and naming a topic or a journey from its words one of
+  the kind Chat topic, so Costs shows them apart. Both are counted at the Concept, in the Person's own costs, and against
+  the writing limit like a Question.
 - **When it goes:** with its Concept or its journey, when its Person is removed, or when they clear it. Before deleting
   a journey, its owner is told how many other People have Chats in it, never what they said.
 
@@ -265,6 +266,8 @@ In the web app:
   and doesn't leave the map.
 - **Clear chat…** asks first, as it can't be undone.
 - **Delete journey** says "2 other people have Chats in it, which go too." when they do.
+- **Costs** can show Chat replies and Topics named from a Chat apart, from the journey's `kinds`: see
+  [Knowing what it costs](costs-and-limits.md#knowing-what-it-costs).
 
 ## Journeys started from a Chat
 

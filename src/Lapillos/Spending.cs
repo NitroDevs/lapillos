@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -163,8 +164,14 @@ public record ConceptCostView(string ConceptId, CostView Cost);
 /// <summary>What one model cost.</summary>
 public record ModelCostView(string Provider, string Model, CostView Cost);
 
-/// <summary>What a Knowledge Journey has cost so far, in all and Concept by Concept.</summary>
-public record JourneyCostsView(CostView Total, IReadOnlyList<ConceptCostView> Concepts, IReadOnlyList<ModelCostView> Models);
+/// <summary>What one kind of request cost.</summary>
+/// <param name="Kind">Empty for calls recorded with no kind.</param>
+public record KindCostView([property: JsonConverter(typeof(CamelCaseEnum<RequestKind>))] RequestKind? Kind, CostView Cost);
+
+/// <summary>What a Knowledge Journey has cost so far, in all, Concept by Concept, by model and by kind of request.</summary>
+/// <param name="Kinds">Each kind of request's share, the dearest first.</param>
+public record JourneyCostsView(
+    CostView Total, IReadOnlyList<ConceptCostView> Concepts, IReadOnlyList<ModelCostView> Models, IReadOnlyList<KindCostView> Kinds);
 
 /// <summary>What the AI has cost the whole app, deleted journeys and Retries included.</summary>
 /// <param name="ThisMonth">Since the start of this calendar month, in UTC, as providers bill.</param>
@@ -249,7 +256,8 @@ public class Spending(IServiceScopeFactory scopes, ModelPrices prices, TimeProvi
         return new(
             await TotalAsync(calls, ct),
             [.. concepts.OrderBy(c => c.ConceptId).Select(c => new ConceptCostView(View.Id(c.ConceptId), c.Totals.ToView()))],
-            await ByModelAsync(calls, ct));
+            await ByModelAsync(calls, ct),
+            await ByKindAsync(calls, ct));
     }
 
     /// <summary>What the AI has cost the whole app, in all and this month, and each Person's share.</summary>
@@ -306,6 +314,16 @@ public class Spending(IServiceScopeFactory scopes, ModelPrices prices, TimeProvi
         (await calls.GroupBy(_ => 1).Select(g => new Totals(
             g.Sum(c => c.Cost ?? 0), g.Sum(c => c.InputTokens), g.Sum(c => c.OutputTokens), g.Count(), g.Count(c => c.Cost == null)))
             .SingleOrDefaultAsync(ct))?.ToView() ?? new(0, 0, 0, 0, 0);
+
+    private static async Task<IReadOnlyList<KindCostView>> ByKindAsync(IQueryable<ModelCall> calls, CancellationToken ct) =>
+        [.. (await calls.GroupBy(c => c.Kind).Select(g => new
+            {
+                g.Key,
+                Totals = new Totals(
+                    g.Sum(c => c.Cost ?? 0), g.Sum(c => c.InputTokens), g.Sum(c => c.OutputTokens), g.Count(), g.Count(c => c.Cost == null)),
+            }).ToListAsync(ct))
+            .OrderByDescending(k => k.Totals.Cost).ThenByDescending(k => k.Totals.Calls).ThenBy(k => k.Key?.ToString(), StringComparer.Ordinal)
+            .Select(k => new KindCostView(k.Key, k.Totals.ToView()))];
 
     private static async Task<IReadOnlyList<ModelCostView>> ByModelAsync(IQueryable<ModelCall> calls, CancellationToken ct) =>
         [.. (await calls.GroupBy(c => new { c.Provider, c.Model }).Select(g => new
