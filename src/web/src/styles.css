@@ -1986,9 +1986,22 @@ button:disabled {
   color: var(--ink-soft);
   font-size: 14.5px;
 }
+/* Being bridged: its dashes turn the blue of a Bridge's paths, with a slow pulse; not the ember of writing, as red
+   reads as a problem. */
 .loose[data-busy] .loose-stone {
+  border-width: 2px;
   border-color: var(--link);
-  animation: ember 1.5s ease-in-out infinite alternate;
+  animation: spanning 1.8s ease-in-out infinite alternate;
+}
+@keyframes spanning {
+  from {
+    box-shadow: 0 0 0 0 rgb(44 85 144 / 0.25);
+  }
+  to {
+    box-shadow:
+      0 0 0 4px rgb(44 85 144 / 0.18),
+      0 0 18px 2px rgb(44 85 144 / 0.22);
+  }
 }
 .bridge-steps {
   margin: 10px 0 0;
