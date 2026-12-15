@@ -1,8 +1,9 @@
 # One journey schema, written whole by import and in pieces by agents through an MCP server
 
 Proposed, 15 December 2026. Not built. From [issue 12](https://github.com/NitroDevs/lapillos/issues/12)
-([ideas](../ideas.md), Lapillos as an MCP server). Revised twice the same day after Sean's review: writing by agents
-matters more than reading, and the app checks a journey's shape, not whether what it says is true.
+([ideas](../ideas.md), Lapillos as an MCP server). Revised the same day after Sean's review: writing by agents
+matters more than reading, the app checks a journey's shape, not whether what it says is true, agents sign in with
+tokens to start, and the first step builds the schema, reading and writing together, behind settings.
 
 Lapillos serves the Model Context Protocol, so an agent in a reader's editor or terminal can work with their journeys.
 Three uses drive it:
@@ -66,9 +67,14 @@ Three uses drive it:
 
 - **One endpoint on the same server.** `/mcp`, with the protocol's Streamable HTTP transport, stateless (every request
   stands alone), answering as JSON with no event stream, through the official C# SDK's ASP.NET Core package at the
-  version of the `ModelContextProtocol.Core` the app already uses. Off unless `Mcp:Enabled` is true. No second program
-  and no stdio: agents in VS Code, Claude Code and Cursor reach a server by its address.
-- **An agent is a Person, through an Agent token** (still open: OAuth may come instead or beside, see Considered). A
+  version of the `ModelContextProtocol.Core` the app already uses. No second program and no stdio: agents in VS Code,
+  Claude Code and Cursor reach a server by its address.
+- **Two switches, both off by default, while it is worked on.** `Mcp:Enabled` turns on `/mcp`, tokens and the read
+  tools. `Mcp:Write` turns on the tools that write, as below; while it is off they aren't listed, and a `write` token
+  only reads. So reading can stay on while writing is changed, and an admin turns either off with no other change.
+  Until the switches go, the tools and the schema may change from one build to the next: agents ask `get_schema`
+  rather than keep a copy. Import is not behind them, as it works today and must go on reading every file it reads now.
+- **An agent is a Person, through an Agent token** (Sean's choice, to start; OAuth can come beside it later). A
   Person makes a token in the app, names it, and picks `read` or `write` and a life of 1 to 365 days (90 by default).
   It is shown once, kept only as a hash, and sent as `Authorization: Bearer`. Every call is that Person, with
   [Who may do what](../sign-in-and-sharing.md#who-may-do-what) unchanged: their own journeys and those shared with
@@ -127,13 +133,14 @@ back, as on a public link, unless the token was made to include it by a Person w
 agent sends what it reads to its own provider. No access without a token: public links stay the one way in without
 signing in. No sampling, where the server would ask the agent's model to write.
 
-## Order (Sean's to confirm)
+## Order
 
-Writing moves up. Reading alone gives an agent little, and an agent's own writing costs the app nothing:
+Sean's choice: the schema, reading and writing come together first, expected to need a few rounds, behind the two
+switches above.
 
 1. The published schema and the shared validator, with import moved onto it; tokens; the read tools; and the tools
    that write a journey's parts. The export for a repository.
-2. Asking the app's model to write through the agent, which spends.
+2. Asking the app's model to write through the agent, which spends, behind `Mcp:Write` as well.
 3. Resources and subscriptions, journey files listed from a Git Source, and OAuth if it is wanted.
 
 ## Considered
@@ -148,7 +155,7 @@ Writing moves up. Reading alone gives an agent little, and an agent's own writin
 - **OAuth, as the protocol's own authorization describes**: what hosted chat apps' connectors expect, with no token to
   copy. But it is an authorization server to build and keep, with client registration, consent and refresh, for a few
   People, and [ADR 0008](0008-invite-only-sign-in-with-one-time-links.md) left OAuth for later. Tokens work in the
-  editors and terminals issue 12 is about. Still open: OAuth could come later beside tokens.
+  editors and terminals issue 12 is about. Tokens first, then; OAuth could come later beside them.
 - **The session cookie, or the existing api with a token**: an agent would get every route, admin ones included, and
   the `X-Requested-With` defence against other sites would have to make room for it.
 - **A local stdio server that calls the api**: one more program to install and keep in step.
