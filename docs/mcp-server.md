@@ -65,6 +65,24 @@ from `.env` and gives Claude Code the `Authorization` header each time Claude Co
 A token belongs to the database it was made in: make another after switching `Database:Path`, such as to
 `data/agent.db` for testing.
 
+#### A first journey
+
+With the server connected, ask the agent for a journey about this repository, for example:
+
+```text
+build a journey for me
+
+journey topic: the Lapillos repository
+focus: the overall architecture of the project, primarily on the API side - key types, services, patterns, and architectural patterns
+
+let me know if you don't understand the best way to model those concepts into a journey and its topics
+
+limit yourself to 50 topics in the journey and branch off in whatever directions you think will help bring the most understand of the repo
+```
+
+The agent reads the code, then builds the journey with `start_journey`, `add_concept`, `add_section` and
+`add_cross_link`. It appears in the app's Library, where you carry on reading it.
+
 Before the MCP server reads a request, `/mcp` refuses:
 
 | Answer | Code | When |
