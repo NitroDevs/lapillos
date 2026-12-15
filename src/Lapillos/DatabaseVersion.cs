@@ -32,7 +32,7 @@ public static class DataVersion
     /// Version 25 keeps which journey was started from which Concept's Chat, in the database only. Version 26 keeps each
     /// journey's Loose topics and Bridges, in the database and in its file.
     /// </summary>
-    public const int Current = 26;
+    public const int Current = 27;
 }
 
 /// <summary>One step from a version of the database to the next. It is run on a copy, which replaces the database only

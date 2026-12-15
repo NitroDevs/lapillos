@@ -3,7 +3,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Lapillos;
 
 /// <summary>Who wrote a Version's text: a model, and its provider when that is known.</summary>
-public record WriterView(string Model, string? Provider);
+/// <param name="Agent">The agent that wrote it through the MCP server, with <paramref name="Model"/> as it said. Null for the app's model.</param>
+public record WriterView(string Model, string? Provider, AgentWriter? Agent = null);
 
 /// <summary>One of a Concept's texts: the one it has now, or one it had before it was written afresh.</summary>
 /// <param name="Current">True for the text the Concept has now.</param>
@@ -14,7 +15,9 @@ public record VersionView(int Version, bool Current, int Sections, DateTime Writ
 /// <summary>The texts a Concept has had, and can have again.</summary>
 public static class ConceptVersions
 {
-    private sealed record Row(int Version, int Position, DateTime WrittenAt, string Model, string? Provider);
+    private sealed record Row(
+        int Version, int Position, DateTime WrittenAt, string Model, string? Provider, string? AgentName, Guid? AgentReaderId,
+        string? AgentReader);
 
     /// <summary>
     /// Every Version of a Concept's text, newest first. Empty for a Concept with no text yet, and nothing when there is no
@@ -30,9 +33,9 @@ public static class ConceptVersions
         }
 
         var current = await concept.SelectMany(c => c.Sections)
-            .Select(s => new Row(s.Version, s.Position, s.WrittenAt, s.Model, s.Provider)).ToListAsync(ct);
+            .Select(s => new Row(s.Version, s.Position, s.WrittenAt, s.Model, s.Provider, s.AgentName, s.AgentReaderId, s.AgentReader)).ToListAsync(ct);
         var earlier = await concept.SelectMany(c => c.EarlierSections)
-            .Select(s => new Row(s.Version, s.Position, s.WrittenAt, s.Model, s.Provider)).ToListAsync(ct);
+            .Select(s => new Row(s.Version, s.Position, s.WrittenAt, s.Model, s.Provider, s.AgentName, s.AgentReaderId, s.AgentReader)).ToListAsync(ct);
         int? now = current.FirstOrDefault()?.Version;
         return [.. current.Concat(earlier)
             .GroupBy(r => r.Version)
@@ -40,7 +43,8 @@ public static class ConceptVersions
             .Select(v => v.OrderBy(r => r.Position).ToList())
             .Select(v => new VersionView(
                 v[0].Version, v[0].Version == now, v.Count, v[0].WrittenAt,
-                [.. v.Select(r => new WriterView(r.Model, r.Provider)).Distinct()]))];
+                [.. v.Select(r => new WriterView(
+                    r.Model, r.Provider, r.AgentName is null ? null : new AgentWriter(r.AgentName, r.AgentReaderId, r.AgentReader))).Distinct()]))];
     }
 
     /// <summary>The Sections of one Version of a Concept's text, in order, ready to show. Empty when there is no such Version.</summary>

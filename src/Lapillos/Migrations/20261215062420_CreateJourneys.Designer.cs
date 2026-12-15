@@ -11,14 +11,60 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Lapillos.Migrations;
 
 [DbContext(typeof(LapillosDb))]
-[Migration("20261215021541_CreateJourneys")]
-partial class _20261215021541_CreateJourneys
+[Migration("20261215062420_CreateJourneys")]
+partial class _20261215062420_CreateJourneys
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder.HasAnnotation("ProductVersion", "11.0.1");
+
+        modelBuilder.Entity("Lapillos.AgentToken", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Access")
+                    .IsRequired()
+                    .HasMaxLength(10)
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("ExpiresAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<bool>("IncludesPersonal")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime?>("LastUsedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("PersonId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("TokenHash")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("PersonId");
+
+                b.HasIndex("TokenHash")
+                    .IsUnique();
+
+                b.ToTable("AgentTokens");
+            });
 
         modelBuilder.Entity("Lapillos.Bridge", b =>
             {
@@ -512,6 +558,9 @@ partial class _20261215021541_CreateJourneys
                     .ValueGeneratedOnAdd()
                     .HasColumnType("INTEGER");
 
+                b.Property<Guid?>("AgentTokenId")
+                    .HasColumnType("TEXT");
+
                 b.Property<DateTime>("At")
                     .HasColumnType("TEXT");
 
@@ -551,6 +600,8 @@ partial class _20261215021541_CreateJourneys
                     .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
+
+                b.HasIndex("AgentTokenId");
 
                 b.HasIndex("At");
 
@@ -608,6 +659,11 @@ partial class _20261215021541_CreateJourneys
 
                 b.Property<string>("Title")
                     .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Visibility")
+                    .IsRequired()
+                    .HasMaxLength(10)
                     .HasColumnType("TEXT");
 
                 b.HasKey("Id");
@@ -747,6 +803,17 @@ partial class _20261215021541_CreateJourneys
                     .ValueGeneratedOnAdd()
                     .HasColumnType("INTEGER");
 
+                b.Property<string>("AgentName")
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("AgentReader")
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid?>("AgentReaderId")
+                    .HasColumnType("TEXT");
+
                 b.Property<int?>("ConceptId")
                     .HasColumnType("INTEGER");
 
@@ -772,6 +839,11 @@ partial class _20261215021541_CreateJourneys
 
                 b.Property<int>("Version")
                     .HasColumnType("INTEGER");
+
+                b.Property<string>("Visibility")
+                    .IsRequired()
+                    .HasMaxLength(10)
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("WrittenAt")
                     .HasColumnType("TEXT");
@@ -905,6 +977,15 @@ partial class _20261215021541_CreateJourneys
                 b.HasIndex("JourneyId", "PersonId");
 
                 b.ToTable("Visits");
+            });
+
+        modelBuilder.Entity("Lapillos.AgentToken", b =>
+            {
+                b.HasOne("Lapillos.Person", null)
+                    .WithMany()
+                    .HasForeignKey("PersonId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Lapillos.Bridge", b =>
@@ -1116,6 +1197,11 @@ partial class _20261215021541_CreateJourneys
 
         modelBuilder.Entity("Lapillos.ModelCall", b =>
             {
+                b.HasOne("Lapillos.AgentToken", null)
+                    .WithMany()
+                    .HasForeignKey("AgentTokenId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
                 b.HasOne("Lapillos.Concept", null)
                     .WithMany()
                     .HasForeignKey("ConceptId")

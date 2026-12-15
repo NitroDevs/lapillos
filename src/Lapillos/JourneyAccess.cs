@@ -51,6 +51,15 @@ public static class JourneyAccessCodes
 
     /// <summary>409: the journey is shared more widely than asked for, and sharing never narrows.</summary>
     public const string CantNarrow = "cantNarrow";
+
+    /// <summary>400: an export's <c>for</c> is something other than <c>repository</c>.</summary>
+    public const string ExportInvalid = "exportInvalid";
+
+    /// <summary>400: <c>visibility</c> is neither <c>public</c> nor <c>personal</c>.</summary>
+    public const string VisibilityInvalid = "visibilityInvalid";
+
+    /// <summary>409: the Passage comes from a personal Source, so it can't be made public.</summary>
+    public const string PersonalSource = "personalSource";
 }
 
 /// <summary>
@@ -118,42 +127,64 @@ public static class JourneyAccessRules
                 return Results.NotFound();
             }
 
-            var db = http.RequestServices.GetRequiredService<LapillosDb>();
-            var me = CurrentPerson.Of(http).Id;
-            var found = await db.Journeys.AsNoTracking().Where(j => j.Id == id)
-                .Select(j => new { j.OwnerId, j.Sharing, j.LockedById, j.LockedAt, j.LockedUntil })
-                .FirstOrDefaultAsync(http.RequestAborted);
-            var access = found is null ? JourneyAccess.None : Of(found.OwnerId, found.Sharing, me);
-            if (access == JourneyAccess.None)
+            var (access, refused) = await CheckAsync(
+                http.RequestServices.GetRequiredService<LapillosDb>(), http.RequestServices.GetRequiredService<TimeProvider>(),
+                id, CurrentPerson.Of(http).Id, need, heedLock ?? (need == JourneyAccess.Edit), http.RequestAborted);
+            if (refused is not null)
             {
-                return Results.NotFound();
-            }
-
-            if (access < need)
-            {
-                return need == JourneyAccess.Owner
-                    ? SignIn.Problem(StatusCodes.Status403Forbidden, JourneyAccessCodes.OwnerOnly, "Only the journey's owner can do that.")
-                    : SignIn.Problem(StatusCodes.Status403Forbidden, JourneyAccessCodes.ReadOnly,
-                        "This journey is shared with you to read, so it can't be changed.");
-            }
-
-            if (heedLock ?? (need == JourneyAccess.Edit))
-            {
-                var now = http.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
-                if (JourneyLocks.Of(found!.LockedById, found.LockedAt, found.LockedUntil, now) is { } held)
-                {
-                    if (held.ById != me)
-                    {
-                        return await JourneyLocks.LockedAsync(db, held, http.RequestAborted);
-                    }
-
-                    await JourneyLocks.RenewAsync(db, id, me, now, http.RequestAborted);
-                }
+                return refused.Status == StatusCodes.Status404NotFound
+                    ? Results.NotFound()
+                    : SignIn.Problem(refused.Status, refused.Code, refused.Message);
             }
 
             http.Items[Key] = access;
             return await next(context);
         });
+
+    /// <summary>Why a Person may not do something with a journey, as the api answers it.</summary>
+    public sealed record Refusal(int Status, string Code, string Message);
+
+    /// <summary>
+    /// What the Person may do with the journey, or why they may not do what they <paramref name="need"/>: 404 for a journey
+    /// they may not read, 403 <c>readOnly</c> or <c>ownerOnly</c>, and 423 <c>locked</c> under someone else's lock when it
+    /// is heeded. Their own lock is renewed. The api's routes and the MCP server's tools both check this way.
+    /// </summary>
+    public static async Task<(JourneyAccess Access, Refusal? Refused)> CheckAsync(
+        LapillosDb db, TimeProvider time, Guid id, Guid me, JourneyAccess need, bool heedLock, CancellationToken ct)
+    {
+        var found = await db.Journeys.AsNoTracking().Where(j => j.Id == id)
+            .Select(j => new { j.OwnerId, j.Sharing, j.LockedById, j.LockedAt, j.LockedUntil })
+            .FirstOrDefaultAsync(ct);
+        var access = found is null ? JourneyAccess.None : Of(found.OwnerId, found.Sharing, me);
+        if (access == JourneyAccess.None)
+        {
+            return (access, new(StatusCodes.Status404NotFound, "notFound", "There is no such journey that you may read."));
+        }
+
+        if (access < need)
+        {
+            return (access, need == JourneyAccess.Owner
+                ? new(StatusCodes.Status403Forbidden, JourneyAccessCodes.OwnerOnly, "Only the journey's owner can do that.")
+                : new(StatusCodes.Status403Forbidden, JourneyAccessCodes.ReadOnly,
+                    "This journey is shared with you to read, so it can't be changed."));
+        }
+
+        if (heedLock)
+        {
+            var now = time.GetUtcNow().UtcDateTime;
+            if (JourneyLocks.Of(found!.LockedById, found.LockedAt, found.LockedUntil, now) is { } held)
+            {
+                if (held.ById != me)
+                {
+                    return (access, await JourneyLocks.LockedRefusalAsync(db, held, ct));
+                }
+
+                await JourneyLocks.RenewAsync(db, id, me, now, ct);
+            }
+        }
+
+        return (access, null);
+    }
 
     /// <summary>What <see cref="RequireJourney"/> found the Person may do, on a route behind it.</summary>
     public static JourneyAccess Found(HttpContext http) =>

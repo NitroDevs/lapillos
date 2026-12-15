@@ -24,6 +24,8 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
 
     public DbSet<JourneyLink> JourneyLinks => Set<JourneyLink>();
 
+    public DbSet<AgentToken> AgentTokens => Set<AgentToken>();
+
     /// <summary>
     /// Loads the map of a Knowledge Journey, or nothing if it does not exist or the Person may not
     /// <paramref name="need"/> it. Text can be long, so only the Sections of the Concept <paramref name="withTextOf"/> are
@@ -173,6 +175,12 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
                 source.Property(u => u.Use).HasConversion<string>();
             });
             section.HasOne(s => s.Topic).WithMany().HasForeignKey("TopicId").OnDelete(DeleteBehavior.SetNull);
+            section.Property(s => s.Visibility).HasConversion<string>().HasMaxLength(10);
+            // The agent that wrote it, if one did. Its Person isn't a key, as a file's agent may be someone elsewhere.
+            section.Ignore(s => s.Agent);
+            section.Property(s => s.AgentName).HasMaxLength(AgentTokenLimits.MaxName);
+            section.Property(s => s.AgentReaderId);
+            section.Property(s => s.AgentReader).HasMaxLength(Readers.MaxName);
             section.HasMany(s => s.Highlights).WithOne().HasForeignKey("SectionId").IsRequired();
             section.HasMany(s => s.Passages).WithOne().HasForeignKey("SectionId").IsRequired();
             section.OwnsOne(s => s.Asset, asset =>
@@ -218,6 +226,7 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             passage.HasIndex("SectionId", nameof(Passage.Number)).IsUnique();
             passage.Property(p => p.SourceId).HasMaxLength(40);
             passage.Property(p => p.Presentation).HasConversion<string>();
+            passage.Property(p => p.Visibility).HasConversion<string>().HasMaxLength(10);
         });
         model.Entity<ModelCall>(call =>
         {
@@ -230,6 +239,8 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             // People are never deleted, only removed, so what they asked for stays theirs.
             call.HasOne<Person>().WithMany().HasForeignKey(c => c.PersonId).OnDelete(DeleteBehavior.Restrict);
             call.HasIndex(c => new { c.PersonId, c.At });
+            // Kept when the token is revoked, so that Costs can still show what agents asked for.
+            call.HasOne<AgentToken>().WithMany().HasForeignKey(c => c.AgentTokenId).OnDelete(DeleteBehavior.SetNull);
         });
         model.Entity<Person>(person =>
         {
@@ -318,6 +329,7 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             link.HasIndex(l => l.FromJourneyId);
             link.HasIndex(l => l.FromConceptId);
         });
+        AgentTokenModel.Configure(model);
         model.Entity<CrossLink>(link =>
         {
             link.ToTable("CrossLinks");

@@ -24,7 +24,43 @@ public enum ConceptOrigin
     Loose,
     /// <summary>A stone the model put between an explored Concept and a Loose topic, on a <see cref="Bridge"/>.</summary>
     Bridge,
+    /// <summary>
+    /// An agent added it through the MCP server, with an <see cref="AgentToken"/>. It is its Person's, as the reader's own
+    /// topics are.
+    /// </summary>
+    Agent,
 }
+
+/// <summary>
+/// Whether a Section or Passage may show on a public link. A Passage from a personal Source is always held back, whatever
+/// this says: it can hide more, never show what the Source keeps back.
+/// </summary>
+public enum Visibility
+{
+    /// <summary>Shows on a public link, unless its Source is personal.</summary>
+    Public,
+    /// <summary>
+    /// Kept off a public link: a Section is left out with its Passages, and a Passage keeps its title and reference but
+    /// not its text.
+    /// </summary>
+    Personal,
+}
+
+public static class Visibilities
+{
+    /// <summary>
+    /// Whether a Passage's text is kept back where personal text is: on a public link, in an export without personal text,
+    /// and from an agent whose token doesn't include it.
+    /// </summary>
+    public static bool KeptBack(this Passage p) =>
+        p.Visibility == Visibility.Personal || SourceCatalog.IsPersonal(p.SourceId, p.ItemKey);
+}
+
+/// <summary>The agent that wrote a Section through the MCP server, for its Person.</summary>
+/// <param name="Name">The name its <see cref="AgentToken"/> was given, such as "Claude Code".</param>
+/// <param name="ReaderId">The Person it wrote for. Empty in a file exported for a repository.</param>
+/// <param name="Reader">That Person's name when it wrote. Empty in a file exported for a repository.</param>
+public record AgentWriter(string Name, Guid? ReaderId, string? Reader);
 
 /// <summary>How far a <see cref="Bridge"/> may reach, as a range of Hops that <see cref="BridgeSettings"/> sets.</summary>
 public enum BridgeReach { Close, Middling, Far }
@@ -80,6 +116,9 @@ public partial class KnowledgeJourney
     public DateTime StartedAt { get; private set; }
     /// <summary>When the content last changed. Opening a Concept does not count.</summary>
     public DateTime UpdatedAt { get; private set; }
+
+    /// <summary>Records that what the journey holds changed now, as a change outside its own methods does.</summary>
+    public void Changed(DateTime now) => UpdatedAt = now;
     /// <summary>
     /// The ids of the Sources each Section is written from, in the order the reader chose them, which is the order their
     /// Passages are numbered in. Chosen when the journey starts.
@@ -376,10 +415,12 @@ public partial class KnowledgeJourney
     public void AddSection(
         Concept concept, string text, string model, DateTime now,
         IEnumerable<SectionSource>? sources = null, IEnumerable<Passage>? cited = null, Asset? asset = null, string? provider = null,
-        IEnumerable<Asset>? media = null)
+        IEnumerable<Asset>? media = null, AgentWriter? agent = null, Visibility visibility = Visibility.Public)
     {
         concept.Sections.Add(new Section(concept.Sections.Count, text, model, now)
         {
+            Agent = agent,
+            Visibility = visibility,
             Sources = [.. sources ?? []],
             Passages = [.. cited ?? []],
             Asset = asset,
@@ -737,6 +778,22 @@ public class Section(int position, string text, string model, DateTime writtenAt
     public List<Highlight> Highlights { get; private set; } = [];
     /// <summary>The Concept it was made into, so that it always leads to the same one. Empty until the reader asks.</summary>
     public Concept? Topic { get; set; }
+    /// <summary>Personal keeps it off a public link, with its Passages.</summary>
+    public Visibility Visibility { get; set; }
+    /// <summary>The agent that wrote it, when <see cref="Model"/> is what the agent said it was. Empty for the app's model.</summary>
+    public AgentWriter? Agent
+    {
+        get => AgentName is null ? null : new(AgentName, AgentReaderId, AgentReader);
+        init
+        {
+            AgentName = value?.Name;
+            AgentReaderId = value?.ReaderId;
+            AgentReader = value?.Reader;
+        }
+    }
+    internal string? AgentName { get; private set; }
+    internal Guid? AgentReaderId { get; private set; }
+    internal string? AgentReader { get; private set; }
 }
 
 /// <summary>One Section of a Concept's text, written afresh but not yet saved.</summary>
@@ -873,6 +930,11 @@ public class Passage(int number, string title, string? heading, string text, str
     /// <summary>A short handle to cite it by, such as a Zotero item's Better BibTeX key, <c>smith2024concrete</c>.</summary>
     public string? Handle { get; init; }
     public Presentation Presentation { get; init; }
+    /// <summary>
+    /// Personal keeps its text off a public link and out of an export without personal text. A Passage from a personal
+    /// Source is held back whatever this says.
+    /// </summary>
+    public Visibility Visibility { get; set; }
 
     /// <summary>The same Passage under another number, for when two Sources' Passages are given to the model together.</summary>
     public Passage Numbered(int number) => new(number, Title, Heading, Text, Locator, RetrievedAt)
@@ -882,6 +944,7 @@ public class Passage(int number, string title, string? heading, string text, str
         Byline = Byline,
         Handle = Handle,
         Presentation = Presentation,
+        Visibility = Visibility,
     };
 
     /// <summary>The same Passage with its text left out, for an export that keeps the reader's own Sources' text back.</summary>
@@ -892,5 +955,6 @@ public class Passage(int number, string title, string? heading, string text, str
         Byline = Byline,
         Handle = Handle,
         Presentation = Presentation,
+        Visibility = Visibility,
     };
 }

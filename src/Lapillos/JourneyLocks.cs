@@ -145,11 +145,15 @@ public static class JourneyLocks
     }
 
     /// <summary>423 <see cref="JourneyLockCodes.Locked"/>, naming who holds the lock.</summary>
-    public static async Task<IResult> LockedAsync(LapillosDb db, Held held, CancellationToken ct = default)
+    public static async Task<IResult> LockedAsync(LapillosDb db, Held held, CancellationToken ct = default) =>
+        SignIn.Problem(StatusCodes.Status423Locked, JourneyLockCodes.Locked, (await LockedRefusalAsync(db, held, ct)).Message);
+
+    /// <summary>The same refusal, for any caller to give in its own way.</summary>
+    public static async Task<JourneyAccessRules.Refusal> LockedRefusalAsync(LapillosDb db, Held held, CancellationToken ct = default)
     {
         var names = await JourneyAccessRules.NamesAsync(db, [held.ById], ct);
         string who = names.GetValueOrDefault(held.ById) is { Length: > 0 } name ? name : "Someone else";
-        return SignIn.Problem(StatusCodes.Status423Locked, JourneyLockCodes.Locked,
+        return new(StatusCodes.Status423Locked, JourneyLockCodes.Locked,
             $"{who} locked this journey for editing. Only they can change it until it is unlocked.");
     }
 }

@@ -46,10 +46,13 @@ public sealed class PublicLinkSettings
 /// </param>
 /// <param name="Since">When it was turned on.</param>
 /// <param name="PersonalText">
-/// Whether the journey cites the owner's own Sources, whose text the link leaves out, though the AI's text may still
-/// say what they said in other words.
+/// Whether the journey cites the owner's own Sources, or has Passages or Sections marked personal, whose text the link
+/// leaves out, though the AI's text may still say what they said in other words.
 /// </param>
-public record PublicLinkView(string Link, DateTime Since, bool PersonalText);
+/// <param name="AgentText">
+/// Whether an agent wrote any of its Sections, whose text may draw on code and notes the link doesn't show.
+/// </param>
+public record PublicLinkView(string Link, DateTime Since, bool PersonalText, bool AgentText = false);
 
 /// <summary>
 /// A journey as anyone with its public link sees it: the map of its explored Concepts, with nothing about the People who
@@ -193,7 +196,7 @@ public static class PublicLinks
             int id = JourneyEndpoints.IdOf(conceptId);
             var sections = await Find(db, token)
                 .SelectMany(j => j.Concepts).Where(c => c.Id == id && c.ExploredAt != null)
-                .SelectMany(c => c.Sections).OrderBy(s => s.Position)
+                .SelectMany(c => c.Sections).Where(s => s.Visibility == Visibility.Public).OrderBy(s => s.Position)
                 .Include(s => s.Passages)
                 .Include(s => s.Topic)
                 .Include(s => s.Highlights).ThenInclude(h => h.Topic)
@@ -209,7 +212,7 @@ public static class PublicLinks
     /// from the answer itself, it changes with anything the answer shows, however the journey changed, and needs nothing
     /// kept: the journey is read each time, so that a link turned off answers 404 at once.
     /// </summary>
-    private static IResult Tagged<T>(HttpContext http, T value)
+    internal static IResult Tagged<T>(HttpContext http, T value)
     {
         byte[] body = JsonSerializer.SerializeToUtf8Bytes(value, JourneyEndpoints.Json);
         string tag = $"\"{Base64Url.EncodeToString(SHA256.HashData(body).AsSpan(0, 16))}\"";
@@ -229,9 +232,13 @@ public static class PublicLinks
         var anchors = await db.Journeys.Where(j => j.Id == journeyId)
             .SelectMany(j => j.Concepts).Where(c => c.AnchorSourceId != null)
             .Select(c => new { SourceId = c.AnchorSourceId, ItemKey = c.AnchorKey }).Distinct().ToListAsync(ct);
-        bool personal = cited.Any(p => SourceCatalog.IsPersonal(p.SourceId, p.ItemKey))
+        var sections = db.Journeys.Where(j => j.Id == journeyId).SelectMany(j => j.Concepts).SelectMany(c => c.Sections);
+        bool marked = await sections.AnyAsync(s => s.Visibility == Visibility.Personal
+            || s.Passages.Any(p => p.Visibility == Visibility.Personal), ct);
+        bool agent = await sections.AnyAsync(s => s.AgentName != null, ct);
+        bool personal = marked || cited.Any(p => SourceCatalog.IsPersonal(p.SourceId, p.ItemKey))
             || anchors.Any(a => SourceCatalog.IsPersonal(a.SourceId, a.ItemKey));
-        return new(Link(settings, token), since, personal);
+        return new(Link(settings, token), since, personal, agent);
     }
 
     /// <summary>The journey with this public link, while its owner hasn't been removed.</summary>
@@ -301,17 +308,20 @@ public static class PublicLinks
     };
 
     /// <summary>
-    /// A Section as anyone may see it: a Passage from the owner's own Sources keeps its title but not its text, a picture,
-    /// sound, film or document from them is left out, and a topic leads somewhere only once it has been explored.
+    /// A Section as anyone may see it: a Passage from the owner's own Sources, or marked personal, keeps its title but not
+    /// its text, a picture, sound, film or document from them is left out, and a topic leads somewhere only once it has
+    /// been explored. An agent's Section says which agent wrote it, but not for whom. A Section marked personal is never
+    /// asked for here.
     /// </summary>
     private static SectionView PublicSection(Section s)
     {
         var view = View.Of(s);
         return view with
         {
-            Passages = [.. s.Passages.OrderBy(p => p.Number).Select(p => SourceCatalog.IsPersonal(p.SourceId, p.ItemKey)
+            Passages = [.. s.Passages.OrderBy(p => p.Number).Select(p => p.KeptBack()
                 ? View.Of(p) with { Text = "", TextKeptBack = true }
                 : View.Of(p))],
+            Agent = s.Agent is { } agent ? agent with { ReaderId = null, Reader = null } : null,
             Asset = s.Asset is { } asset && !SourceCatalog.IsPersonal(asset.SourceId, asset.Key) ? view.Asset : null,
             Media = View.Of(s.Media.Where(m => !SourceCatalog.IsPersonal(m.SourceId, m.Key))),
             Topic = s.Topic?.ExploredAt is null ? null : view.Topic,

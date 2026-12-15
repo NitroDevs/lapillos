@@ -5,9 +5,23 @@ using System.Text.RegularExpressions;
 namespace Lapillos;
 
 /// <summary>Why a file can't be imported, said so that the reader knows what to do.</summary>
-public record ImportProblem(string Message);
+/// <param name="Message">The first problem, as older clients show it.</param>
+/// <param name="Problems">Every problem found, each with where it is in the file, as a path in the journey schema.</param>
+public record ImportProblem(string Message, IReadOnlyList<ProblemAt>? Problems = null);
 
-public class ImportException(string message) : Exception(message);
+/// <summary>One problem with a journey, or part of one, and where it is.</summary>
+/// <param name="Path">Where it is, such as <c>$.concepts[3].sections[0].passages[1]</c>. <c>$</c> is the whole file.</param>
+public record ProblemAt(string Path, string Message);
+
+/// <summary>A journey, or part of one, that can't be taken, with every problem found.</summary>
+public class ImportException(string message, string path = "$") : Exception(message)
+{
+    /// <summary>Where the first problem is, from the part that was being read.</summary>
+    public string Path { get; } = path;
+
+    /// <summary>Every problem found. Just the one, at <see cref="Path"/>, unless more were collected.</summary>
+    public IReadOnlyList<ProblemAt> Problems { get; init; } = [new(path, message)];
+}
 
 /// <summary>
 /// Makes a new Knowledge Journey from one that another reader exported, so that journeys can be shared. The file may
@@ -85,7 +99,7 @@ public static partial class JourneyImport
         }
         catch (ImportException e)
         {
-            return Results.Json(new ImportProblem(e.Message), JourneyEndpoints.Json, statusCode: StatusCodes.Status400BadRequest);
+            return Results.Json(new ImportProblem(e.Message, e.Problems), JourneyEndpoints.Json, statusCode: StatusCodes.Status400BadRequest);
         }
 
         static IResult TooLarge() => Results.Json(
@@ -152,7 +166,9 @@ public static partial class JourneyImport
         }
         catch (JsonException e)
         {
-            throw new ImportException(e.Path is { Length: > 1 } path ? $"{Damaged} The problem is at {path}." : Damaged);
+            throw e.Path is { Length: > 1 } path
+                ? new ImportException($"{Damaged} The problem is at {path}.", path)
+                : new ImportException(Damaged);
         }
     }
 
@@ -201,61 +217,40 @@ public static partial class JourneyImport
 
         var concepts = new Dictionary<string, Concept>(StringComparer.Ordinal);
         var explored = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var part in file.Concepts)
+        // Every problem is collected, part by part. A Concept under one that can't be taken isn't checked further, as
+        // its only problem would be its parent's.
+        var problems = new List<ProblemAt>();
+        var failed = new HashSet<string>(StringComparer.Ordinal);
+        for (int index = 0; index < file.Concepts.Count; index++)
         {
-            string name = Text(part.Name, Short, "A Concept's name", required: true);
-            int longest = part.Origin == ConceptOrigin.Start ? MapLimits.StartName : MapLimits.Name;
-            Require(MapLimits.Fits(name, longest),
-                $"A Concept's name in the file is longer than {longest} characters, runs over more than one line, or holds a web address.");
-            Require(part.Id.Length is > 0 and <= 50 && !concepts.ContainsKey(part.Id), $"The Concept \"{name}\" has no id of its own in the file.");
-            Require(Enum.IsDefined(part.Origin) && Enum.IsDefined(part.Status), $"The Concept \"{name}\" has an Origin or Status Lapillos doesn't know.");
-
-            Concept? parent = null;
-            if (concepts.Count == 0)
+            var part = file.Concepts[index];
+            if (part.ParentId is { } parentId && failed.Contains(parentId))
             {
-                Require(part.ParentId is null && part.Origin == ConceptOrigin.Start, "The file's first Concept must be where the journey starts.");
+                failed.Add(part.Id);
+                continue;
             }
-            else
+
+            if (!Collect(problems, $"$.concepts[{index}]", () => AddConcept(part, journey, concepts, explored, bridges, looseTopics, joinedLoose)))
             {
-                Require(part.ParentId is not null && part.Origin != ConceptOrigin.Start, "The file has more than one Concept where the journey starts.");
-                Require(concepts.TryGetValue(part.ParentId!, out parent), $"The Concept \"{name}\" leads from a Concept that isn't before it in the file.");
+                failed.Add(part.Id);
             }
-            Require(part.Side is 1 or -1 && part.Tone is >= 0 and <= 5, $"The Concept \"{name}\" has no place on the map.");
-
-            bool reading = part.Status == ExplorationStatus.Reading;
-            Require(
-                reading ? part.Sections.Count is > 0 and <= MaxSections : part.Status == ExplorationStatus.Unexplored && part.Sections.Count == 0,
-                $"The Concept \"{name}\" must have text if it was explored, and none if it wasn't.");
-            Require(!reading || explored.Add(Concept.KeyOf(name)), $"The Concept \"{name}\" is explored twice in the file.");
-
-            var (bridge, loose) = BridgeOf(part, name, parent, concepts, bridges, looseTopics, joinedLoose);
-            var concept = new Concept(name, Line(part.Why, MapLimits.Why, $"Why \"{name}\" was suggested"), Utc(part.SuggestedAt))
-            {
-                Parent = parent,
-                BridgeId = bridge?.Id,
-                HopLabel = bridge is null ? null : Line(part.HopLabel ?? "", MapLimits.Label, $"How \"{name}\" is reached", required: true),
-                LooseTopicId = loose?.Id,
-                Origin = part.Origin,
-                Side = part.Side,
-                Tone = part.Tone,
-                Reader = Concept.IsReaders(part.Origin) ? ReaderOf(part.Reader) : null,
-                Summary = Line(part.Summary, MapLimits.Summary, $"The summary of \"{name}\""),
-                OpenedAt = part.OpenedAt is { } opened ? Utc(opened) : null,
-                AnchorSourceId = AnchorOf(part.Anchor, name)?.SourceId,
-                AnchorKey = part.Anchor?.ItemKey,
-                OtherNames = OtherNamesOf(part.OtherNames, name),
-            };
-            concepts[part.Id] = concept;
-            journey.Concepts.Add(concept);
         }
 
         // Sections next, as they lead to Concepts anywhere on the map.
-        foreach (var part in file.Concepts)
+        for (int index = 0; index < file.Concepts.Count; index++)
         {
-            var concept = concepts[part.Id];
-            foreach (var (section, position) in part.Sections.OrderBy(s => s.Position).Select((s, i) => (s, i)))
+            var part = file.Concepts[index];
+            if (!concepts.TryGetValue(part.Id, out var concept) || failed.Contains(part.Id))
             {
-                concept.Sections.Add(SectionFrom(section, position, concept, concepts, mayLink));
+                continue;
+            }
+
+            var ordered = part.Sections.Select((s, i) => (Section: s, Index: i)).OrderBy(s => s.Section.Position).ToList();
+            for (int position = 0; position < ordered.Count; position++)
+            {
+                var (section, at) = ordered[position];
+                Collect(problems, $"$.concepts[{index}].sections[{at}]",
+                    () => concept.Sections.Add(SectionFrom(section, position, concept, concepts, mayLink)));
             }
 
             if (concept.Sections.Count > 0)
@@ -274,25 +269,110 @@ public static partial class JourneyImport
         }
 
         var joined = new HashSet<(Concept, Concept)>();
-        foreach (var link in file.CrossLinks)
+        for (int index = 0; index < file.CrossLinks.Count; index++)
         {
-            var from = Find(concepts, link.From, "A Cross-link");
-            var to = Find(concepts, link.To, "A Cross-link");
-            Require(from != to && joined.Add((from, to)) && joined.Add((to, from)), "Two Concepts are joined by a Cross-link twice, or one to itself.");
-            journey.CrossLinks.Add(new CrossLink(Line(link.Label, MapLimits.Label, "A Cross-link's label", required: true), Utc(link.CreatedAt))
+            var link = file.CrossLinks[index];
+            Collect(problems, $"$.crossLinks[{index}]", () =>
             {
-                From = from,
-                To = to,
+                var from = Find(concepts, link.From, "A Cross-link");
+                var to = Find(concepts, link.To, "A Cross-link");
+                Require(from != to && joined.Add((from, to)) && joined.Add((to, from)), "Two Concepts are joined by a Cross-link twice, or one to itself.");
+                journey.CrossLinks.Add(new CrossLink(Line(link.Label, MapLimits.Label, "A Cross-link's label", required: true), Utc(link.CreatedAt))
+                {
+                    From = from,
+                    To = to,
+                });
             });
         }
 
-        foreach (var visit in file.Visits)
+        for (int index = 0; index < file.Visits.Count; index++)
         {
-            journey.Visits.Add(new Visit(Utc(visit.At)) { Concept = Find(concepts, visit.ConceptId, "A Visit"), PersonId = journey.OwnerId });
+            var visit = file.Visits[index];
+            Collect(problems, $"$.visits[{index}]", () => journey.Visits.Add(
+                new Visit(Utc(visit.At)) { Concept = Find(concepts, visit.ConceptId, "A Visit"), PersonId = journey.OwnerId }));
         }
 
-        var lastRead = file.Journey.LastReadConceptId is { } id ? Find(concepts, id, "Where reading stopped") : null;
+        Concept? lastRead = null;
+        if (file.Journey.LastReadConceptId is { } id)
+        {
+            Collect(problems, "$.journey.lastReadConceptId", () => lastRead = Find(concepts, id, "Where reading stopped"));
+        }
+
+        if (problems.Count > 0)
+        {
+            throw new ImportException(problems[0].Message, problems[0].Path) { Problems = problems };
+        }
+
         return (journey, lastRead);
+    }
+
+    /// <summary>
+    /// Runs one part's checks, and keeps its problem, with the part's path in front of any path the problem has within it.
+    /// </summary>
+    /// <returns>Whether the part was taken.</returns>
+    private static bool Collect(List<ProblemAt> problems, string path, Action read)
+    {
+        try
+        {
+            read();
+            return true;
+        }
+        catch (ImportException e)
+        {
+            problems.AddRange(e.Problems.Select(p => p with { Path = p.Path == "$" ? path : path + p.Path.TrimStart('$') }));
+            return false;
+        }
+    }
+
+    private static void AddConcept(
+        JourneyExport.ConceptPart part, KnowledgeJourney journey, Dictionary<string, Concept> concepts, HashSet<string> explored,
+        Dictionary<string, (JourneyExport.BridgePart Part, Bridge? Made)> bridges, Dictionary<string, LooseTopic> looseTopics,
+        HashSet<string> joinedLoose)
+    {
+        string name = Text(part.Name, Short, "A Concept's name", required: true);
+        int longest = part.Origin == ConceptOrigin.Start ? MapLimits.StartName : MapLimits.Name;
+        Require(MapLimits.Fits(name, longest),
+            $"A Concept's name in the file is longer than {longest} characters, runs over more than one line, or holds a web address.");
+        Require(part.Id.Length is > 0 and <= 50 && !concepts.ContainsKey(part.Id), $"The Concept \"{name}\" has no id of its own in the file.");
+        Require(Enum.IsDefined(part.Origin) && Enum.IsDefined(part.Status), $"The Concept \"{name}\" has an Origin or Status Lapillos doesn't know.");
+
+        Concept? parent = null;
+        if (concepts.Count == 0)
+        {
+            Require(part.ParentId is null && part.Origin == ConceptOrigin.Start, "The file's first Concept must be where the journey starts.");
+        }
+        else
+        {
+            Require(part.ParentId is not null && part.Origin != ConceptOrigin.Start, "The file has more than one Concept where the journey starts.");
+            Require(concepts.TryGetValue(part.ParentId!, out parent), $"The Concept \"{name}\" leads from a Concept that isn't before it in the file.");
+        }
+        Require(part.Side is 1 or -1 && part.Tone is >= 0 and <= 5, $"The Concept \"{name}\" has no place on the map.");
+
+        bool reading = part.Status == ExplorationStatus.Reading;
+        Require(
+            reading ? part.Sections.Count is > 0 and <= MaxSections : part.Status == ExplorationStatus.Unexplored && part.Sections.Count == 0,
+            $"The Concept \"{name}\" must have text if it was explored, and none if it wasn't.");
+        Require(!reading || explored.Add(Concept.KeyOf(name)), $"The Concept \"{name}\" is explored twice in the file.");
+
+        var (bridge, loose) = BridgeOf(part, name, parent, concepts, bridges, looseTopics, joinedLoose);
+        var concept = new Concept(name, Line(part.Why, MapLimits.Why, $"Why \"{name}\" was suggested"), Utc(part.SuggestedAt))
+        {
+            Parent = parent,
+            BridgeId = bridge?.Id,
+            HopLabel = bridge is null ? null : Line(part.HopLabel ?? "", MapLimits.Label, $"How \"{name}\" is reached", required: true),
+            LooseTopicId = loose?.Id,
+            Origin = part.Origin,
+            Side = part.Side,
+            Tone = part.Tone,
+            Reader = Concept.IsReaders(part.Origin) ? ReaderOf(part.Reader) : null,
+            Summary = Line(part.Summary, MapLimits.Summary, $"The summary of \"{name}\""),
+            OpenedAt = part.OpenedAt is { } opened ? Utc(opened) : null,
+            AnchorSourceId = AnchorOf(part.Anchor, name)?.SourceId,
+            AnchorKey = part.Anchor?.ItemKey,
+            OtherNames = OtherNamesOf(part.OtherNames, name),
+        };
+        concepts[part.Id] = concept;
+        journey.Concepts.Add(concept);
     }
 
     private static Dictionary<string, LooseTopic> LooseTopicsFrom(IReadOnlyList<JourneyExport.LooseTopicPart>? parts, KnowledgeJourney journey)
@@ -382,11 +462,20 @@ public static partial class JourneyImport
         {
             Sources = used,
             Provider = part.Provider is null ? null : Line(part.Provider, 100, $"{about}'s provider", required: true),
-            Passages = [.. part.Passages.Select(p =>
+            Passages = [.. part.Passages.Select((p, i) =>
             {
-                Require(p.Number > 0 && numbers.Add(p.Number), $"{about} cites two Passages by one number.");
-                return PassageFrom(p, about, mayLink);
+                try
+                {
+                    Require(p.Number > 0 && numbers.Add(p.Number), $"{about} cites two Passages by one number.");
+                    return PassageFrom(p, about, mayLink);
+                }
+                catch (ImportException e)
+                {
+                    throw new ImportException(e.Message, $"$.passages[{i}]");
+                }
             })],
+            Visibility = VisibilityOf(part.Visibility, about),
+            Agent = AgentOf(part.Agent, about),
             Asset = part.Asset is null ? null : AssetFrom(part.Asset, about),
             Media = [.. MediaFrom(part.Media, about)],
             Topic = part.TopicId is null ? null : Find(concepts, part.TopicId, about),
@@ -435,7 +524,8 @@ public static partial class JourneyImport
         Require(!zotero || p.ItemKey is null || ZoteroClient.ItemKey().IsMatch(p.ItemKey), $"{about} cites a Zotero item by a key Zotero wouldn't give.");
         Require(source != KenticoDocsSource.Id || p.ItemKey is null || KenticoDocsSource.IsPath(p.ItemKey), problem);
         Require(source != GitRepositorySource.Id || GitRepositorySource.IsPassage(p.ItemKey, p.Locator), problem);
-        bool personal = SourceCatalog.IsPersonal(source, p.ItemKey);
+        var visibility = VisibilityOf(p.Visibility, about);
+        bool personal = SourceCatalog.IsPersonal(source, p.ItemKey) || visibility == Visibility.Personal;
         string? itemKey = Optional(p.ItemKey, MapLimits.ItemKey, "A Passage's key");
         if (SourceCatalog.Find(source!)?.LinksCheckedWhenStored == true && mayLink?.Invoke(source!, itemKey) != true)
         {
@@ -455,8 +545,24 @@ public static partial class JourneyImport
             Byline = Optional(p.Byline ?? p.Reference, Short, "A Passage's byline"),
             Handle = Optional(p.Handle ?? p.CitationKey, Short, "A citation key"),
             Presentation = p.Presentation,
+            Visibility = visibility,
         };
     }
+
+    /// <summary>Public when the file says nothing, as in files before version 27.</summary>
+    private static Visibility VisibilityOf(Visibility? visibility, string about)
+    {
+        Require(visibility is null || Enum.IsDefined(visibility.Value), $"{about} has a visibility Lapillos doesn't know.");
+        return visibility ?? Visibility.Public;
+    }
+
+    /// <summary>
+    /// The agent the file says wrote a Section, as the file's claim. Who it wrote for stays a name: the Person it names
+    /// is someone on the server it came from.
+    /// </summary>
+    private static AgentWriter? AgentOf(AgentWriter? agent, string about) => agent is null
+        ? null
+        : new(Line(agent.Name ?? "", AgentTokenLimits.MaxName, $"The agent that wrote {about}", required: true), null, ReaderOf(agent.Reader));
 
     /// <summary>
     /// Only an image of Wikimedia's, as the server itself would have found it. Its file page's address is built again
