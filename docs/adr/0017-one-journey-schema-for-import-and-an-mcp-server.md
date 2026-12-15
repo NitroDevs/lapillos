@@ -18,9 +18,10 @@ Three uses drive it:
 ## One schema, two ways in
 
 - **A journey and its parts have one published schema**: the journey, Concept, Section, Passage (a citation's
-  material), Cross-link, anchor and Asset, as the journey file has them today. It is a JSON Schema in the repository,
-  versioned with the data version ([ADR 0002](0002-one-version-for-database-and-journey-files.md)), and a test fails
-  when it drifts from the server's own types. The web app, the docs and agents read the same contract.
+  material), Cross-link, anchor and Asset, as the journey file has them today, with the visibility below. It is a JSON
+  Schema in the repository, versioned with the data version
+  ([ADR 0002](0002-one-version-for-database-and-journey-files.md)), and a test fails when it drifts from the server's
+  own types. The web app, the docs and agents read the same contract.
 - **Import writes a whole journey at once; the MCP server writes the same shapes in pieces, live.** Both go through one
   validator and the same app logic that saves a journey, so a Concept an agent adds is the same record a file's would
   be. Import stays what it is, a journey from a file, and the MCP server is the live way in to the same thing.
@@ -58,10 +59,26 @@ Three uses drive it:
 - **The app carries on from it.** Exploring an agent's topic, Tell me more and Questions are written by the app's model
   as on any Concept, with the agent's Sections as earlier text. Writing afresh writes a Concept's agent Sections with
   the app's model and keeps the agent's as an earlier Version.
-- **Public links treat it as the model's text** (Sean's to confirm). A public link shows an agent's Sections, with
-  Passages from personal Sources kept back as for every Section. While any agent text is in the journey, the public
-  link switch says, as for personal Passages today, that the agent may have drawn on code and notes the page doesn't
-  show. The other choice is to leave agent text off a public link until the owner turns it on.
+- **Public links show it as they show the model's text** (Sean's choice). A public link is turned on per journey, and
+  what it holds back is decided per Passage: today, a Passage from a personal Source keeps its title and reference and
+  loses its text, while the written text always shows. An agent's Sections show the same way, marked as the agent's.
+  The public link switch already warns the owner that the model's text may paraphrase personal Passages; it also says
+  so of agent text, which may draw on code and notes the page doesn't show.
+- **Visibility is part of the schema, on Passages and on Sections** (Sean's choice), so whoever writes a journey can say
+  what stays off a public link, from what they know outside Lapillos. Each is `public` or `personal`:
+  - A `personal` Passage keeps its title and reference on a public link and holds back its text (`textKeptBack`),
+    exactly as a personal Source's Passage does today.
+  - A `personal` Section is left out of a public link altogether, with its Passages.
+  - A Passage from a personal Source, such as Zotero or a folder on the server, is always held back, whatever its field
+    says: the field can hide more, never show what the Source keeps back. A Passage of a public Source, such as a GitHub
+    repository or Wikipedia, follows its field.
+  - An agent must give the field on every Passage and Section it writes, with no default, so one that forgets is refused
+    rather than leaking or hiding by surprise. Import and export carry it. A file from before the field has none, and
+    its Passages and Sections are read as today: public unless their Source is personal. The app's own model writes
+    `public`, its Passages following their Source as now.
+  - The owner can change either field in the app, and an agent with a `write` token can on the agent's own parts.
+  - Personal parts still count as personal text for an export that leaves out personal text, so a file meant for a
+    repository leaves them out.
 
 ## How agents reach it
 
@@ -168,10 +185,12 @@ switches above.
   ([ADR 0010](0010-trusted-websites-and-mcp-servers-as-sources.md)).
 - `JourneyImport`'s checks move into a validator shared with the MCP tools, and import reports every problem, not the
   first.
-- New glossary terms: Agent token, and Agent among the Origins; a Section's writer can be an agent. The database gains
-  tokens, the token on a Model Call and the agent as a writer; the journey file and its schema gain the Agent Origin
-  and the writer. The data version goes up when it is built, with no upgrade. Tokens stay out of journey files.
+- New glossary terms: Agent token, and Agent among the Origins; a Section's writer can be an agent; Passages and
+  Sections have a visibility. The database gains tokens, the token on a Model Call, the agent as a writer and the two
+  visibility fields; the journey file and its schema gain the Agent Origin, the writer and visibility. The data version
+  goes up when it is built, with no upgrade. Tokens stay out of journey files.
 - The web app gains the Person's tokens, to make, copy once and revoke, People shows each Person's count, the card and
-  map mark agent text, and an open journey shows Concepts an agent adds without a reload.
+  map mark agent text, the owner can mark a Passage or Section personal or public, the public link switch's warning
+  names agent text, and an open journey shows Concepts an agent adds without a reload.
 - Deploying with Access needs a policy that lets `/mcp` past Cloudflare's login. [Deploying](../deploying.md) will say
   how; the server's own check still turns away anything without a token.
