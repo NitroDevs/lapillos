@@ -195,7 +195,7 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
             }, JsonSerializerOptions.Web);
         }
 
-        var hops = Regex.Match(input, @"^Hops: (?:exactly (\d+)|from (\d+) to \d+)", RegexOptions.Multiline, TimeSpan.FromSeconds(1));
+        var hops = Regex.Match(input, @"^Hops: (?:at most (\d+)|from (\d+) to \d+)", RegexOptions.Multiline, TimeSpan.FromSeconds(1));
         int count = int.Parse(hops.Groups[1].Success ? hops.Groups[1].Value : hops.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
         var start = Regex.Match(input, @"^Start at: (\d+)$", RegexOptions.Multiline, TimeSpan.FromSeconds(1));
         var taken = Regex.Matches(input, @"^\d+\. (.+?)(?: — | Under: |$)", RegexOptions.Multiline, TimeSpan.FromSeconds(1))

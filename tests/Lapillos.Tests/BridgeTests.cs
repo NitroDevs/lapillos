@@ -173,7 +173,7 @@ public sealed class BridgeTests : IAsyncDisposable
     [Theory]
     [InlineData(0)]
     [InlineData(3)]
-    public void A_Bridge_of_more_or_fewer_Hops_than_asked_for_is_refused(int count)
+    public void A_Bridge_of_no_Hops_or_more_than_its_reach_allows_is_refused(int count)
     {
         var journey = KnowledgeJourney.Start("Lava", People.Owner, DateTime.UtcNow);
         var loose = journey.AddLooseTopic("Magma chamber", null, DateTime.UtcNow, null, People.Owner);
@@ -181,6 +181,18 @@ public sealed class BridgeTests : IAsyncDisposable
         string json = JsonSerializer.Serialize(new { from = 1, hops, noBridge = "" });
 
         Assert.Throws<LanguageModelException>(() => BridgePlans.Read(json, [journey.Root], loose, null, (1, 2)));
+    }
+
+    [Fact]
+    public void A_nearer_Loose_topic_gets_a_shorter_Bridge_than_its_reach_aims_for()
+    {
+        var journey = KnowledgeJourney.Start("Lava", People.Owner, DateTime.UtcNow);
+        var loose = journey.AddLooseTopic("Magma chamber", null, DateTime.UtcNow, null, People.Owner);
+        string json = JsonSerializer.Serialize(new { from = 1, hops = new[] { new { name = "Magma chamber", label = "is fed by", why = "w" } }, noBridge = "" });
+
+        var planned = BridgePlans.Read(json, [journey.Root], loose, null, (4, 6));
+
+        Assert.Equal(["Magma chamber"], planned.Hops.Select(h => h.Name));
     }
 
     [Fact]
