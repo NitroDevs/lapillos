@@ -24,7 +24,7 @@ export function citationParts(text: string): CitationPart[] {
 /** The link to a Passage's article, only if it leads where the server says Passages come from. */
 export const safeLink = (url: string | null | undefined) =>
   url &&
-  /^https:\/\/(en\.wikipedia\.org|docs\.kentico\.com|github\.com)\/[^\s]*$/.test(
+  /^https:\/\/(en\.wikipedia\.org|docs\.kentico\.com|github\.com|app\.plex\.tv)\/[^\s]*$/.test(
     url,
   )
     ? url
@@ -221,7 +221,42 @@ const SOURCE_WORDS: Record<string, SourceWords> = {
     one: "document",
     many: "documents",
   },
+  plex: {
+    name: "your Plex library",
+    subject: "Your Plex library",
+    drawOn: "your Plex library",
+    one: "title",
+    many: "titles",
+  },
 };
+
+/** What a link to a Passage or an item says, fixed for each Source, never the link itself. */
+export const openLabel = (sourceId: string) =>
+  sourceId === "plex"
+    ? "Open in Plex"
+    : `Open on ${wordsFor(sourceId).subject}`;
+
+/** A Record's `Label: value` lines, as a small table, with its Summary apart, as ordinary text below. */
+export function recordOf(text: string): {
+  rows: [string, string][];
+  summary: string | null;
+} {
+  const rows: [string, string][] = [];
+  let summary: string | null = null;
+  for (const line of text.split("\n")) {
+    // The Summary comes last, and runs on to the end.
+    if (summary !== null) {
+      summary = `${summary}\n${line}`;
+      continue;
+    }
+    const at = line.indexOf(": ");
+    const label = at > 0 ? line.slice(0, at).trim() : "";
+    const value = (at > 0 ? line.slice(at + 2) : line).trim();
+    if (label === "Summary") summary = value;
+    else if (value) rows.push([label, value]);
+  }
+  return { rows, summary: summary?.trim() || null };
+}
 export const wordsFor = (id: string): SourceWords =>
   SOURCE_WORDS[id] ?? {
     name: id,

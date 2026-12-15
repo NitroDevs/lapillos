@@ -9,12 +9,14 @@ import {
   onSignInExpired,
   saveDefaultSources,
   startJourney,
+  type ItemAnchor,
   type JourneyView,
   type LibraryPage,
   type ModelView,
   type SourceManifest,
 } from "./ai";
 import { Canvas } from "./Canvas";
+import { wordsFor } from "./citations";
 import { choosePicture, pictureIn, type ChosenPicture } from "./picture";
 import { StillGround } from "./Ground";
 import { GoalField } from "./JourneyGoal";
@@ -25,6 +27,7 @@ import { Models } from "./Models";
 import { addressOfLibrary, ago, conceptCount, libraryIn } from "./shelf";
 import { prefersReducedMotion } from "./motion";
 import { useIsAdmin } from "./SignIn";
+import { PlexStatus, StartFromItem } from "./SourceItems";
 
 /** How many journeys the start page offers to pick up again. The rest are in the Library. */
 const LATEST = 4;
@@ -104,8 +107,9 @@ export function App() {
     sources: string[],
     picture?: ChosenPicture,
     goal?: string,
+    anchor?: ItemAnchor,
   ) => {
-    if ((!concept.trim() && !picture) || opening) return;
+    if ((!concept.trim() && !picture && !anchor) || opening) return;
     setError(null);
     setOpening(true);
     try {
@@ -114,6 +118,7 @@ export function App() {
         sources,
         picture?.upload,
         goal,
+        anchor,
       );
       history.pushState(null, "", addressOf(started.id));
       show(started);
@@ -208,6 +213,14 @@ const OFFERS: Record<string, { label: string; does: string }> = {
     label: "Use trusted MCP servers",
     does: "write from documents on MCP servers this server trusts, and cite them",
   },
+  plex: {
+    label: "Use my Plex library",
+    does: "write from its films, shows and music, and cite them",
+  },
+};
+/** A word under a Source's tick-box, where readers may wonder what it reads. */
+const NOTES: Record<string, string> = {
+  plex: "Titles and summaries only, never what you watched.",
 };
 /** How many of what a Source includes are named before "and n more". */
 const NAMED = 2;
@@ -228,6 +241,7 @@ interface StartProps {
     sources: string[],
     picture?: ChosenPicture,
     goal?: string,
+    anchor?: ItemAnchor,
   ) => void;
   onOpen: (journeyId: string) => void;
   onLibrary: () => void;
@@ -310,6 +324,8 @@ function Start({
   const [writer, setWriter] = useState<ModelView | null>(null);
   const [choosingModel, setChoosingModel] = useState(false);
   const [showingCosts, setShowingCosts] = useState(false);
+  /** The explorable Source whose items are open, to start from one. */
+  const [browsing, setBrowsing] = useState<string | null>(null);
   const isAdmin = useIsAdmin();
   const findWriter = () =>
     getModels().then(
@@ -496,6 +512,19 @@ function Start({
                       Text starts a few seconds later.
                     </small>
                   )}
+                  {NOTES[source.id] && (
+                    <small className="source-note">{NOTES[source.id]}</small>
+                  )}
+                  {source.roles?.includes("Explorable") && (
+                    <button
+                      type="button"
+                      className="link start-from-open"
+                      onClick={() => setBrowsing(source.id)}
+                    >
+                      Start from something in {wordsFor(source.id).name}
+                    </button>
+                  )}
+                  {source.id === "plex" && isAdmin && <PlexStatus />}
                 </div>
               );
             })}
@@ -598,6 +627,19 @@ function Start({
         />
       )}
       {showingCosts && <Costs onClose={() => setShowingCosts(false)} />}
+      {browsing && (
+        <StartFromItem
+          sourceId={browsing}
+          onClose={() => setBrowsing(null)}
+          onExplore={(item) => {
+            setBrowsing(null);
+            onStart("", chosen, undefined, goalGiven, {
+              sourceId: browsing,
+              itemKey: item.key,
+            });
+          }}
+        />
+      )}
     </main>
   );
 }

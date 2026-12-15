@@ -455,21 +455,19 @@ a `link` to the item in Plex Web, on `app.plex.tv`. Its text is lines such as `G
 | `GET /api/sources/plex/libraries` | How the libraries were read: `status`, `readAt`, `problem`, and each library's `name`, `kind`, `items` and `capped` |
 | `POST /api/sources/plex/update` | Reads the libraries again. Admins only. `409` `running`, `429` `tooSoon` |
 
-In the web app:
+On the start page, under **Use my Plex library**, "Titles and summaries only, never what you watched." says what it
+reads, as the library is the reader's own. For an admin, a line below it says how it was read, such as "Plex: read 3
+libraries, 4,210 items, 2 hours ago", or Plex's problem when it couldn't be, with **Read again**. That shows "Reading…"
+until the read is done, and the server's words when it is being read already or was read less than a minute ago.
 
-- **Under the tick-box, "Titles and summaries only, never what you watched."**, as the Plex library is the reader's
-  own and they may wonder.
-- **The note under a Concept's Sources**, as for Zotero: "Quoted from your Plex library for your own reading."
-- **A Plex passage as a Record:** its heading and byline, then each `Label: value` line as a small table, with the
-  Summary line as ordinary text below it.
-- **"Open in Plex"**, a fixed label on each Plex passage and item with a link, opening it in a new tab. Never the link
-  itself as the label.
-- **Starting from Plex:** the libraries, then a library's items by title with their detail, such as "1974, Crime,
-  Drama", then an artist's albums or a show's seasons, each with Explore to start a journey tied to it, as for a
-  repository's files. A library with `capped` says "Only the first 20,000 items were read."
-- **Admin, in Sources or settings:** "Plex: read 3 libraries, 4,210 items, 2 hours ago" from `/libraries`, or its
-  `problem` when `Failed`, and **Read again**, which shows "Reading…" until `status` is `Ready`, and the server's
-  message on `409` or `429`.
+**Start from something in your Plex library** opens its libraries. Open a library to see its items by title, with
+their year and genres, and an artist or a show to see their albums or seasons; the trail above goes back up. Each has
+**Explore**, which starts a journey tied to it, and **Open in Plex**. A library cut short says "Only the first 20,000
+items were read." Any Source that can be explored, such as code repositories, is offered the same way.
+
+A Plex passage is drawn as a Record: its title and byline, then its lines as a small table, with its summary as
+ordinary text below. Its link is always called **Open in Plex**, never its address. Under a Concept's Sources, "Quoted
+from your Plex library for your own reading."
 
 ## Sharing journeys
 

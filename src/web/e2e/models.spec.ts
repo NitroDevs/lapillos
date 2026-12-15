@@ -35,9 +35,9 @@ test("the start page names the model that writes, and the reader can switch to a
   page,
 }) => {
   await page.goto("/");
-  await expect(page.locator(".start small")).toContainText(
-    "Written by AI with Scripted",
-  );
+  await expect(
+    page.locator(".start small", { hasText: "Written by AI" }),
+  ).toContainText("Written by AI with Scripted");
 
   await page.getByRole("button", { name: "Change model" }).click();
   const dialog = page.getByRole("dialog", { name: "AI models" });
@@ -53,9 +53,9 @@ test("the start page names the model that writes, and the reader can switch to a
   );
   await expect(providers.nth(1)).toContainText("Writing now");
   await dialog.getByRole("button", { name: "Done" }).click();
-  await expect(page.locator(".start small")).toContainText(
-    "Written by AI with Scripted spare",
-  );
+  await expect(
+    page.locator(".start small", { hasText: "Written by AI" }),
+  ).toContainText("Written by AI with Scripted spare");
 });
 
 test("a provider out of credit says so, and switching lets the Concept be written", async ({

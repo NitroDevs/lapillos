@@ -45,6 +45,8 @@ export default defineConfig({
         Wikipedia__Scripted: "true",
         // A made-up Zotero library, so that the choice is offered and nothing goes online.
         Zotero__Scripted: "true",
+        // A small made-up Plex server: films, music and home videos.
+        Sources__Plex__Scripted: "true",
         Database__Path: process.env.LAPILLOS_E2E_DB,
       },
       reuseExistingServer: false,

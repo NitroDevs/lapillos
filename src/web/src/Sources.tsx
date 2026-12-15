@@ -4,7 +4,9 @@ import {
   closestPart,
   isFromZotero,
   lastSentence,
+  openLabel,
   readableUrl,
+  recordOf,
   safeLink,
   sourceIdOf,
   wordsFor,
@@ -32,12 +34,38 @@ const CloseIcon = () => (
   </svg>
 );
 
+const isRecord = (passage: PassageView) => passage.presentation === "Record";
+
+/** A Record's lines as a small table, its Summary as text below, as a Plex film or album is drawn. */
+function RecordBody({ text }: { text: string }) {
+  const { rows, summary } = recordOf(text);
+  return (
+    <div className="record">
+      {rows.length > 0 && (
+        <table>
+          <tbody>
+            {rows.map(([label, value], i) => (
+              <tr key={i}>
+                <th scope="row">{label}</th>
+                <td>{value}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {summary && <p>{summary}</p>}
+    </div>
+  );
+}
+
 const partOf = (passage: PassageView) =>
-  isFromZotero(passage)
-    ? (passage.heading ?? "Abstract")
-    : passage.heading
-      ? `“${passage.heading}”`
-      : "Introduction";
+  isRecord(passage)
+    ? (passage.heading ?? "")
+    : isFromZotero(passage)
+      ? (passage.heading ?? "Abstract")
+      : passage.heading
+        ? `“${passage.heading}”`
+        : "Introduction";
 
 /** How a citation's button is read aloud. */
 export const passageLabel = (passage: PassageView | undefined, shown: number) =>
@@ -103,10 +131,15 @@ export function CitationNote({
     >
       <div className="from">
         <cite>{passage.title}</cite>
-        {passage.reference && `, ${passage.reference}`}, {partOf(passage)}
+        {isRecord(passage)
+          ? (passage.reference ?? passage.byline) &&
+            `, ${passage.reference ?? passage.byline}`
+          : `${passage.reference ? `, ${passage.reference}` : ""}, ${partOf(passage)}`}
       </div>
       {passage.textKeptBack ? (
         <p className="kept-back">{KEPT_BACK}</p>
+      ) : isRecord(passage) ? (
+        <RecordBody text={passage.text} />
       ) : (
         <q>
           {excerpt.cutBefore && "… "}
@@ -122,7 +155,7 @@ export function CitationNote({
         )}
         {link && (
           <a href={link} target="_blank" rel="noopener noreferrer">
-            Open on {wordsFor(sourceIdOf(passage)).subject}
+            {openLabel(sourceIdOf(passage))}
           </a>
         )}
       </div>
@@ -167,6 +200,19 @@ export function SourceList({ articles }: { articles: CitedArticle[] }) {
                   )}
                 </span>
               </span>
+            ) : article.passages.some(({ passage }) => isRecord(passage)) ? (
+              // A Record's link opens it in its own app, under each Passage: never the address itself as its label.
+              <span className="reference">
+                <cite>{article.title}</cite>
+                <span>
+                  {[
+                    article.passages[0].passage.byline,
+                    wordsFor(sourceIdOf(article.passages[0].passage)).name,
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
+                </span>
+              </span>
             ) : article.url ? (
               <a href={article.url} target="_blank" rel="noopener noreferrer">
                 <cite>{article.title}</cite>
@@ -188,10 +234,18 @@ export function SourceList({ articles }: { articles: CitedArticle[] }) {
                     <b key={n}>{n}</b>
                   ))}
                   {partOf(passage)}{" "}
-                  <span>{passage.textKeptBack ? KEPT_BACK : passage.text}</span>
+                  <span>
+                    {passage.textKeptBack
+                      ? KEPT_BACK
+                      : isRecord(passage)
+                        ? passage.text.replaceAll("\n", " · ")
+                        : passage.text}
+                  </span>
                 </summary>
                 {passage.textKeptBack ? (
                   <p className="kept-back">{KEPT_BACK}</p>
+                ) : isRecord(passage) ? (
+                  <RecordBody text={passage.text} />
                 ) : (
                   <blockquote>
                     {passage.text.split(/\n{2,}/).map((paragraph, i) => (
@@ -214,6 +268,15 @@ export function SourceList({ articles }: { articles: CitedArticle[] }) {
                       Open the article as it was read
                     </a>
                   )}
+                  {isRecord(passage) && safeLink(passage.articleUrl) && (
+                    <a
+                      href={safeLink(passage.articleUrl)!}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {openLabel(sourceIdOf(passage))}
+                    </a>
+                  )}
                 </div>
               </details>
             ))}
@@ -232,6 +295,7 @@ export function SourceList({ articles }: { articles: CitedArticle[] }) {
           "Quoted from folders on this computer for your own reading. "}
         {from("websites") && "Quoted from websites this server trusts. "}
         {from("mcp") && "Quoted from MCP servers this server trusts. "}
+        {from("plex") && "Quoted from your Plex library for your own reading. "}
         The card puts it in other words.
       </small>
     </section>

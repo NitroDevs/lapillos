@@ -128,6 +128,8 @@ export interface PassageView {
   textKeptBack?: boolean;
   /** Who it is by, or where: a Zotero reference's authors, a trusted website, or an MCP server's name. */
   byline?: string | null;
+  /** How to draw it: text to read, code, or a Record of `Label: value` lines, as a Plex item is. Prose when missing. */
+  presentation?: "Prose" | "Code" | "Record" | (string & {});
 }
 
 /** How an Asset is shown: a picture, sound or film to play, or a document to open in a tab of its own. */
@@ -1078,18 +1080,79 @@ export interface PictureUpload {
  * the AI names the starting Concept from it, and the concept given is the reader's question about it, if any.
  */
 /** With a goal, the AI keeps it in mind as the journey grows. A refusal, such as a goal it won't take, is in the server's words. */
+/** With an anchor, the journey starts from that item of a Source, and the concept may be left empty: it is the item's. */
 export const startJourney = async (
   concept: string,
   sources: string[] = [],
   picture?: PictureUpload,
   goal?: string,
+  anchor?: ItemAnchor,
 ): Promise<JourneyView> =>
   (
     await answer("/api/journeys", {
       method: "POST",
-      json: { concept, sources, picture, goal: goal?.trim() || undefined },
+      json: {
+        concept,
+        sources,
+        picture,
+        goal: goal?.trim() || undefined,
+        anchor,
+      },
     })
   ).json();
+
+/** An item of an explorable Source that a journey starts from, and its first Concept is tied to. */
+export interface ItemAnchor {
+  sourceId: string;
+  itemKey: string;
+}
+
+/** Something in an explorable Source: a repository, a folder, a Plex library, a film or an album. */
+export interface SourceItem {
+  /** Opaque: passed back as it is. */
+  key: string;
+  name: string;
+  /** Such as library, film, tv show, artist or album; repository, folder or file. */
+  kind: string;
+  /** Such as "1974, Crime, Drama" or "NuGet 4.8.0". */
+  detail: string | null;
+  hasChildren: boolean;
+  /** Where it opens in its own app, built by the server. */
+  link: string | null;
+}
+
+/** An explorable Source's top items, or the items under one. */
+export const getSourceItems = async (
+  sourceId: string,
+  parent?: string,
+): Promise<SourceItem[]> =>
+  (
+    await answer(
+      `/api/sources/${encodeURIComponent(sourceId)}/items${parent ? `?parent=${encodeURIComponent(parent)}` : ""}`,
+    )
+  ).json();
+
+/** How the Plex libraries were read, for those who may use Plex. */
+export interface PlexLibraries {
+  status: "Waiting" | "Reading" | "Ready" | "Failed";
+  readAt: string | null;
+  problem: string | null;
+  libraries: {
+    key: string;
+    name: string;
+    kind: "films" | "shows" | "music";
+    items: number;
+    capped: boolean;
+  }[];
+}
+
+export const getPlexLibraries = async (): Promise<PlexLibraries> =>
+  (await answer("/api/sources/plex/libraries")).json();
+
+/** Asks the server to read the Plex libraries again now. Admins only. A refusal is in the server's words. */
+export const readPlexAgain = async (): Promise<void> => {
+  await answer("/api/sources/plex/update", { method: "POST" });
+};
 
 /** The longest goal the server takes. */
 export const LONGEST_GOAL = 300;
@@ -1102,6 +1165,8 @@ export interface SourceManifest {
   includes?: string[] | null;
   /** How long a Section waits for it, in seconds. */
   waitSeconds?: number;
+  /** Complements, and Explorable when a journey can start from one of its items. */
+  roles?: string[];
 }
 
 /** The Sources this server can read, for the start page to offer. */

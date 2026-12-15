@@ -3620,8 +3620,9 @@ button:disabled {
   align-items: center;
   gap: 2px;
 }
-.source-includes,
-.source-note {
+.start .source-includes,
+.start .source-note {
+  margin-top: 0;
   color: var(--ink-soft);
   font-size: 13px;
 }
@@ -4038,4 +4039,118 @@ button:disabled {
     :is(.toolbar, .keys, .react-flow__minimap, .bridge-bar) {
     margin-right: 0;
   }
+}
+
+/* A Record, such as a Plex film: its lines as a small table, its summary as text below. */
+.record table {
+  margin: 6px 0 8px;
+  border-collapse: collapse;
+  font-size: 14.5px;
+  line-height: 1.4;
+}
+.text .record table {
+  width: auto;
+}
+.text .record :is(th, td) {
+  border: 0;
+  background: none;
+}
+.record th {
+  padding: 2px 14px 2px 0;
+  color: var(--ink-soft);
+  font-weight: 600;
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+.record td {
+  padding: 2px 0;
+}
+.record p {
+  margin: 0 0 8px;
+  font: 400 16px / 1.5 var(--serif);
+}
+.note .record p {
+  font-size: 17px;
+}
+/* The note is dark: its labels are the note's own colour, a little quieter. */
+.note .record th {
+  color: inherit;
+  opacity: 0.75;
+}
+
+/* Starting from an item of an explorable Source, and how its items were read. */
+.start .start-from-open,
+.plex-status .link,
+.start-from .link {
+  padding: 0;
+  color: var(--link);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.start .start-from-open {
+  font-size: 13px;
+}
+.plex-status .link:disabled {
+  color: var(--line);
+}
+.plex-problem {
+  color: var(--ember);
+}
+.start-from {
+  width: min(620px, 92vw);
+}
+.start-from-trail {
+  margin: 0 0 14px;
+  font-size: 15px;
+  color: var(--ink-soft);
+}
+.start-from-trail .link {
+  height: auto;
+  margin: 0;
+  background: none;
+  font-weight: 600;
+}
+.start-from-trail .link[aria-current] {
+  color: var(--ink);
+  text-decoration: none;
+}
+.start-from ul {
+  max-height: 52vh;
+  overflow: auto;
+}
+.start-from li {
+  align-items: center;
+}
+.start-from-name {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+.start-from-name .link {
+  height: auto;
+  margin: 0;
+  background: none;
+  font-weight: 650;
+  text-align: left;
+}
+.start .start-from-name small {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+.start-from li .model-buttons {
+  grid-column: auto;
+  align-items: center;
+  gap: 14px;
+}
+.start-from li .model-buttons a {
+  color: var(--link);
+  font-size: 14.5px;
+}
+.start-from li .model-buttons button {
+  margin-top: 0;
 }
