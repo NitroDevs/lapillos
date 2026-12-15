@@ -42,6 +42,10 @@ leaves personal text out, as a public link does:
 - a search result from a Concept with a personal Section has an empty excerpt;
 - an export has no personal text. With the option, only the journey's owner gets personal text in an export.
 
+While `Mcp:Sources` is on, Agent tokens in the Menu says that agents can also search the Sources this app holds, and
+the option "Include personal text" says that it also lets the agent search the Person's own Sources, such as Zotero or
+Plex.
+
 ## Connecting an agent
 
 `/mcp` speaks MCP's Streamable HTTP, stateless, with the token as a bearer token. For Claude Code:

@@ -742,6 +742,8 @@ export const setPassageVisibility = async (
 export interface McpStatus {
   enabled: boolean;
   write: boolean;
+  /** Agents may search the Sources the app holds, such as Zotero, Plex and folders on the server. */
+  sources?: boolean;
 }
 
 /** Whether agent tokens can be made here, from the signed-in Person's own view. Off when the server doesn't say. */
@@ -1730,6 +1732,45 @@ export const restoreVersion = async (
       `/${journeyId}/concepts/${conceptId}/versions/${version}/restore`,
       { method: "POST" },
     )
+  ).json();
+
+/** What the form for a journey started from a topic begins with. */
+export interface TopicJourneySetup {
+  /** The topic's name. */
+  name: string;
+  /** The first journey's Sources that the reader may use, in that journey's order. */
+  sources: string[];
+  /** The Source item the topic, or the nearest topic above it, is tied to, while it can be read. */
+  item: { sourceId: string; itemKey: string; name: string } | null;
+}
+
+export const fetchTopicJourneySetup = async (
+  journeyId: string,
+  conceptId: string,
+): Promise<TopicJourneySetup> =>
+  (
+    await answer(`/api/journeys/${journeyId}/concepts/${conceptId}/journey`)
+  ).json();
+
+/**
+ * Starts a journey of the reader's own from a topic, written in the background. Each call makes a new one. With
+ * knowsWhereItCameFrom, its Start is written knowing the topic. Answers the link the first journey now shows.
+ */
+export const startTopicJourney = async (
+  journeyId: string,
+  conceptId: string,
+  start: {
+    name: string;
+    sources: string[];
+    goal?: string;
+    knowsWhereItCameFrom: boolean;
+  },
+): Promise<{ link: JourneyLinkView }> =>
+  (
+    await answer(`/api/journeys/${journeyId}/concepts/${conceptId}/journey`, {
+      method: "POST",
+      json: { ...start, goal: start.goal?.trim() || undefined },
+    })
   ).json();
 
 const chatPath = (journeyId: string, conceptId: string) =>

@@ -48,7 +48,7 @@ export function AgentTokens() {
         if (status.enabled)
           fetchAgentTokens().then(setTokens, (e) => setProblem(messageOf(e)));
       },
-      () => setMcp({ enabled: false, write: false }),
+      () => setMcp({ enabled: false, write: false, sources: false }),
     );
   }, []);
 
@@ -59,8 +59,11 @@ export function AgentTokens() {
       <h3 id="you-agents">Agent tokens</h3>
       <p className="models-note">
         An agent such as Claude Code reads your journeys with a token, as you
-        {mcp.write ? ", and with a write token, adds to them" : ""}. What it
-        writes is marked with the token’s name.
+        {mcp.write ? ", and with a write token, adds to them" : ""}.
+        {mcp.sources
+          ? " It can also search the Sources this app holds, such as a Zotero library, Plex or folders of code, and cite what it finds."
+          : ""}{" "}
+        What it writes is marked with the token’s name.
       </p>
       {made && <MadeToken made={made} onDone={() => setMade(null)} />}
       {tokens
@@ -84,6 +87,7 @@ export function AgentTokens() {
       {making ? (
         <MakeToken
           canWrite={mcp.write}
+          searchesSources={mcp.sources ?? false}
           onMade={(token) => {
             setMade(token);
             setTokens((all) => [...(all ?? []), token]);
@@ -104,10 +108,12 @@ export function AgentTokens() {
 
 function MakeToken({
   canWrite,
+  searchesSources,
   onMade,
   onCancel,
 }: {
   canWrite: boolean;
+  searchesSources: boolean;
   onMade: (token: AgentTokenView & { token: string }) => void;
   onCancel: () => void;
 }) {
@@ -193,6 +199,8 @@ function MakeToken({
             Text from your own Sources, such as your Zotero library, and what
             you marked personal. Without it, the agent reads your journeys as a
             public link shows them.
+            {searchesSources &&
+              " Also lets the agent search your own Sources, such as Zotero or Plex, as you may use them here."}
           </small>
         </span>
       </label>

@@ -4367,3 +4367,84 @@ button:disabled {
   color: #f4c7b8;
   font-weight: 600;
 }
+
+/* Starting a journey from a topic, from its card. Shaped like the goal dialog. */
+.topic-journey {
+  width: min(520px, 92vw);
+  max-height: 90vh;
+}
+.topic-journey form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.topic-journey form > p,
+.topic-journey .goal-note {
+  margin: 0;
+}
+.topic-journey form > div:last-child {
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.topic-journey button.link {
+  height: auto;
+  padding: 0;
+  background: none;
+  color: var(--link);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.topic-journey-name {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--ink-soft);
+  font-size: 15px;
+}
+.topic-journey-name input {
+  padding: 10px 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 600 17px var(--sans);
+}
+.topic-journey-sources {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.topic-journey-sources legend {
+  margin-bottom: 6px;
+  padding: 0;
+  color: var(--ink-soft);
+  font-size: 15px;
+}
+.topic-journey-sources label,
+.topic-journey-knows {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 16px;
+  cursor: pointer;
+}
+.topic-journey-sources input,
+.topic-journey-knows input {
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--basalt);
+}
+.topic-journey-sources small,
+.topic-journey-knows small {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+.journey-links .start-journey-from {
+  font-weight: 600;
+}

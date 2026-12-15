@@ -322,6 +322,19 @@ journey doesn't stop it. The differences:
 - **What it costs:** writing the Start, which counts once against the [writing limit](costs-and-limits.md) and is costed in the new journey as
   exploring a Concept is.
 
+In the web app, an explored topic's card has **Start a journey from this topic…** at the foot of its text, for anyone
+but a reader of a public link. It opens a form:
+
+- **Starts with**, the topic's name, to change.
+- **What do you want this journey to help you understand?**, the goal, empty and where the typing goes.
+- **Write it from**, the Sources: the first journey's ticked, then the others the reader may use. "Starts from …, as
+  this topic does" names the item that carries over, while its Source is ticked.
+- **Knows where it came from**, unticked.
+- "You started 1 journey from this topic", naming each, when they have before.
+
+**Start the journey** says "Started a journey: …", with **Open it** and **Stay here**. The card lists it under "Journeys
+started here" straight away.
+
 | Route | What it does |
 | --- | --- |
 | `GET /api/journeys/{id}/concepts/{conceptId}/journey` | What the New journey form starts with: `name` (the topic's), `sources` (the journey's Sources the reader may use, in its order) and `item` (`sourceId`, `itemKey` and `name` of the item that carries over, or null). Reading the journey is enough. 404 `topicGone` when the topic isn't on the map |

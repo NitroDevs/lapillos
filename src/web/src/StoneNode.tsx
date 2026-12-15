@@ -691,11 +691,22 @@ function JourneyLinks({ concept }: { concept: Concept }) {
   const here = actions.journeyLinks.filter((l) => l.concept === concept.id);
   const from = here.find((l) => l.way === "startedFrom");
   const started = here.filter((l) => l.way === "started");
-  if (!from && started.length === 0) return null;
+  const startFrom = actions.startJourneyFrom;
+  if (!from && started.length === 0 && !startFrom) return null;
   const open = (l: JourneyLinkView) =>
     actions.openJourney(l.journey, l.journeyConcept);
   return (
     <div className="journey-links">
+      {startFrom && (
+        <p>
+          <button
+            className="link start-journey-from"
+            onClick={() => startFrom(concept.id)}
+          >
+            Start a journey from this topic…
+          </button>
+        </p>
+      )}
       {from && (
         <p>
           Started from{" "}

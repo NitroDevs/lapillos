@@ -49,6 +49,7 @@ import { DeleteJourney } from "./DeleteJourney";
 import { foregroundOf, hasCrossLinks, useHover } from "./focus";
 import { Ground } from "./Ground";
 import { JourneyGoal } from "./JourneyGoal";
+import { TopicJourney } from "./TopicJourney";
 import { Masthead } from "./Masthead";
 import {
   branchOf,
@@ -156,6 +157,8 @@ function JourneyMap({
   const [changingGoal, setChangingGoal] = useState(false);
   /** The Concept whose deletion is being asked about. */
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  /** The topic a journey of the reader's own is being started from. */
+  const [startingFromId, setStartingFromId] = useState<string | null>(null);
   /** Shown to anyone through its public link: read only, with nothing of the People who read it. */
   const isPublic = !!saved.publicToken;
   const access = saved.access ?? "owner";
@@ -962,6 +965,7 @@ function JourneyMap({
       versionsOf,
       journeyLinks,
       openJourney: onOpenJourney,
+      startJourneyFrom: isPublic ? undefined : setStartingFromId,
       litBridgeId,
       openBridges: openBridgeIds,
       setVisibility: async (conceptId, sectionId, visibility, passage) => {
@@ -1312,6 +1316,29 @@ function JourneyMap({
               setChangingGoal(false);
             }}
             onClose={() => setChangingGoal(false)}
+          />
+        )}
+        {startingFromId && concepts[startingFromId] && (
+          <TopicJourney
+            journeyId={journey.id}
+            conceptId={startingFromId}
+            started={journeyLinks.filter(
+              (l) => l.way === "started" && l.concept === startingFromId,
+            )}
+            onStarted={(link) =>
+              setJourneyLinks((all) =>
+                all.some(
+                  (l) => l.way === link.way && l.journey === link.journey,
+                )
+                  ? all
+                  : [...all, link],
+              )
+            }
+            onOpenJourney={(id, conceptId) => {
+              setStartingFromId(null);
+              onOpenJourney(id, conceptId);
+            }}
+            onClose={() => setStartingFromId(null)}
           />
         )}
         {deletingId && concepts[deletingId] && (
