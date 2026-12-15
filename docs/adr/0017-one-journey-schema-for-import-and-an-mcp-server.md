@@ -1,6 +1,7 @@
 # One journey schema, written whole by import and in pieces by agents through an MCP server
 
-Proposed, 15 December 2026. Not built. From [issue 12](https://github.com/NitroDevs/lapillos/issues/12)
+Proposed, 15 December 2026. Step 1 built the same day, as [Lapillos as an MCP server](../mcp-server.md) describes, with
+the differences under [Built in step 1](#built-in-step-1). From [issue 12](https://github.com/NitroDevs/lapillos/issues/12)
 ([ideas](../ideas.md), Lapillos as an MCP server). Revised the same day after Sean's review: writing by agents
 matters more than reading, the app checks a journey's shape, not whether what it says is true, agents sign in with
 tokens to start, and the first step builds the schema, reading and writing together, behind settings. Revised again
@@ -200,6 +201,19 @@ switches above.
    and the journey's ETag. Data version 27.
 2. Asking the app's model to write through the agent, which spends, behind `Mcp:Write` as well.
 3. Resources and subscriptions, journey files listed from a Git Source, and OAuth if it is wanted.
+
+### Built in step 1
+
+Step 1 is built as above, with these differences:
+
+- **Answers are a one-event stream.** The SDK's stateless Streamable HTTP answers each request as a server-sent event
+  stream holding one message, not as plain JSON. Clients read both, so it stays as the SDK writes it.
+- **`set_visibility` is one more write tool**, so an agent can mark one of its own Sections, or one Passage, public or
+  personal after writing it, as the owner's routes do.
+- **Only the calls a minute are limited.** `Mcp:PerToken:PerHour` and `AtOnce` limit calls to the app's model, which
+  come with step 2.
+- **The schema is made from the import's types**, so it can't drift from what import reads, and is committed as
+  `docs/journey.schema.json`, with a test that it is the same as the app's.
 
 ## Considered
 

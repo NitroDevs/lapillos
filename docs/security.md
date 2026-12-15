@@ -47,6 +47,15 @@ What reaches the map is kept short: a topic name is one line of at most 60 chara
 for the one a journey starts with), a reason at most 80, a summary at most 160 and a Cross-link's label at most 60.
 The model's names that break these are left out, and an imported journey that breaks them is refused, saying which.
 
+## Agents
+
+`/mcp` is off unless `Mcp:Enabled` is on. Each call needs an agent token, which the server keeps only as a hash, and is
+its Person's, with their rules: 404 for journeys they can't read, 403 on one shared to read, 423 under someone else's
+lock. It refuses plain HTTP unless the app is local or `SignIn:AllowHttp` is on, a request with an `Origin` other than
+the app's, so that a page can't use a token it found, and more than `Mcp:PerToken:PerMinute` calls a minute. Writing
+needs a write token and `Mcp:Write`. What agents read leaves personal text out unless the token was made to include it,
+and what they write is checked as an import is. See [Lapillos as an MCP server](mcp-server.md).
+
 ## Content security policy
 
 The server's answers carry a content security policy: the page loads scripts, styles, fonts and data from the app only,
