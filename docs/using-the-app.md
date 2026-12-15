@@ -505,6 +505,12 @@ each Section ends with **Keep this part personal** or **Make this part public**.
 your own library is personal whatever it is marked, and its note says so. An agent marks each Section and Passage it
 writes; one it marks personal stays so until you make it public.
 
+An open journey keeps up with an agent writing to it. While the tab is in view, the page asks the server every 8 seconds
+whether the journey changed, and is answered 304 with nothing more while it hasn't. When it has, new topics appear on the
+map, and each card whose text is loaded reads it again. A public link doesn't ask. **Export for a repository**, in the
+Menu beside Export journey, downloads the journey as a file to commit beside the code: no personal text, and nothing
+about who read it.
+
 ## Sharing journeys
 
 ![The Share dialog for Coffee, shared with everyone to read and add to, with its public link](screenshots/share.png)

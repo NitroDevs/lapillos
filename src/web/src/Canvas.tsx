@@ -1156,6 +1156,12 @@ function JourneyMap({
                   : "Download it as one JSON file, without the owner's own Sources' text",
               },
               {
+                label: "Export for a repository",
+                download: `${exportUrl(journey.id)}?for=repository`,
+                title:
+                  "A file to commit beside the code: no personal text, and nothing about who read it",
+              },
+              {
                 label: "AI models",
                 onSelect: () => setModels(true),
                 adminOnly: true,

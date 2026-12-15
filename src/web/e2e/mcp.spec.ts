@@ -188,3 +188,63 @@ test("what an agent writes is marked as its own, and the owner marks it personal
 
   await request.delete(`/api/me/agent-tokens/${tokenId}`);
 });
+
+test("an open journey shows what an agent adds without a reload, and exports for a repository", async ({
+  page,
+  request,
+}) => {
+  const made = await request.post("/api/me/agent-tokens", {
+    data: { name: "Claude Code", access: "write", days: 1 },
+  });
+  const { token, id: tokenId } = (await made.json()) as {
+    token: string;
+    id: string;
+  };
+  const journey = await callTool(request, token, "start_journey", {
+    name: `Rock pools ${unique()}`,
+    sources: ["wikipedia"],
+  });
+  const part = (text: string) => ({
+    text,
+    model: "claude-opus-5-5",
+    visibility: "public",
+  });
+  await callTool(request, token, "add_section", {
+    journeyId: journey.id,
+    conceptId: journey.rootId,
+    section: part("Rock pools hold sea water at low tide."),
+  });
+
+  await page.goto(`/journeys/${journey.id}`);
+  const card = page.locator(".card");
+  await expect(card).toContainText("Rock pools hold sea water");
+
+  // The agent writes while the page is open.
+  await callTool(request, token, "add_section", {
+    journeyId: journey.id,
+    conceptId: journey.rootId,
+    section: part("Limpets cling to their rocks."),
+  });
+  await callTool(request, token, "add_concept", {
+    journeyId: journey.id,
+    parentId: journey.rootId,
+    name: "Limpet",
+    why: "What clings to the rocks",
+  });
+  await expect(card).toContainText("Limpets cling", { timeout: 20_000 });
+  await expect(page.getByText("Limpet", { exact: true })).toBeVisible({
+    timeout: 20_000,
+  });
+
+  await page.locator(".masthead").getByRole("button", { name: "Menu" }).click();
+  const download = page.waitForEvent("download");
+  await page
+    .locator(".masthead")
+    .getByRole("link", { name: "Export for a repository" })
+    .click();
+  expect((await download).url()).toContain(
+    `/api/journeys/${journey.id}/export?for=repository`,
+  );
+
+  await request.delete(`/api/me/agent-tokens/${tokenId}`);
+});

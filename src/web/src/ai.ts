@@ -234,6 +234,8 @@ export interface JourneyView {
   looseTopics?: LooseTopicView[] | null;
   /** Every Bridge on the map. */
   bridges?: BridgeView[] | null;
+  /** When anything about it last changed, by whoever changed it. ISO 8601. */
+  updatedAt?: string;
 }
 
 /** A lock on a journey: until it is let go or runs out, only its holder may change the journey. */
@@ -1324,6 +1326,30 @@ export const findJourneys = async (
 
 export const fetchJourney = async (id: string): Promise<JourneyView> =>
   (await call(`/${id}`)).json();
+
+/**
+ * The journey, unless it is as it was when the server gave this ETag: then null, as the server answers 304. For a page
+ * that asks every few seconds for what an agent or another reader changed.
+ */
+export async function fetchJourneyIfChanged(
+  id: string,
+  etag: string | null,
+): Promise<{ view: JourneyView; etag: string | null } | null> {
+  const response = await send(`/api/journeys/${encodeURIComponent(id)}`, {
+    headers: etag ? { "If-None-Match": etag } : {},
+    // Asked afresh each time, so that the browser's own cache never answers in the server's place.
+    cache: "no-store",
+  });
+  if (response.status === 304) return null;
+  if (!response.ok)
+    throw new ConceptError(
+      `The Lapillos server didn't answer properly (${response.status}).`,
+    );
+  return {
+    view: (await response.json()) as JourneyView,
+    etag: response.headers.get("ETag"),
+  };
+}
 
 export const fetchHistory = async (id: string): Promise<JourneyHistory> =>
   (await call(`/${id}/history`)).json();

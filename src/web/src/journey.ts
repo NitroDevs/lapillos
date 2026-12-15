@@ -3,6 +3,7 @@ import {
   askAbout,
   ConceptError,
   fetchJourney,
+  fetchJourneyIfChanged,
   fetchPublicSections,
   fetchSections,
   fetchVersions,
@@ -52,6 +53,8 @@ export interface KnowledgeJourney {
 
 /** How often to ask after text that is being written without us listening, after a reload for example. */
 const FOLLOW_EVERY = 2000;
+/** How often an open journey asks whether an agent, or another reader, changed it. Only while the page is in view. */
+const LIVE_EVERY = 8000;
 
 const conceptFrom = (view: ConceptView): Concept => ({
   ...view,
@@ -81,7 +84,11 @@ function caughtUp(
     if (
       known &&
       (listening.has(found.id) ||
-        (known.status === found.status && known.writing === found.writing))
+        (known.status === found.status &&
+          known.writing === found.writing &&
+          known.name === found.name &&
+          known.why === found.why &&
+          known.summary === found.summary))
     )
       continue;
     const next = conceptFrom(found);
@@ -548,6 +555,48 @@ export function useJourney(
     },
     [patch, publicToken],
   );
+
+  // An agent writes to the journey over MCP, and another reader may too: while it is open and in view, the page asks
+  // every few seconds whether anything changed, answered 304 while nothing has.
+  const etag = useRef<string | null>(null);
+  const updatedAt = useRef(saved.updatedAt ?? null);
+  const followLive = useCallback(async () => {
+    // The reader's own writing is heard as it happens; what it changes is asked about once it is done.
+    if (listening.size) return;
+    const known = etag.current;
+    const found = await fetchJourneyIfChanged(ref.current.id, known);
+    if (!found || abort.signal.aborted || listening.size) return;
+    etag.current = found.etag;
+    // Only a change to the journey itself reads text again: a new tag alone may come from something else the view
+    // shows, such as a lock.
+    const changed = found.view.updatedAt !== updatedAt.current;
+    updatedAt.current = found.view.updatedAt ?? null;
+    const before = ref.current.concepts;
+    update((j) => caughtUp(j, found.view, listening));
+    if (!changed) return;
+    // Text on screen may have gained a Section, or been revised: it is read again.
+    for (const c of Object.values(ref.current.concepts))
+      if (
+        before[c.id] &&
+        c.status === "Reading" &&
+        c.sections?.length &&
+        !c.busy &&
+        !c.writing
+      )
+        void loadText(c.id);
+  }, [abort, listening, loadText, update]);
+  useEffect(() => {
+    if (publicToken) return;
+    const ask = () => {
+      if (!document.hidden) followLive().catch(console.warn);
+    };
+    const timer = setInterval(ask, LIVE_EVERY);
+    document.addEventListener("visibilitychange", ask);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", ask);
+    };
+  }, [followLive, publicToken]);
 
   const isBehind = Object.values(journey.concepts).some(
     (c) => c.writing && !listening.has(c.id),
