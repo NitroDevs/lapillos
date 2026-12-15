@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "lapillos": {
+      "type": "http",
+      "url": "http://localhost:5180/mcp",
+      "headersHelper": "node scripts/mcp-headers.mjs"
+    }
+  }
+}

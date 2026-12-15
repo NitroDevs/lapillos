@@ -3,7 +3,12 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 // The server's own launch profile gives it port 5180, which the web app's dev server sends /api to. It is healthy once
 // /health answers.
+// The MCP server at /mcp, with its write tools, is on here, so an agent in this repository reaches it through .mcp.json
+// with the token in .env, as in docs/mcp-server.md, "From this repository". Mcp__Enabled or Mcp__Write set before
+// `aspire start` win, as false turns either off.
 var server = builder.AddDotnetProject("server", "../Lapillos/Lapillos.csproj")
+    .WithEnvironment("Mcp__Enabled", builder.Configuration["Mcp:Enabled"] ?? "true")
+    .WithEnvironment("Mcp__Write", builder.Configuration["Mcp:Write"] ?? "true")
     .WithHttpHealthCheck("/health");
 
 // The web app's dev script pins port 5183. Its packages aren't installed on every start: web-installer, in the

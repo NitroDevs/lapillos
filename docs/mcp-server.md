@@ -48,6 +48,23 @@ claude mcp add --transport http lapillos https://lapillos.example.com/mcp \
   --header "Authorization: Bearer lapillos_..."
 ```
 
+### From this repository
+
+Claude Code, opened in this repository, finds the server in `.mcp.json` at `http://localhost:5180/mcp`, the server
+Aspire runs. Under Aspire, `Mcp:Enabled` and `Mcp:Write` are on, unless `Mcp__Enabled` or `Mcp__Write` is set to
+`false` before `aspire start`.
+
+1. Start the app with `aspire start`, open http://localhost:5183, and make a write token in the Menu.
+2. Put it in `.env` at the repository's root, which git ignores, as `LAPILLOS_MCP_TOKEN=lapillos_...`.
+   `.env.example` has the line.
+3. Open `claude` in the repository and approve the `lapillos` server the first time it asks.
+
+`.mcp.json` doesn't hold the token: its `headersHelper` runs `node scripts/mcp-headers.mjs`. That script reads the token
+from `.env` and gives Claude Code the `Authorization` header each time Claude Code connects. Claude Code doesn't read
+`.env` itself, and it keeps variables whose names look like secrets away from a helper, so the token lives in the file.
+A token belongs to the database it was made in: make another after switching `Database:Path`, such as to
+`data/agent.db` for testing.
+
 Before the MCP server reads a request, `/mcp` refuses:
 
 | Answer | Code | When |
