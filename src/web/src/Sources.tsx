@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
-import type { PassageView } from "./ai";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { PassageView, Visibility } from "./ai";
 import {
   closestPart,
   isFromZotero,
@@ -78,6 +78,8 @@ interface NoteProps {
   passage: PassageView;
   onClose: () => void;
   onReadWhole: (number: number) => void;
+  /** Marks the Passage personal or public, for the journey's owner. Answers what went wrong, or null. */
+  onVisibility?: (visibility: Visibility) => Promise<string | null>;
 }
 
 /** A short look at what a sentence rests on, right below it, so that the sentence stays in view. */
@@ -88,8 +90,14 @@ export function CitationNote({
   passage,
   onClose,
   onReadWhole,
+  onVisibility,
 }: NoteProps) {
   const note = useRef<HTMLElement>(null);
+  const [marking, setMarking] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const personal = passage.visibility === "personal";
+  // A Passage from the owner's own library is personal whatever it is marked.
+  const ownLibrary = isFromZotero(passage);
   const excerpt = closestPart(passage.text, noted.citing);
   const link = safeLink(passage.revisionUrl) ?? safeLink(passage.articleUrl);
 
@@ -159,6 +167,40 @@ export function CitationNote({
           </a>
         )}
       </div>
+      {onVisibility && (
+        <div className="note-visibility">
+          {ownLibrary ? (
+            <small>
+              From your own library: a public link shows its title, not its
+              text.
+            </small>
+          ) : (
+            <>
+              <small>
+                {personal
+                  ? "Personal: a public link shows its title, not its text."
+                  : "A public link shows its text."}
+              </small>
+              <button
+                disabled={marking}
+                onClick={() => {
+                  setMarking(true);
+                  setProblem(null);
+                  void onVisibility(personal ? "public" : "personal").then(
+                    (said) => {
+                      setMarking(false);
+                      setProblem(said);
+                    },
+                  );
+                }}
+              >
+                {personal ? "Make it public" : "Keep it personal"}
+              </button>
+            </>
+          )}
+          {problem && <p role="alert">{problem}</p>}
+        </div>
+      )}
       <button className="close" onClick={onClose} aria-label="Close the note">
         <CloseIcon />
       </button>

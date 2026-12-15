@@ -40,7 +40,19 @@ export type ConceptOrigin =
   /** A Loose topic a reader named, once a Bridge joined it to the map. */
   | "Loose"
   /** A stone the model put on a Bridge. */
-  | "Bridge";
+  | "Bridge"
+  /** A topic an agent, such as Claude Code, added over MCP. */
+  | "Agent";
+
+/** Personal text stays off a public link, and out of what an agent reads without personal text. */
+export type Visibility = "public" | "personal";
+
+/** The agent that wrote a Section, by its token's name, and whose agent it is. */
+export interface AgentWriter {
+  name: string;
+  readerId: string | null;
+  reader: string | null;
+}
 
 /** A Concept that something in a text leads to. */
 export interface TopicView {
@@ -130,6 +142,8 @@ export interface PassageView {
   byline?: string | null;
   /** How to draw it: text to read, code, or a Record of `Label: value` lines, as a Plex item is. Prose when missing. */
   presentation?: "Prose" | "Code" | "Record" | (string & {});
+  /** Personal keeps its text off a public link. Public when missing. */
+  visibility?: Visibility;
 }
 
 /** How an Asset is shown: a picture, sound or film to play, or a document to open in a tab of its own. */
@@ -174,6 +188,12 @@ export interface SectionView {
   model?: string | null;
   /** The provider that wrote it, where that was recorded. */
   provider?: string | null;
+  /** Its own id, for changing its visibility. Missing from older journeys and while it is being written. */
+  id?: number;
+  /** The agent that wrote it, for one an agent added. */
+  agent?: AgentWriter | null;
+  /** Personal leaves it out of a public link. Public when missing. */
+  visibility?: Visibility;
 }
 
 /** A saved Knowledge Journey, without its text. */
@@ -686,6 +706,34 @@ export const removePasskey = async (id: string) => {
   await answer(`/api/me/passkeys/${encodeURIComponent(id)}`, {
     method: "DELETE",
   });
+};
+
+/** Marks a Section personal, so that a public link leaves it out, or public again. The journey's owner only. */
+export const setSectionVisibility = async (
+  journeyId: string,
+  sectionId: number,
+  visibility: Visibility,
+) => {
+  await answer(
+    `/api/journeys/${encodeURIComponent(journeyId)}/sections/${sectionId}/visibility`,
+    { method: "PUT", json: { visibility } },
+  );
+};
+
+/**
+ * Marks one Passage personal, so that a public link keeps its title but not its text, or public again. Refused, with
+ * code personalSource, for a Passage from the owner's own Sources, which is always personal.
+ */
+export const setPassageVisibility = async (
+  journeyId: string,
+  sectionId: number,
+  number: number,
+  visibility: Visibility,
+) => {
+  await answer(
+    `/api/journeys/${encodeURIComponent(journeyId)}/sections/${sectionId}/passages/${number}/visibility`,
+    { method: "PUT", json: { visibility } },
+  );
 };
 
 /** Whether agents can use this server's MCP server, and whether they may write. */

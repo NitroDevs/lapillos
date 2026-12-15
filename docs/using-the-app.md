@@ -494,6 +494,17 @@ token is then shown once, with Copy, and the `claude mcp add` line that connects
 the web app passes `/mcp` on to the server, as it does `/api`, so that line works there too. An admin sees in People how
 many agent tokens each Person has, and **Revoke their agent tokens**.
 
+What an agent wrote is marked as its own. Each of its Sections starts "Written by" the token's name (with "Ann's
+agent" where it isn't yours), and the card's last line names it with the model it said it was. A topic an agent added
+carries an **Agent** mark on the map, as a topic you thought of carries Yours. A public link shows these marks without
+anyone's name.
+
+The journey's owner decides what a public link leaves out. A Section marked personal shows **Personal** above it, and
+each Section ends with **Keep this part personal** or **Make this part public**. A Passage's note ends the same way, with
+**Keep it personal** or **Make it public**: a public link keeps a personal Passage's title, not its text. A Passage from
+your own library is personal whatever it is marked, and its note says so. An agent marks each Section and Passage it
+writes; one it marks personal stays so until you make it public.
+
 ## Sharing journeys
 
 ![The Share dialog for Coffee, shared with everyone to read and add to, with its public link](screenshots/share.png)

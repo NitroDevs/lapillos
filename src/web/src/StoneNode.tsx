@@ -20,6 +20,7 @@ import {
   type JourneyLinkView,
   type SectionView,
   type VersionView,
+  type Visibility,
 } from "./ai";
 import {
   citedArticles,
@@ -255,6 +256,7 @@ function PebbleFace({
     : concept.reader && concept.reader !== reader
       ? concept.reader
       : null;
+  const byAgent = concept.origin === "Agent";
   return (
     <button
       className="face pebble"
@@ -274,6 +276,7 @@ function PebbleFace({
       </span>
       {(isNew ||
         isYours ||
+        byAgent ||
         unexplored > 0 ||
         crossLinks > 0 ||
         startedHere > 0 ||
@@ -292,6 +295,21 @@ function PebbleFace({
                 <path d="M2.6 13.4l.8-3.3 7.4-7.4 2.5 2.5-7.4 7.4z" />
               </svg>
               {byOther ?? "Yours"}
+            </span>
+          )}
+          {byAgent && (
+            <span
+              className="yours by-agent"
+              title={
+                actions.isPublic
+                  ? "An agent added this one"
+                  : byOther
+                    ? `${byOther}’s agent added this one`
+                    : "Your agent added this one"
+              }
+            >
+              <AgentIcon />
+              Agent
             </span>
           )}
           {isNew && <span className="new">Ready to read</span>}
@@ -352,6 +370,13 @@ function PebbleFace({
 
 const scrollMemory = new Map<string, number>();
 
+/** An agent's mark: a spark, for what an agent such as Claude Code wrote or added. */
+const AgentIcon = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M8 1.8l1.5 4.7 4.7 1.5-4.7 1.5L8 14.2l-1.5-4.7L1.8 8l4.7-1.5z" />
+  </svg>
+);
+
 function CardFace({
   concept,
   isOpen,
@@ -359,6 +384,7 @@ function CardFace({
   topics,
   usesWikipedia,
   usesZotero,
+  readerId,
 }: StoneData) {
   const actions = useContext(StoneActionsContext);
   const body = useRef<HTMLDivElement>(null);
@@ -498,6 +524,8 @@ function CardFace({
               }
               position={i}
               busy={!!concept.busy}
+              conceptId={concept.id}
+              readerId={readerId}
             />
           );
         })}
@@ -994,6 +1022,9 @@ interface SectionProps {
   offset: number;
   arriving: boolean;
   onReadWhole: (number: number) => void;
+  conceptId: string;
+  /** The reader's own Person, to tell their own agent from someone else's. */
+  readerId?: string | null;
 }
 
 const Section = memo(function Section({
@@ -1004,7 +1035,38 @@ const Section = memo(function Section({
   arriving,
   onReadWhole,
   onOwnTopic,
+  conceptId,
+  readerId,
 }: SectionProps) {
+  const actions = useContext(StoneActionsContext);
+  const personal = section.visibility === "personal";
+  // The owner marks what a public link leaves out. A Section being written has no id yet.
+  const sectionId = section.id;
+  const canMark = actions.isOwner && sectionId !== undefined && !arriving;
+  const [marking, setMarking] = useState(false);
+  const [markProblem, setMarkProblem] = useState<string | null>(null);
+  const mark = useCallback(
+    async (visibility: Visibility, passage?: number) => {
+      setMarking(true);
+      setMarkProblem(null);
+      const problem = await actions.setVisibility(
+        conceptId,
+        sectionId!,
+        visibility,
+        passage,
+      );
+      setMarking(false);
+      setMarkProblem(problem);
+      return problem;
+    },
+    [actions, conceptId, sectionId],
+  );
+  // Whose agent it was, where that isn't the reader's own. A public link names nobody.
+  const agent = section.agent;
+  const agentOf =
+    agent && !actions.isPublic && agent.readerId && agent.readerId !== readerId
+      ? agent.reader
+      : null;
   const [naming, setNaming] = useState(false);
   useEffect(() => {
     if (!busy) setNaming(false);
@@ -1058,7 +1120,29 @@ const Section = memo(function Section({
     [section.passages, offset],
   );
   return (
-    <section className={arriving ? "arriving" : undefined}>
+    <section
+      className={arriving ? "arriving" : undefined}
+      data-personal={(personal && !actions.isPublic) || undefined}
+    >
+      {(agent || (personal && !actions.isPublic)) && (
+        <p className="section-marks">
+          {agent && (
+            <span className="by-agent">
+              <AgentIcon />
+              Written by {agent.name}
+              {agentOf && `, ${agentOf}’s agent`}
+            </span>
+          )}
+          {personal && !actions.isPublic && (
+            <span
+              className="personal-mark"
+              title="A public link leaves this part out"
+            >
+              Personal
+            </span>
+          )}
+        </p>
+      )}
       <NoteContext.Provider value={{ noted, setNoted, noteId }}>
         <Markdown
           remarkPlugins={[remarkGfm, remarkCitations]}
@@ -1087,6 +1171,25 @@ const Section = memo(function Section({
               : "Explore this as its own topic"}
         </button>
       )}
+      {canMark && (
+        <button
+          className="own-topic section-visibility"
+          disabled={marking}
+          title={
+            personal
+              ? "A public link shows this part again"
+              : "A public link leaves this part out"
+          }
+          onClick={() => void mark(personal ? "public" : "personal")}
+        >
+          {personal ? "Make this part public" : "Keep this part personal"}
+        </button>
+      )}
+      {markProblem && (
+        <p className="section-problem" role="alert">
+          {markProblem}
+        </p>
+      )}
       {noted && passage && (
         <CitationNote
           id={noteId}
@@ -1094,6 +1197,11 @@ const Section = memo(function Section({
           shownNumber={offset + passage.number}
           passage={passage}
           onClose={close}
+          onVisibility={
+            canMark
+              ? (visibility) => mark(visibility, passage.number)
+              : undefined
+          }
           onReadWhole={(number) => {
             close();
             onReadWhole(number);

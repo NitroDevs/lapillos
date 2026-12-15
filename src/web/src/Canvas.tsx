@@ -26,6 +26,8 @@ import {
   ownerName,
   removeBridge,
   sameName,
+  setPassageVisibility,
+  setSectionVisibility,
   unlockJourney,
   type BridgeReach,
   type BridgeView,
@@ -887,6 +889,19 @@ function JourneyMap({
       openJourney: onOpenJourney,
       litBridgeId,
       openBridges: openBridgeIds,
+      setVisibility: async (conceptId, sectionId, visibility, passage) => {
+        try {
+          await (passage === undefined
+            ? setSectionVisibility(saved.id, sectionId, visibility)
+            : setPassageVisibility(saved.id, sectionId, passage, visibility));
+          await loadText(conceptId);
+          return null;
+        } catch (e) {
+          return e instanceof ConceptError
+            ? e.message
+            : "Something went wrong.";
+        }
+      },
     }),
     [
       ask,
@@ -907,6 +922,8 @@ function JourneyMap({
       onOpenJourney,
       litBridgeId,
       openBridgeIds,
+      saved.id,
+      loadText,
     ],
   );
 

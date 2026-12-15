@@ -385,9 +385,16 @@ export function writtenLabel(sections: SectionView[]): string | null {
     last === days[0]
       ? `Written on ${days[0]}`
       : `Written on ${days[0]}, and last added to on ${last},`;
+  // An agent is named by its token's name, with the model it said it was.
   const writers = [
     ...new Set(
-      done.flatMap((s) => (s.model ? [writerLabel(s.model, s.provider)] : [])),
+      done.flatMap((s) =>
+        s.agent
+          ? [s.model ? `${s.agent.name} (${s.model})` : s.agent.name]
+          : s.model
+            ? [writerLabel(s.model, s.provider)]
+            : [],
+      ),
     ),
   ];
   if (!writers.length) return `${when.replace(/,$/, "")}.`;

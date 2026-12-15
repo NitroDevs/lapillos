@@ -4277,3 +4277,71 @@ button:disabled {
   padding: 0 10px;
   border-radius: 10px;
 }
+
+/* What an agent wrote or added, and what the owner keeps off a public link. */
+.by-agent svg {
+  width: 12px;
+  fill: currentColor;
+  stroke: none;
+}
+.section-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0 0 6px;
+  color: var(--ink-soft);
+  font: 650 13px / 1.3 var(--sans);
+}
+.section-marks .by-agent {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.personal-mark {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 9px 10px 8px 10px;
+  background: var(--ash);
+}
+.section-visibility {
+  display: block;
+  color: var(--ink-soft);
+}
+.own-topic + .section-visibility {
+  margin-top: -14px;
+}
+.section-problem {
+  margin: -10px 0 18px;
+  color: var(--ember);
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.note-visibility {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgb(241 243 238 / 0.18);
+  font-size: 13.5px;
+}
+/* The note is dark: its own light colours, as its links have. */
+.note .note-visibility small {
+  color: #c9d0ca;
+  font-size: 13.5px;
+}
+.note .note-visibility button {
+  color: #bcd3f2;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.note .note-visibility p {
+  flex-basis: 100%;
+  margin: 0;
+  color: #f4c7b8;
+  font-weight: 600;
+}

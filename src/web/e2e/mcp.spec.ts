@@ -1,4 +1,9 @@
-import { expect, test, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type Page,
+} from "@playwright/test";
 
 // Lapillos as an MCP server: agent tokens are made in You, shown once, and work against /mcp.
 
@@ -65,4 +70,121 @@ test("an agent token is made in You, shown once with the command to connect, wor
     data: { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} },
   });
   expect(refused.status()).toBe(401);
+});
+
+/** Calls one of the MCP server's tools with an agent token, answering the text of its result as JSON. */
+async function callTool(
+  request: APIRequestContext,
+  token: string,
+  name: string,
+  args: Record<string, unknown>,
+) {
+  const response = await request.post("/mcp", {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/json, text/event-stream",
+    },
+    data: {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name, arguments: args },
+    },
+  });
+  expect(response.status()).toBe(200);
+  const body = await response.text();
+  // A streamed answer comes as one event.
+  const json = /^data: (.*)$/m.exec(body)?.[1] ?? body;
+  const said = JSON.parse(json) as {
+    result: { content: { text: string }[] };
+  };
+  return JSON.parse(said.result.content[0].text);
+}
+
+test("what an agent writes is marked as its own, and the owner marks it personal or public", async ({
+  page,
+  request,
+}) => {
+  const made = await request.post("/api/me/agent-tokens", {
+    data: {
+      name: "Claude Code",
+      access: "write",
+      days: 1,
+      includesPersonal: true,
+    },
+  });
+  const { token, id: tokenId } = (await made.json()) as {
+    token: string;
+    id: string;
+  };
+  const name = `Tide pools ${unique()}`;
+  const journey = await callTool(request, token, "start_journey", {
+    name,
+    sources: ["wikipedia"],
+  });
+  const part = (text: string, visibility: string) => ({
+    text: `${text} [1].`,
+    model: "claude-opus-5-5",
+    visibility,
+    passages: [
+      {
+        number: 1,
+        source: "wikipedia",
+        title: "Tide pool",
+        text: "A tide pool is a rocky pool on a seashore.",
+        visibility,
+      },
+    ],
+  });
+  for (const [text, visibility] of [
+    ["The sea fills them twice a day", "public"],
+    ["Our beach has three", "personal"],
+  ])
+    await callTool(request, token, "add_section", {
+      journeyId: journey.id,
+      conceptId: journey.rootId,
+      section: part(text, visibility),
+    });
+  await callTool(request, token, "add_concept", {
+    journeyId: journey.id,
+    parentId: journey.rootId,
+    name: "Sea anemone",
+    why: "What lives in the pools",
+  });
+
+  await page.goto(`/journeys/${journey.id}`);
+  const card = page.locator(".card");
+  // The Sections of its text, each with its mark, and not the list of Sources.
+  const parts = card
+    .locator(".text section")
+    .filter({ has: page.locator(".section-marks") });
+  await expect(parts).toHaveCount(2);
+  await expect(parts.nth(0)).toContainText("Written by Claude Code");
+  await expect(parts.nth(0).locator(".personal-mark")).toHaveCount(0);
+  await expect(parts.nth(1).locator(".personal-mark")).toHaveText("Personal");
+  await expect(card).toContainText("by Claude Code (claude-opus-5-5)");
+
+  // The owner makes the personal part public.
+  await parts
+    .nth(1)
+    .getByRole("button", { name: "Make this part public" })
+    .click();
+  await expect(parts.nth(1).locator(".personal-mark")).toHaveCount(0);
+  await expect(
+    parts.nth(1).getByRole("button", { name: "Keep this part personal" }),
+  ).toBeVisible();
+
+  // And keeps one Passage of the other part personal, from its note.
+  await parts
+    .nth(0)
+    .getByRole("button", { name: "Wikipedia passage 1" })
+    .click();
+  const note = page.getByRole("complementary", { name: "Wikipedia passage 1" });
+  await note.getByRole("button", { name: "Keep it personal" }).click();
+  await expect(note).toContainText("Personal: a public link shows its title");
+  await expect(
+    note.getByRole("button", { name: "Make it public" }),
+  ).toBeVisible();
+
+  await request.delete(`/api/me/agent-tokens/${tokenId}`);
 });

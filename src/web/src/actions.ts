@@ -4,6 +4,7 @@ import type {
   HighlightView,
   JourneyLinkView,
   VersionView,
+  Visibility,
 } from "./ai";
 import type { Asking } from "./journey";
 
@@ -58,5 +59,15 @@ export interface StoneActions {
   litBridgeId: string | null;
   /** The Bridges none of whose stones is explored yet, drawn as a way across the map. */
   openBridges: ReadonlySet<string>;
+  /**
+   * Marks a Section of a Concept's text, or one of its Passages, personal or public, then reads the text again. The
+   * owner's only. Answers what went wrong, or null.
+   */
+  setVisibility: (
+    conceptId: string,
+    sectionId: number,
+    visibility: Visibility,
+    passage?: number,
+  ) => Promise<string | null>;
 }
 export const StoneActionsContext = createContext<StoneActions>(null!);
