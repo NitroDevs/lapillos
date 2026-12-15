@@ -206,13 +206,15 @@ in how two things connect. It answers the side chat's third step, on hold above.
      the Loose topic as it leaves the tray, with its Hop's label on the Connection and a mark, cited (with its
      Passage's number) or "from the model, not checked". With less motion asked for, it appears at once. Its stones
      are Unexplored, and the run is marked as one (a shared outline; pointing at one lights the rest).
-  5. On any stone of a Bridge: **Remove bridge** and **Try another**, which removes it and asks again, perhaps further.
+  5. On any stone of a Bridge: **Remove bridge** and **Try another**, which asks again, perhaps further, and replaces
+     the Bridge only once a new one is made, so a "no bridge" the second time loses nothing.
 - **How far: a tuner, not a number** (*decided*). The panel shows how far the Bridge may reach as something to drag or
   turn, such as a slider from "close" to "far" drawn as stepping stones that spread apart, with no numbers. The server
   maps each setting to a range of Hops, kept in its settings, and the model may use any number within it. To start:
   three settings, close (1 to 2 Hops), middling (2 to 4, the default) and far (4 to 6), tuned once it is used. The
-  server checks the count against the range. Further reads as more surprising and less sure, which the tuner should
-  say in words.
+  server checks the count against the range. A Hop is a Connection, and the last Hop ends on the Loose topic itself,
+  so a 1-Hop Bridge hangs it straight off the stone it starts at with no new stones. Further reads as more surprising
+  and less sure, which the tuner should say in words.
 - **When there is no Bridge.** With few Hops and topics far apart, a good Bridge may not exist. The model may answer
   that, with a short reason, rather than force one, and the panel says: "Couldn't build a bridge from Tephra to Jazz
   harmony this close. Try letting it reach further, or bridge from another stone." Nothing joins the map. Its rules
@@ -242,17 +244,25 @@ in how two things connect. It answers the side chat's third step, on hold above.
   stones, and whatever grew from the stones, are deleted. For example: Bea bridges her Loose topic Jazz harmony from
   Ada's stone Tephra; Ada explores along the Bridge and adds a Highlight under it; Ada then deletes Tephra. Jazz
   harmony returns to the tray as Bea's; the Bridge's stones and Ada's Highlight are gone. Removing a Bridge is the
-  Owner's, as deleting is, and its asker's while nothing has grown from it but its own stones.
+  Owner's, as deleting is, and its asker's while its branch holds only its own stones, all still Unexplored: exploring
+  one counts as growth, since someone spent on it.
+- **Two of one name.** A Bridge's stones, and its Loose topic, are left out of the step that turns an Unexplored
+  topic whose name is already explored into a Cross-link, since that would cut off the stones after it. So the map may
+  come to hold two explored Concepts of one name. That is accepted.
 - **What the model is given and asked.** One JSON call: the explored Concepts, each with its summary, its parent and
   its Cross-links, up to about 24,000 characters (furthest from the picked stone dropped first); the Loose topic; the
-  goal; the range of Hops; and the stone to start at, if picked. All fenced as material, as a Chat's are. It returns
-  either a Bridge (the stone it starts at, copied exactly from the list, and for each Hop the next topic's name, a
+  goal; the range of Hops; and the stone to start at, if picked. With none picked, the stones deepest from the Start
+  are dropped first. The explored Concepts are numbered, as Passages are, and all is fenced as material, as a Chat's
+  is. It returns either a Bridge (the number of the stone it starts at, and for each Hop the next topic's name, a
   label that makes "from label to" a true sentence, and a `why` of at most 7 words) or no Bridge, with its reason. Its
   rules: each Hop a direct, factual relationship a knowledgeable reader would accept, never a shared theme; real,
   specific topics only; no name already on the map.
-- **The server checks before anything joins the map.** The Hops are within the range; it starts at an explored
-  Concept; no Hop's name is explored on the map, or the Bridge should pass through it, and is shortened; names and
-  labels fit `MapLimits`. Then each Hop is checked:
+- **The server checks before anything joins the map**, and again as it saves, since the map may change during a slow
+  call. The Hops are within the range; the start stone is still there and explored; the Loose topic is still in the
+  tray and its name still not explored; Hop names differ from each other, the Loose topic and the start stone, and
+  none is explored on the map (refused in step 1; passing through it, shortened, comes with the checks in step 3);
+  names and labels fit `MapLimits`. While one is being made, its Loose topic and start stone count as being written,
+  so a second Bridge for it is refused and deleting the start stone waits. Then each Hop is checked:
   - *Wikipedia, at no AI cost:* whether either article links to the other, through the API's
     [`prop=links` with `pltitles`](https://www.mediawiki.org/wiki/API:Links), which exists to check exactly that.
   - *Sources, when drawn on:* `PassagesAsync` with the Hop's sentence as the focus, then one small call per Hop that
@@ -267,8 +277,9 @@ in how two things connect. It answers the side chat's third step, on hold above.
   says so.
 - **Time and cost.** One reasoning call over the map, plus one small check per Hop with Sources on: roughly a few
   Concepts' worth, more with Sources. Each is a Model Call of a new kind, `RequestKind.Bridge`, counted at the stone it
-  starts at and shown in Costs and the Person's own costs. Against the writing limit it takes as many permits as the
-  range's longest Bridge, plus one. A time limit, as a Chat's three minutes.
+  starts at (at the Start for a "no bridge" with none picked) and shown in Costs and the Person's own costs. Against
+  the writing limit it takes one permit while it is one call, more once the Hop checks add calls; making a Loose topic
+  calls no model, so it takes none, and the tray holds at most 50 a journey. A time limit, as a Chat's three minutes.
   - *A cap per Bridge*, set in the server's settings, 10¢ to start: the server adds up each call as it is recorded and
     starts no further call once past it. A call under way can still go over, bounded only by its output limit.
   - *Reaching the cap with no Bridge* loses nothing that can be kept: what it spent is spent, but what it found so far
@@ -284,9 +295,16 @@ in how two things connect. It answers the side chat's third step, on hold above.
   left ([budget-aware tool use](https://arxiv.org/abs/2511.17006)). The rest is the app's own.
 - **Data and api, in outline.**
   - A `LooseTopic` row: journey, name, why, Person and Reader who made it, when, and the Chat entry it came from, if
-    any. It goes in the journey file, and comes back on import, but never in the public link. Data version 25.
-  - A Concept gains its Connection's label and the Passage that supports it, for Bridge stones only, which Bridge it
-    belongs to, so that the run can be marked and removed together, and, for a Loose topic joined, its Loose topic.
+    any. Kept for good: the tray is the rows no Concept points at, so deleting any branch puts them back by itself.
+    It goes in the journey file, and comes back on import, but never in the public link. Data version 26 (25 is
+    journey-from-chat's).
+  - A `Bridge` row: journey, the stone it starts from, the Person who asked (and their name), its reach, when. It is
+    what "its asker may remove it" checks, and later steps (checks, choosing between Bridges) hang from it.
+  - A Concept gains its Bridge, the label of its Hop and the Passage that supports it, for Bridge stones and the
+    joined Loose topic, and for that one, its Loose topic. Its Why is its maker's if they gave one, else the Hop's.
+  - The public link shows Bridge and Loose stones, by name and label only, where something explored lies beyond
+    them; it keeps only stones reached through explored ones today, which would cut those branches off.
+  - Replay shows Bridge stones at the time they were bridged.
   - `layout.ts`: an Unexplored stone with children is new. It must count as unfolded, and `Resolve`, which removes an
     Unexplored topic whose name is explored, must not orphan the stones after it.
   - `POST` and `DELETE /api/journeys/{id}/loose-topics[/{looseId}]`; the journey view lists `looseTopics` for those
@@ -295,6 +313,7 @@ in how two things connect. It answers the side chat's third step, on hold above.
     `bridged` with the Bridge's new Concepts in order, or `noBridge` with the reason, or `capReached` with what one
     more try may spend, then `done` or `error`. `POST .../bridge/more` gives the one more try.
   - `DELETE .../bridges/{bridgeId}` removes a Bridge; deleting a Concept puts back every Loose topic in its branch.
+    `{ replacing: bridgeId }` on a new Bridge is Try another.
 - **Sharing, locking and public links.** A Loose topic and a Bridge add to the journey, so both need edit access, and
   a Lock held by someone else refuses making, bridging and removing with 423 `locked`. Asking for a Bridge costs the
   Person who asks. A Loose topic in the tray is removed by its maker or the Owner. The public link never shows the
