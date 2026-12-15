@@ -73,14 +73,11 @@ With the server connected, ask the agent for a journey about this repository, fo
 Build a Lapillos journey for me with the lapillos MCP server.
 
 Journey topic: the Lapillos repository.
-Focus: the project's overall architecture, mostly on the API side: its key types, services, and design and
-architectural patterns.
+Focus: the project's overall architecture, mostly on the API side: its key types, services, and design and architectural patterns.
 
-Read the code before you write about it, and cite the files each topic is drawn from. Where two topics depend on each
-other across branches, join them with a cross-link.
+Read the code before you write about it, and cite the files each topic is drawn from. Where two topics depend on each other across branches, join them with a cross-link.
 
-Keep the journey to 50 topics at most, and branch in whichever directions will best help someone understand the
-repository.
+Keep the journey to 50 topics at most, and branch in whichever directions will best help someone understand the repository.
 
 If you aren't sure how best to model these concepts as a journey and its topics, ask me before you start.
 ```
