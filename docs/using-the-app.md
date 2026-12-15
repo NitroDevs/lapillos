@@ -215,8 +215,9 @@ may chat, including on a journey shared only to read; a public link can't.
 
 - **What the model is given:** the Concept's text, the route to it, the journey's goal, the names and summaries of the
   Concept it grew from, those that grow from it and those it shares a Cross-link with, then the Chat so far, up to about
-  24,000 characters with the oldest messages left out first, and the new message. All of it is fenced as material, never
-  instructions.
+  24,000 characters with the oldest messages left out first, a quarter of that at a time, and the new message. All of it
+  is fenced as material, never instructions. The server can be set to send less: see
+  [Long Chat replies](costs-and-limits.md#long-chat-replies).
 - **Draw on Sources:** a switch in the panel, off until the Person turns it on, and kept with their Chat. Off, replies
   cite nothing, and the panel says so. On, each message first reads the journey's Sources, as the Person may use them,
   with what they said as what to look for, as a Question does; the reply cites the passages with the same small numbers
@@ -239,7 +240,8 @@ may chat, including on a journey shared only to read; a public link can't.
   is there when they come back.
 - **What it costs:** each reply is a Model Call of the kind Chat, and naming a topic or a journey from its words one of
   the kind Chat topic, so Costs shows them apart. Both are counted at the Concept, in the Person's own costs, and against
-  the writing limit like a Question.
+  the writing limit like a Question. Where the provider can, what each message sends again is kept from the one before,
+  which makes a long Chat cheaper.
 - **When it goes:** with its Concept or its journey, when its Person is removed, or when they clear it. Before deleting
   a journey, its owner is told how many other People have Chats in it, never what they said.
 

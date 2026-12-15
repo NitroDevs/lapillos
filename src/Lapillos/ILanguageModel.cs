@@ -8,6 +8,14 @@ public interface ILanguageModel
 
     public IAsyncEnumerable<string> StreamTextAsync(string instructions, string input, CancellationToken ct);
 
+    /// <summary>
+    /// Streams text from an input given in parts, which together read as one. All but the last part are likely to be sent
+    /// again unchanged, at the start of a later request, so a provider that can keep them a while may do so, and charge
+    /// less for them when they come again.
+    /// </summary>
+    public IAsyncEnumerable<string> StreamTextAsync(string instructions, IReadOnlyList<string> parts, CancellationToken ct) =>
+        StreamTextAsync(instructions, string.Concat(parts), ct);
+
     /// <summary>Returns JSON that matches <paramref name="jsonSchema"/>.</summary>
     public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct);
 

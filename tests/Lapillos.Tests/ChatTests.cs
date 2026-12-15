@@ -336,6 +336,50 @@ public sealed class ChatTests : IAsyncDisposable
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(input, "</message>"));
     }
 
+    [Fact]
+    public void The_input_comes_in_parts_that_a_provider_can_keep_from_one_reply_to_the_next()
+    {
+        var now = new DateTime(2026, 12, 15, 12, 0, 0, DateTimeKind.Utc);
+        var journey = KnowledgeJourney.Start("Lava", Guid.NewGuid(), now);
+        journey.AddSection(journey.Root, "Lava is molten rock.", "scripted", now);
+        List<ChatEntry> earlier = [new(ChatSpeaker.Model, "Basalt.", now), new(ChatSpeaker.Reader, "What does it cool into?", now)];
+
+        var parts = ConceptChat.InputParts(journey, journey.Root, earlier, "Is it hot?", "\n\nPassages found.");
+
+        Assert.Equal(ConceptChat.Input(journey, journey.Root, earlier, "Is it hot?", "\n\nPassages found."), string.Concat(parts));
+        Assert.Equal(4, parts.Count);
+        Assert.EndsWith("</material>", parts[0]);
+        Assert.Equal("\n\nThe chat so far, oldest first:\n<chat>\nReader: What does it cool into?", parts[1]);
+        Assert.Equal("\n\nYou: Basalt.", parts[2]);
+        Assert.StartsWith("\n</chat>\n\nPassages found.\n\nThe reader says:", parts[3]);
+
+        var alone = ConceptChat.InputParts(journey, journey.Root, [], "Is it hot?");
+        Assert.Equal(2, alone.Count);
+        Assert.StartsWith("\n\nThe reader says:", alone[1]);
+    }
+
+    [Fact]
+    public void A_long_Chat_loses_its_oldest_messages_a_quarter_of_the_room_at_a_time()
+    {
+        var now = new DateTime(2026, 12, 15, 12, 0, 0, DateTimeKind.Utc);
+        var journey = KnowledgeJourney.Start("Lava", Guid.NewGuid(), now);
+        journey.AddSection(journey.Root, "Lava is molten rock.", "scripted", now);
+        var said = new List<ChatEntry>();
+        var firstKept = new List<string>();
+        for (int n = 0; n < 40; n++)
+        {
+            said.Insert(0, new(n % 2 == 0 ? ChatSpeaker.Reader : ChatSpeaker.Model, $"{n:D2}" + new string('m', 98), now));
+            var parts = ConceptChat.InputParts(journey, journey.Root, said, "Next?", history: 2_000);
+            int kept = parts.Count - 2;
+            Assert.InRange(kept * 100, Math.Min(said.Count * 100, 1_500), 2_000);
+            firstKept.Add(parts[1][^100..^98]);
+        }
+
+        // The first message kept stays the same from reply to reply, and moves on five messages at a time.
+        Assert.Equal(["00", "05", "10", "15", "20"], firstKept.Distinct());
+        Assert.Equal(20, firstKept.Count(f => f == "00"));
+    }
+
     private static async Task<(string Id, string Root)> StartAndExploreAsync(HttpClient client, string concept)
     {
         var journey = await (await client.PostAsJsonAsync("/api/journeys", new { concept })).Content.ReadFromJsonAsync<JsonElement>();

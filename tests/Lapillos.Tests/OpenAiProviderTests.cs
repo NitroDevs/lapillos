@@ -54,6 +54,26 @@ public class OpenAiProviderTests
     }
 
     [Fact]
+    public async Task An_input_in_parts_goes_as_one_message_with_a_key_for_requests_that_start_the_same_way()
+    {
+        var (first, again, other) = (Text("Basalt."), Text("Basalt."), Text("Basalt."));
+
+        await New(first).StreamTextAsync("rules", ["Concept: Lava", "\n\nReader: Hi", "\n\nThe reader says: More"], CancellationToken.None).ToListAsync();
+        await New(again).StreamTextAsync("rules", ["Concept: Lava", "\n\nReader: Hi", "\n\nYou: Hello", "\n\nThe reader says: Why?"], CancellationToken.None).ToListAsync();
+        await New(other).StreamTextAsync("rules", ["Concept: Ash", "\n\nThe reader says: More"], CancellationToken.None).ToListAsync();
+
+        var body = Assert.Single(first.Requests).Body!;
+        Assert.False(body["store"]!.GetValue<bool>());
+        var content = Assert.Single(body["input"]!.AsArray())!["content"]!.AsArray();
+        Assert.Equal(["Concept: Lava", "\n\nReader: Hi", "\n\nThe reader says: More"], content.Select(c => c!["text"]!.GetValue<string>()));
+        string key = body["prompt_cache_key"]!.GetValue<string>();
+        Assert.Equal(32, key.Length);
+        Assert.DoesNotContain("Lava", key);
+        Assert.Equal(key, Assert.Single(again.Requests).Body!["prompt_cache_key"]!.GetValue<string>());
+        Assert.NotEqual(key, Assert.Single(other.Requests).Body!["prompt_cache_key"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task Text_cut_short_is_an_error()
     {
         var recorder = new Recorder(Recorder.Sse(

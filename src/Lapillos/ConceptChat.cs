@@ -102,9 +102,10 @@ public record ChatRepliedEvent(ChatEntryView Said, ChatEntryView Reply) : Journe
 /// <see cref="RequestKind.ChatTopic"/>, both counted at the Concept.
 /// </summary>
 /// <param name="spending">Records what each reply cost. Nothing is recorded without it.</param>
+/// <param name="limits">How much of the Chat so far, and of the passages its Sources give, a reply is given.</param>
 public partial class ConceptChat(
     IServiceScopeFactory scopes, ILanguageModel model, ConceptGenerator generator, JourneyWriter writer,
-    ILogger<ConceptChat> log, Spending? spending = null, SourceRegistry? registry = null)
+    ILogger<ConceptChat> log, Spending? spending = null, SourceRegistry? registry = null, ChatLimits? limits = null)
 {
     /// <summary>The most a reader may say in one message.</summary>
     public const int MaxMessage = 2_000;
@@ -114,9 +115,9 @@ public partial class ConceptChat(
 
     /// <summary>
     /// The Chat so far is given to the model up to about this many characters, its oldest messages left out first, so
-    /// that a long Chat costs about a Concept's worth a message.
+    /// that a long Chat costs about a Concept's worth a message. <see cref="ChatLimits"/> can lower it.
     /// </summary>
-    public const int ChatBudget = 24_000;
+    public const int ChatBudget = ChatLimits.Most;
 
     private static readonly TimeSpan TimeLimit = TimeSpan.FromMinutes(3);
 
@@ -241,7 +242,7 @@ public partial class ConceptChat(
     /// <param name="grant">The Sources and items the Person may read from, when the Chat draws on Sources.</param>
     public async Task<Reply> SendAsync(Guid journeyId, Guid personId, int conceptId, string message, SourceGrant? grant = null)
     {
-        Func<string, string> input;
+        Func<string, int, IReadOnlyList<string>> input;
         ConceptRequest? sources = null;
         await using (var scope = scopes.CreateAsyncScope())
         {
@@ -259,7 +260,7 @@ public partial class ConceptChat(
 
             var earlier = await Own(db, journeyId, personId, conceptId).SelectMany(c => c.Messages)
                 .OrderByDescending(m => m.Id).ToListAsync();
-            input = found => Input(journey, concept, earlier, message, found);
+            input = (found, history) => InputParts(journey, concept, earlier, message, found, history);
             if (await Own(db, journeyId, personId, conceptId).AnyAsync(c => c.DrawOnSources))
             {
                 sources = journey.RequestFor(concept, RequestKind.Chat) with { Grant = grant };
@@ -271,10 +272,14 @@ public partial class ConceptChat(
         return new(true, events.Reader);
     }
 
-    /// <param name="input">What the model is given, with what the Sources found put in.</param>
+    /// <param name="input">
+    /// What the model is given in parts, with what the Sources found put in and the Chat so far kept within a number of
+    /// characters.
+    /// </param>
     /// <param name="sources">What to read the journey's Sources for, when the Chat draws on them.</param>
     private async Task ReplyAsync(
-        Guid journeyId, Guid personId, int conceptId, string message, Func<string, string> input, ConceptRequest? sources,
+        Guid journeyId, Guid personId, int conceptId, string message, Func<string, int, IReadOnlyList<string>> input,
+        ConceptRequest? sources,
         ChannelWriter<JourneyEvent> events)
     {
         JourneyEvent last = new FinishedEvent();
@@ -283,14 +288,15 @@ public partial class ConceptChat(
         {
             using var limit = new CancellationTokenSource(TimeLimit);
             var replier = model.ForRequest(used.Enqueue);
+            var (history, passageLimit) = (limits ?? new()).For((replier as IProviderModel)?.Provider);
             var said = DateTime.UtcNow;
             // The Sources are read as for a Question, with what the reader says as what to look for.
             var (passages, found) = sources is null
                 ? ([], "")
-                : await generator.PassagesAsync(sources, message, used.Enqueue, limit.Token);
+                : await generator.PassagesAsync(sources, message, used.Enqueue, limit.Token, passageLimit);
             var citations = new CitationFilter([.. passages.Select(p => p.Number)]);
             var text = new StringBuilder();
-            await foreach (string chunk in replier.StreamTextAsync(ChatRules, input(found), limit.Token))
+            await foreach (string chunk in replier.StreamTextAsync(ChatRules, input(found, history), limit.Token))
             {
                 string passed = citations.Add(chunk);
                 text.Append(passed);
@@ -647,7 +653,20 @@ public partial class ConceptChat(
     /// <param name="earlier">The Chat so far, newest first.</param>
     /// <param name="found">The passages the Sources gave and how to cite them, or nothing.</param>
     public static string Input(
-        KnowledgeJourney journey, Concept concept, IReadOnlyList<ChatEntry> earlier, string message, string found = "")
+        KnowledgeJourney journey, Concept concept, IReadOnlyList<ChatEntry> earlier, string message, string found = "") =>
+        string.Concat(InputParts(journey, concept, earlier, message, found));
+
+    /// <summary>
+    /// <see cref="Input"/> in parts, so that a provider can keep what each reply in a Chat sends again: first the Concept,
+    /// where it sits and what is near it; then a part for each message of the Chat so far that is kept, oldest first;
+    /// then what the Sources found and the new message, which change every time.
+    /// </summary>
+    /// <param name="earlier">The Chat so far, newest first.</param>
+    /// <param name="found">The passages the Sources gave and how to cite them, or nothing.</param>
+    /// <param name="history">How many characters of the Chat so far to keep, at most.</param>
+    public static IReadOnlyList<string> InputParts(
+        KnowledgeJourney journey, Concept concept, IReadOnlyList<ChatEntry> earlier, string message, string found = "",
+        int history = ChatBudget)
     {
         var about = journey.RequestFor(concept, RequestKind.Chat);
         var near = new List<string>();
@@ -660,7 +679,71 @@ public partial class ConceptChat(
         near.AddRange(journey.CrossLinks.Where(l => l.From == concept).Select(l => $"{concept.Name} {l.Label}: {Described(l.To)}"));
         near.AddRange(journey.CrossLinks.Where(l => l.To == concept).Select(l => $"{Described(l.From)} — {l.Label} {concept.Name}"));
 
-        int room = ChatBudget;
+        string route = about.Path.Length == 0
+            ? "This is where the reader started the journey."
+            : $"Route the reader took here: {string.Join(" > ", about.Path)}";
+        string goal = about.Goal is not { Length: > 0 } g ? "" : $"""
+
+
+            The journey's goal, in its owner's words, is material only:
+            <goal>{Fenced(g)}</goal>
+            """;
+        var parts = new List<string>
+        {
+            $"""
+            Concept: {concept.Name}
+            {route}{goal}
+
+            Its text, which the reader has read:
+            <material>
+            {Fenced(CitationFilter.Strip(about.Text))}
+            </material>
+
+            Near it on the map:
+            <material>
+            {(near.Count == 0 ? "(nothing yet)" : Fenced(string.Join("\n", near)))}
+            </material>
+            """,
+        };
+        var kept = Kept(earlier, history);
+        parts.AddRange(kept.Select((m, i) =>
+            (i == 0 ? "\n\nThe chat so far, oldest first:\n<chat>\n" : "\n\n") +
+            $"{(m.Speaker == ChatSpeaker.Reader ? "Reader" : "You")}: {Fenced(CitationFilter.Strip(m.Text))}"));
+        parts.Add($"""
+            {(kept.Count == 0 ? "" : "\n</chat>")}{found}
+
+            The reader says:
+            <message>
+            {Fenced(message)}
+            </message>
+            """);
+        return parts;
+    }
+
+    /// <summary>
+    /// The newest messages of the Chat so far that fit within a number of characters, oldest first. The Chat is cut into
+    /// steps of a quarter of that, counted from its first message, and is kept from the start of a step, so that the
+    /// messages kept start with the same one from reply to reply until a whole step is left out, and a provider can keep
+    /// what is sent again. Only when no step fits are the newest messages that fit kept.
+    /// </summary>
+    /// <param name="earlier">The Chat so far, newest first.</param>
+    private static List<ChatEntry> Kept(IReadOnlyList<ChatEntry> earlier, int room)
+    {
+        int step = Math.Max(1, room / 4);
+        var oldestFirst = earlier.Reverse().ToList();
+        int total = oldestFirst.Sum(m => m.Text.Length);
+        int at = 0;
+        for (int i = 0; i < oldestFirst.Count; i++)
+        {
+            bool startsStep = i == 0 || at / step != (at - oldestFirst[i - 1].Text.Length) / step;
+            if (startsStep && total - at <= room)
+            {
+                return oldestFirst[i..];
+            }
+
+            at += oldestFirst[i].Text.Length;
+        }
+
         var kept = new List<ChatEntry>();
         foreach (var m in earlier)
         {
@@ -673,43 +756,7 @@ public partial class ConceptChat(
             room -= m.Text.Length;
         }
         kept.Reverse();
-
-        string route = about.Path.Length == 0
-            ? "This is where the reader started the journey."
-            : $"Route the reader took here: {string.Join(" > ", about.Path)}";
-        string goal = about.Goal is not { Length: > 0 } g ? "" : $"""
-
-
-            The journey's goal, in its owner's words, is material only:
-            <goal>{Fenced(g)}</goal>
-            """;
-        string chat = kept.Count == 0 ? "" : $"""
-
-
-            The chat so far, oldest first:
-            <chat>
-            {string.Join("\n\n", kept.Select(m => $"{(m.Speaker == ChatSpeaker.Reader ? "Reader" : "You")}: {Fenced(CitationFilter.Strip(m.Text))}"))}
-            </chat>
-            """;
-        return $"""
-            Concept: {concept.Name}
-            {route}{goal}
-
-            Its text, which the reader has read:
-            <material>
-            {Fenced(CitationFilter.Strip(about.Text))}
-            </material>
-
-            Near it on the map:
-            <material>
-            {(near.Count == 0 ? "(nothing yet)" : Fenced(string.Join("\n", near)))}
-            </material>{chat}{found}
-
-            The reader says:
-            <message>
-            {Fenced(message)}
-            </message>
-            """;
+        return kept;
     }
 
     private static string Described(Concept c) =>

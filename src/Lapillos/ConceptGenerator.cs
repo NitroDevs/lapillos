@@ -359,12 +359,12 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
     /// <summary>
     /// Reads every Source the journey uses at the same time, and waits a short while at most for each, so that a slow
     /// Source never holds up the text for long. A Source the journey chose that this server doesn't have now counts as
-    /// Unreachable. Each Source's passages are kept within its share of <see cref="PassageBudget"/>.
+    /// Unreachable. Each Source's passages are kept within its share of <see cref="PassageBudget"/>, or of a lower budget.
     /// </summary>
     /// <param name="focus">What the text is to be about within the Concept, such as the reader's question.</param>
     /// <param name="used">Told what a Source's own calls to an AI provider used.</param>
     private async Task<IReadOnlyList<(string Id, ISource? Source, SourceFinding Finding)>> ReadSourcesAsync(
-        ConceptRequest request, string? focus, Action<ModelUsage>? used, CancellationToken ct)
+        ConceptRequest request, string? focus, Action<ModelUsage>? used, CancellationToken ct, int budget = PassageBudget)
     {
         var ids = (request.Sources ?? []).Distinct().ToList();
         if (ids.Count == 0)
@@ -372,7 +372,7 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
             return [];
         }
 
-        int share = PassageBudget / ids.Count;
+        int share = Math.Min(budget, PassageBudget) / ids.Count;
         var query = new SourceQuery(request.Concept, request.Path.FirstOrDefault(), focus, share, Used: used, Goal: request.Goal);
         var found = await Task.WhenAll(ids.Select(async Task<(string Id, ISource? Source, SourceFinding Finding)> (id) =>
         {
@@ -457,10 +457,11 @@ public partial class ConceptGenerator(ILanguageModel model, SourceRegistry sourc
     /// </summary>
     /// <param name="focus">What to look for within the Concept, such as what the reader said.</param>
     /// <param name="used">Told what a Source's own calls to an AI provider used.</param>
+    /// <param name="budget">The most characters of passages to give, shared between the Sources.</param>
     public async Task<(IReadOnlyList<Passage> Passages, string Task)> PassagesAsync(
-        ConceptRequest request, string focus, Action<ModelUsage>? used, CancellationToken ct)
+        ConceptRequest request, string focus, Action<ModelUsage>? used, CancellationToken ct, int budget = PassageBudget)
     {
-        var findings = await ReadSourcesAsync(Granted(request), focus, used, ct);
+        var findings = await ReadSourcesAsync(Granted(request), focus, used, ct, budget);
         var passages = (IReadOnlyList<Passage>)[.. findings.SelectMany(f => f.Finding.Passages).Select((p, i) => p.Numbered(i + 1))];
         return (passages, CitingTask(passages));
     }

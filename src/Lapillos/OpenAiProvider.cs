@@ -39,7 +39,11 @@ public static class OpenAiProvider
                 // OpenAI then holds the answer to the schema while writing, rather than only aiming for it.
                 (o.AdditionalProperties ??= [])["strict"] = true;
             },
-            Stopped);
+            Stopped,
+            keep: (o, _, key) =>
+                // OpenAI keeps the start of every request it can by itself. The key sends those that start the same way to
+                // the same place, where what it kept is.
+                o.RawRepresentationFactory = _ => new CreateResponseOptions { StoredOutputEnabled = false, PromptCacheKey = key });
     }
 
     /// <summary>The reader's message for one of OpenAI's errors. It never repeats the key.</summary>
