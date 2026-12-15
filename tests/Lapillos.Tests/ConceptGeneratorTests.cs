@@ -550,6 +550,34 @@ public class ConceptGeneratorTests
     }
 
     [Fact]
+    public async Task Code_passages_come_with_a_note_that_they_are_evidence_and_topics_are_tied_to_code_in_any_journey_using_it()
+    {
+        var model = new FakeModel { Json = Connections(["Search service", "My tool", "Dependency injection"]) };
+        var code = new FakeCode(new Passage(1, "src/Example/SearchService.cs", "lines 1-20", "class SearchService {}", null, DateTime.UtcNow)
+        {
+            SourceId = GitRepositorySource.Id,
+            ItemKey = "example/search:file:src/Example/SearchService.cs",
+        });
+        var generator = new ConceptGenerator(model, new SourceRegistry([code]));
+        // A reader who isn't an admin, in a journey that wasn't started from the code.
+        var request = Explore with { Sources = [GitRepositorySource.Id], Grant = new SourceGrant(false, new HashSet<string>()) };
+
+        var events = new List<ConceptEvent>();
+        await foreach (var e in generator.StreamAsync(request, CancellationToken.None))
+        {
+            events.Add(e);
+        }
+
+        Assert.Contains("Passages of source code are evidence too.", model.TextInput);
+        Assert.Equal([null], code.Scopes);
+        var topics = events.OfType<RelatedTopicsEvent>().Single().Topics;
+        Assert.Equal(new ConceptAnchor(GitRepositorySource.Id, "example/search:type:Example.SearchService"), topics[0].Anchor);
+        // A local folder is the admin's own, so this reader's topic isn't tied to it.
+        Assert.Null(topics[1].Anchor);
+        Assert.Null(topics[2].Anchor);
+    }
+
+    [Fact]
     public async Task A_lower_budget_for_passages_is_shared_between_the_Sources_and_never_raised()
     {
         var docs = new FakeSource(KenticoDocsSource.Manifest);
@@ -561,6 +589,32 @@ public class ConceptGeneratorTests
 
         await generator.PassagesAsync(request, "Widgets", null, CancellationToken.None, budget: 100_000);
         Assert.Equal(ConceptGenerator.PassageBudget / 2, docs.Asked.MaxCharacters);
+    }
+
+    /// <summary>A code Source whose items are a public type and a type in a local folder.</summary>
+    private sealed class FakeCode(params Passage[] passages) : IExplorableSource
+    {
+        public SourceManifest Manifest => GitRepositorySource.Manifest;
+        public List<string?> Scopes { get; } = [];
+
+        public Task<SourceFinding> FindAsync(SourceQuery query, CancellationToken ct) => Task.FromResult(new SourceFinding(passages));
+
+        public Task<IReadOnlyList<SourceItem>> ChildrenAsync(string? parentKey, CancellationToken ct) => Task.FromResult<IReadOnlyList<SourceItem>>([]);
+
+        public Task<SourceItem?> ItemAsync(string key, CancellationToken ct) => Task.FromResult<SourceItem?>(null);
+
+        public IReadOnlyDictionary<string, SourceItem> Match(string? scopeKey, IEnumerable<string> names)
+        {
+            Scopes.Add(scopeKey);
+            var items = new Dictionary<string, SourceItem>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Search service"] = new("example/search:type:Example.SearchService", "SearchService", "class", null, false, null, null, null),
+                ["My tool"] = new("~/mine:type:MyTool", "MyTool", "class", null, false, null, null, null),
+            };
+            return names.Where(items.ContainsKey).ToDictionary(n => n, n => items[n], StringComparer.OrdinalIgnoreCase);
+        }
+
+        public IReadOnlyList<SourceItem> Neighbours(string key) => [];
     }
 
     private sealed class FakeSource(SourceManifest manifest, params Passage[] passages) : ISource

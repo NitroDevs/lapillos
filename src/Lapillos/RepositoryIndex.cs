@@ -438,7 +438,7 @@ with(StringComparer.OrdinalIgnoreCase),         "secrets.json", ".npmrc", ".netr
     private static partial Regex Identifier();
 
     [GeneratedRegex(@"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|_")]
-    private static partial Regex CaseChange();
+    internal static partial Regex CaseChange();
 }
 
 /// <summary>A repository's index, opened to read. Safe to use from many requests at once.</summary>
@@ -567,23 +567,50 @@ public sealed class RepositoryIndex
         Query("SELECT count(*) FROM Items WHERE Parent = $parent", r => r.GetInt32(0), ("$parent", parent)).Single();
 
     /// <summary>Items whose names are among those given, for tying the model's topics to the repository.</summary>
-    public List<OutlineItem> Named(IEnumerable<string> names)
+    public List<(string Asked, OutlineItem Item)> Named(IEnumerable<string> names)
     {
         var list = names.Select(n => n.Trim()).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Take(50).ToList();
-        if (list.Count == 0)
+        var found = new List<(string, OutlineItem)>();
+        foreach (string name in list)
         {
-            return [];
-        }
-
-        var found = new List<OutlineItem>();
-        foreach (string? name in list)
-        {
-            found.AddRange(Query("SELECT Key, Kind, Name, Parent, Detail, Path, Line FROM Items WHERE Name = $name COLLATE NOCASE AND Kind > 1 LIMIT 3",
-                ItemOf, ("$name", name)));
+            var exact = Query("SELECT Key, Kind, Name, Parent, Detail, Path, Line FROM Items WHERE Name = $name COLLATE NOCASE AND Kind > 1 LIMIT 3",
+                ItemOf, ("$name", name));
+            found.AddRange((exact.Count > 0 ? exact : Loosely(name)).Select(i => (name, i)));
         }
 
         return found;
     }
+
+    /// <summary>
+    /// The items a name of more than one word stands for when its words are run together, as code names them: "Lucene
+    /// queue worker" for <c>LuceneQueueWorker</c>, with or without an interface's leading I, and in the singular.
+    /// </summary>
+    private List<OutlineItem> Loosely(string name)
+    {
+        if (WordCount(name) < 2 || Compact(name) is not { Length: >= 4 } compact)
+        {
+            return [];
+        }
+
+        string one = compact switch
+        {
+            _ when compact.EndsWith("ies", StringComparison.Ordinal) => $"{compact[..^3]}y",
+            _ when compact.EndsWith('s') && !compact.EndsWith("ss", StringComparison.Ordinal) => compact[..^1],
+            _ => compact,
+        };
+        return Query("""
+            SELECT Key, Kind, Name, Parent, Detail, Path, Line FROM Items
+            WHERE Kind > 1 AND lower(replace(replace(replace(replace(Name, '.', ''), '-', ''), '_', ''), ' ', '')) IN ($a, $b, $c, $d)
+            LIMIT 3
+            """, ItemOf, ("$a", compact), ("$b", $"i{compact}"), ("$c", one), ("$d", $"i{one}"));
+    }
+
+    /// <summary>How many words a name has, counting each part of a run-together code name as one.</summary>
+    private static int WordCount(string name) =>
+        name.Split([' ', '.', '-', '_'], StringSplitOptions.RemoveEmptyEntries).Sum(w => RepositoryIndexer.CaseChange().Split(w).Count(p => p.Length > 0));
+
+    /// <summary>A name's letters and digits, in lower case, as the loose match compares them.</summary>
+    private static string Compact(string name) => string.Concat(name.Where(char.IsAsciiLetterOrDigit)).ToLowerInvariant();
 
     /// <summary>Where a project or dependency is declared: a project's dependencies, or a dependency's projects.</summary>
     public List<OutlineLink> LinksFrom(string key) =>

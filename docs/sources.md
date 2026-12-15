@@ -327,7 +327,16 @@ Ticked beside other Sources, it complements them: before each piece of text, the
 files for the Concept, and the reader's question when there is one, and gives the model up to six numbered passages,
 each a file's lines, of at most 3,000 characters and about 12,000 in all. A citation shows the file and lines, and links
 to them on github.com at the commit that was read, so a link never moves when the branch does. A local folder's
-citations link there only when it is a clone of a public GitHub repository whose commit GitHub has, as above.
+citations link there only when it is a clone of a public GitHub repository whose commit GitHub has, as above. Beside
+the citing rules every Source shares, the model is told that code passages are evidence too, and to cite one for what
+it shows about how something works even where the text explains it in general words, as models otherwise tend to cite
+prose and pass over code that shows the same thing.
+
+In any journey that uses this Source, not only one started from an item, a related topic the model suggests is tied to
+the item it names (see below), from any repository ready on the server. It matches an item named the same, or else, for
+a name of two or more words, one whose words run together as code names them: "Lucene queue worker" for
+`LuceneQueueWorker`, "Lucene indexing strategies" for `ILuceneIndexingStrategy`. A one-word topic is tied only to an
+item named exactly that. A local folder's items are tied only for those who may use it, as for its passages.
 
 For each piece of text, the server logs, for each Source, what it offered the model and which of it the text cites:
 `Passages for {Concept} ({Kind}, tied to {Anchor}) from {SourceId}: {Outcome}, {Offered} offered, {CitedCount} cited:
@@ -340,8 +349,8 @@ dependency from where it is declared and used, a type from its definition and wh
 project file and README, a folder from what it holds. The Concepts that follow are searched within the same
 repository. When the model suggests related topics, it is given the names of the item's neighbours (the packages,
 types and projects around it), as material, not as instructions, and is nudged toward patterns, technologies and
-tools. A topic whose name matches an item in the repository is tied to that item too, so exploring it starts from the
-code. The tie is kept as the Concept's `anchor`, and goes into exports.
+tools. A topic whose name matches an item in that repository, in the same way, is tied to that item too, so exploring
+it starts from the code. The tie is kept as the Concept's `anchor`, and goes into exports.
 
 A GitHub repository is public, so its text always goes into exports. A local folder's is yours, and is left out when an
 export leaves out your own Sources' text (`personalText=false`). `Sources:Git:Scripted` set to `true` reads a small

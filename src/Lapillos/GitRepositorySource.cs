@@ -556,6 +556,12 @@ public sealed partial class GitRepositorySource(RepositoryLibrary library) : IEx
         Link = LinkOf,
         // A local folder is the reader's own, as their Zotero library is, so its text can be left out of an export.
         PersonalItem = key => Split(key)?.Repository.IsLocal == true,
+        // Models tend to cite prose and pass over code that shows the same thing, so they are told code counts as evidence.
+        CitingNote = """
+            Passages of source code are evidence too. Where a sentence says what a type, method, setting or package does,
+            how parts fit together or in what order things happen, and a code passage shows it, cite that passage, even
+            when the sentence explains it in general words and not by the code's own names.
+            """,
         PromptLabel = p => p.Byline is null ? p.Title : $"{p.Byline}: {p.Title}{(p.Heading is null ? "" : $", {p.Heading}")}",
         LegacyName = "Git",
     };
@@ -889,18 +895,24 @@ public sealed partial class GitRepositorySource(RepositoryLibrary library) : IEx
         return Task.FromResult(Find(index, local) is { } item ? (local.Length == 0 ? RepositoryItem(index) : View(index, item)) : null);
     }
 
-    /// <summary>The items that names match exactly, in the repository given, for tying a journey's topics to the code.</summary>
-    public IReadOnlyDictionary<string, SourceItem> Match(string scopeKey, IEnumerable<string> names)
+    /// <summary>
+    /// The items that names match, in the repository given or, without one, in every repository ready now, for tying a
+    /// journey's topics to the code. A name matches an item named the same, or else one whose run-together words it
+    /// spells out (see <see cref="RepositoryIndex.Named"/>).
+    /// </summary>
+    public IReadOnlyDictionary<string, SourceItem> Match(string? scopeKey, IEnumerable<string> names)
     {
-        if (Split(scopeKey) is not var (repository, _) || library.IndexOf(repository) is not { } index)
-        {
-            return new Dictionary<string, SourceItem>();
-        }
-
         var found = new Dictionary<string, SourceItem>(StringComparer.OrdinalIgnoreCase);
-        foreach (var item in index.Named(names).OrderBy(i => i.Kind == RepositoryItemKind.Type ? 1 : 0))
+        IEnumerable<RepositoryIndex> indexes = scopeKey is null ? library.Ready
+            : Split(scopeKey) is var (repository, _) && library.IndexOf(repository) is { } one ? [one]
+            : [];
+        var asked = names.ToList();
+        foreach (var index in indexes)
         {
-            found.TryAdd(item.Name, View(index, item));
+            foreach (var (name, item) in index.Named(asked).OrderBy(m => m.Item.Kind == RepositoryItemKind.Type ? 1 : 0))
+            {
+                found.TryAdd(name, View(index, item));
+            }
         }
 
         return found;
