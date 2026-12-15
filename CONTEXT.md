@@ -79,6 +79,10 @@ The Person a Knowledge Journey belongs to. With no sign-in, the one admin made w
 A journey's choice of private, shared to read, or shared to edit, with every Person, those invited later too. It only
 ever widens, and the Owner alone chooses it. Each Person keeps their own Visits and place to pick up again.
 
+**Lock**:
+A journey's lock for editing, taken by a Person who may edit it. Until it is unlocked, or runs out after 12 hours, only
+they may change what the journey holds, its Owner included. Its holder or its Owner unlocks it.
+
 **Passkey**:
 A way for a Person to sign in again on this site without an email or a link, kept by their device or password manager.
 Links mode only; a Person still joins by an invite.

@@ -11,8 +11,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Lapillos.Migrations;
 
 [DbContext(typeof(LapillosDb))]
-[Migration("20261214183012_CreateJourneys")]
-partial class _20261214183012_CreateJourneys
+[Migration("20261215001657_CreateJourneys")]
+partial class _20261215001657_CreateJourneys
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -319,6 +319,15 @@ partial class _20261214183012_CreateJourneys
                 b.Property<string>("Goal")
                     .HasColumnType("TEXT");
 
+                b.Property<DateTime?>("LockedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid?>("LockedById")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime?>("LockedUntil")
+                    .HasColumnType("TEXT");
+
                 b.Property<Guid>("OwnerId")
                     .HasColumnType("TEXT");
 
@@ -351,6 +360,8 @@ partial class _20261214183012_CreateJourneys
                     .HasColumnType("TEXT");
 
                 b.HasKey("Id");
+
+                b.HasIndex("LockedById");
 
                 b.HasIndex("PublicToken")
                     .IsUnique()
@@ -886,6 +897,11 @@ partial class _20261214183012_CreateJourneys
 
         modelBuilder.Entity("Lapillos.KnowledgeJourney", b =>
             {
+                b.HasOne("Lapillos.Person", null)
+                    .WithMany()
+                    .HasForeignKey("LockedById")
+                    .OnDelete(DeleteBehavior.Restrict);
+
                 b.HasOne("Lapillos.Person", null)
                     .WithMany()
                     .HasForeignKey("OwnerId")

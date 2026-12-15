@@ -314,6 +314,37 @@ Share… also has a public link: an address anyone can read the journey at, with
 has no sign-in. It shows the map and each Concept's text, with nothing that writes and nothing of who read it. Text
 cited from your own Sources, such as Zotero, is left out, though the AI's own words may still say what it said. Turn
 off… stops the address working for good; turned on again, the link has a new address.
+
+### Locking a journey for editing
+
+Anyone who may add to a shared journey can lock it while they work on it. Then only they can explore, ask, write
+afresh or restore in it, and everyone else who may add to it, its owner too, can read it, see who locked it, and pick up
+where they were, until it is unlocked. Whoever locked it unlocks it, and the owner can unlock anyone's lock. A lock runs
+out by itself 12 hours after it was taken or after its holder last changed something, and goes when an admin removes
+its holder. See [ADR 0012](adr/0012-locking-a-journey-for-editing.md).
+
+| Request | What it does |
+| --- | --- |
+| `PUT /api/journeys/{id}/lock` | Locks it, or renews your own lock. `200` with `{ by: { id, name }, since, until }`; `423` with `locked` when someone else holds it; `403` with `readOnly` on a journey shared to read |
+| `DELETE /api/journeys/{id}/lock` | Unlocks it. `204`, also when it isn't locked; `423` with `locked` when someone else holds it and you aren't the owner |
+
+A journey, opened, has `lock`, the same `{ by, since, until }`, or null. While someone else holds it, every request that
+changes the journey is `423` with `locked` and a `message` that names them.
+
+In the web app, still to build:
+
+- **Menu, on the map:** "Lock for editing" for anyone whose `access` is `owner` or `edit` while there is no `lock`, with
+  "Only you can change it until you unlock it. It unlocks by itself after 12 hours without a change." Best offered only
+  once the journey is shared to edit, where it means something. "Unlock" for the lock's holder, and for the owner while
+  someone else holds it, which then asks first: "Bea is working on this journey. Unlock it anyway?"
+- **Masthead:** a padlock and "Locked by Bea until 9:40 PM" while someone else holds the lock, or "Locked by you" with
+  Unlock beside it while the reader does. The time in the reader's own clock.
+- **While someone else holds it:** the controls that change the journey (Explore, Tell me more, more topics, Question,
+  own topic, highlight, write afresh, restore, delete a Concept, Set goal) are off, as for a journey shared to read,
+  with the padlock line saying why. Reading, Versions, Replay and export stay.
+- **`423 locked` anywhere:** show the server's `message`, then load the journey again, as the lock may have been taken
+  since the page last looked.
+- **Refresh:** load the journey again when the page comes back into view, so a lock taken or let go elsewhere shows.
 A journey exported from one Lapillos can be imported into another, or into the same one. Import journey, under All
 journeys, takes the file and opens it as a new journey of its own. Nothing in it is written again, and the model is not
 asked. A file that isn't a journey, that is damaged, or that a newer version of Lapillos exported is refused, and the

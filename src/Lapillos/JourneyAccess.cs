@@ -100,9 +100,16 @@ public static class JourneyAccessRules
     /// Lets the route go on only for a journey, named by its <c>id</c>, that the signed-in Person may at least
     /// <paramref name="need"/>. One they can't read is 404, as if it didn't exist; one they can read but not change is 403
     /// <see cref="JourneyAccessCodes.ReadOnly"/>, and one that only its owner may do this to is 403
-    /// <see cref="JourneyAccessCodes.OwnerOnly"/>. Put it before the writing limit, so that a refused request costs nothing.
+    /// <see cref="JourneyAccessCodes.OwnerOnly"/>. Where the route changes what the journey holds, one that another Person
+    /// has locked is 423 <see cref="JourneyLockCodes.Locked"/>, for its owner too, and the Person's own lock is renewed.
+    /// Put it before the writing limit, so that a refused request costs nothing.
     /// </summary>
-    public static RouteHandlerBuilder RequireJourney(this RouteHandlerBuilder endpoint, JourneyAccess need) =>
+    /// <param name="heedLock">
+    /// Whether a lock stops the route. By default, every route that needs <see cref="JourneyAccess.Edit"/> heeds it, and no
+    /// other: the owner's own routes, such as sharing, archiving or deleting the journey, don't, unless they change what it
+    /// holds, as deleting a Concept and the goal do.
+    /// </param>
+    public static RouteHandlerBuilder RequireJourney(this RouteHandlerBuilder endpoint, JourneyAccess need, bool? heedLock = null) =>
         endpoint.AddEndpointFilter(async (context, next) =>
         {
             var http = context.HttpContext;
@@ -111,8 +118,12 @@ public static class JourneyAccessRules
                 return Results.NotFound();
             }
 
-            var access = await OfAsync(
-                http.RequestServices.GetRequiredService<LapillosDb>(), id, CurrentPerson.Of(http).Id, http.RequestAborted);
+            var db = http.RequestServices.GetRequiredService<LapillosDb>();
+            var me = CurrentPerson.Of(http).Id;
+            var found = await db.Journeys.AsNoTracking().Where(j => j.Id == id)
+                .Select(j => new { j.OwnerId, j.Sharing, j.LockedById, j.LockedAt, j.LockedUntil })
+                .FirstOrDefaultAsync(http.RequestAborted);
+            var access = found is null ? JourneyAccess.None : Of(found.OwnerId, found.Sharing, me);
             if (access == JourneyAccess.None)
             {
                 return Results.NotFound();
@@ -124,6 +135,20 @@ public static class JourneyAccessRules
                     ? SignIn.Problem(StatusCodes.Status403Forbidden, JourneyAccessCodes.OwnerOnly, "Only the journey's owner can do that.")
                     : SignIn.Problem(StatusCodes.Status403Forbidden, JourneyAccessCodes.ReadOnly,
                         "This journey is shared with you to read, so it can't be changed.");
+            }
+
+            if (heedLock ?? (need == JourneyAccess.Edit))
+            {
+                var now = http.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
+                if (JourneyLocks.Of(found!.LockedById, found.LockedAt, found.LockedUntil, now) is { } held)
+                {
+                    if (held.ById != me)
+                    {
+                        return await JourneyLocks.LockedAsync(db, held, http.RequestAborted);
+                    }
+
+                    await JourneyLocks.RenewAsync(db, id, me, now, http.RequestAborted);
+                }
             }
 
             http.Items[Key] = access;

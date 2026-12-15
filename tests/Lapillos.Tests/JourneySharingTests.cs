@@ -53,6 +53,8 @@ public sealed class JourneySharingTests : IAsyncDisposable
         new(HttpMethod.Post, $"/api/journeys/{id}/concepts/{root}/ownTopic", new { section = 0 }, JourneyAccess.Edit),
         new(HttpMethod.Post, $"/api/journeys/{id}/concepts/{root}/highlight", new { section = 0, highlight = "About", start = 0 }, JourneyAccess.Edit),
         new(HttpMethod.Post, $"/api/journeys/{id}/concepts/{root}/refresh", null, JourneyAccess.Edit),
+        new(HttpMethod.Put, $"/api/journeys/{id}/lock", null, JourneyAccess.Edit),
+        new(HttpMethod.Delete, $"/api/journeys/{id}/lock", null, JourneyAccess.Edit),
         // Each Person's own Chat: reading a journey is enough, as a Chat changes nothing in it.
         new(HttpMethod.Get, $"/api/journeys/{id}/concepts/{root}/chat", null, JourneyAccess.Read),
         new(HttpMethod.Post, $"/api/journeys/{id}/concepts/{root}/chat", new { message = "Why is it hot?" }, JourneyAccess.Read),

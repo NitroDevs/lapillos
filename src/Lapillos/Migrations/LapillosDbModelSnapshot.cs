@@ -15,7 +15,7 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261214183012_CreateJourneys";
+    public override string LastMigrationId => "20261215001657_CreateJourneys";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -321,6 +321,15 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                 b.Property<string>("Goal")
                     .HasColumnType("TEXT");
 
+                b.Property<DateTime?>("LockedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid?>("LockedById")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime?>("LockedUntil")
+                    .HasColumnType("TEXT");
+
                 b.Property<Guid>("OwnerId")
                     .HasColumnType("TEXT");
 
@@ -353,6 +362,8 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT");
 
                 b.HasKey("Id");
+
+                b.HasIndex("LockedById");
 
                 b.HasIndex("PublicToken")
                     .IsUnique()
@@ -888,6 +899,11 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Lapillos.KnowledgeJourney", b =>
             {
+                b.HasOne("Lapillos.Person", null)
+                    .WithMany()
+                    .HasForeignKey("LockedById")
+                    .OnDelete(DeleteBehavior.Restrict);
+
                 b.HasOne("Lapillos.Person", null)
                     .WithMany()
                     .HasForeignKey("OwnerId")
