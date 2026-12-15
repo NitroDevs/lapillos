@@ -291,10 +291,12 @@ public static class CloudflareAccessServices
 
         var check = app.Services.GetRequiredService<AccessCheck>();
         var log = app.Services.GetRequiredService<ILogger<AccessCheck>>();
+        var mcp = app.Services.GetRequiredService<McpSettings>();
         app.Use(async (http, next) =>
         {
-            // What a public link needs, which Access is set to let through to anyone. See docs/deploying.md.
-            if (PublicLinks.IsOpenToAll(http.Request.Path))
+            // What a public link needs, which Access is set to let through to anyone, and an agent with its token, which
+            // the MCP server checks itself. See docs/deploying.md.
+            if (PublicLinks.IsOpenToAll(http.Request.Path) || McpServer.PassesAccess(http, mcp))
             {
                 await next(http);
                 return;

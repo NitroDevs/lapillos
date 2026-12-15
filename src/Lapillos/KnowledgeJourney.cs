@@ -455,6 +455,8 @@ public partial class KnowledgeJourney
             concept.Sections.Add(new Section(position, part.Text, part.Model, part.WrittenAt)
             {
                 Version = version,
+                Agent = part.Agent,
+                Visibility = part.Visibility ?? earlier[position].Visibility,
                 Provider = part.Provider,
                 Sources = [.. part.Sources],
                 Passages = [.. part.Cited],
@@ -536,6 +538,29 @@ public partial class KnowledgeJourney
         UpdatedAt = now;
     }
 
+    /// <summary>A Concept an agent adds through the MCP server, under one already on the map, as the Person it writes for.</summary>
+    public Concept AddByAgent(
+        Concept parent, string name, string why, DateTime now, string? reader, Guid readerId, ConceptAnchor? anchor = null)
+    {
+        var concept = Add(Tidy(name), why, parent, ConceptOrigin.Agent, now, reader, readerId, anchor);
+        UpdatedAt = now;
+        return concept;
+    }
+
+    /// <summary>A Cross-link an agent adds. Null when the two are already joined, are one, or are parent and child.</summary>
+    public CrossLink? LinkByAgent(Concept from, string label, Concept to, DateTime now)
+    {
+        int before = CrossLinks.Count;
+        Link(from, label, to, now);
+        if (CrossLinks.Count == before)
+        {
+            return null;
+        }
+
+        UpdatedAt = now;
+        return CrossLinks[^1];
+    }
+
     /// <summary>Makes a whole Section a topic, which it leads to for good.</summary>
     /// <param name="reader">Who asked, named on the topic if it is new.</param>
     /// <param name="readerId">The Person who asked, kept on the topic if it is new.</param>
@@ -606,6 +631,9 @@ public partial class KnowledgeJourney
         string clean = string.Join(' ', name.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         return clean.Length == 0 ? clean : char.ToUpperInvariant(clean[0]) + clean[1..];
     }
+
+    /// <summary>The Concept on the map by this name, of any status, for an agent that would add another.</summary>
+    public Concept? Named(string name) => Concepts.FirstOrDefault(c => c.NameKey == Concept.KeyOf(name));
 
     private Concept? FindOnMap(string name) =>
         Concepts.FirstOrDefault(c => c.Status != ExplorationStatus.Unexplored && c.NameKey == Concept.KeyOf(name));
@@ -739,6 +767,19 @@ public class Concept(string name, string why, DateTime suggestedAt)
 
     public static string KeyOf(string name) => name.Trim().ToLowerInvariant();
 
+    /// <summary>What an agent changes about a Concept it added. What is left out stays as it is.</summary>
+    public void Revise(string? name, string? why, string? summary)
+    {
+        if (name is not null)
+        {
+            Name = name;
+            NameKey = KeyOf(name);
+        }
+
+        Why = why ?? Why;
+        Summary = summary ?? Summary;
+    }
+
     /// <summary>Whether the reader, rather than the AI, thought of a Concept that came to the map this way.</summary>
     public static bool IsReaders(ConceptOrigin origin) => origin is not (ConceptOrigin.Suggested or ConceptOrigin.Bridge);
 }
@@ -799,7 +840,14 @@ public class Section(int position, string text, string model, DateTime writtenAt
 /// <summary>One Section of a Concept's text, written afresh but not yet saved.</summary>
 public record RewrittenSection(
     string Text, string Model, string? Provider, DateTime WrittenAt, IReadOnlyList<SectionSource> Sources,
-    IReadOnlyList<Passage> Cited, Asset? Asset, IReadOnlyList<Asset>? Media = null);
+    IReadOnlyList<Passage> Cited, Asset? Asset, IReadOnlyList<Asset>? Media = null, AgentWriter? Agent = null,
+    Visibility? Visibility = null)
+{
+    /// <summary>A Section as it is, to keep beside one written afresh, with copies of what it holds.</summary>
+    public static RewrittenSection Kept(Section s) => new(
+        s.Text, s.Model, s.Provider, s.WrittenAt, [.. s.Sources.Select(x => x with { })], [.. s.Passages.OrderBy(p => p.Number).Select(p => p.Numbered(p.Number))],
+        s.Asset?.Copy(), [.. s.Media.Select(m => m.Copy())], s.Agent, s.Visibility);
+}
 
 /// <summary>What one Source gave one Section.</summary>
 /// <param name="SourceId">The Source's id, as in <see cref="SourceManifest.Id"/>.</param>
@@ -846,6 +894,8 @@ public class Asset(string title, string key, string url, int width, int height, 
     public int Height { get; private set; } = height;
     public string? Author { get; private set; } = author;
     public string Licence { get; private set; } = licence;
+
+    public Asset Copy() => new(Title, Key, Url, Width, Height, Author, Licence) { SourceId = SourceId, Kind = Kind, MediaType = MediaType };
 }
 
 /// <summary>Words the reader selected in a Section, and the Concept they lead to.</summary>

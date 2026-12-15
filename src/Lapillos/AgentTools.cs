@@ -1,0 +1,554 @@
+using System.ComponentModel;
+using System.Text.Json;
+
+using Microsoft.EntityFrameworkCore;
+
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
+
+namespace Lapillos;
+
+/// <summary>A Concept's text, as an agent reads it.</summary>
+/// <param name="Version">Which Version of its text this is.</param>
+public record ConceptTextView(string ConceptId, string Name, int? Version, IReadOnlyList<SectionView> Sections);
+
+/// <summary>One time the Person opened a Concept.</summary>
+public record VisitView(string ConceptId, string Name, DateTime At);
+
+/// <summary>Where the Person is reading a journey: their place to pick up again, and their Visits since a time, latest first.</summary>
+public record ReadingNowView(string? LastReadId, IReadOnlyList<VisitView> Visits);
+
+/// <summary>What a write tool changed: the Concept or Section it added or wrote again, or the Cross-link it added.</summary>
+public record AgentWriteView(
+    string? ConceptId = null, ConceptView? Concept = null, SectionView? Section = null, CrossLinkView? CrossLink = null,
+    int? Version = null);
+
+/// <summary>Why a tool refused, as its result's text: what the api would answer, with every problem a check found.</summary>
+public record ToolRefusal(int Status, string Code, string Message, IReadOnlyList<ProblemAt>? Problems = null);
+
+/// <summary>
+/// The tools agents call through <c>/mcp</c> (ADR 0017). Every call is the token's Person, with the same rules as in the
+/// app: their own journeys and those shared with everyone, 404 for anything else, 403 on a journey shared to read, 423
+/// under someone else's lock and 409 on a Concept being written. What an agent reads keeps personal text back, as a public
+/// link does, unless its token was made to include it.
+/// </summary>
+[McpServerToolType]
+public static class AgentTools
+{
+    private const string Journey = "The journey's id, a GUID.";
+    private const string ConceptIdIs = "A Concept's id, such as c12.";
+
+    // Reading.
+
+    [McpServerTool(Name = "list_journeys", ReadOnly = true, Idempotent = true)]
+    [Description("The Person's own journeys, or those other People shared with everyone, latest first: like the Library.")]
+    public static async Task<CallToolResult> ListJourneys(
+        IHttpContextAccessor accessor,
+        [Description("mine (the default) or shared.")] string? whose = null,
+        [Description("Only journeys of this Subject, such as Physics.")] Subject? subject = null,
+        [Description("The archived journeys instead of the rest.")] bool archived = false,
+        [Description("How many to skip, to read on.")] int skip = 0,
+        [Description("How many to give, at most 50.")] int take = JourneyLibrary.MaxTake,
+        CancellationToken ct = default)
+    {
+        var (http, me) = Caller(accessor);
+        if (!Enum.TryParse(whose ?? nameof(Whose.Mine), ignoreCase: true, out Whose which) || !Enum.IsDefined(which))
+        {
+            return Refused(StatusCodes.Status400BadRequest, JourneyAccessCodes.WhoseInvalid, "Ask for whose mine or shared.");
+        }
+
+        return Answer(await JourneyLibrary.FindAsync(
+            Db(http), me.Person.Id, DateTime.UtcNow, subject, null, JourneySort.Latest, Math.Max(0, skip), Math.Clamp(take, 1, JourneyLibrary.MaxTake),
+            ct, which, archived), JourneyEndpoints.Json);
+    }
+
+    [McpServerTool(Name = "search", ReadOnly = true, Idempotent = true)]
+    [Description("Finds Concepts by words in their names, summaries and text, across the journeys the Person may read.")]
+    public static async Task<CallToolResult> Search(
+        IHttpContextAccessor accessor,
+        [Description("The words to look for.")] string query,
+        [Description("Only journeys of this Subject.")] Subject? subject = null,
+        CancellationToken ct = default)
+    {
+        var (http, me) = Caller(accessor);
+        var db = Db(http);
+        var results = await ConceptSearch.FindAsync(db, me.Person.Id, query, subject, null, ct);
+        if (!me.IncludesPersonal && results.Count > 0)
+        {
+            // An excerpt may come from a Section marked personal, which this token doesn't read.
+            var ids = results.Select(r => JourneyEndpoints.IdOf(r.ConceptId)).ToList();
+            var personal = (await db.Journeys.SelectMany(j => j.Concepts)
+                .Where(c => ids.Contains(c.Id) && c.Sections.Any(s => s.Visibility == Visibility.Personal))
+                .Select(c => c.Id).ToListAsync(ct)).ToHashSet();
+            results = [.. results.Select(r => personal.Contains(JourneyEndpoints.IdOf(r.ConceptId)) ? r with { Excerpt = "" } : r)];
+        }
+
+        return Answer(results, JourneyEndpoints.Json);
+    }
+
+    [McpServerTool(Name = "get_journey", ReadOnly = true, Idempotent = true)]
+    [Description("A journey's map: its Concepts, Connections, Cross-links and Bridges, without their text.")]
+    public static async Task<CallToolResult> GetJourney(
+        IHttpContextAccessor accessor, JourneyWriter writer, TimeProvider time,
+        [Description(Journey)] Guid journeyId,
+        CancellationToken ct = default)
+    {
+        var (http, me) = Caller(accessor);
+        var db = Db(http);
+        if (await CheckAsync(http, me, journeyId, JourneyAccess.Read, ct) is { } refused)
+        {
+            return refused;
+        }
+
+        if (await writer.FindAsync(journeyId, me.Person.Id) is not { } journey)
+        {
+            return NotFound();
+        }
+
+        var names = await JourneyAccessRules.NamesAsync(db, [journey.OwnerId], ct);
+        var view = View.Of(journey, me.Person, new OwnerView(journey.OwnerId, names.GetValueOrDefault(journey.OwnerId, ""))) with
+        {
+            Lock = await JourneyLocks.ViewAsync(db, JourneyLocks.Of(journey, time.GetUtcNow().UtcDateTime), ct),
+        };
+        return Answer(view, JourneyEndpoints.Json);
+    }
+
+    [McpServerTool(Name = "read_concept", ReadOnly = true, Idempotent = true)]
+    [Description(
+        "A Concept's text: its Sections, each with its id, writer, visibility and the Passages it cites. The current " +
+        "Version, or an earlier one. Personal text is kept back unless the token includes it.")]
+    public static async Task<CallToolResult> ReadConcept(
+        IHttpContextAccessor accessor, SourceAccess access,
+        [Description(Journey)] Guid journeyId,
+        [Description(ConceptIdIs)] string conceptId,
+        [Description("An earlier Version of its text. The current one when left out.")] int? version = null,
+        CancellationToken ct = default)
+    {
+        var (http, me) = Caller(accessor);
+        var db = Db(http);
+        if (await CheckAsync(http, me, journeyId, JourneyAccess.Read, ct) is { } refused)
+        {
+            return refused;
+        }
+
+        int id = JourneyEndpoints.IdOf(conceptId);
+        var concept = await db.Journeys.ReadableBy(me.Person.Id).Where(j => j.Id == journeyId)
+            .SelectMany(j => j.Concepts).Where(c => c.Id == id)
+            .Select(c => new { c.Name, Version = c.Sections.Select(s => (int?)s.Version).FirstOrDefault() })
+            .FirstOrDefaultAsync(ct);
+        if (concept is null)
+        {
+            return NotFound();
+        }
+
+        int? shown = version ?? concept.Version;
+        var sections = shown is { } v ? await ConceptVersions.SectionsAsync(db, journeyId, me.Person.Id, id, v, ct) : [];
+        if (version is not null && sections.Count == 0)
+        {
+            return NotFound();
+        }
+
+        var grant = access.For(me.Person);
+        return Answer(
+            new ConceptTextView(conceptId, concept.Name, shown, [.. sections.Where(s => Shows(me, s)).Select(s => Read(me, grant, s))]),
+            JourneyEndpoints.Json);
+    }
+
+    [McpServerTool(Name = "reading_now", ReadOnly = true, Idempotent = true)]
+    [Description(
+        "Where the Person is reading a journey: their place to pick up again, and the Concepts they opened since a time, " +
+        "latest first. Ask again to follow them.")]
+    public static async Task<CallToolResult> ReadingNow(
+        IHttpContextAccessor accessor, JourneyWriter writer,
+        [Description(Journey)] Guid journeyId,
+        [Description("Visits since this time, in UTC. The last day when left out.")] DateTime? since = null,
+        CancellationToken ct = default)
+    {
+        var (http, me) = Caller(accessor);
+        var db = Db(http);
+        if (await CheckAsync(http, me, journeyId, JourneyAccess.Read, ct) is { } refused)
+        {
+            return refused;
+        }
+
+        if (await writer.FindAsync(journeyId, me.Person.Id) is not { } journey)
+        {
+            return NotFound();
+        }
+
+        var from = since?.ToUniversalTime() ?? DateTime.UtcNow.AddDays(-1);
+        var visits = await db.Journeys.Where(j => j.Id == journeyId).SelectMany(j => j.Visits)
+            .Where(v => v.PersonId == me.Person.Id && v.At >= from)
+            .OrderByDescending(v => v.At).Take(100)
+            .Select(v => new VisitView("c" + v.Concept.Id, v.Concept.Name, v.At))
+            .ToListAsync(ct);
+        return Answer(
+            new ReadingNowView(journey.LastReadBy(me.Person.Id) is { } last ? View.Id(last) : null, visits), JourneyEndpoints.Json);
+    }
+
+    [McpServerTool(Name = "export_journey", ReadOnly = true, Idempotent = true)]
+    [Description(
+        "A whole journey as one file, in the shape get_schema gives. forRepository leaves out personal text and who read " +
+        "it, in a stable order, to commit with code as name.lapillos.json.")]
+    public static async Task<CallToolResult> ExportJourney(
+        IHttpContextAccessor accessor,
+        [Description(Journey)] Guid journeyId,
+        [Description("A file to commit with a repository's code.")] bool forRepository = false,
+        CancellationToken ct = default)
+    {
+        var (http, me) = Caller(accessor);
+        var db = Db(http);
+        var (found, refusal) = await JourneyAccessRules.CheckAsync(
+            db, http.RequestServices.GetRequiredService<TimeProvider>(), journeyId, me.Person.Id, JourneyAccess.Read, heedLock: false, ct);
+        if (refusal is not null)
+        {
+            return Refused(refusal);
+        }
+
+        // Only the owner has personal text in an export, and only through a token that includes it.
+        bool personal = me.IncludesPersonal && found == JourneyAccess.Owner;
+        return await JourneyExport.FindAsync(db, journeyId, me.Person.Id, DateTime.UtcNow, ct, personal, forRepository) is { } export
+            ? new CallToolResult { Content = [new TextContentBlock { Text = System.Text.Encoding.UTF8.GetString(export.ToJson()) }] }
+            : NotFound();
+    }
+
+    [McpServerTool(Name = "get_schema", ReadOnly = true, Idempotent = true)]
+    [Description(
+        "The JSON Schema of a journey file, which import_journey takes and export_journey gives, and whose parts the other " +
+        "tools take and give. It changes with the data version.")]
+    public static CallToolResult GetSchema() =>
+        new() { Content = [new TextContentBlock { Text = JourneyImport.Schema().ToJsonString(new JsonSerializerOptions { WriteIndented = true }) }] };
+
+    // Writing, with a write token while Mcp:Write is on.
+
+    [McpServerTool(Name = "import_journey", Destructive = false)]
+    [Description(
+        "Makes a new journey of the Person's from a whole journey file, as Import in the app does. Every problem is " +
+        "reported with where it is.")]
+    public static async Task<CallToolResult> ImportJourney(
+        IHttpContextAccessor accessor, JourneyWriter writer, SourceRegistry sources, SourceAccess access,
+        [Description("The journey file, as get_schema describes it.")] JsonElement journey)
+    {
+        var (_, me) = Caller(accessor);
+        byte[] file = JsonSerializer.SerializeToUtf8Bytes(journey);
+        if (file.Length > JourneyImport.MaxBytes)
+        {
+            return Refused(StatusCodes.Status413PayloadTooLarge, "tooLarge",
+                $"This journey is larger than {JourneyImport.MaxBytes / 1024 / 1024} MB, the most a journey can be.");
+        }
+
+        try
+        {
+            var grant = access.For(me.Person);
+            var (made, lastRead) = JourneyImport.Build(
+                JourneyImport.Read(file), me.Person.Id, DateTime.UtcNow, [.. sources.All.Select(s => s.Manifest.Id).Where(grant.MayUse)],
+                MayLink(sources));
+            await writer.ImportAsync(made, lastRead);
+            return Answer(View.Of(made, me.Person, new OwnerView(me.Person.Id, me.Person.Name)), JourneyEndpoints.Json);
+        }
+        catch (ImportException e)
+        {
+            return Invalid(e);
+        }
+    }
+
+    [McpServerTool(Name = "start_journey", Destructive = false)]
+    [Description("Starts a new journey of the Person's with one Concept, unexplored, ready for add_section and add_concept.")]
+    public static async Task<CallToolResult> StartJourney(
+        IHttpContextAccessor accessor, JourneyWriter writer, SourceRegistry registry, SourceAccess access,
+        [Description("The starting Concept's name, at most 200 characters.")] string name,
+        [Description("The ids of Sources the app writes from later, such as git or wikipedia. The Person's defaults when left out.")]
+        IReadOnlyList<string>? sources = null,
+        [Description("What the journey should help its reader understand: one line of at most 300 characters.")] string? goal = null,
+        CancellationToken ct = default)
+    {
+        var (http, me) = Caller(accessor);
+        if (!KnowledgeJourney.GoalFrom(goal, out string? kept))
+        {
+            return Refused(StatusCodes.Status400BadRequest, JourneyAccessCodes.GoalInvalid,
+                $"A goal is one line of at most {MapLimits.Goal} characters, with no web address.");
+        }
+
+        if (MapLimits.Line(name, MapLimits.StartName) is not { Length: > 0 } line)
+        {
+            return Refused(StatusCodes.Status400BadRequest, "nameInvalid",
+                $"A journey starts with a name of at most {MapLimits.StartName} characters on one line, with no web address.");
+        }
+
+        var grant = access.For(me.Person);
+        var chosen = sources is null && await DefaultSources.OfAsync(Db(http), me.Person.Id, ct) is { } defaults
+            ? [.. DefaultSources.Usable(defaults, registry, grant)]
+            : registry.Usable(sources).Where(grant.MayUse).ToList();
+        var journey = await writer.StartAsync(line, me.Person.Id, chosen, me.Person.ReaderName, null, kept);
+        return Answer(View.Of(journey, me.Person, new OwnerView(me.Person.Id, me.Person.Name)), JourneyEndpoints.Json);
+    }
+
+    [McpServerTool(Name = "add_concept", Destructive = false)]
+    [Description(
+        "Adds a Concept under one on the map, marked as an agent's, unexplored until add_section gives it text. Refused " +
+        "when the map has a Concept by that name already: its id comes back.")]
+    public static async Task<CallToolResult> AddConcept(
+        IHttpContextAccessor accessor, JourneyWriter writer,
+        [Description(Journey)] Guid journeyId,
+        [Description("The Concept it goes under, such as c12.")] string parentId,
+        [Description("Its name: one line of at most 60 characters.")] string name,
+        [Description("Why it is worth a look from its parent: one line of at most 80 characters.")] string why,
+        [Description("The item of an explorable Source it is about, such as a project in a repository.")] ConceptAnchor? anchor = null,
+        CancellationToken ct = default)
+    {
+        var (http, me) = Caller(accessor);
+        if (await CheckAsync(http, me, journeyId, JourneyAccess.Edit, ct) is { } refused)
+        {
+            return refused;
+        }
+
+        if (Lines(("name", name, MapLimits.Name, true), ("why", why, MapLimits.Why, false)) is { } invalid)
+        {
+            return invalid;
+        }
+
+        ConceptAnchor? checkedAnchor;
+        try
+        {
+            checkedAnchor = JourneyImport.AgentAnchor(anchor, name);
+        }
+        catch (ImportException e)
+        {
+            return Invalid(e);
+        }
+
+        return Written(await writer.AddConceptByAgentAsync(
+            journeyId, me.Person.Id, JourneyEndpoints.IdOf(parentId), name.Trim(), why.Trim(), me.Person.ReaderName, checkedAnchor));
+    }
+
+    [McpServerTool(Name = "add_section", Destructive = false)]
+    [Description(
+        "Adds a Section to the end of a Concept's text, marked as written by this agent. The first makes an unexplored " +
+        "Concept explored. Each Passage it cites, and the Section itself, must say whether it is public or personal.")]
+    public static async Task<CallToolResult> AddSection(
+        IHttpContextAccessor accessor, JourneyWriter writer, SourceRegistry sources,
+        [Description(Journey)] Guid journeyId,
+        [Description(ConceptIdIs)] string conceptId,
+        [Description("The Section: its text, the model that wrote it, its visibility and the Passages it cites.")] AgentSectionPart section,
+        CancellationToken ct = default)
+    {
+        var (http, me) = Caller(accessor);
+        if (await CheckAsync(http, me, journeyId, JourneyAccess.Edit, ct) is { } refused)
+        {
+            return refused;
+        }
+
+        Section checkedSection;
+        try
+        {
+            checkedSection = JourneyImport.AgentSection(section, conceptId, DateTime.UtcNow, MayLink(sources));
+        }
+        catch (ImportException e)
+        {
+            return Invalid(e);
+        }
+
+        return Written(await writer.AddSectionByAgentAsync(journeyId, me.Person.Id, JourneyEndpoints.IdOf(conceptId), checkedSection, me.Writer));
+    }
+
+    [McpServerTool(Name = "add_cross_link", Destructive = false)]
+    [Description(
+        "Joins two Concepts with a Cross-link, which reads as a sentence: from, label, to. Refused when they are already " +
+        "joined, by a Connection or a Cross-link.")]
+    public static async Task<CallToolResult> AddCrossLink(
+        IHttpContextAccessor accessor, JourneyWriter writer,
+        [Description(Journey)] Guid journeyId,
+        [Description(ConceptIdIs)] string fromId,
+        [Description(ConceptIdIs)] string toId,
+        [Description("A verb phrase of at most 60 characters, such as \"is measured by\".")] string label,
+        CancellationToken ct = default)
+    {
+        var (http, me) = Caller(accessor);
+        if (await CheckAsync(http, me, journeyId, JourneyAccess.Edit, ct) is { } refused)
+        {
+            return refused;
+        }
+
+        return Lines(("label", label, MapLimits.Label, true)) is { } invalid
+            ? invalid
+            : Written(await writer.AddCrossLinkByAgentAsync(
+                journeyId, me.Person.Id, JourneyEndpoints.IdOf(fromId), JourneyEndpoints.IdOf(toId), label.Trim()));
+    }
+
+    [McpServerTool(Name = "revise_section", Destructive = false)]
+    [Description(
+        "Writes one of this agent's own Sections again. The Concept's text becomes a new Version, and the text it had is " +
+        "kept as an earlier one. Only a Section an agent wrote for this Person, in the current text, can be.")]
+    public static async Task<CallToolResult> ReviseSection(
+        IHttpContextAccessor accessor, JourneyWriter writer, SourceRegistry sources,
+        [Description(Journey)] Guid journeyId,
+        [Description("The Section's id, as read_concept gives it.")] int sectionId,
+        [Description("The Section as it should be now, whole.")] AgentSectionPart section,
+        CancellationToken ct = default)
+    {
+        var (http, me) = Caller(accessor);
+        if (await CheckAsync(http, me, journeyId, JourneyAccess.Edit, ct) is { } refused)
+        {
+            return refused;
+        }
+
+        Section checkedSection;
+        try
+        {
+            checkedSection = JourneyImport.AgentSection(section, $"section {sectionId}", DateTime.UtcNow, MayLink(sources));
+        }
+        catch (ImportException e)
+        {
+            return Invalid(e);
+        }
+
+        return Written(await writer.ReviseSectionByAgentAsync(journeyId, me.Person.Id, sectionId, checkedSection, me.Writer));
+    }
+
+    [McpServerTool(Name = "revise_concept", Destructive = false)]
+    [Description("Changes the name, the reason or the summary of a Concept an agent added for this Person. What is left out stays.")]
+    public static async Task<CallToolResult> ReviseConcept(
+        IHttpContextAccessor accessor, JourneyWriter writer,
+        [Description(Journey)] Guid journeyId,
+        [Description(ConceptIdIs)] string conceptId,
+        [Description("Its new name: one line of at most 60 characters.")] string? name = null,
+        [Description("Why it is worth a look: one line of at most 80 characters.")] string? why = null,
+        [Description("What it is, in one sentence: at most 160 characters.")] string? summary = null,
+        CancellationToken ct = default)
+    {
+        var (http, me) = Caller(accessor);
+        if (await CheckAsync(http, me, journeyId, JourneyAccess.Edit, ct) is { } refused)
+        {
+            return refused;
+        }
+
+        return Lines(("name", name, MapLimits.Name, true), ("why", why, MapLimits.Why, false), ("summary", summary, MapLimits.Summary, false))
+            is { } invalid
+            ? invalid
+            : Written(await writer.ReviseConceptByAgentAsync(
+                journeyId, me.Person.Id, JourneyEndpoints.IdOf(conceptId), name?.Trim(), why?.Trim(), summary?.Trim()));
+    }
+
+    [McpServerTool(Name = "set_visibility", Destructive = false, Idempotent = true)]
+    [Description(
+        "Marks one of this agent's own Sections, or one Passage it cites, public or personal. A Passage of a personal " +
+        "Source can't be made public.")]
+    public static async Task<CallToolResult> SetVisibility(
+        IHttpContextAccessor accessor, JourneyWriter writer,
+        [Description(Journey)] Guid journeyId,
+        [Description("The Section's id, as read_concept gives it.")] int sectionId,
+        [Description("public or personal.")] string visibility,
+        [Description("One Passage of the Section, by its number. The whole Section when left out.")] int? passage = null,
+        CancellationToken ct = default)
+    {
+        var (http, me) = Caller(accessor);
+        if (await CheckAsync(http, me, journeyId, JourneyAccess.Edit, ct) is { } refused)
+        {
+            return refused;
+        }
+
+        if (!Enum.TryParse(visibility, ignoreCase: true, out Visibility to) || !Enum.IsDefined(to))
+        {
+            return Refused(StatusCodes.Status400BadRequest, JourneyAccessCodes.VisibilityInvalid, "Give public or personal.");
+        }
+
+        var result = passage is { } number
+            ? await writer.SetPassageVisibilityAsync(journeyId, sectionId, number, to, me.Person.Id)
+            : await writer.SetSectionVisibilityAsync(journeyId, sectionId, to, me.Person.Id);
+        return result switch
+        {
+            VisibilityChange.Done => Answer(new { sectionId, passage, visibility = to.ToString().ToLowerInvariant() }, JourneyEndpoints.Json),
+            VisibilityChange.PersonalSource => Refused(StatusCodes.Status409Conflict, JourneyAccessCodes.PersonalSource,
+                "This Passage comes from a personal Source, so it can't be made public."),
+            _ => NotFound(),
+        };
+    }
+
+    // What the tools share.
+
+    internal static CallToolResult Refused(int status, string code, string message, IReadOnlyList<ProblemAt>? problems = null) => new()
+    {
+        IsError = true,
+        Content = [new TextContentBlock { Text = JsonSerializer.Serialize(new ToolRefusal(status, code, message, problems), McpServer.Json) }],
+    };
+
+    private static CallToolResult Refused(JourneyAccessRules.Refusal refusal) => Refused(refusal.Status, refusal.Code, refusal.Message);
+
+    private static CallToolResult NotFound() =>
+        Refused(StatusCodes.Status404NotFound, "notFound", "There is no such journey, Concept or Section that this token may use.");
+
+    private static CallToolResult Invalid(ImportException e) =>
+        Refused(StatusCodes.Status400BadRequest, "journeyInvalid", e.Message, e.Problems);
+
+    private static CallToolResult Answer<T>(T value, JsonSerializerOptions options) =>
+        new() { Content = [new TextContentBlock { Text = JsonSerializer.Serialize(value, options) }] };
+
+    private static CallToolResult Written(AgentResult result) => result switch
+    {
+        { Change: AgentChange.Done } => Answer(new AgentWriteView(
+            result.Concept is { } c ? View.Id(c) : null,
+            result.Section is null && result.Concept is { } concept ? View.Of(concept) : null,
+            result.Section is { } s ? View.Of(s) : null,
+            result.Link is { } l ? View.Of(l) : null,
+            result.Section?.Version), JourneyEndpoints.Json),
+        { Change: AgentChange.Busy } => Refused(StatusCodes.Status409Conflict, JourneyAccessCodes.ConceptBusy,
+            "This Concept is being written. Try again once it's done."),
+        { Change: AgentChange.AlreadyThere, Existing: { } existing } => Refused(StatusCodes.Status409Conflict, "alreadyOnMap",
+            $"The map already has \"{existing.Name}\", as {View.Id(existing)}."),
+        { Change: AgentChange.AlreadyThere } => Refused(StatusCodes.Status409Conflict, "alreadyJoined",
+            "These Concepts are already joined, by a Connection or a Cross-link, or are one."),
+        { Change: AgentChange.Full } => Refused(StatusCodes.Status409Conflict, "tooManySections",
+            $"This Concept has {JourneyWriter.MostSections} Sections, as many as one may."),
+        _ => NotFound(),
+    };
+
+    /// <summary>Lines that show on the map: one line each, within its limit, with no web address.</summary>
+    private static CallToolResult? Lines(params (string Name, string? Value, int Max, bool Required)[] lines)
+    {
+        var problems = lines
+            .Where(l => (l.Value is null && l.Required && l.Name != "name") || (l.Value is not null
+                && (!MapLimits.Fits(l.Value.Trim(), l.Max) || (l.Required && l.Value.Trim().Length == 0))))
+            .Select(l => new ProblemAt($"$.{l.Name}", $"The {l.Name} is one line of 1 to {l.Max} characters, with no web address."))
+            .ToList();
+        return problems.Count == 0 ? null : Refused(StatusCodes.Status400BadRequest, "journeyInvalid", problems[0].Message, problems);
+    }
+
+    private static Func<string, string?, bool> MayLink(SourceRegistry sources) =>
+        (id, key) => sources.Find(id) is ISettingsLinkedSource linked && linked.MayLinkTo(key);
+
+    private static (HttpContext Http, AgentCaller Me) Caller(IHttpContextAccessor accessor)
+    {
+        var http = accessor.HttpContext ?? throw new InvalidOperationException("An agent's tool ran outside a request to /mcp.");
+        return (http, AgentCaller.Find(http) ?? throw new InvalidOperationException("An agent's tool ran without a token's Person."));
+    }
+
+    private static LapillosDb Db(HttpContext http) => http.RequestServices.GetRequiredService<LapillosDb>();
+
+    private static async Task<CallToolResult?> CheckAsync(HttpContext http, AgentCaller me, Guid journeyId, JourneyAccess need, CancellationToken ct)
+    {
+        var (_, refusal) = await JourneyAccessRules.CheckAsync(
+            Db(http), http.RequestServices.GetRequiredService<TimeProvider>(), journeyId, me.Person.Id, need, heedLock: need >= JourneyAccess.Edit, ct);
+        return refusal is null ? null : Refused(refusal);
+    }
+
+    /// <summary>A Section marked personal is read only through a token that includes personal text.</summary>
+    private static bool Shows(AgentCaller me, Section s) => me.IncludesPersonal || s.Visibility == Visibility.Public;
+
+    /// <summary>
+    /// A Section as this agent may read it: the text of a Passage that is kept back where personal text is, and anything
+    /// from a personal Source, only through a token that includes personal text, of a Person who may use that Source.
+    /// </summary>
+    private static SectionView Read(AgentCaller me, SourceGrant grant, Section s)
+    {
+        bool May(string? sourceId, string? key) => me.IncludesPersonal && grant.MayUseItem(sourceId, key);
+        var view = View.Of(s);
+        return view with
+        {
+            Passages = [.. s.Passages.OrderBy(p => p.Number).Select(p => !p.KeptBack() || May(p.SourceId, p.ItemKey)
+                ? View.Of(p)
+                : View.Of(p) with { Text = "", TextKeptBack = true })],
+            Asset = s.Asset is { } asset && (!SourceCatalog.IsPersonal(asset.SourceId, asset.Key) || May(asset.SourceId, asset.Key)) ? view.Asset : null,
+            Media = View.Of(s.Media.Where(m => !SourceCatalog.IsPersonal(m.SourceId, m.Key) || May(m.SourceId, m.Key))),
+        };
+    }
+}
