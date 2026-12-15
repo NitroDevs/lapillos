@@ -6,6 +6,12 @@ are starting points.
 
 ## Sources
 
+### Confluence
+
+**Designed** (15 December 2026), not built: pages from one Confluence Cloud site, in the spaces the admin names, as a
+personal Source read through Confluence's REST API with an API token. See [Confluence as a Source](confluence-source.md)
+and [ADR 0013](adr/0013-confluence-through-its-rest-api-with-an-api-token.md).
+
 ### Plex
 
 **Decided** (13 December 2026), and next after code repositories: the reader's Plex library as a Source, both to

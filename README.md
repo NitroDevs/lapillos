@@ -112,6 +112,7 @@ take them again.</sub>
 | [Copies of the database](docs/backups.md) | Daily copies in Cloudflare R2 or other S3-compatible storage, and putting one back |
 | [Development](docs/development.md) | The code's layout, the database, tests, screenshots and the rules for packages |
 | [Sign-in and sharing](docs/sign-in-and-sharing.md) | Sign-in modes, invites, roles, links, passkeys, email, sharing, public links and locking |
+| [Confluence as a Source](docs/confluence-source.md) | The design for reading a Confluence Cloud site, not built yet |
 | [Ideas](docs/ideas.md) | Plans and ideas not built yet, such as Plex as a Source and more for the Chat |
 | [Decisions](docs/adr) | Why things are as they are, one record each |
 
