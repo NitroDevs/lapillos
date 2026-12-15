@@ -235,6 +235,9 @@ may chat, including on a journey shared only to read; a public link can't.
   above it, is tied to. Its Start is written straight away in the background, so it is ready to read when you open it,
   and costs what exploring a Start costs. The same words started from the same Concept again lead to the journey they
   started. See [Journeys started from a Chat](#journeys-started-from-a-chat).
+- **A topic for a Bridge from a reply:** with edit access, words of at most 60 characters selected in a reply can be
+  kept as they are in Build a bridge, as a Loose topic, to find a way to later. No AI is asked, so the words are its
+  name. See [Loose topics and Bridges](#loose-topics-and-bridges).
 - **What is kept:** both messages, once the reply is whole. A reply that fails, or is stopped by the time limit, keeps
   nothing, and the message goes back in the box. A reply still being written when the reader moves on carries on, and
   is there when they come back.
@@ -265,7 +268,9 @@ In the web app:
   "Drawn from 2 passages" below it lists them, each with a link to its page.
 - **Selecting words in a reply** shows Explore "…" below it, for anyone who may add to the journey, and Start a journey
   from "…" for anyone who may chat. Starting one says "Started a journey: Pillow lava" below the reply, with Open it,
-  and doesn't leave the map.
+  and doesn't leave the map. **Keep for a bridge**, for those who may add and for words short enough to be a name,
+  says "Kept Pillow lava in Build a bridge." with **Bridge it now**, which swaps the Chat for Build a bridge with that
+  topic's choices open. A name already explored on the map offers to open it instead.
 - **Clear chat…** asks first, as it can't be undone.
 - **Delete journey** says "2 other people have Chats in it, which go too." when they do.
 - **Costs** can show Chat replies and Topics named from a Chat apart, from the journey's `kinds`: see

@@ -184,3 +184,48 @@ test("a journey shared to read can still be chatted about", async ({
     card(page).getByRole("button", { name: "Chat", exact: true }),
   ).toBeVisible();
 });
+
+test("words in a reply are kept for a bridge, then bridged to from Build a bridge", async ({
+  page,
+}) => {
+  const name = `Tuff ${unique()}`;
+  await startJourney(page, name);
+  await card(page).getByRole("button", { name: "Chat", exact: true }).click();
+  const chat = page.getByRole("complementary", { name: `Chat about ${name}` });
+  const box = chat.getByLabel(`Say something about ${name}`);
+  await box.fill("What is it made of?");
+  await box.press("Enter");
+  await expect(chat.getByRole("button", { name: "Clear chat…" })).toBeVisible();
+  await chat
+    .getByRole("log")
+    .getByText(/^The scripted model chats about/)
+    .evaluate((p) => {
+      const text = p.firstChild!;
+      const at = text.textContent!.indexOf("scripted model");
+      const range = document.createRange();
+      range.setStart(text, at);
+      range.setEnd(text, at + "scripted model".length);
+      getSelection()!.removeAllRanges();
+      getSelection()!.addRange(range);
+      p.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    });
+
+  await chat.getByRole("button", { name: "Keep for a bridge" }).click();
+  await expect(chat.getByRole("status")).toContainText(
+    "Kept scripted model in Build a bridge.",
+  );
+  await expect(
+    page.getByRole("button", { name: /^Build a bridge/ }),
+  ).toContainText("1");
+
+  // Bridge it now swaps the Chat for Build a bridge, with the topic's choices open.
+  await chat.getByRole("button", { name: "Bridge it now" }).click();
+  await expect(chat).toHaveCount(0);
+  const panel = page.getByRole("complementary", { name: /^Build a bridge/ });
+  await panel.getByRole("button", { name: "Bridge it" }).click();
+  await expect(
+    page
+      .locator(".stone")
+      .filter({ has: page.getByText("scripted model", { exact: true }) }),
+  ).toBeVisible();
+});

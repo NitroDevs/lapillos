@@ -61,6 +61,8 @@ interface BuildProps {
   onChanged: (looseTopics: LooseTopicView[]) => void;
   /** A name typed for a new topic is explored on the map already: it is opened instead. */
   onOnMap: (conceptId: string) => void;
+  /** A Loose topic to open with its choices showing, such as one just kept from a Chat. */
+  choose?: string | null;
   onClose: () => void;
 }
 
@@ -80,14 +82,17 @@ export function BuildBridge({
   onBridge,
   onChanged,
   onOnMap,
+  choose = null,
   onClose,
 }: BuildProps) {
-  const [tab, setTab] = useState<Tab>(looseTopics.length ? "topics" : "new");
+  const [tab, setTab] = useState<Tab>(
+    looseTopics.length || choose ? "topics" : "new",
+  );
   const [name, setName] = useState("");
   const [why, setWhy] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [choosing, setChoosing] = useState<string | null>(null);
+  const [choosing, setChoosing] = useState<string | null>(choose);
   const tabs = useRef<Record<Tab, HTMLButtonElement | null>>({
     topics: null,
     new: null,

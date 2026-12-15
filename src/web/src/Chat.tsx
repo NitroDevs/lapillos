@@ -3,9 +3,11 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
   addChatTopic,
+  addLooseTopic,
   chatAbout,
   clearChat,
   ConceptError,
+  RefusedError,
   fetchChat,
   LONGEST_CHAT_MESSAGE,
   LONGEST_CHAT_WORDS,
@@ -15,6 +17,7 @@ import {
   type ChatJourneyView,
   type ChatTopicView,
   type JourneyLinkView,
+  type LooseTopicView,
   type PassageView,
 } from "./ai";
 import { remarkCitations, safeLink } from "./citations";
@@ -34,6 +37,10 @@ interface ChatPanelProps {
   onStartedJourney: (link: JourneyLinkView) => void;
   /** Opens another journey at one of its Concepts. */
   onOpenJourney: (journeyId: string, conceptId: string) => void;
+  /** Told once words from a reply are kept as a Loose topic, to put it in Build a bridge. */
+  onKeptLoose: (loose: LooseTopicView) => void;
+  /** Opens Build a bridge on a Loose topic, ready to bridge it. */
+  onBridgeLoose: (looseId: string) => void;
   /** Opens a Concept, exploring it if it has no text yet. */
   onOpen: (id: string) => void;
   /** Closes the panel, and goes back to the text. */
@@ -57,6 +64,9 @@ type Made =
   | { entry: string; adding: string }
   | { entry: string; made: ChatTopicView }
   | { entry: string; error: string }
+  | { entry: string; keeping: string }
+  | { entry: string; kept: LooseTopicView }
+  | { entry: string; onMap: string; name: string }
   | { entry: string; starting: string }
   | { entry: string; journey: ChatJourneyView };
 
@@ -72,6 +82,8 @@ export function ChatPanel({
   onAdded,
   onStartedJourney,
   onOpenJourney,
+  onKeptLoose,
+  onBridgeLoose,
   onOpen,
   onClose,
 }: ChatPanelProps) {
@@ -228,6 +240,31 @@ export function ChatPanel({
     }
   };
 
+  // Kept as they are, to bridge later: no AI is asked, so the words must already be a name.
+  const keepLoose = async ({ entry, words }: Picked) => {
+    setPicked(null);
+    setMade({ entry, keeping: words });
+    document.getSelection()?.removeAllRanges();
+    try {
+      const loose = await addLooseTopic(journeyId, words);
+      onKeptLoose(loose);
+      setMade({ entry, kept: loose });
+    } catch (e) {
+      if (
+        e instanceof RefusedError &&
+        e.code === "alreadyOnMap" &&
+        e.conceptId
+      ) {
+        setMade({ entry, onMap: e.conceptId, name: words });
+        return;
+      }
+      setMade({
+        entry,
+        error: e instanceof ConceptError ? e.message : "That couldn't be kept.",
+      });
+    }
+  };
+
   const startJourney = async ({ entry, words }: Picked) => {
     setPicked(null);
     setMade({ entry, starting: words });
@@ -313,7 +350,7 @@ export function ChatPanel({
             Ask about {concept.name}, go deeper, or wander off somewhere else.
             Nothing said here joins its text.
             {canAdd
-              ? " Select words in a reply to explore them as a Concept of their own, or start a journey from them."
+              ? " Select words in a reply to explore them as a Concept of their own, keep them to bridge to later, or start a journey from them."
               : " Select words in a reply to start a journey of your own from them."}
           </p>
         ) : null}
@@ -336,6 +373,16 @@ export function ChatPanel({
                     Explore “{shortened(picked.words)}”
                   </button>
                 )}
+                {canAdd && fitsName(picked.words) && (
+                  <button
+                    className="chat-explore journey"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => void keepLoose(picked)}
+                    title="Keep it in Build a bridge, to find a way to it from the map later"
+                  >
+                    Keep for a bridge
+                  </button>
+                )}
                 <button
                   className="chat-explore journey"
                   onMouseDown={(e) => e.preventDefault()}
@@ -350,6 +397,7 @@ export function ChatPanel({
                 made={made}
                 onOpen={onOpen}
                 onOpenJourney={onOpenJourney}
+                onBridgeLoose={onBridgeLoose}
               />
             )}
           </Said>
@@ -438,6 +486,12 @@ export function ChatPanel({
 const withoutCitations = (words: string) =>
   words.replace(/(?<=[.,;:!?)\]”’"'])\d{1,3}(?=\s|$)/g, "").trim();
 
+/** The longest name a topic may have, as the server takes it. */
+const LONGEST_NAME = 60;
+/** Words that can be a Loose topic's name as they are: one short line, with no web address. */
+const fitsName = (words: string) =>
+  words.length <= LONGEST_NAME && !/https?:|www\./i.test(words);
+
 const shortened = (words: string) =>
   words.length > 60 ? `${words.slice(0, 57).trimEnd()}…` : words;
 
@@ -445,11 +499,37 @@ function MadeNote({
   made,
   onOpen,
   onOpenJourney,
+  onBridgeLoose,
 }: {
   made: Made;
   onOpen: (id: string) => void;
   onOpenJourney: (journeyId: string, conceptId: string) => void;
+  onBridgeLoose: (looseId: string) => void;
 }) {
+  if ("keeping" in made)
+    return (
+      <p className="chat-made" role="status">
+        Keeping “{shortened(made.keeping)}” to bridge to…
+      </p>
+    );
+  if ("kept" in made)
+    return (
+      <p className="chat-made" role="status">
+        Kept <strong>{made.kept.name}</strong> in Build a bridge.{" "}
+        <button className="link" onClick={() => onBridgeLoose(made.kept.id)}>
+          Bridge it now
+        </button>
+      </p>
+    );
+  if ("onMap" in made)
+    return (
+      <p className="chat-made" role="status">
+        <strong>{made.name}</strong> is on the map already.{" "}
+        <button className="link" onClick={() => onOpen(made.onMap)}>
+          Open it
+        </button>
+      </p>
+    );
   if ("starting" in made)
     return (
       <p className="chat-made" role="status">

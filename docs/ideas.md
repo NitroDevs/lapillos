@@ -321,7 +321,9 @@ in how two things connect. It answers the side chat's third step, on hold above.
 2. The cap and its one more try.
 3. Checking Hops: Wikipedia's links, then Sources with quotes, and the repair of failed Hops.
 4. "Write the bridge", each stone written knowing its neighbours on the Bridge.
-5. "Keep loose" from a Chat's reply, then a Chat about the journey, not tied to a Concept (a `Chat` with no Concept).
+5. "Keep loose" from a Chat's reply (*built*, as **Keep for a bridge**, on the web alone: the Loose topic doesn't yet
+   record the Chat entry it came from, or join the map with the Origin Chat), then a Chat about the journey, not tied
+   to a Concept (a `Chat` with no Concept).
 6. With Duet: higher effort for Bridges, then the model searching Sources itself within a budget it is told.
 
 **Later: two or three Bridges to choose from.** [Six Degrees of Wikipedia](https://github.com/jwngr/sdow) finds and

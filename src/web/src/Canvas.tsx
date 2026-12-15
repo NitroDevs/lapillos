@@ -234,6 +234,8 @@ function JourneyMap({
   const [chatting, setChatting] = useState(false);
   /** Build a bridge is open beside the map, where the Chat would be: one at a time. */
   const [building, setBuilding] = useState(false);
+  /** The Loose topic Build a bridge opens on, ready to bridge, when it was kept from a Chat. */
+  const [choosingLoose, setChoosingLoose] = useState<string | null>(null);
 
   // ---- Layout -------------------------------------------------------------------------------------
 
@@ -349,6 +351,7 @@ function JourneyMap({
   };
   const closeBuilding = () => {
     setBuilding(false);
+    setChoosingLoose(null);
     focusStone(cursorId);
   };
 
@@ -1289,12 +1292,24 @@ function JourneyMap({
               )
             }
             onOpenJourney={onOpenJourney}
+            onKeptLoose={(loose) =>
+              setLooseTopics((all) =>
+                all.some((l) => l.id === loose.id) ? all : [...all, loose],
+              )
+            }
+            onBridgeLoose={(id) => {
+              setChatting(false);
+              setChoosingLoose(id);
+              setBuilding(true);
+            }}
             onOpen={(id) => handlers.current.open(id)}
             onClose={closeChat}
           />
         )}
         {building && canEdit && !isPublic && !isReplaying && (
           <BuildBridge
+            key={choosingLoose ?? "build"}
+            choose={choosingLoose}
             journeyId={saved.id}
             looseTopics={looseTopics}
             at={active.status === "Reading" ? active : null}
