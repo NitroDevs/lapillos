@@ -6,29 +6,17 @@ are starting points.
 
 ## Sources
 
-### Plex
+### More from Plex
 
-**Decided** (13 December 2026), and next after code repositories: the reader's Plex library as a Source, both to
-complement a Concept ("film noir" cites films in the library) and to explore directly (from Simon & Garfunkel to the
-Mamas and the Papas, through the artists in the library). Home only, since the Plex server is on the home network.
+Plex as a Source is built ([Sources](sources.md#plex)). Left from the plan:
 
-- **What is read.** Titles, summaries and metadata (year, genres, cast, collections) only. Never watch history, ratings
-  or play counts, and the start page says so. Plex
-  [publishes its server's API](https://developer.plex.tv/pms/): library sections, items by `ratingKey`, and search.
-- **Settings.** `Sources:Plex:Url` and `Sources:Plex:Token`, and `Sources:Plex:ServerId` only when Plex can't be
-  reached at start. The token stays on the server. Its own text counts as the reader's, so an export can leave it out.
-- **Links back to Plex, for every item.** Not a setting: every Plex Passage and item links to Plex Web, where the reader
-  can press play. The link is built by the server, never taken from text:
-  `https://app.plex.tv/desktop#!/server/{machineIdentifier}/details?key=%2Flibrary%2Fmetadata%2F{ratingKey}`. The base is
-  fixed in the code. `machineIdentifier` comes from Plex's `/identity` at start (or `Sources:Plex:ServerId`), checked as
-  hexadecimal, and `ratingKey` from each result, checked as digits. `app.plex.tv` is the Source's one link host. No
-  token goes in the link. The web app opens it in a new tab under a fixed "Open in Plex" label. The Passage's locator is
-  its `ratingKey`, and import rebuilds the link from the importing server's own Plex settings, or drops it.
-- **Posters** need the token, so they come through a media proxy, `GET /api/media/{source}/{key}`, which fetches the
-  image, checks its type and size, and serves it from the app, behind the same checks as the rest of `/api` and with a
-  limit of its own. The content security policy stays as it is. Plex Passages are drawn as a `Record`.
-- **Not checked yet**: whether the API needs a Plex Pass, its rate limits, how posters behave with Plex's newer
-  expiring tokens, and whether an `app.plex.tv` link opens the Plex app on a phone.
+- **Posters** need the token, so they would come through a media proxy, `GET /api/media/{source}/{key}`, which fetches
+  the image, checks its type and size, and serves it from the app, behind the same checks as the rest of `/api` and
+  with a limit of its own. The content security policy stays as it is.
+- **Not checked yet**: whether any of the API needs a Plex Pass, its rate limits, how posters would behave with Plex's
+  newer expiring tokens, and whether an `app.plex.tv` link opens the Plex app on a phone.
+- **A Concept tied to an item on another Plex server** keeps its tie on import, though the rating key may name another
+  item here. Passages' links from another server are already dropped.
 
 ### More from code repositories
 

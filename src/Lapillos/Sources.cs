@@ -95,14 +95,21 @@ public record SourceManifest(
     public Func<string?, bool>? PersonalItem { get; init; }
 
     /// <summary>
-    /// True for a Source whose link hosts are set in the server's settings, such as trusted websites: its Passages' links
-    /// are checked against those settings when a Passage is made and when a journey is imported, and are shown on any
-    /// https host after that. False for every Source whose hosts are fixed in <see cref="LinkHosts"/>.
+    /// True for a Source whose links depend on the server's settings, such as trusted websites, whose hosts are set there,
+    /// or Plex, whose links name this server's own Plex: its Passages' links are checked against those settings when a
+    /// Passage is made and when a journey is imported, and are shown on any https host after that. False for every other
+    /// Source, whose hosts are fixed in <see cref="LinkHosts"/>.
     /// </summary>
     public bool LinksCheckedWhenStored { get; init; }
 
     /// <summary>What the Source holds on this server, for the start page, such as the sites or servers it reads.</summary>
     public IReadOnlyList<string>? Includes { get; init; }
+
+    /// <summary>
+    /// For an explorable Source, what the model is asked to make some related topics of, from the items near a Concept,
+    /// such as "the patterns, technologies, tools and packages these show".
+    /// </summary>
+    public string NearbyHint { get; init; } = "the patterns, technologies, tools and packages these show, named as they are known in general";
 
     /// <summary>Whether a Passage's text is the reader's own, so that it may be left out of an export.</summary>
     public bool IsPersonal(string? itemKey) => Data.Kind != DataKind.Public || PersonalItem?.Invoke(itemKey) == true;
@@ -225,7 +232,7 @@ public static partial class SourceCatalog
     public static IReadOnlyList<SourceManifest> All { get; } =
         [
             WikipediaSource.Manifest, ZoteroSource.Manifest, KenticoDocsSource.Manifest, GitRepositorySource.Manifest,
-            TrustedWebsitesSource.Manifest, TrustedMcpServersSource.Manifest,
+            TrustedWebsitesSource.Manifest, TrustedMcpServersSource.Manifest, PlexSource.Manifest,
         ];
 
     public static SourceManifest? Find(string? id) => All.FirstOrDefault(m => m.Id == id);
@@ -370,6 +377,16 @@ public static class SourceEndpoints
                 s.GetRequiredService<ILogger<TrustedMcpServersSource>>()));
         }
 
+        if (PlexSettings.From(config) is { } plex)
+        {
+            services.AddSingleton(plex);
+            services.AddSingleton<IPlex>(plex.Scripted ? new ScriptedPlex() : new PlexClient(plex));
+            services.AddSingleton(s => new PlexLibrary(plex, s.GetRequiredService<IPlex>(), s.GetRequiredService<ILogger<PlexLibrary>>()));
+            services.AddHostedService(s => s.GetRequiredService<PlexLibrary>());
+            services.AddSingleton<ISource>(s => new PlexSource(
+                s.GetRequiredService<PlexLibrary>(), s.GetRequiredService<IPlex>(), s.GetRequiredService<ILogger<PlexSource>>()));
+        }
+
         services.AddSingleton(s => new SourceRegistry(s.GetServices<ISource>()));
         services.AddSingleton(new SourceAccess(config));
         return services;
@@ -454,6 +471,27 @@ public static class SourceEndpoints
                 RepositoryLibrary.Asked.TooSoon => Results.Json(
                     new { error = "tooSoon", message = "It was checked less than a minute ago." }, statusCode: StatusCodes.Status429TooManyRequests),
                 _ => Results.NotFound(),
+            };
+        }).AdminOnly();
+
+        // The Plex library, for the admin: whether it was read, when, and what each library holds. Never the token.
+        app.MapGet("/api/sources/plex/libraries", (IServiceProvider services, SourceAccess access, CurrentPerson me) =>
+            services.GetService<PlexLibrary>() is { } library && access.For(me).MayUse(PlexSource.Id)
+                ? Results.Json(library.View(), JourneyEndpoints.Json)
+                : Results.NotFound());
+        app.MapPost("/api/sources/plex/update", (IServiceProvider services) =>
+        {
+            if (services.GetService<PlexLibrary>() is not { } library)
+            {
+                return Results.NotFound();
+            }
+
+            return library.AskUpdate(DateTime.UtcNow) switch
+            {
+                PlexLibrary.Asked.Started => Results.Accepted(),
+                PlexLibrary.Asked.Running => Results.Conflict(new { error = "running", message = "It is being read already." }),
+                _ => Results.Json(
+                    new { error = "tooSoon", message = "It was read less than a minute ago." }, statusCode: StatusCodes.Status429TooManyRequests),
             };
         }).AdminOnly();
     }

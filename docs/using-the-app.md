@@ -430,6 +430,38 @@ In the web app:
   website's does, and after the title where there is no address, as for an MCP server's document. A citation's look
   shows it after the title, as Zotero's authors are shown.
 
+## Plex
+
+A server can offer **Your Plex library** on the start page, once its admin has set the Plex server's address and token.
+It is a personal Source: with sign-in on, only admins see it unless the server lets everyone use it. A journey can be
+written from it, as "Film noir" cites the films in the library, or start from a library, a film, a show, an artist or
+an album in it. See [Sources](sources.md#plex).
+
+A Plex passage has `presentation` `Record`, a `byline` such as "1974, Roman Polanski" or "Simon & Garfunkel, 1968", and
+a `link` to the item in Plex Web, on `app.plex.tv`. Its text is lines such as `Genres: Crime, Drama`.
+
+| Request | What it gives |
+| --- | --- |
+| `GET /api/sources/plex/items`, `?parent=section/{key}`, `?parent=item/{key}` | The libraries, a library's items by title, or an item's albums, seasons, episodes or tracks, as for a repository |
+| `GET /api/sources/plex/libraries` | How the libraries were read: `status`, `readAt`, `problem`, and each library's `name`, `kind`, `items` and `capped` |
+| `POST /api/sources/plex/update` | Reads the libraries again. Admins only. `409` `running`, `429` `tooSoon` |
+
+In the web app:
+
+- **Under the tick-box, "Titles and summaries only, never what you watched."**, as the Plex library is the reader's
+  own and they may wonder.
+- **The note under a Concept's Sources**, as for Zotero: "Quoted from your Plex library for your own reading."
+- **A Plex passage as a Record:** its heading and byline, then each `Label: value` line as a small table, with the
+  Summary line as ordinary text below it.
+- **"Open in Plex"**, a fixed label on each Plex passage and item with a link, opening it in a new tab. Never the link
+  itself as the label.
+- **Starting from Plex:** the libraries, then a library's items by title with their detail, such as "1974, Crime,
+  Drama", then an artist's albums or a show's seasons, each with Explore to start a journey tied to it, as for a
+  repository's files. A library with `capped` says "Only the first 20,000 items were read."
+- **Admin, in Sources or settings:** "Plex: read 3 libraries, 4,210 items, 2 hours ago" from `/libraries`, or its
+  `problem` when `Failed`, and **Read again**, which shows "Reading…" until `status` is `Ready`, and the server's
+  message on `409` or `429`.
+
 ## Sharing journeys
 
 ![The Share dialog for Coffee, shared with everyone to read and add to, with its public link](screenshots/share.png)
