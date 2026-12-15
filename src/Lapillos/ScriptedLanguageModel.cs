@@ -190,6 +190,7 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
             {
                 from = 0,
                 hops = Array.Empty<object>(),
+                looseOtherNames = Array.Empty<string>(),
                 noBridge = $"Nothing leads to {loose} this closely, as far as the scripted model knows.",
             }, JsonSerializerOptions.Web);
         }
@@ -204,6 +205,7 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
         {
             from = start.Success ? int.Parse(start.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 1,
             hops = names.Select(n => new { name = n, label = "leads to", why = "A step on the scripted model's bridge" }),
+            looseOtherNames = Array.Empty<string>(),
             noBridge = "",
         }, JsonSerializerOptions.Web);
     }

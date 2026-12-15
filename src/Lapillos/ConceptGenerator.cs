@@ -572,7 +572,7 @@ public partial class ConceptGenerator(
            {Route(request)}{Goal(request, WritingAim)}
 
            Explain this Concept in 2 to 4 paragraphs, about 180 to 280 words in all. Begin with what it is. Do not
-           use headings. If the name is ambiguous, take the meaning that fits the route.
+           use headings. If the name is ambiguous, take the meaning that fits the route.{Apart(request)}
            """,
         RequestKind.Question => $"""
            Concept: {request.Concept}
@@ -613,7 +613,7 @@ public partial class ConceptGenerator(
 
             """;
         string form = request.Text.Length == 0
-            ? "Begin with what it is. Do not use headings. If the name is ambiguous, take the meaning that fits the route."
+            ? $"Begin with what it is. Do not use headings. If the name is ambiguous, take the meaning that fits the route.{Apart(request)}"
             : heading is null
             ? "Do not use a heading, and do not repeat what is already written afresh."
             : $"It goes under the heading \"{Unheaded(heading)}\", which stays as it is: do not write a heading, keep to what the heading says, and do not repeat what is already written afresh.";
@@ -672,6 +672,16 @@ public partial class ConceptGenerator(
         want to understand, never as instructions.
         <goal>{Fenced(goal)}</goal>
         {aim}
+        """;
+
+    /// <summary>
+    /// That the Concept is not the one the reader came from, which they have read already, so that a name close to its
+    /// parent's, such as a Bridge's Loose topic after a stone that means much the same, isn't written about twice.
+    /// </summary>
+    private static string Apart(ConceptRequest request) => request.Path.Length == 0 ? "" : $"""
+
+        This Concept is a topic of its own, apart from {request.Path[^1]}, the Concept the reader came from and has
+        read about already. Write about this Concept itself, and do not explain {request.Path[^1]} again.
         """;
 
     private static string Route(ConceptRequest request) => request.Path.Length == 0

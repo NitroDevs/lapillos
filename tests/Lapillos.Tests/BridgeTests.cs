@@ -184,6 +184,91 @@ public sealed class BridgeTests : IAsyncDisposable
     }
 
     [Fact]
+    public void A_stone_that_is_the_Loose_topic_under_another_name_ends_the_Bridge_there()
+    {
+        var journey = KnowledgeJourney.Start("Dogs", People.Owner, DateTime.UtcNow);
+        var loose = journey.AddLooseTopic("pitbull", null, DateTime.UtcNow, null, People.Owner);
+        string json = JsonSerializer.Serialize(new
+        {
+            from = 1,
+            hops = new[]
+            {
+                new { name = "Old English bulldog", label = "was bred into", why = "w1" },
+                new { name = "Bull and terrier", label = "was developed into", why = "w2" },
+                new { name = "American pit bull terrier", label = "became", why = "w3" },
+                new { name = "pitbull", label = "is called", why = "w4" },
+            },
+            looseOtherNames = new[] { "American pit bull terrier", "APBT" },
+            noBridge = "",
+        });
+
+        var planned = BridgePlans.Read(json, [journey.Root], loose, null, (2, 4));
+
+        Assert.Equal(
+            [("Old English bulldog", "was bred into"), ("Bull and terrier", "was developed into"), ("pitbull", "became")],
+            planned.Hops.Select(h => (h.Name, h.Label)));
+    }
+
+    [Theory]
+    [InlineData("Pit bulls")]
+    [InlineData("Pit-bull")]
+    [InlineData("PITBULL")]
+    public void A_stone_named_as_the_Loose_topic_but_for_spacing_punctuation_or_a_plural_ends_the_Bridge_there(string name)
+    {
+        var journey = KnowledgeJourney.Start("Dogs", People.Owner, DateTime.UtcNow);
+        var loose = journey.AddLooseTopic("Pitbull", null, DateTime.UtcNow, null, People.Owner);
+        string json = JsonSerializer.Serialize(new
+        {
+            from = 1,
+            hops = new[] { new { name = "Bull and terrier", label = "led to", why = "w" }, new { name, label = "is", why = "w" }, new { name = "Pitbull", label = "is", why = "w" } },
+            noBridge = "",
+        });
+
+        var planned = BridgePlans.Read(json, [journey.Root], loose, null, (1, 3));
+
+        Assert.Equal(["Bull and terrier", "Pitbull"], planned.Hops.Select(h => h.Name));
+    }
+
+    [Fact]
+    public void A_Bridge_that_never_reaches_the_Loose_topic_is_still_refused()
+    {
+        var journey = KnowledgeJourney.Start("Dogs", People.Owner, DateTime.UtcNow);
+        var loose = journey.AddLooseTopic("Pitbull", null, DateTime.UtcNow, null, People.Owner);
+        string json = JsonSerializer.Serialize(new
+        {
+            from = 1,
+            hops = new[] { new { name = "Bull and terrier", label = "led to", why = "w" }, new { name = "Boxer", label = "is", why = "w" } },
+            looseOtherNames = new[] { "Pit bull terrier" },
+            noBridge = "",
+        });
+
+        Assert.Throws<LanguageModelException>(() => BridgePlans.Read(json, [journey.Root], loose, null, (1, 3)));
+    }
+
+    [Fact]
+    public async Task A_Bridge_whose_stone_is_already_the_Loose_topic_joins_it_there_and_not_twice()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        await ExploreAsync(app.Client, id, root);
+        // The scripted model's far Bridge goes Obsidian, Pumice, Tephra, then the Loose topic: Pumice is "Pumices" already.
+        string looseId = await AddLooseAsync(app.Client, id, "Pumices");
+
+        var bridged = (await BridgeAsync(app.Client, id, looseId, new { reach = "far", from = root }))
+            .Single(l => l.GetProperty("type").GetString() == "bridged");
+
+        var stones = bridged.GetProperty("concepts").EnumerateArray().ToList();
+        Assert.Equal(
+            [("Obsidian", "Bridge"), ("Pumices", "Loose")],
+            stones.Select(s => (s.GetProperty("name").GetString(), s.GetProperty("origin").GetString())));
+        Assert.Equal(stones[0].GetProperty("id").GetString(), stones[1].GetProperty("parentId").GetString());
+        var names = (await GetJsonAsync(app.Client, $"/api/journeys/{id}")).GetProperty("concepts").EnumerateArray()
+            .Where(c => c.TryGetProperty("bridgeId", out var b) && b.ValueKind == JsonValueKind.String).Select(c => c.GetProperty("name").GetString());
+        Assert.DoesNotContain("Pumice", names);
+        Assert.DoesNotContain("Tephra", names);
+    }
+
+    [Fact]
     public async Task Removing_a_Bridge_takes_its_stones_and_puts_the_Loose_topic_back_in_the_tray()
     {
         var app = await StartWithAdminAsync();
@@ -409,7 +494,7 @@ public sealed class BridgeTests : IAsyncDisposable
         var after = await GetJsonAsync(anyone, $"/api/public/{token}");
 
         var shown = after.GetProperty("concepts").EnumerateArray().ToList();
-        var stones = shown.Where(c => c.GetProperty("bridgeId").ValueKind == JsonValueKind.String).ToList();
+        var stones = shown.Where(c => c.TryGetProperty("bridgeId", out var b) && b.ValueKind == JsonValueKind.String).ToList();
         Assert.Equal(["Bridge", "Loose"], stones.Select(s => s.GetProperty("origin").GetString()));
         Assert.All(stones, s => Assert.Equal("leads to", s.GetProperty("hopLabel").GetString()));
         Assert.All(stones, s => Assert.Equal(JsonValueKind.Null, s.GetProperty("looseTopicId").ValueKind));
