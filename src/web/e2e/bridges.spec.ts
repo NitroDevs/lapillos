@@ -1,11 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// Loose topics wait in a tray beside the map until a Bridge joins them to it. The scripted model bridges through
-// its volcano topics, with "leads to" on every hop, and finds no bridge to a name with "nowhere" in it.
+// Build a bridge: topics named apart from the map wait in a panel beside it until a Bridge joins them to it. The
+// scripted model bridges through its volcano topics, with "leads to" on every hop, and finds no bridge to a name with
+// "nowhere" in it.
 
 const unique = () => `x${Date.now().toString(36)}`;
 const card = (page: Page) => page.locator('article.card[aria-hidden="false"]');
-const tray = (page: Page) => page.getByRole("region", { name: "Loose topics" });
+const panel = (page: Page) =>
+  page.getByRole("complementary", { name: /^Build a bridge/ });
+const topics = (page: Page) =>
+  panel(page).getByRole("tabpanel", { name: /^Topics/ });
 
 async function startJourney(page: Page, concept: string) {
   await page.goto("/");
@@ -14,35 +18,50 @@ async function startJourney(page: Page, concept: string) {
   await expect(card(page).getByRole("status")).toHaveText("Reading");
 }
 
+const openPanel = (page: Page) =>
+  page.getByRole("button", { name: /^Build a bridge/ }).click();
+
 async function addLoose(page: Page, name: string) {
-  await tray(page).getByRole("button", { name: "New topic" }).click();
-  await tray(page).getByLabel("Name of the topic").fill(name);
-  await tray(page).getByLabel("Name of the topic").press("Enter");
+  await panel(page).getByRole("tab", { name: "New topic" }).click();
+  await panel(page)
+    .getByRole("textbox", { name: "Topic", exact: true })
+    .fill(name);
+  await panel(page)
+    .getByRole("textbox", { name: "Topic", exact: true })
+    .press("Enter");
 }
 
-test("a Loose topic is bridged to the map, and goes back to the tray when the Bridge is removed", async ({
+test("a topic is bridged to the map, and goes back to Build a bridge when the Bridge is removed", async ({
   page,
 }) => {
   await startJourney(page, `Magma ${unique()}`);
 
-  // While a card is open the tray folds to its title.
-  await expect(tray(page)).toHaveCount(0);
-  await page.getByRole("button", { name: /^Loose topics/ }).click();
-  await expect(tray(page)).toBeVisible();
-  await page.keyboard.press("Escape");
+  // It opens beside the open card, as the Chat does, on the New topic tab while there are no topics.
+  await openPanel(page);
+  await expect(panel(page)).toBeVisible();
+  await expect(card(page)).toBeVisible();
+  await expect(
+    panel(page).getByRole("tab", { name: "New topic" }),
+  ).toHaveAttribute("aria-selected", "true");
+  await expect(
+    panel(page).getByRole("textbox", { name: "Topic", exact: true }),
+  ).toBeFocused();
 
   const name = `Jazz harmony ${unique()}`;
   await addLoose(page, name);
-  await expect(tray(page).getByText(name)).toBeVisible();
 
-  // Adding it opens where to start from and how far to reach; the far reach asks for more stones.
-  await tray(page).locator("label", { hasText: "Far" }).click();
-  await tray(page).getByRole("button", { name: "Bridge it" }).click();
+  // Adding it goes to the Topics tab, at where to start from and how far to reach; far asks for more stones.
+  await expect(
+    panel(page).getByRole("tab", { name: "Topics (1)" }),
+  ).toHaveAttribute("aria-selected", "true");
+  await expect(topics(page).getByText(name)).toBeVisible();
+  await topics(page).locator("label", { hasText: "Far" }).click();
+  await topics(page).getByRole("button", { name: "Bridge it" }).click();
 
-  // The Bridge grows onto the map, ending at the Loose topic, and the tray lets it go.
+  // The panel closes, and the Bridge grows across the whole map, ending at the topic, which leaves the list.
   const end = page.locator(".stone", { hasText: name });
   await expect(end).toBeVisible();
-  await expect(tray(page).getByText(name)).toHaveCount(0);
+  await expect(panel(page)).toHaveCount(0);
   await expect(page.locator(".hop-label").first()).toHaveText("leads to");
   const bar = page.getByRole("region", { name: "Bridge", exact: true });
   await expect(bar).toContainText(`to ${name}`);
@@ -53,46 +72,52 @@ test("a Loose topic is bridged to the map, and goes back to the tray when the Br
   await expect(end).toBeVisible();
   await expect(page.locator(".stone[data-bridge]")).toHaveCount(before);
 
-  // Removing it takes its stones away and puts the Loose topic back in the tray, leaving the map showing.
+  // Removing it takes its stones away and puts the topic back in the list, leaving the map showing.
   await bar.getByRole("button", { name: "Remove bridge" }).click();
   await expect(page.locator(".stone[data-bridge]")).toHaveCount(0);
-  await expect(tray(page).getByText(name)).toBeVisible();
   await expect(card(page)).toHaveCount(0);
+  await openPanel(page);
+  await expect(topics(page).getByText(name)).toBeVisible();
 
-  // It stays in the tray after a reload, and can be taken out of it.
+  // Escape closes the panel from within it. The topic is kept after a reload, and can be removed.
+  await panel(page)
+    .getByRole("tab", { name: /^Topics/ })
+    .focus();
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toHaveCount(0);
   await page.reload();
   await expect(card(page).getByRole("status")).toHaveText("Reading");
-  await page.getByRole("button", { name: /^Loose topics/ }).click();
-  await tray(page)
-    .getByRole("button", { name: `Remove ${name} from the tray` })
+  await openPanel(page);
+  await topics(page)
+    .getByRole("button", { name: `Remove ${name}` })
     .click();
-  await expect(tray(page).getByText(name)).toHaveCount(0);
+  await expect(topics(page).getByText(name)).toHaveCount(0);
 });
 
-test("when there is no bridge, the tray says so and offers to reach further", async ({
+test("when there is no bridge, it says so and offers to reach further", async ({
   page,
 }) => {
   await startJourney(page, `Basalt ${unique()}`);
-  await page.keyboard.press("Escape");
+  await openPanel(page);
 
   const name = `Road to nowhere ${unique()}`;
   await addLoose(page, name);
-  await tray(page).locator("label", { hasText: "Close" }).click();
-  await tray(page).getByRole("button", { name: "Bridge it" }).click();
+  await topics(page).locator("label", { hasText: "Close" }).click();
+  await topics(page).getByRole("button", { name: "Bridge it" }).click();
 
-  await expect(tray(page).getByRole("alert")).toContainText(
+  await expect(topics(page).getByRole("alert")).toContainText(
     "It might be found further away, or from another stone.",
   );
   await expect(page.locator(".stone[data-bridge]")).toHaveCount(0);
 
   // Reaching further asks again at once; at the far reach, only another stone is left to suggest.
-  await tray(page).getByRole("button", { name: "Reach further" }).click();
-  await expect(tray(page).getByRole("alert")).toBeVisible();
-  await tray(page).getByRole("button", { name: "Reach further" }).click();
-  await expect(tray(page).getByRole("alert")).toContainText(
+  await topics(page).getByRole("button", { name: "Reach further" }).click();
+  await expect(topics(page).getByRole("alert")).toBeVisible();
+  await topics(page).getByRole("button", { name: "Reach further" }).click();
+  await expect(topics(page).getByRole("alert")).toContainText(
     "It might be found from another stone.",
   );
   await expect(
-    tray(page).getByRole("button", { name: "Reach further" }),
+    topics(page).getByRole("button", { name: "Reach further" }),
   ).toHaveCount(0);
 });

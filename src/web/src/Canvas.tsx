@@ -36,7 +36,7 @@ import {
   type LooseTopicView,
   type Sharing,
 } from "./ai";
-import { BridgeBar, LooseTray, type Bridging } from "./Bridges";
+import { BridgeBar, BuildBridge, type Bridging } from "./Bridges";
 import { ShareJourney } from "./ShareJourney";
 import { ChatPanel } from "./Chat";
 import { Logo } from "./Logo";
@@ -227,6 +227,8 @@ function JourneyMap({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   /** The reader's own Chat about the open Concept, beside the map. Never on a public link. */
   const [chatting, setChatting] = useState(false);
+  /** Build a bridge is open beside the map, where the Chat would be: one at a time. */
+  const [building, setBuilding] = useState(false);
 
   // ---- Layout -------------------------------------------------------------------------------------
 
@@ -326,18 +328,23 @@ function JourneyMap({
   const latest = useRef({ isOpen, activeId });
   latest.current = { isOpen, activeId };
 
-  // The map gives way to the Chat panel, so that the open card stays in sight beside it.
+  // The map gives way to the Chat panel, or Build a bridge, so that the open card stays in sight beside it.
+  const besidePanel = chatting || building;
   useLayoutEffect(() => {
-    aside = chatting && !isSmall() ? CHAT_WIDTH : 0;
+    aside = besidePanel && !isSmall() ? CHAT_WIDTH : 0;
     setCard(cardSize());
     moveCamera(latest.current.isOpen ? "card" : "map");
     return () => {
       aside = 0;
     };
-  }, [chatting, moveCamera]);
+  }, [besidePanel, moveCamera]);
   const closeChat = () => {
     setChatting(false);
     focusStone(activeId);
+  };
+  const closeBuilding = () => {
+    setBuilding(false);
+    focusStone(cursorId);
   };
 
   useEffect(() => {
@@ -509,6 +516,8 @@ function JourneyMap({
                 .map((c) => c.id),
             );
           setLooseTopics((all) => all.filter((l) => l.id !== looseId));
+          // The Bridge has the whole map to grow across.
+          setBuilding(false);
           await reveal(e.concepts);
           void reload();
         }
@@ -822,7 +831,10 @@ function JourneyMap({
       lockedBy: lockedByOther ? lock.by.name || "Someone else" : null,
       canChat: !isPublic,
       chatting,
-      toggleChat: () => setChatting((on) => !on),
+      toggleChat: () => {
+        setBuilding(false);
+        setChatting((on) => !on);
+      },
       deleteConcept: (id) => {
         if (isOwner && id !== saved.rootId) setDeletingId(id);
       },
@@ -937,7 +949,7 @@ function JourneyMap({
       <div
         className="canvas"
         data-reading={isOpen || undefined}
-        data-chatting={chatting || undefined}
+        data-chatting={besidePanel || undefined}
         data-small={card.small || undefined}
         style={
           {
@@ -1254,8 +1266,8 @@ function JourneyMap({
             onClose={closeChat}
           />
         )}
-        {canEdit && !isPublic && !isReplaying && !chatting && (
-          <LooseTray
+        {building && canEdit && !isPublic && !isReplaying && (
+          <BuildBridge
             journeyId={saved.id}
             looseTopics={looseTopics}
             at={active.status === "Reading" ? active : null}
@@ -1267,7 +1279,7 @@ function JourneyMap({
             }
             onChanged={setLooseTopics}
             onOnMap={(id) => handlers.current.open(id)}
-            folded={isOpen}
+            onClose={closeBuilding}
           />
         )}
         {barBridge && !isReplaying && (
@@ -1346,6 +1358,21 @@ function JourneyMap({
               title="See how this map grew"
             >
               Replay
+            </button>
+          )}
+          {canEdit && !isPublic && (
+            <button
+              aria-pressed={building}
+              onClick={() => {
+                setChatting(false);
+                setBuilding((on) => !on);
+              }}
+              title="Find a way from the map to a topic that isn't on it"
+            >
+              Build a bridge
+              {looseTopics.length > 0 && (
+                <span className="count">{looseTopics.length}</span>
+              )}
             </button>
           )}
           <label title="C">

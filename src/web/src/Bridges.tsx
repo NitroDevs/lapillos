@@ -33,7 +33,7 @@ export const REACHES: { reach: BridgeReach; name: string; says: string }[] = [
 const further = (reach: BridgeReach): BridgeReach | null =>
   reach === "close" ? "middling" : reach === "middling" ? "far" : null;
 
-/** What happened to the last Bridge asked for, shown in the tray until the reader moves on. */
+/** What happened to the last Bridge asked for, shown under its topic until the reader moves on. */
 export type Bridging =
   | { looseId: string; steps: string[] }
   | {
@@ -44,7 +44,7 @@ export type Bridging =
     }
   | { looseId: string; error: string };
 
-interface TrayProps {
+interface BuildProps {
   journeyId: string;
   looseTopics: LooseTopicView[];
   /** The explored Concept the reader is at, which a Bridge can start from. */
@@ -57,19 +57,20 @@ interface TrayProps {
     reach: BridgeReach,
     from: string | null,
   ) => void;
-  /** Told of the tray as the server has it after a change. */
+  /** Told of the Loose topics as the server has them after a change. */
   onChanged: (looseTopics: LooseTopicView[]) => void;
-  /** A name typed for the tray is explored on the map already: it is opened instead. */
+  /** A name typed for a new topic is explored on the map already: it is opened instead. */
   onOnMap: (conceptId: string) => void;
-  /** Folded to its title while a card is open, so that it doesn't cover it. */
-  folded: boolean;
+  onClose: () => void;
 }
 
+type Tab = "topics" | "new";
+
 /**
- * Loose topics: topics named apart from the map, each waiting, as long as anyone likes, to be bridged to it. Only for
- * those who may add to the journey.
+ * Build a bridge: a panel beside the map, as the Chat is, with the Loose topics waiting for a Bridge in one tab and a
+ * new one to name in the other. Only for those who may add to the journey.
  */
-export function LooseTray({
+export function BuildBridge({
   journeyId,
   looseTopics,
   at,
@@ -79,23 +80,24 @@ export function LooseTray({
   onBridge,
   onChanged,
   onOnMap,
-  folded,
-}: TrayProps) {
-  const [naming, setNaming] = useState(false);
+  onClose,
+}: BuildProps) {
+  const [tab, setTab] = useState<Tab>(looseTopics.length ? "topics" : "new");
   const [name, setName] = useState("");
   const [why, setWhy] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [choosing, setChoosing] = useState<string | null>(null);
-  const box = useRef<HTMLInputElement>(null);
-  const [opened, setOpened] = useState(false);
-  const [wasFolded, setWasFolded] = useState(folded);
-  // Each time the card opens, the tray folds again; the reader can open it over the card.
-  if (folded !== wasFolded) {
-    setWasFolded(folded);
-    setOpened(false);
-  }
-  const shut = folded && !opened && !bridging;
+  const tabs = useRef<Record<Tab, HTMLButtonElement | null>>({
+    topics: null,
+    new: null,
+  });
+
+  const show = (next: Tab, focus = false) => {
+    setTab(next);
+    setError(null);
+    if (focus) tabs.current[next]?.focus();
+  };
 
   const add = async () => {
     if (!name.trim() || saving) return;
@@ -107,15 +109,15 @@ export function LooseTray({
         onChanged([...looseTopics, made]);
       setName("");
       setWhy("");
-      setNaming(false);
+      // Straight on to where it starts from and how far it may reach.
       setChoosing(made.id);
+      setTab("topics");
     } catch (e) {
       const onMap =
         e instanceof RefusedError && e.code === "alreadyOnMap"
           ? e.conceptId
           : null;
       if (onMap) {
-        setNaming(false);
         setName("");
         onOnMap(onMap);
         return;
@@ -140,173 +142,225 @@ export function LooseTray({
     }
   };
 
-  if (shut)
-    return (
-      <button
-        className="tray tray-shut"
-        aria-expanded="false"
-        onClick={() => setOpened(true)}
-      >
-        Loose topics
-        {looseTopics.length > 0 && <span>{looseTopics.length}</span>}
-      </button>
-    );
+  const tabButton = (id: Tab, label: string) => (
+    <button
+      ref={(b) => {
+        tabs.current[id] = b;
+      }}
+      role="tab"
+      id={`bridge-tab-${id}`}
+      aria-selected={tab === id}
+      aria-controls={`bridge-panel-${id}`}
+      tabIndex={tab === id ? 0 : -1}
+      onClick={() => show(id)}
+      onKeyDown={(e) => {
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        e.preventDefault();
+        show(id === "topics" ? "new" : "topics", true);
+      }}
+    >
+      {label}
+    </button>
+  );
 
   return (
-    <section className="tray" aria-labelledby="tray-title">
+    <aside
+      className="chat build-bridge"
+      aria-labelledby="build-bridge-title"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.stopPropagation();
+        onClose();
+      }}
+    >
       <header>
-        <h2 id="tray-title">Loose topics</h2>
-        {!naming && (
-          <button className="link" onClick={() => setNaming(true)}>
-            New topic
-          </button>
-        )}
+        <h2 id="build-bridge-title">
+          Build a bridge
+          <span>
+            Name a topic that isn’t on the map, and the AI can find a way to it
+            from here.
+          </span>
+        </h2>
+        <button
+          className="close"
+          onClick={onClose}
+          aria-label="Close Build a bridge"
+          title="Escape"
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M3.5 3.5l9 9m0-9l-9 9" />
+          </svg>
+        </button>
       </header>
-      {naming && (
+      <div className="bridge-tabs" role="tablist" aria-label="Build a bridge">
+        {tabButton(
+          "topics",
+          looseTopics.length ? `Topics (${looseTopics.length})` : "Topics",
+        )}
+        {tabButton("new", "New topic")}
+      </div>
+
+      {tab === "new" ? (
         <form
-          className="tray-new"
+          className="bridge-body tray-new"
+          role="tabpanel"
+          id="bridge-panel-new"
+          aria-labelledby="bridge-tab-new"
           onSubmit={(e) => {
             e.preventDefault();
             void add();
           }}
-          onKeyDown={(e) => {
-            if (e.key !== "Escape") return;
-            e.stopPropagation();
-            setNaming(false);
-          }}
         >
-          <input
-            ref={box}
-            autoFocus
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            maxLength={80}
-            placeholder="A topic, such as Jazz harmony"
-            aria-label="Name of the topic"
-          />
-          <input
-            value={why}
-            onChange={(e) => setWhy(e.target.value)}
-            maxLength={120}
-            placeholder="Why it interests you (if you like)"
-            aria-label="Why it interests you"
-          />
+          <label>
+            <span>Topic</span>
+            <input
+              autoFocus
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={80}
+              placeholder="Such as Jazz harmony"
+            />
+          </label>
+          <label>
+            <span>
+              Why it interests you <small>(if you like)</small>
+            </span>
+            <textarea
+              value={why}
+              onChange={(e) => setWhy(e.target.value)}
+              maxLength={120}
+              rows={3}
+              placeholder="Such as how it fits with what’s here"
+            />
+          </label>
           <div className="tray-actions">
             <button disabled={!name.trim() || saving}>
-              {saving ? "Adding…" : "Add"}
-            </button>
-            <button
-              type="button"
-              className="link"
-              onClick={() => setNaming(false)}
-            >
-              Cancel
+              {saving ? "Adding…" : "Add and bridge it"}
             </button>
           </div>
+          {error && (
+            <p className="bridge-none" role="alert">
+              {error}
+            </p>
+          )}
         </form>
-      )}
-      {looseTopics.length === 0 && !naming && (
-        <p className="tray-empty">
-          Name a topic that isn’t on the map, and the AI can find a way to it
-          from here.
-        </p>
-      )}
-      <ul>
-        {looseTopics.map((loose) => {
-          const busy = bridging?.looseId === loose.id ? bridging : null;
-          const theirs = !!loose.readerId && loose.readerId !== readerId;
-          return (
-            <li
-              key={loose.id}
-              className="loose"
-              data-busy={!!busy || undefined}
-            >
-              <div className="loose-stone">
-                <strong>{loose.name}</strong>
-                <span>
-                  {loose.why || "Not on the map yet"}
-                  {theirs && loose.reader ? ` · ${loose.reader}’s` : ""}
-                </span>
-              </div>
-              {busy && "steps" in busy ? (
-                <ol className="bridge-steps" role="status" aria-live="polite">
-                  {busy.steps.map((s, i) => (
-                    <li key={i}>{s}</li>
-                  ))}
-                  {busy.steps.length === 0 && <li>Starting…</li>}
-                </ol>
-              ) : choosing === loose.id ? (
-                <BridgePanel
-                  at={at}
-                  start={
-                    busy && "noBridge" in busy
-                      ? {
-                          reach: further(busy.reach) ?? busy.reach,
-                          from: busy.from,
-                        }
-                      : null
-                  }
-                  onBridge={(reach, from) => {
-                    setChoosing(null);
-                    onBridge(loose, reach, from);
-                  }}
-                  onCancel={() => setChoosing(null)}
-                />
-              ) : (
-                <>
-                  {busy && "noBridge" in busy && (
-                    <p className="bridge-none" role="alert">
-                      {busy.noBridge}{" "}
-                      {further(busy.reach)
-                        ? "It might be found further away, or from another stone."
-                        : "It might be found from another stone."}
-                    </p>
-                  )}
-                  {busy && "error" in busy && (
-                    <p className="bridge-none" role="alert">
-                      {busy.error}
-                    </p>
-                  )}
-                  <div className="tray-actions">
-                    {busy && "noBridge" in busy && further(busy.reach) && (
-                      <button
-                        onClick={() =>
-                          onBridge(loose, further(busy.reach)!, busy.from)
-                        }
-                      >
-                        Reach further
-                      </button>
-                    )}
-                    <button
-                      className={
-                        busy && "noBridge" in busy ? "link" : undefined
-                      }
-                      onClick={() => setChoosing(loose.id)}
-                    >
-                      {busy ? "Try again…" : "Bridge it"}
-                    </button>
-                    {(isOwner || !theirs) && (
-                      <button
-                        className="link"
-                        aria-label={`Remove ${loose.name} from the tray`}
-                        onClick={() => void remove(loose)}
-                      >
-                        Remove
-                      </button>
-                    )}
+      ) : (
+        <div
+          className="bridge-body"
+          role="tabpanel"
+          id="bridge-panel-topics"
+          aria-labelledby="bridge-tab-topics"
+        >
+          {looseTopics.length === 0 && (
+            <p className="tray-empty">
+              No topics are waiting for a bridge.{" "}
+              <button className="link" onClick={() => show("new")}>
+                Name one
+              </button>
+            </p>
+          )}
+          <ul>
+            {looseTopics.map((loose) => {
+              const busy = bridging?.looseId === loose.id ? bridging : null;
+              const theirs = !!loose.readerId && loose.readerId !== readerId;
+              return (
+                <li
+                  key={loose.id}
+                  className="loose"
+                  data-busy={!!busy || undefined}
+                >
+                  <div className="loose-stone">
+                    <strong>{loose.name}</strong>
+                    <span>
+                      {loose.why || "Not on the map yet"}
+                      {theirs && loose.reader ? ` · ${loose.reader}’s` : ""}
+                    </span>
                   </div>
-                </>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {error && (
-        <p className="bridge-none" role="alert">
-          {error}
-        </p>
+                  {busy && "steps" in busy ? (
+                    <ol
+                      className="bridge-steps"
+                      role="status"
+                      aria-live="polite"
+                    >
+                      {busy.steps.map((s, i) => (
+                        <li key={i}>{s}</li>
+                      ))}
+                      {busy.steps.length === 0 && <li>Starting…</li>}
+                    </ol>
+                  ) : choosing === loose.id ? (
+                    <BridgePanel
+                      at={at}
+                      start={
+                        busy && "noBridge" in busy
+                          ? {
+                              reach: further(busy.reach) ?? busy.reach,
+                              from: busy.from,
+                            }
+                          : null
+                      }
+                      onBridge={(reach, from) => {
+                        setChoosing(null);
+                        onBridge(loose, reach, from);
+                      }}
+                      onCancel={() => setChoosing(null)}
+                    />
+                  ) : (
+                    <>
+                      {busy && "noBridge" in busy && (
+                        <p className="bridge-none" role="alert">
+                          {busy.noBridge}{" "}
+                          {further(busy.reach)
+                            ? "It might be found further away, or from another stone."
+                            : "It might be found from another stone."}
+                        </p>
+                      )}
+                      {busy && "error" in busy && (
+                        <p className="bridge-none" role="alert">
+                          {busy.error}
+                        </p>
+                      )}
+                      <div className="tray-actions">
+                        {busy && "noBridge" in busy && further(busy.reach) && (
+                          <button
+                            onClick={() =>
+                              onBridge(loose, further(busy.reach)!, busy.from)
+                            }
+                          >
+                            Reach further
+                          </button>
+                        )}
+                        <button
+                          className={
+                            busy && "noBridge" in busy ? "link" : undefined
+                          }
+                          onClick={() => setChoosing(loose.id)}
+                        >
+                          {busy ? "Try again…" : "Bridge it"}
+                        </button>
+                        {(isOwner || !theirs) && (
+                          <button
+                            className="link"
+                            aria-label={`Remove ${loose.name}`}
+                            onClick={() => void remove(loose)}
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {error && (
+            <p className="bridge-none" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
       )}
-    </section>
+    </aside>
   );
 }
 
@@ -442,19 +496,21 @@ export function BridgeBar({
   return (
     <div className="bridge-bar" role="region" aria-label="Bridge">
       {confirming ? (
-        <p>
-          Remove this bridge
-          {grown > 0
-            ? `, with ${grown} more ${grown === 1 ? "stone" : "stones"} grown from it`
-            : ""}
-          ? {end?.name} goes back to the tray.{" "}
-          <button className="link danger" onClick={onConfirm}>
-            Remove
-          </button>{" "}
-          <button className="link" onClick={onCancel}>
-            Keep it
-          </button>
-        </p>
+        <>
+          <p>
+            Remove this bridge
+            {grown > 0
+              ? `, with ${grown} more ${grown === 1 ? "stone" : "stones"} grown from it`
+              : ""}
+            ? {end?.name} goes back to Build a bridge.
+          </p>
+          <div className="bridge-actions">
+            <button onClick={onCancel}>Keep it</button>
+            <button className="remove" data-confirm onClick={onConfirm}>
+              Remove
+            </button>
+          </div>
+        </>
       ) : (
         <>
           <p>
@@ -464,33 +520,45 @@ export function BridgeBar({
               <circle cx="12" cy="3.6" r="1.6" />
               <circle cx="17" cy="5.2" r="1.6" />
             </svg>
-            Bridge from <strong>{from?.name ?? "the map"}</strong> to{" "}
-            <strong>{end?.name}</strong>
-            {asker}
+            <span>
+              Bridge from <strong>{from?.name ?? "the map"}</strong> to{" "}
+              <strong>{end?.name}</strong>
+              {asker}
+            </span>
           </p>
-          {canAsk && (
-            <>
-              <button
-                disabled={working}
-                onClick={() => onTryAnother(bridge.reach)}
-              >
-                Try another
-              </button>
-              {wider && (
-                <button disabled={working} onClick={() => onTryAnother(wider)}>
-                  Reach further
+          {(canAsk || canRemove) && (
+            <div className="bridge-actions">
+              {canAsk && (
+                <>
+                  <button
+                    disabled={working}
+                    onClick={() => onTryAnother(bridge.reach)}
+                  >
+                    Try another
+                  </button>
+                  {wider && (
+                    <button
+                      disabled={working}
+                      onClick={() => onTryAnother(wider)}
+                    >
+                      Reach further
+                    </button>
+                  )}
+                </>
+              )}
+              {canRemove && (
+                <button
+                  className="remove"
+                  disabled={working}
+                  onClick={onRemove}
+                >
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.8 6.5v5M9.2 6.5v5" />
+                  </svg>
+                  Remove bridge
                 </button>
               )}
-            </>
-          )}
-          {canRemove && (
-            <button
-              className="link danger"
-              disabled={working}
-              onClick={onRemove}
-            >
-              Remove bridge
-            </button>
+            </div>
           )}
           {status && (
             <p className="bridge-status" role="status">

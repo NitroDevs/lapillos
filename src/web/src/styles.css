@@ -1891,57 +1891,51 @@ button:disabled {
 
 /* ---- Loose topics and Bridges ---------------------------------------------------------------- */
 
-/* The tray: topics named apart from the map, drawn as ghost stones at its edge until a Bridge joins them to it. */
-.tray {
-  position: absolute;
-  z-index: 5;
-  /* Below the keys' hint in the corner. */
-  top: 44px;
-  right: 12px;
-  /* As wide as the Chat panel, with its paper and type, so that naming a topic and choosing a Bridge have room. */
-  width: min(400px, calc(100vw - 24px));
-  max-height: calc(100vh - 130px);
-  overflow-y: auto;
-  padding: 18px 22px 20px;
-  border-radius: 24px 20px 26px 22px;
-  background: var(--paper);
-  box-shadow:
-    0 0 0 1px #d5dad2,
-    0 14px 32px -18px rgb(37 43 41 / 0.55);
-  font: 400 16px / 1.5 var(--sans);
-}
-.tray-shut {
+/* Build a bridge: beside the map where the Chat goes, with the same paper, header and close button (.chat). */
+.build-bridge .bridge-tabs {
   display: flex;
-  align-items: center;
-  gap: 7px;
-  width: auto;
-  padding: 7px 16px 8px;
-  border-radius: 20px;
-  font-size: 15px;
-  font-weight: 650;
+  gap: 4px;
+  margin: 10px 24px 0;
+  border-bottom: 1px solid #d5dad2;
 }
-.tray-shut span {
-  min-width: 20px;
-  padding: 0 6px;
+.bridge-tabs [role="tab"] {
+  margin-bottom: -1px;
+  padding: 8px 14px 9px;
+  border-bottom: 2.5px solid transparent;
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+.bridge-tabs [role="tab"][aria-selected="true"] {
+  border-bottom-color: var(--basalt);
+  color: var(--ink);
+}
+.build-bridge .bridge-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 24px 24px;
+}
+.build-bridge ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.build-bridge .tray-new label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+.build-bridge .tray-new small {
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 400;
+}
+.toolbar .count {
+  margin-left: 6px;
+  padding: 0 7px;
   border-radius: 10px;
   background: var(--link);
   color: #fff;
   font-size: 12.5px;
-}
-.tray header {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-.tray h2 {
-  margin: 0;
-  font: 500 22px / 1.25 var(--serif);
-}
-.tray ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 .tray-empty {
   margin: 8px 0 0;
@@ -1950,10 +1944,11 @@ button:disabled {
 }
 .tray-new {
   display: grid;
-  gap: 10px;
+  align-content: start;
+  gap: 16px;
   margin-top: 14px;
 }
-.tray-new input {
+.tray-new :is(input, textarea) {
   padding: 10px 14px;
   border: 1.5px solid var(--line);
   border-radius: 14px;
@@ -2095,12 +2090,10 @@ button:disabled {
   z-index: 6;
   right: 12px;
   bottom: 12px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
+  display: grid;
+  gap: 12px;
   max-width: min(560px, calc(100vw - 24px));
-  padding: 8px 16px;
+  padding: 14px 18px 16px;
   border-radius: 22px 18px 24px 20px;
   background: var(--paper);
   box-shadow:
@@ -2114,34 +2107,73 @@ button:disabled {
   gap: 7px;
   margin: 0;
 }
-.bridge-bar svg {
+.bridge-bar p svg {
   width: 26px;
   flex: none;
   fill: var(--link);
 }
-.bridge-bar svg path {
+.bridge-bar p svg path {
   fill: none;
   stroke: var(--link);
   stroke-width: 1.4;
   stroke-dasharray: 1 3;
 }
-.bridge-bar > button:not(.link) {
-  padding: 4px 12px;
-  border-radius: 14px;
+/* Buttons big enough to tap, with Remove bridge set apart at the far end and drawn in red, so it isn't hit by mistake. */
+.bridge-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.bridge-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 16px;
+  border-radius: 19px;
   box-shadow: inset 0 0 0 1.5px var(--basalt);
   font-weight: 560;
 }
-.bridge-bar > button:disabled {
+.bridge-actions button:hover:not(:disabled) {
+  background: rgb(43 50 48 / 0.06);
+}
+.bridge-actions .remove {
+  margin-left: auto;
+  color: #a1341f;
+  box-shadow: inset 0 0 0 1.5px #a1341f;
+}
+.bridge-actions .remove:hover:not(:disabled) {
+  background: rgb(161 52 31 / 0.08);
+}
+.bridge-actions .remove[data-confirm] {
+  background: #a1341f;
+  color: #fff;
+}
+.bridge-actions .remove svg {
+  width: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.bridge-actions button:disabled {
   opacity: 0.5;
 }
 .bridge-bar .bridge-status {
-  flex-basis: 100%;
   color: var(--ink-soft);
   font-size: 13.5px;
 }
 /* Where the toolbar takes the bottom of a narrow window, the bar sits above it. */
 @media (max-width: 1000px) {
   .bridge-bar {
+    bottom: 72px;
+  }
+}
+/* So too when a panel beside the map leaves it that little room. */
+@media (max-width: 1400px) {
+  .canvas[data-chatting] .bridge-bar {
     bottom: 72px;
   }
 }
@@ -3976,7 +4008,7 @@ button:disabled {
   margin: 0;
 }
 /* The map's own controls stay clear of the panel. */
-.canvas[data-chatting] :is(.toolbar, .keys, .react-flow__minimap) {
+.canvas[data-chatting] :is(.toolbar, .keys, .react-flow__minimap, .bridge-bar) {
   margin-right: 400px;
 }
 /* On a phone the Chat covers the screen, as the open card does. */
@@ -3986,7 +4018,8 @@ button:disabled {
     inset: 0;
     border-left: 0;
   }
-  .canvas[data-chatting] :is(.toolbar, .keys, .react-flow__minimap) {
+  .canvas[data-chatting]
+    :is(.toolbar, .keys, .react-flow__minimap, .bridge-bar) {
     margin-right: 0;
   }
 }
