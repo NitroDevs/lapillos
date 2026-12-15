@@ -11,12 +11,16 @@ namespace Lapillos;
 /// Relies on being the only running instance.
 /// </summary>
 /// <param name="spending">Records what each request cost. Nothing is recorded without it.</param>
-/// <param name="bridges">How far Bridges reach, and how hard the model thinks about them. The defaults when left out.</param>
+/// <param name="bridges">
+/// How far Bridges reach, how hard the model thinks about them and what they may spend. The defaults when left out.
+/// </param>
+/// <param name="time">The clock that a try at a Bridge, kept for one more, runs out by.</param>
 public partial class JourneyWriter(
     IServiceScopeFactory scopes, ConceptGenerator generator, ILanguageModel model, ILogger<JourneyWriter> log,
-    Spending? spending = null, BridgeSettings? bridges = null)
+    Spending? spending = null, BridgeSettings? bridges = null, TimeProvider? time = null)
 {
     private readonly BridgeSettings bridgeSettings = bridges ?? new();
+    private readonly TimeProvider clock = time ?? TimeProvider.System;
 
     private static readonly TimeSpan TimeLimit = TimeSpan.FromMinutes(3);
 

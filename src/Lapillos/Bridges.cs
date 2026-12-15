@@ -132,29 +132,47 @@ public partial class KnowledgeJourney
 }
 
 /// <summary>
-/// How far a Bridge may reach, and how hard the model thinks about one. <c>Bridge:Reach:Close</c>,
+/// How far a Bridge may reach, how hard the model thinks about one, and what one may spend. <c>Bridge:Reach:Close</c>,
 /// <c>Bridge:Reach:Middling</c> and <c>Bridge:Reach:Far</c> each set a range of Hops, such as <c>2-4</c>;
-/// <c>Bridge:Effort</c> (Low, Medium or High) and <c>Bridge:MaxOutputTokens</c> set the model's thinking.
+/// <c>Bridge:Effort</c> (Low, Medium or High) and <c>Bridge:MaxOutputTokens</c> set the model's thinking, and
+/// <c>Bridge:MoreEffort</c> and <c>Bridge:MoreMaxOutputTokens</c> its thinking on one more try; <c>Bridge:Cap</c> and
+/// <c>Bridge:MoreCap</c> set, in US dollars, what the first try and one more try may each spend.
 /// </summary>
 public sealed class BridgeSettings
 {
     /// <summary>The most Hops any Bridge may have.</summary>
     public const int MostHops = 8;
 
+    /// <summary>The most a cap may be set to, in US dollars.</summary>
+    public const decimal MostCap = 5m;
+
     private readonly Dictionary<BridgeReach, (int Least, int Most)> ranges;
 
-    /// <summary>The defaults: Close 1 to 2 Hops, Middling 2 to 4, Far 4 to 6, thought about at medium effort.</summary>
+    /// <summary>
+    /// The defaults: Close 1 to 2 Hops, Middling 2 to 4, Far 4 to 6, thought about at medium effort, then high on one
+    /// more try, within 10¢ and then 30¢ more.
+    /// </summary>
     public BridgeSettings()
         : this(new() { [BridgeReach.Close] = (1, 2), [BridgeReach.Middling] = (2, 4), [BridgeReach.Far] = (4, 6) },
-            new Thinking(ThinkingEffort.Medium, 16_000))
+            new Thinking(ThinkingEffort.Medium, 16_000), new Thinking(ThinkingEffort.High, 32_000), 0.10m, 0.30m)
     {
     }
 
-    private BridgeSettings(Dictionary<BridgeReach, (int Least, int Most)> ranges, Thinking thinking) =>
-        (this.ranges, Thinking) = (ranges, thinking);
+    private BridgeSettings(
+        Dictionary<BridgeReach, (int Least, int Most)> ranges, Thinking thinking, Thinking moreThinking, decimal cap, decimal moreCap) =>
+        (this.ranges, Thinking, MoreThinking, Cap, MoreCap) = (ranges, thinking, moreThinking, cap, moreCap);
 
     /// <summary>What the model is given to think with for a Bridge.</summary>
     public Thinking Thinking { get; }
+
+    /// <summary>What the model is given to think with on one more try, after the first reached its cap.</summary>
+    public Thinking MoreThinking { get; }
+
+    /// <summary>What the first try at a Bridge may spend, in US dollars, before it stops and offers one more try.</summary>
+    public decimal Cap { get; }
+
+    /// <summary>What one more try may spend, in US dollars.</summary>
+    public decimal MoreCap { get; }
 
     public (int Least, int Most) RangeOf(BridgeReach reach) => ranges[reach];
 
@@ -186,23 +204,54 @@ public sealed class BridgeSettings
             }
         }
 
-        var effort = defaults.Thinking.Effort;
-        if (config["Bridge:Effort"] is { Length: > 0 } typed
+        var thinking = ThinkingIn(config, "Bridge:Effort", "Bridge:MaxOutputTokens", defaults.Thinking, problems);
+        var moreThinking = ThinkingIn(config, "Bridge:MoreEffort", "Bridge:MoreMaxOutputTokens", defaults.MoreThinking, problems);
+        decimal cap = CapIn(config, "Bridge:Cap", defaults.Cap, problems);
+        decimal moreCap = CapIn(config, "Bridge:MoreCap", defaults.MoreCap, problems);
+        return problems.Count > 0
+            ? throw new SettingsException(problems)
+            : new BridgeSettings(ranges, thinking, moreThinking, cap, moreCap);
+    }
+
+    private static Thinking ThinkingIn(IConfiguration config, string effortKey, string tokensKey, Thinking defaults, List<string> problems)
+    {
+        var effort = defaults.Effort;
+        if (config[effortKey] is { Length: > 0 } typed
             && !(Enum.TryParse(typed, ignoreCase: true, out effort) && Enum.IsDefined(effort)))
         {
-            problems.Add($"Bridge:Effort must be Low, Medium or High, not \"{typed}\".");
+            problems.Add($"{effortKey} must be Low, Medium or High, not \"{typed}\".");
         }
 
-        int tokens = defaults.Thinking.MaxOutputTokens;
-        if (config["Bridge:MaxOutputTokens"] is { Length: > 0 } limit
+        int tokens = defaults.MaxOutputTokens;
+        if (config[tokensKey] is { Length: > 0 } limit
             && !(int.TryParse(limit, NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out tokens) && tokens is >= 2_000 and <= 64_000))
         {
-            problems.Add($"Bridge:MaxOutputTokens must be a whole number from 2000 to 64000, not \"{limit}\".");
+            problems.Add($"{tokensKey} must be a whole number from 2000 to 64000, not \"{limit}\".");
         }
 
-        return problems.Count > 0 ? throw new SettingsException(problems) : new BridgeSettings(ranges, new Thinking(effort, tokens));
+        return new Thinking(effort, tokens);
+    }
+
+    private static decimal CapIn(IConfiguration config, string key, decimal defaultCap, List<string> problems)
+    {
+        if (config[key] is not { Length: > 0 } typed)
+        {
+            return defaultCap;
+        }
+
+        if (decimal.TryParse(typed, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal cap) && cap > 0 && cap <= MostCap)
+        {
+            return cap;
+        }
+
+        problems.Add($"{key} must be an amount in US dollars above 0 and at most {MostCap}, such as 0.10, not \"{typed}\".");
+        return defaultCap;
     }
 }
+
+/// <summary>An answer to a Bridge's ask that the map couldn't take, and why: where asking again starts from.</summary>
+/// <param name="Answer">The answer as the model gave it, on one line, cut short if long.</param>
+public record BridgeAttempt(string Answer, string Problem);
 
 /// <summary>What the model is asked for a Bridge, and how its answer is read and checked.</summary>
 public static class BridgePlans
@@ -386,7 +435,12 @@ public static class BridgePlans
 
         var start = from ?? (answer.From is int n && n >= 1 && n <= numbered.Count ? numbered[n - 1] : null)
             ?? throw new LanguageModelException("The AI started the bridge from a Concept that isn't on the map. Try again.");
-        if (hops.Count == 0 || hops.Count > range.Most)
+        if (hops.Count == 0)
+        {
+            throw new LanguageModelException("The AI gave neither a bridge nor why there is none. Try again.");
+        }
+
+        if (hops.Count > range.Most)
         {
             throw new LanguageModelException(
                 $"The AI made a bridge of {hops.Count} hops, more than the {range.Most} this reach allows. Try again.");
@@ -419,32 +473,85 @@ public static class BridgePlans
         return new(start, read, null);
     }
 
+    /// <summary>Why a Bridge can't join the map.</summary>
+    /// <param name="AskAgain">Whether it is the model's to mend, by asking again, rather than the map's having changed.</param>
+    public record Unfit(string Why, bool AskAgain);
+
     /// <summary>
     /// Why the Bridge can't join the map as it is now, or nothing when it can: its start is gone or not explored, or a
     /// stone's name is the Loose topic's, its start's, another stone's, or a Concept's already explored.
     /// </summary>
     /// <param name="going">Concepts that go as it is saved, such as the Bridge it replaces, whose names don't count.</param>
-    public static string? Problem(KnowledgeJourney journey, Concept from, IReadOnlyList<Hop> hops, LooseTopic loose, IReadOnlySet<int> going)
+    public static Unfit? Problem(KnowledgeJourney journey, Concept from, IReadOnlyList<Hop> hops, LooseTopic loose, IReadOnlySet<int> going)
     {
         if (journey.Concepts.Find(c => c.Id == from.Id) is not { ExploredAt: not null } || going.Contains(from.Id))
         {
-            return "The Concept the bridge starts from is gone, or no longer explored.";
+            return new("The Concept the bridge starts from is gone, or no longer explored.", false);
         }
 
         var names = hops.SkipLast(1).Select(h => Concept.KeyOf(h.Name)).ToList();
         if (names.Distinct().Count() != names.Count || names.Contains(from.NameKey)
             || hops.SkipLast(1).Any(h => SameKey(h.Name) == SameKey(loose.Name)))
         {
-            return "The AI used one name twice on the bridge. Try again.";
+            return new("The AI used one name twice on the bridge. Try again.", true);
         }
 
         var taken = journey.Concepts.Where(c => c.ExploredAt is not null && !going.Contains(c.Id)).Select(c => c.NameKey).ToHashSet();
         if (taken.Contains(loose.NameKey))
         {
-            return $"{loose.Name} is explored on the map now, so it needs no bridge.";
+            return new($"{loose.Name} is explored on the map now, so it needs no bridge.", false);
         }
 
-        return names.Any(taken.Contains) ? "The AI led the bridge through a Concept already explored on the map. Try again." : null;
+        return names.Any(taken.Contains)
+            ? new("The AI led the bridge through a Concept already explored on the map. Try again.", true)
+            : null;
+    }
+
+    /// <summary>What marks the input as one more try's, for the scripted model.</summary>
+    public const string MoreMarker = "This is one more try, with more room to think:";
+
+    /// <summary>How much of an earlier answer, in characters, the model is shown again.</summary>
+    public const int EarlierAnswer = 2_000;
+
+    /// <summary>How many earlier answers, the latest, the model is shown again.</summary>
+    public const int EarlierAnswers = 3;
+
+    /// <summary>
+    /// What the model is given when it is asked again: the first input, and the latest answers the map couldn't take,
+    /// with why, so that it starts from where it got to. On one more try, it is told to take the room it has.
+    /// </summary>
+    public static string Again(string input, IReadOnlyList<BridgeAttempt> earlier, bool more)
+    {
+        var text = new StringBuilder(input);
+        if (earlier.Count > 0)
+        {
+            text.Append("""
+
+
+                Earlier answers to this ask that the map couldn't take, with why. Don't give them again:
+                <earlier>
+                """);
+            foreach (var (attempt, i) in earlier.TakeLast(EarlierAnswers).Select((a, i) => (a, i + 1)))
+            {
+                text.Append($"\nAnswer {i}: {ConceptChat.Fenced(attempt.Answer)}\nWhy not: {attempt.Problem}");
+            }
+
+            text.Append("\n</earlier>");
+        }
+
+        if (more)
+        {
+            text.Append($"\n\n{MoreMarker} check that each Hop is a direct, factual relationship, and that no name is used twice or is on the map, before you give it.");
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>An answer kept to show the model again: on one line, cut to <see cref="EarlierAnswer"/> characters.</summary>
+    public static string Kept(string answer)
+    {
+        string line = string.Join(' ', answer.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        return line.Length <= EarlierAnswer ? line : line[..EarlierAnswer] + " …";
     }
 
     /// <summary>One numbered line: its name, its summary, what it grew from and what it is linked to.</summary>

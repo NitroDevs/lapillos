@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json;
 
@@ -10,7 +11,8 @@ namespace Lapillos.Tests;
 /// <summary>
 /// Loose topics, named apart from the map and waiting in its tray, and the Bridges the model makes to join them to it.
 /// The scripted model bridges through its list of topics, in the fewest Hops asked for, and finds no Bridge to a topic
-/// whose name says "nowhere".
+/// whose name says "nowhere". To one whose name says "elusive" it gives only Bridges too long for the map until one
+/// more try, and to one whose name says "unreachable", only those.
 /// </summary>
 public sealed class BridgeTests : IAsyncDisposable
 {
@@ -417,6 +419,7 @@ public sealed class BridgeTests : IAsyncDisposable
             (HttpMethod.Post, $"/api/journeys/{id}/loose-topics", new { name = "Tephra" }),
             (HttpMethod.Delete, $"/api/journeys/{id}/loose-topics/{waiting}", null),
             (HttpMethod.Post, $"/api/journeys/{id}/loose-topics/{waiting}/bridge", new { }),
+            (HttpMethod.Post, $"/api/journeys/{id}/loose-topics/{waiting}/bridge/more", new { }),
             (HttpMethod.Delete, $"/api/journeys/{id}/bridges/{bridgeId}", null),
         })
         {
@@ -514,11 +517,170 @@ public sealed class BridgeTests : IAsyncDisposable
         Assert.False(after.TryGetProperty("looseTopics", out _));
     }
 
-    private async Task<RunningApp> StartWithAdminAsync()
+    [Fact]
+    public async Task A_first_try_that_reaches_its_cap_keeps_what_it_found_for_one_more_try_which_finds_the_Bridge()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        await ExploreAsync(app.Client, id, root);
+        string looseId = await AddLooseAsync(app.Client, id, "Elusive caldera");
+
+        var first = await BridgeAsync(app.Client, id, looseId, new { reach = "close", from = root });
+
+        Assert.Equal(["step", "step", "step", "capReached", "done"], first.Select(l => l.GetProperty("type").GetString()));
+        Assert.All(first.Where(l => l.GetProperty("type").GetString() == "step"), l => Assert.Equal(0m, l.GetProperty("spent").GetDecimal()));
+        Assert.Contains("more than the 2 this reach allows", first[1].GetProperty("text").GetString(), StringComparison.Ordinal);
+        var cap = first.Single(l => l.GetProperty("type").GetString() == "capReached");
+        Assert.Equal((0m, 0.3m), (cap.GetProperty("spent").GetDecimal(), cap.GetProperty("more").GetDecimal()));
+        Assert.Equal(JourneyWriter.Asks, (await KindsAsync(app)).Count(k => k == RequestKind.Bridge));
+        var journey = await GetJsonAsync(app.Client, $"/api/journeys/{id}");
+        Assert.Single(journey.GetProperty("looseTopics").EnumerateArray());
+        Assert.Empty(journey.GetProperty("bridges").EnumerateArray());
+
+        var more = await BridgeAsync(app.Client, id, looseId, new { reach = "close", from = root }, more: true);
+
+        Assert.Equal(["step", "step", "bridged", "done"], more.Select(l => l.GetProperty("type").GetString()));
+        Assert.EndsWith("with more room to think", more[0].GetProperty("text").GetString(), StringComparison.Ordinal);
+        Assert.Equal(JourneyWriter.Asks + 1, (await KindsAsync(app)).Count(k => k == RequestKind.Bridge));
+        Assert.Equal("Elusive caldera", more[2].GetProperty("concepts").EnumerateArray().Last().GetProperty("name").GetString());
+
+        // On the map now, it is bridged only by Try another.
+        var again = await SendAsync(app.Client, HttpMethod.Post, $"/api/journeys/{id}/loose-topics/{looseId}/bridge/more", new { });
+        Assert.Equal((HttpStatusCode.Conflict, "looseTopicJoined"), (again.StatusCode, await CodeAsync(again)));
+    }
+
+    [Fact]
+    public async Task One_more_try_that_finds_no_Bridge_either_says_so_and_offers_nothing_more()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        await ExploreAsync(app.Client, id, root);
+        string looseId = await AddLooseAsync(app.Client, id, "Unreachable caldera");
+        Assert.Contains(await BridgeAsync(app.Client, id, looseId, new { reach = "middling" }), l => l.GetProperty("type").GetString() == "capReached");
+
+        var more = await BridgeAsync(app.Client, id, looseId, new { reach = "middling" }, more: true);
+
+        Assert.Equal(["step", "step", "noBridge", "done"], more.Select(l => l.GetProperty("type").GetString()));
+        Assert.StartsWith("Even with more room to think, the AI found no bridge the map could take. The AI made a bridge of 9 hops",
+            more[2].GetProperty("reason").GetString(), StringComparison.Ordinal);
+        Assert.Equal(JourneyWriter.Asks + JourneyWriter.MoreAsks, (await KindsAsync(app)).Count(k => k == RequestKind.Bridge));
+        var again = await SendAsync(app.Client, HttpMethod.Post, $"/api/journeys/{id}/loose-topics/{looseId}/bridge/more", new { });
+        Assert.Equal((HttpStatusCode.Conflict, "noMoreTry"), (again.StatusCode, await CodeAsync(again)));
+        Assert.Single((await GetJsonAsync(app.Client, $"/api/journeys/{id}")).GetProperty("looseTopics").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task Once_past_its_cap_a_try_asks_no_more_and_says_what_it_spent()
+    {
+        var app = await StartWithAdminAsync(
+            "--Scripted:Prices:Input", "100", "--Scripted:Prices:Output", "100", "--Bridge:Cap", "0.01", "--Bridge:MoreCap", "0.02");
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        await ExploreAsync(app.Client, id, root);
+        string looseId = await AddLooseAsync(app.Client, id, "Elusive caldera");
+
+        var first = await BridgeAsync(app.Client, id, looseId, new { reach = "middling" });
+
+        Assert.Equal(["step", "capReached", "done"], first.Select(l => l.GetProperty("type").GetString()));
+        var cap = first[1];
+        Assert.True(cap.GetProperty("spent").GetDecimal() > 0.01m);
+        Assert.Equal(0.02m, cap.GetProperty("more").GetDecimal());
+        Assert.Equal(1, (await KindsAsync(app)).Count(k => k == RequestKind.Bridge));
+
+        var more = await BridgeAsync(app.Client, id, looseId, new { reach = "middling" }, more: true);
+        var joining = more.Single(l => l.GetProperty("type").GetString() == "step" && l.GetProperty("text").GetString()!.StartsWith("Joining", StringComparison.Ordinal));
+        Assert.True(joining.GetProperty("spent").GetDecimal() > 0);
+        Assert.Contains(more, l => l.GetProperty("type").GetString() == "bridged");
+    }
+
+    [Fact]
+    public async Task One_more_try_is_only_for_whoever_reached_the_cap_and_only_for_a_while()
+    {
+        var time = new MovableTime();
+        var app = await StartWithAdminAsync(s => s.AddSingleton<TimeProvider>(time));
+        var bea = await AddPersonAsync(app, "Bea", "bea@example.com");
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        await ExploreAsync(app.Client, id, root);
+        await ShareAsync(app.Client, id, "edit");
+        string looseId = await AddLooseAsync(app.Client, id, "Elusive caldera");
+        string other = await AddLooseAsync(app.Client, id, "Magma chamber");
+
+        // Never asked, or asked and bridged at the first try: nothing to carry on from.
+        async Task NoMoreTryAsync(HttpClient client, string loose)
+        {
+            var refused = await SendAsync(client, HttpMethod.Post, $"/api/journeys/{id}/loose-topics/{loose}/bridge/more", new { });
+            Assert.Equal((HttpStatusCode.Conflict, "noMoreTry"), (refused.StatusCode, await CodeAsync(refused)));
+        }
+
+        await NoMoreTryAsync(app.Client, looseId);
+        Assert.Contains(await BridgeAsync(app.Client, id, other, new { }), l => l.GetProperty("type").GetString() == "bridged");
+        Assert.Contains(await BridgeAsync(app.Client, id, looseId, new { }), l => l.GetProperty("type").GetString() == "capReached");
+
+        // Bea didn't reach the cap, so it isn't hers to spend more on; and what was kept runs out.
+        await NoMoreTryAsync(bea, looseId);
+        time.Now += JourneyWriter.KeptFor;
+        await NoMoreTryAsync(app.Client, looseId);
+
+        // Asking again from the start keeps what it finds anew.
+        Assert.Contains(await BridgeAsync(app.Client, id, looseId, new { }), l => l.GetProperty("type").GetString() == "capReached");
+        Assert.Contains(await BridgeAsync(app.Client, id, looseId, new { }, more: true), l => l.GetProperty("type").GetString() == "bridged");
+    }
+
+    [Fact]
+    public async Task What_a_Bridge_may_cost_is_given_to_those_who_may_add_to_the_map()
+    {
+        var app = await StartWithAdminAsync();
+        var bea = await AddPersonAsync(app, "Bea", "bea@example.com");
+        var (id, _) = await StartJourneyAsync(app.Client, "Lava");
+        await ShareAsync(app.Client, id, "read");
+
+        var costs = await GetJsonAsync(app.Client, $"/api/journeys/{id}/bridge-costs");
+
+        Assert.Equal((JsonValueKind.Null, 0.1m, 0.3m),
+            (costs.GetProperty("low").ValueKind, costs.GetProperty("cap").GetDecimal(), costs.GetProperty("moreCap").GetDecimal()));
+        Assert.NotEqual(HttpStatusCode.OK, (await bea.GetAsync($"/api/journeys/{id}/bridge-costs")).StatusCode);
+
+        var priced = await StartWithAdminAsync("--Scripted:Prices:Input", "1", "--Scripted:Prices:Output", "4");
+        var (pricedId, _) = await StartJourneyAsync(priced.Client, "Lava");
+        // 3,000 tokens in at $1 a million, and 2,000 out at $4.
+        Assert.Equal(0.011m, (await GetJsonAsync(priced.Client, $"/api/journeys/{pricedId}/bridge-costs")).GetProperty("low").GetDecimal());
+    }
+
+    [Fact]
+    public async Task One_more_try_gives_the_model_more_room_to_think()
+    {
+        var thinking = new ConcurrentQueue<Thinking>();
+        var app = await StartWithAdminAsync(s => s.AddSingleton<ILanguageModel>(new Recorded(new ScriptedLanguageModel(), thinking)));
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        await ExploreAsync(app.Client, id, root);
+        string looseId = await AddLooseAsync(app.Client, id, "Elusive caldera");
+        await BridgeAsync(app.Client, id, looseId, new { });
+        Assert.Equal(Enumerable.Repeat(new Thinking(ThinkingEffort.Medium, 16_000), JourneyWriter.Asks), thinking);
+
+        thinking.Clear();
+        await BridgeAsync(app.Client, id, looseId, new { }, more: true);
+
+        Assert.Equal(new Thinking(ThinkingEffort.High, 32_000), Assert.Single(thinking));
+    }
+
+    /// <summary>A clock that moves only when a test moves it.</summary>
+    private sealed class MovableTime : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = DateTimeOffset.UtcNow;
+
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    private Task<RunningApp> StartWithAdminAsync(params string[] settings) => StartWithAdminAsync(null, settings);
+
+    private async Task<RunningApp> StartWithAdminAsync(Action<IServiceCollection>? services, params string[] settings)
     {
         var app = await RunningApp.StartAsync(
-            s => s.AddSingleton<ILoggerProvider>(logs),
-            "--SignIn:Mode", "Links", "--SignIn:PublicUrl", "http://127.0.0.1");
+            s =>
+            {
+                s.AddSingleton<ILoggerProvider>(logs);
+                services?.Invoke(s);
+            },
+            ["--SignIn:Mode", "Links", "--SignIn:PublicUrl", "http://127.0.0.1", .. settings]);
         apps.Add(app);
         string token = logs.Newest("SetupLink")!.Split('#')[1];
         await GetJsonAsync(app.Client, "/api/invites/accept", new { token, name = "Ada", email = "ada@example.com" });
@@ -558,10 +720,11 @@ public sealed class BridgeTests : IAsyncDisposable
     private static async Task<string> AddLooseAsync(HttpClient client, string id, string name, string? why = null) =>
         (await GetJsonAsync(client, $"/api/journeys/{id}/loose-topics", new { name, why })).GetProperty("id").GetString()!;
 
-    /// <summary>Asks for a Bridge, and reads every line of the answer.</summary>
-    private static async Task<List<JsonElement>> BridgeAsync(HttpClient client, string id, string looseId, object body)
+    /// <summary>Asks for a Bridge, or one more try at it, and reads every line of the answer.</summary>
+    private static async Task<List<JsonElement>> BridgeAsync(HttpClient client, string id, string looseId, object body, bool more = false)
     {
-        var response = await SendAsync(client, HttpMethod.Post, $"/api/journeys/{id}/loose-topics/{looseId}/bridge", body);
+        var response = await SendAsync(
+            client, HttpMethod.Post, $"/api/journeys/{id}/loose-topics/{looseId}/bridge{(more ? "/more" : "")}", body);
         string text = await response.Content.ReadAsStringAsync();
         Assert.True(response.StatusCode == HttpStatusCode.OK, text);
         var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => JsonDocument.Parse(l).RootElement).ToList();
@@ -602,4 +765,24 @@ public sealed class BridgeTests : IAsyncDisposable
 
     private static async Task<string?> CodeAsync(HttpResponseMessage response) =>
         (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString();
+}
+
+/// <summary>A model that notes what it was given to think with for each answer in JSON.</summary>
+internal sealed class Recorded(ILanguageModel inner, ConcurrentQueue<Thinking> thinking) : ILanguageModel
+{
+    public string Name => inner.Name;
+
+    public ILanguageModel ForRequest(Action<ModelUsage>? used = null) => new Recorded(inner.ForRequest(used), thinking);
+
+    public IAsyncEnumerable<string> StreamTextAsync(string instructions, string input, CancellationToken ct) =>
+        inner.StreamTextAsync(instructions, input, ct);
+
+    public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct) =>
+        inner.GetJsonAsync(instructions, input, jsonSchema, ct);
+
+    public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, Thinking thinks, CancellationToken ct)
+    {
+        thinking.Enqueue(thinks);
+        return inner.GetJsonAsync(instructions, input, jsonSchema, thinks, ct);
+    }
 }

@@ -348,6 +348,16 @@ model thinks harder about a Bridge than about writing: `Bridge:Effort` (`Low`, `
 counted at the stone it starts from, and takes one permit of the writing limit. It finishes, and is saved, if the
 reader leaves, and gives up after three minutes.
 
+When the model's Bridge doesn't fit the map (too many Hops, a name used twice, a stone already explored), the server
+asks it again, showing it its latest answers and why each didn't fit, until one does or it says there is none. Each try
+may spend up to a cap, by the prices set for the model, added up as each call comes back: `Bridge:Cap`, 10¢ by
+default, and at most three asks. Once past it, it asks no more, and the first try ends with `capReached`: nothing joins
+the map, but what it found is kept, for 30 minutes and for whoever asked, for one more try. That one more try thinks
+harder, with `Bridge:MoreEffort` (`High` by default) and `Bridge:MoreMaxOutputTokens` (32,000), from where the first
+got to, under `Bridge:MoreCap`, 30¢ by default, and at most two asks. If it finds none either, it says why, and nothing
+more is offered. Both count as `bridge` calls in Costs. A cap is in US dollars, above 0 and at most 5. Where no price
+is set, only the asks limit a try.
+
 Removing a Bridge takes its stones and everything grown from them off the map, and puts its Loose topic back in the
 tray. Deleting any Concept above a Loose topic does the same. A Bridge is cemented once any of its stones, its Loose
 topic included, is no longer Unexplored: the server then refuses to replace or remove it, the Owner too, and it goes
@@ -368,7 +378,9 @@ was made.
 | --- | --- |
 | `POST /api/journeys/{id}/loose-topics` | `{ name, why? }` puts a topic in the tray: `201` with it, or `200` with the one of that name already there. `409` with `alreadyOnMap` and `conceptId` when a Concept of that name is explored, `409` with `trayFull` at 50, `400` with `looseTopicInvalid` for a name or reason that isn't one short line. Calls no model. |
 | `DELETE /api/journeys/{id}/loose-topics/{looseId}` | Deletes a Loose topic in the tray: `204`. `409` with `looseTopicJoined` once it is on the map, `409` with `bridging` while a Bridge to it is being made, `403` with `ownerOnly` for anyone but its maker and the Owner. |
-| `POST /api/journeys/{id}/loose-topics/{looseId}/bridge` | `{ reach?, from?, replacing? }` asks for a Bridge, from the explored Concept `from`, or from where the model picks. Streams `step` lines (`{ text }`), then `bridged` (`{ bridgeId, concepts, replaced }`: the new Concepts, from the start to the Loose topic, already saved) or `noBridge` (`{ reason }`), then `done`, or `error`. With `replacing`, the Bridge that ends on this Loose topic now, Try another: the old one goes only once the new one is saved, and `replaced` names it. `409` with `looseTopicJoined` when it is on the map and nothing is replaced, `409` with `bridging` while one is being made, `409` with `alreadyOnMap` and `conceptId`, `400` with `fromInvalid` for a start that isn't explored, `409` with `bridgeCemented` to replace a cemented Bridge, `403` with `ownerOnly` to replace a Bridge that isn't the reader's to remove. |
+| `POST /api/journeys/{id}/loose-topics/{looseId}/bridge` | `{ reach?, from?, replacing? }` asks for a Bridge, from the explored Concept `from`, or from where the model picks. Streams `step` lines (`{ text, spent }`, `spent` being what it has cost so far in US dollars), then `bridged` (`{ bridgeId, concepts, replaced }`: the new Concepts, from the start to the Loose topic, already saved) or `noBridge` (`{ reason }`) or `capReached` (`{ spent, more }`: it spent its cap with no Bridge, and one more try may spend up to `more`), then `done`, or `error`. With `replacing`, the Bridge that ends on this Loose topic now, Try another: the old one goes only once the new one is saved, and `replaced` names it. `409` with `looseTopicJoined` when it is on the map and nothing is replaced, `409` with `bridging` while one is being made, `409` with `alreadyOnMap` and `conceptId`, `400` with `fromInvalid` for a start that isn't explored, `409` with `bridgeCemented` to replace a cemented Bridge, `403` with `ownerOnly` to replace a Bridge that isn't the reader's to remove. |
+| `POST /api/journeys/{id}/loose-topics/{looseId}/bridge/more` | One more try, after `capReached`, with the same body: the same events, thinking harder, from where the first try got to, under `Bridge:MoreCap`. If it finds no Bridge it answers `noBridge`, never `capReached`. `409` with `noMoreTry` when nothing is kept: the first try didn't reach its cap, the one more try was used, 30 minutes went by, or someone else asked; the other refusals as for the first. |
+| `GET /api/journeys/{id}/bridge-costs` | `{ low, cap, moreCap }` in US dollars, for the estimate beside Bridge it: what a Bridge costs at the low end by the price set for the model writing now (3,000 tokens in, 2,000 out; `null` with no price set), and each try's cap. For those who may add to the journey. |
 | `DELETE /api/journeys/{id}/bridges/{bridgeId}` | Removes a Bridge: as deleting a Concept answers, with `returned`, the Loose topics back in the tray. `409` with `bridgeCemented` once it is cemented ("This bridge is part of the map now: delete one of its topics to take it away."), for the Owner too; `403` with `ownerOnly`, `409` with `conceptBusy` while any of it is being written. |
 
 Deleting a Concept answers with `returned` too. Every change here answers `423` with `locked` while someone else holds

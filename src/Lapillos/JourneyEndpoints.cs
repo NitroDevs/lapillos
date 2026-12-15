@@ -161,6 +161,7 @@ public record PassageView(
 [JsonDerivedType(typeof(BridgeStepEvent), "step")]
 [JsonDerivedType(typeof(BridgedEvent), "bridged")]
 [JsonDerivedType(typeof(NoBridgeEvent), "noBridge")]
+[JsonDerivedType(typeof(CapReachedEvent), "capReached")]
 [JsonDerivedType(typeof(FinishedEvent), "done")]
 [JsonDerivedType(typeof(FailedEvent), "error")]
 public abstract record JourneyEvent;
@@ -195,13 +196,21 @@ public record RewrittenEvent(
 /// <param name="Version">The new text's Version.</param>
 public record RefreshedEvent(int Version, DateTime WrittenAt) : JourneyEvent;
 /// <summary>What making a Bridge is doing now, in words for the reader.</summary>
-public record BridgeStepEvent(string Text) : JourneyEvent;
+/// <param name="Spent">What the Bridge has cost so far, in US dollars, by the prices set. Calls with no price count as nothing.</param>
+public record BridgeStepEvent(string Text, decimal Spent = 0) : JourneyEvent;
 /// <summary>The Bridge is checked and saved, on the map now.</summary>
 /// <param name="Concepts">Its new Concepts, in order from the stone it starts at, ending with the Loose topic.</param>
 /// <param name="Replaced">The Bridge it took the place of, removed with everything grown from it, for Try another.</param>
 public record BridgedEvent(Guid BridgeId, IReadOnlyList<ConceptView> Concepts, Guid? Replaced = null) : JourneyEvent;
 /// <summary>The model found no good Bridge within the Hops asked for, and said why. Nothing changed.</summary>
 public record NoBridgeEvent(string Reason) : JourneyEvent;
+/// <summary>
+/// The first try at a Bridge spent what it may, <c>Bridge:Cap</c>, with no Bridge the map could take. Nothing joined
+/// the map. What it found is kept for one more try, which may spend up to <paramref name="More"/>.
+/// </summary>
+/// <param name="Spent">What it cost, in US dollars, by the prices set.</param>
+/// <param name="More">What one more try may spend, in US dollars: <c>Bridge:MoreCap</c>.</param>
+public record CapReachedEvent(decimal Spent, decimal More) : JourneyEvent;
 /// <summary>Always last when nothing failed, so the browser can tell a finished stream from a dropped one.</summary>
 public record FinishedEvent : JourneyEvent;
 /// <param name="Code">What kind of failure, when the reader can do something about it, such as <see cref="OutOfQuota"/>.</param>

@@ -29,7 +29,15 @@ public enum BridgeRefusal
     /// as a Bridge. Deleting a Concept on it takes it away.
     /// </summary>
     Cemented,
+    /// <summary>Nothing is kept for one more try at this Loose topic: none was offered, or it was used or ran out.</summary>
+    NoMoreTry,
 }
+
+/// <summary>What a Bridge may cost, in US dollars, for the estimate beside Bridge it.</summary>
+/// <param name="Low">What a Bridge costs at the low end, by the price set for the model writing now, or nothing when none is set.</param>
+/// <param name="Cap">What the first try may spend.</param>
+/// <param name="MoreCap">What one more try may spend.</param>
+public record BridgeCostsView(decimal? Low, decimal Cap, decimal MoreCap);
 
 /// <summary>A Loose topic in the tray, as the journey's view lists it.</summary>
 /// <param name="ReaderId">The Person who named it. Empty in a journey imported from a file.</param>
@@ -139,6 +147,7 @@ public partial class JourneyWriter
 
             journey.LooseTopics.Remove(loose);
             db.Remove(loose);
+            _kept.TryRemove(loose.Id, out _);
             await db.SaveChangesAsync();
             return null;
         }
@@ -148,6 +157,32 @@ public partial class JourneyWriter
         }
     }
 
+    /// <summary>What the first try at a Bridge found before it reached its cap, kept for one more try.</summary>
+    private sealed record KeptTry(Guid JourneyId, Guid PersonId, IReadOnlyList<BridgeAttempt> Attempts, DateTimeOffset Until);
+
+    /// <summary>The Loose topics whose first try reached its cap, with what it found.</summary>
+    private readonly ConcurrentDictionary<Guid, KeptTry> _kept = [];
+
+    /// <summary>How long what a first try found is kept for one more try.</summary>
+    public static readonly TimeSpan KeptFor = TimeSpan.FromMinutes(30);
+
+    /// <summary>The most the first try at a Bridge asks the model, within its cap.</summary>
+    public const int Asks = 3;
+
+    /// <summary>The most one more try asks the model, within its cap.</summary>
+    public const int MoreAsks = 2;
+
+    /// <summary>A Bridge's ask at the low end, in tokens, for the estimate: a small map and a short answer.</summary>
+    private static readonly ModelUsage LowEnd = new("", "", InputTokens: 3_000, OutputTokens: 2_000);
+
+    /// <summary>What a Bridge may cost: at the low end, by the price set for the model writing now, and each try's cap.</summary>
+    public BridgeCostsView BridgeCosts()
+    {
+        var writer = model as IProviderModel ?? (model as ModelChoice)?.Current;
+        decimal? low = writer is null ? null : spending?.PriceOf(writer.Provider, writer.Name)?.CostOf(LowEnd);
+        return new(low is { } l ? Math.Round(l, 4) : null, bridgeSettings.Cap, bridgeSettings.MoreCap);
+    }
+
     /// <param name="Refused">Why no Bridge is being made, or nothing when one is.</param>
     /// <param name="ConceptId">For <see cref="BridgeRefusal.AlreadyOnMap"/>, the Concept explored by the Loose topic's name.</param>
     public record BridgeStart(ChannelReader<JourneyEvent>? Events, BridgeRefusal? Refused = null, int? ConceptId = null);
@@ -155,18 +190,24 @@ public partial class JourneyWriter
     /// <summary>
     /// Asks the model for a Bridge from an explored Concept to a Loose topic, checks it, and joins it to the map. Writing
     /// carries on, and is saved, after the reader leaves. With <paramref name="replacingId"/>, the Bridge that now ends on
-    /// the Loose topic is removed only once the new one is saved, so that finding none loses nothing.
+    /// the Loose topic is removed only once the new one is saved, so that finding none loses nothing. An answer the map
+    /// can't take is asked again, with why, until one fits or the try has spent its cap or asked its most. The first
+    /// try then keeps what it found for one more try, which <paramref name="more"/> asks for: with more room to think,
+    /// under a cap of its own, from where the first got to.
     /// </summary>
     /// <param name="fromId">The stone to start from. The model picks when left out.</param>
     /// <param name="reader">Who asks, named on the Bridge.</param>
+    /// <param name="more">One more try, after the first reached its cap. Only the Person who asked the first may.</param>
     public async Task<BridgeStart> BridgeAsync(
-        Guid journeyId, Guid personId, Guid looseId, BridgeReach reach, int? fromId, Guid? replacingId, string? reader)
+        Guid journeyId, Guid personId, Guid looseId, BridgeReach reach, int? fromId, Guid? replacingId, string? reader,
+        bool more = false)
     {
         string input;
         Concept? from;
         List<Concept> numbered;
         int costAt;
         LooseTopic loose;
+        List<BridgeAttempt> attempts = [];
         var range = bridgeSettings.RangeOf(reach);
         await changing.WaitAsync();
         try
@@ -208,6 +249,24 @@ public partial class JourneyWriter
                 return new(null, BridgeRefusal.FromInvalid);
             }
 
+            if (more)
+            {
+                if (!_kept.TryGetValue(loose.Id, out var kept) || kept.JourneyId != journeyId || kept.PersonId != personId
+                    || kept.Until <= clock.GetUtcNow())
+                {
+                    return new(null, BridgeRefusal.NoMoreTry);
+                }
+
+                attempts.AddRange(kept.Attempts);
+            }
+
+            // A new first try starts afresh, and one more try is used once. What ran out goes too.
+            _kept.TryRemove(loose.Id, out _);
+            foreach (var key in _kept.Where(k => k.Value.Until <= clock.GetUtcNow()).Select(k => k.Key).ToList())
+            {
+                _kept.TryRemove(key, out _);
+            }
+
             input = BridgePlans.Input(journey, numbered, loose, from, range);
             costAt = from?.Id ?? journey.Root.Id;
             _bridging[loose.Id] = from?.Id ?? 0;
@@ -218,13 +277,19 @@ public partial class JourneyWriter
         }
 
         var events = Channel.CreateUnbounded<JourneyEvent>();
-        events.Writer.TryWrite(new BridgeStepEvent(from is null
+        string looking = from is null
             ? $"Looking for a bridge to {loose.Name} from anywhere on the map"
-            : $"Looking for a bridge from {from.Name} to {loose.Name}"));
-        _ = Task.Run(() => PlanBridgeAsync(
-            journeyId, personId, loose.Id, reach, from?.Id, replacingId, reader, input, numbered, range, costAt, events.Writer));
+            : $"Looking for a bridge from {from.Name} to {loose.Name}";
+        events.Writer.TryWrite(new BridgeStepEvent(more ? $"{looking}, with more room to think" : looking));
+        var plan = new BridgePlan(journeyId, personId, loose.Id, reach, from?.Id, replacingId, reader, input, numbered, range, more);
+        _ = Task.Run(() => PlanBridgeAsync(plan, attempts, costAt, events.Writer));
         return new(events.Reader);
     }
+
+    /// <summary>One try at a Bridge, as it was asked for.</summary>
+    private sealed record BridgePlan(
+        Guid JourneyId, Guid PersonId, Guid LooseId, BridgeReach Reach, int? FromId, Guid? ReplacingId, string? Reader,
+        string Input, List<Concept> Numbered, (int Least, int Most) Range, bool More);
 
     /// <summary>
     /// What goes when the Bridge that ends on this Loose topic is replaced, or why it can't be. Nothing goes when none is
@@ -258,36 +323,80 @@ public partial class JourneyWriter
         return branch.Exists(c => _writing.ContainsKey(c.Id)) ? ([], BridgeRefusal.Busy) : ([.. branch], null);
     }
 
-    private async Task PlanBridgeAsync(
-        Guid journeyId, Guid personId, Guid looseId, BridgeReach reach, int? fromId, Guid? replacingId, string? reader,
-        string input, List<Concept> numbered, (int Least, int Most) range, int costAt, ChannelWriter<JourneyEvent> events)
+    private async Task PlanBridgeAsync(BridgePlan plan, List<BridgeAttempt> attempts, int costAt, ChannelWriter<JourneyEvent> events)
     {
         JourneyEvent last = new FinishedEvent();
         var used = new ConcurrentQueue<ModelUsage>();
+        var (cap, most, thinking) = plan.More
+            ? (bridgeSettings.MoreCap, MoreAsks, bridgeSettings.MoreThinking)
+            : (bridgeSettings.Cap, Asks, bridgeSettings.Thinking);
         try
         {
             using var limit = new CancellationTokenSource(TimeLimit);
-            string json = await model.ForRequest(used.Enqueue)
-                .GetJsonAsync(BridgePlans.Rules, input, BridgePlans.Schema, bridgeSettings.Thinking, limit.Token);
-            var named = await LooseTopicAsync(journeyId, personId, looseId)
-                ?? throw new LanguageModelException("The loose topic was taken out of the tray meanwhile.");
-            var from = fromId is { } id ? numbered.Find(c => c.Id == id) : null;
-            var planned = BridgePlans.Read(json, numbered, named, from, range);
-            if (planned.From is { } start)
+            var asking = model.ForRequest(used.Enqueue);
+            int ask = 0;
+            while (true)
             {
-                costAt = start.Id;
-            }
+                ask++;
+                string json = await asking.GetJsonAsync(
+                    BridgePlans.Rules, BridgePlans.Again(plan.Input, attempts, plan.More), BridgePlans.Schema, thinking, limit.Token);
+                decimal spent = Spent(used);
+                var named = await LooseTopicAsync(plan.JourneyId, plan.PersonId, plan.LooseId)
+                    ?? throw new LanguageModelException("The loose topic was taken out of the tray meanwhile.");
+                var from = plan.FromId is { } id ? plan.Numbered.Find(c => c.Id == id) : null;
+                BridgePlans.Planned? planned = null;
+                string? problem = null;
+                try
+                {
+                    planned = BridgePlans.Read(json, plan.Numbered, named, from, plan.Range);
+                }
+                catch (LanguageModelException unread)
+                {
+                    problem = unread.Message;
+                }
 
-            if (planned.NoBridge is { } reason)
-            {
-                events.TryWrite(new NoBridgeEvent(reason));
-            }
-            else
-            {
-                events.TryWrite(new BridgeStepEvent($"Joining {named.Name} to the map"));
-                var (bridged, problem) = await SaveBridgeAsync(
-                    journeyId, personId, looseId, reach, planned.From!.Id, planned.Hops, replacingId, reader);
-                events.TryWrite(bridged is null ? new FailedEvent(problem!) : bridged);
+                if (planned?.From is { } start)
+                {
+                    costAt = start.Id;
+                }
+
+                if (planned?.NoBridge is { } reason)
+                {
+                    events.TryWrite(new NoBridgeEvent(reason));
+                    break;
+                }
+
+                if (planned is not null)
+                {
+                    events.TryWrite(new BridgeStepEvent($"Joining {named.Name} to the map", spent));
+                    var (bridged, unfit) = await SaveBridgeAsync(plan, planned.From!.Id, planned.Hops);
+                    if (bridged is not null || unfit is not { AskAgain: true })
+                    {
+                        events.TryWrite(bridged is null ? new FailedEvent(unfit!.Why) : bridged);
+                        break;
+                    }
+
+                    problem = unfit.Why;
+                }
+
+                attempts.Add(new BridgeAttempt(BridgePlans.Kept(json), problem!));
+                if (spent >= cap || ask >= most)
+                {
+                    if (plan.More)
+                    {
+                        events.TryWrite(new NoBridgeEvent(
+                            $"Even with more room to think, the AI found no bridge the map could take. {Plainly(problem!)}"));
+                    }
+                    else
+                    {
+                        _kept[plan.LooseId] = new KeptTry(plan.JourneyId, plan.PersonId, [.. attempts], clock.GetUtcNow() + KeptFor);
+                        events.TryWrite(new CapReachedEvent(spent, bridgeSettings.MoreCap));
+                    }
+
+                    break;
+                }
+
+                events.TryWrite(new BridgeStepEvent($"Asking again: {Plainly(problem!)}", spent));
             }
         }
         catch (Exception e)
@@ -296,12 +405,19 @@ public partial class JourneyWriter
         }
         finally
         {
-            _bridging.TryRemove(looseId, out _);
+            _bridging.TryRemove(plan.LooseId, out _);
         }
-        await RecordAsync(personId, journeyId, costAt, RequestKind.Bridge, used);
+        await RecordAsync(plan.PersonId, plan.JourneyId, costAt, RequestKind.Bridge, used);
         events.TryWrite(last);
         events.Complete();
     }
+
+    /// <summary>What these calls cost so far, by the prices set, to a hundredth of a cent.</summary>
+    private decimal Spent(IEnumerable<ModelUsage> used) => spending is null ? 0 : Math.Round(spending.CostOf(used), 4);
+
+    /// <summary>A problem with an answer, without the "Try again." that the reader would be told on its own.</summary>
+    private static string Plainly(string problem) =>
+        problem.EndsWith(" Try again.", StringComparison.Ordinal) ? problem[..^" Try again.".Length] : problem;
 
     private async Task<LooseTopic?> LooseTopicAsync(Guid journeyId, Guid personId, Guid looseId)
     {
@@ -313,12 +429,11 @@ public partial class JourneyWriter
 
     /// <summary>
     /// Checks the Bridge again against the map as it is now, and saves it, removing the one it replaces in the same
-    /// change.
+    /// change. Says why when it can't, and whether asking the model again could mend it.
     /// </summary>
-    private async Task<(BridgedEvent? Bridged, string? Problem)> SaveBridgeAsync(
-        Guid journeyId, Guid personId, Guid looseId, BridgeReach reach, int fromId, IReadOnlyList<Hop> hops, Guid? replacingId,
-        string? reader)
+    private async Task<(BridgedEvent? Bridged, BridgePlans.Unfit? Unfit)> SaveBridgeAsync(BridgePlan plan, int fromId, IReadOnlyList<Hop> hops)
     {
+        var (journeyId, personId, looseId, replacingId) = (plan.JourneyId, plan.PersonId, plan.LooseId, plan.ReplacingId);
         await changing.WaitAsync();
         try
         {
@@ -328,20 +443,20 @@ public partial class JourneyWriter
             if (journey?.LooseTopics.Find(l => l.Id == looseId) is not { } loose
                 || journey.Concepts.Find(c => c.Id == fromId) is not { } from)
             {
-                return (null, "The bridge's start or its loose topic is gone from the map.");
+                return (null, new("The bridge's start or its loose topic is gone from the map.", false));
             }
 
             var (going, refused) = Replacing(journey, personId, loose, replacingId);
             if (refused is not null)
             {
-                return (null, refused == BridgeRefusal.Joined
+                return (null, new(refused == BridgeRefusal.Joined
                     ? $"{loose.Name} was joined to the map meanwhile."
-                    : "The bridge being replaced changed meanwhile, so it was kept.");
+                    : "The bridge being replaced changed meanwhile, so it was kept.", false));
             }
 
-            if (BridgePlans.Problem(journey, from, hops, loose, going.Select(c => c.Id).ToHashSet()) is { } problem)
+            if (BridgePlans.Problem(journey, from, hops, loose, going.Select(c => c.Id).ToHashSet()) is { } unfit)
             {
-                return (null, problem);
+                return (null, unfit);
             }
 
             await using var transaction = await db.Database.BeginTransactionAsync();
@@ -354,7 +469,7 @@ public partial class JourneyWriter
                 from = journey.Concepts.Single(c => c.Id == fromId);
             }
 
-            var bridge = new Bridge(reach, DateTime.UtcNow) { From = from, PersonId = personId, Reader = reader };
+            var bridge = new Bridge(plan.Reach, DateTime.UtcNow) { From = from, PersonId = personId, Reader = plan.Reader };
             var stones = journey.AddBridge(bridge, hops, loose, DateTime.UtcNow);
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
