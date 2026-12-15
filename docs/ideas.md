@@ -353,6 +353,17 @@ journeys.
 - **More kinds of Asset**: built for Wikipedia's own recordings, films and PDFs, kept as addresses, never files. See
   [Sound, film and documents](using-the-app.md#sound-film-and-documents). Other Sources can give them too.
 
+## Agents
+
+### Lapillos as an MCP server
+
+**Proposed** (15 December 2026), not built: from [issue 12](https://github.com/NitroDevs/lapillos/issues/12), an MCP
+endpoint, `/mcp`, so an agent in a reader's editor or terminal can read their journeys, follow where they are reading,
+and add to a journey as they would, such as starting one from a code base it has looked at. Each agent acts as one
+Person through an Agent token, with the same access, locks, limits and costs; it names topics and Questions, and
+Lapillos still writes the text from its Sources. Reading first, writing second. See
+[ADR 0017](adr/0017-an-mcp-server-for-agents-acting-as-a-person.md).
+
 ## AI providers
 
 - **A cheaper model for Related Topics only**, such as Claude Haiku or Gemini Flash-Lite, could about halve the cost
