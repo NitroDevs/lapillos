@@ -4434,6 +4434,7 @@ button:disabled {
 }
 .topic-journey-sources input,
 .topic-journey-knows input {
+  flex: none;
   width: 18px;
   height: 18px;
   margin: 2px 0 0;

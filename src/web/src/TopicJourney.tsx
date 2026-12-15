@@ -112,7 +112,7 @@ export function TopicJourney({
       }}
     >
       {made ? (
-        <div role="status">
+        <section role="status">
           <h2 id="topic-journey-title">Started a journey: {made.name}</h2>
           <p className="goal-note">
             It’s yours, and private until you share it. Its first topic is being
@@ -128,7 +128,7 @@ export function TopicJourney({
               Stay here
             </button>
           </div>
-        </div>
+        </section>
       ) : (
         <form
           onSubmit={(e) => {
