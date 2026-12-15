@@ -305,7 +305,7 @@ public static class JourneyEndpoints
         _ => Results.NotFound(),
     };
 
-    private static IResult GoalInvalid() => SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.GoalInvalid,
+    internal static IResult GoalInvalid() => SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.GoalInvalid,
         $"Give the goal as one line of at most {MapLimits.Goal} characters, with no web address.");
 
     public static void MapJourneys(this IEndpointRouteBuilder app)

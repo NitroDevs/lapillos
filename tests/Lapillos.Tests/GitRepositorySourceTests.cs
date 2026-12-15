@@ -390,6 +390,43 @@ public sealed class GitRepositorySourceTests : IDisposable
             && c.GetProperty("anchor").GetProperty("itemKey").GetString() == "example/search:project:src/Example/Example.csproj");
     }
 
+    [Fact]
+    public async Task A_journey_started_from_a_topic_is_tied_to_the_item_its_nearest_tied_topic_is_tied_to()
+    {
+        await using var app = await RunningApp.StartAsync("--Sources:Git:Scripted", "true", "--Sources:Git:Folder", folder);
+        await WaitReadyAsync(app);
+        const string Project = "example/search:project:src/Example/Example.csproj";
+        var journey = await (await app.Client.PostAsJsonAsync("/api/journeys",
+                new { sources = new[] { "wikipedia" }, anchor = new { sourceId = "git", itemKey = Project } }))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        var (id, root) = (journey.GetProperty("id").GetString(), journey.GetProperty("rootId").GetString());
+        await (await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/explore", null)).Content.ReadAsStringAsync();
+        // A topic of the Start that is tied to nothing itself.
+        string topic = (await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{id}")).GetProperty("concepts").EnumerateArray()
+            .First(c => c.GetProperty("status").GetString() == "Unexplored" && c.GetProperty("anchor").ValueKind == JsonValueKind.Null)
+            .GetProperty("id").GetString()!;
+        string at = $"/api/journeys/{id}/concepts/{topic}/journey";
+
+        var form = await app.Client.GetFromJsonAsync<JsonElement>(at);
+        Assert.Equal(["git", "wikipedia"], form.GetProperty("sources").EnumerateArray().Select(s => s.GetString()));
+        Assert.Equal(("git", Project, "Example"), (form.GetProperty("item").GetProperty("sourceId").GetString(),
+            form.GetProperty("item").GetProperty("itemKey").GetString(), form.GetProperty("item").GetProperty("name").GetString()));
+
+        // Its Source comes first, and the new Start is tied to the item.
+        var tied = await StartedAsync(app, at, new[] { "wikipedia", "git" });
+        Assert.Equal(["git", "wikipedia"], tied.GetProperty("sources").EnumerateArray().Select(s => s.GetString()));
+        Assert.Equal(Project, tied.GetProperty("concepts").EnumerateArray().First().GetProperty("anchor").GetProperty("itemKey").GetString());
+        // Without its Source, the item doesn't carry over.
+        var untied = await StartedAsync(app, at, new[] { "wikipedia" });
+        Assert.Equal(JsonValueKind.Null, untied.GetProperty("concepts").EnumerateArray().First().GetProperty("anchor").ValueKind);
+    }
+
+    private static async Task<JsonElement> StartedAsync(RunningApp app, string at, string[] sources)
+    {
+        var started = await (await app.Client.PostAsJsonAsync(at, new { name = "Search", sources })).Content.ReadFromJsonAsync<JsonElement>();
+        return await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{started.GetProperty("link").GetProperty("journey").GetString()}");
+    }
+
     private static async Task<JsonElement> WaitReadyAsync(RunningApp app)
     {
         for (int i = 0; i < 100; i++)

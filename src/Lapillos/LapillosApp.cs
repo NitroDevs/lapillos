@@ -81,6 +81,7 @@ public static class LapillosApp
         app.MapPeople();
         app.MapJourneys();
         app.MapChats();
+        app.MapTopicJourneys();
         app.MapBridges();
         app.MapPublicLinks();
         app.MapPasskeys();

@@ -23,6 +23,20 @@ A Person chatting about a Concept can select words in a reply and start a journe
 - **It belongs to the database, not the journey's file.** Exports and the public link leave it out, and deleting either
   journey, or the Concept, takes it away (data version 25).
 
+## Later: a journey started from a topic
+
+A reader can also start a journey from a topic on the map, without a Chat ([ideas](../ideas.md), "A journey started from
+a topic"). The same rules hold, and it makes the same `JourneyLink`, which doesn't say which of the two it came from,
+with three differences:
+
+- **The reader names it**, with the topic's name to start from, and chooses its Sources from the first journey's and its
+  own goal, so the model makes no call to name it and the first journey's goal never carries over as the new one's.
+- **Each start makes a new journey.** Different goals are the reason to start one, so nothing is found again.
+- **"Knows where it came from"**, when the reader chooses it, gives the Start's writing the topic's name and summary,
+  and the first journey's goal when the reader owns it, fenced as material, so that it says how the two connect and
+  leaves out what the reader has just read. It isn't kept: if writing the Start fails and the reader explores it again,
+  it is written as from the home screen.
+
 ## Considered
 
 - **Copying the first journey's map into the new one**: a fresh journey reads more clearly as "a new direction", and

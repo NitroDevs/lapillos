@@ -369,7 +369,8 @@ So the ripples, "Journeys started here" and "Started from …" need nothing new.
   Chat, which finds the same words' journey again, there is no lookup. The form says "You started 1 journey from this
   topic", with a link that opens it.
 
-Server side: [#28](https://github.com/NitroDevs/lapillos/issues/28), with Duet. The web side is the card action and the form.
+Server side: [#28](https://github.com/NitroDevs/lapillos/issues/28), with Duet: built, as in
+[Journeys started from a topic](using-the-app.md#journeys-started-from-a-topic). The web side is the card action and the form.
 
 ### More
 
