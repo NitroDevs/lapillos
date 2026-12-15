@@ -372,6 +372,57 @@ So the ripples, "Journeys started here" and "Started from …" need nothing new.
 Server side: [#28](https://github.com/NitroDevs/lapillos/issues/28), with Duet: built, as in
 [Journeys started from a topic](using-the-app.md#journeys-started-from-a-topic). The web side is the card action and the form.
 
+### A journey overview
+
+A page about one journey, opened from its row in the Library without loading the map, and from the Menu inside the
+journey. It shows how the journey was set up, what it has become, and how the reader has gone through it. Each journey
+looks different, so the overview shows its shape rather than a form of fields.
+
+**How it was set up**
+
+- The goal, the Sources in order, and the model or models that wrote it, each with how many topics it wrote.
+- What it started from: a name, a picture, an item of a Source (such as a file in a repository), a Chat, or a topic in
+  another journey. "Started from …" links back.
+- "Knows where it came from", for a journey started from a topic. This needs the server to keep it; today it doesn't.
+- Who has written in it: the app's model, People, and agents by their token's name.
+
+**Facts, worked out from the journey, without asking the AI**
+
+- Started on, last read, and how many days it has been read on.
+- Topics explored out of those on the map; the deepest branch, and which one; the topic with the most Related topics.
+- Cross-links and Bridges, and the journeys started from it.
+- The words written, the passages cited, and which Source gave the most.
+- Highlights, Questions asked, and Chats (the reader's own).
+- The topic read most often, and the one read longest ago.
+
+Only facts that say something about this journey are shown. A journey with no Bridges shows none, rather than "0
+Bridges".
+
+**Small pictures that differ from journey to journey**, each drawn in SVG with no chart library:
+
+- **Its shape**: the map's tree, drawn small with no labels, so a broad, shallow journey and a long, narrow one look
+  different at a glance. Topics the reader has read are filled in; the rest are outlined.
+- **When it was read**: a strip of the days since it began, each marked by how many Visits it had, showing bursts
+  and gaps.
+- **Where it came from**: one bar split by Source, by the passages each gave, with the model alone as its own part.
+- **Where attention went**: the same small tree, with the topics read, highlighted and asked about most marked more
+  strongly.
+- **What it cost**, for its owner: the total, split by kind (exploring, Tell me more, Chat, Bridges and so on), and how
+  it grew over time.
+
+**Who sees what**
+
+- Visits, Highlights, Questions and Chats are the reader's own, so each reader's overview shows their own reading.
+- Costs are shown to the owner only, as on the Costs page today.
+- A public link shows no overview, or only the setup and the shape.
+
+**Built from what is kept already**: the map, Sections with their writers and models, Passages, Versions, Visits,
+Highlights, Chats, journey links and the costs per journey. One server endpoint can work all of it out with no AI:
+`GET /api/journeys/{id}/overview`. In the Library, the overview loads on demand, not with each row.
+
+**Later, if wanted**: a sentence or two from the AI on what the journey covers and what it hasn't touched yet, asked
+for and paid for only when the reader asks.
+
 ### More
 
 - **Archiving journeys**: built. See [Archiving a journey](using-the-app.md#archiving-a-journey).
