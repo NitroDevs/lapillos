@@ -166,6 +166,163 @@ fits nowhere can go under the Concept the Chat is about, as the first step does.
 
 **Later, if wanted:** a Person's own export of their Chats, apart from the journey file, which is made to be shared.
 
+### A loose topic, bridged to the map
+
+Noted 15 December 2026. The least guided way to grow a journey. Today it grows through a stone's Related Topics, then
+"Tell me more", Questions and Highlights, then words from a Chat placed where the AI says they fit. Here the reader
+names a topic on its own, with no link to the map, then asks the model to find a way to it from the map, or from a
+stone they pick, in about as many steps as they choose. "Six degrees of Kevin Bacon, but for information": the fun is
+in how two things connect. It answers the side chat's third step, on hold above.
+
+**Proposed.** Not decided.
+
+- **New words, checked against CONTEXT.md.** A **Loose topic**: a topic someone named that is not on the map yet. It
+  is not a Concept, so "topic" fits. A **Bridge**: the chain of new Concepts the model makes from an explored Concept
+  on the map to a Loose topic, each joined by a Connection. "Bridge" is the side chat's own word; "route" is taken, as
+  the Chat's "route from the Start". A **Hop**: one Connection on a Bridge, which reads as a sentence, "from, label,
+  to", as a Cross-link does. Two new Origins: **Loose**, for a Loose topic once joined (Chat when it came from a Chat's
+  reply), and **Bridge**, for the stones between.
+- **Whose is what** (*decided*). A Loose topic is always its maker's: Yours to them, their name to others, whoever
+  bridges it. A Bridge is always the model's, as Suggested topics are, so `Concept.IsReaders` leaves Bridge out.
+- **The layout: keep the tree.** `KnowledgeJourney.Root` is the one Concept with no parent, `layout.ts` lays out from
+  `rootId`, and Replay, export, Sides and Tones, and deleting a branch all assume one root. So:
+  - *A parentless stone on the map* (a second root) is rejected: a new kind of map, as the side chat said.
+  - *Parking it under the Start, then moving it* is rejected: a Connection is the path taken; moving it rewrites that.
+  - *A Cross-link only* keeps the layout but loses the chain, the point of the idea.
+  - **Recommended: a tray beside the map, not on it.** Loose topics wait in a small tray at the map's edge, drawn as
+    ghost stones apart from the tree, as long as anyone likes. A Bridge hangs from an explored Concept as an ordinary
+    branch, with the Loose topic last, so the map stays one tree and only the tray is new to the layout.
+- **Where it shows, and the reader's steps.** The tray is for those who may add to the journey; others who can only
+  read, and the public link, never see it.
+  1. "New topic" on the board (and later, "Keep loose" in a Chat reply's selection) adds a Loose topic to the tray. A
+     typed name needs no AI. A name already explored on the map just opens that Concept.
+  2. "Bridge it" on a Loose topic opens a small panel: **from** "anywhere on the map" or a stone picked on the map;
+     **how far**, a tuner with no numbers on it (below); and "Draw on Sources", as in a Chat.
+  3. While it works the panel shows plain steps as they happen ("Reading the map", "Trying a way through Tephra",
+     "Checking hop 2 against Wikipedia"), and what it has cost so far. It finishes on the server if the reader leaves
+     ([ADR 0007](adr/0007-writing-finishes-on-the-server.md)).
+  4. The Bridge joins the map as soon as it is checked, and **materializes one Hop at a time**: the map makes room for
+     the whole run at once, then each stone and its Connection appear in turn from the stone it starts at, ending on
+     the Loose topic as it leaves the tray, with its Hop's label on the Connection and a mark, cited (with its
+     Passage's number) or "from the model, not checked". With less motion asked for, it appears at once. Its stones
+     are Unexplored, and the run is marked as one (a shared outline; pointing at one lights the rest).
+  5. On any stone of a Bridge: **Remove bridge** and **Try another**, which removes it and asks again, perhaps further.
+- **How far: a tuner, not a number** (*decided*). The panel shows how far the Bridge may reach as something to drag or
+  turn, such as a slider from "close" to "far" drawn as stepping stones that spread apart, with no numbers. The server
+  maps each setting to a range of Hops, kept in its settings, and the model may use any number within it. To start:
+  three settings, close (1 to 2 Hops), middling (2 to 4, the default) and far (4 to 6), tuned once it is used. The
+  server checks the count against the range. Further reads as more surprising and less sure, which the tuner should
+  say in words.
+- **When there is no Bridge.** With few Hops and topics far apart, a good Bridge may not exist. The model may answer
+  that, with a short reason, rather than force one, and the panel says: "Couldn't build a bridge from Tephra to Jazz
+  harmony this close. Try letting it reach further, or bridge from another stone." Nothing joins the map. Its rules
+  say plainly that no Bridge is a good answer, and a weak or invented Hop a bad one.
+- **Built at once, then checked hop by hop.** The server asks for the whole Bridge in one call, so the model plans
+  with the whole map, the target and the range of Hops in view, then checks each Hop against its evidence, all before
+  anything joins the map. Asked stone by stone instead, as in a Wikipedia race, each step sees only where it is, and
+  [LLM-WikiRace](https://arxiv.org/abs/2602.16902) found models then loop rather than replan. Materializing one Hop at
+  a time on the map gives the feeling of a Bridge built step by step without that cost.
+  - *Repair, not restart:* when a Hop fails its check, only the part of the Bridge between the good stones either side
+    of it is asked for again, with what failed named, once.
+- **Does writing the stones make a better Bridge?** Partly. Planned from names and summaries alone, the model judges
+  each Hop on what it already believes, which is where invented links come from. What helps is *evidence per Hop*,
+  not a Concept's whole text: the Hop's Passages from Sources, or Wikipedia's links between the two articles, which the
+  checks already fetch, and which the repair step gives back to the model. Writing every stone first would cost a
+  Concept's worth per Hop before the reader knows they want the Bridge, and a Concept's text is written for reading,
+  not for the link. So stones join Unexplored, and **Write the bridge**, offered on a Bridge, explores its stones in
+  order, each written with the stone before and after it in mind, so that its text says how it links them: a Bridge's
+  version of a goal steering the prompt ([ADR 0011](adr/0011-a-journey-goal-steers-the-prompts.md)). Worth testing in
+  step 1: on long Bridges, compare names-only planning with planning that is given the explored stones' text.
+- **Preview, or straight onto the map? Straight on** (*decided*). A preview would need a store of Bridges held until
+  kept, their expiry and a recheck that the map hadn't changed. Removing a Bridge does the same job with what the app
+  has, and Unexplored stones cost nothing to throw away. A preview comes later, with choosing between Bridges.
+- **Removing, and what goes back to the tray** (*decided*). Removing a Bridge, or deleting any stone above one, takes
+  that branch off the map as deleting a Concept does today, asking first and saying how much goes. Within what goes,
+  every stone that began as a Loose topic, whoever made it, goes back to the tray, still theirs; the model's Bridge
+  stones, and whatever grew from the stones, are deleted. For example: Bea bridges her Loose topic Jazz harmony from
+  Ada's stone Tephra; Ada explores along the Bridge and adds a Highlight under it; Ada then deletes Tephra. Jazz
+  harmony returns to the tray as Bea's; the Bridge's stones and Ada's Highlight are gone. Removing a Bridge is the
+  Owner's, as deleting is, and its asker's while nothing has grown from it but its own stones.
+- **What the model is given and asked.** One JSON call: the explored Concepts, each with its summary, its parent and
+  its Cross-links, up to about 24,000 characters (furthest from the picked stone dropped first); the Loose topic; the
+  goal; the range of Hops; and the stone to start at, if picked. All fenced as material, as a Chat's are. It returns
+  either a Bridge (the stone it starts at, copied exactly from the list, and for each Hop the next topic's name, a
+  label that makes "from label to" a true sentence, and a `why` of at most 7 words) or no Bridge, with its reason. Its
+  rules: each Hop a direct, factual relationship a knowledgeable reader would accept, never a shared theme; real,
+  specific topics only; no name already on the map.
+- **The server checks before anything joins the map.** The Hops are within the range; it starts at an explored
+  Concept; no Hop's name is explored on the map, or the Bridge should pass through it, and is shortened; names and
+  labels fit `MapLimits`. Then each Hop is checked:
+  - *Wikipedia, at no AI cost:* whether either article links to the other, through the API's
+    [`prop=links` with `pltitles`](https://www.mediawiki.org/wiki/API:Links), which exists to check exactly that.
+  - *Sources, when drawn on:* `PassagesAsync` with the Hop's sentence as the focus, then one small call per Hop that
+    returns an exact quote supporting it, or none, as in "Checking that a citation supports its sentence". The server
+    keeps the quote only if it is in the Passage. Still "cited", never "verified".
+  - A Hop that fails and can't be repaired is marked, not hidden.
+- **Honest risk: invented links.** Models fill gaps with plausible bridges, and the longer the chain, the worse: on
+  [LLM-WikiRace](https://arxiv.org/abs/2602.16902) the best model reached the target in under a quarter of hard games,
+  and models looped rather than replanned. [Reasoning on Graphs](https://arxiv.org/abs/2310.01061) and
+  [graph-constrained reasoning](https://arxiv.org/abs/2410.13080) cut invented paths by making each step exist in a real
+  graph. Here Wikipedia's links are that graph for public topics, Sources' Passages for the rest; a Hop with neither
+  says so.
+- **Time and cost.** One reasoning call over the map, plus one small check per Hop with Sources on: roughly a few
+  Concepts' worth, more with Sources. Each is a Model Call of a new kind, `RequestKind.Bridge`, counted at the stone it
+  starts at and shown in Costs and the Person's own costs. Against the writing limit it takes as many permits as the
+  range's longest Bridge, plus one. A time limit, as a Chat's three minutes.
+  - *A cap per Bridge*, set in the server's settings, 10¢ to start: the server adds up each call as it is recorded and
+    starts no further call once past it. A call under way can still go over, bounded only by its output limit.
+  - *Reaching the cap with no Bridge* loses nothing that can be kept: what it spent is spent, but what it found so far
+    (a plan, Hops already checked) is kept for one more try. The panel asks once: "It needs more thinking to find
+    this one. Let it spend up to 30¢ more?" Yes runs one more try, with more room to reason, from where it got to,
+    under a bigger cap, 30¢ to start: what was spent is sunk, but finding the Bridge is the fun.
+    If that fails too, within its own cap, the Bridge failed, said as above, and nothing more is asked. No asks
+    nothing more, and nothing joins the map.
+- **What needs Duet** (the AI providers code): a higher reasoning effort and a larger output limit for this request,
+  and more for its one more try, since `ChatClientLanguageModel` sets every call to low effort and 8,000 tokens; and
+  later, a model that searches Sources itself, hop by hop, as tools, which `ILanguageModel` doesn't offer
+  ([ADR 0005](adr/0005-one-seam-for-every-ai-provider.md)). Agents searching with a budget do better when told what is
+  left ([budget-aware tool use](https://arxiv.org/abs/2511.17006)). The rest is the app's own.
+- **Data and api, in outline.**
+  - A `LooseTopic` row: journey, name, why, Person and Reader who made it, when, and the Chat entry it came from, if
+    any. It goes in the journey file, and comes back on import, but never in the public link. Data version 25.
+  - A Concept gains its Connection's label and the Passage that supports it, for Bridge stones only, which Bridge it
+    belongs to, so that the run can be marked and removed together, and, for a Loose topic joined, its Loose topic.
+  - `layout.ts`: an Unexplored stone with children is new. It must count as unfolded, and `Resolve`, which removes an
+    Unexplored topic whose name is explored, must not orphan the stones after it.
+  - `POST` and `DELETE /api/journeys/{id}/loose-topics[/{looseId}]`; the journey view lists `looseTopics` for those
+    who may add to it.
+  - `POST .../loose-topics/{looseId}/bridge` with `{reach, from?, drawOnSources}` streams progress as NDJSON, then
+    `bridged` with the Bridge's new Concepts in order, or `noBridge` with the reason, or `capReached` with what one
+    more try may spend, then `done` or `error`. `POST .../bridge/more` gives the one more try.
+  - `DELETE .../bridges/{bridgeId}` removes a Bridge; deleting a Concept puts back every Loose topic in its branch.
+- **Sharing, locking and public links.** A Loose topic and a Bridge add to the journey, so both need edit access, and
+  a Lock held by someone else refuses making, bridging and removing with 423 `locked`. Asking for a Bridge costs the
+  Person who asks. A Loose topic in the tray is removed by its maker or the Owner. The public link never shows the
+  tray, and never reaches the AI.
+
+**Build steps, smallest useful first.**
+
+1. "New topic" and the tray; "Bridge it" with the reach tuner and an optional stone; the model's own knowledge only,
+   every Hop marked "from the model, not checked"; no Bridge as an answer; materializing on the map; Remove bridge,
+   Try another, and Loose topics back to the tray on deleting. Try it on real journeys to see whether low effort gives
+   good Bridges.
+2. The cap and its one more try.
+3. Checking Hops: Wikipedia's links, then Sources with quotes, and the repair of failed Hops.
+4. "Write the bridge", each stone written knowing its neighbours on the Bridge.
+5. "Keep loose" from a Chat's reply, then a Chat about the journey, not tied to a Concept (a `Chat` with no Concept).
+6. With Duet: higher effort for Bridges, then the model searching Sources itself within a budget it is told.
+
+**Later: two or three Bridges to choose from.** [Six Degrees of Wikipedia](https://github.com/jwngr/sdow) finds and
+draws every shortest path between two articles. Bridge it could likewise offer two or three Bridges, through different
+stones, drawn side by side as dashed previews, with the reader keeping one. That is where a preview earns its keep. It
+costs one planning call per Bridge, and checks for each.
+
+**The estimate** (*decided*). "Bridge it" shows what a Bridge may cost only in its tooltip, as a range from the
+settings chosen and the cap ("About 2¢ to 10¢"), not loudly in the panel.
+
+**To tune once tried.** The tuner's ranges and both caps start as above, to be tuned once Bridges are tried on real
+journeys.
+
 ### More
 
 - **Archiving journeys**: built. See [Archiving a journey](using-the-app.md#archiving-a-journey).
