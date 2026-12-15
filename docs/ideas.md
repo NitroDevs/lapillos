@@ -438,6 +438,8 @@ Bridges".
 Highlights, Chats, journey links and the costs per journey. One server endpoint can work all of it out with no AI:
 `GET /api/journeys/{id}/overview`. In the Library, the overview loads on demand, not with each row.
 
+Server side: [#32](https://github.com/NitroDevs/lapillos/issues/32), with Duet. The web side is the overview page, its pictures, and opening it from the Library and the Menu.
+
 **Later, if wanted**: a sentence or two from the AI on what the journey covers and what it hasn't touched yet, asked
 for and paid for only when the reader asks.
 
