@@ -215,7 +215,7 @@ public static class View
         journey.Id, Id(journey.Root), journey.LastReadBy(journey.OwnerId) is { } id ? Id(id) : null, journey.UseWikipedia,
         journey.Concepts.Select(Of), journey.CrossLinks.Select(Of), journey.UseZotero, reader, journey.Sources, journey.OwnerId,
         Sharing: journey.Sharing, ArchivedAt: journey.ArchivedAt, Goal: journey.Goal,
-        LooseTopics: [.. journey.Tray.Select(LooseTopicView.Of)], Bridges: [.. journey.Bridges.OrderBy(b => b.CreatedAt).Select(BridgeView.Of)]);
+        LooseTopics: [.. journey.Tray.Select(LooseTopicView.Of)], Bridges: [.. journey.Bridges.OrderBy(b => b.CreatedAt).Select(b => BridgeView.Of(journey, b))]);
 
     /// <summary>The map as one Person sees it: where their own reading stopped, and what they may do with it.</summary>
     public static JourneyView Of(KnowledgeJourney journey, CurrentPerson reader, OwnerView owner) => new(
@@ -225,7 +225,7 @@ public static class View
         ArchivedAt: journey.OwnerId == reader.Id ? journey.ArchivedAt : null, Goal: journey.Goal,
         // The tray is for those who may add to the map.
         LooseTopics: JourneyAccessRules.Of(journey, reader.Id) >= JourneyAccess.Edit ? [.. journey.Tray.Select(LooseTopicView.Of)] : [],
-        Bridges: [.. journey.Bridges.OrderBy(b => b.CreatedAt).Select(BridgeView.Of)]);
+        Bridges: [.. journey.Bridges.OrderBy(b => b.CreatedAt).Select(b => BridgeView.Of(journey, b))]);
 
     public static ConceptView Of(Concept c) => new(
         Id(c), c.Name, c.Why, c.Parent is null ? null : Id(c.Parent), c.Origin, c.Side, c.Tone, c.Status, c.Summary, c.OpenedAt is not null, c.IsWriting,

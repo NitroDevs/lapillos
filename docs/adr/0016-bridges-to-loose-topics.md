@@ -17,6 +17,10 @@ Concepts from an explored Concept, ending on the Loose topic ([ideas](../ideas.m
 - **A Loose topic is kept for good, and the tray is the ones no Concept points at.** Deleting any branch puts a Loose
   topic in it back in the tray by itself, still its maker's. Removing a Bridge is the Owner's, and its asker's while
   nothing on it has been explored.
+- **Exploring any stone cements a Bridge** (added 15 December 2026, #19). Once any of its stones, its Loose topic
+  included, is no longer Unexplored, it can't be replaced or removed as a Bridge, by the Owner either (`409`
+  `bridgeCemented`): replacing it would delete text someone paid for. It leaves only as any branch does, by deleting a
+  Concept on it, which still puts its Loose topic back in the tray.
 - **One explored Concept of a name.** A Bridge's stones are left out of the step that turns an Unexplored topic named as
   an explored Concept into a Cross-link, since that would cut the Bridge. Exploring such a stone leads to the explored
   Concept instead, and the stone stays Unexplored, so the database's rule of one explored Concept a name holds.

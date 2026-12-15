@@ -24,6 +24,11 @@ public enum BridgeRefusal
     NotYours,
     /// <summary>Part of what would go is being written.</summary>
     Busy,
+    /// <summary>
+    /// The Bridge is cemented: one of its stones is explored, so it is part of the map and can't be replaced or removed
+    /// as a Bridge. Deleting a Concept on it takes it away.
+    /// </summary>
+    Cemented,
 }
 
 /// <summary>A Loose topic in the tray, as the journey's view lists it.</summary>
@@ -37,12 +42,16 @@ public record LooseTopicView(Guid Id, string Name, string? Why, string? Reader, 
 /// <param name="FromId">The explored Concept it starts from.</param>
 /// <param name="ReaderId">The Person who asked for it. Empty in a journey imported from a file.</param>
 /// <param name="Reader">The name of the reader who asked for it.</param>
+/// <param name="Cemented">
+/// Whether one of its stones is no longer Unexplored, so that it is part of the map and can't be replaced or removed.
+/// </param>
 public record BridgeView(
     Guid Id, string FromId, Guid? ReaderId, string? Reader,
     [property: System.Text.Json.Serialization.JsonConverter(typeof(CamelCaseEnum<BridgeReach>))] BridgeReach Reach,
-    DateTime CreatedAt)
+    DateTime CreatedAt, bool Cemented)
 {
-    public static BridgeView Of(Bridge b) => new(b.Id, View.Id(b.From), b.PersonId, b.Reader, b.Reach, b.CreatedAt);
+    public static BridgeView Of(KnowledgeJourney journey, Bridge b) =>
+        new(b.Id, View.Id(b.From), b.PersonId, b.Reader, b.Reach, b.CreatedAt, journey.IsCemented(b));
 }
 
 public partial class JourneyWriter
@@ -235,6 +244,11 @@ public partial class JourneyWriter
             return ([], BridgeRefusal.NotFound);
         }
 
+        if (journey.IsCemented(replaced))
+        {
+            return ([], BridgeRefusal.Cemented);
+        }
+
         if (journey.OwnerId != personId && !(replaced.PersonId == personId && journey.IsUntouched(replaced)))
         {
             return ([], BridgeRefusal.NotYours);
@@ -373,6 +387,11 @@ public partial class JourneyWriter
                 || journey.Bridges.Find(b => b.Id == bridgeId) is not { } bridge)
             {
                 return new(BridgeRefusal.NotFound);
+            }
+
+            if (journey.IsCemented(bridge))
+            {
+                return new(BridgeRefusal.Cemented);
             }
 
             if (journey.OwnerId != personId && !(bridge.PersonId == personId && journey.IsUntouched(bridge)))

@@ -206,6 +206,64 @@ public sealed class BridgeTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Exploring_a_stone_cements_the_Bridge_so_even_the_owner_can_neither_replace_nor_remove_it()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        await ExploreAsync(app.Client, id, root);
+        string looseId = await AddLooseAsync(app.Client, id, "Magma chamber");
+        var bridged = (await BridgeAsync(app.Client, id, looseId, new { reach = "middling" })).Single(l => l.GetProperty("type").GetString() == "bridged");
+        string bridgeId = bridged.GetProperty("bridgeId").GetString()!;
+        var stones = bridged.GetProperty("concepts").EnumerateArray().Select(c => c.GetProperty("id").GetString()!).ToList();
+        Assert.False(Assert.Single((await GetJsonAsync(app.Client, $"/api/journeys/{id}")).GetProperty("bridges").EnumerateArray()).GetProperty("cemented").GetBoolean());
+
+        // Exploring the Loose topic at its end counts, as any of its stones does.
+        await ExploreAsync(app.Client, id, stones[^1]);
+
+        var journey = await GetJsonAsync(app.Client, $"/api/journeys/{id}");
+        Assert.True(Assert.Single(journey.GetProperty("bridges").EnumerateArray()).GetProperty("cemented").GetBoolean());
+        var replaced = await SendAsync(app.Client, HttpMethod.Post, $"/api/journeys/{id}/loose-topics/{looseId}/bridge", new { reach = "close", replacing = bridgeId });
+        Assert.Equal((HttpStatusCode.Conflict, "bridgeCemented"), (replaced.StatusCode, await CodeAsync(replaced)));
+        var removed = await SendAsync(app.Client, HttpMethod.Delete, $"/api/journeys/{id}/bridges/{bridgeId}", null);
+        Assert.Equal((HttpStatusCode.Conflict, "bridgeCemented"), (removed.StatusCode, await CodeAsync(removed)));
+
+        // Nothing changed: the stones keep their Bridge, and the Bridge stays.
+        journey = await GetJsonAsync(app.Client, $"/api/journeys/{id}");
+        Assert.Equal(bridgeId, Assert.Single(journey.GetProperty("bridges").EnumerateArray()).GetProperty("id").GetString());
+        Assert.Equal(stones.Order(), journey.GetProperty("concepts").EnumerateArray()
+            .Where(c => c.GetProperty("bridgeId").GetString() == bridgeId).Select(c => c.GetProperty("id").GetString()!).Order());
+        Assert.Empty(journey.GetProperty("looseTopics").EnumerateArray());
+
+        // It still goes as any branch does, by deleting a Concept on it, and its Loose topic goes back to the tray.
+        var deleted = await GetJsonAsync(app.Client, $"/api/journeys/{id}/concepts/{stones[0]}", method: HttpMethod.Delete);
+        Assert.Equal([looseId], deleted.GetProperty("returned").EnumerateArray().Select(r => r.GetString()));
+        journey = await GetJsonAsync(app.Client, $"/api/journeys/{id}");
+        Assert.Empty(journey.GetProperty("bridges").EnumerateArray());
+        Assert.Equal([looseId], journey.GetProperty("looseTopics").EnumerateArray().Select(l => l.GetProperty("id").GetString()));
+    }
+
+    [Fact]
+    public async Task A_Bridge_cemented_in_the_middle_is_refused_to_its_asker_as_cemented_too()
+    {
+        var app = await StartWithAdminAsync();
+        var bea = await AddPersonAsync(app, "Bea", "bea@example.com");
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        await ExploreAsync(app.Client, id, root);
+        await ShareAsync(app.Client, id, "edit");
+        string looseId = await AddLooseAsync(bea, id, "Magma chamber");
+        var bridged = (await BridgeAsync(bea, id, looseId, new { reach = "far" })).Single(l => l.GetProperty("type").GetString() == "bridged");
+        string bridgeId = bridged.GetProperty("bridgeId").GetString()!;
+        Assert.True(bridged.GetProperty("concepts").GetArrayLength() > 2);
+
+        await ExploreAsync(bea, id, bridged.GetProperty("concepts")[1].GetProperty("id").GetString()!);
+
+        var replaced = await SendAsync(bea, HttpMethod.Post, $"/api/journeys/{id}/loose-topics/{looseId}/bridge", new { reach = "close", replacing = bridgeId });
+        Assert.Equal((HttpStatusCode.Conflict, "bridgeCemented"), (replaced.StatusCode, await CodeAsync(replaced)));
+        var removed = await SendAsync(app.Client, HttpMethod.Delete, $"/api/journeys/{id}/bridges/{bridgeId}", null);
+        Assert.Equal((HttpStatusCode.Conflict, "bridgeCemented"), (removed.StatusCode, await CodeAsync(removed)));
+    }
+
+    [Fact]
     public async Task Deleting_a_stone_above_someone_elses_Loose_topic_puts_it_back_in_their_tray()
     {
         var app = await StartWithAdminAsync();
@@ -248,10 +306,10 @@ public sealed class BridgeTests : IAsyncDisposable
         var notCysBridge = await SendAsync(cy, HttpMethod.Delete, $"/api/journeys/{id}/bridges/{bridgeId}", null);
         Assert.Equal((HttpStatusCode.Forbidden, "ownerOnly"), (notCysBridge.StatusCode, await CodeAsync(notCysBridge)));
 
-        // Once something grows from it, only the owner removes the Bridge, and a Loose topic on the map stays.
+        // Once a stone is explored the Bridge is cemented, so nobody removes it as a Bridge, and a Loose topic on the map stays.
         await ExploreAsync(app.Client, id, stone);
         var grown = await SendAsync(bea, HttpMethod.Delete, $"/api/journeys/{id}/bridges/{bridgeId}", null);
-        Assert.Equal(HttpStatusCode.Forbidden, grown.StatusCode);
+        Assert.Equal((HttpStatusCode.Conflict, "bridgeCemented"), (grown.StatusCode, await CodeAsync(grown)));
         var joined = await SendAsync(bea, HttpMethod.Delete, $"/api/journeys/{id}/loose-topics/{looseId}", null);
         Assert.Equal((HttpStatusCode.Conflict, "looseTopicJoined"), (joined.StatusCode, await CodeAsync(joined)));
 
