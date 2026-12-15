@@ -13,6 +13,9 @@ import {
   sameName,
   saveLastRead,
   writeAfresh,
+  writeTheBridge,
+  type BridgeWriteEvent,
+  type ConceptEvent,
   type ConceptView,
   type CrossLink,
   type Details,
@@ -112,10 +115,14 @@ function caughtUp(
 export function useJourney(
   saved: JourneyView,
   onOutOfQuota?: (error: OutOfQuotaError, conceptId: string) => void,
+  /** Told of the journey as the server has it, each time following it live finds it changed: its Bridges and tray. */
+  onLive?: (view: JourneyView) => void,
 ) {
   const publicToken = saved.publicToken;
   const heardOutOfQuota = useRef(onOutOfQuota);
   heardOutOfQuota.current = onOutOfQuota;
+  const heardLive = useRef(onLive);
+  heardLive.current = onLive;
   const abort = useMemo(() => new AbortController(), []);
   const listening = useRef(new Set<string>()).current;
   const ref = useRef<KnowledgeJourney>(null!);
@@ -190,6 +197,8 @@ export function useJourney(
       id: string,
       kind: RequestKind,
       details?: Details,
+      /** What exploring it streams, when that comes from elsewhere, such as Write the bridge. */
+      events?: AsyncIterable<ConceptEvent>,
     ): Promise<ConceptView[]> => {
       const concept = ref.current.concepts[id];
       const adding = kind !== "explore" && addsText(kind);
@@ -198,13 +207,8 @@ export function useJourney(
       let lostTouch = false;
       listening.add(id);
       try {
-        for await (const event of askAbout(
-          ref.current.id,
-          id,
-          kind,
-          abort.signal,
-          details,
-        )) {
+        for await (const event of events ??
+          askAbout(ref.current.id, id, kind, abort.signal, details)) {
           if (event.type === "text" || event.type === "asset") {
             patch(id, (c) => {
               const sections = [...c.sections!];
@@ -390,6 +394,58 @@ export function useJourney(
     [listening, patch, run],
   );
 
+  /**
+   * Write the bridge: the server explores the Bridge's Unexplored stones in order, and each is shown as it is written,
+   * as exploring it would. Throws when the server refuses it; a stone that fails shows why, as exploring it would.
+   */
+  const writeBridge = useCallback(
+    async (bridgeId: string) => {
+      const stream = writeTheBridge(ref.current.id, bridgeId, abort.signal);
+      let step: IteratorResult<BridgeWriteEvent> = await stream.next();
+      let elsewhere = false;
+      // One stone's events, up to its `written`. A stone whose name was explored elsewhere meanwhile has none: it stays
+      // Unexplored, as it stays on the Bridge.
+      async function* stone(): AsyncGenerator<ConceptEvent> {
+        for (;;) {
+          step = await stream.next();
+          if (step.done) return;
+          const { type } = step.value;
+          if (type === "alreadyOnMap") elsewhere = true;
+          if (
+            type === "alreadyOnMap" ||
+            type === "writing" ||
+            type === "written"
+          )
+            return;
+          yield step.value;
+        }
+      }
+      while (!step.done) {
+        const event = step.value;
+        if (event.type === "writing" && ref.current.concepts[event.conceptId]) {
+          const id = event.conceptId;
+          patch(id, () => ({
+            status: "Loading",
+            error: null,
+            outOfQuota: false,
+          }));
+          elsewhere = false;
+          await run(id, "explore", undefined, stone());
+          if (elsewhere)
+            patch(id, () => ({
+              status: "Unexplored",
+              sections: [],
+              busy: null,
+            }));
+          if (!step.done && step.value.type === "writing") continue;
+        }
+        if (step.done) break;
+        step = await stream.next();
+      }
+    },
+    [abort, patch, run],
+  );
+
   const ask = useCallback(
     async (
       id: string,
@@ -573,6 +629,7 @@ export function useJourney(
     updatedAt.current = found.view.updatedAt ?? null;
     const before = ref.current.concepts;
     update((j) => caughtUp(j, found.view, listening));
+    heardLive.current?.(found.view);
     if (!changed) return;
     // Text on screen may have gained a Section, or been revised: it is read again.
     for (const c of Object.values(ref.current.concepts))
@@ -615,6 +672,7 @@ export function useJourney(
   return {
     journey,
     explore,
+    writeBridge,
     ask,
     refresh,
     restore,

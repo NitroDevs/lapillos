@@ -318,12 +318,14 @@ in how two things connect. It answers the side chat's third step, on hold above.
    every Hop marked "from the model, not checked"; no Bridge as an answer; materializing on the map; Remove bridge,
    Try another, and Loose topics back to the tray on deleting. Try it on real journeys to see whether low effort gives
    good Bridges.
-2. The cap and its one more try (*in progress*: the server is built, from
-   [issue 25](https://github.com/NitroDevs/lapillos/issues/25), the web to come). Until Hops are checked, a try's
-   further calls are the model asked again when its Bridge doesn't fit the map.
+2. The cap and its one more try (*built*: the server in
+   [issue 25](https://github.com/NitroDevs/lapillos/issues/25), then the web in
+   [issue 27](https://github.com/NitroDevs/lapillos/issues/27)). Until Hops are checked, a try's further calls are the
+   model asked again when its Bridge doesn't fit the map.
 3. Checking Hops: Wikipedia's links, then Sources with quotes, and the repair of failed Hops.
 4. "Write the bridge", each stone written knowing its neighbours on the Bridge (*built*: the server in
-   [issue 24](https://github.com/NitroDevs/lapillos/issues/24), then the web). Keeping the Chat entry a Loose topic came
+   [issue 24](https://github.com/NitroDevs/lapillos/issues/24), then the web in
+   [issue 26](https://github.com/NitroDevs/lapillos/issues/26)). Keeping the Chat entry a Loose topic came
    from, and joining it with the Origin Chat, was left for later: it needs a new data version.
 5. "Keep loose" from a Chat's reply (*built*, as **Keep for a bridge**, on the web alone: the Loose topic doesn't yet
    record the Chat entry it came from, or join the map with the Origin Chat), then a Chat about the journey, not tied

@@ -2190,6 +2190,28 @@ button:disabled {
 .bridge-actions button:disabled {
   opacity: 0.5;
 }
+/* Write the bridge is the next step on a Bridge with topics still to write: filled, as the tray's buttons are. */
+.bridge-actions .write-bridge {
+  background: var(--basalt);
+  color: var(--paper);
+}
+.bridge-actions .write-bridge:hover:not(:disabled) {
+  background: var(--basalt);
+  opacity: 0.88;
+}
+/* The one question once a try spends its cap. */
+.bridge-more {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+.bridge-bar .bridge-more {
+  margin-top: 0;
+}
+.bridge-more p {
+  margin: 0;
+  font-size: 15px;
+}
 .bridge-bar .bridge-status {
   color: var(--ink-soft);
   font-size: 13.5px;

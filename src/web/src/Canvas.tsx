@@ -39,7 +39,7 @@ import {
   type LooseTopicView,
   type Sharing,
 } from "./ai";
-import { BridgeBar, BuildBridge, type Bridging } from "./Bridges";
+import { BridgeBar, BuildBridge, spentSoFar, type Bridging } from "./Bridges";
 import { ShareJourney } from "./ShareJourney";
 import { ChatPanel } from "./Chat";
 import { Logo } from "./Logo";
@@ -201,8 +201,15 @@ function JourneyMap({
     drop,
     add,
     catchUp,
-  } = useJourney(saved, (e, conceptId) =>
-    setModels({ provider: e.provider, message: e.message, conceptId }),
+    writeBridge,
+  } = useJourney(
+    saved,
+    (e, conceptId) =>
+      setModels({ provider: e.provider, message: e.message, conceptId }),
+    (view) => {
+      setLooseTopics(view.looseTopics ?? NO_LOOSE_TOPICS);
+      setBridges(view.bridges ?? NO_BRIDGES);
+    },
   );
   const flow = useReactFlow();
   const zoom = useViewportStore((s) => s.transform[2]);
@@ -493,14 +500,18 @@ function JourneyMap({
     if (end) setCursor(end.id);
   };
 
-  /** Asks for a Bridge to a Loose topic, or for another in place of one, and shows what comes of it. */
+  /**
+   * Asks for a Bridge to a Loose topic, or for another in place of one, and shows what comes of it. With `more`, one
+   * more try after the first reached its cap, with the same choices.
+   */
   const bridge = async (
     looseId: string,
     reach: BridgeReach,
     from: string | null,
     replacing?: BridgeView,
+    more = false,
   ) => {
-    setBridging({ looseId, steps: [] });
+    setBridging({ looseId, steps: [], spent: 0 });
     setConfirmingRemove(false);
     if (replacing) setBarBridgeId(replacing.id);
     try {
@@ -509,13 +520,24 @@ function JourneyMap({
         looseId,
         { reach, from: from ?? undefined, replacing: replacing?.id },
         new AbortController().signal,
+        more,
       )) {
         if (e.type === "step")
           setBridging((b) =>
-            b && "steps" in b ? { ...b, steps: [...b.steps, e.text] } : b,
+            b && "steps" in b
+              ? { ...b, steps: [...b.steps, e.text], spent: e.spent ?? 0 }
+              : b,
           );
         else if (e.type === "noBridge")
           setBridging({ looseId, noBridge: e.reason, from, reach });
+        else if (e.type === "capReached")
+          setBridging({
+            looseId,
+            capReached: { spent: e.spent, more: e.more },
+            from,
+            reach,
+            replacing,
+          });
         else {
           setBridging(null);
           setBarBridgeId(null);
@@ -565,8 +587,20 @@ function JourneyMap({
   // a Bridge's stones are Related Topics like any other. Closed, it stays away until the reader leaves that Bridge.
   const atBridge = concepts[cursorId];
   const openBridgeIds = useMemo(() => openBridges(concepts), [concepts]);
+  // A cemented Bridge keeps its bar while any stone is still to write, for Write the bridge.
+  const unwrittenIds = useMemo(
+    () =>
+      new Set(
+        Object.values(concepts)
+          .filter((c) => c.bridgeId && c.status === "Unexplored")
+          .map((c) => c.bridgeId!),
+      ),
+    [concepts],
+  );
   const atId =
-    atBridge && onOpenBridge(atBridge, openBridgeIds)
+    atBridge &&
+    (onOpenBridge(atBridge, openBridgeIds) ||
+      unwrittenIds.has(atBridge.bridgeId ?? ""))
       ? atBridge.bridgeId
       : null;
   if (closedBarId && concepts[cursorId]?.bridgeId !== closedBarId)
@@ -596,6 +630,47 @@ function JourneyMap({
     bridging && barStones.at(-1)?.looseTopicId === bridging.looseId
       ? bridging
       : null;
+
+  /** The Bridge this reader is writing now, and what stopped the last one written, if anything did. */
+  const [writingBridgeId, setWritingBridgeId] = useState<string | null>(null);
+  const [writeProblem, setWriteProblem] = useState<{
+    bridgeId: string;
+    message: string;
+  } | null>(null);
+  const barWriting =
+    !!barBridge && (writingBridgeId === barBridge.id || !!barBridge.writing);
+  const mayWrite =
+    !!barBridge &&
+    canEdit &&
+    !isPublic &&
+    barStones.some((s) => s.status === "Unexplored");
+
+  /** Write the bridge: its Unexplored stones explored in order, its bar staying while they are. */
+  const writeAcross = async (b: BridgeView) => {
+    setWritingBridgeId(b.id);
+    setWriteProblem(null);
+    setConfirmingRemove(false);
+    setBarBridgeId(b.id);
+    setBridges((all) =>
+      all.map((x) => (x.id === b.id ? { ...x, writing: true } : x)),
+    );
+    try {
+      await writeBridge(b.id);
+      setBarBridgeId(null);
+    } catch (e) {
+      // The bar stays, to say why.
+      setWriteProblem({
+        bridgeId: b.id,
+        message:
+          e instanceof ConceptError
+            ? e.message
+            : "The bridge couldn't be written.",
+      });
+    } finally {
+      setWritingBridgeId(null);
+      void reload();
+    }
+  };
 
   const takeAway = async (b: BridgeView) => {
     setConfirmingRemove(false);
@@ -1342,6 +1417,17 @@ function JourneyMap({
             onBridge={(loose, reach, from) =>
               void bridge(loose.id, reach, from)
             }
+            onMore={() => {
+              if (bridging && "capReached" in bridging)
+                void bridge(
+                  bridging.looseId,
+                  bridging.reach,
+                  bridging.from,
+                  bridging.replacing,
+                  true,
+                );
+            }}
+            onNoMore={() => setBridging(null)}
             onChanged={setLooseTopics}
             onOnMap={(id) => handlers.current.open(id)}
             onClose={closeBuilding}
@@ -1357,15 +1443,39 @@ function JourneyMap({
             canRemove={mayRemove}
             canAsk={mayRemove && canEdit}
             confirming={confirmingRemove}
-            working={!!barBusy && "steps" in barBusy}
+            working={(!!barBusy && "steps" in barBusy) || barWriting}
+            canWrite={mayWrite}
+            writing={barWriting}
+            onWrite={() => void writeAcross(barBridge)}
+            more={
+              barBusy && "capReached" in barBusy ? barBusy.capReached : null
+            }
+            onMore={() => {
+              if (barBusy && "capReached" in barBusy)
+                void bridge(
+                  barBusy.looseId,
+                  barBusy.reach,
+                  barBusy.from,
+                  barBusy.replacing,
+                  true,
+                );
+            }}
+            onNoMore={() => setBridging(null)}
             status={
-              !barBusy
-                ? null
-                : "steps" in barBusy
-                  ? (barBusy.steps.at(-1) ?? "Finding another way…")
-                  : "noBridge" in barBusy
-                    ? barBusy.noBridge
-                    : barBusy.error
+              writeProblem?.bridgeId === barBridge.id
+                ? writeProblem.message
+                : barWriting
+                  ? "Its topics appear as each is written."
+                  : !barBusy
+                    ? null
+                    : "steps" in barBusy
+                      ? (barBusy.steps.at(-1) ?? "Finding another way…") +
+                        spentSoFar(barBusy.spent)
+                      : "noBridge" in barBusy
+                        ? barBusy.noBridge
+                        : "error" in barBusy
+                          ? barBusy.error
+                          : null
             }
             onTryAnother={(reach) => {
               const end = barStones.at(-1);
@@ -1388,6 +1498,7 @@ function JourneyMap({
               setConfirmingRemove(false);
               setClosedBarId(barBridge.id);
               setBarBridgeId(null);
+              setWriteProblem(null);
               if (barBusy && !("steps" in barBusy)) setBridging(null);
             }}
           />

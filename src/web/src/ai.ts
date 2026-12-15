@@ -1551,11 +1551,16 @@ export interface BridgeView {
   createdAt: string;
   /** A stone of it, its Loose topic included, is explored or being written: it can't be swapped or removed now. */
   cemented?: boolean;
+  /** Write the bridge is running for it, for whoever started it. */
+  writing?: boolean;
 }
 
 /** What the browser hears while a Bridge is being made. */
 export type BridgeEvent =
-  | { type: "step"; text: string }
+  /** `spent`: what this try has cost so far, in US dollars, by the prices set. */
+  | { type: "step"; text: string; spent?: number }
+  /** The try spent its cap with no Bridge the map could take. One more try may spend up to `more`. */
+  | { type: "capReached"; spent: number; more: number }
   | {
       type: "bridged";
       bridgeId: string;
@@ -1598,12 +1603,47 @@ export async function* bridgeTo(
   looseId: string,
   options: { reach: BridgeReach; from?: string; replacing?: string },
   signal: AbortSignal,
+  /** One more try, after the first reached its cap: the same body, thinking harder. */
+  more = false,
 ): AsyncGenerator<BridgeEvent> {
   const response = await answer(
-    `${loosePath(journeyId)}/${encodeURIComponent(looseId)}/bridge`,
+    `${loosePath(journeyId)}/${encodeURIComponent(looseId)}/bridge${more ? "/more" : ""}`,
     { method: "POST", signal, json: options },
   );
   yield* eventsOf(response, signal) as AsyncGenerator<BridgeEvent>;
+}
+
+/** What a Bridge may cost, in US dollars: `low` is null where the model writing now has no price set. */
+export interface BridgeCosts {
+  low: number | null;
+  cap: number;
+  moreCap: number;
+}
+
+export const fetchBridgeCosts = async (
+  journeyId: string,
+): Promise<BridgeCosts> =>
+  (
+    await answer(`/api/journeys/${encodeURIComponent(journeyId)}/bridge-costs`)
+  ).json();
+
+/** What Write the bridge streams: each stone's `writing`, what exploring it streams, then its `written`. */
+export type BridgeWriteEvent =
+  | ConceptEvent
+  | { type: "writing"; conceptId: string }
+  | { type: "written"; conceptId: string };
+
+/** Explores a Bridge's Unexplored stones in order, each once the one before is saved. Throws as askAbout does. */
+export async function* writeTheBridge(
+  journeyId: string,
+  bridgeId: string,
+  signal: AbortSignal,
+): AsyncGenerator<BridgeWriteEvent> {
+  const response = await answer(
+    `/api/journeys/${encodeURIComponent(journeyId)}/bridges/${encodeURIComponent(bridgeId)}/write`,
+    { method: "POST", signal },
+  );
+  yield* eventsOf(response, signal) as AsyncGenerator<BridgeWriteEvent>;
 }
 
 /** Removes a Bridge and everything grown from it, putting its Loose topic back in the tray. */

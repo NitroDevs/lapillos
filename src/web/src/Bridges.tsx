@@ -1,9 +1,11 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   addLooseTopic,
   ConceptError,
   deleteLooseTopic,
+  fetchBridgeCosts,
   RefusedError,
+  type BridgeCosts,
   type BridgeReach,
   type BridgeView,
   type ConceptView,
@@ -35,14 +37,37 @@ const further = (reach: BridgeReach): BridgeReach | null =>
 
 /** What happened to the last Bridge asked for, shown under its topic until the reader moves on. */
 export type Bridging =
-  | { looseId: string; steps: string[] }
+  /** `spent`: what this try has cost so far, in US dollars. */
+  | { looseId: string; steps: string[]; spent: number }
   | {
       looseId: string;
       noBridge: string;
       from: string | null;
       reach: BridgeReach;
     }
-  | { looseId: string; error: string };
+  | { looseId: string; error: string }
+  /** The try spent its cap with no Bridge: one more may be asked for, with the same choices. */
+  | {
+      looseId: string;
+      capReached: { spent: number; more: number };
+      from: string | null;
+      reach: BridgeReach;
+      replacing?: BridgeView;
+    };
+
+/** A small sum in US dollars as a reader thinks of it: 3¢ under a dollar, never less than 1¢; $1.20 from a dollar. */
+export const cents = (dollars: number) =>
+  dollars < 1
+    ? `${Math.max(1, Math.round(dollars * 100))}¢`
+    : `$${dollars.toFixed(2)}`;
+
+/** What a try has cost so far, after its latest step, where a price is set. */
+export const spentSoFar = (spent: number) =>
+  spent > 0 ? ` (${cents(spent)} so far)` : "";
+
+/** The question put once a try reaches its cap. */
+const moreQuestion = (more: number) =>
+  `It needs more thinking to find this one. Let it spend up to ${cents(more)} more?`;
 
 interface BuildProps {
   journeyId: string;
@@ -57,6 +82,10 @@ interface BuildProps {
     reach: BridgeReach,
     from: string | null,
   ) => void;
+  /** One more try, after the first reached its cap. */
+  onMore: () => void;
+  /** No more try: what the first found is let go. */
+  onNoMore: () => void;
   /** Told of the Loose topics as the server has them after a change. */
   onChanged: (looseTopics: LooseTopicView[]) => void;
   /** A name typed for a new topic is explored on the map already: it is opened instead. */
@@ -80,6 +109,8 @@ export function BuildBridge({
   isOwner,
   bridging,
   onBridge,
+  onMore,
+  onNoMore,
   onChanged,
   onOnMap,
   choose = null,
@@ -288,12 +319,31 @@ export function BuildBridge({
                       aria-live="polite"
                     >
                       {busy.steps.map((s, i) => (
-                        <li key={i}>{s}</li>
+                        <li key={i}>
+                          {s}
+                          {i === busy.steps.length - 1 &&
+                            spentSoFar(busy.spent)}
+                        </li>
                       ))}
                       {busy.steps.length === 0 && <li>Starting…</li>}
                     </ol>
+                  ) : busy && "capReached" in busy ? (
+                    <div
+                      className="bridge-more"
+                      role="group"
+                      aria-label={`One more try at ${loose.name}`}
+                    >
+                      <p>{moreQuestion(busy.capReached.more)}</p>
+                      <div className="tray-actions">
+                        <button onClick={onMore}>Let it</button>
+                        <button className="link" onClick={onNoMore}>
+                          No
+                        </button>
+                      </div>
+                    </div>
                   ) : choosing === loose.id ? (
                     <BridgePanel
+                      journeyId={journeyId}
                       at={at}
                       start={
                         busy && "noBridge" in busy
@@ -371,11 +421,13 @@ export function BuildBridge({
 
 /** Where a Bridge starts, and how far it may reach. */
 function BridgePanel({
+  journeyId,
   at,
   start,
   onBridge,
   onCancel,
 }: {
+  journeyId: string;
   at: Concept | null;
   /** Where to begin, after a try that found no bridge. */
   start: { reach: BridgeReach; from: string | null } | null;
@@ -387,6 +439,22 @@ function BridgePanel({
     !!start?.from && start.from === at?.id,
   );
   const chosen = REACHES.find((r) => r.reach === reach)!;
+  const [costs, setCosts] = useState<BridgeCosts | null>(null);
+  useEffect(() => {
+    let gone = false;
+    fetchBridgeCosts(journeyId)
+      .then((c) => !gone && setCosts(c))
+      // Without it, the button says only that it is a few cents.
+      .catch(console.warn);
+    return () => {
+      gone = true;
+    };
+  }, [journeyId]);
+  const cost = !costs
+    ? "usually a few cents"
+    : costs.low === null
+      ? `up to ${cents(costs.cap)}`
+      : `about ${cents(costs.low)} to ${cents(costs.cap)}`;
   return (
     <form
       className="bridge-panel"
@@ -446,7 +514,9 @@ function BridgePanel({
         <p className="reach-says">{chosen.says}</p>
       </fieldset>
       <div className="tray-actions">
-        <button title="Planning a Bridge is one call to the AI, which thinks harder than when writing: usually a few cents.">
+        <button
+          title={`Planning a Bridge asks the AI, which thinks harder than when writing: ${cost}.`}
+        >
           Bridge it
         </button>
         <button type="button" className="link" onClick={onCancel}>
@@ -474,7 +544,22 @@ export function BridgeBar({
   grown,
   readerId,
   status,
+  canWrite,
+  writing,
+  onWrite,
+  more,
+  onMore,
+  onNoMore,
 }: {
+  /** Some of its stones are still Unexplored, and the reader may write them. */
+  canWrite: boolean;
+  /** Write the bridge is running for it, for this reader or another. */
+  writing: boolean;
+  onWrite: () => void;
+  /** Try another spent its cap with no Bridge: what one more try may spend. */
+  more: { spent: number; more: number } | null;
+  onMore: () => void;
+  onNoMore: () => void;
   /** Hides the bar until the reader leaves this Bridge. */
   onClose: () => void;
   /** What became of asking for another: its latest step, or why there was none. */
@@ -543,39 +628,59 @@ export function BridgeBar({
               {asker}
             </span>
           </p>
-          {(canAsk || canRemove) && (
-            <div className="bridge-actions">
-              {canAsk && (
-                <>
+          {more ? (
+            <div className="bridge-more" role="group" aria-label="One more try">
+              <p>{moreQuestion(more.more)}</p>
+              <div className="bridge-actions">
+                <button onClick={onMore}>Let it</button>
+                <button onClick={onNoMore}>No</button>
+              </div>
+            </div>
+          ) : (
+            (canAsk || canRemove || canWrite || writing) && (
+              <div className="bridge-actions">
+                {(canWrite || writing) && (
                   <button
+                    className="write-bridge"
                     disabled={working}
-                    onClick={() => onTryAnother(bridge.reach)}
+                    onClick={onWrite}
+                    title="Explores each of its topics in turn, from the first to the last, each knowing its neighbours."
                   >
-                    Try another
+                    {writing ? "Writing the bridge…" : "Write the bridge"}
                   </button>
-                  {wider && (
+                )}
+                {canAsk && (
+                  <>
                     <button
                       disabled={working}
-                      onClick={() => onTryAnother(wider)}
+                      onClick={() => onTryAnother(bridge.reach)}
                     >
-                      Reach further
+                      Try another
                     </button>
-                  )}
-                </>
-              )}
-              {canRemove && (
-                <button
-                  className="remove"
-                  disabled={working}
-                  onClick={onRemove}
-                >
-                  <svg viewBox="0 0 16 16" aria-hidden="true">
-                    <path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.8 6.5v5M9.2 6.5v5" />
-                  </svg>
-                  Remove bridge
-                </button>
-              )}
-            </div>
+                    {wider && (
+                      <button
+                        disabled={working}
+                        onClick={() => onTryAnother(wider)}
+                      >
+                        Reach further
+                      </button>
+                    )}
+                  </>
+                )}
+                {canRemove && (
+                  <button
+                    className="remove"
+                    disabled={working}
+                    onClick={onRemove}
+                  >
+                    <svg viewBox="0 0 16 16" aria-hidden="true">
+                      <path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.8 6.5v5M9.2 6.5v5" />
+                    </svg>
+                    Remove bridge
+                  </button>
+                )}
+              </div>
+            )
           )}
           {status && (
             <p className="bridge-status" role="status">

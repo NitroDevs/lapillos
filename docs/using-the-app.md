@@ -331,15 +331,23 @@ any other and its stones close up, now Related Topics like the rest (at once whe
 cemented Bridge can't be swapped for another; it goes as any branch does, by deleting a Concept, which still puts its
 Loose topic back in Build a bridge. When the model finds
 no bridge, the panel stays open and says why, offering **Reach further** when it can reach further still, and **Try
-again…** to start from another stone.
+again…** to start from another stone. **Bridge it** says, when pointed at, what a Bridge may cost: "about 1¢ to 10¢",
+from `GET .../bridge-costs`, or only the cap where the model writing now has no price set. Each step shows what the try
+has spent so far, where a price is set. A try that spends its cap with no Bridge asks once: "It needs more thinking to
+find this one. Let it spend up to 30¢ more?" **Let it** asks for one more try with the same choices, which ends in a
+Bridge or in why there is none; **No** lets it go.
 
-With the cursor on a stone of a Bridge not cemented yet, a bar at the bottom right names where it goes from and
-to, and who asked for it when that wasn't the reader, with buttons below. Its close button hides it until the cursor
-leaves that Bridge: **Try another** asks for another Bridge in its place, at the same
-reach, and **Reach further** at a further one. **Remove bridge**, in red at the far end, takes it off the map, puts its
+With the cursor on a stone of a Bridge not cemented yet, or of a cemented one with stones still Unexplored, a bar at
+the bottom right names where it goes from and to, and who asked for it when that wasn't the reader, with buttons below.
+Its close button hides it until the cursor leaves that Bridge. **Write the bridge**, filled, explores its Unexplored
+stones in turn, each shown as it is written as exploring it would be; the bar stays while it runs, saying "Writing the
+bridge…", and goes once nothing is left to write, or stays to say why a stone failed. A second reader, or a reload,
+sees it running from the Bridge's `writing`. **Try another** asks for another Bridge in its place, at the same
+reach, and **Reach further** at a further one; when that spends its cap, the bar asks the same one question as the
+panel. **Remove bridge**, in red at the far end, takes it off the map, puts its
 Loose topic back in Build a bridge and leaves the reader on the map at the stone it started from, first asking when
 stones have grown from it. If another reader explored one of its stones first, the bar stays to say so in the server's
-words, with no buttons, and the map catches up.
+words, keeping only Write the bridge, and the map catches up. A cemented Bridge's bar has only Write the bridge.
 Its reach sets how many Hops a Bridge aims for: `close` 1 to 2, `middling` 2 to 4 (the default) and `far` 4 to 6, as
 the settings `Bridge:Reach:Close`, `Bridge:Reach:Middling` and `Bridge:Reach:Far` say, such as `2-4`, at most 8. The most is a limit and the least
 only an aim: a Loose topic nearer than that gets a shorter Bridge, never one padded with another name for it. The

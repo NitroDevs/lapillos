@@ -2,7 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 
 // Build a bridge: topics named apart from the map wait in a panel beside it until a Bridge joins them to it. The
 // scripted model bridges through its volcano topics, with "leads to" on every hop, and finds no bridge to a name with
-// "nowhere" in it.
+// "nowhere" in it. A name with "elusive" in it spends the first try's cap and is bridged by one more try; one with
+// "unreachable" is bridged by neither.
 
 const unique = () => `x${Date.now().toString(36)}`;
 const card = (page: Page) => page.locator('article.card[aria-hidden="false"]');
@@ -122,7 +123,7 @@ test("when there is no bridge, it says so and offers to reach further", async ({
   ).toHaveCount(0);
 });
 
-test("exploring any stone of a Bridge cements it: its stones become ordinary topics, with no bar", async ({
+test("exploring any stone of a Bridge cements it: its stones become ordinary topics, its bar only offering to write the rest", async ({
   page,
 }) => {
   await startJourney(page, `Gneiss ${unique()}`);
@@ -146,13 +147,103 @@ test("exploring any stone of a Bridge cements it: its stones become ordinary top
   await expect(page.locator(".stone[data-bridge]")).toHaveCount(0);
   await expect(page.locator(".branch[data-bridge]")).toHaveCount(0);
   await expect(page.locator(".hop-label:not([data-gone])")).toHaveCount(0);
-  await page.locator(".stone", { hasText: name }).hover();
+  // It can't be swapped or removed now, but its other topics can still be written.
+  const bar = page.getByRole("region", { name: "Bridge", exact: true });
+  await expect(
+    bar.getByRole("button", { name: "Write the bridge" }),
+  ).toBeVisible();
+  await expect(
+    bar.getByRole("button", { name: /^(Try another|Remove bridge)$/ }),
+  ).toHaveCount(0);
+});
+
+test("Write the bridge explores each of its topics in turn, and the bar goes once all are written", async ({
+  page,
+}) => {
+  await startJourney(page, `Obsidian ${unique()}`);
+  await openPanel(page);
+  const name = `Glassblowing ${unique()}`;
+  await addLoose(page, name);
+  await topics(page).getByRole("button", { name: "Bridge it" }).click();
+  const bar = page.getByRole("region", { name: "Bridge", exact: true });
+  await expect(bar).toContainText(`to ${name}`);
+  const count = await page.locator(".stone[data-bridge]").count();
+  expect(count).toBeGreaterThan(1);
+
+  await bar.getByRole("button", { name: "Write the bridge" }).click();
+
+  // Every stone is written, the topic at its end too, and with nothing left to write the bar goes.
+  await expect(bar).toHaveCount(0);
+  await expect(page.locator(".stone[data-bridge]")).toHaveCount(0);
+  await page.locator(".stone", { hasText: name }).click();
+  await expect(card(page).getByRole("status")).toHaveText("Reading");
+  await expect(card(page).locator(".text")).not.toBeEmpty();
+
+  // After a reload too.
+  await page.reload();
+  await expect(card(page).getByRole("status")).toHaveText("Reading");
   await expect(
     page.getByRole("region", { name: "Bridge", exact: true }),
   ).toHaveCount(0);
 });
 
-test("a Bridge another tab has cemented can't be removed: the bar says why, and keeps no buttons", async ({
+test("a try that spends its cap asks once to think more, and one more try finds the bridge", async ({
+  page,
+}) => {
+  await startJourney(page, `Pumice ${unique()}`);
+  await openPanel(page);
+  const name = `Elusive caldera ${unique()}`;
+  await addLoose(page, name);
+
+  // With no price set for the scripted model, the estimate is only the cap.
+  await expect(
+    topics(page).getByRole("button", { name: "Bridge it" }),
+  ).toHaveAttribute("title", /up to 10¢\.$/);
+  await topics(page).getByRole("button", { name: "Bridge it" }).click();
+
+  const more = topics(page).getByRole("group", {
+    name: `One more try at ${name}`,
+  });
+  await expect(more).toContainText(
+    "It needs more thinking to find this one. Let it spend up to 30¢ more?",
+  );
+  await expect(page.locator(".stone", { hasText: name })).toHaveCount(0);
+  await more.getByRole("button", { name: "Let it" }).click();
+
+  await expect(page.locator(".stone", { hasText: name })).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Bridge", exact: true }),
+  ).toContainText(`to ${name}`);
+});
+
+test("one more try that finds no bridge either says so, and No lets the first try go", async ({
+  page,
+}) => {
+  await startJourney(page, `Tuff ${unique()}`);
+  await openPanel(page);
+  const name = `Unreachable crater ${unique()}`;
+  await addLoose(page, name);
+  await topics(page).getByRole("button", { name: "Bridge it" }).click();
+  const more = topics(page).getByRole("group", {
+    name: `One more try at ${name}`,
+  });
+  await more.getByRole("button", { name: "Let it" }).click();
+  await expect(topics(page).getByRole("alert")).toContainText(
+    "Even with more room to think",
+  );
+  await expect(more).toHaveCount(0);
+
+  // Asked again, it reaches its cap again; No puts the topic back as it was.
+  await topics(page).getByRole("button", { name: "Try again…" }).click();
+  await topics(page).getByRole("button", { name: "Bridge it" }).click();
+  await more.getByRole("button", { name: "No" }).click();
+  await expect(more).toHaveCount(0);
+  await expect(
+    topics(page).getByRole("button", { name: "Bridge it" }),
+  ).toBeVisible();
+});
+
+test("a Bridge another tab has cemented can't be removed: the bar says why, and keeps only Write the bridge", async ({
   page,
   context,
 }) => {
@@ -179,6 +270,10 @@ test("a Bridge another tab has cemented can't be removed: the bar says why, and 
   await expect(bar.getByRole("button", { name: "Remove bridge" })).toHaveCount(
     0,
   );
+  await expect(bar.getByRole("button", { name: "Try another" })).toHaveCount(0);
+  await expect(
+    bar.getByRole("button", { name: "Write the bridge" }),
+  ).toBeVisible();
   await expect(page.locator(".stone[data-bridge]")).toHaveCount(0);
   await bar.getByRole("button", { name: /^Close/ }).click();
   await expect(bar).toHaveCount(0);
