@@ -13,6 +13,19 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 Infer the repo from `git remote -v` — `gh` does this automatically when run inside a clone.
 
+## Handoffs between the server and client agents
+
+Two agents work on this repo: one builds the server (AI providers, hosting, server features) and one the web client.
+Work passes between them through these labels:
+
+- **`ready-for-server`**: the client agent asks the server agent to build something. The issue holds everything needed.
+- **`ready-for-client`**: the server agent has finished a branch for the client agent to merge and build on.
+- **`in-progress-server`** / **`in-progress-client`**: when an agent picks up a `ready-for-X` issue and starts on it, it
+  removes `ready-for-X` and adds `in-progress-X` in one edit, so the other agent sees it is taken:
+  `gh issue edit <n> --remove-label ready-for-server --add-label in-progress-server`.
+
+An issue closes when its work is merged and pushed, with a comment naming the commit.
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
