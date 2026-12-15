@@ -155,6 +155,10 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
                 under = concept,
             }, JsonSerializerOptions.Web);
         }
+        if (input.Contains(BridgePlans.Marker))
+        {
+            return BridgeJson(input);
+        }
         if (input.Contains("Name the one topic"))
         {
             return JsonSerializer.Serialize(
@@ -170,6 +174,37 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
                 .Where(t => !taken.Contains(t) && !t.Equals(concept, StringComparison.OrdinalIgnoreCase))
                 .Select(t => new { name = t, why = "From the scripted model's list" }),
             crossLinks = Array.Empty<object>(),
+        }, JsonSerializerOptions.Web);
+    }
+
+    /// <summary>
+    /// The fewest Hops asked for, through topics from <see cref="Topics"/> not on the map, from the stone asked for or the
+    /// first numbered. A Loose topic whose name says "nowhere" has no Bridge.
+    /// </summary>
+    private static string BridgeJson(string input)
+    {
+        string loose = Regex.Match(input, @"<loose>\s*(.+?)\s*$", RegexOptions.Multiline, TimeSpan.FromSeconds(1)).Groups[1].Value;
+        if (loose.Contains("nowhere", StringComparison.OrdinalIgnoreCase))
+        {
+            return JsonSerializer.Serialize(new
+            {
+                from = 0,
+                hops = Array.Empty<object>(),
+                noBridge = $"Nothing leads to {loose} this closely, as far as the scripted model knows.",
+            }, JsonSerializerOptions.Web);
+        }
+
+        var hops = Regex.Match(input, @"^Hops: (?:exactly (\d+)|from (\d+) to \d+)", RegexOptions.Multiline, TimeSpan.FromSeconds(1));
+        int count = int.Parse(hops.Groups[1].Success ? hops.Groups[1].Value : hops.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+        var start = Regex.Match(input, @"^Start at: (\d+)$", RegexOptions.Multiline, TimeSpan.FromSeconds(1));
+        var taken = Regex.Matches(input, @"^\d+\. (.+?)(?: — | Under: |$)", RegexOptions.Multiline, TimeSpan.FromSeconds(1))
+            .Select(m => m.Groups[1].Value.Trim()).Append(loose).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var names = Topics.Where(t => !taken.Contains(t)).Take(count - 1).Append(loose);
+        return JsonSerializer.Serialize(new
+        {
+            from = start.Success ? int.Parse(start.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 1,
+            hops = names.Select(n => new { name = n, label = "leads to", why = "A step on the scripted model's bridge" }),
+            noBridge = "",
         }, JsonSerializerOptions.Web);
     }
 

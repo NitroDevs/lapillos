@@ -11,14 +11,51 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Lapillos.Migrations;
 
 [DbContext(typeof(LapillosDb))]
-[Migration("20261215010640_CreateJourneys")]
-partial class _20261215010640_CreateJourneys
+[Migration("20261215021541_CreateJourneys")]
+partial class _20261215021541_CreateJourneys
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder.HasAnnotation("ProductVersion", "11.0.1");
+
+        modelBuilder.Entity("Lapillos.Bridge", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("FromId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("JourneyId")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid?>("PersonId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Reach")
+                    .IsRequired()
+                    .HasMaxLength(10)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Reader")
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("FromId");
+
+                b.HasIndex("JourneyId");
+
+                b.HasIndex("PersonId");
+
+                b.ToTable("Bridges");
+            });
 
         modelBuilder.Entity("Lapillos.Chat", b =>
             {
@@ -101,10 +138,20 @@ partial class _20261215010640_CreateJourneys
                     .HasMaxLength(40)
                     .HasColumnType("TEXT");
 
+                b.Property<Guid?>("BridgeId")
+                    .HasColumnType("TEXT");
+
                 b.Property<DateTime?>("ExploredAt")
                     .HasColumnType("TEXT");
 
+                b.Property<string>("HopLabel")
+                    .HasMaxLength(60)
+                    .HasColumnType("TEXT");
+
                 b.Property<Guid>("JourneyId")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid?>("LooseTopicId")
                     .HasColumnType("TEXT");
 
                 b.Property<string>("Name")
@@ -155,10 +202,16 @@ partial class _20261215010640_CreateJourneys
 
                 b.HasKey("Id");
 
+                b.HasIndex("BridgeId");
+
                 b.HasIndex("JourneyId")
                     .IsUnique()
                     .HasDatabaseName("IX_Concepts_OneRoot")
                     .HasFilter("ParentId IS NULL");
+
+                b.HasIndex("LooseTopicId")
+                    .IsUnique()
+                    .HasFilter("LooseTopicId IS NOT NULL");
 
                 b.HasIndex("ParentId");
 
@@ -410,6 +463,47 @@ partial class _20261215010640_CreateJourneys
                 b.HasIndex("Sharing", "UpdatedAt");
 
                 b.ToTable("Journeys");
+            });
+
+        modelBuilder.Entity("Lapillos.LooseTopic", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("JourneyId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(60)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("NameKey")
+                    .IsRequired()
+                    .HasMaxLength(60)
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid?>("PersonId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Reader")
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Why")
+                    .HasMaxLength(80)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("JourneyId");
+
+                b.HasIndex("PersonId");
+
+                b.ToTable("LooseTopics");
             });
 
         modelBuilder.Entity("Lapillos.ModelCall", b =>
@@ -813,6 +907,28 @@ partial class _20261215010640_CreateJourneys
                 b.ToTable("Visits");
             });
 
+        modelBuilder.Entity("Lapillos.Bridge", b =>
+            {
+                b.HasOne("Lapillos.Concept", "From")
+                    .WithMany()
+                    .HasForeignKey("FromId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Lapillos.KnowledgeJourney", null)
+                    .WithMany("Bridges")
+                    .HasForeignKey("JourneyId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Lapillos.Person", null)
+                    .WithMany()
+                    .HasForeignKey("PersonId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.Navigation("From");
+            });
+
         modelBuilder.Entity("Lapillos.Chat", b =>
             {
                 b.HasOne("Lapillos.Concept", null)
@@ -844,11 +960,21 @@ partial class _20261215010640_CreateJourneys
 
         modelBuilder.Entity("Lapillos.Concept", b =>
             {
+                b.HasOne("Lapillos.Bridge", null)
+                    .WithMany()
+                    .HasForeignKey("BridgeId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
                 b.HasOne("Lapillos.KnowledgeJourney", null)
                     .WithMany("Concepts")
                     .HasForeignKey("JourneyId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+
+                b.HasOne("Lapillos.LooseTopic", null)
+                    .WithMany()
+                    .HasForeignKey("LooseTopicId")
+                    .OnDelete(DeleteBehavior.NoAction);
 
                 b.HasOne("Lapillos.Concept", "Parent")
                     .WithMany()
@@ -972,6 +1098,20 @@ partial class _20261215010640_CreateJourneys
                     .HasForeignKey("OwnerId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
+            });
+
+        modelBuilder.Entity("Lapillos.LooseTopic", b =>
+            {
+                b.HasOne("Lapillos.KnowledgeJourney", null)
+                    .WithMany("LooseTopics")
+                    .HasForeignKey("JourneyId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Lapillos.Person", null)
+                    .WithMany()
+                    .HasForeignKey("PersonId")
+                    .OnDelete(DeleteBehavior.Restrict);
             });
 
         modelBuilder.Entity("Lapillos.ModelCall", b =>
@@ -1235,9 +1375,13 @@ partial class _20261215010640_CreateJourneys
 
         modelBuilder.Entity("Lapillos.KnowledgeJourney", b =>
             {
+                b.Navigation("Bridges");
+
                 b.Navigation("Concepts");
 
                 b.Navigation("CrossLinks");
+
+                b.Navigation("LooseTopics");
 
                 b.Navigation("Readings");
 

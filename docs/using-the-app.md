@@ -192,7 +192,7 @@ same name can be explored again later, and is written afresh.
 
 | Request | What it does |
 | --- | --- |
-| `DELETE /api/journeys/{id}/concepts/{conceptId}` | Deletes the Concept and its branch. Returns `deleted`, the ids of every Concept that went, the one asked for first, and `openId`, the Concept it grew from. `409` with `conceptIsRoot` for the starting Concept, `409` with `conceptBusy` while any of the branch is being written; owner only. |
+| `DELETE /api/journeys/{id}/concepts/{conceptId}` | Deletes the Concept and its branch. Returns `deleted`, the ids of every Concept that went, the one asked for first, `openId`, the Concept it grew from, and `returned`, the Loose topics that went back to the tray. `409` with `conceptIsRoot` for the starting Concept, `409` with `conceptBusy` while any of the branch is being written; owner only. |
 
 In the web app:
 
@@ -299,6 +299,45 @@ In the web app:
 - **A journey started from a Chat** has "Started from Lava, in Volcanoes" on its Start's card, opening that journey at
   that Concept.
 - **The library** needs nothing new: the new journey is in Mine like any other.
+
+## Loose topics and Bridges
+
+A Loose topic is a topic a reader names apart from the map, to join to it later. It waits in the tray beside the map,
+costing nothing, until someone who may add to the journey asks the model for a Bridge to it: a short chain of new
+Concepts from an explored Concept on the map, one stone for each Hop but the last, which is the Loose topic itself.
+Each Hop's label reads as a sentence from the stone before to the next. The stones join the map Unexplored, and are
+explored like any Related Topic; exploring one whose name is explored elsewhere by then leads to that Concept. A Loose
+topic stays its maker's, wherever it is.
+
+Its reach sets how many Hops a Bridge may have: `close` 1 to 2, `middling` 2 to 4 (the default) and `far` 4 to 6, as
+the settings `Bridge:Reach:Close`, `Bridge:Reach:Middling` and `Bridge:Reach:Far` say, such as `2-4`, at most 8. The
+model thinks harder about a Bridge than about writing: `Bridge:Effort` (`Low`, `Medium`, the default, or `High`) and
+`Bridge:MaxOutputTokens` (16,000 by default) set how much. Planning one is a call of its own kind in Costs, `bridge`,
+counted at the stone it starts from, and takes one permit of the writing limit. It finishes, and is saved, if the
+reader leaves, and gives up after three minutes.
+
+Removing a Bridge takes its stones and everything grown from them off the map, and puts its Loose topic back in the
+tray. Deleting any Concept above a Loose topic does the same. The Owner can always remove a Bridge; whoever asked for
+it can while none of its stones is explored and nothing has grown from them. A Loose topic in the tray can be deleted
+by its maker or the Owner. A journey's file keeps its Loose topics, in the tray or not, and its Bridges; its public
+link shows a Bridge's stones only where something explored lies beyond them, and never the tray.
+
+A journey has `looseTopics`, its tray: the Loose topics no Concept points at, oldest first, each with `id`, `name`,
+`why`, `reader`, `readerId` and `createdAt`. Empty to those who can only read. It has `bridges` too, each with `id`,
+`fromId` (the Concept it starts from), `readerId`, `reader`, `reach` and `createdAt`. A Concept on a Bridge has
+`bridgeId` and `hopLabel` (how the stone before leads to it), and the Loose topic at its end `looseTopicId` too, with
+`origin` `Bridge` or `Loose`. Replay's history has `bridged`: each stone, `{ conceptId, bridgeId, at }`, when its Bridge
+was made.
+
+| Request | What it does |
+| --- | --- |
+| `POST /api/journeys/{id}/loose-topics` | `{ name, why? }` puts a topic in the tray: `201` with it, or `200` with the one of that name already there. `409` with `alreadyOnMap` and `conceptId` when a Concept of that name is explored, `409` with `trayFull` at 50, `400` with `looseTopicInvalid` for a name or reason that isn't one short line. Calls no model. |
+| `DELETE /api/journeys/{id}/loose-topics/{looseId}` | Deletes a Loose topic in the tray: `204`. `409` with `looseTopicJoined` once it is on the map, `409` with `bridging` while a Bridge to it is being made, `403` with `ownerOnly` for anyone but its maker and the Owner. |
+| `POST /api/journeys/{id}/loose-topics/{looseId}/bridge` | `{ reach?, from?, replacing? }` asks for a Bridge, from the explored Concept `from`, or from where the model picks. Streams `step` lines (`{ text }`), then `bridged` (`{ bridgeId, concepts, replaced }`: the new Concepts, from the start to the Loose topic, already saved) or `noBridge` (`{ reason }`), then `done`, or `error`. With `replacing`, the Bridge that ends on this Loose topic now, Try another: the old one goes only once the new one is saved, and `replaced` names it. `409` with `looseTopicJoined` when it is on the map and nothing is replaced, `409` with `bridging` while one is being made, `409` with `alreadyOnMap` and `conceptId`, `400` with `fromInvalid` for a start that isn't explored, `403` with `ownerOnly` to replace a Bridge that isn't the reader's to remove. |
+| `DELETE /api/journeys/{id}/bridges/{bridgeId}` | Removes a Bridge: as deleting a Concept answers, with `returned`, the Loose topics back in the tray. `403` with `ownerOnly`, `409` with `conceptBusy` while any of it is being written. |
+
+Deleting a Concept answers with `returned` too. Every change here answers `423` with `locked` while someone else holds
+the journey's lock.
 
 ## Default Sources
 

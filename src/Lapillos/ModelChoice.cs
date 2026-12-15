@@ -117,6 +117,9 @@ public class ModelChoice : ILanguageModel
     public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct) =>
         ForRequest().GetJsonAsync(instructions, input, jsonSchema, ct);
 
+    public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, Thinking thinking, CancellationToken ct) =>
+        ForRequest().GetJsonAsync(instructions, input, jsonSchema, thinking, ct);
+
     public Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, CancellationToken ct) =>
         ForRequest().GetJsonAsync(instructions, input, picture, jsonSchema, ct);
 
@@ -291,6 +294,9 @@ public class ModelChoice : ILanguageModel
 
         public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct) =>
             Heard(() => writer.GetJsonAsync(instructions, input, jsonSchema, ct));
+
+        public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, Thinking thinking, CancellationToken ct) =>
+            Heard(() => writer.GetJsonAsync(instructions, input, jsonSchema, thinking, ct));
 
         public Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, CancellationToken ct) =>
             Heard(() => writer.GetJsonAsync(instructions, input, picture, jsonSchema, ct));

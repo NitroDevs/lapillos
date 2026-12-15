@@ -17,7 +17,8 @@ namespace Lapillos;
 public record JourneyExport(
     string Format, int Version, DateTime ExportedAt, JourneyExport.JourneyPart Journey,
     IReadOnlyList<JourneyExport.ConceptPart> Concepts, IReadOnlyList<JourneyExport.CrossLinkPart> CrossLinks,
-    IReadOnlyList<JourneyExport.VisitPart> Visits)
+    IReadOnlyList<JourneyExport.VisitPart> Visits, IReadOnlyList<JourneyExport.LooseTopicPart>? LooseTopics = null,
+    IReadOnlyList<JourneyExport.BridgePart>? Bridges = null)
 {
     public const string FormatName = "lapillos-journey";
     /// <summary>The version a file is exported with: the same number as the database's.</summary>
@@ -26,7 +27,7 @@ public record JourneyExport(
     /// The oldest version an import still reads. Version 6 added who thought of a Concept, and 7 the provider of the model
     /// that wrote a Section. Version 8 changed only the database, so its files are shaped as 7's are. Version 9 lists each
     /// journey's and Section's Sources by id, and gives every Passage the same fields whatever its Source. Version 10 adds
-    /// the item of an explorable Source a Concept is tied to.
+    /// the item of an explorable Source a Concept is tied to. Version 26 adds Loose topics and Bridges.
     /// </summary>
     public const int OldestReadable = 5;
 
@@ -61,10 +62,25 @@ public record JourneyExport(
     /// <param name="Status">Unexplored or Reading. Text still being written is not saved, so it is not here.</param>
     /// <param name="Reader">The reader who thought of it, when one was named. Not in version 5.</param>
     /// <param name="OtherNames">Other names it is known by, as the model gave them. Not before version 18.</param>
+    /// <param name="BridgeId">The Bridge it is a stone of, if it is one. Not before version 26.</param>
+    /// <param name="HopLabel">How the Concept above it leads to it, on a Bridge. Not before version 26.</param>
+    /// <param name="LooseTopicId">The Loose topic it is, at the end of its Bridge. Not before version 26.</param>
     public record ConceptPart(
         string Id, string Name, string Why, string? ParentId, ConceptOrigin Origin, int Side, int Tone, ExplorationStatus Status, string Summary,
         DateTime SuggestedAt, DateTime? ExploredAt, DateTime? OpenedAt, IReadOnlyList<SectionPart> Sections, string? Reader = null,
-        ConceptAnchor? Anchor = null, IReadOnlyList<string>? OtherNames = null);
+        ConceptAnchor? Anchor = null, IReadOnlyList<string>? OtherNames = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BridgeId = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? HopLabel = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LooseTopicId = null);
+
+    /// <summary>A topic named apart from the map: in the tray, or the Concept that points at it. Not before version 26.</summary>
+    /// <param name="Reader">The reader who named it, when one was named.</param>
+    public record LooseTopicPart(string Id, string Name, string? Why, string? Reader, DateTime CreatedAt);
+
+    /// <summary>A Bridge from an explored Concept to a Loose topic. Its stones say which they are. Not before version 26.</summary>
+    /// <param name="FromId">The Concept its first stone hangs from.</param>
+    /// <param name="Reader">The reader who asked for it, when one was named.</param>
+    public record BridgePart(string Id, string FromId, BridgeReach Reach, string? Reader, DateTime CreatedAt);
 
     /// <param name="Model">The AI model that wrote it.</param>
     /// <param name="Wikipedia">What Wikipedia gave it.</param>
@@ -146,6 +162,8 @@ public record JourneyExport(
             .Include(j => j.Visits.Where(v => v.PersonId == personId))
             .Include(j => j.Readings.Where(r => r.PersonId == personId))
             .Include(j => j.CrossLinks.OrderBy(l => l.Id))
+            .Include(j => j.LooseTopics.OrderBy(l => l.CreatedAt))
+            .Include(j => j.Bridges.OrderBy(b => b.CreatedAt))
             .AsSplitQuery()
             .SingleOrDefaultAsync(j => j.Id == journeyId, ct);
         return journey is null ? null : Of(journey, now, personalText, personId);
@@ -172,10 +190,15 @@ public record JourneyExport(
                 View.Of(s.Media)))],
             c.Reader,
             c.Anchor,
-            c.OtherNames.Count == 0 ? null : c.OtherNames))],
+            c.OtherNames.Count == 0 ? null : c.OtherNames,
+            c.BridgeId is { } bridgeId ? $"b{bridgeId:N}" : null,
+            c.HopLabel,
+            c.LooseTopicId is { } looseId ? $"t{looseId:N}" : null))],
         [.. journey.CrossLinks.Select(l => new CrossLinkPart(
             $"l{l.Id}", View.Id(l.From), View.Id(l.To), l.Label, $"{l.From.Name} {l.Label} {l.To.Name}", l.CreatedAt))],
-        [.. journey.Visits.Where(v => v.PersonId == (personId ?? journey.OwnerId)).OrderBy(v => v.Id).Select(v => new VisitPart(View.Id(v.Concept), v.At))]);
+        [.. journey.Visits.Where(v => v.PersonId == (personId ?? journey.OwnerId)).OrderBy(v => v.Id).Select(v => new VisitPart(View.Id(v.Concept), v.At))],
+        [.. journey.LooseTopics.OrderBy(l => l.CreatedAt).Select(l => new LooseTopicPart($"t{l.Id:N}", l.Name, l.Why, l.Reader, l.CreatedAt))],
+        [.. journey.Bridges.OrderBy(b => b.CreatedAt).Select(b => new BridgePart($"b{b.Id:N}", View.Id(b.From), b.Reach, b.Reader, b.CreatedAt))]);
 
     /// <summary>
     /// A name for the downloaded file, from the starting Concept and the day, such as

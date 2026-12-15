@@ -55,7 +55,10 @@ public class ChatClientLanguageModel(
         StreamTextAsync(instructions, parts, null, ct);
 
     public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct) =>
-        GetJsonAsync(instructions, input, jsonSchema, null, ct);
+        GetJsonAsync(instructions, input, jsonSchema, (Action<ModelUsage>?)null, ct);
+
+    public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, Thinking thinking, CancellationToken ct) =>
+        GetJsonAsync(instructions, Messages(input), jsonSchema, null, ct, thinking);
 
     public Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, CancellationToken ct) =>
         GetJsonAsync(instructions, Messages(input, picture), jsonSchema, null, ct);
@@ -113,9 +116,10 @@ public class ChatClientLanguageModel(
         GetJsonAsync(instructions, Messages(input), jsonSchema, used, ct);
 
     private async Task<string> GetJsonAsync(
-        string instructions, ChatMessage[] messages, string jsonSchema, Action<ModelUsage>? used, CancellationToken ct)
+        string instructions, ChatMessage[] messages, string jsonSchema, Action<ModelUsage>? used, CancellationToken ct,
+        Thinking? thinking = null)
     {
-        var options = Options(instructions);
+        var options = Options(instructions, thinking);
         options.ResponseFormat = ChatResponseFormat.ForJsonSchema(JsonElement.Parse(jsonSchema), "result");
         var response = await CallAsync(() => client.GetResponseAsync(messages, options, ct), ct);
         // Paid for even if the answer turns out to be no use.
@@ -154,14 +158,23 @@ public class ChatClientLanguageModel(
     private static ChatMessage[] Messages(string input, Picture picture) =>
         [new(ChatRole.User, [new DataContent(picture.Bytes, picture.MediaType), new TextContent(input)])];
 
-    private ChatOptions Options(string instructions)
+    private ChatOptions Options(string instructions, Thinking? thinking = null)
     {
+        thinking ??= Thinking.Usual;
         var options = new ChatOptions
         {
             Instructions = instructions,
             // Includes reasoning tokens, so it is well above the length of any answer.
-            MaxOutputTokens = 8000,
-            Reasoning = new() { Effort = ReasoningEffort.Low },
+            MaxOutputTokens = thinking.MaxOutputTokens,
+            Reasoning = new()
+            {
+                Effort = thinking.Effort switch
+                {
+                    ThinkingEffort.High => ReasoningEffort.High,
+                    ThinkingEffort.Medium => ReasoningEffort.Medium,
+                    _ => ReasoningEffort.Low,
+                },
+            },
         };
         adjust?.Invoke(options);
         return options;
@@ -228,6 +241,9 @@ public class ChatClientLanguageModel(
 
         public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct) =>
             model.GetJsonAsync(instructions, input, jsonSchema, used, ct);
+
+        public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, Thinking thinking, CancellationToken ct) =>
+            model.GetJsonAsync(instructions, Messages(input), jsonSchema, used, ct, thinking);
 
         public Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, CancellationToken ct) =>
             model.GetJsonAsync(instructions, Messages(input, picture), jsonSchema, used, ct);
