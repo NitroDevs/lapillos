@@ -103,7 +103,7 @@ take them again.</sub>
 | [Getting started](docs/getting-started.md) | Setup step by step, trying it without a key, and running it as one process |
 | [Using the app](docs/using-the-app.md) | The map and the library, goals, the Chat, archiving, exporting, sharing, and People and signing in |
 | [AI providers](docs/ai-providers.md) | OpenAI, Anthropic and Gemini, switching while it runs, and running out of credit |
-| [Sources](docs/sources.md) | Writing from Wikipedia, your Zotero library, Kentico's documentation, trusted websites and MCP servers, and code repositories |
+| [Sources](docs/sources.md) | Writing from Wikipedia, your Zotero library, Kentico's documentation, trusted websites and MCP servers, code repositories, and your Plex library |
 | [Costs and limits](docs/costs-and-limits.md) | The writing limit, spend limits at the provider, and what each call cost |
 | [Security](docs/security.md) | Keys, requests from other sites, text from outside, and the server's Access check |
 | [Deploying](docs/deploying.md) | One container on Fly.io behind Cloudflare Access |
@@ -112,7 +112,7 @@ take them again.</sub>
 | [Copies of the database](docs/backups.md) | Daily copies in Cloudflare R2 or other S3-compatible storage, and putting one back |
 | [Development](docs/development.md) | The code's layout, the database, tests, screenshots and the rules for packages |
 | [Sign-in and sharing](docs/sign-in-and-sharing.md) | Sign-in modes, invites, roles, links, passkeys, email, sharing, public links and locking |
-| [Ideas](docs/ideas.md) | Plans and ideas not built yet, such as Plex as a Source and more for the Chat |
+| [Ideas](docs/ideas.md) | Plans and ideas not built yet, such as Plex posters and more for the Chat |
 | [Decisions](docs/adr) | Why things are as they are, one record each |
 
 [CONTEXT.md](CONTEXT.md) explains the vocabulary used in the app, the code and these documents.
