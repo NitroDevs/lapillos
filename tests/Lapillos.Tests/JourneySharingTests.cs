@@ -64,6 +64,9 @@ public sealed class JourneySharingTests : IAsyncDisposable
         new(HttpMethod.Post, $"/api/journeys/{id}/concepts/{root}/chat/topic", new { words = "Basalt", entry = "m2" }, JourneyAccess.Edit),
         // A journey started from a reply is the Person's own, and changes nothing here.
         new(HttpMethod.Post, $"/api/journeys/{id}/concepts/{root}/chat/journey", new { words = "Basalt", entry = "m2" }, JourneyAccess.Read),
+        // So is one started from a topic on the map, and the form it starts with.
+        new(HttpMethod.Get, $"/api/journeys/{id}/concepts/{root}/journey", null, JourneyAccess.Read),
+        new(HttpMethod.Post, $"/api/journeys/{id}/concepts/{root}/journey", new { name = "Basalt" }, JourneyAccess.Read),
         new(HttpMethod.Delete, $"/api/journeys/{id}/concepts/{root}/chat", null, JourneyAccess.Read),
         new(HttpMethod.Get, $"/api/journeys/{id}/chats", null, JourneyAccess.Owner),
         new(HttpMethod.Get, $"/api/journeys/{id}/costs", null, JourneyAccess.Owner),

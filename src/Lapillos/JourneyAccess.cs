@@ -40,6 +40,12 @@ public static class JourneyAccessCodes
     /// <summary>400: the goal is longer than one line of 300 characters, or holds a web address.</summary>
     public const string GoalInvalid = "goalInvalid";
 
+    /// <summary>400: the Start's name for a journey started from a topic is more than one line of 200 characters.</summary>
+    public const string StartNameInvalid = "startNameInvalid";
+
+    /// <summary>404: the topic a journey would be started from is no longer on the map.</summary>
+    public const string TopicGone = "topicGone";
+
     /// <summary>400: <c>archived</c> is neither true nor false.</summary>
     public const string ArchivedInvalid = "archivedInvalid";
 

@@ -305,6 +305,28 @@ In the web app:
   that Concept.
 - **The library** needs nothing new: the new journey is in Mine like any other.
 
+## Journeys started from a topic
+
+Anyone who may read a journey can also start a journey of their own from a topic on the map, without a Chat: for a
+tangent that would crowd the first journey, or for the same topic with another goal. It follows the same rules as one
+started from a Chat, and makes the same link, so its ripples and "Started from …" are the same. A lock on the first
+journey doesn't stop it. The differences:
+
+- **The reader names it**, starting from the topic's name, and picks its Sources, starting from the first journey's that
+  they may use, and its goal, empty to start with. The Source item the topic, or the nearest topic above it, is tied to
+  carries over while its Source is among those picked, and that Source then comes first.
+- **Each start makes a new journey**, as each may have its own goal.
+- **Knows where it came from**, off by default: on, the Start is written knowing the topic's name and summary, and the
+  first journey's goal when the reader owns it, so that it says how they connect and leaves out what the reader has
+  just read. Off, it is written as if started from the home screen.
+- **What it costs:** writing the Start, which counts once against the [writing limit](costs-and-limits.md) and is costed in the new journey as
+  exploring a Concept is.
+
+| Route | What it does |
+| --- | --- |
+| `GET /api/journeys/{id}/concepts/{conceptId}/journey` | What the New journey form starts with: `name` (the topic's), `sources` (the journey's Sources the reader may use, in its order) and `item` (`sourceId`, `itemKey` and `name` of the item that carries over, or null). Reading the journey is enough. 404 `topicGone` when the topic isn't on the map |
+| `POST /api/journeys/{id}/concepts/{conceptId}/journey` | Starts a journey from the topic, from `{name, sources, goal, knowsWhereItCameFrom}`, all optional: `name` is the topic's when empty, and `sources` the journey's that the reader may use when left out. Answers `{link}`, the link the first journey now shows, with the new journey's id in `journey` and its Start in `journeyConcept`; the Start is written in the background. Reading the journey is enough. 400 `goalInvalid` or `startNameInvalid`, 404 `topicGone`, 429 over the writing limit. Counts once against it, for the Start |
+
 ## Loose topics and Bridges
 
 A Loose topic is a topic a reader names apart from the map, to join to it later. It waits in the tray beside the map,

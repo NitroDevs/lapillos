@@ -400,10 +400,13 @@ public partial class JourneyWriter(
     /// <param name="start">Where in the Section it starts, as <see cref="Highlight.Start"/> counts.</param>
     /// <param name="reader">Who asks, named on a topic they make.</param>
     /// <param name="grant">The Sources and items the one who asks may write from. Everything when left out.</param>
+    /// <param name="from">
+    /// For exploring the Start of a journey started from a topic in another, the topic its text keeps in mind.
+    /// </param>
     public async Task<Answer> AskAsync(
         Guid journeyId, Guid personId, int conceptId, RequestKind kind,
         string? question = null, int? section = null, string? highlight = null, int start = 0, string? reader = null,
-        SourceGrant? grant = null)
+        SourceGrant? grant = null, CameFrom? from = null)
     {
         ConceptRequest? request = null;
         Concept? existing = null;
@@ -457,6 +460,11 @@ public partial class JourneyWriter(
         if (request is not null && grant is not null)
         {
             request = request with { Grant = grant };
+        }
+
+        if (request is { Kind: RequestKind.Explore } && from is not null)
+        {
+            request = request with { From = from };
         }
 
         if (request is not null && before is { } beforeId)

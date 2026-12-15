@@ -53,6 +53,10 @@ public enum RequestKind
 /// For a stone on a <see cref="Lapillos.Bridge"/>, its Loose topic included, its neighbours on the Bridge, which its
 /// text keeps in mind when it is explored or written afresh. Empty for every other Concept, and for other requests.
 /// </param>
+/// <param name="From">
+/// For the Start of a journey started from a topic in another, when the reader chose that it knows where it came from:
+/// that topic, which its text keeps in mind so as to say how the two connect. Empty otherwise.
+/// </param>
 public record ConceptRequest(
     RequestKind Kind,
     string Concept,
@@ -68,7 +72,17 @@ public record ConceptRequest(
     ConceptAnchor? Scope = null,
     SourceGrant? Grant = null,
     string? Goal = null,
-    BridgeNeighbours? Bridge = null);
+    BridgeNeighbours? Bridge = null,
+    CameFrom? From = null);
+
+/// <summary>The topic in another journey that a journey was started from, for its Start's text to keep in mind.</summary>
+/// <param name="Topic">The topic's name.</param>
+/// <param name="Summary">The topic's one-line summary, empty when it has none.</param>
+/// <param name="Goal">
+/// The goal of the journey the topic is in, only when the reader starting the new journey owns it (ADR 0011). Empty
+/// otherwise.
+/// </param>
+public record CameFrom(string Topic, string Summary, string? Goal);
 
 /// <summary>
 /// Where a stone stands on its <see cref="Bridge"/>: how the Bridge comes into it and goes on from it, so that

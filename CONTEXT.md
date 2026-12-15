@@ -49,8 +49,8 @@ Concept. Unlike a Question, nothing said in it joins the Concept's text, and it 
 link and search. Each of its messages is a Chat Entry, said by the reader or by the model.
 
 **Journey Link**:
-Where a journey was started from: a Concept in another journey, from words in a reply in a Person's Chat there. It shows
-only to those who may read both journeys, and stays out of journey files.
+Where a journey was started from: a Concept in another journey, from words in a reply in a Person's Chat there, or from
+the Concept itself on the map. It shows only to those who may read both journeys, and stays out of journey files.
 
 **Loose topic**:
 A topic a reader names apart from the map, which waits in the tray beside it until a Bridge joins it to the map. It has

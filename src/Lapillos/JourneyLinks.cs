@@ -5,8 +5,9 @@ using Microsoft.EntityFrameworkCore;
 namespace Lapillos;
 
 /// <summary>
-/// Where a journey was started from: a Concept in another journey, by the Person who started it from their Chat there.
-/// It goes with either journey, and with the Concept. It is kept in the database only, never in a journey file.
+/// Where a journey was started from: a Concept in another journey, by the Person who started it there, from their Chat
+/// at the Concept or from the Concept itself on the map. Which of the two isn't kept. It goes with either journey, and
+/// with the Concept. It is kept in the database only, never in a journey file.
 /// </summary>
 public class JourneyLink
 {
@@ -15,11 +16,11 @@ public class JourneyLink
 #pragma warning restore S1144
     /// <summary>The journey it was started from.</summary>
     public Guid FromJourneyId { get; init; }
-    /// <summary>The Concept in that journey whose Chat it was started from.</summary>
+    /// <summary>The Concept in that journey it was started from, from its Chat or from the Concept itself.</summary>
     public int FromConceptId { get; init; }
     /// <summary>The journey started. A journey is started from one place at most.</summary>
     public Guid ToJourneyId { get; init; }
-    /// <summary>Who started it, from their own Chat: the new journey's owner.</summary>
+    /// <summary>Who started it, from their own Chat or from the Concept: the new journey's owner.</summary>
     public Guid PersonId { get; init; }
     public DateTime At { get; init; }
 }

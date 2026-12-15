@@ -501,48 +501,23 @@ public partial class ConceptChat(
         }
 
         // Its Start is written as exploring it would write it, and saved whether or not anyone is reading.
-        var writing = await writer.AskAsync(started.Id, personId, started.Root.Id, RequestKind.Explore, reader: reader, grant: grant);
-        if (writing.Events is { } events)
-        {
-            _ = Task.Run(async () =>
-            {
-                await foreach (var _ in events.ReadAllAsync(CancellationToken.None))
-                {
-                    // Nobody is reading: the writer saves it all the same.
-                }
-            }, CancellationToken.None);
-        }
+        await TopicJourneys.WriteStartAsync(writer, started, personId, reader, grant);
 
         return new ChatJourneyView(new JourneyLinkView(
             JourneyLinkWay.Started, View.Id(conceptId), started.Id, View.Id(started.Root), started.Root.Name, link.At, started.Root.Name), true);
     }
 
     /// <summary>
-    /// The journey's Sources the Person may use, and the item to tie the new Start to, if any: the one the Concept, or its
-    /// nearest tied ancestor, is tied to, when its Source is among them and still has it. That Source then comes first,
-    /// as for a journey started at an item.
+    /// The journey's Sources the Person may use, and the item to tie the new Start to, if any, as
+    /// <see cref="TopicJourneys.CarriedItemAsync"/> finds it. That Source then comes first, as for a journey started at an item.
     /// </summary>
     private async Task<(List<string> Sources, ConceptAnchor? Anchor)> SettingsFromAsync(
         KnowledgeJourney journey, Concept concept, SourceGrant grant, CancellationToken ct)
     {
-        List<string> chosen = [.. journey.Sources.Where(id => (registry?.Has(id) ?? true) && grant.MayUse(id))];
-        if (KnowledgeJourney.ScopeOf(concept) is { } scope && chosen.Contains(scope.SourceId)
-            && registry?.Find(scope.SourceId) is IExplorableSource explorable && grant.MayUseItem(scope.SourceId, scope.ItemKey))
-        {
-            try
-            {
-                if (await explorable.ItemAsync(scope.ItemKey, ct) is not null)
-                {
-                    return ([scope.SourceId, .. chosen.Where(id => id != scope.SourceId)], scope);
-                }
-            }
-            catch (Exception e) when (e is HttpRequestException or IOException or TaskCanceledException && !ct.IsCancellationRequested)
-            {
-                log.LogWarning(e, "The item a journey started from a Chat would be tied to couldn't be read");
-            }
-        }
-
-        return (chosen, null);
+        var chosen = TopicJourneys.UsableSources(journey, registry, grant);
+        return await TopicJourneys.CarriedItemAsync(concept, chosen, grant, registry, log, ct) is var (scope, _)
+            ? ([scope.SourceId, .. chosen.Where(id => id != scope.SourceId)], scope)
+            : (chosen, null);
     }
 
     /// <summary>Asks the model what the words name, to start a journey from.</summary>
