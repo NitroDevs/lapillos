@@ -216,10 +216,20 @@ public static class BridgePlans
         topics, each named in 1 to 4 words in sentence case, as an encyclopedia title. Never use a name that is already
         on the map, and never use the same name twice. The last Hop's name is the Loose topic's name, exactly.
 
+        The Bridge ends where it reaches the Loose topic, and only there. No Hop before the last may be the Loose topic
+        under another name: a synonym, its full, formal or everyday name, an abbreviation, another spelling, a plural, or
+        a narrower or broader form that a reader would take for the same topic. For a Loose topic "Pitbull", "American
+        pit bull terrier" is the Loose topic itself, so the Bridge ends on "Pitbull" in its place, never on one after the
+        other. Never pad a Bridge to reach the number of Hops you are told. When you choose the start, choose one far
+        enough away; when you are told where to start and the Loose topic is closer than that, give no Bridge, and say in
+        noBridge that it is closer than this.
+
         from: the number of the explored Concept the Bridge starts at. When you are told where to start, use that
         number; otherwise choose the Concept that gives the best Bridge.
         hops: the Hops in order, as many as you are told, no more and no fewer. label: a verb phrase of at most 6 words,
         in lower case. why: at most 7 words on what makes the topic worth a look.
+        looseOtherNames: up to 5 other names the Loose topic is known by, such as synonyms, full or
+        everyday names, abbreviations, other spellings. Only names that mean the same thing. Give none if it has none.
         noBridge: empty when you give a Bridge. When no good Bridge exists within that many Hops, give no Hops, and say
         why in one short sentence here instead. No Bridge is a good answer; a weak or invented Hop is a bad one.
 
@@ -231,7 +241,7 @@ public static class BridgePlans
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["from", "hops", "noBridge"],
+          "required": ["from", "hops", "looseOtherNames", "noBridge"],
           "properties": {
             "from": { "type": "integer" },
             "hops": {
@@ -243,6 +253,7 @@ public static class BridgePlans
                 "properties": { "name": { "type": "string" }, "label": { "type": "string" }, "why": { "type": "string" } }
               }
             },
+            "looseOtherNames": { "type": "array", "items": { "type": "string" } },
             "noBridge": { "type": "string" }
           }
         }
@@ -256,7 +267,7 @@ public static class BridgePlans
     public record Planned(Concept? From, IReadOnlyList<Hop> Hops, string? NoBridge);
 
     // Every field may be missing or null: providers promise the schema's shape, not its values.
-    private sealed record Answer(int? From, IReadOnlyList<HopAnswer?>? Hops, string? NoBridge);
+    private sealed record Answer(int? From, IReadOnlyList<HopAnswer?>? Hops, string? NoBridge, IReadOnlyList<string?>? LooseOtherNames);
 
     private sealed record HopAnswer(string? Name, string? Label, string? Why);
 
@@ -325,9 +336,26 @@ public static class BridgePlans
     }
 
     /// <summary>
+    /// What makes two names one topic on a Bridge: case, spaces, punctuation and a plural's last "s" aside, so that
+    /// "Pit bulls" and "pitbull" are one.
+    /// </summary>
+    public static string SameKey(string name)
+    {
+        var key = new StringBuilder();
+        foreach (char c in name.Normalize(NormalizationForm.FormKC).Where(char.IsLetterOrDigit))
+        {
+            key.Append(char.ToLowerInvariant(c));
+        }
+
+        return key.Length > 3 && key[^1] == 's' && key[^2] != 's' ? key.ToString(0, key.Length - 1) : key.ToString();
+    }
+
+    /// <summary>
     /// Reads the model's answer and checks its shape: the Hops within the range, each name and label fitting the map,
-    /// the last Hop ending on the Loose topic, and the start one of the numbered Concepts. What is on the map is checked
-    /// again as the Bridge is saved.
+    /// the last Hop ending on the Loose topic, and the start one of the numbered Concepts. A Hop before the last that is
+    /// the Loose topic under another name, its own or one the model gave for it, ends the Bridge there: the Loose topic
+    /// takes its place, with its label, and the Hops after it are left out. What is on the map is checked again as the
+    /// Bridge is saved.
     /// </summary>
     /// <exception cref="LanguageModelException">The answer can't be used.</exception>
     public static Planned Read(string json, IReadOnlyList<Concept> numbered, LooseTopic loose, Concept? from, (int Least, int Most) range)
@@ -357,13 +385,23 @@ public static class BridgePlans
                 $"The AI made a bridge of {hops.Count} hops, outside the {range.Least} to {range.Most} asked for. Try again.");
         }
 
+        var looseNames = (answer.LooseOtherNames ?? [])
+            .Select(n => MapLimits.Line(n, MapLimits.Name)).OfType<string>().Append(loose.Name)
+            .Select(SameKey).Where(k => k.Length > 0).ToHashSet();
+        bool IsLoose(HopAnswer? hop) => hop?.Name is { } n && looseNames.Contains(SameKey(n));
+        int reached = hops.FindIndex(IsLoose);
+        if (reached >= 0)
+        {
+            hops = hops[..(reached + 1)];
+        }
+
         List<Hop> read = [];
         foreach (var (hop, i) in hops.Select((h, i) => (h!, i)))
         {
             bool last = i == hops.Count - 1;
             string? name = last ? loose.Name : MapLimits.Line(hop.Name, MapLimits.Name);
             string? label = MapLimits.Line(hop.Label, MapLimits.Label);
-            if (name is null || label is not { Length: > 0 } || (last && Concept.KeyOf(hop.Name ?? "") != loose.NameKey))
+            if (name is null || label is not { Length: > 0 } || (last && !IsLoose(hop)))
             {
                 throw new LanguageModelException("The AI made a bridge the map can't take. Try again.");
             }
@@ -387,7 +425,8 @@ public static class BridgePlans
         }
 
         var names = hops.SkipLast(1).Select(h => Concept.KeyOf(h.Name)).ToList();
-        if (names.Distinct().Count() != names.Count || names.Contains(loose.NameKey) || names.Contains(from.NameKey))
+        if (names.Distinct().Count() != names.Count || names.Contains(from.NameKey)
+            || hops.SkipLast(1).Any(h => SameKey(h.Name) == SameKey(loose.Name)))
         {
             return "The AI used one name twice on the bridge. Try again.";
         }

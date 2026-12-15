@@ -24,6 +24,20 @@ public class ConceptGeneratorTests
     }
 
     [Fact]
+    public async Task Exploring_writes_about_the_Concept_apart_from_the_one_the_reader_came_from()
+    {
+        var model = new FakeModel();
+
+        await Run(model, Explore);
+        var started = new FakeModel();
+        await Run(started, Explore with { Path = [] });
+
+        Assert.Contains("apart from Photosynthesis", model.TextInput);
+        Assert.Contains("do not explain Photosynthesis again", model.TextInput);
+        Assert.DoesNotContain("apart from", started.TextInput);
+    }
+
+    [Fact]
     public async Task Related_topics_exclude_known_names_and_repeats()
     {
         var model = new FakeModel
