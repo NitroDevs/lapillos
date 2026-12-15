@@ -381,8 +381,16 @@ looks different, so the overview shows its shape rather than a form of fields.
 **How it was set up**
 
 - The goal, the Sources in order, and the model or models that wrote it, each with how many topics it wrote.
-- What it started from: a name, a picture, an item of a Source (such as a file in a repository), a Chat, or a topic in
-  another journey. "Started from …" links back.
+- **How it began**, as one line at the top:
+  - "Started here", from the home screen, with the name typed, a picture, or an item of a Source (such as a file in a
+    repository);
+  - "Started from a Chat at Lava, in Volcanoes", or "Started from the topic Lava, in Volcanoes", linking back;
+  - "Started by Claude Code", an agent over MCP, by its token's name;
+  - "Imported on 3 May 2026, from a file exported on 1 May 2026", from Import or an agent's `import_journey`.
+
+  Today only Chat and topic starts are kept, as journey links. The server would need to keep how each journey began:
+  its way (home, Chat, topic, agent or import), the agent token's name, and, for an import, when the file was exported.
+  A file doesn't say who exported it, so neither can the overview.
 - "Knows where it came from", for a journey started from a topic. This needs the server to keep it; today it doesn't.
 - Who has written in it: the app's model, People, and agents by their token's name.
 
@@ -400,11 +408,21 @@ Bridges".
 
 **Small pictures that differ from journey to journey**, each drawn in SVG with no chart library:
 
-- **Its shape**: the map's tree, drawn small with no labels, so a broad, shallow journey and a long, narrow one look
-  different at a glance. Topics the reader has read are filled in; the rest are outlined.
+- **Its shape**: not the minimap. The minimap is a way to move around the map: it draws the map as laid out, where the
+  stones are, at whatever size the journey has. The shape is the tree itself, drawn the same size for every journey
+  and with no names, so journeys can be compared side by side, as in the Library. Its marks can say what the minimap
+  can't:
+  - each topic's depth, so a broad, shallow journey looks unlike a long, narrow one;
+  - the order things were explored in, as rings growing out from the Start;
+  - Cross-links and Bridges as the only lines across;
+  - which topics the reader has read, filled in, and the rest outlined.
+
+  If the minimap gives most of this already, the shape can be left out and the overview can show the minimap's drawing
+  instead.
 - **When it was read**: a strip of the days since it began, each marked by how many Visits it had, showing bursts
   and gaps.
-- **Where it came from**: one bar split by Source, by the passages each gave, with the model alone as its own part.
+- **What it was written from**: one bar split by Source, by the passages each gave, with the model alone as its own
+  part.
 - **Where attention went**: the same small tree, with the topics read, highlighted and asked about most marked more
   strongly.
 - **What it cost**, for its owner: the total, split by kind (exploring, Tell me more, Chat, Bridges and so on), and how
