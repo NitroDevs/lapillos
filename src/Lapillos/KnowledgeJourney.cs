@@ -17,7 +17,17 @@ public enum ConceptOrigin
     Highlight,
     /// <summary>The reader made it from words in a reply in their Chat. It goes under the Concept it fits best.</summary>
     Chat,
+    /// <summary>
+    /// A <see cref="LooseTopic"/> a reader named, once a <see cref="Bridge"/> joined it to the map. It is last on its
+    /// Bridge, and stays its maker's, whoever asked for the Bridge.
+    /// </summary>
+    Loose,
+    /// <summary>A stone the model put between an explored Concept and a Loose topic, on a <see cref="Bridge"/>.</summary>
+    Bridge,
 }
+
+/// <summary>How far a <see cref="Bridge"/> may reach, as a range of Hops that <see cref="BridgeSettings"/> sets.</summary>
+public enum BridgeReach { Close, Middling, Far }
 
 /// <summary>The broad field a Knowledge Journey belongs to, for finding it again among many.</summary>
 public enum Subject
@@ -58,7 +68,7 @@ public enum Sharing
 /// The map grown from one starting Concept, and the rules for growing it. Load it with
 /// <see cref="LapillosDb.FindJourneyAsync"/>, including the text of any Concept that is about to gain a Section.
 /// </summary>
-public class KnowledgeJourney
+public partial class KnowledgeJourney
 {
     private const int Tones = 5;
     /// <summary>Opening the same Concept again within this time, by reloading the page for example, is one Visit.</summary>
@@ -125,6 +135,13 @@ public class KnowledgeJourney
     /// Where each Person went, in order. <see cref="LapillosDb.FindJourneyAsync"/> loads only the reading Person's latest.
     /// </summary>
     public List<Visit> Visits { get; private set; } = [];
+    /// <summary>
+    /// Every topic a reader named apart from the map, kept for good: those no Concept points at wait in the tray, and the
+    /// rest are on the map, at the end of a <see cref="Bridge"/>.
+    /// </summary>
+    public List<LooseTopic> LooseTopics { get; private set; } = [];
+    /// <summary>Every Bridge on the map, in the order they were made.</summary>
+    public List<Bridge> Bridges { get; private set; } = [];
 
     public Concept Root => Concepts.Single(c => c.Parent is null);
 
@@ -292,6 +309,14 @@ public class KnowledgeJourney
         if (FindOnMap(topic.Name) is not { } existing)
         {
             return topic;
+        }
+
+        // A stone on a Bridge stays, since taking it away would cut off the stones after it. The reader is led to the
+        // Concept already explored by its name instead, and the stone stays Unexplored, as the map can't hold two explored
+        // Concepts of one name.
+        if (topic.BridgeId is not null)
+        {
+            return existing;
         }
 
         // A Section or Highlight that became this topic leads to the existing Concept from now on, in earlier text too.
@@ -558,7 +583,7 @@ public class KnowledgeJourney
 
     private Concept Add(
         string name, string why, Concept? parent, ConceptOrigin origin, DateTime now, string? reader = null, Guid? readerId = null,
-        ConceptAnchor? anchor = null)
+        ConceptAnchor? anchor = null, Bridge? bridge = null, string? hopLabel = null, LooseTopic? loose = null)
     {
         // Each child of the root starts a branch: branches alternate sides, and share one stone colour.
         bool startsBranch = parent is { Parent: null };
@@ -574,6 +599,9 @@ public class KnowledgeJourney
             ReaderId = Concept.IsReaders(origin) ? readerId : null,
             AnchorSourceId = anchor?.SourceId,
             AnchorKey = anchor?.ItemKey,
+            BridgeId = bridge?.Id,
+            HopLabel = hopLabel,
+            LooseTopicId = loose?.Id,
         };
         Concepts.Add(concept);
         return concept;
@@ -631,6 +659,18 @@ public class Concept(string name, string why, DateTime suggestedAt)
     public string? AnchorSourceId { get; init; }
     /// <summary>The item it is tied to, as that Source knows it.</summary>
     public string? AnchorKey { get; init; }
+    /// <summary>
+    /// The <see cref="Bridge"/> it is on, for a stone the model put there and for the Loose topic at its end. Empty for
+    /// every other Concept.
+    /// </summary>
+    public Guid? BridgeId { get; init; }
+    /// <summary>
+    /// On a Bridge, the label of the Hop that leads here from its parent, so that "parent, label, this" reads as a true
+    /// sentence.
+    /// </summary>
+    public string? HopLabel { get; init; }
+    /// <summary>The <see cref="LooseTopic"/> it is, once a Bridge joined it to the map. Empty for every other Concept.</summary>
+    public Guid? LooseTopicId { get; init; }
 
     [NotMapped]
     public ConceptAnchor? Anchor => AnchorSourceId is { } source && AnchorKey is { } key ? new(source, key) : null;
@@ -659,7 +699,7 @@ public class Concept(string name, string why, DateTime suggestedAt)
     public static string KeyOf(string name) => name.Trim().ToLowerInvariant();
 
     /// <summary>Whether the reader, rather than the AI, thought of a Concept that came to the map this way.</summary>
-    public static bool IsReaders(ConceptOrigin origin) => origin != ConceptOrigin.Suggested;
+    public static bool IsReaders(ConceptOrigin origin) => origin is not (ConceptOrigin.Suggested or ConceptOrigin.Bridge);
 }
 
 /// <summary>One piece of a Concept's text, written in one go.</summary>

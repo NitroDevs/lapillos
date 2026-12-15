@@ -52,13 +52,30 @@ link and search. Each of its messages is a Chat Entry, said by the reader or by 
 Where a journey was started from: a Concept in another journey, from words in a reply in a Person's Chat there. It shows
 only to those who may read both journeys, and stays out of journey files.
 
+**Loose topic**:
+A topic a reader names apart from the map, which waits in the tray beside it until a Bridge joins it to the map. It has
+no text, and stays its maker's. The tray holds at most 50. Deleting the Concept it became, or anything above it, puts it
+back in the tray. It travels in the journey file, but never shows on a public link while it waits.
+
+**Bridge**:
+A short chain of new Concepts the model makes, on a reader's ask, from an explored Concept to a Loose topic: one stone
+for each Hop but the last, which is the Loose topic itself. Its reach, Close, Middling or Far, sets how many Hops it may
+have. Removing it takes its stones and everything grown from them, and puts the Loose topic back in the tray; the Owner
+may always, and whoever asked for it while none of its stones is explored. A stone named as a Concept explored elsewhere
+leads to that Concept.
+_Avoid_: Path, chain, link
+
+**Hop**:
+One step of a Bridge: a Connection whose label reads as a sentence from the stone before to the next, such as "Basalt
+cools into columns of Giant's Causeway".
+
 **Highlight**:
 Words the reader selects in a Concept's text to make a Concept of. The AI names what they stand for. If the map has
 that Concept already, they lead there by a Cross-link. They stay marked in the text, and lead to it from then on.
 
 **Origin**:
-How a Concept came to be on the map: the journey's Start, Suggested by the AI, or made by the reader from a Section, a
-Highlight or a Chat's reply. It never changes. The map marks the reader's own as Yours.
+How a Concept came to be on the map: the journey's Start, Suggested by the AI, made by the reader from a Section, a
+Highlight or a Chat's reply, a Bridge's stone, or a Loose topic at a Bridge's end. It never changes. The map marks the reader's own as Yours.
 
 **Reader**:
 Who made a Concept that is not Suggested: their sign-in email with Access on, otherwise the name in the settings, or
@@ -70,8 +87,8 @@ Reader is the one reading or nobody, and shows the other Reader's name otherwise
 One time the reader opened a Concept. Opening the same one again within the hour is the same Visit.
 
 **Replay**:
-The map shown again as it grew, one Moment at a time, with where the reader was. It shows explored Concepts only, each in
-its final place, and changes nothing.
+The map shown again as it grew, one Moment at a time, with where the reader was. It shows explored Concepts, and a Bridge's stones
+from when it was made, each in its final place, and changes nothing.
 
 **Moment**:
 One step of a Replay: a Concept came to the map, the reader made a Visit, or both at once.

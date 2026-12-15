@@ -45,7 +45,9 @@ export function layOut(
   const folded: Concept[] = [];
   for (const c of Object.values(journey.concepts)) {
     if (!c.parentId) continue;
-    if (c.status === "Unexplored" && !unfolded.has(c.parentId)) folded.push(c);
+    // A Bridge's stones are Unexplored, but they are a way across the map, not a stone's Related Topics: they stay out.
+    if (c.status === "Unexplored" && !c.bridgeId && !unfolded.has(c.parentId))
+      folded.push(c);
     else children.set(c.parentId, [...(children.get(c.parentId) ?? []), c]);
   }
 

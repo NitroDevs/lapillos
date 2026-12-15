@@ -175,7 +175,8 @@ names a topic on its own, with no link to the map, then asks the model to find a
 stone they pick, in about as many steps as they choose. "Six degrees of Kevin Bacon, but for information": the fun is
 in how two things connect. It answers the side chat's third step, on hold above.
 
-**Proposed.** Not decided.
+**Proposed.** Not decided. Step 1 is built, on the server (data version 26) and on the map: see
+[ADR 0016](adr/0016-bridges-to-loose-topics.md) and [Loose topics and Bridges](using-the-app.md#loose-topics-and-bridges).
 
 - **New words, checked against CONTEXT.md.** A **Loose topic**: a topic someone named that is not on the map yet. It
   is not a Concept, so "topic" fits. A **Bridge**: the chain of new Concepts the model makes from an explored Concept
@@ -248,8 +249,10 @@ in how two things connect. It answers the side chat's third step, on hold above.
   Owner's, as deleting is, and its asker's while its branch holds only its own stones, all still Unexplored: exploring
   one counts as growth, since someone spent on it.
 - **Two of one name.** A Bridge's stones, and its Loose topic, are left out of the step that turns an Unexplored
-  topic whose name is already explored into a Cross-link, since that would cut off the stones after it. So the map may
-  come to hold two explored Concepts of one name. That is accepted.
+  topic whose name is already explored into a Cross-link, since that would cut off the stones after it. Built in step
+  1 (*changed*): the database keeps one explored Concept of a name a journey, so exploring a stone whose name is explored
+  elsewhere by then leads to that Concept, as a Related Topic does, and the stone stays on the Bridge, Unexplored, with
+  no Cross-link. The map never holds two explored Concepts of one name.
 - **What the model is given and asked.** One JSON call: the explored Concepts, each with its summary, its parent and
   its Cross-links, up to about 24,000 characters (furthest from the picked stone dropped first); the Loose topic; the
   goal; the range of Hops; and the stone to start at, if picked. With none picked, the stones deepest from the Start
@@ -262,8 +265,9 @@ in how two things connect. It answers the side chat's third step, on hold above.
   call. The Hops are within the range; the start stone is still there and explored; the Loose topic is still in the
   tray and its name still not explored; Hop names differ from each other, the Loose topic and the start stone, and
   none is explored on the map (refused in step 1; passing through it, shortened, comes with the checks in step 3);
-  names and labels fit `MapLimits`. While one is being made, its Loose topic and start stone count as being written,
-  so a second Bridge for it is refused and deleting the start stone waits. Then each Hop is checked:
+  names and labels fit `MapLimits`. While one is being made, a second Bridge
+  for its Loose topic is refused (`bridging`), and deleting the Loose topic or the start stone waits; the start stone
+  can still be written to meanwhile (step 1). Then each Hop is checked:
   - *Wikipedia, at no AI cost:* whether either article links to the other, through the API's
     [`prop=links` with `pltitles`](https://www.mediawiki.org/wiki/API:Links), which exists to check exactly that.
   - *Sources, when drawn on:* `PassagesAsync` with the Hop's sentence as the focus, then one small call per Hop that

@@ -26,6 +26,8 @@ public static partial class JourneyImport
     private const int MaxCrossLinks = 20_000;
     private const int MaxVisits = 50_000;
     private const int MaxSources = 20;
+    private const int MaxLooseTopics = 5_000;
+    private const int MaxBridges = 5_000;
 
     private const int Short = 1_000;
     private const int Long = 200_000;
@@ -186,6 +188,17 @@ public static partial class JourneyImport
             file.Journey.Goal);
 
         // The file's ids mean something only inside the file.
+        var looseTopics = LooseTopicsFrom(file.LooseTopics, journey);
+        var bridges = new Dictionary<string, (JourneyExport.BridgePart Part, Bridge? Made)>(StringComparer.Ordinal);
+        Require((file.Bridges?.Count ?? 0) <= MaxBridges, $"A journey has at most {MaxBridges} Bridges.");
+        foreach (var bridge in file.Bridges ?? [])
+        {
+            Require(bridge.Id.Length is > 0 and <= 50 && !bridges.ContainsKey(bridge.Id) && Enum.IsDefined(bridge.Reach),
+                "A Bridge in the file has no id of its own, or a reach Lapillos doesn't know.");
+            bridges[bridge.Id] = (bridge, null);
+        }
+        var joinedLoose = new HashSet<string>(StringComparer.Ordinal);
+
         var concepts = new Dictionary<string, Concept>(StringComparer.Ordinal);
         var explored = new HashSet<string>(StringComparer.Ordinal);
         foreach (var part in file.Concepts)
@@ -215,9 +228,13 @@ public static partial class JourneyImport
                 $"The Concept \"{name}\" must have text if it was explored, and none if it wasn't.");
             Require(!reading || explored.Add(Concept.KeyOf(name)), $"The Concept \"{name}\" is explored twice in the file.");
 
+            var (bridge, loose) = BridgeOf(part, name, parent, concepts, bridges, looseTopics, joinedLoose);
             var concept = new Concept(name, Line(part.Why, MapLimits.Why, $"Why \"{name}\" was suggested"), Utc(part.SuggestedAt))
             {
                 Parent = parent,
+                BridgeId = bridge?.Id,
+                HopLabel = bridge is null ? null : Line(part.HopLabel ?? "", MapLimits.Label, $"How \"{name}\" is reached", required: true),
+                LooseTopicId = loose?.Id,
                 Origin = part.Origin,
                 Side = part.Side,
                 Tone = part.Tone,
@@ -247,6 +264,15 @@ public static partial class JourneyImport
             }
         }
 
+        // A Bridge with no stone left in the file is left out, as the server leaves none.
+        foreach (var (_, made) in bridges.Values)
+        {
+            if (made is not null)
+            {
+                journey.Bridges.Add(made);
+            }
+        }
+
         var joined = new HashSet<(Concept, Concept)>();
         foreach (var link in file.CrossLinks)
         {
@@ -267,6 +293,66 @@ public static partial class JourneyImport
 
         var lastRead = file.Journey.LastReadConceptId is { } id ? Find(concepts, id, "Where reading stopped") : null;
         return (journey, lastRead);
+    }
+
+    private static Dictionary<string, LooseTopic> LooseTopicsFrom(IReadOnlyList<JourneyExport.LooseTopicPart>? parts, KnowledgeJourney journey)
+    {
+        Require((parts?.Count ?? 0) <= MaxLooseTopics, $"A journey has at most {MaxLooseTopics} Loose topics.");
+        var looseTopics = new Dictionary<string, LooseTopic>(StringComparer.Ordinal);
+        foreach (var part in parts ?? [])
+        {
+            string name = Line(part.Name ?? "", MapLimits.Name, "A Loose topic's name", required: true);
+            Require(part.Id.Length is > 0 and <= 50 && !looseTopics.ContainsKey(part.Id), $"The Loose topic \"{name}\" has no id of its own in the file.");
+            var loose = new LooseTopic(name, part.Why is null ? null : Line(part.Why, MapLimits.Why, $"Why \"{name}\" is wanted", required: true),
+                Utc(part.CreatedAt))
+            {
+                Reader = ReaderOf(part.Reader),
+            };
+            looseTopics[part.Id] = loose;
+            journey.LooseTopics.Add(loose);
+        }
+        return looseTopics;
+    }
+
+    /// <summary>
+    /// The Bridge a Concept is a stone of, made the first time one of its stones comes, and the Loose topic it is. A stone
+    /// hangs from its Bridge's start or from the stone before it; a Loose topic is the stone of one Bridge, and the last.
+    /// </summary>
+    private static (Bridge? Bridge, LooseTopic? Loose) BridgeOf(
+        JourneyExport.ConceptPart part, string name, Concept? parent, Dictionary<string, Concept> concepts,
+        Dictionary<string, (JourneyExport.BridgePart Part, Bridge? Made)> bridges, Dictionary<string, LooseTopic> looseTopics,
+        HashSet<string> joinedLoose)
+    {
+        string problem = $"The Concept \"{name}\" is on a Bridge Lapillos can't place.";
+        bool stone = part.Origin is ConceptOrigin.Bridge or ConceptOrigin.Loose;
+        Require(stone == (part.BridgeId is not null) && part.Origin == ConceptOrigin.Loose == (part.LooseTopicId is not null), problem);
+        if (part.BridgeId is null)
+        {
+            Require(part.HopLabel is null, problem);
+            return (null, null);
+        }
+
+        Require(bridges.TryGetValue(part.BridgeId, out var entry), problem);
+        var bridge = entry.Made;
+        if (bridge is null)
+        {
+            Require(concepts.TryGetValue(entry.Part.FromId, out var from) && from == parent, problem);
+            bridge = new Bridge(entry.Part.Reach, Utc(entry.Part.CreatedAt)) { From = from!, Reader = ReaderOf(entry.Part.Reader) };
+            bridges[part.BridgeId] = (entry.Part, bridge);
+        }
+        else
+        {
+            Require(parent?.BridgeId == bridge.Id && parent.LooseTopicId is null, problem);
+        }
+
+        LooseTopic? loose = null;
+        if (part.LooseTopicId is not null)
+        {
+            Require(looseTopics.TryGetValue(part.LooseTopicId, out loose) && joinedLoose.Add(part.LooseTopicId)
+                && Concept.KeyOf(loose.Name) == Concept.KeyOf(name), problem);
+        }
+
+        return (bridge, loose);
     }
 
     private static Section SectionFrom(

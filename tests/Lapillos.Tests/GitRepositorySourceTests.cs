@@ -250,6 +250,29 @@ public sealed class GitRepositorySourceTests : IDisposable
     }
 
     [Fact]
+    public async Task Topics_match_code_names_whose_words_they_spell_out_in_the_repository_given_or_any_repository()
+    {
+        var (source, _) = await LibraryAsync();
+
+        var matched = source.Match(null, ["Search service", "search options", "Search services", "Lucene.Net", "Service", "Dependency injection"]);
+
+        Assert.Equal("example/search:type:Example.SearchService", matched["Search service"].Key);
+        Assert.Equal("example/search:type:Example.SearchService", matched["Search services"].Key);
+        Assert.Equal("SearchOptions", matched["search options"].Name);
+        Assert.Equal("Lucene.Net", matched["Lucene.Net"].Name);
+        // One word is matched only by an item named the same, and a topic about something else by nothing.
+        Assert.False(matched.ContainsKey("Service"));
+        Assert.False(matched.ContainsKey("Dependency injection"));
+        Assert.Equal(matched.Keys.Order(), source.Match("example/search", matched.Keys).Keys.Order());
+        Assert.Empty(source.Match("other/repo", ["Search service"]));
+
+        var index = await IndexAsync(ScriptedGitHub.Archive("top",
+            [("src/Strategy.cs", "namespace Example;\n\npublic interface ILuceneIndexingStrategy\n{\n}\n")]));
+        Assert.Equal(("Lucene indexing strategies", "ILuceneIndexingStrategy"),
+            index.Named(["Lucene indexing strategies"]).Select(m => (m.Asked, m.Item.Name)).Single());
+    }
+
+    [Fact]
     public async Task An_index_read_before_is_kept_while_github_cant_be_reached_and_not_read_again_for_the_same_commit()
     {
         var (_, library) = await LibraryAsync();

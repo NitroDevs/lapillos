@@ -39,7 +39,8 @@ public record LastReadRequest(string ConceptId);
 /// <summary>What deleting a Concept took off the map.</summary>
 /// <param name="Deleted">The ids of every Concept that went, the one asked for first.</param>
 /// <param name="OpenId">The Concept it grew from, to open next.</param>
-public record ConceptDeletionView(IReadOnlyList<string> Deleted, string OpenId);
+/// <param name="Returned">The ids of the Loose topics in what went, which are back in the tray.</param>
+public record ConceptDeletionView(IReadOnlyList<string> Deleted, string OpenId, IReadOnlyList<Guid>? Returned = null);
 /// <param name="Archived">True to archive the journey, false to bring it back to the library's main list.</param>
 public record ArchiveRequest(bool? Archived);
 /// <param name="Goal">The journey's new goal, in one line, or empty to clear it and explore organically.</param>
@@ -69,21 +70,29 @@ public record HighlightRequest(string? Highlight, int Section, int Start);
 /// Who locked it for editing, and until when. While another Person holds it, the reading Person can't change it, even as
 /// its owner. Empty while it isn't locked.
 /// </param>
+/// <param name="LooseTopics">
+/// The tray: Loose topics no Concept points at yet, oldest first. Empty for a Person who may only read the journey.
+/// </param>
+/// <param name="Bridges">Every Bridge on the map, oldest first.</param>
 public record JourneyView(
     Guid Id, string RootId, string? LastReadId, bool UseWikipedia,
     IEnumerable<ConceptView> Concepts, IEnumerable<CrossLinkView> CrossLinks, bool UseZotero = false, string? Reader = null,
     IReadOnlyList<string>? Sources = null, Guid? ReaderId = null, OwnerView? Owner = null,
     [property: JsonConverter(typeof(CamelCaseEnum<JourneyAccess>))] JourneyAccess Access = JourneyAccess.Owner,
     [property: JsonConverter(typeof(CamelCaseEnum<Sharing>))] Sharing Sharing = Sharing.Private, PublicLinkView? PublicLink = null,
-    DateTime? ArchivedAt = null, string? Goal = null, JourneyLockView? Lock = null, IReadOnlyList<JourneyLinkView>? Journeys = null);
+    DateTime? ArchivedAt = null, string? Goal = null, JourneyLockView? Lock = null, IReadOnlyList<JourneyLinkView>? Journeys = null,
+    IReadOnlyList<LooseTopicView>? LooseTopics = null, IReadOnlyList<BridgeView>? Bridges = null);
 /// <param name="Writing">True until everything asked for has been written and saved, Related Topics included.</param>
 /// <param name="Reader">The reader who thought of it, when one was named.</param>
 /// <param name="ReaderId">The Person who thought of it. Empty for the AI's, and in a journey imported from a file.</param>
 /// <param name="OtherNames">Other names it is known by, which search finds it by too. Empty when it has none, as before it is explored.</param>
+/// <param name="BridgeId">The Bridge it is on: a stone the model put there, or the Loose topic at its end.</param>
+/// <param name="HopLabel">On a Bridge, what makes "its parent, this label, it" a sentence.</param>
+/// <param name="LooseTopicId">The Loose topic it is, at the end of its Bridge.</param>
 public record ConceptView(
     string Id, string Name, string Why, string? ParentId, ConceptOrigin Origin, int Side, int Tone, ExplorationStatus Status, string Summary, bool Opened, bool Writing,
     DateTime? ExploredAt, string? Reader = null, ConceptAnchor? Anchor = null, Guid? ReaderId = null,
-    IReadOnlyList<string>? OtherNames = null);
+    IReadOnlyList<string>? OtherNames = null, Guid? BridgeId = null, string? HopLabel = null, Guid? LooseTopicId = null);
 public record CrossLinkView(string Id, string From, string To, string Label);
 /// <param name="Topic">The Concept it was made into, if it was.</param>
 /// <param name="Model">The model that wrote it, as its provider names it.</param>
@@ -141,6 +150,9 @@ public record PassageView(
 [JsonDerivedType(typeof(RewrittenEvent), "rewritten")]
 [JsonDerivedType(typeof(RefreshedEvent), "refreshed")]
 [JsonDerivedType(typeof(ChatRepliedEvent), "replied")]
+[JsonDerivedType(typeof(BridgeStepEvent), "step")]
+[JsonDerivedType(typeof(BridgedEvent), "bridged")]
+[JsonDerivedType(typeof(NoBridgeEvent), "noBridge")]
 [JsonDerivedType(typeof(FinishedEvent), "done")]
 [JsonDerivedType(typeof(FailedEvent), "error")]
 public abstract record JourneyEvent;
@@ -174,6 +186,14 @@ public record RewrittenEvent(
 /// <summary>The new text is saved, and is the Concept's text now. The text it replaced is kept as an earlier Version.</summary>
 /// <param name="Version">The new text's Version.</param>
 public record RefreshedEvent(int Version, DateTime WrittenAt) : JourneyEvent;
+/// <summary>What making a Bridge is doing now, in words for the reader.</summary>
+public record BridgeStepEvent(string Text) : JourneyEvent;
+/// <summary>The Bridge is checked and saved, on the map now.</summary>
+/// <param name="Concepts">Its new Concepts, in order from the stone it starts at, ending with the Loose topic.</param>
+/// <param name="Replaced">The Bridge it took the place of, removed with everything grown from it, for Try another.</param>
+public record BridgedEvent(Guid BridgeId, IReadOnlyList<ConceptView> Concepts, Guid? Replaced = null) : JourneyEvent;
+/// <summary>The model found no good Bridge within the Hops asked for, and said why. Nothing changed.</summary>
+public record NoBridgeEvent(string Reason) : JourneyEvent;
 /// <summary>Always last when nothing failed, so the browser can tell a finished stream from a dropped one.</summary>
 public record FinishedEvent : JourneyEvent;
 /// <param name="Code">What kind of failure, when the reader can do something about it, such as <see cref="OutOfQuota"/>.</param>
@@ -194,18 +214,23 @@ public static class View
     public static JourneyView Of(KnowledgeJourney journey, string? reader = null) => new(
         journey.Id, Id(journey.Root), journey.LastReadBy(journey.OwnerId) is { } id ? Id(id) : null, journey.UseWikipedia,
         journey.Concepts.Select(Of), journey.CrossLinks.Select(Of), journey.UseZotero, reader, journey.Sources, journey.OwnerId,
-        Sharing: journey.Sharing, ArchivedAt: journey.ArchivedAt, Goal: journey.Goal);
+        Sharing: journey.Sharing, ArchivedAt: journey.ArchivedAt, Goal: journey.Goal,
+        LooseTopics: [.. journey.Tray.Select(LooseTopicView.Of)], Bridges: [.. journey.Bridges.OrderBy(b => b.CreatedAt).Select(BridgeView.Of)]);
 
     /// <summary>The map as one Person sees it: where their own reading stopped, and what they may do with it.</summary>
     public static JourneyView Of(KnowledgeJourney journey, CurrentPerson reader, OwnerView owner) => new(
         journey.Id, Id(journey.Root), journey.LastReadBy(reader.Id) is { } id ? Id(id) : null, journey.UseWikipedia,
         journey.Concepts.Select(Of), journey.CrossLinks.Select(Of), journey.UseZotero, reader.ReaderName, journey.Sources, reader.Id,
         owner, JourneyAccessRules.Of(journey, reader.Id), journey.Sharing,
-        ArchivedAt: journey.OwnerId == reader.Id ? journey.ArchivedAt : null, Goal: journey.Goal);
+        ArchivedAt: journey.OwnerId == reader.Id ? journey.ArchivedAt : null, Goal: journey.Goal,
+        // The tray is for those who may add to the map.
+        LooseTopics: JourneyAccessRules.Of(journey, reader.Id) >= JourneyAccess.Edit ? [.. journey.Tray.Select(LooseTopicView.Of)] : [],
+        Bridges: [.. journey.Bridges.OrderBy(b => b.CreatedAt).Select(BridgeView.Of)]);
 
     public static ConceptView Of(Concept c) => new(
         Id(c), c.Name, c.Why, c.Parent is null ? null : Id(c.Parent), c.Origin, c.Side, c.Tone, c.Status, c.Summary, c.OpenedAt is not null, c.IsWriting,
-        c.ExploredAt, c.Reader, c.Anchor, c.ReaderId, c.OtherNames.Count == 0 ? null : c.OtherNames);
+        c.ExploredAt, c.Reader, c.Anchor, c.ReaderId, c.OtherNames.Count == 0 ? null : c.OtherNames, c.BridgeId, c.HopLabel,
+        c.LooseTopicId);
 
     public static CrossLinkView Of(CrossLink l) => new($"l{l.Id}", Id(l.From), Id(l.To), l.Label);
 
@@ -453,7 +478,7 @@ public static class JourneyEndpoints
             await writer.DeleteConceptAsync(id, me.Id, IdOf(conceptId)) switch
             {
                 { Result: JourneyWriter.ConceptDeleted.Done } done => Results.Json(
-                    new ConceptDeletionView([.. done.Deleted.Select(View.Id)], View.Id(done.ParentId!.Value)), Json),
+                    new ConceptDeletionView([.. done.Deleted.Select(View.Id)], View.Id(done.ParentId!.Value), done.Returned ?? []), Json),
                 { Result: JourneyWriter.ConceptDeleted.Root } => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.ConceptIsRoot,
                     "The starting Concept can't be deleted. Delete the journey instead."),
                 { Result: JourneyWriter.ConceptDeleted.Busy } => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.ConceptBusy,

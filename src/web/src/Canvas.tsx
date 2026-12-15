@@ -17,19 +17,26 @@ import {
 import { StoneActionsContext, type StoneActions } from "./actions";
 import {
   archiveJourney,
+  bridgeTo,
   ConceptError,
   exportUrl,
   lockJourney,
   onLockedOut,
   ownerName,
+  removeBridge,
   sameName,
   unlockJourney,
+  type BridgeReach,
+  type BridgeView,
   type ConceptDeletion,
+  type ConceptView,
   type JourneyLinkView,
   type JourneyLock,
   type JourneyView,
+  type LooseTopicView,
   type Sharing,
 } from "./ai";
+import { BridgeBar, LooseTray, type Bridging } from "./Bridges";
 import { ShareJourney } from "./ShareJourney";
 import { ChatPanel } from "./Chat";
 import { Logo } from "./Logo";
@@ -59,6 +66,10 @@ const nodeTypes = { stone: StoneNode };
 const NO_LINKS: CardLink[] = [];
 const NO_TOPICS: Concept[] = [];
 const NO_JOURNEY_LINKS: JourneyLinkView[] = [];
+const NO_LOOSE_TOPICS: LooseTopicView[] = [];
+const NO_BRIDGES: BridgeView[] = [];
+/** How long each stone of a new Bridge takes to appear after the one before. */
+const HOP_PACE = 560;
 const ignoreJourney = () => {};
 
 /** A screen with no room for anything beside the card, such as a phone's: the card fills it. */
@@ -149,6 +160,18 @@ function JourneyMap({
   const [journeyLinks, setJourneyLinks] = useState<JourneyLinkView[]>(
     saved.journeys ?? NO_JOURNEY_LINKS,
   );
+  /** The tray: Loose topics not on the map yet. */
+  const [looseTopics, setLooseTopics] = useState<LooseTopicView[]>(
+    saved.looseTopics ?? NO_LOOSE_TOPICS,
+  );
+  const [bridges, setBridges] = useState<BridgeView[]>(
+    saved.bridges ?? NO_BRIDGES,
+  );
+  /** The Bridge being asked for now, or what became of the last one that made none. */
+  const [bridging, setBridging] = useState<Bridging | null>(null);
+  /** The Bridge whose bar is showing while it is being replaced, when the cursor has moved on. */
+  const [barBridgeId, setBarBridgeId] = useState<string | null>(null);
+  const [confirmingRemove, setConfirmingRemove] = useState(false);
   const [lockError, setLockError] = useState<string | null>(null);
   const [confirmingUnlock, setConfirmingUnlock] = useState(false);
   const holdsLock = !!lock && lock.by.id === saved.readerId;
@@ -169,6 +192,7 @@ function JourneyMap({
     markOpened,
     loadText,
     drop,
+    add,
     catchUp,
   } = useJourney(saved, (e, conceptId) =>
     setModels({ provider: e.provider, message: e.message, conceptId }),
@@ -392,8 +416,15 @@ function JourneyMap({
   };
 
   /** Takes a deleted branch off the map, and opens the Concept it grew from. */
-  const deleted = ({ deleted: gone, openId: parentId }: ConceptDeletion) => {
+  const deleted = (
+    { deleted: gone, openId: parentId, returned }: ConceptDeletion,
+    /** A removed Bridge leaves the reader on the map, at the stone it started from. */
+    stayOnMap = false,
+  ) => {
     setDeletingId(null);
+    // Loose topics at the end of a Bridge in what went are back in the tray.
+    if (returned?.length || bridges.some((b) => gone.includes(b.fromId)))
+      void reload();
     const left = new Set(gone);
     forgetHover();
     drop(gone);
@@ -401,6 +432,12 @@ function JourneyMap({
       const kept = t.filter((id) => !left.has(id));
       return kept.at(-1) === parentId ? kept : [...kept, parentId];
     });
+    if (stayOnMap) {
+      setActiveId(parentId);
+      setCursor(parentId);
+      moveCamera("map");
+      return;
+    }
     markOpened(parentId);
     show(parentId);
   };
@@ -411,10 +448,136 @@ function JourneyMap({
       const view = await catchUp();
       setLock(view.lock ?? null);
       setJourneyLinks(view.journeys ?? NO_JOURNEY_LINKS);
+      setLooseTopics(view.looseTopics ?? NO_LOOSE_TOPICS);
+      setBridges(view.bridges ?? NO_BRIDGES);
     } catch {
       // It is loaded again on the next look, or the next refusal.
     }
   }, [catchUp]);
+
+  // ---- Bridges ------------------------------------------------------------------------------------
+
+  /** Puts a new Bridge on the map one stone at a time, from the stone it starts at, the map widening as it grows. */
+  const reveal = async (views: ConceptView[]) => {
+    setIsOpen(false);
+    setPointedLink(null);
+    forgetHover();
+    if (prefersReducedMotion()) {
+      add(views);
+    } else {
+      for (const view of views) {
+        add([view]);
+        moveCamera("map");
+        await new Promise((done) => setTimeout(done, HOP_PACE));
+      }
+    }
+    moveCamera("map");
+    const end = views.at(-1);
+    if (end) setCursor(end.id);
+  };
+
+  /** Asks for a Bridge to a Loose topic, or for another in place of one, and shows what comes of it. */
+  const bridge = async (
+    looseId: string,
+    reach: BridgeReach,
+    from: string | null,
+    replacing?: BridgeView,
+  ) => {
+    setBridging({ looseId, steps: [] });
+    setConfirmingRemove(false);
+    if (replacing) setBarBridgeId(replacing.id);
+    try {
+      for await (const e of bridgeTo(
+        saved.id,
+        looseId,
+        { reach, from: from ?? undefined, replacing: replacing?.id },
+        new AbortController().signal,
+      )) {
+        if (e.type === "step")
+          setBridging((b) =>
+            b && "steps" in b ? { ...b, steps: [...b.steps, e.text] } : b,
+          );
+        else if (e.type === "noBridge")
+          setBridging({ looseId, noBridge: e.reason, from, reach });
+        else {
+          setBridging(null);
+          setBarBridgeId(null);
+          if (e.replaced)
+            drop(
+              Object.values(latestConcepts.current)
+                .filter((c) => c.bridgeId === e.replaced)
+                .map((c) => c.id),
+            );
+          setLooseTopics((all) => all.filter((l) => l.id !== looseId));
+          await reveal(e.concepts);
+          void reload();
+        }
+      }
+    } catch (e) {
+      setBridging({
+        looseId,
+        error:
+          e instanceof ConceptError
+            ? e.message
+            : "The bridge couldn't be made.",
+      });
+    }
+  };
+
+  const latestConcepts = useRef(concepts);
+  latestConcepts.current = concepts;
+  /** A Bridge's stones in order, from the one after its start to its Loose topic. */
+  const stonesOf = (b: BridgeView) => {
+    const on = Object.values(concepts).filter((c) => c.bridgeId === b.id);
+    const ordered: Concept[] = [];
+    for (let at = b.fromId; ;) {
+      const next = on.find((c) => c.parentId === at);
+      if (!next) break;
+      ordered.push(next);
+      at = next.id;
+    }
+    return ordered;
+  };
+  const bridgeEnd = (b: BridgeView) => stonesOf(b).at(-1);
+  // The bar is for the Bridge the reader is at, or the one being replaced.
+  const barBridge =
+    bridges.find(
+      (b) => b.id === (barBridgeId ?? concepts[cursorId]?.bridgeId),
+    ) ?? null;
+  const barStones = barBridge ? stonesOf(barBridge) : [];
+  const barGrown = barStones.length
+    ? branchOf(journey, barStones[0].id).length - barStones.length
+    : 0;
+  // The Owner may always remove one; whoever asked for it, while nothing is explored on it or grown from it.
+  const mayRemove =
+    !!barBridge &&
+    !isPublic &&
+    !lockedByOther &&
+    (isOwner ||
+      (barBridge.readerId === saved.readerId &&
+        barGrown === 0 &&
+        barStones.every((s) => s.status === "Unexplored")));
+  const barBusy =
+    bridging && barStones.at(-1)?.looseTopicId === bridging.looseId
+      ? bridging
+      : null;
+
+  const takeAway = async (b: BridgeView) => {
+    setConfirmingRemove(false);
+    try {
+      deleted(await removeBridge(saved.id, b.id), true);
+      setBarBridgeId(null);
+      void reload();
+    } catch (e) {
+      setBridging({
+        looseId: bridgeEnd(b)?.looseTopicId ?? "",
+        error:
+          e instanceof ConceptError
+            ? e.message
+            : "The bridge couldn't be removed.",
+      });
+    }
+  };
 
   // A refusal because of a lock, and coming back to the page, both may mean the lock changed elsewhere.
   useEffect(() => {
@@ -649,6 +812,8 @@ function JourneyMap({
   };
   const handlers = useRef({ open, openAsTopic, openHighlight, showWholeMap });
   handlers.current = { open, openAsTopic, openHighlight, showWholeMap };
+  const litBridgeId =
+    concepts[hoverId ?? cursorId]?.bridgeId ?? barBridgeId ?? null;
   const actions = useMemo<StoneActions>(
     () => ({
       canEdit,
@@ -680,6 +845,7 @@ function JourneyMap({
       versionsOf,
       journeyLinks,
       openJourney: onOpenJourney,
+      litBridgeId,
     }),
     [
       ask,
@@ -698,6 +864,7 @@ function JourneyMap({
       setHover,
       journeyLinks,
       onOpenJourney,
+      litBridgeId,
     ],
   );
 
@@ -1085,6 +1252,61 @@ function JourneyMap({
             onOpenJourney={onOpenJourney}
             onOpen={(id) => handlers.current.open(id)}
             onClose={closeChat}
+          />
+        )}
+        {canEdit && !isPublic && !isReplaying && !chatting && (
+          <LooseTray
+            journeyId={saved.id}
+            looseTopics={looseTopics}
+            at={active.status === "Reading" ? active : null}
+            readerId={saved.readerId ?? null}
+            isOwner={isOwner}
+            bridging={bridging}
+            onBridge={(loose, reach, from) =>
+              void bridge(loose.id, reach, from)
+            }
+            onChanged={setLooseTopics}
+            onOnMap={(id) => handlers.current.open(id)}
+            folded={isOpen}
+          />
+        )}
+        {barBridge && !isReplaying && (
+          <BridgeBar
+            bridge={barBridge}
+            stones={barStones}
+            from={concepts[barBridge.fromId]}
+            readerId={saved.readerId ?? null}
+            grown={barGrown}
+            canRemove={mayRemove}
+            canAsk={mayRemove && canEdit}
+            confirming={confirmingRemove}
+            working={!!barBusy && "steps" in barBusy}
+            status={
+              !barBusy
+                ? null
+                : "steps" in barBusy
+                  ? (barBusy.steps.at(-1) ?? "Finding another way…")
+                  : "noBridge" in barBusy
+                    ? barBusy.noBridge
+                    : barBusy.error
+            }
+            onTryAnother={(reach) => {
+              const end = barStones.at(-1);
+              if (end?.looseTopicId)
+                void bridge(
+                  end.looseTopicId,
+                  reach,
+                  barBridge.fromId,
+                  barBridge,
+                );
+            }}
+            onRemove={() =>
+              barGrown > 0
+                ? setConfirmingRemove(true)
+                : void takeAway(barBridge)
+            }
+            onConfirm={() => void takeAway(barBridge)}
+            onCancel={() => setConfirmingRemove(false)}
           />
         )}
         {isReplaying && <ReplayBar replay={replay} onDone={stopReplay} />}

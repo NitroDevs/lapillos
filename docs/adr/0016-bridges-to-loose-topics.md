@@ -1,0 +1,31 @@
+# Bridges to Loose topics
+
+Accepted, 15 December 2026.
+
+A reader can name a topic apart from the map, a Loose topic, and ask the model for a Bridge to it: a short chain of new
+Concepts from an explored Concept, ending on the Loose topic ([ideas](../ideas.md), Loose topic bridge, step 1).
+
+- **One planning call, then straight onto the map.** The model is given the explored map, numbered and fenced, the Loose
+  topic, the goal and the range of Hops, and returns the whole Bridge, or none with its reason, as JSON. Asked stone by
+  stone, models loop rather than replan. The stones join the map Unexplored, already saved, with no preview: removing
+  a Bridge does a preview's job with what the app has, and Unexplored stones cost nothing to throw away.
+- **It thinks harder than writing does.** `ILanguageModel` takes a `Thinking` for a JSON call: an effort and an output
+  limit, Medium and 16,000 tokens for a Bridge by default, where every other call stays Low and 8,000.
+- **The server checks it before, and again as it saves.** The Hops are in range; the start is still there and
+  explored; the Loose topic is still in the tray and not explored; no two stones share a name, none is the start's,
+  and none is explored on the map. A plan that fails is not repaired in step 1: the reader asks again.
+- **A Loose topic is kept for good, and the tray is the ones no Concept points at.** Deleting any branch puts a Loose
+  topic in it back in the tray by itself, still its maker's. Removing a Bridge is the Owner's, and its asker's while
+  nothing on it has been explored.
+- **One explored Concept of a name.** A Bridge's stones are left out of the step that turns an Unexplored topic named as
+  an explored Concept into a Cross-link, since that would cut the Bridge. Exploring such a stone leads to the explored
+  Concept instead, and the stone stays Unexplored, so the database's rule of one explored Concept a name holds.
+- **It travels in the journey's file, not its public link's tray.** Loose topics and Bridges go in the file (data
+  version 26); a public link shows a Bridge's stones only on the way to something explored, and never the tray.
+
+## Considered
+
+- **Writing every stone before showing the Bridge**: a Concept's worth per Hop before the reader knows they want it.
+- **Letting a stone be explored twice under one name**: it breaks the unique index that search and Cross-links rely on.
+- **Marking the start stone as being written while a Bridge is planned**: it would stop the reader writing to it for up
+  to three minutes. Only deleting it, or the Loose topic, waits.

@@ -520,6 +520,19 @@ export function useJourney(
     [update],
   );
 
+  /** Puts Concepts the server has saved on the map, such as a Bridge's stones. */
+  const add = useCallback(
+    (views: ConceptView[]) =>
+      update((j) => ({
+        ...j,
+        concepts: {
+          ...j.concepts,
+          ...Object.fromEntries(views.map((v) => [v.id, conceptFrom(v)])),
+        },
+      })),
+    [update],
+  );
+
   const versionsOf = useCallback(
     (id: string) => fetchVersions(ref.current.id, id),
     [],
@@ -560,6 +573,7 @@ export function useJourney(
     markOpened,
     loadText,
     drop,
+    add,
     catchUp,
   };
 }

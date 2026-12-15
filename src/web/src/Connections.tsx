@@ -11,15 +11,27 @@ import { pathFrom, type Foreground } from "./focus";
 import type { KnowledgeJourney } from "./journey";
 import type { Stone } from "./layout";
 
-/** The path taken: parent to child. */
-function branch(p: Stone, c: Stone) {
+/** Where the path from parent to child starts and ends. */
+function ends(p: Stone, c: Stone) {
   const side = c.x >= p.x ? 1 : -1;
   const reach = p.h * 0.36;
   const y0 = p.y + Math.max(-reach, Math.min(reach, (c.y - p.y) * 0.6));
   const x0 = p.x + (side * p.w) / 2 - side * 6;
   const x1 = c.x - (side * c.w) / 2 + side * 6;
+  return { x0, y0, x1, y1: c.y };
+}
+
+/** The path taken: parent to child. */
+function branch(p: Stone, c: Stone) {
+  const { x0, y0, x1, y1 } = ends(p, c);
   const bend = (x1 - x0) * 0.5;
-  return `M${x0} ${y0} C${x0 + bend} ${y0} ${x1 - bend} ${c.y} ${x1} ${c.y}`;
+  return `M${x0} ${y0} C${x0 + bend} ${y0} ${x1 - bend} ${y1} ${x1} ${y1}`;
+}
+
+/** The middle of the path from parent to child, where a Hop's label goes. */
+function middleOf(p: Stone, c: Stone) {
+  const { x0, y0, x1, y1 } = ends(p, c);
+  return { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
 }
 
 export function Connections({
@@ -135,6 +147,7 @@ export function Connections({
                 className="branch"
                 d={branch(parent, stone)}
                 data-topic={concept.status === "Unexplored" || undefined}
+                data-bridge={concept.bridgeId ? true : undefined}
                 data-folded={stone.folded || undefined}
                 data-path={onPath.has(id) || undefined}
                 data-dimmed={!bright || undefined}
@@ -166,6 +179,32 @@ export function Connections({
             </g>
           ))}
         </svg>
+        {/* A Hop of a Bridge reads as a sentence along its path: "Tephra leads to Pumice". */}
+        {[...stones.entries()].map(([id, stone]) => {
+          const concept = concepts[id];
+          const parent = concept?.parentId
+            ? stones.get(concept.parentId)
+            : undefined;
+          if (!concept?.hopLabel || !parent || stone.folded) return null;
+          const { x, y } = middleOf(parent, stone);
+          const bright =
+            !foreground ||
+            [id, concept.parentId!].every((end) =>
+              foreground.concepts.has(end),
+            );
+          return (
+            <div
+              key={`hop-${id}`}
+              className="hop-label"
+              data-dimmed={!bright || undefined}
+              style={{
+                transform: `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${scale})`,
+              }}
+            >
+              {concept.hopLabel}
+            </div>
+          );
+        })}
         {links.map(({ link, inFront, curve }) => {
           const spot = spots.current.get(link.id);
           if (!spot) return null;

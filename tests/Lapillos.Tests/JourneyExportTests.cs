@@ -144,7 +144,7 @@ public sealed class JourneyExportTests : IDisposable
         Assert.Contains("\n  \"format\": \"lapillos-journey\"", text);
         using var file = JsonDocument.Parse(json);
         var top = file.RootElement;
-        Assert.Equal(["format", "version", "exportedAt", "journey", "concepts", "crossLinks", "visits"], top.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["format", "version", "exportedAt", "journey", "concepts", "crossLinks", "visits", "looseTopics", "bridges"], top.EnumerateObject().Select(p => p.Name));
         Assert.Equal("Leaf", top.GetProperty("journey").GetProperty("name").GetString());
         var concept = top.GetProperty("concepts")[0];
         Assert.Equal("Reading", concept.GetProperty("status").GetString());

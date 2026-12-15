@@ -11,10 +11,13 @@ namespace Lapillos;
 /// Relies on being the only running instance.
 /// </summary>
 /// <param name="spending">Records what each request cost. Nothing is recorded without it.</param>
-public class JourneyWriter(
+/// <param name="bridges">How far Bridges reach, and how hard the model thinks about them. The defaults when left out.</param>
+public partial class JourneyWriter(
     IServiceScopeFactory scopes, ConceptGenerator generator, ILanguageModel model, ILogger<JourneyWriter> log,
-    Spending? spending = null)
+    Spending? spending = null, BridgeSettings? bridges = null)
 {
+    private readonly BridgeSettings bridgeSettings = bridges ?? new();
+
     private static readonly TimeSpan TimeLimit = TimeSpan.FromMinutes(3);
 
     /// <summary>Changes take milliseconds, so one at a time keeps parallel writing from colliding.</summary>
@@ -54,9 +57,11 @@ public class JourneyWriter(
             var sections = concepts.ToDictionary(c => c, c => c.Sections.ToList());
             var links = journey.CrossLinks.ToList();
             var visits = journey.Visits.ToList();
+            var saving = journey.Bridges.ToDictionary(b => b.Id);
             journey.Concepts.Clear();
             journey.CrossLinks.Clear();
             journey.Visits.Clear();
+            journey.Bridges.Clear();
             foreach (var concept in concepts)
             {
                 concept.Sections.Clear();
@@ -66,6 +71,13 @@ public class JourneyWriter(
             await db.SaveChangesAsync();
             foreach (var concept in concepts)
             {
+                // A Bridge comes after the Concept it starts from, and before its first stone.
+                if (concept.BridgeId is { } bridgeId && saving.Remove(bridgeId, out var bridge))
+                {
+                    journey.Bridges.Add(bridge);
+                    await db.SaveChangesAsync();
+                }
+
                 journey.Concepts.Add(concept);
                 await db.SaveChangesAsync();
             }
@@ -225,14 +237,16 @@ public class JourneyWriter(
 
     /// <param name="Deleted">Every Concept that went, the one asked for first.</param>
     /// <param name="ParentId">The Concept it grew from, where the reader goes next.</param>
-    public record ConceptDeletion(ConceptDeleted Result, IReadOnlyList<int> Deleted, int? ParentId = null);
+    /// <param name="Returned">The Loose topics in the branch, which went back to the tray.</param>
+    public record ConceptDeletion(
+        ConceptDeleted Result, IReadOnlyList<int> Deleted, int? ParentId = null, IReadOnlyList<Guid>? Returned = null);
 
     /// <summary>
     /// Deletes one Concept for good, with its whole branch: every Concept that grows from it, explored or not, their
     /// text, Cross-links, highlights, Visits and their earlier versions. A Section elsewhere that was made into a topic
     /// in the branch stays, no longer a topic. Each Person's place in the branch moves to the Concept it grew from. What
-    /// the AI cost stays recorded. Only the owner can, and not the starting Concept, nor while any of the branch is
-    /// being written.
+    /// the AI cost stays recorded. A Loose topic in the branch goes back to the tray. Only the owner can, and not the
+    /// starting Concept, nor while any of the branch is being written or a Bridge is being made from it.
     /// </summary>
     public async Task<ConceptDeletion> DeleteConceptAsync(Guid journeyId, Guid ownerId, int conceptId)
     {
@@ -253,22 +267,18 @@ public class JourneyWriter(
             }
 
             var branch = journey.BranchOf(concept);
-            if (branch.Exists(c => _writing.ContainsKey(c.Id)))
+            // A Bridge being made from a stone in the branch counts as writing it.
+            if (branch.Exists(c => _writing.ContainsKey(c.Id) || _bridging.Values.Contains(c.Id)))
             {
                 return new(ConceptDeleted.Busy, []);
             }
 
             List<int> ids = [.. branch.Select(c => c.Id)];
+            List<Guid> returned = [.. branch.Where(c => c.LooseTopicId is not null).Select(c => c.LooseTopicId!.Value)];
             await using var transaction = await db.Database.BeginTransactionAsync();
-            await db.RemoveFromSearchAsync(ids);
-            await db.Set<JourneyReading>()
-                .Where(r => EF.Property<Guid>(r, "JourneyId") == journeyId && ids.Contains(r.ConceptId))
-                .ExecuteUpdateAsync(r => r.SetProperty(x => x.ConceptId, parent.Id));
-            await db.Journeys.Where(j => j.Id == journeyId).ExecuteUpdateAsync(j => j.SetProperty(x => x.UpdatedAt, DateTime.UtcNow));
-            // Their Sections, Cross-links, highlights and Visits go with them, by the database's cascading deletes.
-            await db.Set<Concept>().Where(c => ids.Contains(c.Id)).ExecuteDeleteAsync();
+            await RemoveBranchAsync(db, journeyId, ids, parent.Id);
             await transaction.CommitAsync();
-            return new(ConceptDeleted.Done, ids, parent.Id);
+            return new(ConceptDeleted.Done, ids, parent.Id, returned);
         }
         finally
         {

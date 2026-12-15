@@ -126,7 +126,8 @@ const StoneFace = memo(function StoneFace(data: StoneData) {
   // An open Concept can be Unexplored when writing it failed. It still looks like a card.
   const isTopic = concept.status === "Unexplored" && !isOpen;
   const card = useLingering(isOpen, 260);
-  const { setHover, journeyLinks } = useContext(StoneActionsContext);
+  const { setHover, journeyLinks, litBridgeId } =
+    useContext(StoneActionsContext);
   const journeys = journeysAt(journeyLinks, concept.id);
   return (
     <div
@@ -141,6 +142,10 @@ const StoneFace = memo(function StoneFace(data: StoneData) {
       data-folded={folded || undefined}
       data-dimmed={dimmed || undefined}
       data-journeys={journeys.out || journeys.in ? true : undefined}
+      data-bridge={concept.bridgeId ? true : undefined}
+      data-lit={
+        (concept.bridgeId && concept.bridgeId === litBridgeId) || undefined
+      }
       // Not onPointerEnter, which also fires when the map moves a stone under a pointer lying still.
       onPointerMove={() => setHover(concept.id)}
       onPointerLeave={() => setHover(null)}
@@ -238,7 +243,7 @@ function PebbleFace({
   // Through a public link nobody is reading as themself, and no names are given.
   const isYours =
     !actions.isPublic &&
-    ["Section", "Highlight", "Chat"].includes(concept.origin);
+    ["Section", "Highlight", "Chat", "Loose"].includes(concept.origin);
   // In a journey another reader shared, what they thought of carries their name. The Person who made it says whose it
   // is; without one, as in an imported journey, the name does.
   const byOther = concept.readerId

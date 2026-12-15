@@ -20,9 +20,11 @@ public static class LapillosApp
         builder.Services.AddLanguageModel(builder.Configuration);
         builder.Services.AddSources(builder.Configuration);
         builder.Services.AddSingleton(s => new ConceptGenerator(
-            s.GetRequiredService<ILanguageModel>(), s.GetRequiredService<SourceRegistry>()));
+            s.GetRequiredService<ILanguageModel>(), s.GetRequiredService<SourceRegistry>(),
+            log: s.GetRequiredService<ILogger<ConceptGenerator>>()));
         builder.Services.AddSingleton(ModelPrices.Read(builder.Configuration));
         builder.Services.AddSingleton<Spending>();
+        builder.Services.AddSingleton(BridgeSettings.Read(builder.Configuration));
         builder.Services.AddSingleton<JourneyWriter>();
         builder.Services.AddSingleton(ChatLimits.Read(builder.Configuration));
         builder.Services.AddSingleton<ConceptChat>();
@@ -76,6 +78,7 @@ public static class LapillosApp
         app.MapPeople();
         app.MapJourneys();
         app.MapChats();
+        app.MapBridges();
         app.MapPublicLinks();
         app.MapPasskeys();
         app.MapSources();

@@ -324,6 +324,104 @@ public sealed class LocalFolderTests : IDisposable
         Assert.All(await source.ChildrenAsync("~/example:folder:src", CancellationToken.None), i => Assert.Null(i.Link));
     }
 
+    [Theory]
+    [InlineData("[remote \"origin\"]\n\turl = https://github.com/Kentico/xperience-by-kentico-lucene.git\n", "Kentico/xperience-by-kentico-lucene")]
+    [InlineData("[remote \"origin\"]\n\turl = git@github.com:Kentico/xperience-by-kentico-lucene.git\n", "Kentico/xperience-by-kentico-lucene")]
+    [InlineData("[remote \"origin\"]\n\turl = ssh://git@github.com/NitroDevs/lapillos\n", "NitroDevs/lapillos")]
+    [InlineData("[remote \"origin\"]\n\turl = https://ghp_secret@github.com/NitroDevs/lapillos.git\n", "NitroDevs/lapillos")]
+    [InlineData("[remote \"upstream\"]\n\turl = https://github.com/a/b\n[remote \"origin\"]\n\turl = https://github.com/c/d\n", "c/d")]
+    [InlineData("[remote \"fork\"]\n\turl = https://github.com/a/b\n", "a/b")]
+    [InlineData("[remote \"origin\"]\n\turl = https://gitlab.com/a/b.git\n", null)]
+    [InlineData("[remote \"origin\"]\n\turl = https://github.com.evil.example/a/b\n", null)]
+    [InlineData("[remote \"origin\"]\n\turl = https://github.com/a/b/c\n", null)]
+    [InlineData("[core]\n\tbare = false\n", null)]
+    public void A_clones_GitHub_repository_is_read_from_its_remote_and_nothing_else_of_the_address_is_kept(string config, string? expected) =>
+        Assert.Equal(expected, LocalFolder.GitHubRemote(config)?.ToString());
+
+    [Fact]
+    public void A_files_git_id_is_the_one_git_gives_its_content_with_or_without_CRLF()
+    {
+        // git hash-object on a file holding "hello\n".
+        Assert.Equal("ce013625030ba8dba906f756967f9e9ca394464a", LocalFolder.BlobId("hello\n"u8));
+        File.WriteAllText(Path.Combine(repo, "crlf.txt"), "hello\r\n");
+        Assert.Equal("ce013625030ba8dba906f756967f9e9ca394464a", LocalFolder.BlobIdsOf(Path.Combine(repo, "crlf.txt"))?.WithLf);
+    }
+
+    [Fact]
+    public async Task A_clone_whose_commit_GitHub_has_links_there_with_lines_only_for_files_unchanged_on_disk()
+    {
+        // A name of its own, since what is known about clones is kept for the whole server and other tests read folders too.
+        var name = RepositoryName.Local($"clone-{Guid.NewGuid():N}");
+        string git = Path.Combine(repo, ".git");
+        Directory.CreateDirectory(git);
+        await File.WriteAllTextAsync(Path.Combine(git, "HEAD"), Head);
+        await File.WriteAllTextAsync(Path.Combine(git, "config"), "[remote \"origin\"]\n\turl = git@github.com:Kentico/xperience-by-kentico-lucene.git\n");
+        var github = new TreeGitHub
+        {
+            Blobs = new Dictionary<string, string>
+            {
+                ["README.md"] = LocalFolder.BlobId(await File.ReadAllBytesAsync(Path.Combine(repo, "README.md"))),
+                ["src/Example/SearchService.cs"] = new('e', 40),
+            },
+        };
+        var library = new RepositoryLibrary(new([new(name, "", repo)], [], null, false), github, indexes,
+            NullLogger<RepositoryLibrary>.Instance);
+
+        await library.UpdateAsync(library.Repositories[0], CancellationToken.None);
+
+        const string Root = "https://github.com/Kentico/xperience-by-kentico-lucene";
+        Assert.Equal((new RepositoryName("Kentico", "xperience-by-kentico-lucene"), Head), (github.Asked, github.AskedFor));
+        Assert.Equal($"{Root}/blob/{Head}/README.md#L1-L5", SourceCatalog.LinkOf(Code(name, "README.md", $"{Head}:1-5")));
+        // Changed on disk since the commit: the file is there, but its lines may not be.
+        Assert.Equal($"{Root}/blob/{Head}/src/Example/SearchService.cs", SourceCatalog.LinkOf(Code(name, "src/Example/SearchService.cs", $"{Head}:1-5")));
+        // Not on GitHub at all, as a new file isn't.
+        Assert.Null(SourceCatalog.LinkOf(Code(name, "src/Example/SearchOptions.cs", $"{Head}:1-5")));
+        // Read at another commit than the one checked out now.
+        Assert.Null(SourceCatalog.LinkOf(Code(name, "README.md", $"{new string('a', 40)}:1-5")));
+        Assert.Equal($"{Root}/tree/{Head}", SourceCatalog.LinkOf(new Passage(1, "Root", null, "text", Head, DateTime.UtcNow)
+        {
+            SourceId = GitRepositorySource.Id,
+            ItemKey = name.ToString(),
+        }));
+
+        // A commit GitHub hasn't, as one not pushed yet, links nowhere, and is asked about again at the next update.
+        github.NotPushed = true;
+        await library.UpdateAsync(library.Repositories[0], CancellationToken.None);
+        Assert.Null(SourceCatalog.LinkOf(Code(name, "README.md", $"{Head}:1-5")));
+        Assert.Equal(2, github.Times);
+
+        static Passage Code(RepositoryName folder, string path, string locator) =>
+            new(1, path, null, "text", locator, DateTime.UtcNow)
+            {
+                SourceId = GitRepositorySource.Id,
+                ItemKey = GitRepositorySource.KeyOf(folder, $"file:{path}"),
+            };
+    }
+
+    private sealed class TreeGitHub : IGitHub
+    {
+        public IReadOnlyDictionary<string, string> Blobs { get; init; } = new Dictionary<string, string>();
+        public bool NotPushed { get; set; }
+        public RepositoryName? Asked { get; private set; }
+        public string? AskedFor { get; private set; }
+        public int Times { get; private set; }
+
+        public Task<string> CommitOfAsync(RepositoryName repository, string gitRef, CancellationToken ct) =>
+            throw new GitHubException("Not asked for a folder.");
+
+        public Task<Stream> ArchiveAsync(RepositoryName repository, string commit, CancellationToken ct) =>
+            throw new GitHubException("Not asked for a folder.");
+
+        public Task<GitHubTree?> TreeAsync(RepositoryName repository, string commit, CancellationToken ct)
+        {
+            (Asked, AskedFor) = (repository, commit);
+            Times++;
+            return NotPushed
+                ? throw new GitHubException("No such commit.", notFound: true)
+                : Task.FromResult<GitHubTree?>(new GitHubTree(Blobs, false));
+        }
+    }
+
     [Fact]
     public void Folders_are_named_by_their_own_names_or_by_the_names_given()
     {

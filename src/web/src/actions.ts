@@ -54,5 +54,7 @@ export interface StoneActions {
   journeyLinks: JourneyLinkView[];
   /** Opens another journey at one of its Concepts. */
   openJourney: (journeyId: string, conceptId: string) => void;
+  /** The Bridge the reader is pointing at or on, whose stones light up together. */
+  litBridgeId: string | null;
 }
 export const StoneActionsContext = createContext<StoneActions>(null!);

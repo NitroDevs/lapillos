@@ -1,0 +1,450 @@
+using System.Net;
+using System.Text.Json;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace Lapillos.Tests;
+
+/// <summary>
+/// Loose topics, named apart from the map and waiting in its tray, and the Bridges the model makes to join them to it.
+/// The scripted model bridges through its list of topics, in the fewest Hops asked for, and finds no Bridge to a topic
+/// whose name says "nowhere".
+/// </summary>
+public sealed class BridgeTests : IAsyncDisposable
+{
+    private readonly LogRecorder logs = new();
+    private readonly List<RunningApp> apps = [];
+    private readonly List<HttpClient> clients = [];
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var client in clients)
+        {
+            client.Dispose();
+        }
+
+        foreach (var app in apps)
+        {
+            await app.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task A_Loose_topic_waits_in_the_tray_until_it_is_removed()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        await ExploreAsync(app.Client, id, root);
+
+        var made = await SendAsync(app.Client, HttpMethod.Post, $"/api/journeys/{id}/loose-topics", new { name = "Magma chamber", why = "Where it waits" });
+
+        Assert.Equal(HttpStatusCode.Created, made.StatusCode);
+        var loose = await made.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(("Magma chamber", "Where it waits", "Ada"),
+            (loose.GetProperty("name").GetString(), loose.GetProperty("why").GetString(), loose.GetProperty("reader").GetString()));
+        string looseId = loose.GetProperty("id").GetString()!;
+
+        // The same name again is the one already there, and nothing new.
+        var again = await SendAsync(app.Client, HttpMethod.Post, $"/api/journeys/{id}/loose-topics", new { name = "magma  Chamber" });
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        Assert.Equal(looseId, (await again.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString());
+
+        // A topic explored on the map already needs no Bridge: the reader is sent there.
+        var explored = await SendAsync(app.Client, HttpMethod.Post, $"/api/journeys/{id}/loose-topics", new { name = "lava" });
+        Assert.Equal(HttpStatusCode.Conflict, explored.StatusCode);
+        var problem = await explored.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(("alreadyOnMap", root), (problem.GetProperty("code").GetString(), problem.GetProperty("conceptId").GetString()));
+
+        var invalid = await SendAsync(app.Client, HttpMethod.Post, $"/api/journeys/{id}/loose-topics", new { name = "See https://example.com" });
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.Equal("looseTopicInvalid", await CodeAsync(invalid));
+
+        var tray = (await GetJsonAsync(app.Client, $"/api/journeys/{id}")).GetProperty("looseTopics");
+        Assert.Equal([looseId], tray.EnumerateArray().Select(l => l.GetProperty("id").GetString()));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await app.Client.DeleteAsync($"/api/journeys/{id}/loose-topics/{looseId}")).StatusCode);
+        Assert.Empty((await GetJsonAsync(app.Client, $"/api/journeys/{id}")).GetProperty("looseTopics").EnumerateArray());
+        Assert.Equal(HttpStatusCode.NotFound, (await app.Client.DeleteAsync($"/api/journeys/{id}/loose-topics/{looseId}")).StatusCode);
+        // Asking for nothing from the model, it cost nothing.
+        Assert.DoesNotContain(await KindsAsync(app), k => k == RequestKind.Bridge);
+    }
+
+    [Fact]
+    public async Task A_Bridge_joins_a_Loose_topic_to_the_map_through_new_stones_and_is_counted_at_its_start()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        await ExploreAsync(app.Client, id, root);
+        string looseId = await AddLooseAsync(app.Client, id, "Magma chamber");
+
+        var lines = await BridgeAsync(app.Client, id, looseId, new { reach = "middling", from = root });
+
+        Assert.Equal(["step", "step", "bridged", "done"], lines.Select(l => l.GetProperty("type").GetString()));
+        var bridged = lines.Single(l => l.GetProperty("type").GetString() == "bridged");
+        string bridgeId = bridged.GetProperty("bridgeId").GetString()!;
+        var stones = bridged.GetProperty("concepts").EnumerateArray().ToList();
+        Assert.Equal(2, stones.Count);
+        Assert.Equal(("Bridge", root), (stones[0].GetProperty("origin").GetString(), stones[0].GetProperty("parentId").GetString()));
+        Assert.Equal(("Loose", "Magma chamber", looseId),
+            (stones[1].GetProperty("origin").GetString(), stones[1].GetProperty("name").GetString(), stones[1].GetProperty("looseTopicId").GetString()));
+        Assert.All(stones, s => Assert.Equal((bridgeId, "leads to"), (s.GetProperty("bridgeId").GetString(), s.GetProperty("hopLabel").GetString())));
+
+        var journey = await GetJsonAsync(app.Client, $"/api/journeys/{id}");
+        Assert.Empty(journey.GetProperty("looseTopics").EnumerateArray());
+        var bridge = Assert.Single(journey.GetProperty("bridges").EnumerateArray());
+        Assert.Equal((bridgeId, root, "middling", "Ada"),
+            (bridge.GetProperty("id").GetString(), bridge.GetProperty("fromId").GetString(), bridge.GetProperty("reach").GetString(),
+            bridge.GetProperty("reader").GetString()));
+        Assert.Contains(journey.GetProperty("concepts").EnumerateArray(), c => c.GetProperty("name").GetString() == "Magma chamber");
+
+        // Bridged already, it can't be bridged again, only replaced.
+        var twice = await SendAsync(app.Client, HttpMethod.Post, $"/api/journeys/{id}/loose-topics/{looseId}/bridge", new { });
+        Assert.Equal(HttpStatusCode.Conflict, twice.StatusCode);
+        Assert.Equal("looseTopicJoined", await CodeAsync(twice));
+        Assert.Contains(RequestKind.Bridge, await KindsAsync(app));
+
+        // Replay shows the stones as they came.
+        var history = await GetJsonAsync(app.Client, $"/api/journeys/{id}/history");
+        Assert.Equal(stones.Select(s => s.GetProperty("id").GetString()),
+            history.GetProperty("bridged").EnumerateArray().Select(b => b.GetProperty("conceptId").GetString()));
+    }
+
+    [Fact]
+    public async Task Trying_another_replaces_the_Bridge_once_the_new_one_is_saved()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        await ExploreAsync(app.Client, id, root);
+        string looseId = await AddLooseAsync(app.Client, id, "Magma chamber");
+        var first = (await BridgeAsync(app.Client, id, looseId, new { reach = "far" })).Single(l => l.GetProperty("type").GetString() == "bridged");
+        string firstId = first.GetProperty("bridgeId").GetString()!;
+        Assert.Equal(4, first.GetProperty("concepts").GetArrayLength());
+
+        var second = (await BridgeAsync(app.Client, id, looseId, new { reach = "close", replacing = firstId }))
+            .Single(l => l.GetProperty("type").GetString() == "bridged");
+
+        Assert.Equal(firstId, second.GetProperty("replaced").GetString());
+        var stone = Assert.Single(second.GetProperty("concepts").EnumerateArray());
+        Assert.Equal(root, stone.GetProperty("parentId").GetString());
+        var journey = await GetJsonAsync(app.Client, $"/api/journeys/{id}");
+        Assert.Equal(second.GetProperty("bridgeId").GetString(), Assert.Single(journey.GetProperty("bridges").EnumerateArray()).GetProperty("id").GetString());
+        Assert.Single(journey.GetProperty("concepts").EnumerateArray(), c => c.GetProperty("name").GetString() == "Magma chamber");
+        Assert.DoesNotContain(journey.GetProperty("concepts").EnumerateArray(), c => c.GetProperty("bridgeId").GetString() == firstId);
+    }
+
+    [Fact]
+    public async Task With_no_good_Bridge_the_Loose_topic_stays_in_the_tray()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        await ExploreAsync(app.Client, id, root);
+        string looseId = await AddLooseAsync(app.Client, id, "Road to nowhere");
+
+        var lines = await BridgeAsync(app.Client, id, looseId, new { reach = "close" });
+
+        var none = Assert.Single(lines, l => l.GetProperty("type").GetString() == "noBridge");
+        Assert.Contains("Road to nowhere", none.GetProperty("reason").GetString(), StringComparison.Ordinal);
+        Assert.Equal("done", lines[^1].GetProperty("type").GetString());
+        var journey = await GetJsonAsync(app.Client, $"/api/journeys/{id}");
+        Assert.Single(journey.GetProperty("looseTopics").EnumerateArray());
+        Assert.Empty(journey.GetProperty("bridges").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task A_Bridge_from_a_stone_not_explored_is_refused()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        await ExploreAsync(app.Client, id, root);
+        string looseId = await AddLooseAsync(app.Client, id, "Magma chamber");
+        string unexplored = (await GetJsonAsync(app.Client, $"/api/journeys/{id}")).GetProperty("concepts").EnumerateArray()
+            .First(c => c.GetProperty("parentId").GetString() == root).GetProperty("id").GetString()!;
+
+        foreach (string from in new[] { unexplored, "c0", "nonsense" })
+        {
+            var refused = await SendAsync(app.Client, HttpMethod.Post, $"/api/journeys/{id}/loose-topics/{looseId}/bridge", new { from });
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.Equal("fromInvalid", await CodeAsync(refused));
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public void A_Bridge_of_more_or_fewer_Hops_than_asked_for_is_refused(int count)
+    {
+        var journey = KnowledgeJourney.Start("Lava", People.Owner, DateTime.UtcNow);
+        var loose = journey.AddLooseTopic("Magma chamber", null, DateTime.UtcNow, null, People.Owner);
+        var hops = Enumerable.Range(1, count).Select(i => new { name = i == count ? "Magma chamber" : $"Stone {i}", label = "leads to", why = "w" });
+        string json = JsonSerializer.Serialize(new { from = 1, hops, noBridge = "" });
+
+        Assert.Throws<LanguageModelException>(() => BridgePlans.Read(json, [journey.Root], loose, null, (1, 2)));
+    }
+
+    [Fact]
+    public async Task Removing_a_Bridge_takes_its_stones_and_puts_the_Loose_topic_back_in_the_tray()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        await ExploreAsync(app.Client, id, root);
+        string looseId = await AddLooseAsync(app.Client, id, "Magma chamber");
+        var bridged = (await BridgeAsync(app.Client, id, looseId, new { reach = "middling" })).Single(l => l.GetProperty("type").GetString() == "bridged");
+        string bridgeId = bridged.GetProperty("bridgeId").GetString()!;
+
+        var removed = await GetJsonAsync(app.Client, $"/api/journeys/{id}/bridges/{bridgeId}", method: HttpMethod.Delete);
+
+        Assert.Equal(bridged.GetProperty("concepts").EnumerateArray().Select(c => c.GetProperty("id").GetString()).Order(),
+            removed.GetProperty("deleted").EnumerateArray().Select(d => d.GetString()).Order());
+        Assert.Equal(root, removed.GetProperty("openId").GetString());
+        Assert.Equal([looseId], removed.GetProperty("returned").EnumerateArray().Select(r => r.GetString()));
+        var journey = await GetJsonAsync(app.Client, $"/api/journeys/{id}");
+        Assert.Empty(journey.GetProperty("bridges").EnumerateArray());
+        Assert.Equal([looseId], journey.GetProperty("looseTopics").EnumerateArray().Select(l => l.GetProperty("id").GetString()));
+        Assert.Equal(HttpStatusCode.NotFound, (await app.Client.DeleteAsync($"/api/journeys/{id}/bridges/{bridgeId}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Deleting_a_stone_above_someone_elses_Loose_topic_puts_it_back_in_their_tray()
+    {
+        var app = await StartWithAdminAsync();
+        var bea = await AddPersonAsync(app, "Bea", "bea@example.com");
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        await ExploreAsync(app.Client, id, root);
+        await ShareAsync(app.Client, id, "edit");
+        string looseId = await AddLooseAsync(bea, id, "Magma chamber");
+        var bridged = (await BridgeAsync(bea, id, looseId, new { reach = "middling", from = root })).Single(l => l.GetProperty("type").GetString() == "bridged");
+        string stone = bridged.GetProperty("concepts")[0].GetProperty("id").GetString()!;
+
+        var deleted = await GetJsonAsync(app.Client, $"/api/journeys/{id}/concepts/{stone}", method: HttpMethod.Delete);
+
+        Assert.Equal([looseId], deleted.GetProperty("returned").EnumerateArray().Select(r => r.GetString()));
+        var journey = await GetJsonAsync(bea, $"/api/journeys/{id}");
+        var loose = Assert.Single(journey.GetProperty("looseTopics").EnumerateArray());
+        Assert.Equal((looseId, "Bea"), (loose.GetProperty("id").GetString(), loose.GetProperty("reader").GetString()));
+        Assert.Empty(journey.GetProperty("bridges").EnumerateArray());
+        Assert.DoesNotContain(journey.GetProperty("concepts").EnumerateArray(), c => c.GetProperty("name").GetString() == "Magma chamber");
+    }
+
+    [Fact]
+    public async Task Only_the_owner_or_its_maker_removes_a_Loose_topic_or_a_Bridge_and_a_lock_stops_them()
+    {
+        var app = await StartWithAdminAsync();
+        var bea = await AddPersonAsync(app, "Bea", "bea@example.com");
+        var cy = await AddPersonAsync(app, "Cy", "cy@example.com");
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        await ExploreAsync(app.Client, id, root);
+        await ShareAsync(app.Client, id, "edit");
+        string waiting = await AddLooseAsync(bea, id, "Caldera");
+        string looseId = await AddLooseAsync(bea, id, "Magma chamber");
+        var bridged = (await BridgeAsync(bea, id, looseId, new { reach = "middling" })).Single(l => l.GetProperty("type").GetString() == "bridged");
+        string bridgeId = bridged.GetProperty("bridgeId").GetString()!;
+        string stone = bridged.GetProperty("concepts")[0].GetProperty("id").GetString()!;
+
+        // Cy made neither.
+        var notCys = await SendAsync(cy, HttpMethod.Delete, $"/api/journeys/{id}/loose-topics/{waiting}", null);
+        Assert.Equal((HttpStatusCode.Forbidden, "ownerOnly"), (notCys.StatusCode, await CodeAsync(notCys)));
+        var notCysBridge = await SendAsync(cy, HttpMethod.Delete, $"/api/journeys/{id}/bridges/{bridgeId}", null);
+        Assert.Equal((HttpStatusCode.Forbidden, "ownerOnly"), (notCysBridge.StatusCode, await CodeAsync(notCysBridge)));
+
+        // Once something grows from it, only the owner removes the Bridge, and a Loose topic on the map stays.
+        await ExploreAsync(app.Client, id, stone);
+        var grown = await SendAsync(bea, HttpMethod.Delete, $"/api/journeys/{id}/bridges/{bridgeId}", null);
+        Assert.Equal(HttpStatusCode.Forbidden, grown.StatusCode);
+        var joined = await SendAsync(bea, HttpMethod.Delete, $"/api/journeys/{id}/loose-topics/{looseId}", null);
+        Assert.Equal((HttpStatusCode.Conflict, "looseTopicJoined"), (joined.StatusCode, await CodeAsync(joined)));
+
+        // Locked by Bea, the journey changes for nobody else, its owner included.
+        await GetJsonAsync(bea, $"/api/journeys/{id}/lock", method: HttpMethod.Put);
+        foreach (var (method, path, body) in new (HttpMethod, string, object?)[]
+        {
+            (HttpMethod.Post, $"/api/journeys/{id}/loose-topics", new { name = "Tephra" }),
+            (HttpMethod.Delete, $"/api/journeys/{id}/loose-topics/{waiting}", null),
+            (HttpMethod.Post, $"/api/journeys/{id}/loose-topics/{waiting}/bridge", new { }),
+            (HttpMethod.Delete, $"/api/journeys/{id}/bridges/{bridgeId}", null),
+        })
+        {
+            var locked = await SendAsync(app.Client, method, path, body);
+            Assert.Equal((HttpStatusCode.Locked, "locked"), (locked.StatusCode, await CodeAsync(locked)));
+        }
+
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(bea, HttpMethod.Delete, $"/api/journeys/{id}/loose-topics/{waiting}", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_reader_who_may_only_read_sees_the_Bridges_but_not_the_tray()
+    {
+        var app = await StartWithAdminAsync();
+        var bea = await AddPersonAsync(app, "Bea", "bea@example.com");
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        await ExploreAsync(app.Client, id, root);
+        await AddLooseAsync(app.Client, id, "Caldera");
+        string looseId = await AddLooseAsync(app.Client, id, "Magma chamber");
+        await BridgeAsync(app.Client, id, looseId, new { reach = "close" });
+        await ShareAsync(app.Client, id, "read");
+
+        var journey = await GetJsonAsync(bea, $"/api/journeys/{id}");
+
+        Assert.Empty(journey.GetProperty("looseTopics").EnumerateArray());
+        Assert.Single(journey.GetProperty("bridges").EnumerateArray());
+        var refused = await SendAsync(bea, HttpMethod.Post, $"/api/journeys/{id}/loose-topics", new { name = "Tephra" });
+        Assert.False(refused.IsSuccessStatusCode);
+    }
+
+    [Fact]
+    public async Task A_journeys_file_keeps_its_Loose_topics_and_Bridges()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        await ExploreAsync(app.Client, id, root);
+        await AddLooseAsync(app.Client, id, "Caldera", "To see the whole crater");
+        string looseId = await AddLooseAsync(app.Client, id, "Magma chamber");
+        var bridged = (await BridgeAsync(app.Client, id, looseId, new { reach = "middling" })).Single(l => l.GetProperty("type").GetString() == "bridged");
+        await ExploreAsync(app.Client, id, bridged.GetProperty("concepts")[1].GetProperty("id").GetString()!);
+        byte[] file = await app.Client.GetByteArrayAsync($"/api/journeys/{id}/export");
+
+        var response = await app.Client.PostAsync("/api/journeys/import", new ByteArrayContent(file)
+        {
+            Headers = { ContentType = new("application/json") },
+        });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        string copyId = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+        var copy = await GetJsonAsync(app.Client, $"/api/journeys/{copyId}");
+        var loose = Assert.Single(copy.GetProperty("looseTopics").EnumerateArray());
+        Assert.Equal(("Caldera", "To see the whole crater"), (loose.GetProperty("name").GetString(), loose.GetProperty("why").GetString()));
+        var bridge = Assert.Single(copy.GetProperty("bridges").EnumerateArray());
+        Assert.Equal("middling", bridge.GetProperty("reach").GetString());
+        var stones = copy.GetProperty("concepts").EnumerateArray()
+            .Where(c => c.GetProperty("bridgeId").GetString() == bridge.GetProperty("id").GetString()).ToList();
+        Assert.Equal(["Bridge", "Loose"], stones.Select(s => s.GetProperty("origin").GetString()));
+        Assert.Equal(bridge.GetProperty("fromId").GetString(), stones[0].GetProperty("parentId").GetString());
+        Assert.Equal("Reading", stones[1].GetProperty("status").GetString());
+        Assert.NotNull(stones[1].GetProperty("looseTopicId").GetString());
+
+        // A file that says a stone is on a Bridge it doesn't list is refused.
+        string broken = System.Text.Encoding.UTF8.GetString(file).Replace("\"bridges\": [", "\"bridges\": [] , \"ignored\": [", StringComparison.Ordinal);
+        var refused = await app.Client.PostAsync("/api/journeys/import", new StringContent(broken, System.Text.Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_public_link_shows_a_Bridges_stones_only_on_the_way_to_something_explored_and_never_the_tray()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        await ExploreAsync(app.Client, id, root);
+        await AddLooseAsync(app.Client, id, "Caldera");
+        string looseId = await AddLooseAsync(app.Client, id, "Magma chamber");
+        var bridged = (await BridgeAsync(app.Client, id, looseId, new { reach = "middling" })).Single(l => l.GetProperty("type").GetString() == "bridged");
+        string link = (await GetJsonAsync(app.Client, $"/api/journeys/{id}/public", method: HttpMethod.Put)).GetProperty("link").GetString()!;
+        var anyone = Anyone(app);
+        string token = link[(link.LastIndexOf('/') + 1)..];
+
+        string before = await anyone.GetStringAsync($"/api/public/{token}");
+        Assert.DoesNotContain("Magma chamber", before, StringComparison.Ordinal);
+        Assert.DoesNotContain("Caldera", before, StringComparison.Ordinal);
+
+        string last = bridged.GetProperty("concepts")[1].GetProperty("id").GetString()!;
+        await ExploreAsync(app.Client, id, last);
+        var after = await GetJsonAsync(anyone, $"/api/public/{token}");
+
+        var shown = after.GetProperty("concepts").EnumerateArray().ToList();
+        var stones = shown.Where(c => c.GetProperty("bridgeId").ValueKind == JsonValueKind.String).ToList();
+        Assert.Equal(["Bridge", "Loose"], stones.Select(s => s.GetProperty("origin").GetString()));
+        Assert.All(stones, s => Assert.Equal("leads to", s.GetProperty("hopLabel").GetString()));
+        Assert.All(stones, s => Assert.Equal(JsonValueKind.Null, s.GetProperty("looseTopicId").ValueKind));
+        Assert.DoesNotContain("Caldera", after.GetRawText(), StringComparison.Ordinal);
+        Assert.False(after.TryGetProperty("looseTopics", out _));
+    }
+
+    private async Task<RunningApp> StartWithAdminAsync()
+    {
+        var app = await RunningApp.StartAsync(
+            s => s.AddSingleton<ILoggerProvider>(logs),
+            "--SignIn:Mode", "Links", "--SignIn:PublicUrl", "http://127.0.0.1");
+        apps.Add(app);
+        string token = logs.Newest("SetupLink")!.Split('#')[1];
+        await GetJsonAsync(app.Client, "/api/invites/accept", new { token, name = "Ada", email = "ada@example.com" });
+        return app;
+    }
+
+    private async Task<HttpClient> AddPersonAsync(RunningApp app, string name, string email)
+    {
+        var made = await GetJsonAsync(app.Client, "/api/admin/invites", new { role = "reader" });
+        var client = new HttpClient { BaseAddress = app.Client.BaseAddress };
+        client.DefaultRequestHeaders.Add("X-Requested-With", "XMLHttpRequest");
+        clients.Add(client);
+        await GetJsonAsync(client, "/api/invites/accept", new { token = made.GetProperty("link").GetString()!.Split('#')[1], name, email });
+        return client;
+    }
+
+    private HttpClient Anyone(RunningApp app)
+    {
+        var client = new HttpClient { BaseAddress = app.Client.BaseAddress };
+        clients.Add(client);
+        return client;
+    }
+
+    private static async Task<List<RequestKind?>> KindsAsync(RunningApp app)
+    {
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+        return await db.ModelCalls.Select(c => c.Kind).ToListAsync();
+    }
+
+    private static async Task<(string Id, string Root)> StartJourneyAsync(HttpClient client, string concept)
+    {
+        var journey = await GetJsonAsync(client, "/api/journeys", new { concept });
+        return (journey.GetProperty("id").GetString()!, journey.GetProperty("rootId").GetString()!);
+    }
+
+    private static async Task<string> AddLooseAsync(HttpClient client, string id, string name, string? why = null) =>
+        (await GetJsonAsync(client, $"/api/journeys/{id}/loose-topics", new { name, why })).GetProperty("id").GetString()!;
+
+    /// <summary>Asks for a Bridge, and reads every line of the answer.</summary>
+    private static async Task<List<JsonElement>> BridgeAsync(HttpClient client, string id, string looseId, object body)
+    {
+        var response = await SendAsync(client, HttpMethod.Post, $"/api/journeys/{id}/loose-topics/{looseId}/bridge", body);
+        string text = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.OK, text);
+        var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => JsonDocument.Parse(l).RootElement).ToList();
+        Assert.DoesNotContain(lines, l => l.GetProperty("type").GetString() == "error");
+        return lines;
+    }
+
+    private static async Task ShareAsync(HttpClient client, string id, string sharing) =>
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync($"/api/journeys/{id}/sharing", new { sharing })).StatusCode);
+
+    private static async Task ExploreAsync(HttpClient client, string id, string concept)
+    {
+        var response = await client.PostAsync($"/api/journeys/{id}/concepts/{concept}/explore", null);
+        string text = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.OK, text);
+        Assert.Contains("\"type\":\"done\"", text);
+    }
+
+    private static async Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string path, object? body)
+    {
+        using var request = new HttpRequestMessage(method, path);
+        if (body is not null)
+        {
+            request.Content = JsonContent.Create(body);
+        }
+
+        var response = await client.SendAsync(request);
+        await response.Content.LoadIntoBufferAsync();
+        return response;
+    }
+
+    private static async Task<JsonElement> GetJsonAsync(HttpClient client, string address, object? body = null, HttpMethod? method = null)
+    {
+        var response = await SendAsync(client, method ?? (body is null ? HttpMethod.Get : HttpMethod.Post), address, body);
+        Assert.True(response.IsSuccessStatusCode, $"{address} answered {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+        return response.StatusCode == HttpStatusCode.NoContent ? default : await response.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    private static async Task<string?> CodeAsync(HttpResponseMessage response) =>
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString();
+}

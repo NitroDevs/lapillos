@@ -48,6 +48,8 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             .Include(j => j.Visits.Where(v => v.PersonId == personId).OrderByDescending(v => v.Id).Take(1))
             .Include(j => j.Readings.Where(r => r.PersonId == personId))
             .Include(j => j.CrossLinks.OrderBy(l => l.Id))
+            .Include(j => j.LooseTopics.OrderBy(l => l.CreatedAt))
+            .Include(j => j.Bridges.OrderBy(b => b.CreatedAt))
             .AsSplitQuery()
             .SingleOrDefaultAsync(j => j.Id == id);
 
@@ -89,6 +91,9 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             journey.HasMany(j => j.CrossLinks).WithOne().HasForeignKey("JourneyId").IsRequired();
             journey.HasMany(j => j.Visits).WithOne().HasForeignKey("JourneyId").IsRequired();
             journey.HasMany(j => j.Readings).WithOne().HasForeignKey("JourneyId").IsRequired();
+            journey.HasMany(j => j.LooseTopics).WithOne().HasForeignKey("JourneyId").IsRequired();
+            journey.HasMany(j => j.Bridges).WithOne().HasForeignKey("JourneyId").IsRequired();
+            journey.Ignore(j => j.Tray);
             journey.Property(j => j.Subject).HasConversion<string>();
             journey.Property(j => j.Sharing).HasConversion<string>().HasMaxLength(10);
             // The library's shared journeys, newest first.
@@ -118,6 +123,39 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
                 .HasFilter("ExploredAt IS NOT NULL").HasDatabaseName("IX_Concepts_ExploredOnce");
             concept.HasIndex("JourneyId").IsUnique()
                 .HasFilter("ParentId IS NULL").HasDatabaseName("IX_Concepts_OneRoot");
+            // A Bridge's stones go with the Bridge: removing it deletes them first, and this only tidies. Where it starts is
+            // set first, so that its From is not taken for this.
+            model.Entity<Bridge>().HasOne(b => b.From).WithMany().HasForeignKey("FromId").IsRequired();
+            concept.HasOne<Bridge>().WithMany().HasForeignKey(c => c.BridgeId).OnDelete(DeleteBehavior.SetNull);
+            concept.Property(c => c.HopLabel).HasMaxLength(MapLimits.Label);
+            // Checked at the end of a statement, not row by row, so that deleting a journey's Loose topics and Concepts
+            // together never trips it. A Loose topic is never deleted while a Concept points at it.
+            concept.HasOne<LooseTopic>().WithMany().HasForeignKey(c => c.LooseTopicId).OnDelete(DeleteBehavior.NoAction);
+            // A Loose topic joins the map once at most.
+            concept.HasIndex(c => c.LooseTopicId).IsUnique().HasFilter("LooseTopicId IS NOT NULL");
+        });
+        model.Entity<LooseTopic>(loose =>
+        {
+            loose.ToTable("LooseTopics");
+            // Its id is made with it, so a new one added to a journey is saved as new.
+            loose.Property(l => l.Id).ValueGeneratedNever();
+            loose.Property(l => l.Name).HasMaxLength(MapLimits.Name);
+            loose.Property(l => l.NameKey).HasMaxLength(MapLimits.Name);
+            loose.Property(l => l.Why).HasMaxLength(MapLimits.Why);
+            loose.Property(l => l.Reader).HasMaxLength(Readers.MaxName);
+            // People are never deleted, only removed, so what they named stays theirs.
+            loose.HasOne<Person>().WithMany().HasForeignKey(l => l.PersonId).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<Bridge>(bridge =>
+        {
+            bridge.ToTable("Bridges");
+            bridge.Property(b => b.Id).ValueGeneratedNever();
+            // A Bridge goes with the Concept it starts from, and its stones with it, as they grow from that Concept.
+            bridge.HasOne(b => b.From).WithMany().HasForeignKey("FromId").IsRequired().OnDelete(DeleteBehavior.Cascade);
+            bridge.Property(b => b.Reach).HasConversion<string>().HasMaxLength(10);
+            bridge.Property(b => b.Reader).HasMaxLength(Readers.MaxName);
+            // People are never deleted, only removed, so what they asked for stays theirs.
+            bridge.HasOne<Person>().WithMany().HasForeignKey(b => b.PersonId).OnDelete(DeleteBehavior.Restrict);
         });
         model.Entity<Section>(section =>
         {

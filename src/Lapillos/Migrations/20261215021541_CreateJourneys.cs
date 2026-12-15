@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Lapillos.Migrations;
 
 /// <inheritdoc />
-public partial class _20261215010640_CreateJourneys : Migration
+public partial class _20261215021541_CreateJourneys : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -192,53 +192,6 @@ public partial class _20261215010640_CreateJourneys : Migration
             });
 
         migrationBuilder.CreateTable(
-            name: "Concepts",
-            columns: table => new
-            {
-                Id = table.Column<int>(type: "INTEGER", nullable: false)
-                    .Annotation("Sqlite:Autoincrement", true),
-                Name = table.Column<string>(type: "TEXT", nullable: false),
-                NameKey = table.Column<string>(type: "TEXT", nullable: false),
-                Why = table.Column<string>(type: "TEXT", nullable: false),
-                ParentId = table.Column<int>(type: "INTEGER", nullable: true),
-                Origin = table.Column<string>(type: "TEXT", nullable: false),
-                Side = table.Column<int>(type: "INTEGER", nullable: false),
-                Tone = table.Column<int>(type: "INTEGER", nullable: false),
-                Summary = table.Column<string>(type: "TEXT", nullable: false),
-                OtherNames = table.Column<string>(type: "TEXT", nullable: false),
-                Reader = table.Column<string>(type: "TEXT", maxLength: 100, nullable: true),
-                ReaderId = table.Column<Guid>(type: "TEXT", nullable: true),
-                AnchorSourceId = table.Column<string>(type: "TEXT", maxLength: 40, nullable: true),
-                AnchorKey = table.Column<string>(type: "TEXT", maxLength: 1000, nullable: true),
-                SuggestedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
-                ExploredAt = table.Column<DateTime>(type: "TEXT", nullable: true),
-                OpenedAt = table.Column<DateTime>(type: "TEXT", nullable: true),
-                JourneyId = table.Column<Guid>(type: "TEXT", nullable: false)
-            },
-            constraints: table =>
-            {
-                table.PrimaryKey("PK_Concepts", x => x.Id);
-                table.ForeignKey(
-                    name: "FK_Concepts_Concepts_ParentId",
-                    column: x => x.ParentId,
-                    principalTable: "Concepts",
-                    principalColumn: "Id",
-                    onDelete: ReferentialAction.Cascade);
-                table.ForeignKey(
-                    name: "FK_Concepts_Journeys_JourneyId",
-                    column: x => x.JourneyId,
-                    principalTable: "Journeys",
-                    principalColumn: "Id",
-                    onDelete: ReferentialAction.Cascade);
-                table.ForeignKey(
-                    name: "FK_Concepts_People_ReaderId",
-                    column: x => x.ReaderId,
-                    principalTable: "People",
-                    principalColumn: "Id",
-                    onDelete: ReferentialAction.Restrict);
-            });
-
-        migrationBuilder.CreateTable(
             name: "JourneyReadings",
             columns: table => new
             {
@@ -258,6 +211,126 @@ public partial class _20261215010640_CreateJourneys : Migration
                 table.ForeignKey(
                     name: "FK_JourneyReadings_People_PersonId",
                     column: x => x.PersonId,
+                    principalTable: "People",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "LooseTopics",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "TEXT", nullable: false),
+                Name = table.Column<string>(type: "TEXT", maxLength: 60, nullable: false),
+                NameKey = table.Column<string>(type: "TEXT", maxLength: 60, nullable: false),
+                Why = table.Column<string>(type: "TEXT", maxLength: 80, nullable: true),
+                PersonId = table.Column<Guid>(type: "TEXT", nullable: true),
+                Reader = table.Column<string>(type: "TEXT", maxLength: 100, nullable: true),
+                CreatedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
+                JourneyId = table.Column<Guid>(type: "TEXT", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_LooseTopics", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_LooseTopics_Journeys_JourneyId",
+                    column: x => x.JourneyId,
+                    principalTable: "Journeys",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_LooseTopics_People_PersonId",
+                    column: x => x.PersonId,
+                    principalTable: "People",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "Bridges",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "TEXT", nullable: false),
+                FromId = table.Column<int>(type: "INTEGER", nullable: false),
+                PersonId = table.Column<Guid>(type: "TEXT", nullable: true),
+                Reader = table.Column<string>(type: "TEXT", maxLength: 100, nullable: true),
+                Reach = table.Column<string>(type: "TEXT", maxLength: 10, nullable: false),
+                CreatedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
+                JourneyId = table.Column<Guid>(type: "TEXT", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_Bridges", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_Bridges_Journeys_JourneyId",
+                    column: x => x.JourneyId,
+                    principalTable: "Journeys",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_Bridges_People_PersonId",
+                    column: x => x.PersonId,
+                    principalTable: "People",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "Concepts",
+            columns: table => new
+            {
+                Id = table.Column<int>(type: "INTEGER", nullable: false)
+                    .Annotation("Sqlite:Autoincrement", true),
+                Name = table.Column<string>(type: "TEXT", nullable: false),
+                NameKey = table.Column<string>(type: "TEXT", nullable: false),
+                Why = table.Column<string>(type: "TEXT", nullable: false),
+                ParentId = table.Column<int>(type: "INTEGER", nullable: true),
+                Origin = table.Column<string>(type: "TEXT", nullable: false),
+                Side = table.Column<int>(type: "INTEGER", nullable: false),
+                Tone = table.Column<int>(type: "INTEGER", nullable: false),
+                Summary = table.Column<string>(type: "TEXT", nullable: false),
+                OtherNames = table.Column<string>(type: "TEXT", nullable: false),
+                Reader = table.Column<string>(type: "TEXT", maxLength: 100, nullable: true),
+                ReaderId = table.Column<Guid>(type: "TEXT", nullable: true),
+                AnchorSourceId = table.Column<string>(type: "TEXT", maxLength: 40, nullable: true),
+                AnchorKey = table.Column<string>(type: "TEXT", maxLength: 1000, nullable: true),
+                BridgeId = table.Column<Guid>(type: "TEXT", nullable: true),
+                HopLabel = table.Column<string>(type: "TEXT", maxLength: 60, nullable: true),
+                LooseTopicId = table.Column<Guid>(type: "TEXT", nullable: true),
+                SuggestedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
+                ExploredAt = table.Column<DateTime>(type: "TEXT", nullable: true),
+                OpenedAt = table.Column<DateTime>(type: "TEXT", nullable: true),
+                JourneyId = table.Column<Guid>(type: "TEXT", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_Concepts", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_Concepts_Bridges_BridgeId",
+                    column: x => x.BridgeId,
+                    principalTable: "Bridges",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.SetNull);
+                table.ForeignKey(
+                    name: "FK_Concepts_Concepts_ParentId",
+                    column: x => x.ParentId,
+                    principalTable: "Concepts",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_Concepts_Journeys_JourneyId",
+                    column: x => x.JourneyId,
+                    principalTable: "Journeys",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_Concepts_LooseTopics_LooseTopicId",
+                    column: x => x.LooseTopicId,
+                    principalTable: "LooseTopics",
+                    principalColumn: "Id");
+                table.ForeignKey(
+                    name: "FK_Concepts_People_ReaderId",
+                    column: x => x.ReaderId,
                     principalTable: "People",
                     principalColumn: "Id",
                     onDelete: ReferentialAction.Restrict);
@@ -637,6 +710,21 @@ public partial class _20261215010640_CreateJourneys : Migration
             values: new object[] { new Guid("019b1a00-0000-7000-8000-000000000001"), new DateTime(2026, 12, 13, 0, 0, 0, 0, DateTimeKind.Utc), null, null, false, null, "", null, "Admin" });
 
         migrationBuilder.CreateIndex(
+            name: "IX_Bridges_FromId",
+            table: "Bridges",
+            column: "FromId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Bridges_JourneyId",
+            table: "Bridges",
+            column: "JourneyId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Bridges_PersonId",
+            table: "Bridges",
+            column: "PersonId");
+
+        migrationBuilder.CreateIndex(
             name: "IX_ChatEntries_ChatId",
             table: "ChatEntries",
             column: "ChatId");
@@ -658,11 +746,23 @@ public partial class _20261215010640_CreateJourneys : Migration
             column: "PersonId");
 
         migrationBuilder.CreateIndex(
+            name: "IX_Concepts_BridgeId",
+            table: "Concepts",
+            column: "BridgeId");
+
+        migrationBuilder.CreateIndex(
             name: "IX_Concepts_ExploredOnce",
             table: "Concepts",
             columns: new[] { "JourneyId", "NameKey" },
             unique: true,
             filter: "ExploredAt IS NOT NULL");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Concepts_LooseTopicId",
+            table: "Concepts",
+            column: "LooseTopicId",
+            unique: true,
+            filter: "LooseTopicId IS NOT NULL");
 
         migrationBuilder.CreateIndex(
             name: "IX_Concepts_OneRoot",
@@ -770,6 +870,16 @@ public partial class _20261215010640_CreateJourneys : Migration
             name: "IX_Journeys_Sharing_UpdatedAt",
             table: "Journeys",
             columns: new[] { "Sharing", "UpdatedAt" });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_LooseTopics_JourneyId",
+            table: "LooseTopics",
+            column: "JourneyId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_LooseTopics_PersonId",
+            table: "LooseTopics",
+            column: "PersonId");
 
         migrationBuilder.CreateIndex(
             name: "IX_ModelCalls_At",
@@ -884,6 +994,14 @@ public partial class _20261215010640_CreateJourneys : Migration
             table: "Visits",
             column: "PersonId");
 
+        migrationBuilder.AddForeignKey(
+            name: "FK_Bridges_Concepts_FromId",
+            table: "Bridges",
+            column: "FromId",
+            principalTable: "Concepts",
+            principalColumn: "Id",
+            onDelete: ReferentialAction.Cascade);
+
         migrationBuilder.Sql("""
             CREATE VIRTUAL TABLE ConceptSearch USING fts5(
                 Name, OtherNames, Summary, Body, tokenize = "porter unicode61 tokenchars '+#'");
@@ -894,6 +1012,10 @@ public partial class _20261215010640_CreateJourneys : Migration
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.Sql("DROP TABLE ConceptSearch;");
+
+        migrationBuilder.DropForeignKey(
+            name: "FK_Bridges_Concepts_FromId",
+            table: "Bridges");
 
         migrationBuilder.DropTable(
             name: "ChatEntries");
@@ -945,6 +1067,12 @@ public partial class _20261215010640_CreateJourneys : Migration
 
         migrationBuilder.DropTable(
             name: "Concepts");
+
+        migrationBuilder.DropTable(
+            name: "Bridges");
+
+        migrationBuilder.DropTable(
+            name: "LooseTopics");
 
         migrationBuilder.DropTable(
             name: "Journeys");

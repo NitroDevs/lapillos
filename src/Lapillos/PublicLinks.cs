@@ -239,8 +239,8 @@ public static class PublicLinks
         db.Journeys.Where(j => j.PublicToken == token && db.People.Any(p => p.Id == j.OwnerId && p.RemovedAt == null));
 
     /// <summary>
-    /// The map of the journey's explored Concepts, and the starting one, each reached from it through explored Concepts,
-    /// and the Cross-links between them. Readers' names and an anchor on one of the owner's own items are left out.
+    /// The map of the journey's explored Concepts, and the starting one, each reached from it through explored Concepts
+    /// (or a Bridge's stones on the way to one), and the Cross-links between them. The tray of Loose topics is never shown. Readers' names and an anchor on one of the owner's own items are left out.
     /// </summary>
     private static async Task<PublicJourneyView?> MapAsync(LapillosDb db, string token, CancellationToken ct)
     {
@@ -251,7 +251,7 @@ public static class PublicLinks
 
         // Tracked, so that each Concept's parent, and each Cross-link's ends, are filled in from those loaded.
         var journey = await Find(db, token)
-            .Include(j => j.Concepts.Where(c => c.ExploredAt != null || EF.Property<int?>(c, "ParentId") == null).OrderBy(c => c.Id))
+            .Include(j => j.Concepts.Where(c => c.ExploredAt != null || c.BridgeId != null || EF.Property<int?>(c, "ParentId") == null).OrderBy(c => c.Id))
             .Include(j => j.CrossLinks.OrderBy(l => l.Id))
             .AsSplitQuery()
             .SingleOrDefaultAsync(ct);
@@ -271,6 +271,17 @@ public static class PublicLinks
         }
         var root = shown.First();
 
+        // A Bridge's stones that are not explored yet show only where something explored lies beyond them.
+        HashSet<Concept> leading = [];
+        foreach (var concept in journey.Concepts.AsEnumerable().Reverse())
+        {
+            if (shown.Contains(concept) && concept.Parent is { } parent && (concept.ExploredAt is not null || leading.Contains(concept)))
+            {
+                leading.Add(parent);
+            }
+        }
+        shown.RemoveWhere(c => c != root && c.ExploredAt is null && !leading.Contains(c));
+
         return new(root.Name, View.Id(root), journey.Subject, journey.Sources, journey.UpdatedAt,
             [.. shown.Select(PublicConcept)],
             [.. journey.CrossLinks.Where(l => l.From is not null && l.To is not null && shown.Contains(l.From) && shown.Contains(l.To))
@@ -285,6 +296,7 @@ public static class PublicLinks
         Writing = false,
         Reader = null,
         ReaderId = null,
+        LooseTopicId = null,
         Anchor = c.Anchor is { } anchor && !SourceCatalog.IsPersonal(anchor.SourceId, anchor.ItemKey) ? anchor : null,
     };
 

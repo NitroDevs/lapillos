@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace Lapillos;
@@ -67,7 +68,10 @@ public sealed class GitHubException(string message, bool limited = false, bool n
     public bool NotFound { get; } = notFound;
 }
 
-/// <summary>What the Git repository Source reads from GitHub: a commit for a branch or tag, and one archive per commit.</summary>
+/// <summary>
+/// What the Git repository Source reads from GitHub: a commit for a branch or tag, one archive per commit, and for a local
+/// clone the list of its commit's files.
+/// </summary>
 public interface IGitHub
 {
     /// <summary>The commit a branch, tag or commit names now, as 40 hexadecimal digits.</summary>
@@ -77,7 +81,19 @@ public interface IGitHub
     /// <summary>The repository's files at one commit, as a gzipped tar archive, cut off past <see cref="GitHubClient.MaxArchiveBytes"/>.</summary>
     /// <exception cref="GitHubException">GitHub couldn't give it.</exception>
     public Task<Stream> ArchiveAsync(RepositoryName repository, string commit, CancellationToken ct);
+
+    /// <summary>
+    /// The files of one commit and the id of each one's content, or nothing when this GitHub can't say. Used to tell
+    /// whether a local clone's commit, and each of its files, is on GitHub as it is on disk.
+    /// </summary>
+    /// <exception cref="GitHubException">GitHub couldn't say, or hasn't the commit (<see cref="GitHubException.NotFound"/>).</exception>
+    public Task<GitHubTree?> TreeAsync(RepositoryName repository, string commit, CancellationToken ct) =>
+        Task.FromResult<GitHubTree?>(null);
 }
+
+/// <summary>One commit's files on GitHub, each by its path and the id git gives its content.</summary>
+/// <param name="Truncated">GitHub listed only some of the files, as it does for very large repositories.</param>
+public record GitHubTree(IReadOnlyDictionary<string, string> Blobs, bool Truncated);
 
 /// <summary>
 /// GitHub's REST API, without a token, so for public repositories only, at 60 requests an hour from one address. Only two
@@ -179,6 +195,46 @@ public sealed partial class GitHubClient : IGitHub
             wait.Dispose();
             throw;
         }
+    }
+
+    /// <summary>The most bytes of a tree read: enough for about 100,000 files, the most GitHub lists in one.</summary>
+    public const int MaxTreeBytes = 32 * 1024 * 1024;
+
+    public async Task<GitHubTree?> TreeAsync(RepositoryName repository, string commit, CancellationToken ct)
+    {
+        if (!IsCommit(commit))
+        {
+            throw new GitHubException("A tree is read only for one commit.");
+        }
+
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        wait.CancelAfter(AskWait);
+        using var request = new HttpRequestMessage(HttpMethod.Get, Api(repository, $"git/trees/{commit}?recursive=1"));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+        using var response = await SendAsync(request, wait.Token, ct);
+        await ThrowUnlessOkAsync(response, repository, commit);
+        if (response.Content.Headers.ContentLength > MaxTreeBytes)
+        {
+            throw new GitHubException("GitHub's list of the commit's files is too large to read.");
+        }
+
+        await using var body = new CappedStream(await response.Content.ReadAsStreamAsync(wait.Token), MaxTreeBytes);
+        using var json = await JsonDocument.ParseAsync(body, cancellationToken: wait.Token);
+        var blobs = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (json.RootElement.TryGetProperty("tree", out var tree) && tree.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var entry in tree.EnumerateArray())
+            {
+                if (entry.TryGetProperty("type", out var type) && type.GetString() == "blob"
+                    && entry.TryGetProperty("path", out var path) && path.GetString() is { Length: > 0 and <= RepositoryIndexer.MaxPath } p
+                    && entry.TryGetProperty("sha", out var sha) && sha.GetString() is { } id && IsCommit(id))
+                {
+                    blobs[p] = id.ToLowerInvariant();
+                }
+            }
+        }
+        bool truncated = json.RootElement.TryGetProperty("truncated", out var cut) && cut.ValueKind == JsonValueKind.True;
+        return new GitHubTree(blobs, truncated);
     }
 
     private static Uri Api(RepositoryName repository, string path) =>

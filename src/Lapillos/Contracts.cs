@@ -21,6 +21,8 @@ public enum RequestKind
     /// Names what words selected in a Chat's reply stand for: a topic for the map, or the Start of a journey of their own.
     /// </summary>
     ChatTopic,
+    /// <summary>Plans a Bridge from an explored Concept to a Loose topic. Counted at the Concept it starts from.</summary>
+    Bridge,
 }
 
 /// <param name="Path">Names of the Concepts leading here, starting at the root. Excludes this one.</param>

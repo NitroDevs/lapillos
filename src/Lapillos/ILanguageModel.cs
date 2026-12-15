@@ -19,6 +19,13 @@ public interface ILanguageModel
     /// <summary>Returns JSON that matches <paramref name="jsonSchema"/>.</summary>
     public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct);
 
+    /// <summary>
+    /// Returns JSON that matches <paramref name="jsonSchema"/>, from a call given more thought and room than others, for a
+    /// hard answer such as a Bridge. A model that can't be told how hard to think answers as it always does.
+    /// </summary>
+    public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, Thinking thinking, CancellationToken ct) =>
+        GetJsonAsync(instructions, input, jsonSchema, ct);
+
     /// <summary>Returns JSON that matches <paramref name="jsonSchema"/>, from the input and a Picture sent with it.</summary>
     /// <exception cref="LanguageModelException">The model can't look at pictures.</exception>
     public Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, CancellationToken ct) =>
@@ -33,6 +40,17 @@ public interface ILanguageModel
     /// are stopped part way may go untold.
     /// </param>
     public ILanguageModel ForRequest(Action<ModelUsage>? used = null) => this;
+}
+
+/// <summary>How hard the model thinks before it answers.</summary>
+public enum ThinkingEffort { Low, Medium, High }
+
+/// <summary>How hard the model thinks, and how much it may write, thinking included, for one call.</summary>
+/// <param name="MaxOutputTokens">Everything it may write, its thinking included.</param>
+public record Thinking(ThinkingEffort Effort, int MaxOutputTokens)
+{
+    /// <summary>What every call is given unless it asks for more.</summary>
+    public static readonly Thinking Usual = new(ThinkingEffort.Low, 8_000);
 }
 
 /// <summary>What one call to an AI provider used, as the provider counted it.</summary>
