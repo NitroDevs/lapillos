@@ -175,7 +175,7 @@ names a topic on its own, with no link to the map, then asks the model to find a
 stone they pick, in about as many steps as they choose. "Six degrees of Kevin Bacon, but for information": the fun is
 in how two things connect. It answers the side chat's third step, on hold above.
 
-**Proposed.** Not decided. Step 1's server part is built (data version 26): see
+**Proposed.** Not decided. Step 1 is built, on the server (data version 26) and on the map: see
 [ADR 0016](adr/0016-bridges-to-loose-topics.md) and [Loose topics and Bridges](using-the-app.md#loose-topics-and-bridges).
 
 - **New words, checked against CONTEXT.md.** A **Loose topic**: a topic someone named that is not on the map yet. It

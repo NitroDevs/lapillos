@@ -309,6 +309,22 @@ Each Hop's label reads as a sentence from the stone before to the next. The ston
 explored like any Related Topic; exploring one whose name is explored elsewhere by then leads to that Concept. A Loose
 topic stays its maker's, wherever it is.
 
+On the map, the tray sits in the top right corner, under the keys' hint, for anyone who may add to the journey. It
+folds to its title while a card is open, and is hidden on public links, in Replay and while chatting. **New topic** takes
+a name and, if the reader likes, why it interests them; a name already explored on the map opens that Concept instead.
+Each Loose topic is a ghost stone in the tray, with **Bridge it** and **Remove**. Bridge it asks where to start, wherever
+it fits on the map or the stone open last, and how far it may reach: three tracks of stepping stones, close, middling
+and far, with no numbers. The button's tooltip guesses what one costs. While the model works, the tray shows its steps;
+then the Bridge grows onto the map one stone at a time, the map widening to keep it in sight (all at once when the
+reader asks for less motion), with each Hop's label on the dotted path between stones. Its stones share a blue outline
+and light up together when one is pointed at. When the model finds no bridge, the tray says why, offers **Reach
+further** when it can reach further still, and **Try again…** to start from another stone.
+
+With the cursor on a Bridge's stone, a bar at the bottom right names where it goes from and to, and who asked for it
+when that wasn't the reader. **Try another** asks for another Bridge in its place, at the same reach, and **Reach
+further** at a further one; **Remove bridge** takes it off the map and leaves the reader on the map at the stone it
+started from, first asking when stones have grown from it.
+
 Its reach sets how many Hops a Bridge may have: `close` 1 to 2, `middling` 2 to 4 (the default) and `far` 4 to 6, as
 the settings `Bridge:Reach:Close`, `Bridge:Reach:Middling` and `Bridge:Reach:Far` say, such as `2-4`, at most 8. The
 model thinks harder about a Bridge than about writing: `Bridge:Effort` (`Low`, `Medium`, the default, or `High`) and

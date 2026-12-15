@@ -34,7 +34,8 @@ export type RequestKind =
   | "refresh"
   | "picture"
   | "chat"
-  | "chatTopic";
+  | "chatTopic"
+  | "bridge";
 
 /** What each kind of request is called in Costs. */
 export const KIND_LABELS: Record<RequestKind, string> = {
@@ -48,6 +49,7 @@ export const KIND_LABELS: Record<RequestKind, string> = {
   picture: "Pictures",
   chat: "Chat replies",
   chatTopic: "Topics named from a Chat",
+  bridge: "Bridges",
 };
 
 /** What one Person's own requests have cost, in every journey. */

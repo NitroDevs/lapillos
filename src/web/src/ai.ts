@@ -32,7 +32,15 @@ export const LONGEST_QUESTION = 300;
 
 /** How a Concept came to be on the map. From a whole Section or a Highlight, the reader thought of it. */
 export type ConceptOrigin =
-  "Start" | "Suggested" | "Section" | "Highlight" | "Chat";
+  | "Start"
+  | "Suggested"
+  | "Section"
+  | "Highlight"
+  | "Chat"
+  /** A Loose topic a reader named, once a Bridge joined it to the map. */
+  | "Loose"
+  /** A stone the model put on a Bridge. */
+  | "Bridge";
 
 /** A Concept that something in a text leads to. */
 export interface TopicView {
@@ -71,6 +79,12 @@ export interface ConceptView {
   readerId?: string | null;
   /** Other names it is known by, such as a synonym or an older name, which search finds it by too. */
   otherNames?: string[] | null;
+  /** The Bridge it is on: a stone the model put there, or the Loose topic at its end. */
+  bridgeId?: string | null;
+  /** How the stone before it on its Bridge leads to it, as "from label to". */
+  hopLabel?: string | null;
+  /** The Loose topic it was, at the end of a Bridge. */
+  looseTopicId?: string | null;
 }
 
 /** Joins two Concepts that are not parent and child. Reads as "from label to". */
@@ -194,6 +208,10 @@ export interface JourneyView {
   lock?: JourneyLock | null;
   /** Journeys started from a Chat here, and the one this was started from, as far as the reader may read them. */
   journeys?: JourneyLinkView[] | null;
+  /** The tray: Loose topics not on the map yet, oldest first. Empty to those who can only read. */
+  looseTopics?: LooseTopicView[] | null;
+  /** Every Bridge on the map. */
+  bridges?: BridgeView[] | null;
 }
 
 /** A lock on a journey: until it is let go or runs out, only its holder may change the journey. */
@@ -446,6 +464,7 @@ type WireEvent =
   | ConceptEvent
   | RefreshEvent
   | ChatEvent
+  | BridgeEvent
   | { type: "done" }
   | {
       type: "error";
@@ -540,10 +559,13 @@ export const replaceDatabase = async (
 /** The server refused, with a code saying why, as `{ code, message }`. */
 export class RefusedError extends ConceptError {
   readonly code: string;
+  /** The Concept a refusal points at, such as the one already on the map by that name. */
+  readonly conceptId: string | null;
 
-  constructor(message: string, code: string) {
+  constructor(message: string, code: string, conceptId: string | null = null) {
     super(message);
     this.code = code;
+    this.conceptId = conceptId;
   }
 }
 
@@ -558,14 +580,17 @@ async function answer(url: string, init: CallOptions = {}): Promise<Response> {
     }),
   });
   if (!response.ok) {
-    const refused: { code?: string; message?: string } | null = await response
-      .json()
-      .catch(() => null);
+    if (response.status === 423) lockedOut.dispatchEvent(new Event("locked"));
+    const refused: {
+      code?: string;
+      message?: string;
+      conceptId?: string;
+    } | null = await response.json().catch(() => null);
     const message =
       refused?.message ??
       `The Lapillos server didn't answer properly (${response.status}).`;
     throw refused?.code
-      ? new RefusedError(message, refused.code)
+      ? new RefusedError(message, refused.code, refused.conceptId ?? null)
       : new ConceptError(message);
   }
   return response;
@@ -1289,7 +1314,100 @@ export interface ConceptDeletion {
   deleted: string[];
   /** The Concept it grew from, to open next. */
   openId: string;
+  /** The Loose topics that went back in the tray, from the end of a Bridge in what went. */
+  returned?: string[];
 }
+
+/** A topic a reader named apart from the map, waiting in the tray to be bridged to it. */
+export interface LooseTopicView {
+  id: string;
+  name: string;
+  why: string | null;
+  /** Who named it: it stays theirs, whoever bridges it. */
+  reader: string | null;
+  readerId: string | null;
+  createdAt: string;
+}
+
+/** How far a Bridge may reach: the server sets how many Hops each allows. */
+export type BridgeReach = "close" | "middling" | "far";
+
+/** A chain of stones the model made from an explored Concept to a Loose topic. */
+export interface BridgeView {
+  id: string;
+  /** The explored Concept it starts from. */
+  fromId: string;
+  /** Who asked for it. */
+  readerId: string | null;
+  reader: string | null;
+  reach: BridgeReach;
+  createdAt: string;
+}
+
+/** What the browser hears while a Bridge is being made. */
+export type BridgeEvent =
+  | { type: "step"; text: string }
+  | {
+      type: "bridged";
+      bridgeId: string;
+      /** The new Concepts, from the stone after the start to the Loose topic, already saved. */
+      concepts: ConceptView[];
+      /** The Bridge it replaced, for Try another. */
+      replaced?: string | null;
+    }
+  | { type: "noBridge"; reason: string };
+
+const loosePath = (journeyId: string) =>
+  `/api/journeys/${encodeURIComponent(journeyId)}/loose-topics`;
+
+/** Puts a topic in the tray. The same name twice gives back the one already there. */
+export const addLooseTopic = async (
+  journeyId: string,
+  name: string,
+  why?: string,
+): Promise<LooseTopicView> =>
+  (
+    await answer(loosePath(journeyId), {
+      method: "POST",
+      json: { name: name.trim(), why: why?.trim() || undefined },
+    })
+  ).json();
+
+/** Takes a Loose topic out of the tray, for good. Its maker or the journey's owner. */
+export const deleteLooseTopic = async (journeyId: string, looseId: string) => {
+  await answer(`${loosePath(journeyId)}/${encodeURIComponent(looseId)}`, {
+    method: "DELETE",
+  });
+};
+
+/**
+ * Asks the model for a Bridge to a Loose topic, from an explored Concept or from where it picks, and hears its steps.
+ * With `replacing`, the Bridge there now goes once the new one is saved. Throws as askAbout does.
+ */
+export async function* bridgeTo(
+  journeyId: string,
+  looseId: string,
+  options: { reach: BridgeReach; from?: string; replacing?: string },
+  signal: AbortSignal,
+): AsyncGenerator<BridgeEvent> {
+  const response = await answer(
+    `${loosePath(journeyId)}/${encodeURIComponent(looseId)}/bridge`,
+    { method: "POST", signal, json: options },
+  );
+  yield* eventsOf(response, signal) as AsyncGenerator<BridgeEvent>;
+}
+
+/** Removes a Bridge and everything grown from it, putting its Loose topic back in the tray. */
+export const removeBridge = async (
+  journeyId: string,
+  bridgeId: string,
+): Promise<ConceptDeletion> =>
+  (
+    await answer(
+      `/api/journeys/${encodeURIComponent(journeyId)}/bridges/${encodeURIComponent(bridgeId)}`,
+      { method: "DELETE" },
+    )
+  ).json();
 
 /** Deletes a Concept and everything that grew from it, for good. Its owner only. */
 export const deleteConcept = async (
@@ -1448,7 +1566,7 @@ export async function* chatAbout(
 async function* eventsOf(
   response: Response,
   signal: AbortSignal,
-): AsyncGenerator<ConceptEvent | RefreshEvent | ChatEvent> {
+): AsyncGenerator<ConceptEvent | RefreshEvent | ChatEvent | BridgeEvent> {
   const lines = readLines(response.body!);
   for (;;) {
     let line: IteratorResult<string>;
