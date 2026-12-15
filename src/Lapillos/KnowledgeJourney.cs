@@ -393,7 +393,8 @@ public partial class KnowledgeJourney
         highlight,
         Anchor: concept.Anchor,
         Scope: ScopeOf(concept),
-        Goal: Goal);
+        Goal: Goal,
+        Bridge: kind is RequestKind.Explore or RequestKind.Refresh ? NeighboursOf(concept) : null);
 
     /// <summary>The tie of a Concept, or of its nearest tied ancestor.</summary>
     public static ConceptAnchor? ScopeOf(Concept concept)

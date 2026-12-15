@@ -348,6 +348,17 @@ model thinks harder about a Bridge than about writing: `Bridge:Effort` (`Low`, `
 counted at the stone it starts from, and takes one permit of the writing limit. It finishes, and is saved, if the
 reader leaves, and gives up after three minutes.
 
+**Write the bridge** explores a Bridge's Unexplored stones in order, from the first to its Loose topic, one at a time,
+each written once the one before is. However a stone of a Bridge is explored, through Write the bridge or on its own,
+its text knows where it stands: the model is given the Hop into it ("from, label, to"), the Hop out of it and the stone
+it leads to, the Loose topic the Bridge ends on with why its maker wanted it, if they said, and the start of the text of
+the stone before, when that is explored. It covers the topic in its own right and says how it links the two sides, as a
+journey's goal steers the writing ([ADR 0011](adr/0011-a-journey-goal-steers-the-prompts.md)). Writing a stone afresh
+keeps it in mind too. Each stone is explored as any Concept is, its costs counted at it as `explore`, and each counts
+once against the writing limit. Write the bridge finishes, and is saved, if the reader leaves; a stone written stays
+written if a later one fails, and stones explored already are skipped. While it runs, nothing on the Bridge can be
+deleted, and the Bridge says `writing`. It is the usual next step on a cemented Bridge with stones still Unexplored.
+
 Removing a Bridge takes its stones and everything grown from them off the map, and puts its Loose topic back in the
 tray. Deleting any Concept above a Loose topic does the same. A Bridge is cemented once any of its stones, its Loose
 topic included, is no longer Unexplored: the server then refuses to replace or remove it, the Owner too, and it goes
@@ -358,8 +369,8 @@ link shows a Bridge's stones only where something explored lies beyond them, and
 
 A journey has `looseTopics`, its tray: the Loose topics no Concept points at, oldest first, each with `id`, `name`,
 `why`, `reader`, `readerId` and `createdAt`. Empty to those who can only read. It has `bridges` too, each with `id`,
-`fromId` (the Concept it starts from), `readerId`, `reader`, `reach`, `createdAt` and `cemented`, true once any of its
-stones is no longer Unexplored. A Concept on a Bridge has
+`fromId` (the Concept it starts from), `readerId`, `reader`, `reach`, `createdAt`, `cemented`, true once any of its
+stones is no longer Unexplored, and `writing`, true while Write the bridge runs for it. A Concept on a Bridge has
 `bridgeId` and `hopLabel` (how the stone before leads to it), and the Loose topic at its end `looseTopicId` too, with
 `origin` `Bridge` or `Loose`. Replay's history has `bridged`: each stone, `{ conceptId, bridgeId, at }`, when its Bridge
 was made.
@@ -369,7 +380,8 @@ was made.
 | `POST /api/journeys/{id}/loose-topics` | `{ name, why? }` puts a topic in the tray: `201` with it, or `200` with the one of that name already there. `409` with `alreadyOnMap` and `conceptId` when a Concept of that name is explored, `409` with `trayFull` at 50, `400` with `looseTopicInvalid` for a name or reason that isn't one short line. Calls no model. |
 | `DELETE /api/journeys/{id}/loose-topics/{looseId}` | Deletes a Loose topic in the tray: `204`. `409` with `looseTopicJoined` once it is on the map, `409` with `bridging` while a Bridge to it is being made, `403` with `ownerOnly` for anyone but its maker and the Owner. |
 | `POST /api/journeys/{id}/loose-topics/{looseId}/bridge` | `{ reach?, from?, replacing? }` asks for a Bridge, from the explored Concept `from`, or from where the model picks. Streams `step` lines (`{ text }`), then `bridged` (`{ bridgeId, concepts, replaced }`: the new Concepts, from the start to the Loose topic, already saved) or `noBridge` (`{ reason }`), then `done`, or `error`. With `replacing`, the Bridge that ends on this Loose topic now, Try another: the old one goes only once the new one is saved, and `replaced` names it. `409` with `looseTopicJoined` when it is on the map and nothing is replaced, `409` with `bridging` while one is being made, `409` with `alreadyOnMap` and `conceptId`, `400` with `fromInvalid` for a start that isn't explored, `409` with `bridgeCemented` to replace a cemented Bridge, `403` with `ownerOnly` to replace a Bridge that isn't the reader's to remove. |
-| `DELETE /api/journeys/{id}/bridges/{bridgeId}` | Removes a Bridge: as deleting a Concept answers, with `returned`, the Loose topics back in the tray. `409` with `bridgeCemented` once it is cemented ("This bridge is part of the map now: delete one of its topics to take it away."), for the Owner too; `403` with `ownerOnly`, `409` with `conceptBusy` while any of it is being written. |
+| `POST /api/journeys/{id}/bridges/{bridgeId}/write` | Write the bridge: explores its Unexplored stones in order. For each, streams `writing` (`{ conceptId }`), then what exploring it streams (`text`, `asset`, `textComplete`, `connected`, or `alreadyOnMap` for a stone whose name is explored elsewhere by then, which stays Unexplored), then `written` (`{ conceptId }`) once it is saved; then `done`, or `error` when a stone fails, the stones before it kept. Just `done` when every stone is explored already. A stone someone else started exploring meanwhile is waited for and skipped. `404` for no such Bridge, `409` with `bridgeWriting` while it runs for that Bridge ("This bridge is being written. Its topics will appear as each is written."), `409` with `conceptBusy` while one of its Unexplored stones is being explored, `429` past the writing limit, one permit for each stone it would write. |
+| `DELETE /api/journeys/{id}/bridges/{bridgeId}` | Removes a Bridge: as deleting a Concept answers, with `returned`, the Loose topics back in the tray. `409` with `bridgeCemented` once it is cemented ("This bridge is part of the map now: delete one of its topics to take it away."), for the Owner too; `403` with `ownerOnly`, `409` with `conceptBusy` while any of it is being written, Write the bridge included. |
 
 Deleting a Concept answers with `returned` too. Every change here answers `423` with `locked` while someone else holds
 the journey's lock.

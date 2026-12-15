@@ -43,6 +43,10 @@ public class Bridge(BridgeReach reach, DateTime createdAt)
     public string? Reader { get; init; }
     public BridgeReach Reach { get; private set; } = reach;
     public DateTime CreatedAt { get; private set; } = createdAt;
+
+    /// <summary>True while Write the bridge runs for it. Never saved, so a restart ends it.</summary>
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public bool IsWriting { get; set; }
 }
 
 /// <summary>One Hop of a Bridge as the model planned it: the next topic, and how the one before leads to it.</summary>
@@ -105,6 +109,53 @@ public partial class KnowledgeJourney
     /// </summary>
     public bool IsCemented(Bridge bridge) =>
         StonesOf(bridge).Exists(c => c.Status != ExplorationStatus.Unexplored);
+
+    /// <summary>How much of the stone before's text a stone being written is given: enough to pick up its thread.</summary>
+    public const int NeighbourText = 1500;
+
+    /// <summary>
+    /// Where a stone stands on its Bridge, its Loose topic included: the Hop into it, the Hop out of it, and the Loose
+    /// topic the Bridge ends on. Nothing for a Concept on no Bridge.
+    /// </summary>
+    public BridgeNeighbours? NeighboursOf(Concept stone)
+    {
+        if (stone.BridgeId is not { } bridgeId || stone.Parent is not { } before
+            || Bridges.Find(b => b.Id == bridgeId) is not { } bridge || StonesOf(bridge) is not [.., var last])
+        {
+            return null;
+        }
+
+        var next = ChildrenOf(stone).FirstOrDefault(c => c.BridgeId == bridgeId);
+        var loose = last.LooseTopicId is { } looseId ? LooseTopics.Find(l => l.Id == looseId) : null;
+        string? text = before.ExploredAt is null || before.Sections.Count == 0
+            ? null
+            : Trimmed(string.Join("\n\n", before.Sections.OrderBy(s => s.Position).Select(s => s.Text)), NeighbourText);
+        return new(before.Name, stone.HopLabel, next?.Name, next?.HopLabel, last.Name, loose?.Why, text);
+    }
+
+    /// <summary>The start of a text, cut at the last paragraph or sentence that fits, or at a word.</summary>
+    public static string Trimmed(string text, int most)
+    {
+        text = text.Trim();
+        if (text.Length <= most)
+        {
+            return text;
+        }
+
+        string start = text[..most];
+        int cut = start.LastIndexOf("\n\n", StringComparison.Ordinal);
+        if (cut < most / 2)
+        {
+            cut = Math.Max(start.LastIndexOf(". ", StringComparison.Ordinal) + 1, start.LastIndexOf('\n'));
+        }
+
+        if (cut < most / 2)
+        {
+            cut = start.LastIndexOf(' ');
+        }
+
+        return (cut > 0 ? start[..cut] : start).TrimEnd() + " …";
+    }
 
     /// <summary>
     /// Joins a Loose topic to the map by a Bridge the model planned and the server checked: a stone for each Hop but the

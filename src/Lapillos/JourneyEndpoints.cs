@@ -161,6 +161,8 @@ public record PassageView(
 [JsonDerivedType(typeof(BridgeStepEvent), "step")]
 [JsonDerivedType(typeof(BridgedEvent), "bridged")]
 [JsonDerivedType(typeof(NoBridgeEvent), "noBridge")]
+[JsonDerivedType(typeof(StoneWritingEvent), "writing")]
+[JsonDerivedType(typeof(StoneWrittenEvent), "written")]
 [JsonDerivedType(typeof(FinishedEvent), "done")]
 [JsonDerivedType(typeof(FailedEvent), "error")]
 public abstract record JourneyEvent;
@@ -202,6 +204,10 @@ public record BridgeStepEvent(string Text) : JourneyEvent;
 public record BridgedEvent(Guid BridgeId, IReadOnlyList<ConceptView> Concepts, Guid? Replaced = null) : JourneyEvent;
 /// <summary>The model found no good Bridge within the Hops asked for, and said why. Nothing changed.</summary>
 public record NoBridgeEvent(string Reason) : JourneyEvent;
+/// <summary>Write the bridge starts on one of its stones: what exploring it streams comes next.</summary>
+public record StoneWritingEvent(string ConceptId) : JourneyEvent;
+/// <summary>Write the bridge has written one of its stones, which is saved.</summary>
+public record StoneWrittenEvent(string ConceptId) : JourneyEvent;
 /// <summary>Always last when nothing failed, so the browser can tell a finished stream from a dropped one.</summary>
 public record FinishedEvent : JourneyEvent;
 /// <param name="Code">What kind of failure, when the reader can do something about it, such as <see cref="OutOfQuota"/>.</param>

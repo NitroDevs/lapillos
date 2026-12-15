@@ -70,6 +70,10 @@ A Bridge once any of its stones, its Loose topic included, is no longer Unexplor
 be replaced by another or removed as a Bridge, by anyone, and goes only as any branch does, by deleting a Concept on it.
 Its stones keep their Bridge and Hop labels.
 
+**Write the bridge**:
+Exploring a Bridge's Unexplored stones in order, from the first to its Loose topic, each written knowing the stones
+either side of it on the Bridge, so that its text says how it links them.
+
 **Hop**:
 One step of a Bridge: a Connection whose label reads as a sentence from the stone before to the next, such as "Basalt
 cools into columns of Giant's Causeway".
