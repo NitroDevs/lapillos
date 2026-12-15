@@ -23,6 +23,10 @@ const hash = (id: string) => {
 };
 export const pick = (id: string, count: number) => Math.floor(hash(id) * count);
 
+/** How much further than `reach` a stone sits, so that a Hop's label fits between it and the stone before, with a margin each side. */
+const hopRoom = (label: string, reach: number) =>
+  Math.max(0, Math.ceil(label.length * 7 + 18 + 2 * 22) - reach);
+
 /**
  * A two-sided outline laid out with real sizes. Each Concept owns a horizontal band tall enough for
  * itself and its descendants, and children always start beyond their parent's edge, so nothing can
@@ -69,8 +73,10 @@ export function layOut(
     for (const c of list) {
       const { w, h } = size(c);
       const height = band(c);
-      const wander =
-        hash(c.id) * (parent.id === openId || c.id === openId ? 10 : 44);
+      // A Bridge's stones keep in line, with room between them for the label of the Hop that leads to each.
+      const wander = c.hopLabel
+        ? hopRoom(c.hopLabel, reach)
+        : hash(c.id) * (parent.id === openId || c.id === openId ? 10 : 44);
       stones.set(c.id, {
         x:
           p.x +
