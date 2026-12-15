@@ -358,10 +358,11 @@ journeys.
 ### Lapillos as an MCP server
 
 **Proposed** (15 December 2026), not built: from [issue 12](https://github.com/NitroDevs/lapillos/issues/12), an MCP
-endpoint, `/mcp`, so an agent in a reader's editor or terminal can read their journeys, follow where they are reading,
-and add to a journey as they would, such as starting one from a code base it has looked at. Each agent acts as one
-Person through an Agent token, with the same access, locks, limits and costs; it names topics and Questions, and
-Lapillos still writes the text from its Sources. Reading first, writing second. See
+endpoint, `/mcp`, so an agent in a reader's editor or terminal can work with their journeys as that Person, through an
+Agent token. Above all, an agent can build a journey from its own understanding of a code base, live while it talks
+with its user, marked as its own and citing code at commits the server checks, and the user carries on in the app.
+Repositories can ship such journeys as journey files, which anyone imports. An agent can also read journeys, follow
+where its user is reading, and ask the app's model to write. See
 [ADR 0017](adr/0017-an-mcp-server-for-agents-acting-as-a-person.md).
 
 ## AI providers
