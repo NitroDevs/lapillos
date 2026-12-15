@@ -126,7 +126,7 @@ const StoneFace = memo(function StoneFace(data: StoneData) {
   // An open Concept can be Unexplored when writing it failed. It still looks like a card.
   const isTopic = concept.status === "Unexplored" && !isOpen;
   const card = useLingering(isOpen, 260);
-  const { setHover, journeyLinks, litBridgeId } =
+  const { setHover, journeyLinks, litBridgeId, openBridges } =
     useContext(StoneActionsContext);
   const journeys = journeysAt(journeyLinks, concept.id);
   return (
@@ -142,9 +142,11 @@ const StoneFace = memo(function StoneFace(data: StoneData) {
       data-folded={folded || undefined}
       data-dimmed={dimmed || undefined}
       data-journeys={journeys.out || journeys.in ? true : undefined}
-      data-bridge={onOpenBridge(concept) || undefined}
+      data-bridge={onOpenBridge(concept, openBridges) || undefined}
       data-lit={
-        (onOpenBridge(concept) && concept.bridgeId === litBridgeId) || undefined
+        (onOpenBridge(concept, openBridges) &&
+          concept.bridgeId === litBridgeId) ||
+        undefined
       }
       // Not onPointerEnter, which also fires when the map moves a stone under a pointer lying still.
       onPointerMove={() => setHover(concept.id)}

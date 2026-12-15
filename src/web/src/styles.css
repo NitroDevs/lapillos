@@ -769,7 +769,8 @@ button:disabled {
     border-radius 420ms var(--settle),
     box-shadow 420ms,
     scale 420ms var(--settle),
-    opacity 260ms;
+    opacity 260ms,
+    border-color 700ms;
 }
 .stone[data-tone="0"] {
   --on-stone: #f1f3ee;
@@ -1755,6 +1756,7 @@ button:disabled {
   transition:
     stroke 400ms,
     stroke-width 400ms,
+    stroke-dasharray 700ms,
     opacity 260ms;
 }
 .branch[data-path] {
@@ -1869,6 +1871,11 @@ button:disabled {
   pointer-events: none;
   transition: opacity 320ms;
   animation: hop-in 500ms 150ms backwards;
+}
+/* A cemented Bridge's labels fade as its paths become branches like any other; the stones close up meanwhile. */
+.hop-label[data-gone] {
+  opacity: 0;
+  transition: opacity 600ms;
 }
 .hop-label[data-dimmed] {
   opacity: 0.35;

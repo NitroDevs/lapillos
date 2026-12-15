@@ -50,6 +50,7 @@ import { Masthead } from "./Masthead";
 import {
   branchOf,
   onOpenBridge,
+  openBridges,
   childrenOf,
   useJourney,
   type Concept,
@@ -554,7 +555,11 @@ function JourneyMap({
   // The bar is for the Bridge being replaced, or the one the reader is at while that stone is unexplored: once explored,
   // a Bridge's stones are Related Topics like any other. Closed, it stays away until the reader leaves that Bridge.
   const atBridge = concepts[cursorId];
-  const atId = atBridge && onOpenBridge(atBridge) ? atBridge.bridgeId : null;
+  const openBridgeIds = useMemo(() => openBridges(concepts), [concepts]);
+  const atId =
+    atBridge && onOpenBridge(atBridge, openBridgeIds)
+      ? atBridge.bridgeId
+      : null;
   if (closedBarId && concepts[cursorId]?.bridgeId !== closedBarId)
     setClosedBarId(null);
   const barBridge =
@@ -866,6 +871,7 @@ function JourneyMap({
       journeyLinks,
       openJourney: onOpenJourney,
       litBridgeId,
+      openBridges: openBridgeIds,
     }),
     [
       ask,
@@ -885,6 +891,7 @@ function JourneyMap({
       journeyLinks,
       onOpenJourney,
       litBridgeId,
+      openBridgeIds,
     ],
   );
 

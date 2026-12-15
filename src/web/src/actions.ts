@@ -56,5 +56,7 @@ export interface StoneActions {
   openJourney: (journeyId: string, conceptId: string) => void;
   /** The Bridge the reader is pointing at or on, whose stones light up together. */
   litBridgeId: string | null;
+  /** The Bridges none of whose stones is explored yet, drawn as a way across the map. */
+  openBridges: ReadonlySet<string>;
 }
 export const StoneActionsContext = createContext<StoneActions>(null!);

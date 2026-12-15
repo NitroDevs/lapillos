@@ -1,4 +1,4 @@
-import type { Concept, KnowledgeJourney } from "./journey";
+import { openBridges, type Concept, type KnowledgeJourney } from "./journey";
 
 /** Centre point and size, in canvas units. */
 export interface Stone {
@@ -47,6 +47,7 @@ export function layOut(
   const stones = new Map<string, Stone>();
   const children = new Map<string, Concept[]>();
   const folded: Concept[] = [];
+  const open = openBridges(journey.concepts);
   for (const c of Object.values(journey.concepts)) {
     if (!c.parentId) continue;
     // A Bridge's stones are Unexplored, but they are a way across the map, not a stone's Related Topics: they stay out.
@@ -75,7 +76,7 @@ export function layOut(
       const height = band(c);
       // A Bridge's stones keep in line, with room between them for the label of the Hop that leads to each.
       const wander =
-        c.hopLabel && c.status === "Unexplored"
+        c.hopLabel && open.has(c.bridgeId ?? "")
           ? hopRoom(c.hopLabel, reach)
           : hash(c.id) * (parent.id === openId || c.id === openId ? 10 : 44);
       stones.set(c.id, {

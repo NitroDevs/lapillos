@@ -121,3 +121,33 @@ test("when there is no bridge, it says so and offers to reach further", async ({
     topics(page).getByRole("button", { name: "Reach further" }),
   ).toHaveCount(0);
 });
+
+test("exploring any stone of a Bridge cements it: its stones become ordinary topics, with no bar", async ({
+  page,
+}) => {
+  await startJourney(page, `Gneiss ${unique()}`);
+  await openPanel(page);
+  const name = `Tea ceremony ${unique()}`;
+  await addLoose(page, name);
+  await topics(page).locator("label", { hasText: "Far" }).click();
+  await topics(page).getByRole("button", { name: "Bridge it" }).click();
+  await expect(page.locator(".stone", { hasText: name })).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Bridge", exact: true }),
+  ).toBeVisible();
+
+  // Explore the Bridge's second stone.
+  const stones = page.locator(".stone[data-bridge]");
+  await expect(stones).not.toHaveCount(0);
+  await stones.nth(1).click();
+  await expect(card(page).getByRole("status")).toHaveText("Reading");
+  await page.keyboard.press("Escape");
+
+  await expect(page.locator(".stone[data-bridge]")).toHaveCount(0);
+  await expect(page.locator(".branch[data-bridge]")).toHaveCount(0);
+  await expect(page.locator(".hop-label:not([data-gone])")).toHaveCount(0);
+  await page.locator(".stone", { hasText: name }).hover();
+  await expect(
+    page.getByRole("region", { name: "Bridge", exact: true }),
+  ).toHaveCount(0);
+});

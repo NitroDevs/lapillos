@@ -580,11 +580,23 @@ export function useJourney(
 
 /** A Concept and everything that grew from it, the Concept first. */
 /**
- * A stone of a Bridge that nobody has explored yet, drawn as part of the way across: a dotted path with its Hop's label.
- * Once explored it is drawn as any Related Topic is.
+ * The Bridges none of whose stones is explored yet. Exploring any one cements its Bridge: from then on its stones are
+ * Related Topics like any other, and the Bridge can't be swapped for another.
  */
-export const onOpenBridge = (c: Concept) =>
-  !!c.bridgeId && c.status === "Unexplored";
+export function openBridges(concepts: Record<string, Concept>): Set<string> {
+  const all = new Set<string>();
+  const cemented = new Set<string>();
+  for (const c of Object.values(concepts)) {
+    if (!c.bridgeId) continue;
+    all.add(c.bridgeId);
+    if (c.status !== "Unexplored") cemented.add(c.bridgeId);
+  }
+  return all.difference(cemented);
+}
+
+/** A stone of a Bridge still open, drawn as part of the way across: a dotted path with its Hop's label. */
+export const onOpenBridge = (c: Concept, open: ReadonlySet<string>) =>
+  !!c.bridgeId && open.has(c.bridgeId);
 
 export function branchOf(journey: KnowledgeJourney, id: string): Concept[] {
   const branch = [journey.concepts[id]];

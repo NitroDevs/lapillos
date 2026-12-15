@@ -8,7 +8,7 @@ import {
   type LabelSpot,
 } from "./crossLinks";
 import { pathFrom, type Foreground } from "./focus";
-import { onOpenBridge, type KnowledgeJourney } from "./journey";
+import { onOpenBridge, openBridges, type KnowledgeJourney } from "./journey";
 import type { Stone } from "./layout";
 
 /** Where the path from parent to child starts and ends. */
@@ -126,6 +126,8 @@ export function Connections({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settled, inFront, keptBright, openId, room]);
 
+  const open = useMemo(() => openBridges(concepts), [concepts]);
+
   return (
     <>
       <ViewportPortal>
@@ -147,7 +149,7 @@ export function Connections({
                 className="branch"
                 d={branch(parent, stone)}
                 data-topic={concept.status === "Unexplored" || undefined}
-                data-bridge={onOpenBridge(concept) || undefined}
+                data-bridge={onOpenBridge(concept, open) || undefined}
                 data-folded={stone.folded || undefined}
                 data-path={onPath.has(id) || undefined}
                 data-dimmed={!bright || undefined}
@@ -185,8 +187,7 @@ export function Connections({
           const parent = concept?.parentId
             ? stones.get(concept.parentId)
             : undefined;
-          if (!concept?.hopLabel || !onOpenBridge(concept)) return null;
-          if (!parent || stone.folded) return null;
+          if (!concept?.hopLabel || !parent || stone.folded) return null;
           const { x, y } = middleOf(parent, stone);
           const bright =
             !foreground ||
@@ -198,6 +199,8 @@ export function Connections({
               key={`hop-${id}`}
               className="hop-label"
               data-dimmed={!bright || undefined}
+              // Once its Bridge is cemented the label fades away, as the path becomes a branch like any other.
+              data-gone={!onOpenBridge(concept, open) || undefined}
               style={{
                 transform: `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${scale})`,
               }}
