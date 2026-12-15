@@ -579,6 +579,13 @@ export function useJourney(
 }
 
 /** A Concept and everything that grew from it, the Concept first. */
+/**
+ * A stone of a Bridge that nobody has explored yet, drawn as part of the way across: a dotted path with its Hop's label.
+ * Once explored it is drawn as any Related Topic is.
+ */
+export const onOpenBridge = (c: Concept) =>
+  !!c.bridgeId && c.status === "Unexplored";
+
 export function branchOf(journey: KnowledgeJourney, id: string): Concept[] {
   const branch = [journey.concepts[id]];
   for (let i = 0; i < branch.length; i++)

@@ -49,6 +49,7 @@ import { JourneyGoal } from "./JourneyGoal";
 import { Masthead } from "./Masthead";
 import {
   branchOf,
+  onOpenBridge,
   childrenOf,
   useJourney,
   type Concept,
@@ -172,6 +173,8 @@ function JourneyMap({
   /** The Bridge whose bar is showing while it is being replaced, when the cursor has moved on. */
   const [barBridgeId, setBarBridgeId] = useState<string | null>(null);
   const [confirmingRemove, setConfirmingRemove] = useState(false);
+  /** The Bridge whose bar the reader closed, until the cursor leaves it. */
+  const [closedBarId, setClosedBarId] = useState<string | null>(null);
   const [lockError, setLockError] = useState<string | null>(null);
   const [confirmingUnlock, setConfirmingUnlock] = useState(false);
   const holdsLock = !!lock && lock.by.id === saved.readerId;
@@ -548,10 +551,15 @@ function JourneyMap({
     return ordered;
   };
   const bridgeEnd = (b: BridgeView) => stonesOf(b).at(-1);
-  // The bar is for the Bridge the reader is at, or the one being replaced.
+  // The bar is for the Bridge being replaced, or the one the reader is at while that stone is unexplored: once explored,
+  // a Bridge's stones are Related Topics like any other. Closed, it stays away until the reader leaves that Bridge.
+  const atBridge = concepts[cursorId];
+  const atId = atBridge && onOpenBridge(atBridge) ? atBridge.bridgeId : null;
+  if (closedBarId && concepts[cursorId]?.bridgeId !== closedBarId)
+    setClosedBarId(null);
   const barBridge =
     bridges.find(
-      (b) => b.id === (barBridgeId ?? concepts[cursorId]?.bridgeId),
+      (b) => b.id === (barBridgeId ?? (atId !== closedBarId ? atId : null)),
     ) ?? null;
   const barStones = barBridge ? stonesOf(barBridge) : [];
   const barGrown = barStones.length
@@ -1319,6 +1327,10 @@ function JourneyMap({
             }
             onConfirm={() => void takeAway(barBridge)}
             onCancel={() => setConfirmingRemove(false)}
+            onClose={() => {
+              setConfirmingRemove(false);
+              setClosedBarId(barBridge.id);
+            }}
           />
         )}
         {isReplaying && <ReplayBar replay={replay} onDone={stopReplay} />}

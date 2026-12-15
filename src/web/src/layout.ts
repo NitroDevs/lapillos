@@ -74,9 +74,10 @@ export function layOut(
       const { w, h } = size(c);
       const height = band(c);
       // A Bridge's stones keep in line, with room between them for the label of the Hop that leads to each.
-      const wander = c.hopLabel
-        ? hopRoom(c.hopLabel, reach)
-        : hash(c.id) * (parent.id === openId || c.id === openId ? 10 : 44);
+      const wander =
+        c.hopLabel && c.status === "Unexplored"
+          ? hopRoom(c.hopLabel, reach)
+          : hash(c.id) * (parent.id === openId || c.id === openId ? 10 : 44);
       stones.set(c.id, {
         x:
           p.x +

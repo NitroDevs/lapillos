@@ -8,7 +8,7 @@ import {
   type LabelSpot,
 } from "./crossLinks";
 import { pathFrom, type Foreground } from "./focus";
-import type { KnowledgeJourney } from "./journey";
+import { onOpenBridge, type KnowledgeJourney } from "./journey";
 import type { Stone } from "./layout";
 
 /** Where the path from parent to child starts and ends. */
@@ -147,7 +147,7 @@ export function Connections({
                 className="branch"
                 d={branch(parent, stone)}
                 data-topic={concept.status === "Unexplored" || undefined}
-                data-bridge={concept.bridgeId ? true : undefined}
+                data-bridge={onOpenBridge(concept) || undefined}
                 data-folded={stone.folded || undefined}
                 data-path={onPath.has(id) || undefined}
                 data-dimmed={!bright || undefined}
@@ -185,7 +185,8 @@ export function Connections({
           const parent = concept?.parentId
             ? stones.get(concept.parentId)
             : undefined;
-          if (!concept?.hopLabel || !parent || stone.folded) return null;
+          if (!concept?.hopLabel || !onOpenBridge(concept)) return null;
+          if (!parent || stone.folded) return null;
           const { x, y } = middleOf(parent, stone);
           const bright =
             !foreground ||

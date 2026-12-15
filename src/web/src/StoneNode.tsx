@@ -33,7 +33,7 @@ import {
 import { HighlightButton, HighlightLink } from "./Highlight";
 import { rehypeHighlights } from "./highlights";
 import { pick } from "./layout";
-import { addsText, type Concept } from "./journey";
+import { addsText, onOpenBridge, type Concept } from "./journey";
 import { prefersReducedMotion } from "./motion";
 import { ago } from "./shelf";
 import {
@@ -142,9 +142,9 @@ const StoneFace = memo(function StoneFace(data: StoneData) {
       data-folded={folded || undefined}
       data-dimmed={dimmed || undefined}
       data-journeys={journeys.out || journeys.in ? true : undefined}
-      data-bridge={concept.bridgeId ? true : undefined}
+      data-bridge={onOpenBridge(concept) || undefined}
       data-lit={
-        (concept.bridgeId && concept.bridgeId === litBridgeId) || undefined
+        (onOpenBridge(concept) && concept.bridgeId === litBridgeId) || undefined
       }
       // Not onPointerEnter, which also fires when the map moves a stone under a pointer lying still.
       onPointerMove={() => setHover(concept.id)}

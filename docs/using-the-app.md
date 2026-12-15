@@ -319,13 +319,15 @@ tracks of stepping stones, close, middling and far, with no numbers. The button'
 
 While the model works, its steps show under the topic. When it finds a Bridge the panel closes, and the Bridge grows
 across the whole map one stone at a time, the map widening to keep it in sight (all at once when the reader asks for
-less motion). On a Bridge, stones stay in a line, each far enough from the one before for the Hop's label on the dotted
-path between them; its stones share a blue outline and light up together when one is pointed at. When the model finds
+less motion). Until a Bridge's stone is explored it is drawn as part of the way across: in a line with the others, each
+far enough from the one before for the Hop's label on the dotted path between them, with a blue outline, lighting up
+with the rest when one is pointed at. Once explored, it is drawn as any Related Topic is. When the model finds
 no bridge, the panel stays open and says why, offering **Reach further** when it can reach further still, and **Try
 again…** to start from another stone.
 
-With the cursor on a Bridge's stone, a bar at the bottom right names where it goes from and to, and who asked for it
-when that wasn't the reader, with buttons below: **Try another** asks for another Bridge in its place, at the same
+With the cursor on a Bridge's stone that is still unexplored, a bar at the bottom right names where it goes from and
+to, and who asked for it when that wasn't the reader, with buttons below. Its close button hides it until the cursor
+leaves that Bridge: **Try another** asks for another Bridge in its place, at the same
 reach, and **Reach further** at a further one. **Remove bridge**, in red at the far end, takes it off the map, puts its
 Loose topic back in Build a bridge and leaves the reader on the map at the stone it started from, first asking when
 stones have grown from it.

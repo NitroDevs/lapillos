@@ -465,10 +465,13 @@ export function BridgeBar({
   onRemove,
   onConfirm,
   onCancel,
+  onClose,
   grown,
   readerId,
   status,
 }: {
+  /** Hides the bar until the reader leaves this Bridge. */
+  onClose: () => void;
   /** What became of asking for another: its latest step, or why there was none. */
   status: string | null;
   bridge: BridgeView;
@@ -495,6 +498,15 @@ export function BridgeBar({
       : "";
   return (
     <div className="bridge-bar" role="region" aria-label="Bridge">
+      <button
+        className="close"
+        onClick={onClose}
+        aria-label="Close the bridge's bar"
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M3.5 3.5l9 9m0-9l-9 9" />
+        </svg>
+      </button>
       {confirming ? (
         <>
           <p>
