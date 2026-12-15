@@ -39,6 +39,8 @@ browser can't read, such as an iPhone's HEIC in some browsers, is refused: save 
 - A small number after a sentence is a citation, in a journey that uses Wikipedia or your Zotero library. Select it for
   a look at what the sentence draws on. Sources, below the text, lists every article, reference and passage cited. See
   [Sources](sources.md).
+- Chat, beside Tell me more and More topics, opens a conversation about the open Concept on the right of the map,
+  which only you see. See [Chatting about a Concept](#chatting-about-a-concept).
 - On a phone the open Concept fills the screen, with its Related Topics listed below the text. Map shows the stones
   around it.
 
@@ -54,6 +56,8 @@ browser can't read, such as an iPhone's HEIC in some browsers, is refused: save 
 - Import journey, in the library, opens a journey file as a new journey. See [Sharing journeys](#sharing-journeys).
 
 ### Archiving a journey
+
+![The library's Archived journeys: Sourdough, with Bring back](screenshots/archived.png)
 
 A journey you are done with for now can be archived. It leaves the library's main list and its Subjects, and Archived,
 with how many there are, lists it instead. Nothing in it changes or is lost: it opens, reads and works as before, search
@@ -86,9 +90,15 @@ In the web app:
 
 ## Menu
 
-Menu, beside the mark at the top left of every page, holds what can be done from there. AI models and Costs are on every page,
-and New journey on the library and the map. On the map it also holds what acts on the whole journey:
+Menu, beside the mark at the top left of every page, holds what can be done from there. AI models and Costs are on every
+page, and New journey on the library and the map. With sign-in on, You and Sign out are on every page too, and People
+for an admin (see [People and signing in](#people-and-signing-in)). On the map it also holds what acts on the whole
+journey:
 
+- **Share…**, for the owner, shares it with everyone, and turns its public link on or off. See
+  [Sharing journeys](#sharing-journeys).
+- **Set goal**, or Change goal, for the owner. See [A journey's goal](#a-journeys-goal).
+- **Archive journey**, or Bring back, for the owner. See [Archiving a journey](#archiving-a-journey).
 - **Keyboard shortcuts** lists every key the map answers to.
 - **Export journey** downloads the open journey as one JSON file, `lapillos-<name>-<date>.json`: every Concept with all
   its text, the passages each Section cites, and the Cross-links. Related Topics not yet explored are in it too,
@@ -98,7 +108,7 @@ and New journey on the library and the map. On the map it also holds what acts o
 - **Costs** shows what the AI has cost: this journey so far, its dearest topics and each model's share, and below it
   what you asked for, this month and in all. An admin also sees every journey's, each model's share and, with
   sign-in on, each Person's. See [Knowing what it costs](costs-and-limits.md#knowing-what-it-costs).
-- **Delete journey** deletes the open journey and everything in it for good, after asking.
+- **Delete journey** deletes the open journey and everything in it for good, after asking, for the owner.
 
 ## Writing a Concept afresh
 
@@ -196,6 +206,8 @@ In the web app:
 
 ## Chatting about a Concept
 
+![The Coffee card beside the Chat panel, with a question about dark roasts and caffeine and its reply](screenshots/chat.png)
+
 Chat, beside Tell me more and More topics, opens a panel on the right of the map: a conversation about the open Concept,
 for asking about it, going deeper or wandering off. Nothing said there joins the Concept's text. Each Person has their own
 Chat at each Concept, which nobody else sees, not even the journey's owner. Anyone signed in who can read the journey
@@ -252,6 +264,8 @@ In the web app:
 
 ## A journey's goal
 
+![The start page with a goal: "Plan a trip to see one erupting safely", under Volcanoes](screenshots/start.png)
+
 A journey can have a goal: one line on what its owner wants it to help them understand, such as "Understand the overall
 architecture patterns, infrastructure technologies and code relationships of the repo". The AI keeps it in mind as the
 journey grows: each Section gives most room to what helps toward it, Related Topics lead toward it, and the trusted
@@ -268,6 +282,8 @@ on import.
 | `PUT /api/journeys/{id}/goal` | `{"goal": "..."}` sets the goal, `{"goal": ""}` or `null` clears it. `204`; `400` with `goalInvalid`; owner only |
 
 A journey, opened, in the library or on its public link, has `goal`, empty for an organic journey.
+
+![Plate tectonics open, with "Goal: Understand why earthquakes happen where they do" under the masthead](screenshots/goal.png)
 
 In the web app:
 
@@ -302,6 +318,8 @@ In the web app:
 
 ## Sharing journeys
 
+![The Share dialog for Coffee, shared with everyone to read and add to, with its public link](screenshots/share.png)
+
 With sign-in on, the owner of a journey can share it from Share… in its Menu: with everyone to read, or with everyone
 to read and add to. Everyone means every Person who can sign in, including those invited later. Sharing can be widened
 but never narrowed or undone, so Lapillos asks before each step. Under All journeys, Mine lists your own and Shared
@@ -314,6 +332,22 @@ Share… also has a public link: an address anyone can read the journey at, with
 has no sign-in. It shows the map and each Concept's text, with nothing that writes and nothing of who read it. Text
 cited from your own Sources, such as Zotero, is left out, though the AI's own words may still say what it said. Turn
 off… stops the address working for good; turned on again, the link has a new address.
+
+![Coffee on its public link: the same card and map, saying "A journey shared by its link, to read", with nothing that writes](screenshots/public.png)
+
+A journey exported from one Lapillos can be imported into another, or into the same one. Import journey, under All
+journeys, takes the file and opens it as a new journey of its own. Nothing in it is written again, and the model is not
+asked. A file that isn't a journey, that is damaged, or that a newer version of Lapillos exported is refused, and the
+app says why. A file can be at most 20 MB. The importing server makes its own addresses, ignores the ids in the file,
+and keeps only Wikimedia's images, sound, film and documents. A journey that used Zotero keeps its citations, but goes on without Zotero where the
+server has no library.
+
+Stones that a reader thought of, not the AI, carry that reader's name: the name of the Person who signed in, at most
+100 characters, as in [Sign-in and sharing](sign-in-and-sharing.md). With no sign-in, it is the name in `Reader:Name`
+(in Docker, `Reader__Name`) until a name is given in the app. Without a name, the stone keeps none. A stone shows
+"Yours" when its name is the reader's own, or has none, and shows the other reader's name otherwise. The name goes into
+the export and comes back on import. In a shared journey, a stone made by a Person is Yours when you made it, and
+otherwise carries their name.
 
 ### Locking a journey for editing
 
@@ -345,21 +379,10 @@ In the web app, still to build:
 - **`423 locked` anywhere:** show the server's `message`, then load the journey again, as the lock may have been taken
   since the page last looked.
 - **Refresh:** load the journey again when the page comes back into view, so a lock taken or let go elsewhere shows.
-A journey exported from one Lapillos can be imported into another, or into the same one. Import journey, under All
-journeys, takes the file and opens it as a new journey of its own. Nothing in it is written again, and the model is not
-asked. A file that isn't a journey, that is damaged, or that a newer version of Lapillos exported is refused, and the
-app says why. A file can be at most 20 MB. The importing server makes its own addresses, ignores the ids in the file,
-and keeps only Wikimedia's images, sound, film and documents. A journey that used Zotero keeps its citations, but goes on without Zotero where the
-server has no library.
-
-Stones that a reader thought of, not the AI, carry that reader's name: the name of the Person who signed in, at most
-100 characters, as in [Sign-in and sharing](sign-in-and-sharing.md). With no sign-in, it is the name in `Reader:Name`
-(in Docker, `Reader__Name`) until a name is given in the app. Without a name, the stone keeps none. A stone shows
-"Yours" when its name is the reader's own, or has none, and shows the other reader's name otherwise. The name goes into
-the export and comes back on import. In a shared journey, a stone made by a Person is Yours when you made it, and
-otherwise carries their name.
 
 ## People and signing in
+
+![The People dialog, for an admin: inviting someone, and the three People with their roles](screenshots/people.png)
 
 With sign-in on (`SignIn:Mode` of `Access` or `Links`, as in [Sign-in and sharing](sign-in-and-sharing.md)), the app
 first asks the server who is signed in. Someone signed out is told to ask an admin for a link; someone Cloudflare Access

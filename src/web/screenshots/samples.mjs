@@ -7,10 +7,12 @@
 //   { back: true }      go back to the Concept it came from
 //   { ask: 'question' } ask a question about it
 //   { highlight: [...] } highlight the first of these words found in its text, and explore them for later
+//   { chat: 'message' } say this in the reader's Chat about it
 //
-// daysAgo sets when the journey was last added to, counted back from when the screenshots are taken.
+// daysAgo sets when the journey was last added to, counted back from when the screenshots are taken. goal starts the
+// journey with that goal, and archived archives it once built.
 
-/** @type {{ concept: string, wikipedia?: boolean, daysAgo: number, steps?: object[] }[]} */
+/** @type {{ concept: string, wikipedia?: boolean, daysAgo: number, goal?: string, archived?: boolean, steps?: object[] }[]} */
 export const samples = [
   {
     concept: "Coffee",
@@ -23,6 +25,7 @@ export const samples = [
       { back: true },
       { ask: "Why was coffee banned in some places?" },
       { highlight: ["Yemen", "Ethiopia", "espresso", "roasted"] },
+      { chat: "Does a darker roast have more caffeine?" },
     ],
   },
   {
@@ -42,6 +45,7 @@ export const samples = [
     concept: "Plate tectonics",
     wikipedia: true,
     daysAgo: 5,
+    goal: "Understand why earthquakes happen where they do",
     steps: [{ later: 3 }],
   },
   { concept: "Bloom filters", daysAgo: 12 },
@@ -53,7 +57,7 @@ export const samples = [
     daysAgo: 60,
     steps: [{ later: 2 }],
   },
-  { concept: "Sourdough", daysAgo: 95 },
+  { concept: "Sourdough", daysAgo: 95, archived: true },
   {
     concept: "Bronze Age collapse",
     wikipedia: true,

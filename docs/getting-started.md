@@ -90,6 +90,7 @@ next to the server, or the folder given by `--webroot`. Otherwise it answers onl
 
 ## Next
 
-- [Using the app](using-the-app.md): getting around the map, the library, sharing journeys
-- [Sources](sources.md): writing from Wikipedia and your Zotero library
+- [Using the app](using-the-app.md): getting around the map, the library, goals, the Chat, sharing journeys
+- [Sources](sources.md): writing from Wikipedia, your Zotero library, trusted websites and MCP servers
+- [Sign-in and sharing](sign-in-and-sharing.md): inviting others, and how they sign in
 - [Development](development.md): the code's layout, the database, tests and package rules

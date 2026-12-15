@@ -5,12 +5,16 @@
 A self-hosted app for exploring topics on a map. Name a Concept, read about it, then follow what it touches: the map
 grows as you go.
 
-Run it for yourself alone, with no sign-in, or invite a few people. Invited People sign in with one-time links, or
-through Cloudflare Access. Admins choose the AI models and manage People; readers make and read their own journeys.
-Invites and sign-in links can be emailed through Resend, Postmark or any SMTP server. Sharing journeys with others and
-public links are still to come.
+The AI writes each Concept from Sources you choose, such as Wikipedia, your Zotero library, websites or MCP servers you
+trust, and cites them sentence by sentence. Ask questions and the answers join the text. Select words to explore them
+next, or chat about a Concept beside the map without changing it. Give a journey a goal, and the AI keeps it in mind as
+the map grows.
 
-![The Concept "Coffee" open as a card, with the Wikipedia article's photo of two cups of coffee above its text, and Caffeine, Shade-grown coffee, Coffee roasting, Sufism and Yemen as coloured stones around it](docs/screenshots/reading.png)
+Run it for yourself alone, with no sign-in, or invite a few people. They sign in with one-time links, passkeys or
+Cloudflare Access. Share a journey with everyone to read or to add to, or send a public link to someone without a
+sign-in. Admins choose the AI provider (OpenAI, Anthropic or Gemini), manage People and see what every call cost.
+
+![The Concept "Coffee" open as a card, with the Wikipedia article's photo of a latte and a black coffee above its text, and Caffeine, Shade-grown coffee, Coffee roasting, Mocha and Yemen as coloured stones around it](docs/screenshots/reading.png)
 
 ## Quick start
 
@@ -30,7 +34,8 @@ dotnet run --project src/Lapillos
 npm --prefix src/web run dev
 ```
 
-Or run both at once with Aspire, which also shows their logs in a dashboard: `dotnet run --project src/Lapillos.AppHost`.
+Or run both at once with Aspire, which also shows their logs in a dashboard: `aspire start` from the repository's
+root with the [Aspire CLI](https://aspire.dev), or `dotnet run --project src/Lapillos.AppHost`.
 
 Open http://localhost:5183. No key? Run the server with `-- --LanguageModel Scripted` to try it at no cost.
 
@@ -38,38 +43,54 @@ Open http://localhost:5183. No key? Run the server with `-- --LanguageModel Scri
 
 ## What it looks like
 
-**The whole map.** Each stone is a Concept you explored, joined to the one it came from. The dashed lines are
-Cross-links, which the AI finds between Concepts on different paths. Yemen says "Yours": it was highlighted in the
-text, not suggested by the AI.
+**The whole map.** Each stone is a Concept, joined to the one it came from. The dashed line is a Cross-link, which the
+AI finds between Concepts on different paths. Yemen says "Yours": it was highlighted in the text, not suggested by the
+AI.
 
-![The map of the Coffee journey: eight stones on two sides of Coffee, with dashed Cross-links between Caffeine, Coffee roasting, Agroforestry, Coffee leaf rust and Coffee](docs/screenshots/map.png)
+![The map of the Coffee journey: Coffee in the middle, with Caffeine, Shade-grown coffee, Agroforestry and Coffee leaf rust on one side, Coffee roasting, Mocha and Yemen on the other, and a dashed Cross-link from Coffee leaf rust to Coffee](docs/screenshots/map.png)
 
 **Asking a question.** The answer joins the text, under the question.
 
-![The Coffee card scrolled to the question "Why was coffee banned in some places?" and its answer, about Charles II and Frederick the Great](docs/screenshots/question.png)
+![The Coffee card scrolled to the question "Why was coffee banned in some places?" and its answer, about Charles II and Frederick the Great, with citations](docs/screenshots/question.png)
 
-**Checking a source.** In a journey that uses Wikipedia, a number after a sentence shows what it draws on.
+**Checking a source.** A number after a sentence shows what it draws on.
 
-![The Concept "Magna Carta" with a citation open: a note below the sentence quotes the Wikipedia passage it draws on](docs/screenshots/citation.png)
+![The Concept "Magna Carta" with a citation open: a note below the sentence quotes the Wikipedia passage it draws on, with Read the whole passage and Open on Wikipedia](docs/screenshots/citation.png)
+
+**Chatting about a Concept.** A conversation beside the map, which only you see. Nothing said there joins the text.
+
+![The Coffee card beside a Chat panel, where the reader asks "Does a darker roast have more caffeine?" and the reply explains that it depends on how the coffee is measured](docs/screenshots/chat.png)
+
+**Starting with a goal.** Choose the Sources, and say what the journey is for.
+
+![The start page with "Volcanoes" typed in, and the goal "Plan a trip to see one erupting safely" below it](docs/screenshots/start.png)
 
 **Replay.** How the map grew, one step at a time.
 
-![The Coffee journey part way through its replay: five stones, and "You opened Shade-grown coffee, step 7 of 11"](docs/screenshots/replay.png)
+![The Coffee journey part way through its replay, with the stones explored so far](docs/screenshots/replay.png)
 
-**The library.** Every journey is kept, by subject and by when you last added to it.
+**The library.** Every journey is kept, by subject and by when you last added to it, with those shared with you apart.
 
-![The library: thirteen journeys under Today, Past week and earlier, with a list of subjects on the left](docs/screenshots/library.png)
+![The library: Your journeys, with Mine, Shared with me and Archived, a list of subjects, and journeys under Today and Past week](docs/screenshots/library.png)
+
+**Sharing.** With everyone to read or to add to, and by a public link.
+
+![The Share dialog for Coffee: everyone can read it and add to it, and its public link with Copy link and Turn off](docs/screenshots/share.png)
+
+**People.** Admins invite people as readers or admins, and see what each has cost.
+
+![The People dialog: Invite someone, as a reader or an admin, with a note, an address and how many days the link works, then Robin, Bea and Kai, each with their role and what they can be done to](docs/screenshots/people.png)
 
 **On a phone.** The text fills the screen, and Related Topics follow it.
 
 <p>
   <img src="docs/screenshots/phone-reading.png" width="32%" alt="The Concept Black holes on a phone, filling the screen" />
-  <img src="docs/screenshots/phone-topics.png" width="32%" alt="The end of the same text, with Related Topics such as Stellar core collapse and Gravitational waves listed as buttons, some with For later" />
+  <img src="docs/screenshots/phone-topics.png" width="32%" alt="The end of the same text, with Related Topics listed as buttons below it" />
   <img src="docs/screenshots/phone-library.png" width="32%" alt="The library on a phone, with dropdowns for subject, age and order" />
 </p>
 
-<sub>The journeys are samples, written by the app. The passage quoted from Wikipedia's article
-[Magna Carta](https://en.wikipedia.org/wiki/Magna_Carta) is under
+<sub>The journeys are samples, written by the app, and the People are made up. The passage quoted from Wikipedia's
+article [Magna Carta](https://en.wikipedia.org/wiki/Magna_Carta) is under
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The photo of coffee, from Wikipedia's article
 [Coffee](https://en.wikipedia.org/wiki/Coffee), is by Bex Walton, under
 [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/). [Development](docs/development.md#screenshots) says how to
@@ -80,17 +101,18 @@ take them again.</sub>
 | | |
 | --- | --- |
 | [Getting started](docs/getting-started.md) | Setup step by step, trying it without a key, and running it as one process |
-| [Using the app](docs/using-the-app.md) | Getting around the map, the library, exporting journeys, and People and signing in |
+| [Using the app](docs/using-the-app.md) | The map and the library, goals, the Chat, archiving, exporting, sharing, and People and signing in |
 | [AI providers](docs/ai-providers.md) | OpenAI, Anthropic and Gemini, switching while it runs, and running out of credit |
-| [Sources](docs/sources.md) | Writing from Wikipedia, your Zotero library and Kentico's documentation |
+| [Sources](docs/sources.md) | Writing from Wikipedia, your Zotero library, Kentico's documentation, trusted websites and MCP servers, and code repositories |
 | [Costs and limits](docs/costs-and-limits.md) | The writing limit, spend limits at the provider, and what each call cost |
 | [Security](docs/security.md) | Keys, requests from other sites, text from outside, and the server's Access check |
 | [Deploying](docs/deploying.md) | One container on Fly.io behind Cloudflare Access |
 | [Hosting at home](docs/hosting-at-home.md) | Docker Compose on a home network, copies by hand, and upgrades |
 | [Database versions](docs/database-versions.md) | What the server does with a database from another version, and the setting for servers with nobody to ask |
 | [Copies of the database](docs/backups.md) | Daily copies in Cloudflare R2 or other S3-compatible storage, and putting one back |
-| [Development](docs/development.md) | The code's layout, the database, tests, and the rules for packages |
-| [Sign-in and sharing](docs/sign-in-and-sharing.md) | Sign-in modes, invites, roles and one-time links, which are built, and the plan for email, sharing and public links |
-| [Ideas](docs/ideas.md) | Plans and ideas not built yet, such as Plex as a Source and a side chat |
+| [Development](docs/development.md) | The code's layout, the database, tests, screenshots and the rules for packages |
+| [Sign-in and sharing](docs/sign-in-and-sharing.md) | Sign-in modes, invites, roles, links, passkeys, email, sharing, public links and locking |
+| [Ideas](docs/ideas.md) | Plans and ideas not built yet, such as Plex as a Source and more for the Chat |
+| [Decisions](docs/adr) | Why things are as they are, one record each |
 
 [CONTEXT.md](CONTEXT.md) explains the vocabulary used in the app, the code and these documents.

@@ -163,7 +163,8 @@ npm --prefix src/web run format:check
   what it can. Prettier formats the web app: `npm --prefix src/web run format`.
 ## Screenshots
 
-The README's screenshots are taken by a script, with Playwright:
+The screenshots in the README and in [Using the app](using-the-app.md) and [Costs and limits](costs-and-limits.md) are
+taken by a script, with Playwright:
 
 ```powershell
 npm --prefix src/web run screenshots
@@ -179,11 +180,22 @@ npm --prefix src/web run screenshots -- --build
 ```
 
 The screenshots are taken from a copy, with the scripted model, so nothing is written then. The copy's dates are moved
-so that the newest journey was last added to a minute ago. The script runs its own server and web app on ports 5190 and
-5193, so it doesn't disturb the ones you have running. It needs Chromium, installed as for the end-to-end tests.
+so that the newest journey was last added to a minute ago. The copy runs with sign-in on, in Links mode: the script
+takes the setup link from the server's log as Robin, who so owns the samples, then invites Bea and Kai and leaves one
+invite open, shares Coffee with everyone and turns on its public link. That way People, Share and the public page have
+something to show. The script runs its own server and web app on ports 5190 and 5193, so it doesn't disturb the ones you
+have running. It needs Chromium, installed as for the end-to-end tests.
 
-The AI writes different text each time, so after a new build, look at the pictures and update the README's
-descriptions and credits to match.
+To try a change to the script without paying for a build, build with the scripted model, which writes the same few
+sentences everywhere, then build again for real once it works:
+
+```powershell
+$env:LanguageModel = 'Scripted'; $env:Wikipedia__Scripted = 'true'
+npm --prefix src/web run screenshots -- --build
+```
+
+The AI writes different text each time, so after a new build, look at the pictures and update their descriptions and
+credits to match, in the README and the other documents.
 
 ## Packages
 

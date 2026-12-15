@@ -6,7 +6,8 @@
 // The sample journeys (samples.mjs) are written by the AI provider the server is set up with, which costs a little,
 // and kept in src/Lapillos/data/showcase.db, which git ignores. They are built again only when asked, when that file
 // is missing, or when the database's migration has changed. The screenshots are taken from a copy, with the scripted
-// model, so taking them again costs nothing.
+// model, so taking them again costs nothing. They are taken signed in, as the owner of the samples, with two more
+// People and an invite, so that the menu shows People, You and Share.
 
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readdirSync, rmSync } from "node:fs";
@@ -14,7 +15,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
-import { chromium } from "@playwright/test";
+import { chromium, request } from "@playwright/test";
 import { createLogger, createServer } from "vite";
 import { samples } from "./samples.mjs";
 
@@ -66,7 +67,7 @@ async function runApp(database, env) {
     if (Date.now() - started > 180_000)
       throw new Error(`The server didn't start:\n${output}`);
     try {
-      if ((await fetch(`${api}/api/journeys`)).ok) break;
+      if ((await fetch(`${api}/health`)).ok) break;
     } catch {
       // Not listening yet.
     }
@@ -124,7 +125,10 @@ function needsBuilding() {
 async function call(path, init = {}) {
   const response = await fetch(`${api}/api/journeys${path}`, {
     ...init,
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+    },
     body: init.json === undefined ? undefined : JSON.stringify(init.json),
   });
   if (!response.ok)
@@ -212,7 +216,11 @@ async function buildSample(sample, browser) {
   const journey = await (
     await call("", {
       method: "POST",
-      json: { concept: sample.concept, useWikipedia: !!sample.wikipedia },
+      json: {
+        concept: sample.concept,
+        useWikipedia: !!sample.wikipedia,
+        goal: sample.goal,
+      },
     })
   ).json();
   const id = journey.id;
@@ -249,6 +257,9 @@ async function buildSample(sample, browser) {
     } else if (step.ask) {
       log(`${sample.concept}: asking ${step.ask}`);
       await ask(id, here, "question", { question: step.ask });
+    } else if (step.chat) {
+      log(`${sample.concept}: chatting, ${step.chat}`);
+      await ask(id, here, "chat", { message: step.chat });
     } else if (step.highlight) {
       const page = await browser.newPage({
         viewport: { width: 1280, height: 800 },
@@ -257,6 +268,8 @@ async function buildSample(sample, browser) {
       await page.close();
     } else throw new Error(`Unknown step ${JSON.stringify(step)}`);
   }
+  if (sample.archived)
+    await call(`/${id}/archived`, { method: "PUT", json: { archived: true } });
   log(
     `${sample.concept}: done, ${(await journeyOf(id)).concepts.filter((c) => c.status === "Reading").length} explored`,
   );
@@ -374,6 +387,28 @@ function freshCopy() {
   return copy;
 }
 
+/** Waits for the setup link the server prints on its first start in a mode with sign-in, and gives its token. */
+async function setupToken(app) {
+  for (const started = Date.now(); Date.now() - started < 30_000;) {
+    const found = /\/setup#([\w-]+)/.exec(app.output());
+    if (found) return found[1];
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  throw new Error(`No setup link in the server's log:\n${app.output()}`);
+}
+
+/** Sends to the api as whoever the context is signed in as. */
+async function send(context, method, path, data) {
+  const response = await context.fetch(`${web}/api${path}`, {
+    method,
+    data,
+    headers: { "X-Requested-With": "XMLHttpRequest" },
+  });
+  if (!response.ok())
+    throw new Error(`${method} ${path} answered ${response.status()}`);
+  return response.status() === 204 ? null : response.json();
+}
+
 async function shoot() {
   const database = freshCopy();
   // Nothing is written while the screenshots are taken, but the scripted model and Wikipedia make sure of it.
@@ -381,13 +416,9 @@ async function shoot() {
   const app = await runApp(database, {
     LanguageModel: "Scripted",
     Wikipedia__Scripted: "true",
+    SignIn__Mode: "Links",
+    SignIn__PublicUrl: web,
   });
-  const journeys = (await (await call("")).json()).journeys;
-  const journeyId = (name) => {
-    const found = journeys.find((j) => j.name === name);
-    if (!found) throw new Error(`No sample journey ${name}`);
-    return found.id;
-  };
   const settle = (page) => page.waitForTimeout(1700);
   const card = (page) => page.locator('article.card[aria-hidden="false"]');
   const shot = async (page, name) => {
@@ -409,38 +440,115 @@ async function shoot() {
     reducedMotion: "reduce",
   };
 
-  const open = async (options, path) => {
-    const page = await (await browser.newContext(options)).newPage();
-    page.on("pageerror", (e) => log("page error:", e.message));
-    await page.goto(web + path);
-    await settle(page);
-    return page;
-  };
-  /** Opens the journey at its starting Concept. */
-  const openJourney = async (options, name) => {
-    const page = await open(options, `/journeys/${journeyId(name)}`);
-    if ((await card(page).locator("h1").innerText()) !== name) {
-      await page.getByRole("button", { name: /^(Whole map|Map)$/ }).click();
-      await settle(page);
-      await page.locator("button.pebble", { hasText: name }).first().click();
-      await settle(page);
-    }
-    await card(page).locator(".text p").first().waitFor();
-    // Away from anything that reacts to the pointer.
-    await page.mouse.move(5, 400);
-    await settle(page);
-    return page;
-  };
-  /** Scrolls the card's text until this is near its top. */
-  const scrollTo = (locator, gap) =>
-    locator.evaluate((e, gap) => {
-      const text = e.closest(".text");
-      text.scrollTop +=
-        e.getBoundingClientRect().top - text.getBoundingClientRect().top - gap;
-    }, gap);
-
+  const others = [];
   try {
-    let page = await openJourney(desktop, "Coffee");
+    // The owner of the samples takes the setup link, and so keeps them. Two more People join, and one invite waits.
+    const owner = await browser.newContext(desktop);
+    await send(owner.request, "POST", "/invites/accept", {
+      token: await setupToken(app),
+      name: "Robin",
+      email: "robin@example.com",
+    });
+    for (const [name, role, note] of [
+      ["Bea", "reader", "From the book club"],
+      ["Kai", "admin", "Helps run the server"],
+    ]) {
+      const made = await send(owner.request, "POST", "/admin/invites", {
+        role,
+        note,
+      });
+      const other = await request.newContext();
+      others.push(other);
+      await other.fetch(`${web}/api/invites/accept`, {
+        method: "POST",
+        data: {
+          token: made.link.split("#")[1],
+          name,
+          email: `${name.toLowerCase()}@example.com`,
+        },
+        headers: { "X-Requested-With": "XMLHttpRequest" },
+      });
+    }
+    await send(owner.request, "POST", "/admin/invites", {
+      role: "reader",
+      days: 7,
+      note: "For Sam, who asked about the map",
+    });
+
+    const journeys = (await send(owner.request, "GET", "/journeys")).journeys;
+    const journeyId = (name) => {
+      const found = journeys.find((j) => j.name === name);
+      if (!found) throw new Error(`No sample journey ${name}`);
+      return found.id;
+    };
+    // Coffee is shared with everyone to add to, and has a public link.
+    await send(
+      owner.request,
+      "PUT",
+      `/journeys/${journeyId("Coffee")}/sharing`,
+      {
+        sharing: "edit",
+      },
+    );
+    const publicLink = (
+      await send(
+        owner.request,
+        "PUT",
+        `/journeys/${journeyId("Coffee")}/public`,
+      )
+    ).link;
+    const phoneOwner = await browser.newContext({
+      ...phone,
+      storageState: await owner.storageState(),
+    });
+
+    const open = async (context, path) => {
+      const page = await context.newPage();
+      page.on("pageerror", (e) => log("page error:", e.message));
+      await page.goto(path.startsWith("http") ? path : web + path);
+      await settle(page);
+      // Offered once after signing in by a link in the page, which these didn't, but never in the way.
+      const offer = page.getByRole("dialog", {
+        name: "Sign in faster next time?",
+      });
+      if (await offer.isVisible()) await page.keyboard.press("Escape");
+      return page;
+    };
+    /** Opens the journey at its starting Concept. */
+    const openJourney = async (context, name) => {
+      const page = await open(context, `/journeys/${journeyId(name)}`);
+      if ((await card(page).locator("h1").innerText()) !== name) {
+        await page.getByRole("button", { name: /^(Whole map|Map)$/ }).click();
+        await settle(page);
+        await page.locator("button.pebble", { hasText: name }).first().click();
+        await settle(page);
+      }
+      await card(page).locator(".text p").first().waitFor();
+      // Away from anything that reacts to the pointer.
+      await page.mouse.move(5, 400);
+      await settle(page);
+      return page;
+    };
+    /** Opens the masthead's menu and chooses this. */
+    const choose = async (page, item) => {
+      await page.getByRole("button", { name: "Menu", exact: true }).click();
+      await page
+        .locator('ul[aria-label="Menu"]')
+        .getByText(item, { exact: true })
+        .click();
+      await settle(page);
+    };
+    /** Scrolls the card's text until this is near its top. */
+    const scrollTo = (locator, gap) =>
+      locator.evaluate((e, gap) => {
+        const text = e.closest(".text");
+        text.scrollTop +=
+          e.getBoundingClientRect().top -
+          text.getBoundingClientRect().top -
+          gap;
+      }, gap);
+
+    let page = await openJourney(owner, "Coffee");
     await shot(page, "reading");
 
     await scrollTo(card(page).locator(".text > section").last(), 40);
@@ -464,18 +572,67 @@ async function shoot() {
     await settle(page);
     await shot(page, "replay");
 
-    page = await openJourney(desktop, "Magna Carta");
-    await card(page)
-      .getByRole("button", { name: /^Wikipedia passage/ })
-      .nth(1)
-      .click();
+    page = await openJourney(owner, "Coffee");
+    await card(page).getByRole("button", { name: "Chat", exact: true }).click();
+    await page.getByRole("log").locator(".said.model").first().waitFor();
+    await page.mouse.move(5, 400);
+    await settle(page);
+    await shot(page, "chat");
+
+    page = await openJourney(owner, "Coffee");
+    await choose(page, "Share…");
+    // The public link's address, selected as the dialog opens, would show as a block of blue.
+    await page.locator("#share-title").click();
+    await settle(page);
+    await shot(page, "share");
+    await page.keyboard.press("Escape");
+    await settle(page);
+
+    await choose(page, "People");
+    await shot(page, "people");
+    await page.keyboard.press("Escape");
+    await settle(page);
+
+    await choose(page, "Costs");
+    await shot(page, "costs");
+
+    page = await openJourney(owner, "Magna Carta");
+    // The second, as the first is often at the very start of the text.
+    const cited = card(page).getByRole("button", {
+      name: /^Wikipedia passage/,
+    });
+    await cited.nth((await cited.count()) > 1 ? 1 : 0).click();
     await settle(page);
     await shot(page, "citation");
 
-    page = await open(desktop, "/journeys");
-    await shot(page, "library");
+    page = await openJourney(owner, "Plate tectonics");
+    await shot(page, "goal");
 
-    page = await openJourney(phone, "Black holes");
+    page = await open(owner, "/journeys");
+    await shot(page, "library");
+    await page.getByRole("button", { name: /^Archived/ }).click();
+    await settle(page);
+    await shot(page, "archived");
+
+    page = await open(owner, "/");
+    await page.getByLabel("What are you curious about?").fill("Volcanoes");
+    await page.getByRole("button", { name: /^Give it a goal/ }).click();
+    await page
+      .locator(".start-goal")
+      .getByRole("textbox")
+      .fill("Plan a trip to see one erupting safely");
+    await page.mouse.move(5, 400);
+    await settle(page);
+    await shot(page, "start");
+
+    // Read by anyone with the link, signed in or not.
+    page = await open(await browser.newContext(desktop), publicLink);
+    await card(page).locator(".text p").first().waitFor();
+    await page.mouse.move(5, 400);
+    await settle(page);
+    await shot(page, "public");
+
+    page = await openJourney(phoneOwner, "Black holes");
     await shot(page, "phone-reading");
     await scrollTo(
       card(page).getByRole("navigation", { name: "Related topics" }),
@@ -484,9 +641,10 @@ async function shoot() {
     await settle(page);
     await shot(page, "phone-topics");
 
-    page = await open(phone, "/journeys");
+    page = await open(phoneOwner, "/journeys");
     await shot(page, "phone-library");
   } finally {
+    for (const other of others) await other.dispose();
     await browser.close();
     await app.stop();
     removeDatabase(database);

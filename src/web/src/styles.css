@@ -553,6 +553,11 @@ button:disabled {
 .shelves .found a {
   grid-template-columns: 1fr;
 }
+/* However many lines a journey has, they stay beside its pebble: the last column, which is the only one in a list of
+   Concepts found. */
+.shelves li a > :not(.pebble) {
+  grid-column: -2;
+}
 .shelves li:hover a,
 .shelves li a:focus-visible {
   background: var(--paper);
