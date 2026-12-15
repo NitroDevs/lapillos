@@ -39,6 +39,7 @@ The journeys are kept in the Docker volume `lapillos-try`, so they are still the
 | `Sources__KenticoDocs__Enabled` | Optional. `true` offers Kentico's documentation, as in [Sources](sources.md#kentico-documentation) |
 | `Sources__Websites__Enabled`, `Sources__Websites__Sites`, `Sources__Websites__SearchWith`, `Sources__Websites__Model` | Optional. Pages from trusted websites, found with OpenAI's or Anthropic's search, as in [Sources](sources.md#trusted-websites) |
 | `Sources__Mcp__Enabled`, `Sources__Mcp__Servers__{name}__Name`, `__Url`, `__Tool`, `__Argument`, `__LinkHosts`, `__Token` | Optional. Documents from trusted MCP servers, as in [Sources](sources.md#trusted-mcp-servers). A token is a secret |
+| `Mcp__Enabled`, `Mcp__Write`, `Mcp__PerToken__PerMinute` | Optional. Agents reading journeys, and with `Mcp__Write` building them, through `/mcp` with agent tokens, as in [Lapillos as an MCP server](mcp-server.md). Off by default. With Access, see [Agents with Access](#agents-with-access) |
 | `Database__WhenUnsupported` | Optional. What the server does when it starts with a database from another version: `Hold` (the default) waits for someone to choose in the app, `Rename` keeps the old one beside a new one, `Delete` deletes it. See [Database versions](database-versions.md) |
 | `Backup__Enabled`, `Backup__Endpoint`, `Backup__Bucket`, `Backup__AccessKeyId`, `Backup__SecretAccessKey` | Optional. Where to keep copies of the database, as in [Copies of the database](backups.md). The secret access key is a secret |
 
@@ -104,6 +105,14 @@ Browsers still keep each answer and ask again with its `ETag`, so a journey that
 
 Access matches the more specific application first, so the first application still covers the rest of the hostname.
 Skip this if no one will turn on a public link: without it, public links reach only those who can sign in to Access.
+
+## Agents with Access
+
+With `Mcp__Enabled` on, agents call `/mcp` with an agent token, not through Access's login page, so Cloudflare must
+let `/mcp` through as it does public links. Add `mcp` to the second application's paths, or make a third with that one
+path and the same Bypass policy. The server lets a request to `/mcp` through its own Access check only while the MCP
+server is on and the request carries what looks like an agent token, which it then checks, with the calls a minute
+each token may make. Leave the path out while no one uses agents.
 
 ## Deploying a newer version
 

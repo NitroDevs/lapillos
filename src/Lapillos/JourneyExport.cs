@@ -7,6 +7,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Lapillos;
 
+/// <summary>What an export is for, as <c>?for=</c> names it.</summary>
+public static class ExportPurposes
+{
+    /// <summary>A file to commit with a repository's code (ADR 0017).</summary>
+    public const string Repository = "repository";
+}
+
 /// <summary>
 /// A whole Knowledge Journey in one file, readable on its own: every Concept with all the Sections of its text now (not
 /// the earlier Versions it had before it was written afresh) and the Passages they cite, every Cross-link, and where the reader went. Concepts are listed in the order they were added, so a parent always comes before
@@ -27,7 +34,8 @@ public record JourneyExport(
     /// The oldest version an import still reads. Version 6 added who thought of a Concept, and 7 the provider of the model
     /// that wrote a Section. Version 8 changed only the database, so its files are shaped as 7's are. Version 9 lists each
     /// journey's and Section's Sources by id, and gives every Passage the same fields whatever its Source. Version 10 adds
-    /// the item of an explorable Source a Concept is tied to. Version 26 adds Loose topics and Bridges.
+    /// the item of an explorable Source a Concept is tied to. Version 26 adds Loose topics and Bridges. Version 27 adds
+    /// Section ids, the agent that wrote a Section, the Agent Origin, and the visibility of Sections and Passages.
     /// </summary>
     public const int OldestReadable = 5;
 
@@ -89,10 +97,21 @@ public record JourneyExport(
     /// <param name="Provider">The provider of the model that wrote it, when it is known. Not before version 7.</param>
     /// <param name="Sources">What each of the journey's Sources gave it. Not before version 9.</param>
     /// <param name="Media">Sound, film and documents that go with it, as addresses. Null when none. Not before version 19.</param>
+    /// <param name="Id">Its id where it was exported. An import gives it a new one. Not before version 27.</param>
+    /// <param name="Agent">
+    /// The agent that wrote it through the MCP server, when one did; <paramref name="Model"/> is then what the agent said
+    /// it was. Not before version 27.
+    /// </param>
+    /// <param name="Visibility">
+    /// <c>personal</c> keeps it off a public link. Not before version 27: a file without it reads as <c>public</c>.
+    /// </param>
     public record SectionPart(
         int Position, string Text, string Model, DateTime WrittenAt, SourceUse Wikipedia, string? TopicId,
         IReadOnlyList<HighlightPart> Highlights, IReadOnlyList<PassagePart> Passages, AssetView? Asset, SourceUse Zotero,
-        string? Provider = null, IReadOnlyList<SectionSource>? Sources = null, IReadOnlyList<AssetView>? Media = null);
+        string? Provider = null, IReadOnlyList<SectionSource>? Sources = null, IReadOnlyList<AssetView>? Media = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Id = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AgentWriter? Agent = null,
+        [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility? Visibility = null);
 
     /// <param name="Start">How many characters of the Section come before it, not counting spaces or citations.</param>
     public record HighlightPart(string Words, int Start, string TopicId, DateTime CreatedAt);
@@ -112,6 +131,10 @@ public record JourneyExport(
     /// <param name="ArticleUrl">Wikipedia only, like <paramref name="RevisionUrl"/> and <paramref name="Licence"/>.</param>
     /// <param name="CitationKey">Files before version 9 only, where <paramref name="Handle"/> is now.</param>
     /// <param name="Reference">Files before version 9 only, where <paramref name="Byline"/> is now.</param>
+    /// <param name="Visibility">
+    /// <c>personal</c> keeps its text off a public link. Not before version 27: a file without it reads as <c>public</c>.
+    /// A Passage from a personal Source is kept back whatever this says.
+    /// </param>
     public record PassagePart(
         int Number, string Source, string Title, string? Heading, string Text, DateTime RetrievedAt,
         string? Locator = null, string? ItemKey = null, string? Byline = null, string? Handle = null,
@@ -121,19 +144,23 @@ public record JourneyExport(
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RevisionUrl = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Licence = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CitationKey = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reference = null)
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reference = null,
+        [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility? Visibility = null)
     {
         /// <summary>With the same links the browser is given.</summary>
-        /// <param name="keepText">False to leave out its text, if its Source is one of the reader's own.</param>
+        /// <param name="keepText">
+        /// False to leave out its text, if its Source is one of the reader's own or it is marked personal.
+        /// </param>
         public static PassagePart From(Passage p, bool keepText = true)
         {
             var shown = View.Of(p);
-            bool keptBack = !keepText && SourceCatalog.IsPersonal(p.SourceId, p.ItemKey);
+            bool keptBack = !keepText && p.KeptBack();
             bool wikipedia = p.SourceId == WikipediaSource.Id;
             return new(
                 p.Number, p.SourceId, p.Title, p.Heading, keptBack ? "" : p.Text, p.RetrievedAt, p.Locator, p.ItemKey, p.Byline,
                 p.Handle, p.Presentation, shown.Link, keptBack,
-                ArticleUrl: wikipedia ? shown.ArticleUrl : null, RevisionUrl: shown.RevisionUrl, Licence: shown.Licence);
+                ArticleUrl: wikipedia ? shown.ArticleUrl : null, RevisionUrl: shown.RevisionUrl, Licence: shown.Licence,
+                Visibility: p.Visibility);
         }
     }
 
@@ -148,11 +175,17 @@ public record JourneyExport(
     /// journey for them.
     /// </summary>
     /// <param name="personalText">
-    /// False to leave out the text of Passages from the reader's own Sources, such as their Zotero library. Whoever exports
-    /// decides: what those Passages are, and where they come from, stays.
+    /// False to leave out the text of Passages from the reader's own Sources, such as their Zotero library, or marked
+    /// personal, and Sections marked personal. Whoever exports decides: what those Passages are, and where they come from,
+    /// stays.
+    /// </param>
+    /// <param name="forRepository">
+    /// True for a file to commit to a repository: no personal text, no Visits, no place to pick up, no Readers' names or
+    /// ids, and dated when the journey last changed, so that exporting it again unchanged gives the same file.
     /// </param>
     public static async Task<JourneyExport?> FindAsync(
-        LapillosDb db, Guid journeyId, Guid personId, DateTime now, CancellationToken ct = default, bool personalText = true)
+        LapillosDb db, Guid journeyId, Guid personId, DateTime now, CancellationToken ct = default, bool personalText = true,
+        bool forRepository = false)
     {
         var journey = await db.Journeys.ReadableBy(personId)
             .Include(j => j.Concepts.OrderBy(c => c.Id))
@@ -166,46 +199,64 @@ public record JourneyExport(
             .Include(j => j.Bridges.OrderBy(b => b.CreatedAt))
             .AsSplitQuery()
             .SingleOrDefaultAsync(j => j.Id == journeyId, ct);
-        return journey is null ? null : Of(journey, now, personalText, personId);
+        return journey is null ? null : Of(journey, now, personalText, personId, forRepository);
     }
 
     /// <param name="personId">Whose Visits and place go in the file: the owner's when left out.</param>
-    public static JourneyExport Of(KnowledgeJourney journey, DateTime now, bool personalText = true, Guid? personId = null) => new(
-        FormatName, CurrentVersion, now,
-        new(journey.Id, journey.Root.Name, journey.StartedAt, journey.UpdatedAt, journey.Subject, journey.UseWikipedia,
-            journey.LastReadBy(personId ?? journey.OwnerId) is { } id ? View.Id(id) : null, journey.UseZotero, journey.Sources,
-            journey.Goal),
-        [.. journey.Concepts.Select(c => new ConceptPart(
-            View.Id(c), c.Name, c.Why, c.Parent is null ? null : View.Id(c.Parent), c.Origin, c.Side, c.Tone,
-            c.ExploredAt is null ? ExplorationStatus.Unexplored : ExplorationStatus.Reading, c.Summary,
-            c.SuggestedAt, c.ExploredAt, c.OpenedAt,
-            [.. c.Sections.OrderBy(s => s.Position).Select(s => new SectionPart(
-                s.Position, s.Text, s.Model, s.WrittenAt, s.Wikipedia, s.Topic is null ? null : View.Id(s.Topic),
-                [.. s.Highlights.OrderBy(h => h.Id).Select(h => new HighlightPart(h.Words, h.Start, View.Id(h.Topic), h.CreatedAt))],
-                [.. s.Passages.OrderBy(p => p.Number).Select(p => PassagePart.From(p, personalText))],
-                s.Asset is null ? null : View.Of(s.Asset),
-                s.Zotero,
-                s.Provider,
-                s.Sources,
-                View.Of(s.Media)))],
-            c.Reader,
-            c.Anchor,
-            c.OtherNames.Count == 0 ? null : c.OtherNames,
-            c.BridgeId is { } bridgeId ? $"b{bridgeId:N}" : null,
-            c.HopLabel,
-            c.LooseTopicId is { } looseId ? $"t{looseId:N}" : null))],
-        [.. journey.CrossLinks.Select(l => new CrossLinkPart(
-            $"l{l.Id}", View.Id(l.From), View.Id(l.To), l.Label, $"{l.From.Name} {l.Label} {l.To.Name}", l.CreatedAt))],
-        [.. journey.Visits.Where(v => v.PersonId == (personId ?? journey.OwnerId)).OrderBy(v => v.Id).Select(v => new VisitPart(View.Id(v.Concept), v.At))],
-        [.. journey.LooseTopics.OrderBy(l => l.CreatedAt).Select(l => new LooseTopicPart($"t{l.Id:N}", l.Name, l.Why, l.Reader, l.CreatedAt))],
-        [.. journey.Bridges.OrderBy(b => b.CreatedAt).Select(b => new BridgePart($"b{b.Id:N}", View.Id(b.From), b.Reach, b.Reader, b.CreatedAt))]);
+    public static JourneyExport Of(
+        KnowledgeJourney journey, DateTime now, bool personalText = true, Guid? personId = null, bool forRepository = false)
+    {
+        personalText &= !forRepository;
+        var whose = personId ?? journey.OwnerId;
+        return new(
+            FormatName, CurrentVersion, forRepository ? journey.UpdatedAt : now,
+            new(journey.Id, journey.Root.Name, journey.StartedAt, journey.UpdatedAt, journey.Subject, journey.UseWikipedia,
+                !forRepository && journey.LastReadBy(whose) is { } id ? View.Id(id) : null, journey.UseZotero, journey.Sources,
+                journey.Goal),
+            [.. journey.Concepts.Select(c => new ConceptPart(
+                View.Id(c), c.Name, c.Why, c.Parent is null ? null : View.Id(c.Parent), c.Origin, c.Side, c.Tone,
+                c.ExploredAt is null ? ExplorationStatus.Unexplored : ExplorationStatus.Reading, c.Summary,
+                c.SuggestedAt, c.ExploredAt, c.OpenedAt,
+                [.. c.Sections.Where(s => personalText || s.Visibility == Visibility.Public)
+                    .OrderBy(s => s.Position)
+                    .Select((s, position) => new SectionPart(
+                    position, s.Text, s.Model, s.WrittenAt, s.Wikipedia, s.Topic is null ? null : View.Id(s.Topic),
+                    [.. s.Highlights.OrderBy(h => h.Id).Select(h => new HighlightPart(h.Words, h.Start, View.Id(h.Topic), h.CreatedAt))],
+                    [.. s.Passages.OrderBy(p => p.Number).Select(p => PassagePart.From(p, personalText))],
+                    s.Asset is null ? null : View.Of(s.Asset),
+                    s.Zotero,
+                    s.Provider,
+                    s.Sources,
+                    View.Of(s.Media),
+                    s.Id,
+                    s.Agent is { } agent && forRepository ? agent with { ReaderId = null, Reader = null } : s.Agent,
+                    s.Visibility))],
+                forRepository ? null : c.Reader,
+                c.Anchor,
+                c.OtherNames.Count == 0 ? null : c.OtherNames,
+                c.BridgeId is { } bridgeId ? $"b{bridgeId:N}" : null,
+                c.HopLabel,
+                c.LooseTopicId is { } looseId ? $"t{looseId:N}" : null))],
+            [.. journey.CrossLinks.Select(l => new CrossLinkPart(
+                $"l{l.Id}", View.Id(l.From), View.Id(l.To), l.Label, $"{l.From.Name} {l.Label} {l.To.Name}", l.CreatedAt))],
+            forRepository ? [] : [.. journey.Visits.Where(v => v.PersonId == whose).OrderBy(v => v.Id).Select(v => new VisitPart(View.Id(v.Concept), v.At))],
+            [.. journey.LooseTopics.OrderBy(l => l.CreatedAt).ThenBy(l => l.Id)
+                .Select(l => new LooseTopicPart($"t{l.Id:N}", l.Name, l.Why, forRepository ? null : l.Reader, l.CreatedAt))],
+            [.. journey.Bridges.OrderBy(b => b.CreatedAt).ThenBy(b => b.Id)
+                .Select(b => new BridgePart($"b{b.Id:N}", View.Id(b.From), b.Reach, forRepository ? null : b.Reader, b.CreatedAt))]);
+    }
 
     /// <summary>
     /// A name for the downloaded file, from the starting Concept and the day, such as
     /// <c>lapillos-black-holes-2026-12-12.json</c>. Keeps letters and digits in any script, and nothing a file system
     /// might refuse.
     /// </summary>
-    public static string FileName(string journeyName, DateTime day)
+    public static string FileName(string journeyName, DateTime day) => $"lapillos-{Slug(journeyName)}-{day:yyyy-MM-dd}.json";
+
+    /// <summary>A name for a file to commit to a repository, such as <c>black-holes.lapillos.json</c>, with no date.</summary>
+    public static string RepositoryFileName(string journeyName) => $"{Slug(journeyName)}.lapillos.json";
+
+    private static string Slug(string journeyName)
     {
         var name = new StringBuilder();
         foreach (char c in journeyName.Normalize(NormalizationForm.FormC))
@@ -225,6 +276,6 @@ public record JourneyExport(
             slug = slug[..60].TrimEnd('-');
         }
 
-        return $"lapillos-{(slug.Length == 0 ? "journey" : slug)}-{day:yyyy-MM-dd}.json";
+        return slug.Length == 0 ? "journey" : slug;
     }
 }

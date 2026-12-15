@@ -678,6 +678,7 @@ Every error is JSON with `code` and `message`, as the api's are now. New codes: 
 | `GET /api/me/passkeys` | Their passkeys: `{ id, name, createdAt, lastUsedAt, backedUp }` |
 | `POST /api/me/passkeys/options`, `POST /api/me/passkeys` | Adds one, as in [What is built](#what-is-built) |
 | `PUT /api/me/passkeys/{id}`, `DELETE /api/me/passkeys/{id}` | Renames one, `{ name }`, or removes it |
+| `GET /api/me/agent-tokens`, `POST /api/me/agent-tokens`, `DELETE /api/me/agent-tokens/{id}` | Their agent tokens, while `Mcp:Enabled` is on, as in [Lapillos as an MCP server](mcp-server.md#agent-tokens). `GET /api/me` has `mcp: { enabled, write }` |
 
 ### Admin
 
@@ -693,6 +694,7 @@ Every error is JSON with `code` and `message`, as the api's are now. New codes: 
 | `POST /api/admin/people/{id}/sign-out` | Ends all their sessions |
 | `DELETE /api/admin/people/{id}` | Removes them: no sign-in, no sessions. Their journeys stay, as below |
 | `DELETE /api/admin/people/{id}/passkeys` | Removes all their passkeys. `{ deleted }` |
+| `DELETE /api/admin/people/{id}/agent-tokens` | Revokes all their agent tokens. `{ deleted }`. People has each one's count as `agentTokens` |
 | `GET /api/admin/costs` | What `GET /api/costs` returns now, with each Person's share. `GET /api/costs` goes |
 
 The admin-only routes that exist now keep their addresses and gain the role check: `PUT /api/models/current`,

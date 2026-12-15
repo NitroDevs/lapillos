@@ -80,7 +80,7 @@ that Concept already, they lead there by a Cross-link. They stay marked in the t
 
 **Origin**:
 How a Concept came to be on the map: the journey's Start, Suggested by the AI, made by the reader from a Section, a
-Highlight or a Chat's reply, a Bridge's stone, or a Loose topic at a Bridge's end. It never changes. The map marks the reader's own as Yours.
+Highlight or a Chat's reply, a Bridge's stone, a Loose topic at a Bridge's end, or an Agent's. It never changes. The map marks the reader's own as Yours.
 
 **Reader**:
 Who made a Concept that is not Suggested: their sign-in email with Access on, otherwise the name in the settings, or
@@ -112,6 +112,20 @@ they may change what the journey holds, its Owner included. Its holder or its Ow
 **Passkey**:
 A way for a Person to sign in again on this site without an email or a link, kept by their device or password manager.
 Links mode only; a Person still joins by an invite.
+
+**Agent**:
+A program outside the app, such as Claude Code, that reads and writes a Person's journeys through `/mcp` with an
+Agent token. A Section it writes, and a Concept it adds, are marked as its own, by the token's name.
+_Avoid_: Bot, client
+
+**Agent token**:
+A secret a Person makes for one Agent, to read, or to write too, as them, for 1 to 365 days. It reads personal text
+only if made to.
+_Avoid_: API key
+
+**Visibility**:
+Whether a Section or a Passage is public or personal. A public link, and an Agent whose token doesn't include personal
+text, leave personal text out. Text from a personal Source is personal whatever it says.
 
 **Public link**:
 An address that shows a journey's public text to anyone, read-only, with no sign-in and no AI. The Owner turns it on

@@ -347,6 +347,18 @@ journeys.
 - **More kinds of Asset**: built for Wikipedia's own recordings, films and PDFs, kept as addresses, never files. See
   [Sound, film and documents](using-the-app.md#sound-film-and-documents). Other Sources can give them too.
 
+## Agents
+
+### Lapillos as an MCP server
+
+**Step 1 built** (15 December 2026), off by default, as in [Lapillos as an MCP server](mcp-server.md): from [issue 12](https://github.com/NitroDevs/lapillos/issues/12), one
+published schema for a journey and its parts, which import writes whole and an MCP endpoint, `/mcp`, writes in pieces,
+live, through the same validation. The app checks a journey's structure, not whether it is true. An agent in a reader's
+editor or terminal, acting as that Person through an Agent token, can build a journey from its own understanding of a
+code base while it talks with its user, marked as its own, and the user carries on in the app. Repositories can ship
+such journeys as journey files. An agent can also read journeys, follow where its user is reading, and ask the app's
+model to write; that last part is step 2, still to come. See [ADR 0017](adr/0017-one-journey-schema-for-import-and-an-mcp-server.md).
+
 ## AI providers
 
 - **A cheaper model for Related Topics only**, such as Claude Haiku or Gemini Flash-Lite, could about halve the cost

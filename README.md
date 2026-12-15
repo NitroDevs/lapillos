@@ -111,6 +111,7 @@ take them again.</sub>
 | [Database versions](docs/database-versions.md) | What the server does with a database from another version, and the setting for servers with nobody to ask |
 | [Copies of the database](docs/backups.md) | Daily copies in Cloudflare R2 or other S3-compatible storage, and putting one back |
 | [Development](docs/development.md) | The code's layout, the database, tests, screenshots and the rules for packages |
+| [Lapillos as an MCP server](docs/mcp-server.md) | Agent tokens, and the tools agents use to read journeys and build them |
 | [Sign-in and sharing](docs/sign-in-and-sharing.md) | Sign-in modes, invites, roles, links, passkeys, email, sharing, public links and locking |
 | [Ideas](docs/ideas.md) | Plans and ideas not built yet, such as Plex posters and more for the Chat |
 | [Decisions](docs/adr) | Why things are as they are, one record each |

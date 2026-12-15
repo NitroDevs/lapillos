@@ -1,0 +1,202 @@
+using Microsoft.EntityFrameworkCore;
+
+namespace Lapillos;
+
+/// <summary>What became of a change an agent asked for through the MCP server.</summary>
+public enum AgentChange
+{
+    Done,
+    /// <summary>No such Concept or Section in the journey, or none of the agent's own to change.</summary>
+    NotFound,
+    /// <summary>The Concept is being written, so it can't be changed yet.</summary>
+    Busy,
+    /// <summary>The map already has a Concept by that name, or the two Concepts are already joined.</summary>
+    AlreadyThere,
+    /// <summary>The Concept has as many Sections as one may.</summary>
+    Full,
+}
+
+/// <param name="Concept">The Concept that was added or changed, saved, when it was.</param>
+/// <param name="Section">The Section that was added or written again, saved, when it was.</param>
+/// <param name="Link">The Cross-link that was added, saved, when it was.</param>
+/// <param name="Existing">The Concept already on the map by that name, for <see cref="AgentChange.AlreadyThere"/>.</param>
+public record AgentResult(
+    AgentChange Change, Concept? Concept = null, Section? Section = null, CrossLink? Link = null, Concept? Existing = null);
+
+/// <summary>
+/// The changes an agent makes to a journey's parts through the MCP server (ADR 0017), as the Person its token is theirs.
+/// The caller checks first that they may edit the journey. None asks the app's model for anything.
+/// </summary>
+public partial class JourneyWriter
+{
+    /// <summary>The most Sections one Concept's text has, as an imported Concept may.</summary>
+    public const int MostSections = 500;
+
+    /// <summary>Adds a Concept under one on the map, unless the map already has one by that name.</summary>
+    public async Task<AgentResult> AddConceptByAgentAsync(
+        Guid journeyId, Guid personId, int parentId, string name, string why, string? reader, ConceptAnchor? anchor)
+    {
+        AgentResult result = new(AgentChange.NotFound);
+        await ChangeAsync(journeyId, personId, parentId, (journey, parent) => result = journey.Named(name) is { } existing
+                ? new(AgentChange.AlreadyThere, Existing: existing)
+                : new(AgentChange.Done, journey.AddByAgent(parent, name, why, DateTime.UtcNow, reader, personId, anchor)));
+        return result;
+    }
+
+    /// <summary>Adds a Section to the end of a Concept's text: its first makes the Concept an explored one.</summary>
+    /// <param name="section">Checked by <see cref="JourneyImport.AgentSection"/>, and not yet saved.</param>
+    public async Task<AgentResult> AddSectionByAgentAsync(
+        Guid journeyId, Guid personId, int conceptId, Section section, AgentWriter agent)
+    {
+        AgentResult result = new(AgentChange.NotFound);
+        await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
+        {
+            if (_writing.ContainsKey(concept.Id))
+            {
+                result = new(AgentChange.Busy);
+                return;
+            }
+
+            if (concept.Sections.Count >= MostSections)
+            {
+                result = new(AgentChange.Full);
+                return;
+            }
+
+            journey.AddSection(
+                concept, section.Text, section.Model, DateTime.UtcNow, section.Sources, section.Passages, null, section.Provider,
+                null, agent, section.Visibility);
+            result = new(AgentChange.Done, concept, concept.Sections[^1]);
+        });
+        return result;
+    }
+
+    /// <summary>Joins two Concepts with a Cross-link, unless a Connection or another Cross-link already does.</summary>
+    public async Task<AgentResult> AddCrossLinkByAgentAsync(Guid journeyId, Guid personId, int fromId, int toId, string label)
+    {
+        AgentResult result = new(AgentChange.NotFound);
+        await ChangeAsync(journeyId, personId, fromId, (journey, from) =>
+        {
+            if (journey.Concepts.Find(c => c.Id == toId) is not { } to)
+            {
+                return;
+            }
+
+            result = journey.LinkByAgent(from, label, to, DateTime.UtcNow) is { } link
+                ? new(AgentChange.Done, Link: link)
+                : new(AgentChange.AlreadyThere);
+        });
+        return result;
+    }
+
+    /// <summary>
+    /// Writes one of the agent's own Sections of a Concept's text now again, as a new Version of that text, which keeps
+    /// the text it had as an earlier one. Only a Section it wrote for this Person can be.
+    /// </summary>
+    /// <param name="section">Checked by <see cref="JourneyImport.AgentSection"/>, and not yet saved.</param>
+    public async Task<AgentResult> ReviseSectionByAgentAsync(
+        Guid journeyId, Guid personId, int sectionId, Section section, AgentWriter agent)
+    {
+        if (await ConceptOfSectionAsync(journeyId, sectionId) is not { } conceptId)
+        {
+            return new(AgentChange.NotFound);
+        }
+
+        AgentResult result = new(AgentChange.NotFound);
+        await ChangeAsync(journeyId, personId, conceptId, async (db, journey, concept) =>
+        {
+            if (concept.Sections.Find(s => s.Id == sectionId) is not { } old || old.AgentReaderId != personId)
+            {
+                return;
+            }
+
+            if (_writing.ContainsKey(concept.Id))
+            {
+                result = new(AgentChange.Busy);
+                return;
+            }
+
+            foreach (var s in concept.Sections)
+            {
+                await db.Entry(s).Collection(x => x.Passages).LoadAsync();
+            }
+
+            var now = DateTime.UtcNow;
+            var rewritten = concept.Sections.OrderBy(s => s.Position)
+                .Select(s => s == old
+                    ? new RewrittenSection(
+                        section.Text, section.Model, section.Provider, now, section.Sources, section.Passages, null, [], agent,
+                        section.Visibility)
+                    : RewrittenSection.Kept(s))
+                .ToList();
+            int position = old.Position;
+            if (journey.Refresh(concept, rewritten, now) > 0)
+            {
+                result = new(AgentChange.Done, concept, concept.Sections.Single(s => s.Position == position));
+            }
+        });
+        return result;
+    }
+
+    /// <summary>Changes the name, the reason or the summary of a Concept the agent added for this Person.</summary>
+    public async Task<AgentResult> ReviseConceptByAgentAsync(
+        Guid journeyId, Guid personId, int conceptId, string? name, string? why, string? summary)
+    {
+        AgentResult result = new(AgentChange.NotFound);
+        await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
+        {
+            if (concept.Origin != ConceptOrigin.Agent || concept.ReaderId != personId)
+            {
+                return;
+            }
+
+            if (name is not null && journey.Named(name) is { } existing && existing != concept)
+            {
+                result = new(AgentChange.AlreadyThere, Existing: existing);
+                return;
+            }
+
+            concept.Revise(name, why, summary);
+            journey.Changed(DateTime.UtcNow);
+            result = new(AgentChange.Done, concept);
+        });
+        return result;
+    }
+
+    private async Task<int?> ConceptOfSectionAsync(Guid journeyId, int sectionId)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+        return await db.Journeys.Where(j => j.Id == journeyId).SelectMany(j => j.Concepts)
+            .Where(c => c.Sections.Any(s => s.Id == sectionId))
+            .Select(c => (int?)c.Id)
+            .FirstOrDefaultAsync();
+    }
+
+    /// <summary>As the other <c>ChangeAsync</c>, for a change that reads more from the database first.</summary>
+    private async Task ChangeAsync(
+        Guid journeyId, Guid personId, int conceptId, Func<LapillosDb, KnowledgeJourney, Concept, Task> change)
+    {
+        await changing.WaitAsync();
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            var journey = await LoadAsync(db, journeyId, personId, conceptId, JourneyAccess.Edit);
+            if (journey?.Concepts.Find(c => c.Id == conceptId) is not { } concept)
+            {
+                return;
+            }
+
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            await change(db, journey, concept);
+            await db.SaveChangesAsync();
+            await db.IndexAsync(concept);
+            await transaction.CommitAsync();
+        }
+        finally
+        {
+            changing.Release();
+        }
+    }
+}

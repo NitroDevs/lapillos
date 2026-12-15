@@ -140,6 +140,8 @@ public class ModelCall(
     public int? ConceptId { get; set; }
     /// <summary>The Person who asked, whoever owns the journey. Kept when they are removed.</summary>
     public Guid? PersonId { get; init; }
+    /// <summary>The <see cref="AgentToken"/> it was asked for through, if an agent asked. Empty once it is revoked.</summary>
+    public Guid? AgentTokenId { get; init; }
     public long InputTokens { get; private set; } = inputTokens;
     public long CachedInputTokens { get; private set; } = cachedInputTokens;
     /// <summary>The model's thinking included.</summary>

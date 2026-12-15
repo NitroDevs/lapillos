@@ -238,7 +238,10 @@ public static class SignInCodes
     public const string TooManyEmails = "tooManyEmails";
 }
 
-public record PersonView(Guid Id, string Name, string? Email, bool EmailConfirmed, PersonRole Role)
+/// <param name="Mcp">On <c>GET /api/me</c> alone: whether agents can use the MCP server here.</param>
+public record PersonView(
+    Guid Id, string Name, string? Email, bool EmailConfirmed, PersonRole Role,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] McpStatus? Mcp = null)
 {
     public static PersonView Of(CurrentPerson p) => new(p.Id, p.Name, p.Email, p.EmailConfirmed, p.Role);
     public static PersonView Of(Person p) => new(p.Id, p.Name, p.Email, p.EmailConfirmed, p.Role);
@@ -456,7 +459,7 @@ public static class SignIn
         app.MapPost("/api/sign-in/email", AskForLink).OpenToAll();
 
         var me = app.MapGroup("/api/me");
-        me.MapGet("", (CurrentPerson me) => Results.Json(PersonView.Of(me), Json));
+        me.MapGet("", (CurrentPerson me, McpSettings mcp) => Results.Json(PersonView.Of(me) with { Mcp = McpStatus.Of(mcp) }, Json));
 
         me.MapPut("", async (NameRequest request, CurrentPerson me, LapillosDb db, CancellationToken ct) =>
         {

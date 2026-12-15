@@ -1,0 +1,854 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/NitroDevs/lapillos/main/docs/journey.schema.json",
+  "title": "Lapillos journey, version 27",
+  "description": "A Knowledge Journey exported from Lapillos, or written for it. Files of version 5 to 27 are read.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "string"
+    },
+    "version": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "exportedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "journey": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "name": {
+          "type": "string"
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subject": {
+          "enum": [
+            "EarthAndSpace",
+            "LivingThings",
+            "PhysicsAndChemistry",
+            "MathsAndComputing",
+            "Technology",
+            "MindAndBody",
+            "History",
+            "Society",
+            "Arts",
+            "IdeasAndBeliefs",
+            "EverydayLife",
+            null
+          ]
+        },
+        "useWikipedia": {
+          "type": "boolean"
+        },
+        "lastReadConceptId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "useZotero": {
+          "type": "boolean"
+        },
+        "sources": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "default": null
+        },
+        "goal": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "startedAt",
+        "updatedAt",
+        "subject",
+        "useWikipedia",
+        "lastReadConceptId",
+        "useZotero"
+      ]
+    },
+    "concepts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "origin": {
+            "enum": [
+              "Start",
+              "Suggested",
+              "Section",
+              "Highlight",
+              "Chat",
+              "Loose",
+              "Bridge",
+              "Agent"
+            ]
+          },
+          "side": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "tone": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "status": {
+            "enum": [
+              "Unexplored",
+              "Loading",
+              "Reading"
+            ]
+          },
+          "summary": {
+            "type": "string"
+          },
+          "suggestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "exploredAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "openedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "position": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)$"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "writtenAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "wikipedia": {
+                  "enum": [
+                    "Off",
+                    "Cited",
+                    "NothingSuitable",
+                    "Unreachable",
+                    "TooSlow",
+                    "Limited"
+                  ]
+                },
+                "topicId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "highlights": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "words": {
+                        "type": "string"
+                      },
+                      "start": {
+                        "type": [
+                          "string",
+                          "integer"
+                        ],
+                        "pattern": "^-?(?:0|[1-9]\\d*)$"
+                      },
+                      "topicId": {
+                        "type": "string"
+                      },
+                      "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    },
+                    "required": [
+                      "words",
+                      "start",
+                      "topicId",
+                      "createdAt"
+                    ]
+                  }
+                },
+                "passages": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "number": {
+                        "type": [
+                          "string",
+                          "integer"
+                        ],
+                        "pattern": "^-?(?:0|[1-9]\\d*)$"
+                      },
+                      "source": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "heading": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "text": {
+                        "type": "string"
+                      },
+                      "retrievedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "locator": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null
+                      },
+                      "itemKey": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null
+                      },
+                      "byline": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null
+                      },
+                      "handle": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null
+                      },
+                      "presentation": {
+                        "enum": [
+                          "Prose",
+                          "Code",
+                          "Record",
+                          "Image"
+                        ],
+                        "default": "Prose"
+                      },
+                      "link": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null
+                      },
+                      "textKeptBack": {
+                        "type": "boolean",
+                        "default": false
+                      },
+                      "revisionId": {
+                        "type": [
+                          "string",
+                          "integer",
+                          "null"
+                        ],
+                        "pattern": "^-?(?:0|[1-9]\\d*)$",
+                        "default": null
+                      },
+                      "articleUrl": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null
+                      },
+                      "revisionUrl": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null
+                      },
+                      "licence": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null
+                      },
+                      "citationKey": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null
+                      },
+                      "reference": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null
+                      },
+                      "visibility": {
+                        "enum": [
+                          "public",
+                          "personal",
+                          null
+                        ],
+                        "default": null
+                      }
+                    },
+                    "required": [
+                      "number",
+                      "source",
+                      "title",
+                      "heading",
+                      "text",
+                      "retrievedAt"
+                    ]
+                  }
+                },
+                "asset": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "article": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "width": {
+                      "type": [
+                        "string",
+                        "integer"
+                      ],
+                      "pattern": "^-?(?:0|[1-9]\\d*)$"
+                    },
+                    "height": {
+                      "type": [
+                        "string",
+                        "integer"
+                      ],
+                      "pattern": "^-?(?:0|[1-9]\\d*)$"
+                    },
+                    "author": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "licence": {
+                      "type": "string"
+                    },
+                    "pageUrl": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "string",
+                      "default": "wikipedia"
+                    },
+                    "kind": {
+                      "enum": [
+                        "Image",
+                        "Audio",
+                        "Video",
+                        "Document"
+                      ],
+                      "default": "Image"
+                    },
+                    "mediaType": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "default": null
+                    }
+                  },
+                  "required": [
+                    "article",
+                    "url",
+                    "width",
+                    "height",
+                    "author",
+                    "licence",
+                    "pageUrl"
+                  ]
+                },
+                "zotero": {
+                  "enum": [
+                    "Off",
+                    "Cited",
+                    "NothingSuitable",
+                    "Unreachable",
+                    "TooSlow",
+                    "Limited"
+                  ]
+                },
+                "provider": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                },
+                "sources": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "sourceId": {
+                        "type": "string"
+                      },
+                      "use": {
+                        "enum": [
+                          "Off",
+                          "Cited",
+                          "NothingSuitable",
+                          "Unreachable",
+                          "TooSlow",
+                          "Limited"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "sourceId",
+                      "use"
+                    ]
+                  },
+                  "default": null
+                },
+                "media": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "article": {
+                        "type": "string"
+                      },
+                      "url": {
+                        "type": "string"
+                      },
+                      "width": {
+                        "type": [
+                          "string",
+                          "integer"
+                        ],
+                        "pattern": "^-?(?:0|[1-9]\\d*)$"
+                      },
+                      "height": {
+                        "type": [
+                          "string",
+                          "integer"
+                        ],
+                        "pattern": "^-?(?:0|[1-9]\\d*)$"
+                      },
+                      "author": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "licence": {
+                        "type": "string"
+                      },
+                      "pageUrl": {
+                        "type": "string"
+                      },
+                      "source": {
+                        "type": "string",
+                        "default": "wikipedia"
+                      },
+                      "kind": {
+                        "enum": [
+                          "Image",
+                          "Audio",
+                          "Video",
+                          "Document"
+                        ],
+                        "default": "Image"
+                      },
+                      "mediaType": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null
+                      }
+                    },
+                    "required": [
+                      "article",
+                      "url",
+                      "width",
+                      "height",
+                      "author",
+                      "licence",
+                      "pageUrl"
+                    ]
+                  },
+                  "default": null
+                },
+                "id": {
+                  "type": [
+                    "string",
+                    "integer",
+                    "null"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)$",
+                  "default": null
+                },
+                "agent": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "readerId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "reader": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "readerId",
+                    "reader"
+                  ],
+                  "default": null
+                },
+                "visibility": {
+                  "enum": [
+                    "public",
+                    "personal",
+                    null
+                  ],
+                  "default": null
+                }
+              },
+              "required": [
+                "position",
+                "text",
+                "model",
+                "writtenAt",
+                "wikipedia",
+                "topicId",
+                "highlights",
+                "passages",
+                "asset",
+                "zotero"
+              ]
+            }
+          },
+          "reader": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "anchor": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "sourceId": {
+                "type": "string"
+              },
+              "itemKey": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "sourceId",
+              "itemKey"
+            ],
+            "default": null
+          },
+          "otherNames": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "default": null
+          },
+          "bridgeId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "hopLabel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "looseTopicId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "why",
+          "parentId",
+          "origin",
+          "side",
+          "tone",
+          "status",
+          "summary",
+          "suggestedAt",
+          "exploredAt",
+          "openedAt",
+          "sections"
+        ]
+      }
+    },
+    "crossLinks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "reads": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "from",
+          "to",
+          "label",
+          "reads",
+          "createdAt"
+        ]
+      }
+    },
+    "visits": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "conceptId": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "conceptId",
+          "at"
+        ]
+      }
+    },
+    "looseTopics": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "why": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reader": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "why",
+          "reader",
+          "createdAt"
+        ]
+      },
+      "default": null
+    },
+    "bridges": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "fromId": {
+            "type": "string"
+          },
+          "reach": {
+            "enum": [
+              "Close",
+              "Middling",
+              "Far"
+            ]
+          },
+          "reader": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "fromId",
+          "reach",
+          "reader",
+          "createdAt"
+        ]
+      },
+      "default": null
+    }
+  },
+  "required": [
+    "format",
+    "version",
+    "exportedAt",
+    "journey",
+    "concepts",
+    "crossLinks",
+    "visits"
+  ]
+}

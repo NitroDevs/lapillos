@@ -21,6 +21,7 @@
     <PackageReference Include="Microsoft.IdentityModel.Protocols" />
     <!-- Not used directly: asked for to avoid a vulnerable version. See Directory.Packages.props. -->
     <PackageReference Include="Microsoft.Bcl.Cryptography" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
     <PackageReference Include="ModelContextProtocol.Core" />
     <PackageReference Include="OpenAI" />
   </ItemGroup>

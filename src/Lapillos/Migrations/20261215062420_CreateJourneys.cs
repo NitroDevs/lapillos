@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Lapillos.Migrations;
 
 /// <inheritdoc />
-public partial class _20261215021541_CreateJourneys : Migration
+public partial class _20261215062420_CreateJourneys : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -34,6 +34,31 @@ public partial class _20261215021541_CreateJourneys : Migration
                     principalTable: "People",
                     principalColumn: "Id",
                     onDelete: ReferentialAction.Restrict);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "AgentTokens",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "TEXT", nullable: false),
+                PersonId = table.Column<Guid>(type: "TEXT", nullable: false),
+                Name = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
+                TokenHash = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                Access = table.Column<string>(type: "TEXT", maxLength: 10, nullable: false),
+                IncludesPersonal = table.Column<bool>(type: "INTEGER", nullable: false),
+                CreatedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
+                ExpiresAt = table.Column<DateTime>(type: "TEXT", nullable: false),
+                LastUsedAt = table.Column<DateTime>(type: "TEXT", nullable: true)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_AgentTokens", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_AgentTokens_People_PersonId",
+                    column: x => x.PersonId,
+                    principalTable: "People",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
             });
 
         migrationBuilder.CreateTable(
@@ -459,6 +484,7 @@ public partial class _20261215021541_CreateJourneys : Migration
                 JourneyId = table.Column<Guid>(type: "TEXT", nullable: true),
                 ConceptId = table.Column<int>(type: "INTEGER", nullable: true),
                 PersonId = table.Column<Guid>(type: "TEXT", nullable: true),
+                AgentTokenId = table.Column<Guid>(type: "TEXT", nullable: true),
                 InputTokens = table.Column<long>(type: "INTEGER", nullable: false),
                 CachedInputTokens = table.Column<long>(type: "INTEGER", nullable: false),
                 OutputTokens = table.Column<long>(type: "INTEGER", nullable: false),
@@ -468,6 +494,12 @@ public partial class _20261215021541_CreateJourneys : Migration
             constraints: table =>
             {
                 table.PrimaryKey("PK_ModelCalls", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_ModelCalls_AgentTokens_AgentTokenId",
+                    column: x => x.AgentTokenId,
+                    principalTable: "AgentTokens",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.SetNull);
                 table.ForeignKey(
                     name: "FK_ModelCalls_Concepts_ConceptId",
                     column: x => x.ConceptId,
@@ -511,6 +543,10 @@ public partial class _20261215021541_CreateJourneys : Migration
                 Asset_Author = table.Column<string>(type: "TEXT", nullable: true),
                 Asset_Licence = table.Column<string>(type: "TEXT", nullable: true),
                 TopicId = table.Column<int>(type: "INTEGER", nullable: true),
+                Visibility = table.Column<string>(type: "TEXT", maxLength: 10, nullable: false),
+                AgentName = table.Column<string>(type: "TEXT", maxLength: 100, nullable: true),
+                AgentReaderId = table.Column<Guid>(type: "TEXT", nullable: true),
+                AgentReader = table.Column<string>(type: "TEXT", maxLength: 100, nullable: true),
                 ConceptId = table.Column<int>(type: "INTEGER", nullable: true),
                 EarlierConceptId = table.Column<int>(type: "INTEGER", nullable: true)
             },
@@ -643,6 +679,7 @@ public partial class _20261215021541_CreateJourneys : Migration
                 Byline = table.Column<string>(type: "TEXT", nullable: true),
                 Handle = table.Column<string>(type: "TEXT", nullable: true),
                 Presentation = table.Column<string>(type: "TEXT", nullable: false),
+                Visibility = table.Column<string>(type: "TEXT", maxLength: 10, nullable: false),
                 SectionId = table.Column<int>(type: "INTEGER", nullable: false)
             },
             constraints: table =>
@@ -708,6 +745,17 @@ public partial class _20261215021541_CreateJourneys : Migration
             table: "People",
             columns: new[] { "Id", "CreatedAt", "DefaultSources", "Email", "EmailConfirmed", "InvitedById", "Name", "RemovedAt", "Role" },
             values: new object[] { new Guid("019b1a00-0000-7000-8000-000000000001"), new DateTime(2026, 12, 13, 0, 0, 0, 0, DateTimeKind.Utc), null, null, false, null, "", null, "Admin" });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_AgentTokens_PersonId",
+            table: "AgentTokens",
+            column: "PersonId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_AgentTokens_TokenHash",
+            table: "AgentTokens",
+            column: "TokenHash",
+            unique: true);
 
         migrationBuilder.CreateIndex(
             name: "IX_Bridges_FromId",
@@ -882,6 +930,11 @@ public partial class _20261215021541_CreateJourneys : Migration
             column: "PersonId");
 
         migrationBuilder.CreateIndex(
+            name: "IX_ModelCalls_AgentTokenId",
+            table: "ModelCalls",
+            column: "AgentTokenId");
+
+        migrationBuilder.CreateIndex(
             name: "IX_ModelCalls_At",
             table: "ModelCalls",
             column: "At");
@@ -1014,6 +1067,26 @@ public partial class _20261215021541_CreateJourneys : Migration
         migrationBuilder.Sql("DROP TABLE ConceptSearch;");
 
         migrationBuilder.DropForeignKey(
+            name: "FK_Bridges_People_PersonId",
+            table: "Bridges");
+
+        migrationBuilder.DropForeignKey(
+            name: "FK_Concepts_People_ReaderId",
+            table: "Concepts");
+
+        migrationBuilder.DropForeignKey(
+            name: "FK_Journeys_People_LockedById",
+            table: "Journeys");
+
+        migrationBuilder.DropForeignKey(
+            name: "FK_Journeys_People_OwnerId",
+            table: "Journeys");
+
+        migrationBuilder.DropForeignKey(
+            name: "FK_LooseTopics_People_PersonId",
+            table: "LooseTopics");
+
+        migrationBuilder.DropForeignKey(
             name: "FK_Bridges_Concepts_FromId",
             table: "Bridges");
 
@@ -1063,7 +1136,13 @@ public partial class _20261215021541_CreateJourneys : Migration
             name: "Chats");
 
         migrationBuilder.DropTable(
+            name: "AgentTokens");
+
+        migrationBuilder.DropTable(
             name: "Sections");
+
+        migrationBuilder.DropTable(
+            name: "People");
 
         migrationBuilder.DropTable(
             name: "Concepts");
@@ -1076,8 +1155,5 @@ public partial class _20261215021541_CreateJourneys : Migration
 
         migrationBuilder.DropTable(
             name: "Journeys");
-
-        migrationBuilder.DropTable(
-            name: "People");
     }
 }

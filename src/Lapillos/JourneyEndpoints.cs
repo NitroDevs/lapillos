@@ -45,6 +45,8 @@ public record ConceptDeletionView(IReadOnlyList<string> Deleted, string OpenId, 
 public record ArchiveRequest(bool? Archived);
 /// <param name="Goal">The journey's new goal, in one line, or empty to clear it and explore organically.</param>
 public record GoalRequest(string? Goal);
+/// <param name="Visibility"><c>public</c> or <c>personal</c>.</param>
+public record VisibilityRequest([property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility? Visibility);
 /// <param name="Sharing"><c>read</c> or <c>edit</c>. Sharing only widens, so <c>private</c> is never taken.</param>
 public record SharingRequest([property: JsonConverter(typeof(CamelCaseEnum<Sharing>))] Sharing? Sharing);
 
@@ -81,7 +83,7 @@ public record JourneyView(
     [property: JsonConverter(typeof(CamelCaseEnum<JourneyAccess>))] JourneyAccess Access = JourneyAccess.Owner,
     [property: JsonConverter(typeof(CamelCaseEnum<Sharing>))] Sharing Sharing = Sharing.Private, PublicLinkView? PublicLink = null,
     DateTime? ArchivedAt = null, string? Goal = null, JourneyLockView? Lock = null, IReadOnlyList<JourneyLinkView>? Journeys = null,
-    IReadOnlyList<LooseTopicView>? LooseTopics = null, IReadOnlyList<BridgeView>? Bridges = null);
+    IReadOnlyList<LooseTopicView>? LooseTopics = null, IReadOnlyList<BridgeView>? Bridges = null, DateTime? UpdatedAt = null);
 /// <param name="Writing">True until everything asked for has been written and saved, Related Topics included.</param>
 /// <param name="Reader">The reader who thought of it, when one was named.</param>
 /// <param name="ReaderId">The Person who thought of it. Empty for the AI's, and in a journey imported from a file.</param>
@@ -99,10 +101,15 @@ public record CrossLinkView(string Id, string From, string To, string Label);
 /// <param name="Provider">The provider that wrote it, where it was recorded.</param>
 /// <param name="Sources">What each Source the journey used gave it. <paramref name="Wikipedia"/> and
 /// <paramref name="Zotero"/> say the same for those two, for the web app as it is now.</param>
+/// <param name="Id">The Section's own id, which stays as long as it does, for revising it or changing its visibility.</param>
+/// <param name="Agent">The agent that wrote it through the MCP server. Null for the app's model.</param>
+/// <param name="Visibility">Personal keeps it off a public link.</param>
 public record SectionView(
     string Text, DateTime WrittenAt, SourceUse Wikipedia, IReadOnlyList<PassageView> Passages, TopicView? Topic,
     IReadOnlyList<HighlightView> Highlights, AssetView? Asset, SourceUse Zotero = SourceUse.Off, string? Model = null,
-    string? Provider = null, IReadOnlyList<SectionSource>? Sources = null, IReadOnlyList<AssetView>? Media = null);
+    string? Provider = null, IReadOnlyList<SectionSource>? Sources = null, IReadOnlyList<AssetView>? Media = null,
+    int Id = 0, AgentWriter? Agent = null,
+    [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility Visibility = Visibility.Public);
 /// <param name="Article">The title of what it is the image of, such as a Wikipedia article.</param>
 /// <param name="PageUrl">Where its Source says who made it and how it may be used.</param>
 /// <param name="Source">The id of the Source it comes from.</param>
@@ -137,7 +144,8 @@ public record PassageView(
     int Number, string Title, string? Heading, string Text, string? ArticleUrl, string? RevisionUrl, string? Licence,
     string Source = "Wikipedia", string? Reference = null, string? CitationKey = null, string SourceId = WikipediaSource.Id,
     Presentation Presentation = Presentation.Prose, string? Link = null, string? Byline = null, string? Handle = null,
-    string? Locator = null, bool TextKeptBack = false);
+    string? Locator = null, bool TextKeptBack = false,
+    [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility Visibility = Visibility.Public);
 
 /// <summary>What the browser hears while a Concept is being written.</summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
@@ -215,7 +223,8 @@ public static class View
         journey.Id, Id(journey.Root), journey.LastReadBy(journey.OwnerId) is { } id ? Id(id) : null, journey.UseWikipedia,
         journey.Concepts.Select(Of), journey.CrossLinks.Select(Of), journey.UseZotero, reader, journey.Sources, journey.OwnerId,
         Sharing: journey.Sharing, ArchivedAt: journey.ArchivedAt, Goal: journey.Goal,
-        LooseTopics: [.. journey.Tray.Select(LooseTopicView.Of)], Bridges: [.. journey.Bridges.OrderBy(b => b.CreatedAt).Select(b => BridgeView.Of(journey, b))]);
+        LooseTopics: [.. journey.Tray.Select(LooseTopicView.Of)], Bridges: [.. journey.Bridges.OrderBy(b => b.CreatedAt).Select(b => BridgeView.Of(journey, b))],
+        UpdatedAt: journey.UpdatedAt);
 
     /// <summary>The map as one Person sees it: where their own reading stopped, and what they may do with it.</summary>
     public static JourneyView Of(KnowledgeJourney journey, CurrentPerson reader, OwnerView owner) => new(
@@ -225,7 +234,7 @@ public static class View
         ArchivedAt: journey.OwnerId == reader.Id ? journey.ArchivedAt : null, Goal: journey.Goal,
         // The tray is for those who may add to the map.
         LooseTopics: JourneyAccessRules.Of(journey, reader.Id) >= JourneyAccess.Edit ? [.. journey.Tray.Select(LooseTopicView.Of)] : [],
-        Bridges: [.. journey.Bridges.OrderBy(b => b.CreatedAt).Select(b => BridgeView.Of(journey, b))]);
+        Bridges: [.. journey.Bridges.OrderBy(b => b.CreatedAt).Select(b => BridgeView.Of(journey, b))], UpdatedAt: journey.UpdatedAt);
 
     public static ConceptView Of(Concept c) => new(
         Id(c), c.Name, c.Why, c.Parent is null ? null : Id(c.Parent), c.Origin, c.Side, c.Tone, c.Status, c.Summary, c.OpenedAt is not null, c.IsWriting,
@@ -237,7 +246,7 @@ public static class View
     public static SectionView Of(Section s) => new(
         s.Text, s.WrittenAt, s.Wikipedia, [.. s.Passages.OrderBy(p => p.Number).Select(Of)], s.Topic is null ? null : Topic(s.Topic),
         [.. s.Highlights.OrderBy(h => h.Id).Select(h => new HighlightView(h.Words, h.Start, Topic(h.Topic)))],
-        s.Asset is null ? null : Of(s.Asset), s.Zotero, s.Model, s.Provider, s.Sources, Of(s.Media));
+        s.Asset is null ? null : Of(s.Asset), s.Zotero, s.Model, s.Provider, s.Sources, Of(s.Media), s.Id, s.Agent, s.Visibility);
 
     public static AssetView Of(Asset a) => new(
         a.Title, a.Url, a.Width, a.Height, a.Author, a.Licence,
@@ -256,7 +265,7 @@ public static class View
         return new(
             p.Number, p.Title, p.Heading, p.Text, wikipedia ? WikipediaClient.ArticleUrl(p.Title) : link, wikipedia ? link : null,
             wikipedia ? WikipediaClient.Licence : null, SourceCatalog.LegacyNameOf(p.SourceId), p.Byline, p.Handle, p.SourceId,
-            p.Presentation, link, p.Byline, p.Handle, p.Locator);
+            p.Presentation, link, p.Byline, p.Handle, p.Locator, Visibility: p.Visibility);
     }
 }
 
@@ -268,6 +277,17 @@ public static class JourneyEndpoints
     public static readonly JsonSerializerOptions Json = new(JsonSerializerOptions.Web)
     {
         Converters = { new JsonStringEnumConverter() },
+    };
+
+    private static IResult VisibilityInvalid() => SignIn.Problem(StatusCodes.Status400BadRequest,
+        JourneyAccessCodes.VisibilityInvalid, "Say visibility: public or personal.");
+
+    private static IResult Changed(VisibilityChange change) => change switch
+    {
+        VisibilityChange.Done => Results.NoContent(),
+        VisibilityChange.PersonalSource => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.PersonalSource,
+            "This Passage comes from one of your own Sources, whose text a public link never shows."),
+        _ => Results.NotFound(),
     };
 
     private static IResult GoalInvalid() => SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.GoalInvalid,
@@ -367,7 +387,7 @@ public static class JourneyEndpoints
 
         journeys.MapGet("{id:guid}", async (
             Guid id, JourneyWriter writer, LapillosDb db, CurrentPerson me, SignInSettings settings, TimeProvider time,
-            CancellationToken ct) =>
+            HttpContext http, CancellationToken ct) =>
         {
             if (await writer.FindAsync(id, me.Id) is not { } journey)
             {
@@ -386,7 +406,10 @@ public static class JourneyEndpoints
                 view = view with { PublicLink = await PublicLinks.ViewAsync(db, id, token, since, settings, ct) };
             }
 
-            return Results.Json(view, Json);
+            // Tagged, so that a page with the journey open can ask again every few seconds, for an agent's writes, and is
+            // answered 304 with no body while nothing it shows has changed.
+            http.Response.Headers.CacheControl = "private, no-cache";
+            return PublicLinks.Tagged(http, view);
         }).RequireJourney(JourneyAccess.Read);
 
         journeys.MapDelete("{id:guid}", async (Guid id, JourneyWriter writer, CurrentPerson me) =>
@@ -424,15 +447,44 @@ public static class JourneyEndpoints
                 : await writer.ArchiveAsync(id, me.Id, archived) ? Results.NoContent() : Results.NotFound())
             .RequireJourney(JourneyAccess.Owner);
 
-        // personalText=false leaves out the text of Passages from the reader's own Sources, such as their Zotero library.
-        // Only the owner may have that text: anyone else's export leaves it out, whatever they ask.
+        // personalText=false leaves out the text of Passages from the reader's own Sources, such as their Zotero library,
+        // and of parts marked personal. Only the owner may have that text: anyone else's export leaves it out, whatever they
+        // ask. for=repository makes a file to commit with the code: no personal text and nothing about who read it.
         journeys.MapGet("{id:guid}/export", async (
-            Guid id, LapillosDb db, CurrentPerson me, HttpContext http, CancellationToken ct, bool personalText = true) =>
-            await JourneyExport.FindAsync(
-                db, id, me.Id, DateTime.UtcNow, ct, personalText && JourneyAccessRules.Found(http) == JourneyAccess.Owner) is { } export
-                ? Results.File(export.ToJson(), "application/json", JourneyExport.FileName(export.Journey.Name, export.ExportedAt))
-                : Results.NotFound())
-            .RequireJourney(JourneyAccess.Read);
+            Guid id, LapillosDb db, CurrentPerson me, HttpContext http, CancellationToken ct, bool personalText = true,
+            [FromQuery(Name = "for")] string? purpose = null) =>
+        {
+            if (purpose is not (null or ExportPurposes.Repository))
+            {
+                return SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.ExportInvalid,
+                    "An export is for=repository, or has no for at all.");
+            }
+
+            bool repository = purpose == ExportPurposes.Repository;
+            return await JourneyExport.FindAsync(
+                db, id, me.Id, DateTime.UtcNow, ct, personalText && JourneyAccessRules.Found(http) == JourneyAccess.Owner,
+                repository) is { } export
+                ? Results.File(export.ToJson(), "application/json", repository
+                    ? JourneyExport.RepositoryFileName(export.Journey.Name)
+                    : JourneyExport.FileName(export.Journey.Name, export.ExportedAt))
+                : Results.NotFound();
+        }).RequireJourney(JourneyAccess.Read);
+
+        // Marks a Section of a Concept's text personal, so that a public link leaves it out, or public again.
+        journeys.MapPut("{id:guid}/sections/{sectionId:int}/visibility", async (
+            Guid id, int sectionId, VisibilityRequest request, JourneyWriter writer) =>
+            request.Visibility is not { } visibility
+                ? VisibilityInvalid()
+                : Changed(await writer.SetSectionVisibilityAsync(id, sectionId, visibility)))
+            .RequireJourney(JourneyAccess.Owner, heedLock: true);
+
+        // Marks one Passage personal, so that a public link keeps its title but not its text, or public again.
+        journeys.MapPut("{id:guid}/sections/{sectionId:int}/passages/{number:int}/visibility", async (
+            Guid id, int sectionId, int number, VisibilityRequest request, JourneyWriter writer) =>
+            request.Visibility is not { } visibility
+                ? VisibilityInvalid()
+                : Changed(await writer.SetPassageVisibilityAsync(id, sectionId, number, visibility)))
+            .RequireJourney(JourneyAccess.Owner, heedLock: true);
 
         // What the AI has cost this journey so far, Concept by Concept. Estimates, from the prices in the settings.
         journeys.MapGet("{id:guid}/costs", async (Guid id, LapillosDb db, CurrentPerson me, CancellationToken ct) =>

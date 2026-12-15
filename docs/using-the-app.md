@@ -479,6 +479,14 @@ A Plex passage is drawn as a Record: its title and byline, then its lines as a s
 ordinary text below. Its link is always called **Open in Plex**, never its address. Under a Concept's Sources, "Quoted
 from your Plex library for your own reading."
 
+## Agent tokens
+
+Where the server has `Mcp:Enabled` on, an agent such as Claude Code can read your journeys, and build new ones, with an
+agent token you make for it: one to read, or one to write too where `Mcp:Write` is on. A token works as you, for 1 to
+365 days, and is shown once. Unless you make it to include personal text, the agent reads your journeys as a public
+link shows them. What an agent writes is marked with the token's name. The routes, the tools and what the web app shows
+are in [Lapillos as an MCP server](mcp-server.md).
+
 ## Sharing journeys
 
 ![The Share dialog for Coffee, shared with everyone to read and add to, with its public link](screenshots/share.png)

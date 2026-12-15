@@ -1,0 +1,559 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text.Json;
+
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
+
+namespace Lapillos.Tests;
+
+/// <summary>
+/// The MCP server at <c>/mcp</c> (ADR 0017): off unless <c>Mcp:Enabled</c>, a token for every call, write tools only with
+/// a write token while <c>Mcp:Write</c> is on, and personal text kept back from every read tool unless the token
+/// includes it.
+/// </summary>
+public sealed class McpServerTests : IAsyncDisposable
+{
+    /// <summary>Words of the scripted Zotero passages, which come from a personal Source.</summary>
+    private const string ZoteroText = "It stands in for a paper in your Zotero library";
+
+    /// <summary>Words of a Section an agent marks personal.</summary>
+    private const string Secret = "a note kept for me alone";
+
+    private static readonly string[] ReadTools = ["list_journeys", "search", "get_journey", "read_concept", "reading_now", "export_journey", "get_schema"];
+
+    private static readonly string[] WriteTools =
+        ["import_journey", "start_journey", "add_concept", "add_section", "add_cross_link", "revise_section", "revise_concept", "set_visibility"];
+
+    private readonly LogRecorder logs = new();
+    private readonly List<RunningApp> apps = [];
+    private readonly List<IAsyncDisposable> clients = [];
+    private readonly List<HttpClient> https = [];
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var client in clients)
+        {
+            await client.DisposeAsync();
+        }
+
+        foreach (var http in https)
+        {
+            http.Dispose();
+        }
+
+        foreach (var app in apps)
+        {
+            await app.DisposeAsync();
+        }
+    }
+
+    // The door.
+
+    [Fact]
+    public async Task While_it_is_off_there_is_no_mcp_address()
+    {
+        var app = await StartAsync([]);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await PostRawAsync(app, "Bearer lapillos_x")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Every_call_needs_a_token_that_is_still_good()
+    {
+        var app = await StartAsync();
+        string token = await TokenAsync(app.Client, "read");
+
+        foreach (string? bearer in new[] { null, "Bearer lapillos_nottherealone", "Basic abc" })
+        {
+            var refused = await PostRawAsync(app, bearer);
+            Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
+            Assert.Equal("Bearer", Assert.Single(refused.Headers.WwwAuthenticate).Scheme);
+        }
+
+        Assert.NotEqual(HttpStatusCode.Unauthorized, (await PostRawAsync(app, "Bearer " + token)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await PostRawAsync(app, "Bearer " + token + "x")).StatusCode);
+
+        // A revoked token is no token.
+        string id = (await GetJsonAsync(app.Client, "/api/me/agent-tokens"))[0].GetProperty("id").GetString()!;
+        Assert.Equal(HttpStatusCode.NoContent, (await app.Client.DeleteAsync($"/api/me/agent-tokens/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await PostRawAsync(app, "Bearer " + token)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_call_from_another_site_is_refused()
+    {
+        var app = await StartAsync();
+        string token = await TokenAsync(app.Client, "read");
+
+        var refused = await PostRawAsync(app, "Bearer " + token, origin: "https://example.com");
+
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        Assert.Contains("originRefused", await refused.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.NotEqual(HttpStatusCode.Forbidden, (await PostRawAsync(app, "Bearer " + token, origin: app.Client.BaseAddress!.GetLeftPart(UriPartial.Authority))).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_token_makes_so_many_calls_a_minute_at_most()
+    {
+        var app = await StartAsync(["--Mcp:Enabled", "true", "--Mcp:PerToken:PerMinute", "2"]);
+        string token = await TokenAsync(app.Client, "read");
+
+        Assert.NotEqual(HttpStatusCode.TooManyRequests, (await PostRawAsync(app, "Bearer " + token)).StatusCode);
+        Assert.NotEqual(HttpStatusCode.TooManyRequests, (await PostRawAsync(app, "Bearer " + token)).StatusCode);
+        var third = await PostRawAsync(app, "Bearer " + token);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
+        Assert.Equal(TimeSpan.FromSeconds(60), third.Headers.RetryAfter!.Delta);
+
+        // Another token has its own calls.
+        string other = await TokenAsync(app.Client, "read");
+        Assert.NotEqual(HttpStatusCode.TooManyRequests, (await PostRawAsync(app, "Bearer " + other)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Using_a_token_is_seen_in_the_token_list()
+    {
+        var app = await StartAsync();
+        string token = await TokenAsync(app.Client, "read");
+        Assert.Equal(JsonValueKind.Null, (await GetJsonAsync(app.Client, "/api/me/agent-tokens"))[0].GetProperty("lastUsedAt").ValueKind);
+
+        var mcp = await ConnectAsync(app, token);
+        await mcp.ListToolsAsync();
+
+        Assert.Equal(JsonValueKind.String, (await GetJsonAsync(app.Client, "/api/me/agent-tokens"))[0].GetProperty("lastUsedAt").ValueKind);
+    }
+
+    // Which tools a token has.
+
+    [Fact]
+    public async Task A_read_token_has_only_the_read_tools_and_cant_call_a_write_tool()
+    {
+        var app = await StartAsync();
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "read"));
+
+        Assert.Equal(ReadTools.Order(StringComparer.Ordinal), (await mcp.ListToolsAsync()).Select(t => t.Name).Order(StringComparer.Ordinal));
+        var refused = await mcp.CallToolAsync("start_journey", Args(new { name = "Lava" }));
+        Assert.Equal((403, "writeRefused"), Refusal(refused));
+    }
+
+    [Fact]
+    public async Task A_write_token_writes_only_while_writing_is_on()
+    {
+        var off = await StartAsync(["--Mcp:Enabled", "true"]);
+        var mcp = await ConnectAsync(off, await TokenAsync(off.Client, "write"));
+        Assert.Equal(ReadTools.Length, (await mcp.ListToolsAsync()).Count);
+        Assert.Equal((403, "writeRefused"), Refusal(await mcp.CallToolAsync("start_journey", Args(new { name = "Lava" }))));
+
+        var on = await StartAsync();
+        var writing = await ConnectAsync(on, await TokenAsync(on.Client, "write"));
+        Assert.Equal(
+            [.. ReadTools.Concat(WriteTools).Order(StringComparer.Ordinal)],
+            (await writing.ListToolsAsync()).Select(t => t.Name).Order(StringComparer.Ordinal));
+    }
+
+    // Reading: personal text stays out of every read tool unless the token includes it.
+
+    [Fact]
+    public async Task Read_concept_keeps_personal_text_back_unless_the_token_includes_it()
+    {
+        var setup = await PersonalAsync();
+
+        string plain = Text(await setup.Plain.CallToolAsync("read_concept", Args(new { journeyId = setup.Id, conceptId = setup.Root })));
+        string personal = Text(await setup.Personal.CallToolAsync("read_concept", Args(new { journeyId = setup.Id, conceptId = setup.Root })));
+
+        Assert.DoesNotContain(Secret, plain, StringComparison.Ordinal);
+        Assert.DoesNotContain(ZoteroText, plain, StringComparison.Ordinal);
+        var kept = JsonSerializer.Deserialize<JsonElement>(plain).GetProperty("sections").EnumerateArray()
+            .SelectMany(s => s.GetProperty("passages").EnumerateArray())
+            .Where(p => p.GetProperty("source").GetString() == "Zotero").ToList();
+        Assert.NotEmpty(kept);
+        Assert.All(kept, p => Assert.True(p.GetProperty("textKeptBack").GetBoolean()));
+
+        Assert.Contains(Secret, personal, StringComparison.Ordinal);
+        Assert.Contains(ZoteroText, personal, StringComparison.Ordinal);
+        var section = JsonSerializer.Deserialize<JsonElement>(personal).GetProperty("sections").EnumerateArray()
+            .Single(s => s.GetProperty("text").GetString()!.Contains(Secret, StringComparison.Ordinal));
+        Assert.Equal("personal", section.GetProperty("visibility").GetString());
+        Assert.Equal("Claude Code", section.GetProperty("agent").GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task Search_keeps_personal_text_back_unless_the_token_includes_it()
+    {
+        var setup = await PersonalAsync();
+
+        string plain = Text(await setup.Plain.CallToolAsync("search", Args(new { query = "Lava" })));
+        string personal = Text(await setup.Personal.CallToolAsync("search", Args(new { query = "Lava" })));
+
+        Assert.Contains(setup.Root, plain, StringComparison.Ordinal);
+        Assert.DoesNotContain(Secret, plain, StringComparison.Ordinal);
+        Assert.DoesNotContain(ZoteroText, plain, StringComparison.Ordinal);
+        Assert.All(JsonSerializer.Deserialize<JsonElement>(plain).EnumerateArray().Where(r => r.GetProperty("conceptId").GetString() == setup.Root),
+            r => Assert.Equal("", r.GetProperty("excerpt").GetString()));
+        Assert.Contains(
+            JsonSerializer.Deserialize<JsonElement>(personal).EnumerateArray(),
+            r => r.GetProperty("conceptId").GetString() == setup.Root && r.GetProperty("excerpt").GetString()!.Length > 0);
+    }
+
+    [Fact]
+    public async Task Get_journey_gives_the_map_without_any_text()
+    {
+        var setup = await PersonalAsync();
+
+        string plain = Text(await setup.Plain.CallToolAsync("get_journey", Args(new { journeyId = setup.Id })));
+
+        var map = JsonSerializer.Deserialize<JsonElement>(plain);
+        Assert.Equal(setup.Id, map.GetProperty("id").GetString());
+        Assert.Contains(map.GetProperty("concepts").EnumerateArray(), c => c.GetProperty("id").GetString() == setup.Root);
+        Assert.DoesNotContain(Secret, plain, StringComparison.Ordinal);
+        Assert.DoesNotContain(ZoteroText, plain, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task List_journeys_gives_the_library_without_any_text()
+    {
+        var setup = await PersonalAsync();
+
+        string plain = Text(await setup.Plain.CallToolAsync("list_journeys", Args(new { })));
+
+        Assert.Contains(setup.Id, plain, StringComparison.Ordinal);
+        Assert.DoesNotContain(Secret, plain, StringComparison.Ordinal);
+        Assert.DoesNotContain(ZoteroText, plain, StringComparison.Ordinal);
+        Assert.Equal((400, "whoseInvalid"), Refusal(await setup.Plain.CallToolAsync("list_journeys", Args(new { whose = "everyone" }))));
+    }
+
+    [Fact]
+    public async Task Reading_now_gives_where_the_Person_reads_without_any_text()
+    {
+        var setup = await PersonalAsync();
+
+        string plain = Text(await setup.Plain.CallToolAsync("reading_now", Args(new { journeyId = setup.Id })));
+
+        var now = JsonSerializer.Deserialize<JsonElement>(plain);
+        Assert.Equal(setup.Root, now.GetProperty("lastReadId").GetString());
+        Assert.Contains(now.GetProperty("visits").EnumerateArray(), v => v.GetProperty("conceptId").GetString() == setup.Root);
+        Assert.DoesNotContain(Secret, plain, StringComparison.Ordinal);
+        Assert.Empty(JsonSerializer.Deserialize<JsonElement>(Text(await setup.Plain.CallToolAsync(
+            "reading_now", Args(new { journeyId = setup.Id, since = DateTime.UtcNow.AddHours(1) })))).GetProperty("visits").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task Export_journey_keeps_personal_text_back_unless_the_token_includes_it()
+    {
+        var setup = await PersonalAsync();
+
+        string plain = Text(await setup.Plain.CallToolAsync("export_journey", Args(new { journeyId = setup.Id })));
+        string personal = Text(await setup.Personal.CallToolAsync("export_journey", Args(new { journeyId = setup.Id })));
+        string repository = Text(await setup.Personal.CallToolAsync("export_journey", Args(new { journeyId = setup.Id, forRepository = true })));
+
+        Assert.DoesNotContain(Secret, plain, StringComparison.Ordinal);
+        Assert.DoesNotContain(ZoteroText, plain, StringComparison.Ordinal);
+        Assert.Contains(Secret, personal, StringComparison.Ordinal);
+        Assert.Contains(ZoteroText, personal, StringComparison.Ordinal);
+        Assert.DoesNotContain(Secret, repository, StringComparison.Ordinal);
+        Assert.DoesNotContain(ZoteroText, repository, StringComparison.Ordinal);
+        Assert.Empty(JsonSerializer.Deserialize<JsonElement>(repository).GetProperty("visits").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task Get_schema_gives_the_journey_schema_and_nothing_of_the_Persons()
+    {
+        var setup = await PersonalAsync();
+
+        string schema = Text(await setup.Plain.CallToolAsync("get_schema", Args(new { })));
+
+        Assert.Equal(JourneyImport.Schema().ToJsonString(), System.Text.Json.Nodes.JsonNode.Parse(schema)!.ToJsonString());
+        Assert.DoesNotContain(Secret, schema, StringComparison.Ordinal);
+    }
+
+    // Writing.
+
+    [Fact]
+    public async Task An_agent_builds_a_journey_in_pieces_and_the_app_reads_it_as_its_own()
+    {
+        var app = await StartAsync();
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "write"));
+
+        var started = Json(await mcp.CallToolAsync("start_journey", Args(new { name = "Lapillos", goal = "How the server is built" })));
+        string id = started.GetProperty("id").GetString()!, root = started.GetProperty("rootId").GetString()!;
+        Assert.Equal("How the server is built", started.GetProperty("goal").GetString());
+
+        var first = Json(await mcp.CallToolAsync("add_section", Args(new
+        {
+            journeyId = id,
+            conceptId = root,
+            section = new
+            {
+                text = "Lapillos is a web app for learning [1].",
+                model = "claude-opus",
+                visibility = "public",
+                passages = new[] { new { number = 1, source = "Wikipedia", title = "Lapilli", text = "Lapilli are small stones.", visibility = "public" } },
+            },
+        })));
+        int sectionId = first.GetProperty("section").GetProperty("id").GetInt32();
+        Assert.Equal(1, first.GetProperty("version").GetInt32());
+
+        var server = Json(await mcp.CallToolAsync("add_concept", Args(new { journeyId = id, parentId = root, name = "The server", why = "Where journeys are kept" })));
+        string serverId = server.GetProperty("conceptId").GetString()!;
+        var tools = Json(await mcp.CallToolAsync("add_concept", Args(new { journeyId = id, parentId = serverId, name = "Agent tools", why = "What agents call" })));
+        string toolsId = tools.GetProperty("conceptId").GetString()!;
+        Assert.Equal((409, "alreadyOnMap"), Refusal(await mcp.CallToolAsync("add_concept", Args(new { journeyId = id, parentId = root, name = "the server", why = "Again" }))));
+
+        var link = Json(await mcp.CallToolAsync("add_cross_link", Args(new { journeyId = id, fromId = toolsId, toId = root, label = "write into" })));
+        Assert.Equal("write into", link.GetProperty("crossLink").GetProperty("label").GetString());
+        Assert.Equal((409, "alreadyJoined"), Refusal(await mcp.CallToolAsync("add_cross_link", Args(new { journeyId = id, fromId = serverId, toId = root, label = "is part of" }))));
+
+        var revised = Json(await mcp.CallToolAsync("revise_concept", Args(new { journeyId = id, conceptId = serverId, summary = "The ASP.NET Core app behind the web app." })));
+        Assert.Equal("The ASP.NET Core app behind the web app.", revised.GetProperty("concept").GetProperty("summary").GetString());
+
+        var rewritten = Json(await mcp.CallToolAsync("revise_section", Args(new
+        {
+            journeyId = id,
+            sectionId,
+            section = new { text = "Lapillos is a web app for learning, one Concept at a time.", model = "claude-opus", visibility = "public" },
+        })));
+        Assert.Equal(2, rewritten.GetProperty("version").GetInt32());
+        int newId = rewritten.GetProperty("section").GetProperty("id").GetInt32();
+
+        Assert.Equal("personal", Json(await mcp.CallToolAsync("set_visibility", Args(new { journeyId = id, sectionId = newId, visibility = "personal" })))
+            .GetProperty("visibility").GetString());
+
+        // The app reads what the agent wrote as it reads its own, marked as the agent's.
+        var map = await GetJsonAsync(app.Client, $"/api/journeys/{id}");
+        var concept = map.GetProperty("concepts").EnumerateArray().Single(c => c.GetProperty("id").GetString() == serverId);
+        Assert.Equal("Agent", concept.GetProperty("origin").GetString());
+        var sections = await GetJsonAsync(app.Client, $"/api/journeys/{id}/concepts/{root}/sections");
+        var section = Assert.Single(sections.EnumerateArray());
+        Assert.Equal(("Claude Code", "personal"), (section.GetProperty("agent").GetProperty("name").GetString(), section.GetProperty("visibility").GetString()));
+
+        // The first text is kept as an earlier Version.
+        var earlier = Json(await mcp.CallToolAsync("read_concept", Args(new { journeyId = id, conceptId = root, version = 1 })));
+        Assert.Equal("Lapillos is a web app for learning [1].", Assert.Single(earlier.GetProperty("sections").EnumerateArray()).GetProperty("text").GetString());
+    }
+
+    [Fact]
+    public async Task A_Section_says_whether_it_and_each_Passage_are_public_and_every_problem_says_where()
+    {
+        var app = await StartAsync();
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "write"));
+        var started = Json(await mcp.CallToolAsync("start_journey", Args(new { name = "Lava" })));
+
+        var refused = await mcp.CallToolAsync("add_section", Args(new
+        {
+            journeyId = started.GetProperty("id").GetString(),
+            conceptId = started.GetProperty("rootId").GetString(),
+            section = new { text = "Lava is molten rock [1].", model = "claude-opus", passages = new[] { new { number = 1, source = "Wikipedia", title = "Lava", text = "Molten rock." } } },
+        }));
+
+        Assert.Equal((400, "journeyInvalid"), Refusal(refused));
+        Assert.Equal(
+            ["$.passages[0].visibility", "$.visibility"],
+            JsonSerializer.Deserialize<JsonElement>(Text(refused)).GetProperty("problems").EnumerateArray()
+                .Select(p => p.GetProperty("path").GetString()!).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task An_agent_rewrites_only_what_an_agent_wrote_for_this_Person()
+    {
+        var app = await StartAsync();
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        int appSection = (await GetJsonAsync(app.Client, $"/api/journeys/{id}/concepts/{root}/sections"))[0].GetProperty("id").GetInt32();
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "write"));
+
+        Assert.Equal((404, "notFound"), Refusal(await mcp.CallToolAsync("revise_section", Args(new
+        {
+            journeyId = id,
+            sectionId = appSection,
+            section = new { text = "Something else.", model = "claude-opus", visibility = "public" },
+        }))));
+        Assert.Equal((404, "notFound"), Refusal(await mcp.CallToolAsync("set_visibility", Args(new { journeyId = id, sectionId = appSection, visibility = "personal" }))));
+        Assert.Equal((404, "notFound"), Refusal(await mcp.CallToolAsync("revise_concept", Args(new { journeyId = id, conceptId = root, name = "Magma" }))));
+    }
+
+    [Fact]
+    public async Task An_agent_imports_a_whole_journey_or_hears_every_problem()
+    {
+        var app = await StartAsync();
+        var (id, _) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "write"));
+        var file = JsonSerializer.Deserialize<JsonElement>(Text(await mcp.CallToolAsync("export_journey", Args(new { journeyId = id, forRepository = true }))));
+
+        var imported = Json(await mcp.CallToolAsync("import_journey", Args(new { journey = file })));
+        Assert.NotEqual(id, imported.GetProperty("id").GetString());
+        Assert.Equal(2, (await GetJsonAsync(app.Client, "/api/journeys")).GetProperty("total").GetInt32());
+
+        var broken = System.Text.Json.Nodes.JsonNode.Parse(file.GetRawText())!;
+        broken["concepts"]![0]!["sections"]![0]!["text"] = "";
+        var refused = await mcp.CallToolAsync("import_journey", Args(new { journey = broken }));
+        Assert.Equal((400, "journeyInvalid"), Refusal(refused));
+        Assert.Equal("$.concepts[0].sections[0]",
+            JsonSerializer.Deserialize<JsonElement>(Text(refused)).GetProperty("problems")[0].GetProperty("path").GetString());
+    }
+
+    [Fact]
+    public async Task An_agent_writes_with_its_Persons_rights_on_a_shared_journey()
+    {
+        var app = await StartSignedInAsync();
+        var bea = await AddPersonAsync(app, "Bea", "bea@example.com");
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        var mcp = await ConnectAsync(app, await TokenAsync(bea, "write"));
+        object add = new { journeyId = id, parentId = root, name = "Basalt", why = "Lava cools into it" };
+
+        Assert.Equal((404, "notFound"), Refusal(await mcp.CallToolAsync("add_concept", Args(add))));
+
+        await ShareAsync(app.Client, id, "read");
+        Assert.Equal(403, Refusal(await mcp.CallToolAsync("add_concept", Args(add))).Status);
+        Assert.Contains(root, Text(await mcp.CallToolAsync("get_journey", Args(new { journeyId = id }))), StringComparison.Ordinal);
+
+        await ShareAsync(app.Client, id, "edit");
+        Assert.Equal(HttpStatusCode.OK, (await app.Client.PutAsync($"/api/journeys/{id}/lock", null)).StatusCode);
+        Assert.Equal((423, "locked"), Refusal(await mcp.CallToolAsync("add_concept", Args(add))));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await app.Client.DeleteAsync($"/api/journeys/{id}/lock")).StatusCode);
+        Assert.Equal("Agent", Json(await mcp.CallToolAsync("add_concept", Args(add))).GetProperty("concept").GetProperty("origin").GetString());
+    }
+
+    // Setting up.
+
+    private sealed record PersonalSetup(RunningApp App, string Id, string Root, McpClient Plain, McpClient Personal);
+
+    /// <summary>
+    /// A journey explored with Zotero, whose Passages are personal, and a Section an agent marked personal; a write token
+    /// without personal text, and a read token with it.
+    /// </summary>
+    private async Task<PersonalSetup> PersonalAsync()
+    {
+        var app = await StartAsync(["--Mcp:Enabled", "true", "--Mcp:Write", "true", "--Zotero:Scripted", "true"]);
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava", useZotero: true);
+        var plain = await ConnectAsync(app, await TokenAsync(app.Client, "write"));
+        var personal = await ConnectAsync(app, await TokenAsync(app.Client, "read", includesPersonal: true));
+        Json(await plain.CallToolAsync("add_section", Args(new
+        {
+            journeyId = id,
+            conceptId = root,
+            section = new { text = $"Lava, and {Secret}.", model = "claude-opus", visibility = "personal" },
+        })));
+        return new PersonalSetup(app, id, root, plain, personal);
+    }
+
+    private Task<RunningApp> StartAsync() => StartAsync(["--Mcp:Enabled", "true", "--Mcp:Write", "true"]);
+
+    private async Task<RunningApp> StartAsync(string[] settings)
+    {
+        var app = await RunningApp.StartAsync(settings);
+        apps.Add(app);
+        return app;
+    }
+
+    private async Task<RunningApp> StartSignedInAsync()
+    {
+        var app = await RunningApp.StartAsync(
+            s => s.AddSingleton<ILoggerProvider>(logs),
+            "--SignIn:Mode", "Links", "--SignIn:PublicUrl", "http://127.0.0.1", "--Mcp:Enabled", "true", "--Mcp:Write", "true");
+        apps.Add(app);
+        string token = logs.Newest("SetupLink")!.Split('#')[1];
+        (await app.Client.PostAsJsonAsync("/api/invites/accept", new { token, name = "Ada", email = "ada@example.com" })).EnsureSuccessStatusCode();
+        return app;
+    }
+
+    private async Task<HttpClient> AddPersonAsync(RunningApp app, string name, string email)
+    {
+        var made = await PostJsonAsync(app.Client, "/api/admin/invites", new { role = "reader" });
+        var client = new HttpClient { BaseAddress = app.Client.BaseAddress };
+        client.DefaultRequestHeaders.Add("X-Requested-With", "XMLHttpRequest");
+        https.Add(client);
+        (await client.PostAsJsonAsync("/api/invites/accept", new { token = made.GetProperty("link").GetString()!.Split('#')[1], name, email }))
+            .EnsureSuccessStatusCode();
+        return client;
+    }
+
+    private static async Task ShareAsync(HttpClient client, string id, string sharing) =>
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync($"/api/journeys/{id}/sharing", new { sharing })).StatusCode);
+
+    private static async Task<string> TokenAsync(HttpClient client, string access, bool includesPersonal = false) =>
+        (await PostJsonAsync(client, "/api/me/agent-tokens", new { name = "Claude Code", access, includesPersonal })).GetProperty("token").GetString()!;
+
+    private static async Task<(string Id, string Root)> StartAndExploreAsync(HttpClient client, string concept, bool useZotero)
+    {
+        var started = await PostJsonAsync(client, "/api/journeys", new { concept, useWikipedia = !useZotero, useZotero });
+        string id = started.GetProperty("id").GetString()!, root = started.GetProperty("rootId").GetString()!;
+        var response = await client.PostAsync($"/api/journeys/{id}/concepts/{root}/explore", null);
+        Assert.Contains("\"type\":\"done\"", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync($"/api/journeys/{id}/last-read", new { conceptId = root })).StatusCode);
+        return (id, root);
+    }
+
+    private async Task<McpClient> ConnectAsync(RunningApp app, string token)
+    {
+        var http = new HttpClient();
+        https.Add(http);
+        var transport = new HttpClientTransport(
+            new HttpClientTransportOptions
+            {
+                Endpoint = new Uri(app.Client.BaseAddress!, "/mcp"),
+                TransportMode = HttpTransportMode.StreamableHttp,
+                AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = "Bearer " + token },
+            },
+            http, NullLoggerFactory.Instance);
+        var client = await McpClient.CreateAsync(transport, loggerFactory: NullLoggerFactory.Instance);
+        clients.Add(client);
+        return client;
+    }
+
+    /// <summary>A bare request to <c>/mcp</c>, which the door answers before the MCP server reads it.</summary>
+    private async Task<HttpResponseMessage> PostRawAsync(RunningApp app, string? authorization, string? origin = null)
+    {
+        var http = new HttpClient();
+        https.Add(http);
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(app.Client.BaseAddress!, "/mcp"))
+        {
+            Content = new StringContent("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""", System.Text.Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+        if (authorization is not null)
+        {
+            request.Headers.TryAddWithoutValidation("Authorization", authorization);
+        }
+
+        if (origin is not null)
+        {
+            request.Headers.TryAddWithoutValidation("Origin", origin);
+        }
+
+        return await http.SendAsync(request);
+    }
+
+    private static Dictionary<string, object?> Args(object value) =>
+        JsonSerializer.Deserialize<Dictionary<string, object?>>(JsonSerializer.Serialize(value, JsonSerializerOptions.Web))!;
+
+    private static string Text(CallToolResult result) => Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text;
+
+    private static JsonElement Json(CallToolResult result)
+    {
+        Assert.False(result.IsError == true, Text(result));
+        return JsonSerializer.Deserialize<JsonElement>(Text(result));
+    }
+
+    private static (int Status, string Code) Refusal(CallToolResult result)
+    {
+        Assert.True(result.IsError == true, Text(result));
+        var refusal = JsonSerializer.Deserialize<JsonElement>(Text(result));
+        return (refusal.GetProperty("status").GetInt32(), refusal.GetProperty("code").GetString()!);
+    }
+
+    private static async Task<JsonElement> GetJsonAsync(HttpClient client, string address) =>
+        await client.GetFromJsonAsync<JsonElement>(address);
+
+    private static async Task<JsonElement> PostJsonAsync(HttpClient client, string address, object body)
+    {
+        var response = await client.PostAsJsonAsync(address, body);
+        Assert.True(response.IsSuccessStatusCode, $"{address} answered {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+        return await response.Content.ReadFromJsonAsync<JsonElement>();
+    }
+}
