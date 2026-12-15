@@ -70,14 +70,19 @@ A token belongs to the database it was made in: make another after switching `Da
 With the server connected, ask the agent for a journey about this repository, for example:
 
 ```text
-build a journey for me
+Build a Lapillos journey for me with the lapillos MCP server.
 
-journey topic: the Lapillos repository
-focus: the overall architecture of the project, primarily on the API side - key types, services, patterns, and architectural patterns
+Journey topic: the Lapillos repository.
+Focus: the project's overall architecture, mostly on the API side: its key types, services, and design and
+architectural patterns.
 
-let me know if you don't understand the best way to model those concepts into a journey and its topics
+Read the code before you write about it, and cite the files each topic is drawn from. Where two topics depend on each
+other across branches, join them with a cross-link.
 
-limit yourself to 50 topics in the journey and branch off in whatever directions you think will help bring the most understand of the repo
+Keep the journey to 50 topics at most, and branch in whichever directions will best help someone understand the
+repository.
+
+If you aren't sure how best to model these concepts as a journey and its topics, ask me before you start.
 ```
 
 The agent reads the code, then builds the journey with `start_journey`, `add_concept`, `add_section` and
