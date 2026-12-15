@@ -334,8 +334,9 @@ leaves that Bridge: **Try another** asks for another Bridge in its place, at the
 reach, and **Reach further** at a further one. **Remove bridge**, in red at the far end, takes it off the map, puts its
 Loose topic back in Build a bridge and leaves the reader on the map at the stone it started from, first asking when
 stones have grown from it.
-Its reach sets how many Hops a Bridge may have: `close` 1 to 2, `middling` 2 to 4 (the default) and `far` 4 to 6, as
-the settings `Bridge:Reach:Close`, `Bridge:Reach:Middling` and `Bridge:Reach:Far` say, such as `2-4`, at most 8. The
+Its reach sets how many Hops a Bridge aims for: `close` 1 to 2, `middling` 2 to 4 (the default) and `far` 4 to 6, as
+the settings `Bridge:Reach:Close`, `Bridge:Reach:Middling` and `Bridge:Reach:Far` say, such as `2-4`, at most 8. The most is a limit and the least
+only an aim: a Loose topic nearer than that gets a shorter Bridge, never one padded with another name for it. The
 model thinks harder about a Bridge than about writing: `Bridge:Effort` (`Low`, `Medium`, the default, or `High`) and
 `Bridge:MaxOutputTokens` (16,000 by default) set how much. Planning one is a call of its own kind in Costs, `bridge`,
 counted at the stone it starts from, and takes one permit of the writing limit. It finishes, and is saved, if the

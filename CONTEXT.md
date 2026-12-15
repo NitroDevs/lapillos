@@ -59,8 +59,8 @@ back in the tray. It travels in the journey file, but never shows on a public li
 
 **Bridge**:
 A short chain of new Concepts the model makes, on a reader's ask, from an explored Concept to a Loose topic: one stone
-for each Hop but the last, which is the Loose topic itself. Its reach, Close, Middling or Far, sets how many Hops it may
-have. Removing it takes its stones and everything grown from them, and puts the Loose topic back in the tray; the Owner
+for each Hop but the last, which is the Loose topic itself. Its reach, Close, Middling or Far, sets the most Hops it may
+have, and how many it aims for; a nearer Loose topic gets fewer. Removing it takes its stones and everything grown from them, and puts the Loose topic back in the tray; the Owner
 may always, and whoever asked for it while none of its stones is explored. A stone named as a Concept explored elsewhere
 leads to that Concept.
 _Avoid_: Path, chain, link

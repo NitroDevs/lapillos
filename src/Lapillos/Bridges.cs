@@ -220,13 +220,12 @@ public static class BridgePlans
         under another name: a synonym, its full, formal or everyday name, an abbreviation, another spelling, a plural, or
         a narrower or broader form that a reader would take for the same topic. For a Loose topic "Pitbull", "American
         pit bull terrier" is the Loose topic itself, so the Bridge ends on "Pitbull" in its place, never on one after the
-        other. Never pad a Bridge to reach the number of Hops you are told. When you choose the start, choose one far
-        enough away; when you are told where to start and the Loose topic is closer than that, give no Bridge, and say in
-        noBridge that it is closer than this.
+        other. Never pad a Bridge to reach a number of Hops: when the Loose topic is closer, give fewer.
 
         from: the number of the explored Concept the Bridge starts at. When you are told where to start, use that
         number; otherwise choose the Concept that gives the best Bridge.
-        hops: the Hops in order, as many as you are told, no more and no fewer. label: a verb phrase of at most 6 words,
+        hops: the Hops in order, aiming within the range you are told, fewer when the Loose topic is closer, and never
+        more than its most. label: a verb phrase of at most 6 words,
         in lower case. why: at most 7 words on what makes the topic worth a look.
         looseOtherNames: up to 5 other names the Loose topic is known by, such as synonyms, full or
         everyday names, abbreviations, other spellings. Only names that mean the same thing. Give none if it has none.
@@ -317,7 +316,7 @@ public static class BridgePlans
         string start = from is null
             ? "Start at: the explored Concept, by its number, that gives the best Bridge."
             : $"Start at: {numbered.ToList().IndexOf(from) + 1}";
-        string hops = range.Least == range.Most ? $"exactly {range.Least}" : $"from {range.Least} to {range.Most}";
+        string hops = range.Least == range.Most ? $"at most {range.Most}" : $"from {range.Least} to {range.Most}";
         string why = loose.Why is { Length: > 0 } w ? $"\nWhy the reader wants it: {ConceptChat.Fenced(w)}" : "";
         return $"""
             Explored on the map, numbered:
@@ -351,7 +350,7 @@ public static class BridgePlans
     }
 
     /// <summary>
-    /// Reads the model's answer and checks its shape: the Hops within the range, each name and label fitting the map,
+    /// Reads the model's answer and checks its shape: at least one Hop and no more than the range's most, each name and label fitting the map,
     /// the last Hop ending on the Loose topic, and the start one of the numbered Concepts. A Hop before the last that is
     /// the Loose topic under another name, its own or one the model gave for it, ends the Bridge there: the Loose topic
     /// takes its place, with its label, and the Hops after it are left out. What is on the map is checked again as the
@@ -379,10 +378,10 @@ public static class BridgePlans
 
         var start = from ?? (answer.From is int n && n >= 1 && n <= numbered.Count ? numbered[n - 1] : null)
             ?? throw new LanguageModelException("The AI started the bridge from a Concept that isn't on the map. Try again.");
-        if (hops.Count < range.Least || hops.Count > range.Most)
+        if (hops.Count == 0 || hops.Count > range.Most)
         {
             throw new LanguageModelException(
-                $"The AI made a bridge of {hops.Count} hops, outside the {range.Least} to {range.Most} asked for. Try again.");
+                $"The AI made a bridge of {hops.Count} hops, more than the {range.Most} this reach allows. Try again.");
         }
 
         var looseNames = (answer.LooseOtherNames ?? [])

@@ -11,16 +11,17 @@ Concepts from an explored Concept, ending on the Loose topic ([ideas](../ideas.m
   a Bridge does a preview's job with what the app has, and Unexplored stones cost nothing to throw away.
 - **It thinks harder than writing does.** `ILanguageModel` takes a `Thinking` for a JSON call: an effort and an output
   limit, Medium and 16,000 tokens for a Bridge by default, where every other call stays Low and 8,000.
-- **The server checks it before, and again as it saves.** The Hops are in range; the start is still there and
+- **The server checks it before, and again as it saves.** The Hops are no more than the reach's most; the start is still there and
   explored; the Loose topic is still in the tray and not explored; no two stones share a name, none is the start's,
   and none is explored on the map. A plan that fails is not repaired in step 1: the reader asks again.
 - **It ends where it reaches the Loose topic.** Told to fill a range of Hops, a model padded "Dogs" to "Pitbull" with
   "American pit bull terrier" before "Pitbull", and both were written as the same topic. So the prompt says the Bridge
-  ends on the Loose topic and never on another name for it, and that a start too close for the reach gives no Bridge.
+  ends on the Loose topic and never on another name for it, and gives fewer Hops when the Loose topic is nearer.
   The model also gives the Loose topic's other names, and the server ends the Bridge at the first stone named as the
   Loose topic or one of them (case, spaces, punctuation and a plural's "s" aside): the Loose topic takes that stone's
-  place and label, and the stones after it go, even below the reach's least. Writing a Concept is told that it is a
-  topic apart from the one the reader came from.
+  place and label, and the stones after it go. A reach's range is an aim and its most a limit: the server takes any
+  Bridge of 1 Hop up to the most (Sean, 15 December 2026), since a nearer Loose topic refused or padded helps no one.
+  Writing a Concept is told that it is a topic apart from the one the reader came from.
 - **A Loose topic is kept for good, and the tray is the ones no Concept points at.** Deleting any branch puts a Loose
   topic in it back in the tray by itself, still its maker's. Removing a Bridge is the Owner's, and its asker's while
   nothing on it has been explored.
