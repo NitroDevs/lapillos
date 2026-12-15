@@ -62,6 +62,8 @@ public sealed class JourneySharingTests : IAsyncDisposable
         // Words from a reply become a topic on the map, which is adding to the journey. The reply is m2, the second
         // message kept in a new app: the one to what the route above said.
         new(HttpMethod.Post, $"/api/journeys/{id}/concepts/{root}/chat/topic", new { words = "Basalt", entry = "m2" }, JourneyAccess.Edit),
+        // A journey started from a reply is the Person's own, and changes nothing here.
+        new(HttpMethod.Post, $"/api/journeys/{id}/concepts/{root}/chat/journey", new { words = "Basalt", entry = "m2" }, JourneyAccess.Read),
         new(HttpMethod.Delete, $"/api/journeys/{id}/concepts/{root}/chat", null, JourneyAccess.Read),
         new(HttpMethod.Get, $"/api/journeys/{id}/chats", null, JourneyAccess.Owner),
         new(HttpMethod.Get, $"/api/journeys/{id}/costs", null, JourneyAccess.Owner),
@@ -393,6 +395,47 @@ public sealed class JourneySharingTests : IAsyncDisposable
         await using var scope = app.Services.CreateAsyncScope();
         Assert.Equal(0, scope.ServiceProvider.GetRequiredService<LapillosDb>().Chats.Count(c => c.PersonId == beaId));
         Assert.Equal(0, (await GetJsonAsync(app.Client, others)).GetProperty("others").GetInt32());
+    }
+
+    [Fact]
+    public async Task A_journey_started_from_a_Chat_is_its_Persons_own_and_its_link_shows_only_to_those_who_may_read_it()
+    {
+        var app = await StartWithAdminAsync();
+        var bea = await AddPersonAsync(app, "Bea", "bea@example.com");
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        await ExploreAsync(app.Client, id, root);
+        await PutAsync(app.Client, $"/api/journeys/{id}/goal", new { goal = "How eruptions start" });
+        await ShareAsync(app.Client, id, "read");
+        string chat = $"/api/journeys/{id}/concepts/{root}/chat";
+        string said = await (await bea.PostAsJsonAsync(chat, new { message = "What cools fastest?" })).Content.ReadAsStringAsync();
+        string entry = said.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => JsonDocument.Parse(l).RootElement)
+            .Single(e => e.GetProperty("type").GetString() == "replied").GetProperty("reply").GetProperty("id").GetString()!;
+
+        var started = await GetJsonAsync(bea, $"{chat}/journey", new { words = "Pillow lava", entry });
+        string newId = started.GetProperty("link").GetProperty("journey").GetString()!;
+        var made = await GetJsonAsync(bea, $"/api/journeys/{newId}");
+
+        // Bea's own, private, and without Ada's goal, which is Ada's own words.
+        Assert.Equal(("owner", "private", "Bea"),
+            (made.GetProperty("access").GetString(), made.GetProperty("sharing").GetString(), made.GetProperty("owner").GetProperty("name").GetString()));
+        Assert.Equal(JsonValueKind.Null, made.GetProperty("goal").ValueKind);
+        Assert.Equal(HttpStatusCode.NotFound, (await app.Client.GetAsync($"/api/journeys/{newId}")).StatusCode);
+        // Ada can't read Bea's journey, so her map shows no link to it. Bea's does, both ways.
+        Assert.Equal(0, (await GetJsonAsync(app.Client, $"/api/journeys/{id}")).GetProperty("journeys").GetArrayLength());
+        var link = Assert.Single((await GetJsonAsync(bea, $"/api/journeys/{id}")).GetProperty("journeys").EnumerateArray());
+        Assert.Equal(("started", root, "Pillow lava"),
+            (link.GetProperty("way").GetString(), link.GetProperty("concept").GetString(), link.GetProperty("name").GetString()));
+        var back = Assert.Single(made.GetProperty("journeys").EnumerateArray());
+        Assert.Equal(("startedFrom", id, root, "Lava"),
+            (back.GetProperty("way").GetString(), back.GetProperty("journey").GetString(), back.GetProperty("journeyConcept").GetString(),
+            back.GetProperty("name").GetString()));
+
+        // Once Bea shares it, Ada sees the link too.
+        await ShareAsync(bea, newId, "read");
+        Assert.Equal(1, (await GetJsonAsync(app.Client, $"/api/journeys/{id}")).GetProperty("journeys").GetArrayLength());
+        // A Person can only start a journey from their own Chat's replies.
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await app.Client.PostAsJsonAsync($"{chat}/journey", new { words = "Pillow lava", entry })).StatusCode);
     }
 
     private async Task<RunningApp> StartWithAdminAsync(params string[] more)

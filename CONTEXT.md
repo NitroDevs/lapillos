@@ -48,6 +48,10 @@ A conversation beside the map about one Concept, private to the Person who has i
 Concept. Unlike a Question, nothing said in it joins the Concept's text, and it stays out of the journey file, the public
 link and search. Each of its messages is a Chat Entry, said by the reader or by the model.
 
+**Journey Link**:
+Where a journey was started from: a Concept in another journey, from words in a reply in a Person's Chat there. It shows
+only to those who may read both journeys, and stays out of journey files.
+
 **Highlight**:
 Words the reader selects in a Concept's text to make a Concept of. The AI names what they stand for. If the map has
 that Concept already, they lead there by a Cross-link. They stay marked in the text, and lead to it from then on.

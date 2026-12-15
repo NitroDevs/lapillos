@@ -227,6 +227,13 @@ may chat, including on a journey shared only to read; a public link can't.
   naming call, counted as part of the Chat, names the topic and picks the explored Concept it fits under best, which may
   be another than the one the Chat is about. It joins the map Unexplored there, with the Origin Chat, and leads to the
   Concept the map has when it has one by that name. A note below the reply says where it went, with Explore it now.
+- **A journey from a reply:** select words in a reply to start a journey of your own from them, apart from this map.
+  Anyone who may chat may, even on a journey shared only to read, as it changes nothing in this one. One naming call,
+  counted as part of the Chat, names its Start. The new journey takes this journey's Sources, as far as you may use
+  them, and its goal when this journey is yours; it is tied to the Source item this Concept, or the nearest Concept
+  above it, is tied to. Its Start is written straight away in the background, so it is ready to read when you open it,
+  and costs what exploring a Start costs. The same words started from the same Concept again lead to the journey they
+  started. See [Journeys started from a Chat](#journeys-started-from-a-chat).
 - **What is kept:** both messages, once the reply is whole. A reply that fails, or is stopped by the time limit, keeps
   nothing, and the message goes back in the box. A reply still being written when the reader moves on carries on, and
   is there when they come back.
@@ -241,6 +248,7 @@ may chat, including on a journey shared only to read; a public link can't.
 | `POST .../chat` with `{message}` | Says something, at most 2,000 characters, and streams the reply as NDJSON: `text` chunks, then `replied` with both messages as kept, then `done`, or `error`. `409` while a reply is being written in this Chat, or before the Concept is explored |
 | `PUT .../chat/sources` with `{on}` | Turns drawing on Sources on or off for the Person's own Chat there. `204` |
 | `POST .../chat/topic` with `{entry, words}` | Makes `words`, at most 1,000 characters, selected in the reply `entry`, a topic on the map. `200` with `topic`, the Concept, and `under`, `{id, name}` of the one it went under; `404` for no such reply of the Person's own; `502` with `message` when the AI fails or names nothing new. Needs edit access |
+| `POST .../chat/journey` with `{entry, words}` | Starts a journey of the Person's own from `words`, at most 1,000 characters, selected in the reply `entry`, and writes its Start in the background. `200` with `link`, as in a journey's `journeys` below, and `started`, false when these words had started a journey from here before and it was found again; `404` for no such reply of the Person's own; `502` with `message` when the AI fails. Counts twice against the writing limit, for the name and the Start |
 | `DELETE .../chat` | Clears the Person's own Chat there, for good. `409` while a reply is being written |
 | `GET /api/journeys/{id}/chats` | `{others}`: how many People other than the owner have said something in a Chat in the journey. Owner only |
 
@@ -252,9 +260,34 @@ In the web app:
   close button. Chat on the card closes it too.
 - **Replies are markdown, without links or images**, as the card's text is. A reply's citations are small numbers, and
   "Drawn from 2 passages" below it lists them, each with a link to its page.
-- **Selecting words in a reply** shows Explore "…" below it, for anyone who may add to the journey.
+- **Selecting words in a reply** shows Explore "…" below it, for anyone who may add to the journey, and Start a journey
+  from "…" for anyone who may chat. Starting one says "Started a journey: Pillow lava" below the reply, with Open it,
+  and doesn't leave the map.
 - **Clear chat…** asks first, as it can't be undone.
 - **Delete journey** says "2 other people have Chats in it, which go too." when they do.
+
+## Journeys started from a Chat
+
+A journey started from words in a Chat is linked to the Concept it came from, both ways: that Concept leads to it, and
+its Start leads back. A link shows only to a Person who may read the journeys at both ends. The new journey is private
+to whoever started it until they share it, so until then only they see the link; once they share it, everyone who may
+read both sees it, and so knows it came from a Chat at that Concept. Deleting either journey, or the Concept, takes the
+link away and leaves the other journey as it is. Links are kept in the database only: a journey's file doesn't carry
+them, and the public link doesn't show them.
+
+A journey has `journeys`: its links that the reader may follow, each with `way` (`started`, a journey started from one of
+this journey's Concepts, or `startedFrom`, where this journey was started), `concept` (the Concept here it is at: the
+one it was started from, or this journey's Start), `journey` (the other journey's id), `journeyConcept` (the Concept to
+open there: its Start, or the one this journey was started from), `name` (that Concept's name) and `at`. Empty when
+there are none.
+
+In the web app:
+
+- **A Concept a journey was started from** has a small mark on the map, and "Journeys started here" on its card, listing
+  each by name; each opens that journey at its Start.
+- **A journey started from a Chat** has "Started from Lava, in Volcanoes" on its Start's card, opening that journey at
+  that Concept.
+- **The library** needs nothing new: the new journey is in Mine like any other.
 
 ## Default Sources
 

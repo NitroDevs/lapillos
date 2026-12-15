@@ -29,8 +29,9 @@ public static class DataVersion
     /// Version 19 keeps a Section's sound, film and documents, and version 20 each Person's default Sources.
     /// Version 21 keeps each journey's goal, in the database and in its file, and version 22 who locked it for editing.
     /// Version 23 keeps each Person's Chats, in the database only, and version 24 the Passages each reply in them cites.
+    /// Version 25 keeps which journey was started from which Concept's Chat, in the database only.
     /// </summary>
-    public const int Current = 24;
+    public const int Current = 25;
 }
 
 /// <summary>One step from a version of the database to the next. It is run on a copy, which replaces the database only

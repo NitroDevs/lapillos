@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Lapillos.Migrations;
 
 /// <inheritdoc />
-public partial class _20261215004105_CreateJourneys : Migration
+public partial class _20261215010640_CreateJourneys : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -333,6 +333,47 @@ public partial class _20261215004105_CreateJourneys : Migration
             });
 
         migrationBuilder.CreateTable(
+            name: "JourneyLinks",
+            columns: table => new
+            {
+                Id = table.Column<int>(type: "INTEGER", nullable: false)
+                    .Annotation("Sqlite:Autoincrement", true),
+                FromJourneyId = table.Column<Guid>(type: "TEXT", nullable: false),
+                FromConceptId = table.Column<int>(type: "INTEGER", nullable: false),
+                ToJourneyId = table.Column<Guid>(type: "TEXT", nullable: false),
+                PersonId = table.Column<Guid>(type: "TEXT", nullable: false),
+                At = table.Column<DateTime>(type: "TEXT", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_JourneyLinks", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_JourneyLinks_Concepts_FromConceptId",
+                    column: x => x.FromConceptId,
+                    principalTable: "Concepts",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_JourneyLinks_Journeys_FromJourneyId",
+                    column: x => x.FromJourneyId,
+                    principalTable: "Journeys",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_JourneyLinks_Journeys_ToJourneyId",
+                    column: x => x.ToJourneyId,
+                    principalTable: "Journeys",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_JourneyLinks_People_PersonId",
+                    column: x => x.PersonId,
+                    principalTable: "People",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
+            });
+
+        migrationBuilder.CreateTable(
             name: "ModelCalls",
             columns: table => new
             {
@@ -588,7 +629,7 @@ public partial class _20261215004105_CreateJourneys : Migration
                     principalTable: "Sections",
                     principalColumn: "Id",
                     onDelete: ReferentialAction.Cascade);
-        });
+            });
 
         migrationBuilder.InsertData(
             table: "People",
@@ -681,6 +722,27 @@ public partial class _20261215004105_CreateJourneys : Migration
             name: "IX_Invites_UsedById",
             table: "Invites",
             column: "UsedById");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_JourneyLinks_FromConceptId",
+            table: "JourneyLinks",
+            column: "FromConceptId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_JourneyLinks_FromJourneyId",
+            table: "JourneyLinks",
+            column: "FromJourneyId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_JourneyLinks_PersonId",
+            table: "JourneyLinks",
+            column: "PersonId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_JourneyLinks_ToJourneyId",
+            table: "JourneyLinks",
+            column: "ToJourneyId",
+            unique: true);
 
         migrationBuilder.CreateIndex(
             name: "IX_JourneyReadings_PersonId",
@@ -844,6 +906,9 @@ public partial class _20261215004105_CreateJourneys : Migration
 
         migrationBuilder.DropTable(
             name: "Invites");
+
+        migrationBuilder.DropTable(
+            name: "JourneyLinks");
 
         migrationBuilder.DropTable(
             name: "JourneyReadings");

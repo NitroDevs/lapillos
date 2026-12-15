@@ -15,7 +15,7 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261215004105_CreateJourneys";
+    public override string LastMigrationId => "20261215010640_CreateJourneys";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -292,6 +292,41 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                 b.HasIndex("UsedById");
 
                 b.ToTable("Invites");
+            });
+
+        modelBuilder.Entity("Lapillos.JourneyLink", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("At")
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("FromConceptId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("FromJourneyId")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("PersonId")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("ToJourneyId")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("FromConceptId");
+
+                b.HasIndex("FromJourneyId");
+
+                b.HasIndex("PersonId");
+
+                b.HasIndex("ToJourneyId")
+                    .IsUnique();
+
+                b.ToTable("JourneyLinks");
             });
 
         modelBuilder.Entity("Lapillos.JourneyReading", b =>
@@ -883,6 +918,33 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("UsedById")
                     .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("Lapillos.JourneyLink", b =>
+            {
+                b.HasOne("Lapillos.Concept", null)
+                    .WithMany()
+                    .HasForeignKey("FromConceptId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Lapillos.KnowledgeJourney", null)
+                    .WithMany()
+                    .HasForeignKey("FromJourneyId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Lapillos.Person", null)
+                    .WithMany()
+                    .HasForeignKey("PersonId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Lapillos.KnowledgeJourney", null)
+                    .WithMany()
+                    .HasForeignKey("ToJourneyId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Lapillos.JourneyReading", b =>

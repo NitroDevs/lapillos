@@ -75,7 +75,7 @@ public record JourneyView(
     IReadOnlyList<string>? Sources = null, Guid? ReaderId = null, OwnerView? Owner = null,
     [property: JsonConverter(typeof(CamelCaseEnum<JourneyAccess>))] JourneyAccess Access = JourneyAccess.Owner,
     [property: JsonConverter(typeof(CamelCaseEnum<Sharing>))] Sharing Sharing = Sharing.Private, PublicLinkView? PublicLink = null,
-    DateTime? ArchivedAt = null, string? Goal = null, JourneyLockView? Lock = null);
+    DateTime? ArchivedAt = null, string? Goal = null, JourneyLockView? Lock = null, IReadOnlyList<JourneyLinkView>? Journeys = null);
 /// <param name="Writing">True until everything asked for has been written and saved, Related Topics included.</param>
 /// <param name="Reader">The reader who thought of it, when one was named.</param>
 /// <param name="ReaderId">The Person who thought of it. Empty for the AI's, and in a journey imported from a file.</param>
@@ -353,6 +353,7 @@ public static class JourneyEndpoints
             var view = View.Of(journey, me, new OwnerView(journey.OwnerId, names.GetValueOrDefault(journey.OwnerId, ""))) with
             {
                 Lock = await JourneyLocks.ViewAsync(db, JourneyLocks.Of(journey, time.GetUtcNow().UtcDateTime), ct),
+                Journeys = await JourneyLinks.ViewAsync(db, id, me.Id, ct),
             };
             // Only the owner sees the public link: it is theirs to give out or turn off.
             if (journey.OwnerId == me.Id && journey is { PublicToken: { } token, PublicSince: { } since })

@@ -135,6 +135,15 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
             return JsonSerializer.Serialize(
                 new RelatedTopic(words, "You highlighted it"), JsonSerializerOptions.Web);
         }
+        // Words to start a journey from are its name, as highlighted words are.
+        if (Regex.Match(input, @"Words to start a journey from:\s*<words>\s*(.+?)\s*</words>", RegexOptions.Singleline, TimeSpan.FromSeconds(1))
+            is { Success: true } starting)
+        {
+            return JsonSerializer.Serialize(new
+            {
+                name = MapLimits.Line(starting.Groups[1].Value, MapLimits.Name) ?? Topics.Last(t => !taken.Contains(t)),
+            }, JsonSerializerOptions.Web);
+        }
         // Words from a Chat are their own name, as highlighted words are, and go under the Concept the Chat is about.
         if (Regex.Match(input, @"Words from the chat:\s*<words>\s*(.+?)\s*</words>", RegexOptions.Singleline, TimeSpan.FromSeconds(1))
             is { Success: true } chatted)
