@@ -20,7 +20,35 @@ export interface JourneyCostsView {
   total: CostView;
   concepts: { conceptId: string; cost: CostView }[];
   models: ModelCostView[];
+  /** By kind of request, the dearest first. A kind is null for calls recorded without one. */
+  kinds?: { kind: RequestKind | null; cost: CostView }[];
 }
+
+export type RequestKind =
+  | "explore"
+  | "tellMeMore"
+  | "moreTopics"
+  | "question"
+  | "ownTopic"
+  | "highlight"
+  | "refresh"
+  | "picture"
+  | "chat"
+  | "chatTopic";
+
+/** What each kind of request is called in Costs. */
+export const KIND_LABELS: Record<RequestKind, string> = {
+  explore: "Explore",
+  tellMeMore: "Tell me more",
+  moreTopics: "More topics",
+  question: "Questions",
+  ownTopic: "Topics of their own",
+  highlight: "Highlights",
+  refresh: "Writing afresh",
+  picture: "Pictures",
+  chat: "Chat replies",
+  chatTopic: "Topics named from a Chat",
+};
 
 /** What one Person's own requests have cost, in every journey. */
 export interface MyCostsView {

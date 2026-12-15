@@ -11,7 +11,10 @@ import {
   LONGEST_CHAT_WORDS,
   setChatSources,
   type ChatEntryView,
+  startChatJourney,
+  type ChatJourneyView,
   type ChatTopicView,
+  type JourneyLinkView,
   type PassageView,
 } from "./ai";
 import { remarkCitations, safeLink } from "./citations";
@@ -27,6 +30,10 @@ interface ChatPanelProps {
   canAdd: boolean;
   /** Told once words from a reply are on the map, to show it there. */
   onAdded: (made: ChatTopicView) => Promise<void>;
+  /** Told once words from a reply have started a journey, to show its link here. */
+  onStartedJourney: (link: JourneyLinkView) => void;
+  /** Opens another journey at one of its Concepts. */
+  onOpenJourney: (journeyId: string, conceptId: string) => void;
   /** Opens a Concept, exploring it if it has no text yet. */
   onOpen: (id: string) => void;
   /** Closes the panel, and goes back to the text. */
@@ -49,7 +56,9 @@ interface Picked {
 type Made =
   | { entry: string; adding: string }
   | { entry: string; made: ChatTopicView }
-  | { entry: string; error: string };
+  | { entry: string; error: string }
+  | { entry: string; starting: string }
+  | { entry: string; journey: ChatJourneyView };
 
 /**
  * The reader's own Chat about the open Concept, beside the map. Nobody else sees it, and nothing said in it joins the
@@ -61,6 +70,8 @@ export function ChatPanel({
   hasSources,
   canAdd,
   onAdded,
+  onStartedJourney,
+  onOpenJourney,
   onOpen,
   onClose,
 }: ChatPanelProps) {
@@ -173,9 +184,9 @@ export function ChatPanel({
     }
   };
 
-  // Words selected within one reply can become a topic; anything else selected lets go of them.
+  // Words selected within one reply can become a topic, or start a journey; anything else selected lets go of them.
   const notice = () => {
-    if (!canAdd || pending) return;
+    if (pending) return;
     const selection = document.getSelection();
     const words = selection?.toString().replace(/\s+/g, " ").trim() ?? "";
     const range =
@@ -213,6 +224,30 @@ export function ChatPanel({
           e instanceof ConceptError
             ? e.message
             : "That couldn't be put on the map.",
+      });
+    }
+  };
+
+  const startJourney = async ({ entry, words }: Picked) => {
+    setPicked(null);
+    setMade({ entry, starting: words });
+    document.getSelection()?.removeAllRanges();
+    try {
+      const journey = await startChatJourney(
+        journeyId,
+        concept.id,
+        entry,
+        words,
+      );
+      onStartedJourney(journey.link);
+      setMade({ entry, journey });
+    } catch (e) {
+      setMade({
+        entry,
+        error:
+          e instanceof ConceptError
+            ? e.message
+            : "A journey couldn't be started from that.",
       });
     }
   };
@@ -277,8 +312,9 @@ export function ChatPanel({
           <p className="chat-empty">
             Ask about {concept.name}, go deeper, or wander off somewhere else.
             Nothing said here joins its text.
-            {canAdd &&
-              " Select words in a reply to explore them as a Concept of their own."}
+            {canAdd
+              ? " Select words in a reply to explore them as a Concept of their own, or start a journey from them."
+              : " Select words in a reply to start a journey of your own from them."}
           </p>
         ) : null}
         {messages?.map((m) => (
@@ -290,15 +326,32 @@ export function ChatPanel({
             passages={m.passages}
           >
             {picked?.entry === m.id && (
-              <button
-                className="chat-explore"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => void addTopic(picked)}
-              >
-                Explore “{shortened(picked.words)}”
-              </button>
+              <div className="chat-picked">
+                {canAdd && (
+                  <button
+                    className="chat-explore"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => void addTopic(picked)}
+                  >
+                    Explore “{shortened(picked.words)}”
+                  </button>
+                )}
+                <button
+                  className="chat-explore journey"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => void startJourney(picked)}
+                >
+                  Start a journey from this
+                </button>
+              </div>
             )}
-            {made?.entry === m.id && <MadeNote made={made} onOpen={onOpen} />}
+            {made?.entry === m.id && (
+              <MadeNote
+                made={made}
+                onOpen={onOpen}
+                onOpenJourney={onOpenJourney}
+              />
+            )}
           </Said>
         ))}
         {pending && (
@@ -391,10 +444,41 @@ const shortened = (words: string) =>
 function MadeNote({
   made,
   onOpen,
+  onOpenJourney,
 }: {
   made: Made;
   onOpen: (id: string) => void;
+  onOpenJourney: (journeyId: string, conceptId: string) => void;
 }) {
+  if ("starting" in made)
+    return (
+      <p className="chat-made" role="status">
+        Starting a journey from “{shortened(made.starting)}”…
+      </p>
+    );
+  if ("journey" in made) {
+    const { link, started } = made.journey;
+    return (
+      <p className="chat-made" role="status">
+        {started ? (
+          <>
+            Started a journey: <strong>{link.name}</strong>. Its Start is being
+            written.
+          </>
+        ) : (
+          <>
+            <strong>{link.name}</strong> was started from here before.
+          </>
+        )}{" "}
+        <button
+          className="link"
+          onClick={() => onOpenJourney(link.journey, link.journeyConcept)}
+        >
+          Open it
+        </button>
+      </p>
+    );
+  }
   if ("adding" in made)
     return (
       <p className="chat-made" role="status">

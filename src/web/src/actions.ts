@@ -1,5 +1,10 @@
 import { createContext } from "react";
-import type { Details, HighlightView, VersionView } from "./ai";
+import type {
+  Details,
+  HighlightView,
+  JourneyLinkView,
+  VersionView,
+} from "./ai";
 import type { Asking } from "./journey";
 
 // In its own file so that hot reloading a component doesn't replace the context.
@@ -45,5 +50,9 @@ export interface StoneActions {
   restore: (id: string, version: number) => void;
   /** Every Version of the text, newest first. */
   versionsOf: (id: string) => Promise<VersionView[]>;
+  /** Journeys started from a Chat here, and the one this was started from, as far as the reader may read them. */
+  journeyLinks: JourneyLinkView[];
+  /** Opens another journey at one of its Concepts. */
+  openJourney: (journeyId: string, conceptId: string) => void;
 }
 export const StoneActionsContext = createContext<StoneActions>(null!);

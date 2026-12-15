@@ -42,9 +42,10 @@ public enum JourneyLinkWay
 /// The Concept to open in the other journey: its Start, or the Concept this journey was started from.
 /// </param>
 /// <param name="Name">That Concept's name.</param>
+/// <param name="JourneyName">The other journey's name: its Start's.</param>
 public record JourneyLinkView(
     [property: JsonConverter(typeof(CamelCaseEnum<JourneyLinkWay>))] JourneyLinkWay Way, string Concept, Guid Journey,
-    string JourneyConcept, string Name, DateTime At);
+    string JourneyConcept, string Name, DateTime At, string JourneyName = "");
 
 /// <summary>A journey started from words in a Chat's reply, which is being written in the background.</summary>
 /// <param name="Link">The link the journey the Chat is in now shows.</param>
@@ -73,13 +74,17 @@ public static class JourneyLinks
             where EF.Property<Guid>(root, "JourneyId") == journeyId && EF.Property<int?>(root, "ParentId") == null
             from at in db.Set<Concept>()
             where at.Id == l.FromConceptId
-            select new { RootId = root.Id, l.FromJourneyId, l.FromConceptId, at.Name, l.At }).ToListAsync(ct);
+            from otherRoot in db.Set<Concept>()
+            where EF.Property<Guid>(otherRoot, "JourneyId") == l.FromJourneyId && EF.Property<int?>(otherRoot, "ParentId") == null
+            select new { RootId = root.Id, l.FromJourneyId, l.FromConceptId, at.Name, l.At, JourneyName = otherRoot.Name })
+            .ToListAsync(ct);
         return
         [
             .. from.Select(l => new JourneyLinkView(
-                JourneyLinkWay.StartedFrom, View.Id(l.RootId), l.FromJourneyId, View.Id(l.FromConceptId), l.Name, l.At)),
+                JourneyLinkWay.StartedFrom, View.Id(l.RootId), l.FromJourneyId, View.Id(l.FromConceptId), l.Name, l.At,
+                l.JourneyName)),
             .. started.Select(l => new JourneyLinkView(
-                JourneyLinkWay.Started, View.Id(l.FromConceptId), l.ToJourneyId, View.Id(l.RootId), l.Name, l.At)),
+                JourneyLinkWay.Started, View.Id(l.FromConceptId), l.ToJourneyId, View.Id(l.RootId), l.Name, l.At, l.Name)),
         ];
     }
 }

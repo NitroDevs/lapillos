@@ -283,13 +283,19 @@ them, and the public link doesn't show them.
 A journey has `journeys`: its links that the reader may follow, each with `way` (`started`, a journey started from one of
 this journey's Concepts, or `startedFrom`, where this journey was started), `concept` (the Concept here it is at: the
 one it was started from, or this journey's Start), `journey` (the other journey's id), `journeyConcept` (the Concept to
-open there: its Start, or the one this journey was started from), `name` (that Concept's name) and `at`. Empty when
-there are none.
+open there: its Start, or the one this journey was started from), `name` (that Concept's name), `journeyName` (the other
+journey's name, its Start's) and `at`. Empty when there are none.
 
 In the web app:
 
-- **A Concept a journey was started from** has a small mark on the map, and "Journeys started here" on its card, listing
-  each by name; each opens that journey at its Start.
+- **In a Chat**, selecting words in a reply offers "Start a journey from this" beside "Explore", and to those who can
+  only read, alone. A note under the reply says the journey was started, or was started from these words before, with
+  "Open it".
+- **On the map**, a stone joined to another journey has two blue ripples round it, as from a stone dropped in water: a
+  Concept a journey was started from, marked ↗ (with a count when there are several), and the Start of a journey
+  started from a Chat, marked ↙.
+- **A Concept a journey was started from** has "Journeys started here" on its card, listing each by name; each opens
+  that journey at its Start.
 - **A journey started from a Chat** has "Started from Lava, in Volcanoes" on its Start's card, opening that journey at
   that Concept.
 - **The library** needs nothing new: the new journey is in Mine like any other.

@@ -25,6 +25,7 @@ import {
   sameName,
   unlockJourney,
   type ConceptDeletion,
+  type JourneyLinkView,
   type JourneyLock,
   type JourneyView,
   type Sharing,
@@ -57,6 +58,8 @@ import { StoneNode, type CardLink, type StoneNodeType } from "./StoneNode";
 const nodeTypes = { stone: StoneNode };
 const NO_LINKS: CardLink[] = [];
 const NO_TOPICS: Concept[] = [];
+const NO_JOURNEY_LINKS: JourneyLinkView[] = [];
+const ignoreJourney = () => {};
 
 /** A screen with no room for anything beside the card, such as a phone's: the card fills it. */
 const isSmall = () => innerWidth < 720 || innerHeight < 500;
@@ -104,6 +107,8 @@ interface CanvasProps {
   onNew: () => void;
   /** Called once the journey has been deleted. */
   onDeleted: () => void;
+  /** Opens another journey at one of its Concepts. A public link has none to open. */
+  onOpenJourney?: (journeyId: string, conceptId: string) => void;
 }
 
 export function Canvas(props: CanvasProps) {
@@ -120,6 +125,7 @@ function JourneyMap({
   onLeave,
   onNew,
   onDeleted,
+  onOpenJourney = ignoreJourney,
 }: CanvasProps) {
   /** The AI models dialog, when open: true when the reader opened it, or why writing ran out of credit. */
   const [models, setModels] = useState<RanOut | true | null>(null);
@@ -140,6 +146,9 @@ function JourneyMap({
   const isOwner = access === "owner";
   /** Who locked the journey for editing, while it holds. */
   const [lock, setLock] = useState<JourneyLock | null>(saved.lock ?? null);
+  const [journeyLinks, setJourneyLinks] = useState<JourneyLinkView[]>(
+    saved.journeys ?? NO_JOURNEY_LINKS,
+  );
   const [lockError, setLockError] = useState<string | null>(null);
   const [confirmingUnlock, setConfirmingUnlock] = useState(false);
   const holdsLock = !!lock && lock.by.id === saved.readerId;
@@ -399,7 +408,9 @@ function JourneyMap({
   /** Loads the journey again, for a lock taken or let go elsewhere, and what was written meanwhile. */
   const reload = useCallback(async () => {
     try {
-      setLock((await catchUp()).lock ?? null);
+      const view = await catchUp();
+      setLock(view.lock ?? null);
+      setJourneyLinks(view.journeys ?? NO_JOURNEY_LINKS);
     } catch {
       // It is loaded again on the next look, or the next refusal.
     }
@@ -667,6 +678,8 @@ function JourneyMap({
       refresh: (id) => void refresh(id),
       restore: (id, version) => void restore(id, version),
       versionsOf,
+      journeyLinks,
+      openJourney: onOpenJourney,
     }),
     [
       ask,
@@ -683,6 +696,8 @@ function JourneyMap({
       versionsOf,
       setCursor,
       setHover,
+      journeyLinks,
+      onOpenJourney,
     ],
   );
 
@@ -1058,6 +1073,16 @@ function JourneyMap({
             onAdded={async () => {
               await catchUp();
             }}
+            onStartedJourney={(link) =>
+              setJourneyLinks((all) =>
+                all.some(
+                  (l) => l.way === link.way && l.journey === link.journey,
+                )
+                  ? all
+                  : [...all, link],
+              )
+            }
+            onOpenJourney={onOpenJourney}
             onOpen={(id) => handlers.current.open(id)}
             onClose={closeChat}
           />

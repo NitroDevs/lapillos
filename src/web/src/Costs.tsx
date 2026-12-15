@@ -8,6 +8,7 @@ import {
 import { writerLabel } from "./citations";
 import { useIsAdmin, useSignedIn } from "./SignIn";
 import {
+  KIND_LABELS,
   money,
   priced,
   tokens,
@@ -106,6 +107,7 @@ export function Costs({ onClose, journey = null }: Props) {
                   </tbody>
                 </table>
               )}
+              <ByKind kinds={journeyCosts.kinds ?? []} />
               <ByModel models={journeyCosts.models} />
             </>
           ) : (
@@ -192,6 +194,27 @@ function ByPerson({ people }: { people: PersonCostView[] }) {
             </th>
             <td>{priced(p.thisMonth)}</td>
             <td>{priced(p.total)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** What each kind of request has cost, as the server orders them, the dearest first. */
+function ByKind({ kinds }: { kinds: NonNullable<JourneyCostsView["kinds"]> }) {
+  const shown = kinds.filter((k) => k.cost.calls > 0);
+  if (shown.length === 0) return null;
+  return (
+    <table>
+      <caption>By kind of request</caption>
+      <tbody>
+        {shown.map((k) => (
+          <tr key={k.kind ?? ""}>
+            <th scope="row">
+              {k.kind ? (KIND_LABELS[k.kind] ?? k.kind) : "Other"}
+            </th>
+            <td>{priced(k.cost)}</td>
           </tr>
         ))}
       </tbody>

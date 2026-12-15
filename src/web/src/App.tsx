@@ -148,6 +148,7 @@ export function App() {
             history.replaceState(null, "", libraryAddress.current);
             void followAddress();
           }}
+          onOpenJourney={(id, conceptId) => go(addressOf(id, conceptId))}
         />
       )}
       {(!journey || leaving) && library && (

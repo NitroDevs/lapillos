@@ -113,6 +113,49 @@ test("a Chat can draw on Sources, and words in a reply go on the map", async ({
   ).toBeChecked();
 });
 
+test("words in a reply start a journey of their own, linked both ways", async ({
+  page,
+}) => {
+  const name = `Pumice ${unique()}`;
+  await startJourney(page, name);
+  await card(page).getByRole("button", { name: "Chat", exact: true }).click();
+  const chat = page.getByRole("complementary", { name: `Chat about ${name}` });
+  const box = chat.getByLabel(`Say something about ${name}`);
+  await box.fill("Where does it float?");
+  await box.press("Enter");
+  // Words can be picked once the reply is whole, when the chat can be cleared.
+  await expect(chat.getByRole("button", { name: "Clear chat…" })).toBeVisible();
+  const log = chat.getByRole("log");
+  await log.getByText(/^The scripted model chats about/).evaluate((p) => {
+    const text = p.firstChild!;
+    const at = text.textContent!.indexOf("scripted model");
+    const range = document.createRange();
+    range.setStart(text, at);
+    range.setEnd(text, at + "scripted model".length);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
+    p.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+  });
+
+  await chat.getByRole("button", { name: "Start a journey from this" }).click();
+  await expect(chat.getByRole("status")).toContainText(
+    "Started a journey: Scripted model.",
+  );
+  // The card it was started from lists it, without loading the journey again.
+  const startedHere = card(page).locator(".journey-links");
+  await expect(startedHere).toContainText("Journeys started here");
+
+  await startedHere.getByRole("button", { name: "Scripted model" }).click();
+  await expect(card(page).getByRole("heading", { level: 1 })).toHaveText(
+    "Scripted model",
+  );
+  await expect(card(page).getByRole("status")).toHaveText("Reading");
+  const back = card(page).locator(".journey-links");
+  await expect(back).toContainText(`Started from ${name}`);
+  await back.getByRole("button", { name }).click();
+  await expect(card(page).getByRole("heading", { level: 1 })).toHaveText(name);
+});
+
 test("a journey shared to read can still be chatted about", async ({
   page,
 }) => {

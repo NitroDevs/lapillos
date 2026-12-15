@@ -232,6 +232,8 @@ public sealed class ChatTests : IAsyncDisposable
         Assert.Equal(("startedFrom", id, root, "Lava"),
             (back.GetProperty("way").GetString(), back.GetProperty("journey").GetString(), back.GetProperty("journeyConcept").GetString(),
             back.GetProperty("name").GetString()));
+        // Each end names the other journey, so that "Started from Lava, in Lava" can be shown.
+        Assert.Equal(("Pillow lava", "Lava"), (link.GetProperty("journeyName").GetString(), back.GetProperty("journeyName").GetString()));
         Assert.Single((await client.GetFromJsonAsync<JsonElement>($"/api/journeys/{id}")).GetProperty("journeys").EnumerateArray());
         // Nothing in the first journey's file says so.
         Assert.DoesNotContain(newId, await client.GetStringAsync($"/api/journeys/{id}/export"));

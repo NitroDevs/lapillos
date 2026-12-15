@@ -801,6 +801,30 @@ button:disabled {
   outline: 3px solid var(--basalt);
   outline-offset: 4px;
 }
+/* A journey was started here, or this one was started elsewhere: ripples spread round the stone, in the colour of
+   links, as from a stone dropped into water. Each ring is a gap of ground laid over a wider ring of colour. */
+.stone[data-journeys]:not([data-open]) {
+  --ripples:
+    0 0 0 5px var(--ash), 0 0 0 7.5px rgb(44 85 144 / 0.6),
+    0 0 0 12px var(--ash), 0 0 0 14px rgb(44 85 144 / 0.28);
+  box-shadow:
+    var(--ripples),
+    0 10px 18px -13px rgb(37 43 41 / 0.7);
+}
+.stone[data-journeys]:not([data-open]):has(:hover) {
+  box-shadow:
+    var(--ripples),
+    0 16px 22px -13px rgb(37 43 41 / 0.75);
+}
+/* The cursor's outline goes round the ripples, not over them. */
+.stone[data-journeys][data-cursor]:not([data-open]) {
+  outline-offset: 18px;
+}
+.stone[data-journeys][data-dimmed]:not(:has(:hover)) {
+  box-shadow:
+    0 0 0 5px var(--ash),
+    0 0 0 7px rgb(44 85 144 / 0.25);
+}
 
 /* Unexplored: an empty outline where a stone could be. */
 .stone[data-status="Unexplored"] {
@@ -954,6 +978,26 @@ button:disabled {
   fill: none;
   stroke: currentColor;
   stroke-width: 1.6;
+}
+.journey-mark {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: clamp(12px, calc(10px / var(--zoom)), 22px);
+  font-weight: 650;
+  line-height: 1;
+  color: var(--link);
+}
+.stone[data-tone="0"] .journey-mark {
+  color: #a9c3e8;
+}
+.journey-mark svg {
+  width: 1.1em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .grit i {
   width: 9px;
@@ -1216,6 +1260,37 @@ button:disabled {
   list-style: none;
 }
 .links button {
+  padding: 0;
+  font-weight: 650;
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* Other journeys this one is joined to, from a Chat: a way off this map, so set apart from Cross-links. */
+.journey-links {
+  padding: 14px 22px 16px;
+  border-radius: 20px 24px 18px 22px;
+  box-shadow: inset 0 0 0 1.5px #e2e9f2;
+  font-size: 15.5px;
+  line-height: 1.5;
+}
+.journey-links p {
+  margin: 0;
+}
+.journey-links h2 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 680;
+}
+.journey-links p + h2 {
+  margin-top: 10px;
+}
+.text .journey-links ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.journey-links button {
   padding: 0;
   font-weight: 650;
   color: var(--link);
@@ -3555,6 +3630,17 @@ button:disabled {
   font: 500 14px var(--sans);
   overflow-wrap: anywhere;
   text-align: left;
+}
+.chat-picked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+}
+/* Starting a journey takes the words away from this map, so it is the quieter of the two. */
+.chat-explore.journey {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--basalt);
+  color: var(--basalt);
 }
 .chat-made {
   margin: 6px 0 0;

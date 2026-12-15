@@ -192,6 +192,8 @@ export interface JourneyView {
   goal?: string | null;
   /** Who locked it for editing, while the lock holds. Null when nobody has. */
   lock?: JourneyLock | null;
+  /** Journeys started from a Chat here, and the one this was started from, as far as the reader may read them. */
+  journeys?: JourneyLinkView[] | null;
 }
 
 /** A lock on a journey: until it is let go or runs out, only its holder may change the journey. */
@@ -413,6 +415,31 @@ export interface ChatTopicView {
   /** New and Unexplored, or a Concept the map had by that name. */
   topic: ConceptView;
   under: { id: string; name: string };
+}
+
+/**
+ * A link between this journey and another started from a Chat in one of them. `started`: a journey was started from
+ * `concept` here. `startedFrom`: this journey was, and `concept` is its Start.
+ */
+export interface JourneyLinkView {
+  way: "started" | "startedFrom";
+  /** The Concept in this journey the link is at. */
+  concept: string;
+  /** The other journey. */
+  journey: string;
+  /** The Concept to open there: its Start, or the Concept this journey was started from. */
+  journeyConcept: string;
+  /** That Concept's name. */
+  name: string;
+  /** The other journey's name. */
+  journeyName: string;
+  at: string;
+}
+
+/** A journey started from words in a Chat's reply. `started` is false when those words had started one before. */
+export interface ChatJourneyView {
+  link: JourneyLinkView;
+  started: boolean;
 }
 
 type WireEvent =
@@ -1376,6 +1403,20 @@ export const addChatTopic = async (
 ): Promise<ChatTopicView> =>
   (
     await call(`${chatPath(journeyId, conceptId)}/topic`, {
+      method: "POST",
+      json: { entry, words },
+    })
+  ).json();
+
+/** Starts a journey of the reader's own from words in a reply in their Chat. Its Start is written in the background. */
+export const startChatJourney = async (
+  journeyId: string,
+  conceptId: string,
+  entry: string,
+  words: string,
+): Promise<ChatJourneyView> =>
+  (
+    await call(`${chatPath(journeyId, conceptId)}/journey`, {
       method: "POST",
       json: { entry, words },
     })

@@ -514,7 +514,7 @@ public partial class ConceptChat(
         }
 
         return new ChatJourneyView(new JourneyLinkView(
-            JourneyLinkWay.Started, View.Id(conceptId), started.Id, View.Id(started.Root), started.Root.Name, link.At), true);
+            JourneyLinkWay.Started, View.Id(conceptId), started.Id, View.Id(started.Root), started.Root.Name, link.At, started.Root.Name), true);
     }
 
     /// <summary>

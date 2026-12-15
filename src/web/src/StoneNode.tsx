@@ -17,6 +17,7 @@ import { StoneActionsContext } from "./actions";
 import {
   LONGEST_QUESTION,
   type AssetView,
+  type JourneyLinkView,
   type SectionView,
   type VersionView,
 } from "./ai";
@@ -125,7 +126,8 @@ const StoneFace = memo(function StoneFace(data: StoneData) {
   // An open Concept can be Unexplored when writing it failed. It still looks like a card.
   const isTopic = concept.status === "Unexplored" && !isOpen;
   const card = useLingering(isOpen, 260);
-  const { setHover } = useContext(StoneActionsContext);
+  const { setHover, journeyLinks } = useContext(StoneActionsContext);
+  const journeys = journeysAt(journeyLinks, concept.id);
   return (
     <div
       className="stone"
@@ -138,6 +140,7 @@ const StoneFace = memo(function StoneFace(data: StoneData) {
       data-cursor={isCursor || undefined}
       data-folded={folded || undefined}
       data-dimmed={dimmed || undefined}
+      data-journeys={journeys.out || journeys.in ? true : undefined}
       // Not onPointerEnter, which also fires when the map moves a stone under a pointer lying still.
       onPointerMove={() => setHover(concept.id)}
       onPointerLeave={() => setHover(null)}
@@ -228,6 +231,10 @@ function PebbleFace({
 }: StoneData) {
   const actions = useContext(StoneActionsContext);
   const isNew = concept.status === "Reading" && !concept.opened;
+  const { out: startedHere, in: startedFrom } = journeysAt(
+    actions.journeyLinks,
+    concept.id,
+  );
   // Through a public link nobody is reading as themself, and no names are given.
   const isYours =
     !actions.isPublic &&
@@ -258,7 +265,12 @@ function PebbleFace({
             ? `Explored ${ago(concept.exploredAt)}`
             : concept.summary}
       </span>
-      {(isNew || isYours || unexplored > 0 || crossLinks > 0) && (
+      {(isNew ||
+        isYours ||
+        unexplored > 0 ||
+        crossLinks > 0 ||
+        startedHere > 0 ||
+        startedFrom) && (
         <span className="marks">
           {isYours && (
             <span
@@ -298,6 +310,31 @@ function PebbleFace({
                 <circle cx="17" cy="9" r="2.4" />
               </svg>
               {crossLinks}
+            </span>
+          )}
+          {startedHere > 0 && (
+            <span
+              className="journey-mark"
+              role="img"
+              aria-label={`${startedHere} journey${startedHere > 1 ? "s" : ""} started here`}
+              title={`${startedHere === 1 ? "A journey was" : `${startedHere} journeys were`} started here`}
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M3 13L13 3M7 3h6v6" />
+              </svg>
+              {startedHere > 1 && startedHere}
+            </span>
+          )}
+          {startedFrom && (
+            <span
+              className="journey-mark"
+              role="img"
+              aria-label={`Started from ${startedFrom.name}, in another journey`}
+              title={`Started from ${startedFrom.name}${startedFrom.journeyName && startedFrom.journeyName !== startedFrom.name ? `, in ${startedFrom.journeyName}` : ""}`}
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M13 3L3 13M3 7v6h6" />
+              </svg>
             </span>
           )}
         </span>
@@ -542,6 +579,7 @@ function CardFace({
                 </ul>
               </div>
             )}
+            <JourneyLinks concept={concept} />
             {articles.length > 0 && <SourceList articles={articles} />}
             <p className="source">{sourceLabel(sections)}</p>
             <p className="written">{writtenLabel(sections)}</p>
@@ -597,6 +635,58 @@ function CardFace({
         {concept.name}
       </div>
     </article>
+  );
+}
+
+/** How many journeys were started at a Concept, and the link back, when this journey was started from another. */
+function journeysAt(links: JourneyLinkView[], conceptId: string) {
+  let out = 0;
+  let back: JourneyLinkView | undefined;
+  for (const l of links) {
+    if (l.concept !== conceptId) continue;
+    if (l.way === "started") out++;
+    else back = l;
+  }
+  return { out, in: back };
+}
+
+/** The journeys started from a Chat at this Concept, and the one this journey was started from, at its Start. */
+function JourneyLinks({ concept }: { concept: Concept }) {
+  const actions = useContext(StoneActionsContext);
+  const here = actions.journeyLinks.filter((l) => l.concept === concept.id);
+  const from = here.find((l) => l.way === "startedFrom");
+  const started = here.filter((l) => l.way === "started");
+  if (!from && started.length === 0) return null;
+  const open = (l: JourneyLinkView) =>
+    actions.openJourney(l.journey, l.journeyConcept);
+  return (
+    <div className="journey-links">
+      {from && (
+        <p>
+          Started from{" "}
+          <button className="link" onClick={() => open(from)}>
+            {from.name}
+          </button>
+          {from.journeyName && from.journeyName !== from.name
+            ? `, in ${from.journeyName}`
+            : null}
+        </p>
+      )}
+      {started.length > 0 && (
+        <>
+          <h2>Journeys started here</h2>
+          <ul>
+            {started.map((l) => (
+              <li key={l.journey}>
+                <button className="link" onClick={() => open(l)}>
+                  {l.name}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
   );
 }
 
