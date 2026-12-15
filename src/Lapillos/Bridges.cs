@@ -99,6 +99,14 @@ public partial class KnowledgeJourney
         BranchOf(bridge) is { Count: > 0 } branch && branch.TrueForAll(c => c.BridgeId == bridge.Id && c.ExploredAt is null);
 
     /// <summary>
+    /// Whether the Bridge is part of the map for good: once any of its stones, its Loose topic included, is no longer
+    /// Unexplored. It can then be neither replaced nor removed as a Bridge; it leaves only as any branch does, by
+    /// deleting a Concept on it.
+    /// </summary>
+    public bool IsCemented(Bridge bridge) =>
+        StonesOf(bridge).Exists(c => c.Status != ExplorationStatus.Unexplored);
+
+    /// <summary>
     /// Joins a Loose topic to the map by a Bridge the model planned and the server checked: a stone for each Hop but the
     /// last, which ends on the Loose topic itself. A 1-Hop Bridge hangs the Loose topic straight from its start.
     /// </summary>

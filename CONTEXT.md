@@ -61,9 +61,14 @@ back in the tray. It travels in the journey file, but never shows on a public li
 A short chain of new Concepts the model makes, on a reader's ask, from an explored Concept to a Loose topic: one stone
 for each Hop but the last, which is the Loose topic itself. Its reach, Close, Middling or Far, sets how many Hops it may
 have. Removing it takes its stones and everything grown from them, and puts the Loose topic back in the tray; the Owner
-may always, and whoever asked for it while none of its stones is explored. A stone named as a Concept explored elsewhere
-leads to that Concept.
+may, and whoever asked for it while nothing has grown from its stones, until it is cemented. A stone named as a Concept
+explored elsewhere leads to that Concept.
 _Avoid_: Path, chain, link
+
+**Cemented**:
+A Bridge once any of its stones, its Loose topic included, is no longer Unexplored. It is then part of the map: it can't
+be replaced by another or removed as a Bridge, by anyone, and goes only as any branch does, by deleting a Concept on it.
+Its stones keep their Bridge and Hop labels.
 
 **Hop**:
 One step of a Bridge: a Connection whose label reads as a sentence from the stone before to the next, such as "Basalt

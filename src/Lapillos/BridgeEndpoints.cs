@@ -33,6 +33,12 @@ public static class BridgeCodes
 
     /// <summary>400: the stone to start from isn't an explored Concept that stays on the map.</summary>
     public const string FromInvalid = "fromInvalid";
+
+    /// <summary>
+    /// 409: one of the Bridge's stones is explored, so it is part of the map and can't be replaced or removed as a
+    /// Bridge. Deleting a Concept on it takes it away.
+    /// </summary>
+    public const string BridgeCemented = "bridgeCemented";
 }
 
 public static class BridgeEndpoints
@@ -117,6 +123,8 @@ public static class BridgeEndpoints
             "A bridge starts from an explored Concept on the map."),
         BridgeRefusal.NotYours => SignIn.Problem(StatusCodes.Status403Forbidden, JourneyAccessCodes.OwnerOnly,
             "Only the journey's owner can do that, or whoever made it while nothing has grown from it."),
+        BridgeRefusal.Cemented => SignIn.Problem(StatusCodes.Status409Conflict, BridgeCodes.BridgeCemented,
+            "This bridge is part of the map now: delete one of its topics to take it away."),
         BridgeRefusal.Busy => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.ConceptBusy,
             "Part of this bridge is being written. Try again once it's done."),
         _ => Results.NotFound(),
