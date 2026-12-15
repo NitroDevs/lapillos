@@ -151,3 +151,35 @@ test("exploring any stone of a Bridge cements it: its stones become ordinary top
     page.getByRole("region", { name: "Bridge", exact: true }),
   ).toHaveCount(0);
 });
+
+test("a Bridge another tab has cemented can't be removed: the bar says why, and keeps no buttons", async ({
+  page,
+  context,
+}) => {
+  await startJourney(page, `Basalt ${unique()}`);
+  await openPanel(page);
+  const name = `Tea ceremony ${unique()}`;
+  await addLoose(page, name);
+  await topics(page).locator("label", { hasText: "Far" }).click();
+  await topics(page).getByRole("button", { name: "Bridge it" }).click();
+  const bar = page.getByRole("region", { name: "Bridge", exact: true });
+  await expect(bar).toBeVisible();
+
+  // Meanwhile, another tab explores one of its stones.
+  const other = await context.newPage();
+  await other.goto(page.url());
+  await other.locator(".stone[data-bridge]").first().click();
+  await expect(card(other).getByRole("status")).toHaveText("Reading");
+  await other.close();
+
+  await bar.getByRole("button", { name: "Remove bridge" }).click();
+  await expect(bar).toContainText(
+    "This bridge is part of the map now: delete one of its topics to take it away.",
+  );
+  await expect(bar.getByRole("button", { name: "Remove bridge" })).toHaveCount(
+    0,
+  );
+  await expect(page.locator(".stone[data-bridge]")).toHaveCount(0);
+  await bar.getByRole("button", { name: /^Close/ }).click();
+  await expect(bar).toHaveCount(0);
+});

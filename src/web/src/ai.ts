@@ -1407,6 +1407,8 @@ export interface BridgeView {
   reader: string | null;
   reach: BridgeReach;
   createdAt: string;
+  /** A stone of it, its Loose topic included, is explored or being written: it can't be swapped or removed now. */
+  cemented?: boolean;
 }
 
 /** What the browser hears while a Bridge is being made. */

@@ -333,7 +333,8 @@ to, and who asked for it when that wasn't the reader, with buttons below. Its cl
 leaves that Bridge: **Try another** asks for another Bridge in its place, at the same
 reach, and **Reach further** at a further one. **Remove bridge**, in red at the far end, takes it off the map, puts its
 Loose topic back in Build a bridge and leaves the reader on the map at the stone it started from, first asking when
-stones have grown from it.
+stones have grown from it. If another reader explored one of its stones first, the bar stays to say so in the server's
+words, with no buttons, and the map catches up.
 Its reach sets how many Hops a Bridge may have: `close` 1 to 2, `middling` 2 to 4 (the default) and `far` 4 to 6, as
 the settings `Bridge:Reach:Close`, `Bridge:Reach:Middling` and `Bridge:Reach:Far` say, such as `2-4`, at most 8. The
 model thinks harder about a Bridge than about writing: `Bridge:Effort` (`Low`, `Medium`, the default, or `High`) and

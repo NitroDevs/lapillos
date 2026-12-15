@@ -19,6 +19,7 @@ import {
   archiveJourney,
   bridgeTo,
   ConceptError,
+  RefusedError,
   exportUrl,
   lockJourney,
   onLockedOut,
@@ -527,6 +528,9 @@ function JourneyMap({
         }
       }
     } catch (e) {
+      // Another reader explored it first: catch up, and the bar stays to say why.
+      if (e instanceof RefusedError && e.code === "bridgeCemented")
+        void reload();
       setBridging({
         looseId,
         error:
@@ -567,12 +571,16 @@ function JourneyMap({
       (b) => b.id === (barBridgeId ?? (atId !== closedBarId ? atId : null)),
     ) ?? null;
   const barStones = barBridge ? stonesOf(barBridge) : [];
+  // Cemented once any stone is explored, here or by another reader: then it is part of the map.
+  const barCemented =
+    !!barBridge && (!!barBridge.cemented || !openBridgeIds.has(barBridge.id));
   const barGrown = barStones.length
     ? branchOf(journey, barStones[0].id).length - barStones.length
     : 0;
   // The Owner may always remove one; whoever asked for it, while nothing is explored on it or grown from it.
   const mayRemove =
     !!barBridge &&
+    !barCemented &&
     !isPublic &&
     !lockedByOther &&
     (isOwner ||
@@ -591,6 +599,10 @@ function JourneyMap({
       setBarBridgeId(null);
       void reload();
     } catch (e) {
+      if (e instanceof RefusedError && e.code === "bridgeCemented") {
+        setBarBridgeId(b.id);
+        void reload();
+      }
       setBridging({
         looseId: bridgeEnd(b)?.looseTopicId ?? "",
         error:
@@ -1337,6 +1349,8 @@ function JourneyMap({
             onClose={() => {
               setConfirmingRemove(false);
               setClosedBarId(barBridge.id);
+              setBarBridgeId(null);
+              if (barBusy && !("steps" in barBusy)) setBridging(null);
             }}
           />
         )}
