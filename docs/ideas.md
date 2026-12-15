@@ -318,7 +318,8 @@ in how two things connect. It answers the side chat's third step, on hold above.
    every Hop marked "from the model, not checked"; no Bridge as an answer; materializing on the map; Remove bridge,
    Try another, and Loose topics back to the tray on deleting. Try it on real journeys to see whether low effort gives
    good Bridges.
-2. The cap and its one more try.
+2. The cap and its one more try (*in progress*: the server in
+   [issue 25](https://github.com/NitroDevs/lapillos/issues/25), then the web).
 3. Checking Hops: Wikipedia's links, then Sources with quotes, and the repair of failed Hops.
 4. "Write the bridge", each stone written knowing its neighbours on the Bridge.
 5. "Keep loose" from a Chat's reply (*built*, as **Keep for a bridge**, on the web alone: the Loose topic doesn't yet
