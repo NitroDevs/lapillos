@@ -23,5 +23,6 @@ the first to stamp a database.
 - A change to the tables, or to the file's shape, raises the version. A test of the new database's layout fails until it
   does.
 - A database made before versions has none, and is never used: there is no telling which layout it has.
-- An upgrade from one version to the next is a step in `DatabaseUpgrades`, run on a copy. There are none until
-  databases have to be kept.
+- An upgrade from one version to the next is a step in `DatabaseUpgrades`, run on a copy. From version 28, the first
+  database kept, every version comes with one, and EF Core keeps a migration for each version: see
+  [ADR 0021](0021-a-step-up-for-every-version-from-28.md).

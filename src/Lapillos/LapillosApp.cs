@@ -41,7 +41,7 @@ public static class LapillosApp
         string databasePath = Path.Combine(builder.Environment.ContentRootPath, builder.Configuration["Database:Path"]!);
         Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
         builder.Services.AddSingleton(new DatabaseFile(databasePath));
-        builder.Services.TryAddSingleton(DatabaseUpgrades.None);
+        builder.Services.TryAddSingleton(DatabaseUpgrades.BuiltIn);
         builder.Services.AddSingleton<DatabaseGate>();
         builder.Services.AddOffsiteBackup(builder.Configuration.BackupSettings());
         builder.Services.AddSingleton(new ModelChoiceFile(Path.ChangeExtension(databasePath, ".model-choice.json")));
@@ -55,6 +55,9 @@ public static class LapillosApp
         // Opens the database only if its version is one this build reads, and holds the api if not.
         var gate = app.Services.GetRequiredService<DatabaseGate>();
         await gate.OpenAsync(builder.Configuration.WhenUnsupportedSetting(), default);
+        // Once the server has started, the databases older upgrades set aside, past the newest few, go: the disk may be small.
+        int keepBeforeUpgrade = builder.Configuration.KeepBeforeUpgradeSetting();
+        app.Lifetime.ApplicationStarted.Register(() => gate.ClearOldCopies(keepBeforeUpgrade));
         // While it is held, nobody can be looked up, so its choices need a code from the log; otherwise the sign-in is
         // got ready, and the setup link made if no admin can sign in.
         if (gate.IsHeld)

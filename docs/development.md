@@ -69,32 +69,39 @@ The database is stamped with a version, the same number as an exported journey f
 database only of the version it reads. One of another version is left as it is until the reader deletes or renames it,
 as [Database versions](database-versions.md) describes. `DatabaseVersion.cs` holds the number, the check and the choice.
 
-Until the app is deployed, saved journeys are disposable, and there is only ever one migration. A change to what is
-stored replaces it, with no way to upgrade an existing database, and raises the version. After pulling such a change,
-the server waits for you to choose, in the web app or with the api, rather than you deleting the database by hand.
+Databases are kept from version 28, the version first deployed
+([ADR 0021](adr/0021-a-step-up-for-every-version-from-28.md)). The migration that made it,
+`20261216012159_CreateJourneys`, is never replaced or changed again.
 
-To change what is stored, replace the migration:
+To change what is stored, add a migration of its own for the new version:
 
 ```powershell
 dotnet tool restore
-Remove-Item -Recurse src/Lapillos/Migrations
-dotnet ef migrations add CreateJourneys --project src/Lapillos -- --LanguageModel Scripted
+dotnet ef migrations add Version29 --project src/Lapillos -- --LanguageModel Scripted
 ```
 
-Then raise `DataVersion.Current`, and add the new version to `Layouts` in `DatabaseVersionTests` with the hash the test
-gives. The test fails until both are done, so that a database of the old layout is never taken for one of the new. A
-change to the journey file's shape raises the version too, and `JourneyImport` has to read files of the versions before.
-The end-to-end test of exporting checks the file's version, so raise it in `src/web/e2e/journeys.spec.ts` too.
+Then:
 
-Once databases have to be kept, a change gets a new migration beside the old ones, and an upgrade from the version
-before: a step in `DatabaseUpgrades`, under the version it starts from, registered in `LapillosApp`. The server runs
-the steps in turn on a copy of the database, stamps each version as it goes, and only then puts the copy in place,
-keeping the database before it renamed beside it.
+1. Raise `DataVersion.Current`.
+2. Add the step from the version before, as `src/Lapillos/Upgrades/Upgrade28To29.cs`, a `DatabaseStep` whose `From` is
+   28, and list it in `DatabaseUpgrades.BuiltIn`. Its `RunAsync` runs the migration's SQL with
+   `MigrateAsync(connection, transaction, "Version29", ct)`, and moves or fills data with plain SQL around it. It never
+   uses `LapillosDb`, which is the newest model, not the one of its versions. It runs in a transaction with foreign
+   keys off, and fails if it leaves a row pointing at one that isn't there.
+3. Add the new version to `Layouts` in `DatabaseVersionTests` with the hash the test gives.
+4. Run the tests: one writes `tests/Lapillos.Tests/Databases/v29.sql`, the database of the version before upgraded,
+   and fails once, asking you to look at it. Add rows for what is new, so that the next upgrade carries them.
+
+The tests fail until all four are done: one checks that each version from 28 has a step, and one upgrades each kept
+test database and checks that its tables match a new database's and that its rows came through. A change to the
+journey file's shape raises the version too, and `JourneyImport` has to read files of the versions before. The
+end-to-end test of exporting checks the file's version, so raise it in `src/web/e2e/journeys.spec.ts` too.
 
 `--LanguageModel Scripted` lets the server be built without a provider's key.
 
-The search table is not part of EF Core's model, so the generated migration leaves it out. Put the `ConceptSearch`
-statements back, at the end of `Up` and the start of `Down`: `git diff` shows them. The search tests fail without them.
+The search table is not part of EF Core's model, so a generated migration knows nothing of it. A change to what is
+searched writes the `ConceptSearch` statements in the migration by hand, as `CreateJourneys` does, and the step fills
+the table again if it has to. The search tests fail if it is missing.
 `LapillosDb.IndexAsync` keeps the search table up to date, not triggers: some SQLite migrations rebuild a table by
 dropping it, and dropping a table drops its triggers.
 
