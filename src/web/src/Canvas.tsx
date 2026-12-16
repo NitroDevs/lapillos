@@ -262,6 +262,8 @@ function JourneyMap({
   const [choosingLoose, setChoosingLoose] = useState<string | null>(null);
   /** The Concept Build a bridge opens on Between two from: "Another way to…" on a stone. */
   const [betweenFrom, setBetweenFrom] = useState<string | null>(null);
+  /** Whether a Bridge is being asked for now: set at once, before the state that shows it. */
+  const asking = useRef(false);
 
   // ---- Layout -------------------------------------------------------------------------------------
 
@@ -543,7 +545,11 @@ function JourneyMap({
     replacing?: BridgeView,
     more = false,
   ) => {
-    setBridging({ ask, steps: [], spent: 0, reach });
+    // One at a time: the progress shown is one ask's, whichever tab or bar asks.
+    if (asking.current) return;
+    asking.current = true;
+    const bridgeId = replacing?.id;
+    setBridging({ ask, bridgeId, steps: [], spent: 0, reach });
     setConfirmingRemove(false);
     if (replacing) setBarBridgeId(replacing.id);
     try {
@@ -577,9 +583,10 @@ function JourneyMap({
               : b,
           );
         else if (e.type === "noBridge")
-          setBridging({ ask, noBridge: e.reason, from, reach });
+          setBridging({ ask, bridgeId, noBridge: e.reason, from, reach });
         else if (e.type === "capReached")
           setBridging({
+            bridgeId,
             ask,
             capReached: { spent: e.spent, more: e.more },
             from,
@@ -610,11 +617,14 @@ function JourneyMap({
         void reload();
       setBridging({
         ask,
+        bridgeId,
         error:
           e instanceof ConceptError
             ? e.message
             : "The bridge couldn't be made.",
       });
+    } finally {
+      asking.current = false;
     }
   };
 
@@ -684,7 +694,13 @@ function JourneyMap({
         barStones.every((s) => s.status === "Unexplored")));
   const barAsk = barBridge ? askOf(barBridge) : null;
   const barBusy =
-    bridging && barAsk && sameAsk(bridging.ask, barAsk) ? bridging : null;
+    bridging &&
+    barBridge &&
+    bridging.bridgeId === barBridge.id &&
+    barAsk &&
+    sameAsk(bridging.ask, barAsk)
+      ? bridging
+      : null;
 
   /** The Bridge this reader is writing now, and what stopped the last one written, if anything did. */
   const [writingBridgeId, setWritingBridgeId] = useState<string | null>(null);
@@ -740,6 +756,7 @@ function JourneyMap({
       }
       setBridging({
         ask: askOf(b) ?? { kind: "loose", looseId: "" },
+        bridgeId: b.id,
         error:
           e instanceof ConceptError
             ? e.message
@@ -993,6 +1010,7 @@ function JourneyMap({
       chatting,
       toggleChat: () => {
         setBuilding(false);
+        setBetweenFrom(null);
         setChatting((on) => !on);
       },
       deleteConcept: (id) => {
@@ -1517,6 +1535,7 @@ function JourneyMap({
             }
             onBridgeLoose={(id) => {
               setChatting(false);
+              setBetweenFrom(null);
               setChoosingLoose(id);
               setBuilding(true);
             }}

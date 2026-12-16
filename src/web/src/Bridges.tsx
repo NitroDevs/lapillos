@@ -46,26 +46,29 @@ export const sameAsk = (a: BridgeAsk, b: BridgeAsk) =>
     ? b.kind === "loose" && a.looseId === b.looseId
     : b.kind === "between" && a.from === b.from && a.to === b.to;
 
-/** What happened to the last Bridge asked for, shown where it was asked for until the reader moves on. */
-export type Bridging =
+/**
+ * What happened to the last Bridge asked for, shown where it was asked for until the reader moves on. `bridgeId` is the
+ * Bridge it is about, the one being replaced or removed, whose bar shows it: several Bridges may join the same two.
+ */
+export type Bridging = { ask: BridgeAsk; bridgeId?: string } &
   /** `spent`: what this try has cost so far, in US dollars. */
-  | { ask: BridgeAsk; steps: string[]; spent: number; reach?: BridgeReach }
-  | {
-      ask: BridgeAsk;
-      noBridge: string;
-      /** Where a Bridge to a Loose topic was to start, or null where the model picked. */
-      from: string | null;
-      reach: BridgeReach;
-    }
-  | { ask: BridgeAsk; error: string }
-  /** The try spent its cap with no Bridge: one more may be asked for, with the same choices. */
-  | {
-      ask: BridgeAsk;
-      capReached: { spent: number; more: number };
-      from: string | null;
-      reach: BridgeReach;
-      replacing?: BridgeView;
-    };
+  (
+    | { steps: string[]; spent: number; reach?: BridgeReach }
+    | {
+        noBridge: string;
+        /** Where a Bridge to a Loose topic was to start, or null where the model picked. */
+        from: string | null;
+        reach: BridgeReach;
+      }
+    | { error: string }
+    /** The try spent its cap with no Bridge: one more may be asked for, with the same choices. */
+    | {
+        capReached: { spent: number; more: number };
+        from: string | null;
+        reach: BridgeReach;
+        replacing?: BridgeView;
+      }
+  );
 
 /** A small sum in US dollars as a reader thinks of it: 3¢ under a dollar, never less than 1¢; $1.20 from a dollar. */
 export const cents = (dollars: number) =>
@@ -144,7 +147,14 @@ export function BuildBridge({
   onClose,
 }: BuildProps) {
   const [tab, setTab] = useState<Tab>(
-    betweenFrom ? "between" : looseTopics.length || choose ? "topics" : "new",
+    // A Loose topic chosen, as from the Chat, comes first.
+    choose
+      ? "topics"
+      : betweenFrom
+        ? "between"
+        : looseTopics.length
+          ? "topics"
+          : "new",
   );
   // Kept here, not in the tab, so that going to another tab and back keeps them; and, opened again, taken from the
   // Bridge being asked for between two, so that its progress or one more try shows where it was asked.
@@ -419,6 +429,7 @@ export function BuildBridge({
                     <BridgePanel
                       journeyId={journeyId}
                       at={at}
+                      waiting={!!bridging && "steps" in bridging}
                       start={
                         busy && "noBridge" in busy
                           ? {
@@ -498,11 +509,14 @@ function BridgePanel({
   journeyId,
   at,
   start,
+  waiting,
   onBridge,
   onCancel,
 }: {
   journeyId: string;
   at: Concept | null;
+  /** Another Bridge is being asked for, and one is asked at a time. */
+  waiting: boolean;
   /** Where to begin, after a try that found no bridge. */
   start: { reach: BridgeReach; from: string | null } | null;
   onBridge: (reach: BridgeReach, from: string | null) => void;
@@ -518,7 +532,7 @@ function BridgePanel({
       className="bridge-panel"
       onSubmit={(e) => {
         e.preventDefault();
-        onBridge(reach, fromHere && at ? at.id : null);
+        if (!waiting) onBridge(reach, fromHere && at ? at.id : null);
       }}
       onKeyDown={(e) => {
         if (e.key !== "Escape") return;
@@ -552,6 +566,7 @@ function BridgePanel({
       <ReachChoice reach={reach} onChange={setReach} />
       <div className="tray-actions">
         <button
+          disabled={waiting}
           title={`Planning a Bridge asks the AI, which thinks harder than when writing: ${cost}.`}
         >
           Bridge it
