@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Net;
 using System.Security.Cryptography;
@@ -120,8 +121,9 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
 
     [Theory]
     [InlineData(0, "unstamped", "before databases had a version")]
-    [InlineData(27, "older", "is version 27, and this build reads version 28, with no way to upgrade from 27")]
-    [InlineData(29, "newer", "is version 29, made by a newer build")]
+    // Older than any with a way up, and newer than this build: neither changes when the version is raised.
+    [InlineData(DatabaseUpgrades.First - 1, "older", "is version 27, and this build reads version")]
+    [InlineData(DataVersion.Current + 1, "newer", "made by a newer build")]
     public async Task A_database_of_another_version_is_left_as_it_is_and_the_api_waits(int version, string problem, string message)
     {
         MakeDatabase(Database, version);
@@ -213,7 +215,8 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
     [Fact]
     public async Task Renaming_keeps_the_old_database_beside_the_new_one_with_its_version_and_the_time()
     {
-        MakeDatabase(Database, 29);
+        const int Newer = DataVersion.Current + 1;
+        MakeDatabase(Database, Newer);
         string before = Hash(Database);
         var clock = new Clock();
         var app = await StartAsync(s => s.AddSingleton<TimeProvider>(clock));
@@ -223,9 +226,9 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);
         var replaced = (await renamed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("replaced");
         Assert.Equal("renamed", replaced.GetProperty("action").GetString());
-        Assert.Equal("lapillos-v29-20261213-054634Z.db", replaced.GetProperty("renamedTo").GetString());
-        Assert.Equal(["lapillos-v29-20261213-054634Z.db", "lapillos.db"], Files());
-        Assert.Equal(before, Hash(Path.Combine(folder, "lapillos-v29-20261213-054634Z.db")));
+        Assert.Equal($"lapillos-v{Newer}-20261213-054634Z.db", replaced.GetProperty("renamedTo").GetString());
+        Assert.Equal([$"lapillos-v{Newer}-20261213-054634Z.db", "lapillos.db"], Files());
+        Assert.Equal(before, Hash(Path.Combine(folder, $"lapillos-v{Newer}-20261213-054634Z.db")));
         Assert.Equal(DataVersion.Current, UserVersion(Database));
         Assert.Equal(HttpStatusCode.OK, (await app.Client.GetAsync("/api/journeys")).StatusCode);
     }
@@ -370,16 +373,14 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         SetUserVersion(Database, Behind);
         string before = Hash(Database);
         var ran = new List<int>();
-        var upgrades = new DatabaseUpgrades(new Dictionary<int, DatabaseUpgrade>
+        var upgrades = new DatabaseUpgrades([new Step(Behind, async (connection, transaction, ct) =>
         {
-            [Behind] = async (db, ct) =>
-            {
-                ran.Add(Behind);
-                // Run on the copy, not the database itself.
-                Assert.EndsWith(".upgrading", db.Database.GetDbConnection().DataSource);
-                await Task.CompletedTask;
-            },
-        });
+            ran.Add(Behind);
+            // Run on the copy, not the database itself, in a transaction.
+            Assert.EndsWith(".upgrading", connection.DataSource);
+            Assert.Same(connection, transaction.Connection);
+            await Task.CompletedTask;
+        })]);
         var clock = new Clock();
 
         var app = await StartAsync(s => s.AddSingleton(upgrades).AddSingleton<TimeProvider>(clock));
@@ -387,32 +388,106 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         Assert.Equal([Behind], ran);
         Assert.Equal("ready", (await StatusAsync(app)).GetProperty("state").GetString());
         Assert.Equal(DataVersion.Current, UserVersion(Database));
-        Assert.Equal([$"lapillos-v{Behind}-20261213-054634Z.db", "lapillos.db"], Files());
-        Assert.Equal(before, Hash(Path.Combine(folder, $"lapillos-v{Behind}-20261213-054634Z.db")));
+        // Named apart from a database the reader renamed, so that clearing old copies never takes one.
+        Assert.Equal([$"lapillos-v{Behind}-20261213-054634Z-before-upgrade.db", "lapillos.db"], Files());
+        Assert.Equal(before, Hash(Path.Combine(folder, $"lapillos-v{Behind}-20261213-054634Z-before-upgrade.db")));
         Assert.Equal(HttpStatusCode.OK, (await app.Client.GetAsync("/api/journeys")).StatusCode);
     }
 
     [Fact]
-    public async Task A_failed_upgrade_leaves_the_database_as_it_was()
+    public async Task Each_step_is_stamped_as_it_commits_and_its_changes_are_kept()
+    {
+        await MakeAndStopAsync();
+        SetUserVersion(Database, Behind - 1);
+        var seen = new List<int>();
+        var upgrades = new DatabaseUpgrades(
+        [
+            new Step(Behind - 1, (connection, transaction, ct) =>
+                ExecuteAsync(connection, transaction, "CREATE TABLE StepNotes (Note TEXT); INSERT INTO StepNotes VALUES ('first');", ct)),
+            new Step(Behind, async (connection, transaction, ct) =>
+            {
+                seen.Add(Convert.ToInt32(await ScalarAsync(connection, transaction, "PRAGMA user_version", ct), CultureInfo.InvariantCulture));
+                await ExecuteAsync(connection, transaction, "INSERT INTO StepNotes VALUES ('second');", ct);
+            }),
+        ]);
+
+        await StartAsync(s => s.AddSingleton(upgrades));
+
+        // The second step saw the first's version stamped.
+        Assert.Equal([Behind], seen);
+        Assert.Equal(DataVersion.Current, UserVersion(Database));
+        SqliteConnection.ClearAllPools();
+        await using var connection = new SqliteConnection($"Data Source={Database};Mode=ReadOnly;Pooling=false");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT group_concat(Note, ',') FROM StepNotes";
+        Assert.Equal("first,second", await command.ExecuteScalarAsync());
+    }
+
+    [Fact]
+    public async Task A_failed_upgrade_leaves_the_database_as_it_was_and_holds_until_a_build_with_the_step_fixed()
+    {
+        await MakeAndStopAsync();
+        SetUserVersion(Database, Behind - 1);
+        string before = Fingerprint();
+        var upgrades = new DatabaseUpgrades(
+        [
+            new Step(Behind - 1, (connection, transaction, ct) => ExecuteAsync(connection, transaction, "CREATE TABLE StepNotes (Note TEXT);", ct)),
+            new Step(Behind, (_, _, _) => throw new InvalidOperationException("The upgrade broke\nwith more on a second line")),
+        ]);
+
+        // Even with the setting that deletes a database this build can't read: this one it can, once the step is fixed.
+        var app = await StartAsync(s => s.AddSingleton(upgrades), "--Database:WhenUnsupported", "Delete");
+
+        Assert.Equal(before, Fingerprint());
+        var status = await StatusAsync(app);
+        Assert.Equal("held", status.GetProperty("state").GetString());
+        Assert.Equal("upgradeFailed", status.GetProperty("problem").GetString());
+        Assert.Equal(Behind - 1, status.GetProperty("version").GetInt32());
+        Assert.Equal(Behind, status.GetProperty("upgradeFailure").GetProperty("step").GetInt32());
+        Assert.Equal("The upgrade broke", status.GetProperty("upgradeFailure").GetProperty("reason").GetString());
+        Assert.Contains($"failed at the step from version {Behind} to {DataVersion.Current}: The upgrade broke", status.GetProperty("message").GetString());
+        Assert.Equal(JsonValueKind.Null, status.GetProperty("replaced").ValueKind);
+        Assert.Equal(HttpStatusCode.Conflict, (await app.Client.GetAsync("/api/journeys")).StatusCode);
+        // It can be downloaded as it is.
+        Assert.Equal(HttpStatusCode.OK, (await app.Client.GetAsync("/api/database/copy")).StatusCode);
+        await app.DisposeAsync();
+        apps.Remove(app);
+
+        var fixedUp = new DatabaseUpgrades(
+        [
+            new Step(Behind - 1, (connection, transaction, ct) => ExecuteAsync(connection, transaction, "CREATE TABLE StepNotes (Note TEXT);", ct)),
+            new Step(Behind, (_, _, _) => Task.CompletedTask),
+        ]);
+        var again = await StartAsync(s => s.AddSingleton(fixedUp));
+
+        Assert.Equal("ready", (await StatusAsync(again)).GetProperty("state").GetString());
+        Assert.Equal(DataVersion.Current, UserVersion(Database));
+    }
+
+    [Fact]
+    public async Task A_step_that_leaves_a_broken_foreign_key_fails()
     {
         await MakeAndStopAsync();
         SetUserVersion(Database, Behind);
         string before = Fingerprint();
-        var upgrades = new DatabaseUpgrades(new Dictionary<int, DatabaseUpgrade>
-        {
-            [Behind] = (_, _) => throw new InvalidOperationException("The upgrade broke"),
-        });
+        var upgrades = new DatabaseUpgrades([new Step(Behind, (connection, transaction, ct) =>
+            ExecuteAsync(connection, transaction,
+                $"INSERT INTO Sessions (Id, PersonId, TokenHash, Device, CreatedAt, LastSeenAt, ExpiresAt, HowSignedIn) " +
+                $"VALUES ('{Guid.NewGuid()}', '{Guid.NewGuid()}', 'x', 'd', '2026-12-16', '2026-12-16', '2026-12-17', 'Invite');", ct))]);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => StartAsync(s => s.AddSingleton(upgrades)));
+        var app = await StartAsync(s => s.AddSingleton(upgrades));
 
+        var status = await StatusAsync(app);
+        Assert.Equal("upgradeFailed", status.GetProperty("problem").GetString());
+        Assert.Contains("Sessions", status.GetProperty("upgradeFailure").GetProperty("reason").GetString());
         Assert.Equal(before, Fingerprint());
     }
 
     [Fact]
     public void Upgrades_must_reach_this_version_one_step_at_a_time()
     {
-        DatabaseUpgrade step = (_, _) => Task.CompletedTask;
-        var upgrades = new DatabaseUpgrades(new Dictionary<int, DatabaseUpgrade> { [Behind - 1] = step, [Behind] = step });
+        var upgrades = new DatabaseUpgrades([new Step(Behind - 1, (_, _, _) => Task.CompletedTask), new Step(Behind, (_, _, _) => Task.CompletedTask)]);
 
         Assert.True(upgrades.CanUpgrade(Behind));
         Assert.True(upgrades.CanUpgrade(Behind - 1));
@@ -420,6 +495,180 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         Assert.False(upgrades.CanUpgrade(0));
         Assert.False(upgrades.CanUpgrade(DataVersion.Current));
         Assert.False(DatabaseUpgrades.None.CanUpgrade(Behind));
+        Assert.Throws<ArgumentException>(() => new DatabaseUpgrades([new Step(Behind, (_, _, _) => Task.CompletedTask), new Step(Behind, (_, _, _) => Task.CompletedTask)]));
+    }
+
+    [Fact]
+    public void From_the_first_kept_version_every_version_has_a_step_up_in_this_build()
+    {
+        for (int version = DatabaseUpgrades.First; version < DataVersion.Current; version++)
+        {
+            Assert.True(DatabaseUpgrades.BuiltIn.Steps.ContainsKey(version),
+                $"There is no step from version {version} to {version + 1} in DatabaseUpgrades.BuiltIn. From version " +
+                $"{DatabaseUpgrades.First}, every new version comes with one (docs/adr/0021).");
+        }
+
+        Assert.All(DatabaseUpgrades.BuiltIn.Steps.Keys, from => Assert.InRange(from, DatabaseUpgrades.First, DataVersion.Current - 1));
+    }
+
+    [Fact]
+    public async Task Each_migrations_sql_run_in_turn_makes_a_new_databases_tables()
+    {
+        // What the upgrade steps run, one migration at a time, has to make what EF Core makes for a new database, or an
+        // upgraded database would differ from a new one.
+        await MakeAndStopAsync();
+        string scripted = Path.Combine(folder, "scripted.db");
+        await using (var connection = new SqliteConnection($"Data Source={scripted};Pooling=false"))
+        {
+            await connection.OpenAsync();
+            // EF Core makes its lock table before the first migration, outside any; the steps start from databases that have it.
+            string lockTable;
+            await using (var made = new SqliteConnection($"Data Source={Database};Mode=ReadOnly;Pooling=false"))
+            {
+                await made.OpenAsync();
+                await using var read = made.CreateCommand();
+                read.CommandText = "SELECT sql FROM sqlite_master WHERE name = '__EFMigrationsLock'";
+                lockTable = (string)(await read.ExecuteScalarAsync())!;
+            }
+
+            await using (var command = connection.CreateCommand())
+            {
+                command.CommandText = lockTable;
+                await command.ExecuteNonQueryAsync();
+            }
+
+            await using var db = new LapillosDb(new DbContextOptionsBuilder<LapillosDb>().UseSqlite("Data Source=:memory:").Options);
+            foreach (string migration in db.Database.GetMigrations())
+            {
+                await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync();
+                await ExecuteAsync(connection, transaction, DatabaseMigrations.Script(migration), default);
+                await transaction.CommitAsync();
+            }
+        }
+
+        Assert.Equal(Layout(Database), Layout(scripted));
+        Assert.Equal(Migrations(Database), Migrations(scripted));
+    }
+
+    [Fact]
+    public async Task Each_kept_database_from_the_first_kept_version_upgrades_to_this_one_with_its_rows()
+    {
+        int[] kept = TestDatabases.Versions();
+        Assert.Equal(DatabaseUpgrades.First, kept[0]);
+        Assert.Equal([.. Enumerable.Range(DatabaseUpgrades.First, DataVersion.Current - DatabaseUpgrades.First + 1)], kept);
+
+        // EF Core's history, as a new database has it, so that a migration added later starts from the right one.
+        string[] migrations;
+        await using (var db = new LapillosDb(new DbContextOptionsBuilder<LapillosDb>().UseSqlite("Data Source=:memory:").Options))
+        {
+            migrations = [.. db.Database.GetMigrations()];
+        }
+
+        foreach (int version in kept)
+        {
+            string path = Path.Combine(folder, $"kept-v{version}.db");
+            TestDatabases.Build(version, path);
+            // The file holds what that version's tables were.
+            Assert.Equal(Layouts[version], Layout(path));
+            Assert.Equal(version, UserVersion(path));
+            var rowsBefore = TestDatabases.Rows(path);
+
+            if (version < DataVersion.Current)
+            {
+                await DatabaseUpgrades.BuiltIn.RunAsync(path, version, _ => { }, default);
+            }
+
+            Assert.Equal(DataVersion.Current, UserVersion(path));
+            Assert.Equal(Layouts[DataVersion.Current], Layout(path));
+            Assert.Equal(migrations, MigrationIds(path));
+            var rowsAfter = TestDatabases.Rows(path);
+            foreach (var (table, count) in rowsBefore.Where(r => rowsAfter.ContainsKey(r.Key)))
+            {
+                Assert.True(rowsAfter[table] == count,
+                    $"The table {table} had {count} rows at version {version}, and {rowsAfter[table]} once upgraded.");
+            }
+
+            // And this build reads it.
+            SqliteConnection.ClearAllPools();
+            File.Move(path, Database, overwrite: true);
+            var app = await StartAsync();
+            Assert.Equal("ready", (await StatusAsync(app)).GetProperty("state").GetString());
+            Assert.Contains("Lava", (await app.Client.GetFromJsonAsync<JsonElement>("/api/journeys")).GetRawText());
+            await app.DisposeAsync();
+            apps.Remove(app);
+            SqliteConnection.ClearAllPools();
+            File.Delete(Database);
+        }
+    }
+
+    [Fact]
+    public async Task This_versions_kept_database_is_written_from_the_one_before()
+    {
+        if (File.Exists(TestDatabases.PathOf(DataVersion.Current)))
+        {
+            return;
+        }
+
+        // A new version: its kept database is the one before, upgraded by its step, for the test above.
+        int newest = TestDatabases.Versions().Max();
+        string path = Path.Combine(folder, "next.db");
+        TestDatabases.Build(newest, path);
+        await DatabaseUpgrades.BuiltIn.RunAsync(path, newest, _ => { }, default);
+        await File.WriteAllTextAsync(TestDatabases.PathOf(DataVersion.Current), TestDatabases.Write(path));
+
+        Assert.Fail($"Wrote tests/Lapillos.Tests/Databases/v{DataVersion.Current}.sql from v{newest}.sql, upgraded. Add rows to any " +
+            "new table, then commit it.");
+    }
+
+    [Fact]
+    public async Task Databases_set_aside_by_upgrades_are_cleared_but_the_newest_and_those_renamed_are_kept()
+    {
+        string[] beforeUpgrades =
+        [
+            "lapillos-v28-20261216-030000Z-before-upgrade.db", "lapillos-v29-20261220-030000Z-before-upgrade.db",
+            "lapillos-v30-20270101-030000Z-before-upgrade.db", "lapillos-v30-20270101-030000Z-2-before-upgrade.db",
+        ];
+        foreach (string name in beforeUpgrades)
+        {
+            await File.WriteAllTextAsync(Path.Combine(folder, name), name);
+        }
+
+        await File.WriteAllTextAsync(Path.Combine(folder, "lapillos-v28-20261216-030000Z-before-upgrade.db-wal"), "wal");
+        await File.WriteAllTextAsync(Path.Combine(folder, "lapillos-v7-20261213-054634Z.db"), "renamed by the reader");
+        await File.WriteAllTextAsync(Path.Combine(folder, "other-v28-20261216-030000Z-before-upgrade.db"), "another database's");
+
+        await StartAsync("--Database:KeepBeforeUpgrade", "2");
+
+        Assert.Equal(
+        [
+            "lapillos-v30-20270101-030000Z-2-before-upgrade.db", "lapillos-v30-20270101-030000Z-before-upgrade.db",
+            "lapillos-v7-20261213-054634Z.db", "lapillos.db", "other-v28-20261216-030000Z-before-upgrade.db",
+        ], Files());
+    }
+
+    [Fact]
+    public async Task Three_set_aside_by_upgrades_are_kept_unless_set()
+    {
+        foreach (string name in new[] { "20261216", "20261217", "20261218", "20261219" })
+        {
+            await File.WriteAllTextAsync(Path.Combine(folder, $"lapillos-v28-{name}-030000Z-before-upgrade.db"), name);
+        }
+
+        await StartAsync();
+
+        Assert.DoesNotContain("lapillos-v28-20261216-030000Z-before-upgrade.db", Files());
+        Assert.Equal(3, Files().Count(f => f.EndsWith("-before-upgrade.db", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("none")]
+    [InlineData("-3")]
+    public async Task Keeping_fewer_than_two_stops_the_server(string value)
+    {
+        var refused = await Assert.ThrowsAsync<SettingsException>(() => StartAsync("--Database:KeepBeforeUpgrade", value));
+
+        Assert.Contains($"Database:KeepBeforeUpgrade is \"{value}\"", refused.Message);
     }
 
     [Fact]
@@ -524,6 +773,57 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         }
 
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(all.ToString())));
+    }
+
+    /// <summary>The migrations EF Core has recorded as run.</summary>
+    private static string Migrations(string path)
+    {
+        using var connection = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=false");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT group_concat(MigrationId || ' ' || ProductVersion, ';') FROM (SELECT * FROM __EFMigrationsHistory ORDER BY MigrationId)";
+        return (string)command.ExecuteScalar()!;
+    }
+
+    private static string[] MigrationIds(string path)
+    {
+        using var connection = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=false");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT MigrationId FROM __EFMigrationsHistory ORDER BY MigrationId";
+        using var reader = command.ExecuteReader();
+        var ids = new List<string>();
+        while (reader.Read())
+        {
+            ids.Add(reader.GetString(0));
+        }
+
+        return [.. ids];
+    }
+
+    private static async Task ExecuteAsync(SqliteConnection connection, SqliteTransaction transaction, string sql, CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = sql;
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    private static async Task<object?> ScalarAsync(SqliteConnection connection, SqliteTransaction transaction, string sql, CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = sql;
+        return await command.ExecuteScalarAsync(ct);
+    }
+
+    /// <summary>A step for the tests, from what it is given to do.</summary>
+    private sealed class Step(int from, Func<SqliteConnection, SqliteTransaction, CancellationToken, Task> run) : DatabaseStep
+    {
+        public override int From => from;
+
+        public override Task RunAsync(SqliteConnection connection, SqliteTransaction transaction, CancellationToken ct) =>
+            run(connection, transaction, ct);
     }
 
     private sealed class Clock : TimeProvider

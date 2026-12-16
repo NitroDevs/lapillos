@@ -50,7 +50,8 @@ The journeys are kept in the Docker volume `lapillos-try`, so they are still the
 | `Sources__Websites__Enabled`, `Sources__Websites__Sites`, `Sources__Websites__SearchWith`, `Sources__Websites__Model` | Optional. Pages from trusted websites, found with OpenAI's or Anthropic's search, as in [Sources](sources.md#trusted-websites) |
 | `Sources__Mcp__Enabled`, `Sources__Mcp__Servers__{name}__Name`, `__Url`, `__Tool`, `__Argument`, `__LinkHosts`, `__Token` | Optional. Documents from trusted MCP servers, as in [Sources](sources.md#trusted-mcp-servers). A token is a secret |
 | `Mcp__Enabled`, `Mcp__Write`, `Mcp__PerToken__PerMinute` | Optional. Agents reading journeys, and with `Mcp__Write` building them, through `/mcp` with agent tokens, as in [Lapillos as an MCP server](mcp-server.md). Off by default. With Access, see [Agents with Access](#agents-with-access) |
-| `Database__WhenUnsupported` | Optional. What the server does when it starts with a database from another version: `Hold` (the default) waits for someone to choose in the app, `Rename` keeps the old one beside a new one, `Delete` deletes it. See [Database versions](database-versions.md) |
+| `Database__WhenUnsupported` | Leave it unset on Fly. What the server does when it starts with a database from another version it can't upgrade: `Hold` (the default) waits for someone to choose in the app, `Rename` keeps the old one beside a new one, `Delete` deletes it. See [Database versions](database-versions.md) |
+| `Database__KeepBeforeUpgrade` | Optional. How many databases set aside by upgrades the server keeps, newest first: 3 if not set, at least 2. See [Upgrades](database-versions.md#upgrades) |
 | `Backup__Enabled`, `Backup__Endpoint`, `Backup__Bucket`, `Backup__AccessKeyId`, `Backup__SecretAccessKey` | Optional. Where to keep copies of the database, as in [Copies of the database](backups.md). The secret access key is a secret |
 
 How the server checks Access itself, and when it refuses to start, is in [Security](security.md).
@@ -182,12 +183,13 @@ each token may make. Leave the path out while no one uses agents.
 
 ## Deploying a newer version
 
-Run `fly deploy --ha=false` again. If the new version stores journeys differently, it can't use the database on the
-disk. It leaves it as it is and waits, and the app asks whether to delete it or rename it, as in
-[Database versions](database-versions.md). To keep a renamed database, which stays on the disk, take it off with
-`fly ssh sftp shell` and `get`. Export any journeys you want to read later before you deploy. Deleting or renaming it
-starts a new database with no People either: everyone is invited again, and adds their passkeys again. Keeping the
-database across versions is planned in [Ideas](ideas.md#keeping-the-database-across-versions).
+Run `fly deploy --ha=false` again. A new version that stores journeys differently upgrades the database on the disk
+when it starts, from version 28 on, and keeps the one before beside it, as in
+[Upgrades](database-versions.md#upgrades). Nothing needs setting for it. If an upgrade fails, the database is left as
+it was and the server waits, with the app saying which step failed; the next build, with the step fixed, upgrades it.
+A database it can't upgrade at all, one older than 28, is left as it is too, and the app asks whether to delete it or
+rename it. To keep a renamed database, or one set aside by an upgrade, take it off with `fly ssh sftp shell` and
+`get`.
 
 Fly keeps a daily snapshot of the disk for 5 days, which is not a backup kept anywhere else. To keep copies off Fly
 too, see [Copies of the database](backups.md).
