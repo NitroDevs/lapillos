@@ -308,8 +308,10 @@ export function BuildBridge({
           <BetweenPanel
             journeyId={journeyId}
             explored={explored}
-            choice={between}
-            onChoice={(c) => setBetween((b) => ({ ...b, ...c }))}
+            choice={onMap(between, explored)}
+            onChoice={(c) =>
+              setBetween((b) => ({ ...onMap(b, explored), ...c }))
+            }
             bridging={bridging}
             onBridge={onBridgeBetween}
             onMore={onMore}
@@ -643,6 +645,19 @@ interface BetweenChoice {
   why: string;
   reach: BridgeReach;
 }
+
+/**
+ * The choice with only ends still explored on the map: one deleted, or no longer explored, since it was picked is let go,
+ * the start falling back to the first explored Concept and the end to none, so nothing is asked that would be refused.
+ */
+const onMap = (choice: BetweenChoice, explored: Concept[]): BetweenChoice => {
+  const here = (id: string) => explored.some((c) => c.id === id);
+  const from = here(choice.from) ? choice.from : (explored[0]?.id ?? "");
+  const to = here(choice.to) && choice.to !== from ? choice.to : "";
+  return from === choice.from && to === choice.to
+    ? choice
+    : { ...choice, from, to };
+};
 
 /**
  * Between two Concepts: two explored Concepts, picked from the map, and another way between them than the one it shows,
