@@ -11,6 +11,8 @@ interface Props {
   journeyId: string;
   /** The Concept to delete and everything that grew from it, the Concept first. */
   branch: Concept[];
+  /** Bridges not yet cemented that end on the branch and start outside it: they go with it. */
+  bridgesEnding?: number;
   onDeleted: (deletion: ConceptDeletion) => void;
   onCancel: () => void;
 }
@@ -19,6 +21,7 @@ interface Props {
 export function DeleteConcept({
   journeyId,
   branch,
+  bridgesEnding = 0,
   onDeleted,
   onCancel,
 }: Props) {
@@ -60,7 +63,12 @@ export function DeleteConcept({
       }}
     >
       <h2 id="delete-concept-title">Delete “{concept.name}” for good?</h2>
-      <p>{whatGoes(concept, grown.length, explored)} This can’t be undone.</p>
+      <p>
+        {whatGoes(concept, grown.length, explored)}
+        {bridgesEnding > 0 &&
+          ` ${bridgesEnding === 1 ? "A bridge" : `${bridgesEnding} bridges`} not yet explored that ${bridgesEnding === 1 ? "ends" : "end"} on it ${bridgesEnding === 1 ? "goes" : "go"} too.`}{" "}
+        This can’t be undone.
+      </p>
       {error && <p role="alert">{error}</p>}
       <div>
         <button className="danger" onClick={confirm} disabled={deleting}>

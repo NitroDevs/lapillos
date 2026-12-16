@@ -35,20 +35,32 @@ export const REACHES: { reach: BridgeReach; name: string; says: string }[] = [
 const further = (reach: BridgeReach): BridgeReach | null =>
   reach === "close" ? "middling" : reach === "middling" ? "far" : null;
 
-/** What happened to the last Bridge asked for, shown under its topic until the reader moves on. */
+/** What a Bridge is asked for: to a Loose topic, or between two explored Concepts by another way than the map's. */
+export type BridgeAsk =
+  | { kind: "loose"; looseId: string }
+  | { kind: "between"; from: string; to: string; why: string };
+
+/** Whether two asks are for the same Bridge: the same Loose topic, or the same two Concepts the same way round. */
+export const sameAsk = (a: BridgeAsk, b: BridgeAsk) =>
+  a.kind === "loose"
+    ? b.kind === "loose" && a.looseId === b.looseId
+    : b.kind === "between" && a.from === b.from && a.to === b.to;
+
+/** What happened to the last Bridge asked for, shown where it was asked for until the reader moves on. */
 export type Bridging =
   /** `spent`: what this try has cost so far, in US dollars. */
-  | { looseId: string; steps: string[]; spent: number }
+  | { ask: BridgeAsk; steps: string[]; spent: number }
   | {
-      looseId: string;
+      ask: BridgeAsk;
       noBridge: string;
+      /** Where a Bridge to a Loose topic was to start, or null where the model picked. */
       from: string | null;
       reach: BridgeReach;
     }
-  | { looseId: string; error: string }
+  | { ask: BridgeAsk; error: string }
   /** The try spent its cap with no Bridge: one more may be asked for, with the same choices. */
   | {
-      looseId: string;
+      ask: BridgeAsk;
       capReached: { spent: number; more: number };
       from: string | null;
       reach: BridgeReach;
@@ -74,6 +86,8 @@ interface BuildProps {
   looseTopics: LooseTopicView[];
   /** The explored Concept the reader is at, which a Bridge can start from. */
   at: Concept | null;
+  /** Every explored Concept, which a Bridge between two Concepts can join. */
+  explored: Concept[];
   readerId: string | null;
   isOwner: boolean;
   bridging: Bridging | null;
@@ -81,6 +95,13 @@ interface BuildProps {
     loose: LooseTopicView,
     reach: BridgeReach,
     from: string | null,
+  ) => void;
+  /** Asks for a Bridge between two explored Concepts. */
+  onBridgeBetween: (
+    from: string,
+    to: string,
+    reach: BridgeReach,
+    why: string,
   ) => void;
   /** One more try, after the first reached its cap. */
   onMore: () => void;
@@ -92,10 +113,13 @@ interface BuildProps {
   onOnMap: (conceptId: string) => void;
   /** A Loose topic to open with its choices showing, such as one just kept from a Chat. */
   choose?: string | null;
+  /** Opens on Between two Concepts, starting from this Concept: "Another way to…" on a stone. */
+  betweenFrom?: string | null;
   onClose: () => void;
 }
 
-type Tab = "topics" | "new";
+type Tab = "topics" | "new" | "between";
+const TABS: Tab[] = ["topics", "new", "between"];
 
 /**
  * Build a bridge: a panel beside the map, as the Chat is, with the Loose topics waiting for a Bridge in one tab and a
@@ -105,19 +129,22 @@ export function BuildBridge({
   journeyId,
   looseTopics,
   at,
+  explored,
   readerId,
   isOwner,
   bridging,
   onBridge,
+  onBridgeBetween,
   onMore,
   onNoMore,
   onChanged,
   onOnMap,
   choose = null,
+  betweenFrom = null,
   onClose,
 }: BuildProps) {
   const [tab, setTab] = useState<Tab>(
-    looseTopics.length || choose ? "topics" : "new",
+    betweenFrom ? "between" : looseTopics.length || choose ? "topics" : "new",
   );
   const [name, setName] = useState("");
   const [why, setWhy] = useState("");
@@ -127,6 +154,7 @@ export function BuildBridge({
   const tabs = useRef<Record<Tab, HTMLButtonElement | null>>({
     topics: null,
     new: null,
+    between: null,
   });
 
   const show = (next: Tab, focus = false) => {
@@ -192,7 +220,8 @@ export function BuildBridge({
       onKeyDown={(e) => {
         if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
         e.preventDefault();
-        show(id === "topics" ? "new" : "topics", true);
+        const step = e.key === "ArrowRight" ? 1 : TABS.length - 1;
+        show(TABS[(TABS.indexOf(id) + step) % TABS.length], true);
       }}
     >
       {label}
@@ -213,8 +242,8 @@ export function BuildBridge({
         <h2 id="build-bridge-title">
           Build a bridge
           <span>
-            Name a topic that isn’t on the map, and the AI can find a way to it
-            from here.
+            Name a topic that isn’t on the map, or pick two that are, and the AI
+            can find a way across.
           </span>
         </h2>
         <button
@@ -234,9 +263,27 @@ export function BuildBridge({
           looseTopics.length ? `Topics (${looseTopics.length})` : "Topics",
         )}
         {tabButton("new", "New topic")}
+        {tabButton("between", "Between two")}
       </div>
 
-      {tab === "new" ? (
+      {tab === "between" ? (
+        <div
+          className="bridge-body"
+          role="tabpanel"
+          id="bridge-panel-between"
+          aria-labelledby="bridge-tab-between"
+        >
+          <BetweenPanel
+            journeyId={journeyId}
+            explored={explored}
+            start={betweenFrom ?? at?.id ?? null}
+            bridging={bridging}
+            onBridge={onBridgeBetween}
+            onMore={onMore}
+            onNoMore={onNoMore}
+          />
+        </div>
+      ) : tab === "new" ? (
         <form
           className="bridge-body tray-new"
           role="tabpanel"
@@ -297,7 +344,11 @@ export function BuildBridge({
           )}
           <ul>
             {looseTopics.map((loose) => {
-              const busy = bridging?.looseId === loose.id ? bridging : null;
+              const busy =
+                bridging &&
+                sameAsk(bridging.ask, { kind: "loose", looseId: loose.id })
+                  ? bridging
+                  : null;
               const theirs = !!loose.readerId && loose.readerId !== readerId;
               return (
                 <li
@@ -438,23 +489,7 @@ function BridgePanel({
   const [fromHere, setFromHere] = useState(
     !!start?.from && start.from === at?.id,
   );
-  const chosen = REACHES.find((r) => r.reach === reach)!;
-  const [costs, setCosts] = useState<BridgeCosts | null>(null);
-  useEffect(() => {
-    let gone = false;
-    fetchBridgeCosts(journeyId)
-      .then((c) => !gone && setCosts(c))
-      // Without it, the button says only that it is a few cents.
-      .catch(console.warn);
-    return () => {
-      gone = true;
-    };
-  }, [journeyId]);
-  const cost = !costs
-    ? "usually a few cents"
-    : costs.low === null
-      ? `up to ${cents(costs.cap)}`
-      : `about ${cents(costs.low)} to ${cents(costs.cap)}`;
+  const cost = useBridgeCost(journeyId);
   return (
     <form
       className="bridge-panel"
@@ -491,28 +526,7 @@ function BridgePanel({
           </label>
         )}
       </fieldset>
-      <fieldset className="reach">
-        <legend>How far it may reach</legend>
-        <div className="reach-stones" role="radiogroup" aria-label="Reach">
-          {REACHES.map((r, i) => (
-            <label key={r.reach} data-step={i} title={r.says}>
-              <input
-                type="radio"
-                name="reach"
-                checked={reach === r.reach}
-                onChange={() => setReach(r.reach)}
-              />
-              <span className="reach-track" aria-hidden="true">
-                {Array.from({ length: i + 2 }, (_, k) => (
-                  <i key={k} />
-                ))}
-              </span>
-              <span className="reach-name">{r.name}</span>
-            </label>
-          ))}
-        </div>
-        <p className="reach-says">{chosen.says}</p>
-      </fieldset>
+      <ReachChoice reach={reach} onChange={setReach} />
       <div className="tray-actions">
         <button
           title={`Planning a Bridge asks the AI, which thinks harder than when writing: ${cost}.`}
@@ -527,11 +541,249 @@ function BridgePanel({
   );
 }
 
+/** What a Bridge may cost, said for the reader, once the server has said. */
+function useBridgeCost(journeyId: string) {
+  const [costs, setCosts] = useState<BridgeCosts | null>(null);
+  useEffect(() => {
+    let gone = false;
+    fetchBridgeCosts(journeyId)
+      .then((c) => !gone && setCosts(c))
+      // Without it, the button says only that it is a few cents.
+      .catch(console.warn);
+    return () => {
+      gone = true;
+    };
+  }, [journeyId]);
+  return !costs
+    ? "usually a few cents"
+    : costs.low === null
+      ? `up to ${cents(costs.cap)}`
+      : `about ${cents(costs.low)} to ${cents(costs.cap)}`;
+}
+
+/** How far a Bridge may reach, as stepping stones: more of them, further. */
+function ReachChoice({
+  reach,
+  onChange,
+}: {
+  reach: BridgeReach;
+  onChange: (reach: BridgeReach) => void;
+}) {
+  const chosen = REACHES.find((r) => r.reach === reach)!;
+  return (
+    <fieldset className="reach">
+      <legend>How far it may reach</legend>
+      <div className="reach-stones" role="radiogroup" aria-label="Reach">
+        {REACHES.map((r, i) => (
+          <label key={r.reach} data-step={i} title={r.says}>
+            <input
+              type="radio"
+              name="reach"
+              checked={reach === r.reach}
+              onChange={() => onChange(r.reach)}
+            />
+            <span className="reach-track" aria-hidden="true">
+              {Array.from({ length: i + 2 }, (_, k) => (
+                <i key={k} />
+              ))}
+            </span>
+            <span className="reach-name">{r.name}</span>
+          </label>
+        ))}
+      </div>
+      <p className="reach-says">{chosen.says}</p>
+    </fieldset>
+  );
+}
+
+/**
+ * Between two Concepts: two explored Concepts, picked from the map, and another way between them than the one it shows,
+ * with a line to steer it if the reader likes. Its stones hang from the first; its last Hop reaches the second.
+ */
+function BetweenPanel({
+  journeyId,
+  explored,
+  start,
+  bridging,
+  onBridge,
+  onMore,
+  onNoMore,
+}: {
+  journeyId: string;
+  explored: Concept[];
+  /** Where it starts: the stone "Another way to…" was chosen on, or the one the reader is at. */
+  start: string | null;
+  bridging: Bridging | null;
+  onBridge: (from: string, to: string, reach: BridgeReach, why: string) => void;
+  onMore: () => void;
+  onNoMore: () => void;
+}) {
+  const [from, setFrom] = useState(
+    explored.some((c) => c.id === start) ? start! : (explored[0]?.id ?? ""),
+  );
+  const [to, setTo] = useState("");
+  const [why, setWhy] = useState("");
+  const [reach, setReach] = useState<BridgeReach>("middling");
+  const cost = useBridgeCost(journeyId);
+  const busy =
+    bridging &&
+    bridging.ask.kind === "between" &&
+    sameAsk(bridging.ask, { kind: "between", from, to, why })
+      ? bridging
+      : null;
+  const asking = !!busy && "steps" in busy;
+  const nameOf = (id: string) => explored.find((c) => c.id === id)?.name;
+
+  if (explored.length < 2)
+    return (
+      <p className="tray-empty">
+        A bridge between two needs two explored topics. Explore another one
+        first.
+      </p>
+    );
+
+  const ask = (r: BridgeReach) => onBridge(from, to, r, why);
+  return (
+    <form
+      className="bridge-panel bridge-between"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (to && to !== from && !asking) ask(reach);
+      }}
+    >
+      <div className="between-ends">
+        <label>
+          <span>From</span>
+          <select
+            value={from}
+            onChange={(e) => {
+              setFrom(e.target.value);
+              if (e.target.value === to) setTo("");
+            }}
+          >
+            {explored.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          className="swap-ends"
+          disabled={!to}
+          onClick={() => {
+            setFrom(to);
+            setTo(from);
+          }}
+          aria-label="Swap the ends"
+          title="Swap the ends: the stones hang from where it starts"
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M4 2.5v11m0 0L1.5 11M4 13.5L6.5 11M12 13.5v-11m0 0L9.5 5M12 2.5L14.5 5" />
+          </svg>
+        </button>
+        <label>
+          <span>To</span>
+          <select value={to} onChange={(e) => setTo(e.target.value)}>
+            <option value="" disabled>
+              Pick a topic
+            </option>
+            {explored
+              .filter((c) => c.id !== from)
+              .map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+          </select>
+        </label>
+      </div>
+      <label className="between-why">
+        <span>
+          The way you’d like it to go <small>(if you like)</small>
+        </span>
+        <input
+          value={why}
+          onChange={(e) => setWhy(e.target.value)}
+          maxLength={80}
+          placeholder="Such as by way of the music"
+        />
+      </label>
+      <ReachChoice reach={reach} onChange={setReach} />
+      {busy && "steps" in busy ? (
+        <ol className="bridge-steps" role="status" aria-live="polite">
+          {busy.steps.map((s, i) => (
+            <li key={i}>
+              {s}
+              {i === busy.steps.length - 1 && spentSoFar(busy.spent)}
+            </li>
+          ))}
+          {busy.steps.length === 0 && <li>Starting…</li>}
+        </ol>
+      ) : busy && "capReached" in busy ? (
+        <div
+          className="bridge-more"
+          role="group"
+          aria-label={`One more try between ${nameOf(from)} and ${nameOf(to)}`}
+        >
+          <p>{moreQuestion(busy.capReached.more)}</p>
+          <div className="tray-actions">
+            <button type="button" onClick={onMore}>
+              Let it
+            </button>
+            <button type="button" className="link" onClick={onNoMore}>
+              No
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          {busy && "noBridge" in busy && (
+            <p className="bridge-none" role="alert">
+              {busy.noBridge}{" "}
+              {further(busy.reach)
+                ? "It might be found further away, or with another steer."
+                : "It might be found with another steer."}
+            </p>
+          )}
+          {busy && "error" in busy && (
+            <p className="bridge-none" role="alert">
+              {busy.error}
+            </p>
+          )}
+          <div className="tray-actions">
+            {busy && "noBridge" in busy && further(busy.reach) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setReach(further(busy.reach)!);
+                  ask(further(busy.reach)!);
+                }}
+              >
+                Reach further
+              </button>
+            )}
+            <button
+              className={busy && "noBridge" in busy ? "link" : undefined}
+              disabled={!to || to === from}
+              title={`Planning a Bridge asks the AI, which thinks harder than when writing: ${cost}.`}
+            >
+              {busy ? "Try again" : "Bridge them"}
+            </button>
+          </div>
+        </>
+      )}
+    </form>
+  );
+}
+
 /** The bar for the Bridge the reader is at: who asked for it, and Try another, Reach further and Remove. */
 export function BridgeBar({
   bridge,
   stones,
   from,
+  to,
   canRemove,
   canAsk,
   confirming,
@@ -565,9 +817,11 @@ export function BridgeBar({
   /** What became of asking for another: its latest step, or why there was none. */
   status: string | null;
   bridge: BridgeView;
-  /** Its stones in order, ending with the Loose topic. */
+  /** Its stones in order, ending with the Loose topic, or with the last before the Concept it ends on. */
   stones: ConceptView[];
   from: Concept | undefined;
+  /** The Concept a Bridge between two Concepts ends on. */
+  to: Concept | undefined;
   canRemove: boolean;
   canAsk: boolean;
   confirming: boolean;
@@ -580,7 +834,8 @@ export function BridgeBar({
   grown: number;
   readerId: string | null;
 }) {
-  const end = stones.at(-1);
+  const between = !!bridge.toId;
+  const endName = between ? to?.name : stones.at(-1)?.name;
   const wider = further(bridge.reach);
   const asker =
     bridge.readerId && bridge.readerId !== readerId && bridge.reader
@@ -604,7 +859,10 @@ export function BridgeBar({
             {grown > 0
               ? `, with ${grown} more ${grown === 1 ? "stone" : "stones"} grown from it`
               : ""}
-            ? {end?.name} goes back to Build a bridge.
+            ?{" "}
+            {between
+              ? "Its stones go, and the two stay as they were."
+              : `${endName} goes back to Build a bridge.`}
           </p>
           <div className="bridge-actions">
             <button onClick={onCancel}>Keep it</button>
@@ -623,8 +881,10 @@ export function BridgeBar({
               <circle cx="17" cy="5.2" r="1.6" />
             </svg>
             <span>
-              Bridge from <strong>{from?.name ?? "the map"}</strong> to{" "}
-              <strong>{end?.name}</strong>
+              {between ? "Another way from" : "Bridge from"}{" "}
+              <strong>{from?.name ?? "the map"}</strong> to{" "}
+              <strong>{endName}</strong>
+              {bridge.why ? ` · ${bridge.why}` : ""}
               {asker}
             </span>
           </p>

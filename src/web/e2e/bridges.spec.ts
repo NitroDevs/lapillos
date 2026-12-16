@@ -278,3 +278,75 @@ test("a Bridge another tab has cemented can't be removed: the bar says why, and 
   await bar.getByRole("button", { name: /^Close/ }).click();
   await expect(bar).toHaveCount(0);
 });
+
+test("Another way to… bridges two explored topics, its last Hop drawn even with Cross-links hidden, and deleting where it ends warns that it goes too", async ({
+  page,
+}) => {
+  const root = `Magma ${unique()}`;
+  await startJourney(page, root);
+  const heading = card(page).getByRole("heading", { level: 1 });
+  const explored = (name: string) =>
+    page.locator('.stone[data-status="Reading"]', {
+      has: page.locator(".name").getByText(name, { exact: true }),
+    });
+
+  // Explore one of its topics, then go back to where the journey started.
+  const first = (await page
+    .locator(".face.topic")
+    .first()
+    .locator(".name")
+    .textContent())!;
+  await page.locator(".face.topic").first().click();
+  await expect(heading).toHaveText(first);
+  await expect(card(page).getByRole("status")).toHaveText("Reading");
+  await page.getByRole("button", { name: `Back to ${root}` }).click();
+  await expect(heading).toHaveText(root);
+
+  // Another way to… opens Build a bridge on Between two, from the topic it was chosen on.
+  await card(page).getByRole("button", { name: "Another way to…" }).click();
+  const between = panel(page).getByRole("tabpanel", { name: "Between two" });
+  await expect(
+    panel(page).getByRole("tab", { name: "Between two" }),
+  ).toHaveAttribute("aria-selected", "true");
+  await expect(
+    between.getByRole("combobox", { name: /^From/ }).locator("option:checked"),
+  ).toHaveText(root);
+  await between
+    .getByRole("combobox", { name: /^To/ })
+    .selectOption({ label: first });
+  await between
+    .getByRole("textbox", { name: /The way you’d like it to go/ })
+    .fill("by way of glass");
+  await between.getByRole("button", { name: "Bridge them" }).click();
+
+  // The Bridge grows from the first, and its last Hop reaches the second, labelled, even with Cross-links hidden.
+  const bar = page.getByRole("region", { name: "Bridge", exact: true });
+  await expect(bar).toContainText(`Another way from ${root} to ${first}`);
+  await expect(bar).toContainText("by way of glass");
+  await expect(panel(page)).toHaveCount(0);
+  await expect(page.locator(".closing-hop")).toHaveCount(1);
+  await page.getByRole("checkbox", { name: /^Cross-links/ }).uncheck();
+  await expect(page.locator(".closing-hop")).toHaveCount(1);
+
+  // Try another replaces it between the same two.
+  const before = await page.locator(".stone[data-bridge]").count();
+  await bar.getByRole("button", { name: "Try another" }).click();
+  await expect(bar).toContainText(`Another way from ${root} to ${first}`);
+  await expect(page.locator(".stone[data-bridge]")).toHaveCount(before);
+  await expect(page.locator(".closing-hop")).toHaveCount(1);
+  await bar.getByRole("button", { name: "Close the bridge's bar" }).click();
+
+  // Deleting the topic it ends on says the Bridge goes too, and it does.
+  await explored(first).click();
+  await expect(heading).toHaveText(first);
+  await card(page).getByRole("button", { name: "Delete…" }).click();
+  const asked = page.getByRole("dialog", {
+    name: `Delete “${first}” for good?`,
+  });
+  await expect(asked).toContainText(
+    "A bridge not yet explored that ends on it goes too.",
+  );
+  await asked.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.locator(".stone[data-bridge]")).toHaveCount(0);
+  await expect(page.locator(".closing-hop")).toHaveCount(0);
+});

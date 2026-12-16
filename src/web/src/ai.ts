@@ -1541,7 +1541,10 @@ export interface LooseTopicView {
 /** How far a Bridge may reach: the server sets how many Hops each allows. */
 export type BridgeReach = "close" | "middling" | "far";
 
-/** A chain of stones the model made from an explored Concept to a Loose topic. */
+/**
+ * A chain of stones the model made from an explored Concept to a Loose topic, or to another explored Concept by a way
+ * the map doesn't show: then its last Hop is a Cross-link from its last stone to that Concept.
+ */
 export interface BridgeView {
   id: string;
   /** The explored Concept it starts from. */
@@ -1555,6 +1558,13 @@ export interface BridgeView {
   cemented?: boolean;
   /** Write the bridge is running for it, for whoever started it. */
   writing?: boolean;
+  /** The explored Concept it ends on, for a Bridge between two Concepts. Null for one to a Loose topic, and once a
+   * cemented one's far Concept is deleted. */
+  toId?: string | null;
+  /** The label of the Cross-link from its last stone to `toId`: its last Hop. */
+  toLabel?: string | null;
+  /** The way the reader asked it to go, if they said. */
+  why?: string | null;
 }
 
 /** What the browser hears while a Bridge is being made. */
@@ -1570,6 +1580,8 @@ export type BridgeEvent =
       concepts: ConceptView[];
       /** The Bridge it replaced, for Try another. */
       replaced?: string | null;
+      /** For a Bridge between two Concepts: the Cross-link from its last stone to where it ends, already saved. */
+      closing?: CrossLink | null;
     }
   | { type: "noBridge"; reason: string };
 
@@ -1611,6 +1623,34 @@ export async function* bridgeTo(
   const response = await answer(
     `${loosePath(journeyId)}/${encodeURIComponent(looseId)}/bridge${more ? "/more" : ""}`,
     { method: "POST", signal, json: options },
+  );
+  yield* eventsOf(response, signal) as AsyncGenerator<BridgeEvent>;
+}
+
+/**
+ * Asks the model for a Bridge between two explored Concepts, by another way than the one the map shows, and hears its
+ * steps as for a Bridge to a Loose topic. With `replacing`, a Bridge between the same two goes once the new one is saved.
+ */
+export async function* bridgeBetween(
+  journeyId: string,
+  options: {
+    from: string;
+    to: string;
+    reach: BridgeReach;
+    why?: string;
+    replacing?: string;
+  },
+  signal: AbortSignal,
+  /** One more try, after the first reached its cap. */
+  more = false,
+): AsyncGenerator<BridgeEvent> {
+  const response = await answer(
+    `/api/journeys/${encodeURIComponent(journeyId)}/bridges${more ? "/more" : ""}`,
+    {
+      method: "POST",
+      signal,
+      json: { ...options, why: options.why?.trim() || undefined },
+    },
   );
   yield* eventsOf(response, signal) as AsyncGenerator<BridgeEvent>;
 }

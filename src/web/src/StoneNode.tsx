@@ -692,7 +692,9 @@ function JourneyLinks({ concept }: { concept: Concept }) {
   const from = here.find((l) => l.way === "startedFrom");
   const started = here.filter((l) => l.way === "started");
   const startFrom = actions.startJourneyFrom;
-  if (!from && started.length === 0 && !startFrom) return null;
+  const bridgeFrom =
+    concept.status === "Reading" ? actions.bridgeFrom : undefined;
+  if (!from && started.length === 0 && !startFrom && !bridgeFrom) return null;
   const open = (l: JourneyLinkView) =>
     actions.openJourney(l.journey, l.journeyConcept);
   return (
@@ -704,6 +706,17 @@ function JourneyLinks({ concept }: { concept: Concept }) {
             onClick={() => startFrom(concept.id)}
           >
             Start a journey from this topic…
+          </button>
+        </p>
+      )}
+      {bridgeFrom && (
+        <p>
+          <button
+            className="link bridge-from"
+            onClick={() => bridgeFrom(concept.id)}
+            title="Pick another explored topic, and the AI finds a way there the map doesn’t show"
+          >
+            Another way to…
           </button>
         </p>
       )}

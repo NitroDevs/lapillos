@@ -503,14 +503,18 @@ the journey's lock.
 ### A Bridge between two Concepts
 
 A Bridge may also end on a Concept already explored on the map, as another way between two Concepts than the one the
-map shows ([ADR 0020](adr/0020-bridges-between-two-concepts.md)). The server side is built; the web app's way to ask
-for one is to come. Its stones hang from where it starts, and its last Hop is a Cross-link from the last stone to the
+map shows ([ADR 0020](adr/0020-bridges-between-two-concepts.md)). In the web app it is asked for on Build a bridge's
+**Between two** tab, from **Another way to…** under an explored Concept's text, which starts it there, or from the
+tab itself, which starts it at the Concept open. Pick the Concept it ends on, swap the two if it should hang from the
+other, and give it a steer if you like. Its stones hang from where it starts, and its last Hop is a Cross-link from the last stone to the
 Concept it ends on, so it has at least two Hops. The model is shown the shortest way the map already joins the two,
 through Connections and Cross-links, and its stones may not be on it, under any name; nor may they be another Bridge's
 stones between the same two Concepts, so a pair may have several Bridges that share no stone. The reader may say, in
 one line of at most 80 characters, which way they'd like it to go, and each stone is written knowing it. Reach, caps,
-one more try, Write the bridge, cementing and removing work as for a Bridge to a Loose topic. Deleting the Concept it
-ends on takes a Bridge that isn't cemented with it; a cemented one stays, its stones on the map as any branch, with
+one more try, Write the bridge, cementing and removing work as for a Bridge to a Loose topic. Until it is cemented,
+its closing Cross-link is drawn as its last Hop, dotted and labelled, even with Cross-links hidden; then it is a
+Cross-link like any other. Deleting the Concept it ends on takes a Bridge that isn't cemented with it, and the question
+before deleting says so; a cemented one stays, its stones on the map as any branch, with
 `toId` empty. A public link shows it once cemented, as any explored branch. In the journey's file it is a Bridge with
 `toId` and `why`; the Overview counts it as a pair, from its start to its end.
 

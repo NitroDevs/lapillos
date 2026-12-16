@@ -583,15 +583,18 @@ export function useJourney(
     [update],
   );
 
-  /** Puts Concepts the server has saved on the map, such as a Bridge's stones. */
+  /** Puts Concepts the server has saved on the map, such as a Bridge's stones, with any Cross-links it saved with them. */
   const add = useCallback(
-    (views: ConceptView[]) =>
+    (views: ConceptView[], links: CrossLink[] = []) =>
       update((j) => ({
         ...j,
         concepts: {
           ...j.concepts,
           ...Object.fromEntries(views.map((v) => [v.id, conceptFrom(v)])),
         },
+        crossLinks: links.length
+          ? withCrossLinks(j.crossLinks, links)
+          : j.crossLinks,
       })),
     [update],
   );
