@@ -84,7 +84,7 @@ not as a new thing.
 
 ## Choices settled
 
-Sean, 16 December 2026, took the first answer in each.
+Sean, 16 December 2026, took the suggested answer in each.
 
 1. **How the way to avoid is found.** Suggested: the shortest way over Connections and Cross-links, the tree's way on a
    tie. Or: always the tree's way, the solid lines the reader sees.
