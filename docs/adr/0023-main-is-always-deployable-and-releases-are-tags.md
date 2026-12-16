@@ -53,7 +53,9 @@ calls its version something else.
 - The branch that merges second renumbers, as above, whoever made it. For a server branch that is the server agent,
   asked in its issue or pull request.
 - ADRs take their number the same way: the next free on `main`, renumbered if another merges first. Two ADRs already
-  share 0016, and 0013 was used on two branches; they stay as they are, since links point at them.
+  share 0016, and 0013 was used on two branches; they stay as they are, since links point at them. A draft takes the
+  next number free across `main` and the branches pushed, as this one did, which keeps two drafts apart while both are
+  read; the number is still only settled when it merges.
 
 ## Considered
 
