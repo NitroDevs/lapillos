@@ -101,7 +101,8 @@ public static class TopicJourneys
                 ? new CameFrom(concept.Name, concept.Summary, journey.OwnerId == me.Id ? journey.Goal : null)
                 : null;
             string? reader = me.ReaderName;
-            var started = await writer.StartAsync(name, me.Id, chosen, reader, anchor, goal);
+            var started = await writer.StartAsync(
+                name, me.Id, chosen, reader, anchor, goal, new(StartWay.Topic, KnowsWhereItCameFrom: request.KnowsWhereItCameFrom));
             var link = new JourneyLink
             {
                 FromJourneyId = id,

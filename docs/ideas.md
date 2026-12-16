@@ -388,10 +388,9 @@ looks different, so the overview shows its shape rather than a form of fields.
   - "Started by Claude Code", an agent over MCP, by its token's name;
   - "Imported on 3 May 2026, from a file exported on 1 May 2026", from Import or an agent's `import_journey`.
 
-  Today only Chat and topic starts are kept, as journey links. The server would need to keep how each journey began:
-  its way (home, Chat, topic, agent or import), the agent token's name, and, for an import, when the file was exported.
-  A file doesn't say who exported it, so neither can the overview.
-- "Knows where it came from", for a journey started from a topic. This needs the server to keep it; today it doesn't.
+  The server keeps how each journey began: its way (home, Chat, topic, agent or import), the agent token's name, and,
+  for an import, when the file was exported. A file doesn't say who exported it, so neither can the overview.
+- "Knows where it came from", for a journey started from a topic, now kept too.
 - Who has written in it: the app's model, People, and agents by their token's name.
 
 **Facts, worked out from the journey, without asking the AI**
@@ -438,7 +437,9 @@ Bridges".
 Highlights, Chats, journey links and the costs per journey. One server endpoint can work all of it out with no AI:
 `GET /api/journeys/{id}/overview`. In the Library, the overview loads on demand, not with each row.
 
-Server side: [#32](https://github.com/NitroDevs/lapillos/issues/32), with Duet. The web side is the overview page, its pictures, and opening it from the Library and the Menu.
+Server side: [#32](https://github.com/NitroDevs/lapillos/issues/32), with Duet: built, as in
+[A journey overview](using-the-app.md#a-journey-overview), keeping how each journey began and who made each Highlight
+(data version 28). The web side is the overview page, its pictures, and opening it from the Library and the Menu.
 
 **Later, if wanted**: a sentence or two from the AI on what the journey covers and what it hasn't touched yet, asked
 for and paid for only when the reader asks.

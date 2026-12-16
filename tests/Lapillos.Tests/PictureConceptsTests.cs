@@ -27,6 +27,9 @@ public class PictureConceptsTests
         var concept = Assert.Single(costs.GetProperty("concepts").EnumerateArray());
         Assert.Equal(journey.GetProperty("rootId").GetString(), concept.GetProperty("conceptId").GetString());
         Assert.Equal(1, concept.GetProperty("cost").GetProperty("calls").GetInt32());
+        var began = (await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{journey.GetProperty("id").GetString()}/overview"))
+            .GetProperty("setup").GetProperty("began");
+        Assert.Equal(("home", "picture"), (began.GetProperty("way").GetString(), began.GetProperty("from").GetString()));
     }
 
     [Theory]

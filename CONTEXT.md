@@ -85,7 +85,8 @@ cools into columns of Giant's Causeway".
 
 **Highlight**:
 Words the reader selects in a Concept's text to make a Concept of. The AI names what they stand for. If the map has
-that Concept already, they lead there by a Cross-link. They stay marked in the text, and lead to it from then on.
+that Concept already, they lead there by a Cross-link. They stay marked in the text, and lead to it from then on. A
+Highlight keeps the Person who made it, though not in a journey file, so one that came in a file is nobody's.
 
 **Origin**:
 How a Concept came to be on the map: the journey's Start, Suggested by the AI, made by the reader from a Section, a

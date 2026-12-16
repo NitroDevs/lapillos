@@ -153,6 +153,11 @@ public sealed class TopicJourneyTests : IAsyncDisposable
         string started = (await JsonAsync(await client.PostAsJsonAsync(at, new { name, knowsWhereItCameFrom = knows })))
             .GetProperty("link").GetProperty("journey").GetString()!;
         await WrittenAsync(client, started);
+        // Its overview says it began at the topic, whether it knew where it came from, and links back.
+        var began = (await client.GetFromJsonAsync<JsonElement>($"/api/journeys/{started}/overview")).GetProperty("setup").GetProperty("began");
+        Assert.Equal(("topic", knows, "startedFrom"),
+            (began.GetProperty("way").GetString(), began.GetProperty("knowsWhereItCameFrom").GetBoolean(),
+            began.GetProperty("link").GetProperty("way").GetString()));
         return prompts.Last(p => p.Contains($"Concept: {name}"));
     }
 

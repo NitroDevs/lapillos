@@ -380,7 +380,9 @@ public static class JourneyEndpoints
             }
 
             string? reader = me.ReaderName;
-            var journey = await writer.StartAsync(name, me.Id, chosen, reader, request.Anchor, goal);
+            var began = new JourneyBeginning(
+                StartWay.Home, request.Picture is not null ? HomeStart.Picture : request.Anchor is not null ? HomeStart.Item : HomeStart.Name);
+            var journey = await writer.StartAsync(name, me.Id, chosen, reader, request.Anchor, goal, began);
             // What naming it cost goes with the starting Concept.
             await spending.RecordAsync(used, me.Id, journey.Id, journey.Root.Id, RequestKind.Picture);
             return Results.Json(View.Of(journey, me, new OwnerView(me.Id, me.Name)), Json);
@@ -505,6 +507,18 @@ public static class JourneyEndpoints
         journeys.MapGet("{id:guid}/costs", async (Guid id, LapillosDb db, CurrentPerson me, CancellationToken ct) =>
             await Spending.ForJourneyAsync(db, id, me.Id, ct) is { } costs ? Results.Json(costs, Json) : Results.NotFound())
             .RequireJourney(JourneyAccess.Owner);
+
+        // One page about the journey, with no call to the AI: how it began, facts, the pictures' figures and, for its owner,
+        // its costs. Days are counted in timeZone, by its IANA name, or UTC.
+        journeys.MapGet("{id:guid}/overview", async (
+            Guid id, LapillosDb db, CurrentPerson me, CancellationToken ct, string? timeZone = null) =>
+            JourneyOverview.ZoneOf(timeZone) is not { } zone
+                ? SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.TimeZoneInvalid,
+                    "Name the time zone by its IANA name, such as America/New_York, or leave it out for UTC.")
+                : await JourneyOverview.FindAsync(db, id, me.Id, zone, ct) is { } overview
+                    ? Results.Json(overview, Json)
+                    : Results.NotFound())
+            .RequireJourney(JourneyAccess.Read);
 
         // The Replay: what came to the map when, and where the Person watching it went.
         journeys.MapGet("{id:guid}/history", async (Guid id, LapillosDb db, CurrentPerson me, CancellationToken ct) =>

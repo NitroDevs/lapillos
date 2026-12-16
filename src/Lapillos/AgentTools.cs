@@ -243,7 +243,7 @@ public static class AgentTools
             var grant = access.For(me.Person);
             var (made, lastRead) = JourneyImport.Build(
                 JourneyImport.Read(file), me.Person.Id, DateTime.UtcNow, [.. sources.All.Select(s => s.Manifest.Id).Where(grant.MayUse)],
-                MayLink(sources));
+                MayLink(sources), agent: me.Name);
             await writer.ImportAsync(made, lastRead);
             return Answer(View.Of(made, me.Person, new OwnerView(me.Person.Id, me.Person.Name)), JourneyEndpoints.Json);
         }
@@ -280,7 +280,8 @@ public static class AgentTools
         var chosen = sources is null && await DefaultSources.OfAsync(Db(http), me.Person.Id, ct) is { } defaults
             ? [.. DefaultSources.Usable(defaults, registry, grant)]
             : registry.Usable(sources).Where(grant.MayUse).ToList();
-        var journey = await writer.StartAsync(line, me.Person.Id, chosen, me.Person.ReaderName, null, kept);
+        var journey = await writer.StartAsync(
+            line, me.Person.Id, chosen, me.Person.ReaderName, null, kept, new(StartWay.Agent, Agent: me.Name));
         return Answer(View.Of(journey, me.Person, new OwnerView(me.Person.Id, me.Person.Name)), JourneyEndpoints.Json);
     }
 

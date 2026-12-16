@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Lapillos.Migrations;
 
 /// <inheritdoc />
-public partial class _20261215062420_CreateJourneys : Migration
+public partial class _20261216012159_CreateJourneys : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -112,7 +112,13 @@ public partial class _20261215062420_CreateJourneys : Migration
                 ArchivedAt = table.Column<DateTime>(type: "TEXT", nullable: true),
                 LockedById = table.Column<Guid>(type: "TEXT", nullable: true),
                 LockedAt = table.Column<DateTime>(type: "TEXT", nullable: true),
-                LockedUntil = table.Column<DateTime>(type: "TEXT", nullable: true)
+                LockedUntil = table.Column<DateTime>(type: "TEXT", nullable: true),
+                Began_Agent = table.Column<string>(type: "TEXT", maxLength: 100, nullable: true),
+                Began_ExportedAt = table.Column<DateTime>(type: "TEXT", nullable: true),
+                Began_From = table.Column<string>(type: "TEXT", maxLength: 10, nullable: true),
+                Began_ImportedAt = table.Column<DateTime>(type: "TEXT", nullable: true),
+                Began_KnowsWhereItCameFrom = table.Column<bool>(type: "INTEGER", nullable: true),
+                Began_Way = table.Column<string>(type: "TEXT", maxLength: 10, nullable: false)
             },
             constraints: table =>
             {
@@ -643,6 +649,7 @@ public partial class _20261215062420_CreateJourneys : Migration
                 Start = table.Column<int>(type: "INTEGER", nullable: false),
                 CreatedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
                 TopicId = table.Column<int>(type: "INTEGER", nullable: false),
+                PersonId = table.Column<Guid>(type: "TEXT", nullable: true),
                 SectionId = table.Column<int>(type: "INTEGER", nullable: false)
             },
             constraints: table =>
@@ -654,6 +661,12 @@ public partial class _20261215062420_CreateJourneys : Migration
                     principalTable: "Concepts",
                     principalColumn: "Id",
                     onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_Highlights_People_PersonId",
+                    column: x => x.PersonId,
+                    principalTable: "People",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
                 table.ForeignKey(
                     name: "FK_Highlights_Sections_SectionId",
                     column: x => x.SectionId,
@@ -844,6 +857,11 @@ public partial class _20261215062420_CreateJourneys : Migration
             name: "IX_CrossLinks_ToId",
             table: "CrossLinks",
             column: "ToId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Highlights_PersonId",
+            table: "Highlights",
+            column: "PersonId");
 
         migrationBuilder.CreateIndex(
             name: "IX_Highlights_SectionId",

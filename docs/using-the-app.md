@@ -110,6 +110,44 @@ journey:
   sign-in on, each Person's. See [Knowing what it costs](costs-and-limits.md#knowing-what-it-costs).
 - **Delete journey** deletes the open journey and everything in it for good, after asking, for the owner.
 
+## A journey overview
+
+The server works out an overview of one journey, for a page about it that can open from the Library without loading the
+map: how the journey was set up, what it has become and how the reader has gone through it. It asks the AI nothing.
+
+- **How it began**, kept with each journey from data version 28: from the home screen, with a name typed, a picture or
+  a Source's item; from a Chat or a topic, with the link back, and whether it knew where it came from; by an agent,
+  with its token's name; or by Import, with when it was imported and when the file was exported. A file doesn't say who
+  exported it. Journeys made before version 28 read as started from the home screen with a name typed.
+- **Reading is the reader's own.** Visits, Highlights, Questions and Chats count only the reader asking, so each reader
+  sees their own reading. A Highlight keeps who made it from version 28; one that came in a journey file belongs to
+  nobody, and counts for no one.
+- **Costs are the owner's.** Others get `null`.
+- **A public link gets no overview.**
+
+| Route | What it does |
+| --- | --- |
+| `GET /api/journeys/{id}/overview?timeZone=` | The overview. `timeZone`, an IANA name such as `Europe/Paris` and UTC when left out, sets which day each Visit and cost falls on, as `yyyy-MM-dd`. Reading the journey is enough. 400 `timeZoneInvalid`, 404 when the journey isn't there or the reader may not read it |
+
+It answers:
+
+- `setup`: `goal`, `sources` in order, `startedAt`, `models` (each with `provider`, `model`, and the `topics` and
+  `sections` it wrote, most first), `writers` (`app`, `people` with `id`, `name` and `topics`, and `agents` with
+  `name`, `topics` and `sections`), and `began`: `way` (`home`, `chat`, `topic`, `agent` or `import`), `from` for a
+  home start (`name`, `picture` or `item`), `item` (`sourceId`, `key`, `name`), `link` for a Chat or topic start,
+  `agent`, `importedAt`, `exportedAt` and `knowsWhereItCameFrom`.
+- `facts`: `lastReadAt`, `daysReadOn`, `explored`, `onMap`, `deepest` (`topic` and `depth`), `mostRelated` (`topic` and
+  `count`), `crossLinks`, `bridges`, `journeysStarted`, `words` (of the current text, without citations), `passages`,
+  `highlights`, `questions`, `chats`, `mostRead` (`topic` and `count` of Visits) and `readLongestAgo` (`topic` and
+  `at`). A topic is `{id, name}`. One that doesn't apply is `null`.
+- `shape`: each Concept's `id`, `parent`, `depth`, `origin`, the order it was `explored` in and `exploredAt`, whether it
+  was `read`, and its `visits`, `highlights` and `questions` for the reader, for drawing the tree and where attention
+  went; and the `crossLinks` and `bridges` as `{from, to}` pairs.
+- `readDays`: each day read on, with its `visits`.
+- `writtenFrom`: the passages each Source gave in `sources`, the Sections written by the model alone in `modelAlone`,
+  and all `sections`.
+- `costs`: for the owner, the `total`, by kind in `kinds` as on the Costs page, and by day in `days`.
+
 ## Writing a Concept afresh
 
 Below each explored Concept's text, the card says when it was written and by which models, such as "Written on

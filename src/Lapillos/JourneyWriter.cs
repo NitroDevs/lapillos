@@ -33,11 +33,12 @@ public partial class JourneyWriter(
     public record Answer(bool Found, ChannelReader<JourneyEvent>? Events);
 
     /// <param name="reader">Who starts it, by the name of the Person who starts it.</param>
+    /// <param name="began">How it began: from a typed name on the home screen, unless said.</param>
     public async Task<KnowledgeJourney> StartAsync(
         string startingConcept, Guid ownerId, IEnumerable<string>? sources = null, string? reader = null, ConceptAnchor? anchor = null,
-        string? goal = null)
+        string? goal = null, JourneyBeginning? began = null)
     {
-        var journey = KnowledgeJourney.Start(startingConcept, ownerId, DateTime.UtcNow, sources, reader, anchor, goal);
+        var journey = KnowledgeJourney.Start(startingConcept, ownerId, DateTime.UtcNow, sources, reader, anchor, goal, began);
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
         db.Add(journey);
@@ -434,7 +435,7 @@ public partial class JourneyWriter(
                 {
                     if (highlight is not null)
                     {
-                        journey.MakeTopic(concept, part, highlight, start, new(topic.Name, ""), DateTime.UtcNow);
+                        journey.MakeTopic(concept, part, highlight, start, new(topic.Name, ""), DateTime.UtcNow, readerId: personId);
                     }
 
                     return;

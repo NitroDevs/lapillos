@@ -228,6 +228,8 @@ public sealed class ChatTests : IAsyncDisposable
         var start = made.GetProperty("concepts").EnumerateArray().Single(c => c.GetProperty("id").GetString() == made.GetProperty("rootId").GetString());
         Assert.Equal(("Pillow lava", "Start"), (start.GetProperty("name").GetString(), start.GetProperty("origin").GetString()));
         Assert.Equal(link.GetProperty("journeyConcept").GetString(), start.GetProperty("id").GetString());
+        var began = (await client.GetFromJsonAsync<JsonElement>($"/api/journeys/{newId}/overview")).GetProperty("setup").GetProperty("began");
+        Assert.Equal(("chat", id), (began.GetProperty("way").GetString(), began.GetProperty("link").GetProperty("journey").GetString()));
         var back = Assert.Single(made.GetProperty("journeys").EnumerateArray());
         Assert.Equal(("startedFrom", id, root, "Lava"),
             (back.GetProperty("way").GetString(), back.GetProperty("journey").GetString(), back.GetProperty("journeyConcept").GetString(),

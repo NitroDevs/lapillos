@@ -476,7 +476,8 @@ public partial class ConceptChat(
         }
 
         var (chosen, anchor) = await SettingsFromAsync(journey, concept, grant, ct);
-        var started = await writer.StartAsync(name, personId, chosen, reader, anchor, journey.OwnerId == personId ? journey.Goal : null);
+        var started = await writer.StartAsync(
+            name, personId, chosen, reader, anchor, journey.OwnerId == personId ? journey.Goal : null, new(StartWay.Chat));
         var link = new JourneyLink
         {
             FromJourneyId = journeyId,

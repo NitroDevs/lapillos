@@ -106,6 +106,13 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             // Whoever holds the lock: removing a Person lets their locks go.
             journey.HasOne<Person>().WithMany().HasForeignKey(j => j.LockedById).OnDelete(DeleteBehavior.Restrict);
             journey.Ignore(j => j.Root);
+            // How it began, in columns of its own (Began_Way and so on), kept in the database only.
+            journey.ComplexProperty(j => j.Began, began =>
+            {
+                began.Property(b => b.Way).HasConversion<string>().HasMaxLength(10);
+                began.Property(b => b.From).HasConversion<string>().HasMaxLength(10);
+                began.Property(b => b.Agent).HasMaxLength(AgentTokenLimits.MaxName);
+            });
         });
         model.Entity<Concept>(concept =>
         {
@@ -205,6 +212,8 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
         {
             highlight.ToTable("Highlights");
             highlight.HasOne(h => h.Topic).WithMany().HasForeignKey("TopicId").IsRequired();
+            // People are never deleted, only removed, so what they highlighted stays theirs.
+            highlight.HasOne<Person>().WithMany().HasForeignKey(h => h.PersonId).OnDelete(DeleteBehavior.Restrict);
         });
         model.Entity<Visit>(visit =>
         {
