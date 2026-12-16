@@ -19,6 +19,7 @@ When the server starts, it reads the version from the database file's header, wi
 | An older version this build can upgrade | Upgrades a copy, then puts it in place and keeps the one before beside it, as in [Upgrades](#upgrades) |
 | No version (made before versions), older with no upgrade, newer, or not a database | Leaves it exactly as it is, and waits for you to choose |
 | One whose upgrade failed | Leaves it exactly as it is, and waits for you to choose, as in [Upgrades](#upgrades) |
+| One of version 28 or later whose migrations aren't this build's | Leaves it exactly as it is, and waits for you to choose, as in [Another build's migrations](#another-builds-migrations) |
 
 While it waits, the web app is still served, and asks what to do: any page of it says what is wrong with the database,
 its file, size and when it last changed, and offers to download a copy, keep it and start a new one, or delete it and
@@ -61,6 +62,20 @@ can't use, whatever `Database:WhenUnsupported` says: the database is one a build
 status says which step failed and why, under `upgradeFailure`, and the logs say the whole error. A restart tries
 again; the next build, with the step fixed, upgrades it.
 
+## Another build's migrations
+
+A version number is set when a branch merges, and a branch that merges after another renumbers its version. So a build
+of a branch can stamp a database with a number that `main` later gives to other tables. From version 28, before the
+server uses or upgrades a database, it checks that EF Core's history in it, `__EFMigrationsHistory`, holds exactly the
+migrations this build has for that version, and no others: each migration's id holds the time it was made, so the same
+number made twice shows. The database is opened only to read.
+
+If they differ, the server leaves the database as it is and waits, whatever `Database:WhenUnsupported` says, as no
+setting should delete what may be the only copy of a branch's work. The status's `problem` is `otherMigrations`, and
+its message names the migrations found and those this build has. A build of the branch that made it still reads it.
+Otherwise download, rename or delete it, as above. Run a branch's build on a database of its own, such as
+`data/agent.db`, never on one you keep.
+
 ### On a server with nobody to ask
 
 On Fly, or at home with Docker Compose, the server can choose by itself when it starts, with the setting
@@ -74,7 +89,7 @@ On Fly, or at home with Docker Compose, the server can choose by itself when it 
 
 Either way, the logs say what it found and what it did, and `GET /api/database` says it under `replaced`. The server
 won't start with any other value. A database it can use, or upgrade, is never touched by this setting, nor one whose
-upgrade failed. Leave it unset on Fly, so that a build that can't upgrade the database waits rather than deletes it.
+upgrade failed, nor one whose migrations aren't this build's. Leave it unset on Fly, so that a build that can't upgrade the database waits rather than deletes it.
 
 ## The api, for the web app
 
@@ -113,7 +128,8 @@ The status:
   `size` and `modifiedAt` are null.
 - `version`: the version in the file. 0 for a database made before versions, null for a file that isn't a database.
 - `problem`: `unstamped` (made before versions), `older` (with no upgrade), `newer` (made by a newer build),
-  `upgradeFailed` (its upgrade failed), or `unreadable` (not a database).
+  `upgradeFailed` (its upgrade failed), `otherMigrations` (its migrations aren't this build's for its version), or
+  `unreadable` (not a database).
 - `upgradeFailure`: when the upgrade failed, `{ "step": 28, "reason": "…", "at": "2026-12-20T09:15:02Z" }`: the version
   the failed step starts from, the first line of the error, and when. Null otherwise.
 - `message`: the same, said for the reader.

@@ -44,9 +44,40 @@ public abstract class DatabaseStep
     }
 }
 
-/// <summary>The SQL of EF Core's migrations, one at a time, for the upgrade steps.</summary>
+/// <summary>The SQL of EF Core's migrations, one at a time, for the upgrade steps, and which belong to which version.</summary>
 public static class DatabaseMigrations
 {
+    private const string VersionPrefix = "Version";
+
+    private static readonly Lazy<string[]> AllIds = new(() =>
+    {
+        // Only for its migrations: nothing is connected to, and the model is never read.
+        using var db = new LapillosDb(new DbContextOptionsBuilder<LapillosDb>().UseSqlite("Data Source=:memory:").Options);
+        return [.. db.GetService<IMigrationsAssembly>().Migrations.Keys.Order(StringComparer.Ordinal)];
+    });
+
+    /// <summary>The ids of this build's migrations, oldest first, as EF Core runs them.</summary>
+    public static IReadOnlyList<string> Ids => AllIds.Value;
+
+    /// <summary>
+    /// The version a migration makes, by its name: <c>Version29</c> makes 29. Any other name, as the first,
+    /// <c>CreateJourneys</c>, has, is taken for <see cref="DatabaseUpgrades.First"/>, the version it made. A test checks
+    /// that every migration after the first is named for a later version (ADR 0023).
+    /// </summary>
+    /// <param name="id">The migration's whole id, such as <c>20261216012159_CreateJourneys</c>.</param>
+    public static int VersionOf(string id)
+    {
+        string name = id[(id.IndexOf('_', StringComparison.Ordinal) + 1)..];
+        return name.StartsWith(VersionPrefix, StringComparison.Ordinal)
+            && int.TryParse(name.AsSpan(VersionPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out int version)
+                ? version
+                : DatabaseUpgrades.First;
+    }
+
+    /// <summary>The migrations a database of this version records in EF Core's history, made new or upgraded by this
+    /// build, oldest first.</summary>
+    public static string[] Expected(int version) => [.. Ids.Where(id => VersionOf(id) <= version)];
+
     /// <summary>
     /// The SQL of one migration, from the migration before it, without a transaction of its own, as the step runs it in
     /// its own. It ends by adding the migration to EF Core's history, so that a database brought up step by step has the
