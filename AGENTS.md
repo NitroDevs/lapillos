@@ -24,6 +24,14 @@ specs. Decisions and their reasons go in `docs/adr/`, plans and ideas not built 
 `docs/ideas.md`, and how things work now in `docs/*.md`. The original spec-kit documents and the
 research reports were folded into those and removed; git history keeps them.
 
+## Branches and releases
+
+Follow [ADR 0023](docs/adr/0023-main-is-always-deployable-and-releases-are-tags.md): `main` is always deployable.
+Work lands only by pull request from a branch, merged with a merge commit once its checks pass up to date with `main`;
+never push to `main`. A branch that changes what is stored takes the next data version after `main`'s, and renumbers by
+making its migration again if another branch takes that number first. A migration, its step and its test database never
+change once on `main`. Releases are tags, `v<year>.<month>.<day>`, and only tags are deployed.
+
 ## Before committing
 
 Lint and format what you changed, and fix what they find, before each commit. CI fails on any of it:
