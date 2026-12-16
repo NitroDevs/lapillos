@@ -97,12 +97,19 @@ public sealed class BridgeBetweenTests : IAsyncDisposable
         Assert.Equal(pumice, second.GetProperty("concepts")[0].GetProperty("parentId").GetString());
 
         string firstId = first.GetProperty("bridgeId").GetString()!;
-        var another = (await BridgeAsync(app.Client, id, new { from = obsidian, to = pumice, reach = "middling", replacing = firstId }))
+        var steered = (await BridgeAsync(app.Client, id, new { from = obsidian, to = pumice, reach = "close", why = "by the rocks", replacing = firstId }))
             .Single(l => l.GetProperty("type").GetString() == "bridged");
-        Assert.Equal(firstId, another.GetProperty("replaced").GetString());
+        string steeredId = steered.GetProperty("bridgeId").GetString()!;
+        var another = (await BridgeAsync(app.Client, id, new { from = obsidian, to = pumice, reach = "middling", replacing = steeredId }))
+            .Single(l => l.GetProperty("type").GetString() == "bridged");
+        Assert.Equal(steeredId, another.GetProperty("replaced").GetString());
         var journey = await GetJsonAsync(app.Client, $"/api/journeys/{id}");
+        // Try another with no steer keeps the one it replaces.
+        Assert.Equal("by the rocks", journey.GetProperty("bridges").EnumerateArray()
+            .Single(b => b.GetProperty("id").GetString() == another.GetProperty("bridgeId").GetString()).GetProperty("why").GetString());
         Assert.Equal(2, journey.GetProperty("bridges").GetArrayLength());
-        Assert.DoesNotContain(journey.GetProperty("concepts").EnumerateArray(), c => c.GetProperty("bridgeId").GetString() == firstId);
+        Assert.DoesNotContain(journey.GetProperty("concepts").EnumerateArray(),
+            c => c.GetProperty("bridgeId").GetString() is { } b && (b == firstId || b == steeredId));
         // Its stones' Cross-link went with them.
         Assert.Equal(2, journey.GetProperty("crossLinks").GetArrayLength());
 

@@ -148,10 +148,17 @@ public partial class KnowledgeJourney
         return new(before.Name, stone.HopLabel, next?.Name, next?.HopLabel, last.Name, loose?.Why, text);
     }
 
-    /// <summary>The start of an explored Concept's text, for a stone beside it on a Bridge, or nothing when it has none.</summary>
-    private static string? TextOf(Concept concept) => concept.ExploredAt is null || concept.Sections.Count == 0
-        ? null
-        : Trimmed(string.Join("\n\n", concept.Sections.OrderBy(s => s.Position).Select(s => s.Text)), NeighbourText);
+    /// <summary>
+    /// The start of an explored Concept's text, for a stone beside it on a Bridge, or nothing when it has none. A personal
+    /// Section, or one with a personal Passage, is left out: the stone's own text is public, and could repeat it.
+    /// </summary>
+    private static string? TextOf(Concept concept)
+    {
+        var shared = concept.Sections
+            .Where(s => s.Visibility != Visibility.Personal && !s.Passages.Any(p => p.Visibility == Visibility.Personal))
+            .OrderBy(s => s.Position).Select(s => s.Text).ToList();
+        return concept.ExploredAt is null || shared.Count == 0 ? null : Trimmed(string.Join("\n\n", shared), NeighbourText);
+    }
 
     /// <summary>The start of a text, cut at the last paragraph or sentence that fits, or at a word.</summary>
     public static string Trimmed(string text, int most)

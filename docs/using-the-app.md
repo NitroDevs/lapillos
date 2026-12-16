@@ -518,7 +518,7 @@ Such a Bridge has `toId`, the Concept it ends on, `toLabel`, the closing Cross-l
 
 | Request | What it does |
 | --- | --- |
-| `POST /api/journeys/{id}/bridges` | `{ from, to, reach?, why?, replacing? }` asks for a Bridge from the explored Concept `from` to the explored Concept `to`. Streams as asking for a Bridge to a Loose topic does; `bridged` also has `closing`, the Cross-link from the last stone to `to`. With `replacing`, a Bridge between the same two Concepts, Try another. `400` with `fromInvalid` or `toInvalid` for an end that isn't an explored Concept, or the same one twice, `400` with `whyInvalid` for a steer that isn't one short line, `409` with `bridging` while one is being made between them, and the refusals to replace as for a Loose topic. |
+| `POST /api/journeys/{id}/bridges` | `{ from, to, reach?, why?, replacing? }` asks for a Bridge from the explored Concept `from` to the explored Concept `to`. Streams as asking for a Bridge to a Loose topic does; `bridged` also has `closing`, the Cross-link from the last stone to `to`. With `replacing`, a Bridge between the same two Concepts, Try another, which keeps its steer when none is given. `400` with `fromInvalid` or `toInvalid` for an end that isn't an explored Concept, or the same one twice, `400` with `whyInvalid` for a steer that isn't one short line, `400` with `reachTooShort` for a reach set to a single Hop at most (its most is kept, never raised), `409` with `bridging` while one is being made between them, and the refusals to replace as for a Loose topic. |
 | `POST /api/journeys/{id}/bridges/more` | One more try, after `capReached`, with the same body, as for a Loose topic. |
 
 ## Default Sources

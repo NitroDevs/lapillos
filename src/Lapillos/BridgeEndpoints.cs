@@ -51,6 +51,9 @@ public static class BridgeCodes
 
     /// <summary>409: Write the bridge is running for this Bridge already.</summary>
     public const string BridgeWriting = "bridgeWriting";
+
+    /// <summary>The reach asked for allows a single Hop at most, too short for a Bridge between two Concepts.</summary>
+    public const string ReachTooShort = "reachTooShort";
     /// <summary>
     /// 409: nothing is kept for one more try at this Loose topic: its first try didn't reach its cap, or the one more
     /// try was used, or what was kept ran out, or it was another Person's.
@@ -234,6 +237,8 @@ public static class BridgeEndpoints
             "Part of this bridge is being written. Try again once it's done."),
         BridgeRefusal.ToInvalid => SignIn.Problem(StatusCodes.Status400BadRequest, BridgeCodes.ToInvalid,
             "A bridge between two Concepts ends on an explored Concept on the map, other than where it starts."),
+        BridgeRefusal.ReachTooShort => SignIn.Problem(StatusCodes.Status400BadRequest, BridgeCodes.ReachTooShort,
+            "This reach allows a single hop, too short for a bridge between two Concepts. Reach further."),
         BridgeRefusal.NoMoreTry => SignIn.Problem(StatusCodes.Status409Conflict, BridgeCodes.NoMoreTry,
             "There's no earlier try to carry on from. Ask for the bridge again."),
         _ => Results.NotFound(),

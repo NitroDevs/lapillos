@@ -44,4 +44,44 @@ public sealed class WayBetweenTests
 
         Assert.Throws<LanguageModelException>(() => BridgePlans.ReadBetween(json, journey.Root, pumice, (2, 4)));
     }
+
+    [Fact]
+    public void An_answer_is_cut_where_it_reaches_the_far_Concept_before_its_Hops_are_counted()
+    {
+        var journey = KnowledgeJourney.Start("Lava", People.Owner, Now);
+        var pumice = journey.AddByAgent(journey.Root, "Pumice", "w", Now, "Ada", People.Owner);
+        string json = """
+            { "hops": [ { "name": "Volcanic glass", "label": "cools into", "why": "" }, { "name": "Pumice", "label": "foams into", "why": "" },
+              { "name": "Abrasives", "label": "is ground into", "why": "" } ], "noBridge": "" }
+            """;
+
+        var planned = BridgePlans.ReadBetween(json, journey.Root, pumice, (2, 2));
+
+        Assert.Equal(["Volcanic glass", "Pumice"], planned.Hops.Select(h => h.Name));
+    }
+
+    [Fact]
+    public void A_reach_keeps_its_most_for_a_Bridge_between_two_Concepts_and_raises_only_its_least()
+    {
+        Assert.Equal((2, 2), BridgePlans.RangeBetween((1, 2)));
+        Assert.Equal((2, 4), BridgePlans.RangeBetween((2, 4)));
+        // A single Hop at most stays so, and is refused rather than widened.
+        Assert.Equal((2, 1), BridgePlans.RangeBetween((1, 1)));
+    }
+
+    [Fact]
+    public void A_stone_is_never_given_personal_text_from_where_it_ends()
+    {
+        var journey = KnowledgeJourney.Start("Tom Hanks", People.Owner, Now);
+        journey.AddSection(journey.Root, "Tom Hanks is an actor.", "scripted", Now);
+        var griffith = journey.AddByAgent(journey.Root, "The Andy Griffith Show", "w", Now, "Ada", People.Owner);
+        journey.AddSection(griffith, "A sitcom set in Mayberry.", "scripted", Now);
+        journey.AddSection(griffith, "My notes on my aunt's favourite episode.", "scripted", Now, visibility: Visibility.Personal);
+        var bridge = new Bridge(BridgeReach.Middling, Now) { From = journey.Root, To = griffith, PersonId = People.Owner };
+        var (stones, _) = journey.AddBridgeBetween(bridge, [new("Splash", "starred in", "w"), new("The Andy Griffith Show", "led to", "w")], Now);
+
+        var told = journey.RequestFor(stones[0], RequestKind.Explore).Bridge!;
+
+        Assert.Equal("A sitcom set in Mayberry.", told.NextText);
+    }
 }
