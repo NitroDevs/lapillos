@@ -642,8 +642,18 @@ public partial class JourneyWriter
         }
         finally
         {
-            _bridging.TryRemove(plan.Key, out _);
-            _bridgingTo.TryRemove(plan.Key, out _);
+            // Under the lock its registration took, so that a new request for the same two can't register between the two
+            // removals and lose its end.
+            await changing.WaitAsync();
+            try
+            {
+                _bridging.TryRemove(plan.Key, out _);
+                _bridgingTo.TryRemove(plan.Key, out _);
+            }
+            finally
+            {
+                changing.Release();
+            }
         }
         await RecordAsync(plan.PersonId, plan.JourneyId, costAt, RequestKind.Bridge, used);
         events.TryWrite(last);
@@ -908,7 +918,7 @@ public partial class JourneyWriter
     /// Deletes Concepts for good, in the transaction under way: they leave search, each Person's place among them moves
     /// to <paramref name="parentId"/>, and their Sections, Cross-links, highlights and Visits go with them, by the
     /// database's cascading deletes. A Loose topic among them goes back to the tray, and a Bridge left with no stones goes.
-    /// A Bridge between two Concepts whose closing Cross-link went no longer ends on a Concept.
+    /// A Bridge between two Concepts whose closing Cross-link, from its last stone, went no longer ends on a Concept.
     /// </summary>
     private static async Task RemoveBranchAsync(LapillosDb db, Guid journeyId, List<int> ids, int parentId)
     {
@@ -923,7 +933,8 @@ public partial class JourneyWriter
             .ExecuteDeleteAsync();
         await db.Set<Bridge>()
             .Where(b => EF.Property<Guid>(b, "JourneyId") == journeyId && EF.Property<int?>(b, "ToId") != null
-                && !db.Set<CrossLink>().Any(l => l.From.BridgeId == b.Id && l.To.Id == EF.Property<int?>(b, "ToId")))
+                && !db.Set<CrossLink>().Any(l => l.From.BridgeId == b.Id && l.To.Id == EF.Property<int?>(b, "ToId")
+                    && !db.Set<Concept>().Any(c => c.Parent!.Id == l.From.Id && c.BridgeId == b.Id)))
             .ExecuteUpdateAsync(b => b.SetProperty(x => EF.Property<int?>(x, "ToId"), (int?)null));
     }
 }

@@ -25,6 +25,19 @@ public sealed class Upgrade28To29Tests : IDisposable
     public async Task A_version_28_database_comes_up_to_29_with_its_Bridges_and_their_stones()
     {
         TestDatabases.Build(28, path);
+        // The kept version 28 database has no Bridge, and stays as it is on main (ADR 0023): add one to a Loose topic here.
+        await using (var connection = new SqliteConnection($"Data Source={path};Pooling=False"))
+        {
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                INSERT INTO "Bridges" ("Id", "CreatedAt", "FromId", "JourneyId", "PersonId", "Reach", "Reader") VALUES ('5A1D0E2B-0000-4000-8000-000000000001', '2026-12-16 03:48:00', 1, '01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0', '019B1A00-0000-7000-8000-000000000001', 'Middling', NULL);
+                INSERT INTO "LooseTopics" ("Id", "Name", "NameKey", "Why", "PersonId", "Reader", "CreatedAt", "JourneyId") VALUES ('7C3E9F40-0000-4000-8000-000000000001', 'Giant''s Causeway', 'giant''s causeway', NULL, '019B1A00-0000-7000-8000-000000000001', NULL, '2026-12-16 03:48:00', '01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0');
+                INSERT INTO "Concepts" ("Id", "Name", "NameKey", "Why", "ParentId", "Origin", "Side", "Tone", "Summary", "OtherNames", "BridgeId", "HopLabel", "LooseTopicId", "SuggestedAt", "JourneyId") VALUES (7, 'Basalt', 'basalt', '', 1, 'Bridge', 1, 1, '', '[]', '5A1D0E2B-0000-4000-8000-000000000001', 'Lava cools into', NULL, '2026-12-16 03:48:00', '01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0');
+                INSERT INTO "Concepts" ("Id", "Name", "NameKey", "Why", "ParentId", "Origin", "Side", "Tone", "Summary", "OtherNames", "BridgeId", "HopLabel", "LooseTopicId", "SuggestedAt", "JourneyId") VALUES (8, 'Giant''s Causeway', 'giant''s causeway', '', 7, 'Loose', 1, 1, '', '[]', '5A1D0E2B-0000-4000-8000-000000000001', 'Basalt cools into columns of', '7C3E9F40-0000-4000-8000-000000000001', '2026-12-16 03:48:00', '01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0');
+                """;
+            await command.ExecuteNonQueryAsync();
+        }
 
         await DatabaseUpgrades.BuiltIn.RunAsync(path, 28, _ => { }, default);
 
@@ -46,6 +59,9 @@ public sealed class Upgrade28To29Tests : IDisposable
         var bridge = await db.Set<Bridge>().Include(b => b.To).SingleAsync(b => b.To != null);
 
         Assert.Equal(("Pumice", "By way of volcanic glass"), (bridge.To!.Name, bridge.Why));
+        Assert.NotNull(bridge.To.ExploredAt);
+        // Its last Hop: the Cross-link from its last stone to where it ends.
+        Assert.True(await db.Set<CrossLink>().AnyAsync(l => l.From.Name == "Volcanic glass" && l.To.Id == bridge.To.Id));
     }
 
     private LapillosDb Open() =>

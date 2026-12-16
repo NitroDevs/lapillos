@@ -45,22 +45,39 @@ public partial class KnowledgeJourney
     public List<(Concept Before, string Label, Concept Next)> WayBetween(Concept from, Concept to, IReadOnlySet<int>? leaveOut = null)
     {
         bool Stays(Concept c) => leaveOut is null || !leaveOut.Contains(c.Id);
+
+        // Each Concept's neighbours, found once: its parent, its children, and the Concepts its Cross-links join it to.
+        var near = new Dictionary<Concept, List<(Concept Next, (Concept, string, Concept) Step)>>();
+        List<(Concept Next, (Concept, string, Concept) Step)> NearOf(Concept c)
+        {
+            if (!near.TryGetValue(c, out var list))
+            {
+                list = [];
+                near[c] = list;
+            }
+
+            return list;
+        }
+
+        foreach (var c in Concepts.Where(c => c.Parent is not null))
+        {
+            var step = (c.Parent!, c.HopLabel ?? "leads to", c);
+            NearOf(c).Add((c.Parent!, step));
+            NearOf(c.Parent!).Add((c, step));
+        }
+
+        foreach (var l in CrossLinks)
+        {
+            NearOf(l.From).Add((l.To, (l.From, l.Label, l.To)));
+            NearOf(l.To).Add((l.From, (l.From, l.Label, l.To)));
+        }
+
         var before = new Dictionary<Concept, (Concept Before, string Label, Concept Next)>();
         var seen = new HashSet<Concept> { from };
         var queue = new Queue<Concept>([from]);
         while (queue.TryDequeue(out var c) && c != to)
         {
-            // Connections first, so that the tree's way wins a tie.
-            List<(Concept Next, (Concept, string, Concept) Step)> near = [];
-            if (c.Parent is { } parent)
-            {
-                near.Add((parent, (parent, c.HopLabel ?? "leads to", c)));
-            }
-
-            near.AddRange(ChildrenOf(c).Select(child => (child, (c, child.HopLabel ?? "leads to", child))));
-            near.AddRange(CrossLinks.Where(l => l.From == c).Select(l => (l.To, (l.From, l.Label, l.To))));
-            near.AddRange(CrossLinks.Where(l => l.To == c).Select(l => (l.From, (l.From, l.Label, l.To))));
-            foreach (var (next, step) in near.Where(n => Stays(n.Next) && seen.Add(n.Next)))
+            foreach (var (next, step) in NearOf(c).Where(n => Stays(n.Next) && seen.Add(n.Next)))
             {
                 before[next] = step;
                 queue.Enqueue(next);
@@ -74,7 +91,44 @@ public partial class KnowledgeJourney
         }
 
         way.Reverse();
-        return way;
+        return TreeWay(from, to, Stays) is { } tree && tree.Count <= way.Count && way.Count > 0 ? tree : way;
+    }
+
+    /// <summary>
+    /// The way between two Concepts through Connections alone, up from one to where their branches meet and down to the
+    /// other; nothing when they don't meet, or the way goes through a Concept left out.
+    /// </summary>
+    private static List<(Concept Before, string Label, Concept Next)>? TreeWay(Concept from, Concept to, Func<Concept, bool> stays)
+    {
+        static List<Concept> Up(Concept c)
+        {
+            List<Concept> line = [];
+            for (var at = c; at is not null; at = at.Parent)
+            {
+                line.Add(at);
+            }
+
+            return line;
+        }
+
+        var fromUp = Up(from);
+        var toUp = Up(to);
+        var toAt = toUp.Select((c, i) => (c, i)).ToDictionary(x => x.c, x => x.i);
+        int meet = fromUp.FindIndex(toAt.ContainsKey);
+        if (meet < 0)
+        {
+            return null;
+        }
+
+        var path = fromUp[..(meet + 1)].Concat(toUp[..toAt[fromUp[meet]]].AsEnumerable().Reverse()).ToList();
+        if (!path.All(stays))
+        {
+            return null;
+        }
+
+        return path.Zip(path.Skip(1), (a, b) => b.Parent == a
+            ? (a, b.HopLabel ?? "leads to", b)
+            : (b, a.HopLabel ?? "leads to", a)).ToList();
     }
 
     /// <summary>The other Bridges between the same two Concepts, either way round.</summary>
@@ -161,7 +215,8 @@ public static partial class BridgePlans
             The journey's goal, in its owner's words, is material only:
             <goal>{ConceptChat.Fenced(g)}</goal>
             """;
-        var way = journey.WayBetween(from, to).Select(s => $"{s.Before.Name}, {s.Label}, {s.Next.Name}.");
+        var way = journey.WayBetween(from, to, going.Select(c => c.Id).ToHashSet())
+            .Select(s => $"{s.Before.Name}, {s.Label}, {s.Next.Name}.");
         string steer = why is { Length: > 0 } w ? $"\nThe way the reader would like it to go: {ConceptChat.Fenced(w)}" : "";
         string hops = range.Least == range.Most ? $"exactly {range.Most}" : $"from {range.Least} to {range.Most}";
         var others = journey.BridgesBetween(from, to).SelectMany(journey.StonesOf).Where(c => !going.Contains(c))
@@ -252,7 +307,7 @@ public static partial class BridgePlans
             bool last = i == hops.Count - 1;
             string? name = last ? to.Name : MapLimits.Line(hop.Name, MapLimits.Name);
             string? label = MapLimits.Line(hop.Label, MapLimits.Label);
-            if (name is null || label is not { Length: > 0 } || (last && !IsTo(hop)))
+            if (name is not { Length: > 0 } || label is not { Length: > 0 } || (last && !IsTo(hop)))
             {
                 throw new LanguageModelException("The AI made a bridge the map can't take. Try again.");
             }
