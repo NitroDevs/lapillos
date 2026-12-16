@@ -1734,6 +1734,100 @@ export const restoreVersion = async (
     )
   ).json();
 
+/** A topic named in an overview's facts. */
+export interface OverviewTopic {
+  id: string;
+  name: string;
+}
+
+/** One page about a journey: how it began and was set up, facts, what its pictures are drawn from, and its costs. */
+export interface JourneyOverview {
+  timeZone: string;
+  setup: {
+    goal: string | null;
+    sources: string[];
+    startedAt: string;
+    models: {
+      provider: string | null;
+      model: string;
+      topics: number;
+      sections: number;
+    }[];
+    writers: {
+      app: boolean;
+      people: { id: string; name: string; topics: number }[];
+      agents: { name: string; topics: number; sections: number }[];
+    };
+    began: {
+      way: "home" | "chat" | "topic" | "agent" | "import";
+      from: "name" | "picture" | "item" | null;
+      item: { sourceId: string; key: string; name: string } | null;
+      link: JourneyLinkView | null;
+      agent: string | null;
+      importedAt: string | null;
+      exportedAt: string | null;
+      knowsWhereItCameFrom: boolean | null;
+    };
+  };
+  facts: {
+    lastReadAt: string | null;
+    daysReadOn: number;
+    explored: number;
+    onMap: number;
+    deepest: { topic: OverviewTopic; depth: number } | null;
+    mostRelated: { topic: OverviewTopic; count: number } | null;
+    crossLinks: number;
+    bridges: number;
+    journeysStarted: number;
+    words: number;
+    passages: number;
+    highlights: number;
+    questions: number;
+    chats: number;
+    mostRead: { topic: OverviewTopic; count: number } | null;
+    readLongestAgo: { topic: OverviewTopic; at: string } | null;
+  };
+  shape: {
+    concepts: {
+      id: string;
+      parent: string | null;
+      depth: number;
+      origin: string;
+      explored: number | null;
+      exploredAt: string | null;
+      read: boolean;
+      visits: number;
+      highlights: number;
+      questions: number;
+    }[];
+    crossLinks: { from: string; to: string }[];
+    bridges: { from: string; to: string }[];
+  };
+  /** Each day read on, as yyyy-MM-dd in the reader's time zone, oldest first. */
+  readDays: { day: string; visits: number }[];
+  writtenFrom: {
+    sources: { sourceId: string; passages: number }[];
+    modelAlone: number;
+    sections: number;
+  };
+  /** For the owner only. */
+  costs: {
+    total: CostView;
+    kinds: { kind: RequestKind | null; cost: CostView }[];
+    days: { day: string; cost: CostView }[];
+  } | null;
+}
+
+/** The overview of a journey, with days counted in the reader's own time zone. */
+export const fetchJourneyOverview = async (
+  journeyId: string,
+): Promise<JourneyOverview> =>
+  (
+    await answer(
+      `/api/journeys/${journeyId}/overview?timeZone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`,
+    )
+  ).json();
+
 /** What the form for a journey started from a topic begins with. */
 export interface TopicJourneySetup {
   /** The topic's name. */

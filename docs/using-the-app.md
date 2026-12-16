@@ -148,6 +148,27 @@ It answers:
   and all `sections`.
 - `costs`: for the owner, the `total`, by kind in `kinds` as on the Costs page, and by day in `days`.
 
+In the web app, **Overview** opens it: from the Menu inside a journey, and from the ⓘ beside Delete on a journey's row
+in the Library, without opening the map. It shows:
+
+- **How it began**, as a line under the name, linking back to where it was started from. A topic link appears inside
+  the journey only.
+- **How it was set up**: the goal, the Sources, the models with how many topics each wrote, and who added topics.
+- **Pictures**, each only when it says something:
+  - **Its shape**: the tree drawn the same size for every journey, with the Start in the middle and each step out a
+    ring further. Topics you've read are filled, explored ones grey, the rest outlined, with Cross-links dashed and
+    Bridges solid.
+  - **Where your attention went**: the same tree, with topics larger the more you visited, highlighted and asked
+    about them. Shown once a topic has some attention.
+  - **When you read it**: a strip of weeks, a square a day, the last 26 weeks at most. Shown from the second day read.
+  - **What it was written from**: one bar split by Source, labelled with each Source's passages, and how many
+    Sections cite nothing.
+  - **What it has cost**, for the owner: the total ("Not priced" when no call had a price), how it grew, and the
+    dearest kinds of request.
+- **What it has become**: facts such as how many topics are explored, the deepest branch, the topic that leads to
+  the most, Cross-links and Bridges, words and passages, when you last read it, and your Highlights, questions and
+  Chats. A fact that would be zero isn't shown.
+
 ## Writing a Concept afresh
 
 Below each explored Concept's text, the card says when it was written and by which models, such as "Written on

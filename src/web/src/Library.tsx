@@ -16,6 +16,7 @@ import {
 import { DeleteJourney } from "./DeleteJourney";
 import { Masthead } from "./Masthead";
 import { Costs } from "./Costs";
+import { Overview } from "./Overview";
 import { Models } from "./Models";
 import {
   AGES,
@@ -61,6 +62,8 @@ export function Library({
   const { page, pageError, loadingMore, more, remove } = useJourneys(view);
   const { found, searchError } = useSearch(view);
   const [deleting, setDeleting] = useState<JourneySummary | null>(null);
+  /** The journey whose overview is open. */
+  const [overviewOf, setOverviewOf] = useState<JourneySummary | null>(null);
   const [bringBackError, setBringBackError] = useState<string | null>(null);
   const bringBack = async (journey: JourneySummary) => {
     setBringBackError(null);
@@ -275,6 +278,7 @@ export function Library({
                 journeys={page.journeys}
                 onOpen={onOpen}
                 onDelete={setDeleting}
+                onOverview={setOverviewOf}
                 onBringBack={(j) => void bringBack(j)}
               />
             )}
@@ -318,6 +322,17 @@ export function Library({
       )}
       {choosingModel && <Models onClose={() => setChoosingModel(false)} />}
       {showingCosts && <Costs onClose={() => setShowingCosts(false)} />}
+      {overviewOf && (
+        <Overview
+          journeyId={overviewOf.id}
+          name={overviewOf.name}
+          onClose={() => setOverviewOf(null)}
+          onOpenJourney={(id) => {
+            setOverviewOf(null);
+            onOpen(id);
+          }}
+        />
+      )}
     </main>
   );
 }
@@ -363,6 +378,7 @@ interface ShelvesProps {
   journeys: JourneySummary[];
   onOpen: (journeyId: string) => void;
   onDelete: (journey: JourneySummary) => void;
+  onOverview: (journey: JourneySummary) => void;
   /** Puts an archived journey in the main list again. */
   onBringBack: (journey: JourneySummary) => void;
 }
@@ -373,6 +389,7 @@ function Shelves({
   journeys,
   onOpen,
   onDelete,
+  onOverview,
   onBringBack,
 }: ShelvesProps) {
   if (journeys.length === 0) {
@@ -439,6 +456,17 @@ function Shelves({
                 Bring back
               </button>
             )}
+            <button
+              className="overview-open"
+              onClick={() => onOverview(j)}
+              aria-label={`Overview of ${j.name}`}
+              title="Overview"
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <circle cx="8" cy="8" r="5.6" />
+                <path d="M8 7.4v3.4M8 5.2v.1" />
+              </svg>
+            </button>
             {(j.access ?? "owner") === "owner" && (
               <button
                 className="delete"

@@ -570,7 +570,7 @@ button:disabled {
   padding-top: 5px;
 }
 .shelves strong {
-  padding-right: 30px;
+  padding-right: 76px;
   font: 500 20px / 1.25 var(--serif);
   overflow-wrap: anywhere;
 }
@@ -4448,4 +4448,308 @@ button:disabled {
 }
 .journey-links .start-journey-from {
   font-weight: 600;
+}
+
+/* A journey's overview, from the Library and the Menu. Shaped like the Costs dialog, wider for its pictures. */
+.overview {
+  width: min(760px, 94vw);
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-8: #ec4647;
+}
+.overview section {
+  margin: 0 0 20px;
+}
+.overview h3 {
+  margin: 0 0 8px;
+  font: 600 16px / 1.3 var(--sans);
+}
+.overview .overview-began {
+  margin-top: -6px;
+}
+.overview button.link {
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font: inherit;
+  font-weight: 650;
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.overview-setup {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.overview-setup dt {
+  color: var(--ink-soft);
+}
+.overview-setup dd {
+  margin: 0;
+}
+.overview-pictures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 14px;
+  margin: 0 0 20px;
+}
+.overview-pictures figure {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 14px;
+  border-radius: 18px 20px 16px 19px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1.5px #e3e6df;
+}
+.overview-pictures figure.overview-written,
+.overview-pictures figure.overview-cost {
+  justify-content: center;
+}
+.overview-pictures figcaption {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.overview-key {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+.overview-key i {
+  display: inline-block;
+  vertical-align: -1px;
+}
+.overview-tree {
+  display: block;
+  width: 100%;
+  max-width: 200px;
+  margin: 0 auto;
+}
+.overview-tree line {
+  stroke-width: 1;
+  stroke-linecap: round;
+}
+.tree-edge {
+  stroke: var(--line);
+  opacity: 0.6;
+}
+.tree-cross {
+  stroke: var(--series-1);
+  stroke-dasharray: 2 2.5;
+}
+.tree-bridge {
+  stroke: var(--series-2);
+  stroke-width: 1.5;
+}
+circle.tree-dot {
+  stroke: #fff;
+  stroke-width: 1;
+}
+.tree-dot.read {
+  fill: var(--basalt);
+}
+.tree-dot.explored {
+  fill: #9aa39e;
+}
+.tree-dot.unexplored {
+  fill: #fff;
+  stroke: var(--line);
+}
+.tree-dot.attention {
+  fill: var(--series-1);
+  fill-opacity: 0.75;
+}
+i.tree-dot {
+  width: 9px;
+  height: 9px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--basalt);
+}
+i.tree-dot.explored {
+  background: #9aa39e;
+}
+i.tree-dot.unexplored {
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+i.key-line {
+  width: 14px;
+  height: 0;
+  margin: 0 2px 3px 6px;
+  border-top: 2px solid var(--series-2);
+}
+i.key-line.tree-cross {
+  border-top: 2px dashed var(--series-1);
+}
+.overview-days {
+  display: block;
+  width: 100%;
+}
+.overview-days .day {
+  fill: #eceee9;
+}
+.overview-days .day.read {
+  fill: var(--series-1);
+}
+.overview-bar {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+}
+.overview-bar span {
+  min-width: 4px;
+  border-radius: 4px;
+}
+[data-slot="1"] {
+  background: var(--series-1);
+}
+[data-slot="2"] {
+  background: var(--series-2);
+}
+[data-slot="3"] {
+  background: var(--series-3);
+}
+[data-slot="4"] {
+  background: var(--series-4);
+}
+[data-slot="5"] {
+  background: var(--series-5);
+}
+[data-slot="6"] {
+  background: var(--series-6);
+}
+[data-slot="7"] {
+  background: var(--series-7);
+}
+[data-slot="8"] {
+  background: var(--series-8);
+}
+.overview-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.overview-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.overview-legend li span {
+  margin-left: auto;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.overview-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.overview-total {
+  margin: 0;
+  font: 500 28px / 1.1 var(--serif);
+}
+.overview-growth {
+  display: block;
+  width: 100%;
+}
+.overview-growth .baseline {
+  stroke: #e3e6df;
+  stroke-width: 1;
+}
+.overview-growth .growth {
+  fill: none;
+  stroke: var(--series-1);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.overview-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-left: 20px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+/* The Library row's Overview, beside Delete, shown the same way. */
+.shelves .overview-open {
+  position: absolute;
+  top: 8px;
+  right: 48px;
+  width: 36px;
+  height: 36px;
+  padding: 9px;
+  border-radius: 50%;
+  opacity: 0;
+}
+.shelves li:not(:has(.delete)) .overview-open {
+  right: 8px;
+}
+.shelves li:hover .overview-open,
+.shelves .overview-open:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .shelves .overview-open {
+    opacity: 1;
+  }
+}
+.shelves .overview-open:hover {
+  background: #e3e6df;
+}
+.shelves .overview-open svg {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+.overview-key:has(> span) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+.overview-key > span {
+  white-space: nowrap;
+}
+.overview-key > span > i.tree-dot {
+  margin-left: 0;
+}
+.overview .overview-legend li {
+  display: flex;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+.overview .overview-legend {
+  margin: 0;
+}
+.overview .overview-facts {
+  display: flex;
+  margin: 0;
+  padding-left: 20px;
+  list-style: disc;
+}
+.overview .overview-facts li {
+  display: list-item;
+  padding: 0;
+  border-radius: 0;
+  background: none;
 }

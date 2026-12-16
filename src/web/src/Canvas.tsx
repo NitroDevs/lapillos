@@ -50,6 +50,7 @@ import { foregroundOf, hasCrossLinks, useHover } from "./focus";
 import { Ground } from "./Ground";
 import { JourneyGoal } from "./JourneyGoal";
 import { TopicJourney } from "./TopicJourney";
+import { Overview } from "./Overview";
 import { Masthead } from "./Masthead";
 import {
   branchOf,
@@ -147,6 +148,7 @@ function JourneyMap({
   /** The AI models dialog, when open: true when the reader opened it, or why writing ran out of credit. */
   const [models, setModels] = useState<RanOut | true | null>(null);
   const [showingCosts, setShowingCosts] = useState(false);
+  const [showingOverview, setShowingOverview] = useState(false);
   const [showingShortcuts, setShowingShortcuts] = useState(false);
   const [showingShare, setShowingShare] = useState(false);
   const [sharing, setSharing] = useState<Sharing>(saved.sharing ?? "private");
@@ -1182,6 +1184,16 @@ function JourneyMap({
             }
             items={[
               { label: "New journey", onSelect: onNew },
+              ...(isPublic
+                ? []
+                : [
+                    {
+                      label: "Overview",
+                      title:
+                        "How it began and was set up, what it has become, and how you have read it",
+                      onSelect: () => setShowingOverview(true),
+                    },
+                  ]),
               ...(isOwner
                 ? [
                     { label: "Share…", onSelect: () => setShowingShare(true) },
@@ -1351,6 +1363,21 @@ function JourneyMap({
         )}
         {showingShortcuts && (
           <Shortcuts onClose={() => setShowingShortcuts(false)} />
+        )}
+        {showingOverview && (
+          <Overview
+            journeyId={journey.id}
+            name={concepts[journey.rootId].name}
+            onClose={() => setShowingOverview(false)}
+            onOpenTopic={(id) => {
+              setShowingOverview(false);
+              handlers.current.open(id);
+            }}
+            onOpenJourney={(id, conceptId) => {
+              setShowingOverview(false);
+              onOpenJourney(id, conceptId);
+            }}
+          />
         )}
         {showingCosts && (
           <Costs
