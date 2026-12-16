@@ -27,7 +27,7 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
     /// of the new layout. From version 12, line endings are read as \n first, so the hash is the same on Windows; the
     /// earlier ones were recorded without that.
     /// </summary>
-    private static readonly Dictionary<int, string> Layouts = new()
+    internal static readonly Dictionary<int, string> Layouts = new()
     {
         [8] = "762A3B59CADF9D1DB18F10CB953D1C8FC474060BAEDD7217EEAAA56E59388EBE",
         [9] = "004CF7F531A6ABA94E79D3C911A366BFBEAF473487DF3134DDD1DC5C643D0453",
@@ -759,7 +759,7 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
 
     /// <summary>A hash of the tables. EF Core writes the SQL that makes a table with the system's line endings, so the
     /// same tables read \r\n on Windows and \n elsewhere: each becomes \n, to give one hash everywhere.</summary>
-    private static string Layout(string path)
+    internal static string Layout(string path)
     {
         using var connection = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=false");
         connection.Open();

@@ -1,8 +1,9 @@
 # Bridges between two Concepts
 
 Accepted, 16 December 2026: Sean settled every choice below as suggested. The server side is built, as data version 29.
-Its change to the tables is a migration of its own, `BridgesBetweenConcepts`, added after the one that made version 28
-and adding only two columns to Bridges, so that it can become the upgrade from 28 to 29 once upgrades exist.
+Its change to the tables is a migration of its own, `BridgesBetweenConcepts`, added after the one that made version 28,
+that only adds two columns to Bridges. `Upgrade28To29` runs the same SQL on a plain connection, as the step from 28 to
+29 for the upgrades planned in [Ideas](../ideas.md), and is tested on `tests/Lapillos.Tests/Databases/v28.sql`.
 
 A reader picks two explored Concepts on a journey, such as "Tom Hanks career" and "The Andy Griffith Show", and asks the
 model for another way between them than the one the map already shows (Bosom Buddies, Happy Days, Ron Howard). Today a
