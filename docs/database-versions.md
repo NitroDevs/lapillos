@@ -68,7 +68,7 @@ A version number is set when a branch merges, and a branch that merges after ano
 of a branch can stamp a database with a number that `main` later gives to other tables. From version 28, before the
 server uses or upgrades a database, it checks that EF Core's history in it, `__EFMigrationsHistory`, holds exactly the
 migrations this build has for that version, and no others: each migration's id holds the time it was made, so the same
-number made twice shows. The database is opened only to read.
+number made twice shows. Nothing is written beside the database to read it.
 
 If they differ, the server leaves the database as it is and waits, whatever `Database:WhenUnsupported` says, as no
 setting should delete what may be the only copy of a branch's work. The status's `problem` is `otherMigrations`, and

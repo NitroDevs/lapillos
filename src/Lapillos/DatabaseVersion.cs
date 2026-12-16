@@ -368,7 +368,7 @@ public sealed class DatabaseGate(
     /// Checks that EF Core's history in the database holds the migrations this build has for its version, and no others
     /// (ADR 0023). A version number is set when a branch merges, so a build of a branch can stamp a database with a number
     /// <c>main</c> later gives other tables; the history tells them apart, as each migration's id holds when it was made.
-    /// The database is opened only to read.
+    /// Nothing in the database's folder is written.
     /// </summary>
     /// <returns>What was found, when it isn't what this build has; null when it is.</returns>
     private static DatabaseMigrationsFound? CheckMigrations(string path, int version)
@@ -385,10 +385,16 @@ public sealed class DatabaseGate(
         }
     }
 
+    /// <summary>
+    /// The ids EF Core recorded, read from the file as it is, as <see cref="Inspect"/> reads the version: as immutable,
+    /// so that SQLite makes no <c>-shm</c> or <c>-wal</c> file beside a database it holds. The history is written when a
+    /// database is made or upgraded, each time on a copy closed before it is moved into place, so it is in the file.
+    /// </summary>
     private static string[] RecordedMigrations(string path)
     {
+        string uri = new Uri(Path.GetFullPath(path)).AbsoluteUri + "?immutable=1";
         using var connection = new SqliteConnection(
-            new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
+            new SqliteConnectionStringBuilder { DataSource = uri, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = '__EFMigrationsHistory'";
