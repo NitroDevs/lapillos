@@ -23,13 +23,28 @@ public static class TestDatabases
             .Select(f => int.Parse(Path.GetFileNameWithoutExtension(f)[1..], CultureInfo.InvariantCulture))
             .Order()];
 
-    /// <summary>Makes the database of the file's version at <paramref name="path"/>.</summary>
+    /// <summary>
+    /// Makes the database of the file's version at <paramref name="path"/>. The rows are written table by table, and some
+    /// tables point at each other, such as a Bridge at the Concept it starts from and its stones at the Bridge, so they go
+    /// in with foreign keys off, and are checked once all are in.
+    /// </summary>
     public static void Build(int version, string path)
     {
-        using var connection = Open(path);
-        using var command = connection.CreateCommand();
-        command.CommandText = File.ReadAllText(PathOf(version));
-        command.ExecuteNonQuery();
+        using var connection = Open(path, foreignKeys: false);
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = File.ReadAllText(PathOf(version));
+            command.ExecuteNonQuery();
+        }
+
+        using var check = connection.CreateCommand();
+        check.CommandText = "PRAGMA foreign_key_check";
+        using var reader = check.ExecuteReader();
+        if (reader.Read())
+        {
+            throw new InvalidOperationException(
+                $"v{version}.sql has a row in {reader.GetString(0)} that points at a row of {reader.GetString(2)} that isn't there.");
+        }
     }
 
     /// <summary>
@@ -125,9 +140,10 @@ public static class TestDatabases
         return command.ExecuteScalar();
     }
 
-    private static SqliteConnection Open(string path)
+    private static SqliteConnection Open(string path, bool foreignKeys = true)
     {
-        var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
+        var connection = new SqliteConnection(
+            new SqliteConnectionStringBuilder { DataSource = path, Pooling = false, ForeignKeys = foreignKeys }.ToString());
         connection.Open();
         return connection;
     }

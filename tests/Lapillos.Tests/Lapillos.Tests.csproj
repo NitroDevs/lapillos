@@ -18,9 +18,4 @@
     <ProjectReference Include="..\..\src\Lapillos\Lapillos.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <!-- A database of each version from 28, as text, for the upgrade tests. -->
-    <None Include="Databases\*.sql" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
-
 </Project>
