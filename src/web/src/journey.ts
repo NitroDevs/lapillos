@@ -583,15 +583,18 @@ export function useJourney(
     [update],
   );
 
-  /** Puts Concepts the server has saved on the map, such as a Bridge's stones. */
+  /** Puts Concepts the server has saved on the map, such as a Bridge's stones, with any Cross-links it saved with them. */
   const add = useCallback(
-    (views: ConceptView[]) =>
+    (views: ConceptView[], links: CrossLink[] = []) =>
       update((j) => ({
         ...j,
         concepts: {
           ...j.concepts,
           ...Object.fromEntries(views.map((v) => [v.id, conceptFrom(v)])),
         },
+        crossLinks: links.length
+          ? withCrossLinks(j.crossLinks, links)
+          : j.crossLinks,
       })),
     [update],
   );
@@ -710,4 +713,39 @@ export function branchOf(journey: KnowledgeJourney, id: string): Concept[] {
   for (let i = 0; i < branch.length; i++)
     branch.push(...childrenOf(journey, branch[i].id));
   return branch;
+}
+
+/**
+ * What else goes when a Concept is deleted, as the server works it out: each Bridge not yet explored that ends on what
+ * goes, and starts outside it, goes with its stones and all that grew from them, and so on for Bridges that end on
+ * those, until none is left.
+ */
+export function bridgesGoingWith(
+  journey: KnowledgeJourney,
+  id: string,
+  bridges: { id: string; fromId: string; toId?: string | null }[],
+  open: ReadonlySet<string>,
+): { bridges: number; topics: Concept[] } {
+  const going = new Set(branchOf(journey, id).map((c) => c.id));
+  const taken = new Set<string>();
+  const topics: Concept[] = [];
+  for (let more = true; more;) {
+    more = false;
+    for (const b of bridges) {
+      if (taken.has(b.id) || !b.toId || !going.has(b.toId) || !open.has(b.id))
+        continue;
+      const first = Object.values(journey.concepts).find(
+        (c) => c.bridgeId === b.id && c.parentId === b.fromId,
+      );
+      if (!first || going.has(first.id)) continue;
+      taken.add(b.id);
+      more = true;
+      for (const c of branchOf(journey, first.id))
+        if (!going.has(c.id)) {
+          going.add(c.id);
+          topics.push(c);
+        }
+    }
+  }
+  return { bridges: taken.size, topics };
 }

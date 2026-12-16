@@ -17,6 +17,7 @@ import {
 import { StoneActionsContext, type StoneActions } from "./actions";
 import {
   archiveJourney,
+  bridgeBetween,
   bridgeTo,
   ConceptError,
   RefusedError,
@@ -33,13 +34,21 @@ import {
   type BridgeView,
   type ConceptDeletion,
   type ConceptView,
+  type CrossLink as CrossLinkView,
   type JourneyLinkView,
   type JourneyLock,
   type JourneyView,
   type LooseTopicView,
   type Sharing,
 } from "./ai";
-import { BridgeBar, BuildBridge, spentSoFar, type Bridging } from "./Bridges";
+import {
+  BridgeBar,
+  BuildBridge,
+  sameAsk,
+  spentSoFar,
+  type BridgeAsk,
+  type Bridging,
+} from "./Bridges";
 import { ShareJourney } from "./ShareJourney";
 import { ChatPanel } from "./Chat";
 import { Logo } from "./Logo";
@@ -54,6 +63,7 @@ import { Overview } from "./Overview";
 import { Masthead } from "./Masthead";
 import {
   branchOf,
+  bridgesGoingWith,
   onOpenBridge,
   openBridges,
   childrenOf,
@@ -250,6 +260,10 @@ function JourneyMap({
   const [building, setBuilding] = useState(false);
   /** The Loose topic Build a bridge opens on, ready to bridge, when it was kept from a Chat. */
   const [choosingLoose, setChoosingLoose] = useState<string | null>(null);
+  /** The Concept Build a bridge opens on Between two from: "Another way to…" on a stone. */
+  const [betweenFrom, setBetweenFrom] = useState<string | null>(null);
+  /** Whether a Bridge is being asked for now: set at once, before the state that shows it. */
+  const asking = useRef(false);
 
   // ---- Layout -------------------------------------------------------------------------------------
 
@@ -366,6 +380,7 @@ function JourneyMap({
   const closeBuilding = () => {
     setBuilding(false);
     setChoosingLoose(null);
+    setBetweenFrom(null);
     focusStone(cursorId);
   };
 
@@ -451,8 +466,14 @@ function JourneyMap({
     stayOnMap = false,
   ) => {
     setDeletingId(null);
-    // Loose topics at the end of a Bridge in what went are back in the tray.
-    if (returned?.length || bridges.some((b) => gone.includes(b.fromId)))
+    // Loose topics at the end of a Bridge in what went are back in the tray, and a Bridge that ended on what went is gone
+    // with it, or kept with nowhere to end.
+    if (
+      returned?.length ||
+      bridges.some(
+        (b) => gone.includes(b.fromId) || (!!b.toId && gone.includes(b.toId)),
+      )
+    )
       void reload();
     const left = new Set(gone);
     forgetHover();
@@ -486,16 +507,23 @@ function JourneyMap({
 
   // ---- Bridges ------------------------------------------------------------------------------------
 
-  /** Puts a new Bridge on the map one stone at a time, from the stone it starts at, the map widening as it grows. */
-  const reveal = async (views: ConceptView[]) => {
+  /**
+   * Puts a new Bridge on the map one stone at a time, from the stone it starts at, the map widening as it grows. A Bridge
+   * between two Concepts closes with its Cross-link to where it ends, once its last stone is down.
+   */
+  const reveal = async (
+    views: ConceptView[],
+    closing: CrossLinkView | null = null,
+  ) => {
     setIsOpen(false);
     setPointedLink(null);
     forgetHover();
+    const links = closing ? [closing] : [];
     if (prefersReducedMotion()) {
-      add(views);
+      add(views, links);
     } else {
-      for (const view of views) {
-        add([view]);
+      for (const [i, view] of views.entries()) {
+        add([view], i === views.length - 1 ? links : []);
         moveCamera("map");
         await new Promise((done) => setTimeout(done, HOP_PACE));
       }
@@ -506,27 +534,48 @@ function JourneyMap({
   };
 
   /**
-   * Asks for a Bridge to a Loose topic, or for another in place of one, and shows what comes of it. With `more`, one
-   * more try after the first reached its cap, with the same choices.
+   * Asks for a Bridge to a Loose topic or between two Concepts, or for another in place of one, and shows what comes of
+   * it. `from` is where a Bridge to a Loose topic starts, or null for the model to pick. With `more`, one more try after
+   * the first reached its cap, with the same choices.
    */
   const bridge = async (
-    looseId: string,
+    ask: BridgeAsk,
     reach: BridgeReach,
     from: string | null,
     replacing?: BridgeView,
     more = false,
   ) => {
-    setBridging({ looseId, steps: [], spent: 0 });
+    // One at a time: the progress shown is one ask's, whichever tab or bar asks.
+    if (asking.current) return;
+    asking.current = true;
+    const bridgeId = replacing?.id;
+    setBridging({ ask, bridgeId, steps: [], spent: 0, reach });
     setConfirmingRemove(false);
     if (replacing) setBarBridgeId(replacing.id);
     try {
-      for await (const e of bridgeTo(
-        saved.id,
-        looseId,
-        { reach, from: from ?? undefined, replacing: replacing?.id },
-        new AbortController().signal,
-        more,
-      )) {
+      const signal = new AbortController().signal;
+      const events =
+        ask.kind === "loose"
+          ? bridgeTo(
+              saved.id,
+              ask.looseId,
+              { reach, from: from ?? undefined, replacing: replacing?.id },
+              signal,
+              more,
+            )
+          : bridgeBetween(
+              saved.id,
+              {
+                from: ask.from,
+                to: ask.to,
+                reach,
+                why: ask.why,
+                replacing: replacing?.id,
+              },
+              signal,
+              more,
+            );
+      for await (const e of events) {
         if (e.type === "step")
           setBridging((b) =>
             b && "steps" in b
@@ -534,10 +583,11 @@ function JourneyMap({
               : b,
           );
         else if (e.type === "noBridge")
-          setBridging({ looseId, noBridge: e.reason, from, reach });
+          setBridging({ ask, bridgeId, noBridge: e.reason, from, reach });
         else if (e.type === "capReached")
           setBridging({
-            looseId,
+            bridgeId,
+            ask,
             capReached: { spent: e.spent, more: e.more },
             from,
             reach,
@@ -552,10 +602,12 @@ function JourneyMap({
                 .filter((c) => c.bridgeId === e.replaced)
                 .map((c) => c.id),
             );
-          setLooseTopics((all) => all.filter((l) => l.id !== looseId));
+          if (ask.kind === "loose")
+            setLooseTopics((all) => all.filter((l) => l.id !== ask.looseId));
           // The Bridge has the whole map to grow across.
           setBuilding(false);
-          await reveal(e.concepts);
+          setBetweenFrom(null);
+          await reveal(e.concepts, e.closing ?? null);
           void reload();
         }
       }
@@ -564,12 +616,15 @@ function JourneyMap({
       if (e instanceof RefusedError && e.code === "bridgeCemented")
         void reload();
       setBridging({
-        looseId,
+        ask,
+        bridgeId,
         error:
           e instanceof ConceptError
             ? e.message
             : "The bridge couldn't be made.",
       });
+    } finally {
+      asking.current = false;
     }
   };
 
@@ -587,7 +642,13 @@ function JourneyMap({
     }
     return ordered;
   };
-  const bridgeEnd = (b: BridgeView) => stonesOf(b).at(-1);
+  /** What a Bridge was asked for, to ask for another the same way. */
+  const askOf = (b: BridgeView): BridgeAsk | null => {
+    if (b.toId)
+      return { kind: "between", from: b.fromId, to: b.toId, why: b.why ?? "" };
+    const looseId = stonesOf(b).at(-1)?.looseTopicId;
+    return looseId ? { kind: "loose", looseId } : null;
+  };
   // The bar is for the Bridge being replaced, or the one the reader is at while that stone is unexplored: once explored,
   // a Bridge's stones are Related Topics like any other. Closed, it stays away until the reader leaves that Bridge.
   const atBridge = concepts[cursorId];
@@ -631,8 +692,13 @@ function JourneyMap({
       (barBridge.readerId === saved.readerId &&
         barGrown === 0 &&
         barStones.every((s) => s.status === "Unexplored")));
+  const barAsk = barBridge ? askOf(barBridge) : null;
   const barBusy =
-    bridging && barStones.at(-1)?.looseTopicId === bridging.looseId
+    bridging &&
+    barBridge &&
+    bridging.bridgeId === barBridge.id &&
+    barAsk &&
+    sameAsk(bridging.ask, barAsk)
       ? bridging
       : null;
 
@@ -689,7 +755,8 @@ function JourneyMap({
         void reload();
       }
       setBridging({
-        looseId: bridgeEnd(b)?.looseTopicId ?? "",
+        ask: askOf(b) ?? { kind: "loose", looseId: "" },
+        bridgeId: b.id,
         error:
           e instanceof ConceptError
             ? e.message
@@ -943,6 +1010,7 @@ function JourneyMap({
       chatting,
       toggleChat: () => {
         setBuilding(false);
+        setBetweenFrom(null);
         setChatting((on) => !on);
       },
       deleteConcept: (id) => {
@@ -968,6 +1036,15 @@ function JourneyMap({
       journeyLinks,
       openJourney: onOpenJourney,
       startJourneyFrom: isPublic ? undefined : setStartingFromId,
+      bridgeFrom:
+        canEdit && !isPublic
+          ? (id) => {
+              setChatting(false);
+              setChoosingLoose(null);
+              setBetweenFrom(id);
+              setBuilding(true);
+            }
+          : undefined,
       litBridgeId,
       openBridges: openBridgeIds,
       setVisibility: async (conceptId, sectionId, visibility, passage) => {
@@ -1129,6 +1206,7 @@ function JourneyMap({
             openId={openId}
             activeId={placeId}
             showCrossLinks={showCrossLinks}
+            bridges={bridges}
             zoom={zoom}
           />
           {isOpen && !card.small && all.length > 5 && (
@@ -1357,6 +1435,12 @@ function JourneyMap({
           <DeleteConcept
             journeyId={journey.id}
             branch={branchOf(journey, deletingId)}
+            bridgesEnding={bridgesGoingWith(
+              journey,
+              deletingId,
+              bridges,
+              openBridgeIds,
+            )}
             onDeleted={deleted}
             onCancel={() => setDeletingId(null)}
           />
@@ -1451,6 +1535,7 @@ function JourneyMap({
             }
             onBridgeLoose={(id) => {
               setChatting(false);
+              setBetweenFrom(null);
               setChoosingLoose(id);
               setBuilding(true);
             }}
@@ -1460,21 +1545,28 @@ function JourneyMap({
         )}
         {building && canEdit && !isPublic && !isReplaying && (
           <BuildBridge
-            key={choosingLoose ?? "build"}
+            key={choosingLoose ?? betweenFrom ?? "build"}
             choose={choosingLoose}
+            betweenFrom={betweenFrom}
             journeyId={saved.id}
             looseTopics={looseTopics}
             at={active.status === "Reading" ? active : null}
+            explored={Object.values(concepts).filter(
+              (c) => c.status === "Reading",
+            )}
             readerId={saved.readerId ?? null}
             isOwner={isOwner}
             bridging={bridging}
             onBridge={(loose, reach, from) =>
-              void bridge(loose.id, reach, from)
+              void bridge({ kind: "loose", looseId: loose.id }, reach, from)
+            }
+            onBridgeBetween={(from, to, reach, why) =>
+              void bridge({ kind: "between", from, to, why }, reach, null)
             }
             onMore={() => {
               if (bridging && "capReached" in bridging)
                 void bridge(
-                  bridging.looseId,
+                  bridging.ask,
                   bridging.reach,
                   bridging.from,
                   bridging.replacing,
@@ -1492,6 +1584,7 @@ function JourneyMap({
             bridge={barBridge}
             stones={barStones}
             from={concepts[barBridge.fromId]}
+            to={barBridge.toId ? concepts[barBridge.toId] : undefined}
             readerId={saved.readerId ?? null}
             grown={barGrown}
             canRemove={mayRemove}
@@ -1507,7 +1600,7 @@ function JourneyMap({
             onMore={() => {
               if (barBusy && "capReached" in barBusy)
                 void bridge(
-                  barBusy.looseId,
+                  barBusy.ask,
                   barBusy.reach,
                   barBusy.from,
                   barBusy.replacing,
@@ -1532,14 +1625,8 @@ function JourneyMap({
                           : null
             }
             onTryAnother={(reach) => {
-              const end = barStones.at(-1);
-              if (end?.looseTopicId)
-                void bridge(
-                  end.looseTopicId,
-                  reach,
-                  barBridge.fromId,
-                  barBridge,
-                );
+              if (barAsk)
+                void bridge(barAsk, reach, barBridge.fromId, barBridge);
             }}
             onRemove={() =>
               barGrown > 0
