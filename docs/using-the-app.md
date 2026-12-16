@@ -500,6 +500,27 @@ was made.
 Deleting a Concept answers with `returned` too. Every change here answers `423` with `locked` while someone else holds
 the journey's lock.
 
+### A Bridge between two Concepts
+
+A Bridge may also end on a Concept already explored on the map, as another way between two Concepts than the one the
+map shows ([ADR 0020](adr/0020-bridges-between-two-concepts.md)). The server side is built; the web app's way to ask
+for one is to come. Its stones hang from where it starts, and its last Hop is a Cross-link from the last stone to the
+Concept it ends on, so it has at least two Hops. The model is shown the shortest way the map already joins the two,
+through Connections and Cross-links, and its stones may not be on it, under any name; nor may they be another Bridge's
+stones between the same two Concepts, so a pair may have several Bridges that share no stone. The reader may say, in
+one line of at most 80 characters, which way they'd like it to go, and each stone is written knowing it. Reach, caps,
+one more try, Write the bridge, cementing and removing work as for a Bridge to a Loose topic. Deleting the Concept it
+ends on takes a Bridge that isn't cemented with it; a cemented one stays, its stones on the map as any branch, with
+`toId` empty. A public link shows it once cemented, as any explored branch. In the journey's file it is a Bridge with
+`toId` and `why`; the Overview counts it as a pair, from its start to its end.
+
+Such a Bridge has `toId`, the Concept it ends on, `toLabel`, the closing Cross-link's label, and `why`, the steer.
+
+| Request | What it does |
+| --- | --- |
+| `POST /api/journeys/{id}/bridges` | `{ from, to, reach?, why?, replacing? }` asks for a Bridge from the explored Concept `from` to the explored Concept `to`. Streams as asking for a Bridge to a Loose topic does; `bridged` also has `closing`, the Cross-link from the last stone to `to`. With `replacing`, a Bridge between the same two Concepts, Try another, which keeps its steer when none is given. `400` with `fromInvalid` or `toInvalid` for an end that isn't an explored Concept, or the same one twice, `400` with `whyInvalid` for a steer that isn't one short line, `400` with `reachTooShort` for a reach set to a single Hop at most (its most is kept, never raised), `409` with `bridging` while one is being made between them, and the refusals to replace as for a Loose topic. |
+| `POST /api/journeys/{id}/bridges/more` | One more try, after `capReached`, with the same body, as for a Loose topic. |
+
 ## Default Sources
 
 Each Person can make the Sources they usually tick their defaults, and the start page ticks those for them. A journey

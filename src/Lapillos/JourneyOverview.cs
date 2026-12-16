@@ -158,7 +158,7 @@ public partial record JourneyOverview(
         var crossLinks = await journeys.SelectMany(j => j.CrossLinks).OrderBy(l => l.Id)
             .Select(l => new { From = l.From.Id, To = l.To.Id }).ToListAsync(ct);
         var bridges = await journeys.SelectMany(j => j.Bridges).OrderBy(b => b.CreatedAt)
-            .Select(b => new { b.Id, From = b.From.Id }).ToListAsync(ct);
+            .Select(b => new { b.Id, From = b.From.Id, To = (int?)b.To!.Id }).ToListAsync(ct);
         var visits = await journeys.SelectMany(j => j.Visits).Where(v => v.PersonId == personId)
             .Select(v => new { ConceptId = v.Concept.Id, v.At }).ToListAsync(ct);
         var highlights = await HighlightsAsync(journeys, personId, ct);
@@ -203,8 +203,9 @@ public partial record JourneyOverview(
                 visitsOf.ContainsKey(c.Id), visitsOf.GetValueOrDefault(c.Id).Count, highlights.GetValueOrDefault(c.Id),
                 questions.GetValueOrDefault(c.Id)))],
             [.. crossLinks.Select(l => new PairPart(View.Id(l.From), View.Id(l.To)))],
-            [.. bridges.Select(b => (b.From, End: concepts.Find(c => c.BridgeId == b.Id && c.Origin == ConceptOrigin.Loose)))
-                .Where(b => b.End is not null).Select(b => new PairPart(View.Id(b.From), View.Id(b.End!.Id)))]);
+            // A Bridge's pair is its start and its end: the Loose topic, or for a Bridge between two Concepts, its To.
+            [.. bridges.Select(b => (b.From, End: b.To ?? concepts.Find(c => c.BridgeId == b.Id && c.Origin == ConceptOrigin.Loose)?.Id))
+                .Where(b => b.End is not null).Select(b => new PairPart(View.Id(b.From), View.Id(b.End!.Value)))]);
 
         var deepest = concepts.Where(c => c.ExploredAt is not null && c.ParentId is not null)
             .OrderByDescending(c => DepthOf(c.Id)).ThenBy(c => c.ExploredAt).FirstOrDefault();

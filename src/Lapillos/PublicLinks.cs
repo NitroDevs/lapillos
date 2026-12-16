@@ -247,7 +247,8 @@ public static class PublicLinks
 
     /// <summary>
     /// The map of the journey's explored Concepts, and the starting one, each reached from it through explored Concepts
-    /// (or a Bridge's stones on the way to one), and the Cross-links between them. The tray of Loose topics is never shown. Readers' names and an anchor on one of the owner's own items are left out.
+    /// (or a Bridge's stones on the way to one, or on a Bridge between two Concepts once one of its stones is explored),
+    /// and the Cross-links between them. The tray of Loose topics is never shown. Readers' names and an anchor on one of the owner's own items are left out.
     /// </summary>
     private static async Task<PublicJourneyView?> MapAsync(LapillosDb db, string token, CancellationToken ct)
     {
@@ -260,6 +261,7 @@ public static class PublicLinks
         var journey = await Find(db, token)
             .Include(j => j.Concepts.Where(c => c.ExploredAt != null || c.BridgeId != null || EF.Property<int?>(c, "ParentId") == null).OrderBy(c => c.Id))
             .Include(j => j.CrossLinks.OrderBy(l => l.Id))
+            .Include(j => j.Bridges)
             .AsSplitQuery()
             .SingleOrDefaultAsync(ct);
         if (journey is null)
@@ -287,6 +289,17 @@ public static class PublicLinks
                 leading.Add(parent);
             }
         }
+        // A Bridge between two Concepts leads on to where it ends by its closing Cross-link: once any of its stones is
+        // explored, all of them show, and so does that Cross-link.
+        foreach (var bridge in journey.Bridges.Where(b => b.To is not null))
+        {
+            var stones = journey.Concepts.Where(c => c.BridgeId == bridge.Id).ToList();
+            if (stones.Exists(c => c.ExploredAt is not null))
+            {
+                leading.UnionWith(stones);
+            }
+        }
+
         shown.RemoveWhere(c => c != root && c.ExploredAt is null && !leading.Contains(c));
 
         return new(root.Name, View.Id(root), journey.Subject, journey.Sources, journey.UpdatedAt,

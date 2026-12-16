@@ -85,10 +85,19 @@ public record JourneyExport(
     /// <param name="Reader">The reader who named it, when one was named.</param>
     public record LooseTopicPart(string Id, string Name, string? Why, string? Reader, DateTime CreatedAt);
 
-    /// <summary>A Bridge from an explored Concept to a Loose topic. Its stones say which they are. Not before version 26.</summary>
+    /// <summary>
+    /// A Bridge from an explored Concept to a Loose topic, or to another explored Concept. Its stones say which they are.
+    /// Not before version 26.
+    /// </summary>
     /// <param name="FromId">The Concept its first stone hangs from.</param>
     /// <param name="Reader">The reader who asked for it, when one was named.</param>
-    public record BridgePart(string Id, string FromId, BridgeReach Reach, string? Reader, DateTime CreatedAt);
+    /// <param name="ToId">
+    /// For a Bridge between two Concepts, the explored Concept it ends on: one Cross-link runs from its last stone to it.
+    /// Null for a Bridge to a Loose topic. Not before version 29.
+    /// </param>
+    /// <param name="Why">For a Bridge between two Concepts, the reader's steer, when they gave one. Not before version 29.</param>
+    public record BridgePart(
+        string Id, string FromId, BridgeReach Reach, string? Reader, DateTime CreatedAt, string? ToId = null, string? Why = null);
 
     /// <param name="Model">The AI model that wrote it.</param>
     /// <param name="Wikipedia">What Wikipedia gave it.</param>
@@ -243,7 +252,9 @@ public record JourneyExport(
             [.. journey.LooseTopics.OrderBy(l => l.CreatedAt).ThenBy(l => l.Id)
                 .Select(l => new LooseTopicPart($"t{l.Id:N}", l.Name, l.Why, forRepository ? null : l.Reader, l.CreatedAt))],
             [.. journey.Bridges.OrderBy(b => b.CreatedAt).ThenBy(b => b.Id)
-                .Select(b => new BridgePart($"b{b.Id:N}", View.Id(b.From), b.Reach, forRepository ? null : b.Reader, b.CreatedAt))]);
+                .Select(b => new BridgePart(
+                    $"b{b.Id:N}", View.Id(b.From), b.Reach, forRepository ? null : b.Reader, b.CreatedAt,
+                    b.To is { } to ? View.Id(to) : null, b.Why))]);
     }
 
     /// <summary>

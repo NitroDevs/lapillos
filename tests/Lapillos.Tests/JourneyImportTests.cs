@@ -275,8 +275,8 @@ public sealed class JourneyImportTests : IDisposable
     }
 
     [Theory]
-    [InlineData(29, "exported by a newer version of Lapillos, in a file of version 29. This version of Lapillos reads journey files of version 5 to 28, so update it first.")]
-    [InlineData(4, "exported by an older version of Lapillos, in a file of version 4. This version of Lapillos reads journey files of version 5 to 28.")]
+    [InlineData(30, "exported by a newer version of Lapillos, in a file of version 30. This version of Lapillos reads journey files of version 5 to 29, so update it first.")]
+    [InlineData(4, "exported by an older version of Lapillos, in a file of version 4. This version of Lapillos reads journey files of version 5 to 29.")]
     public void A_version_this_build_cant_read_says_which_it_can(int version, string message)
     {
         var refused = Assert.Throws<ImportException>(() =>
@@ -321,11 +321,18 @@ public sealed class JourneyImportTests : IDisposable
     {
         await using var app = await RunningApp.StartAsync();
 
-        // As curl sends a large file: the server answers before the body is sent.
+        // As curl sends a large file: the server answers before the body is sent. HttpClient waits only a second for that
+        // answer before sending the body anyway, which a slow machine can miss, and the server then closes the connection
+        // under it: wait as long as it takes.
+        using var client = new HttpClient(new SocketsHttpHandler { Expect100ContinueTimeout = TimeSpan.FromMinutes(1) })
+        {
+            BaseAddress = app.Client.BaseAddress,
+        };
+        client.DefaultRequestHeaders.Add("X-Requested-With", "XMLHttpRequest");
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/journeys/import") { Content = Json(new byte[JourneyImport.MaxBytes + 1]) };
         request.Headers.ExpectContinue = true;
 
-        var response = await app.Client.SendAsync(request);
+        var response = await client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
         Assert.Contains("larger than 20 MB", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("message").GetString());

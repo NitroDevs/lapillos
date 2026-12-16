@@ -1,0 +1,376 @@
+using System.Net;
+using System.Text.Json;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace Lapillos.Tests;
+
+/// <summary>
+/// Bridges between two explored Concepts (ADR 0020): another way between them than the one the map shows, its stones
+/// hanging from the first and its last Hop a Cross-link to the second. The scripted model bridges through its list of
+/// topics, past the map, the way that joins the two now and other Bridges between them, in the fewest Hops asked for. The
+/// reader's steer picks what goes wrong: "nowhere" finds no Bridge, "straight" joins the two with no stone, "back" goes
+/// through the way that joins them by another name.
+/// </summary>
+public sealed class BridgeBetweenTests : IAsyncDisposable
+{
+    private readonly LogRecorder logs = new();
+    private readonly List<RunningApp> apps = [];
+    private readonly List<HttpClient> clients = [];
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var client in clients)
+        {
+            client.Dispose();
+        }
+
+        foreach (var app in apps)
+        {
+            await app.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task A_Bridge_between_two_Concepts_hangs_its_stones_from_the_first_and_ends_by_a_Cross_link_to_the_second()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, obsidian, pumice) = await TwoExploredAsync(app.Client);
+
+        var lines = await BridgeAsync(app.Client, id, new { from = obsidian, to = pumice, reach = "far", why = "through the rocks" });
+
+        Assert.Equal(["step", "step", "bridged", "done"], lines.Select(l => l.GetProperty("type").GetString()));
+        Assert.Equal("Looking for another way from Obsidian to Pumice", lines[0].GetProperty("text").GetString());
+        var bridged = lines.Single(l => l.GetProperty("type").GetString() == "bridged");
+        string bridgeId = bridged.GetProperty("bridgeId").GetString()!;
+        var stones = bridged.GetProperty("concepts").EnumerateArray().ToList();
+        // Far is 4 Hops: 3 stones, and the Cross-link that closes it.
+        Assert.Equal(3, stones.Count);
+        Assert.Equal(obsidian, stones[0].GetProperty("parentId").GetString());
+        Assert.All(stones, s => Assert.Equal(("Bridge", bridgeId), (s.GetProperty("origin").GetString(), s.GetProperty("bridgeId").GetString())));
+        Assert.DoesNotContain(stones, s => s.GetProperty("name").GetString() is "Lava" or "Obsidian" or "Pumice");
+        var closing = bridged.GetProperty("closing");
+        Assert.Equal((stones[^1].GetProperty("id").GetString(), pumice, "leads to"),
+            (closing.GetProperty("from").GetString(), closing.GetProperty("to").GetString(), closing.GetProperty("label").GetString()));
+
+        var journey = await GetJsonAsync(app.Client, $"/api/journeys/{id}");
+        var bridge = Assert.Single(journey.GetProperty("bridges").EnumerateArray());
+        Assert.Equal((obsidian, pumice, "leads to", "through the rocks", false),
+            (bridge.GetProperty("fromId").GetString(), bridge.GetProperty("toId").GetString(), bridge.GetProperty("toLabel").GetString(),
+            bridge.GetProperty("why").GetString(), bridge.GetProperty("cemented").GetBoolean()));
+        Assert.Contains(journey.GetProperty("crossLinks").EnumerateArray(), l => l.GetProperty("to").GetString() == pumice);
+        Assert.Contains(RequestKind.Bridge, await KindsAsync(app));
+
+        // The overview pairs its two ends.
+        var overview = await GetJsonAsync(app.Client, $"/api/journeys/{id}/overview");
+        var pair = Assert.Single(overview.GetProperty("shape").GetProperty("bridges").EnumerateArray());
+        Assert.Equal((obsidian, pumice), (pair.GetProperty("from").GetString(), pair.GetProperty("to").GetString()));
+    }
+
+    [Fact]
+    public async Task Close_and_middling_reach_still_give_at_least_one_stone()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, obsidian, pumice) = await TwoExploredAsync(app.Client);
+
+        var close = (await BridgeAsync(app.Client, id, new { from = obsidian, to = pumice, reach = "close" }))
+            .Single(l => l.GetProperty("type").GetString() == "bridged");
+
+        Assert.Single(close.GetProperty("concepts").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task Two_Bridges_between_the_same_Concepts_never_share_a_stone_and_trying_another_replaces_one()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, obsidian, pumice) = await TwoExploredAsync(app.Client);
+        var first = (await BridgeAsync(app.Client, id, new { from = obsidian, to = pumice, reach = "close" }))
+            .Single(l => l.GetProperty("type").GetString() == "bridged");
+
+        var second = (await BridgeAsync(app.Client, id, new { from = pumice, to = obsidian, reach = "close" }))
+            .Single(l => l.GetProperty("type").GetString() == "bridged");
+
+        static string Name(JsonElement bridged) => bridged.GetProperty("concepts")[0].GetProperty("name").GetString()!;
+        Assert.NotEqual(Name(first), Name(second));
+        Assert.Equal(pumice, second.GetProperty("concepts")[0].GetProperty("parentId").GetString());
+
+        string firstId = first.GetProperty("bridgeId").GetString()!;
+        var steered = (await BridgeAsync(app.Client, id, new { from = obsidian, to = pumice, reach = "close", why = "by the rocks", replacing = firstId }))
+            .Single(l => l.GetProperty("type").GetString() == "bridged");
+        string steeredId = steered.GetProperty("bridgeId").GetString()!;
+        var another = (await BridgeAsync(app.Client, id, new { from = obsidian, to = pumice, reach = "middling", replacing = steeredId }))
+            .Single(l => l.GetProperty("type").GetString() == "bridged");
+        Assert.Equal(steeredId, another.GetProperty("replaced").GetString());
+        var journey = await GetJsonAsync(app.Client, $"/api/journeys/{id}");
+        // Try another with no steer keeps the one it replaces.
+        Assert.Equal("by the rocks", journey.GetProperty("bridges").EnumerateArray()
+            .Single(b => b.GetProperty("id").GetString() == another.GetProperty("bridgeId").GetString()).GetProperty("why").GetString());
+        Assert.Equal(2, journey.GetProperty("bridges").GetArrayLength());
+        Assert.DoesNotContain(journey.GetProperty("concepts").EnumerateArray(),
+            c => c.GetProperty("bridgeId").GetString() is { } b && (b == firstId || b == steeredId));
+        // Its stones' Cross-link went with them.
+        Assert.Equal(2, journey.GetProperty("crossLinks").GetArrayLength());
+
+        // Replacing one whose ends differ isn't found.
+        var wrong = await SendAsync(app.Client, HttpMethod.Post, $"/api/journeys/{id}/bridges",
+            new { from = obsidian, to = pumice, replacing = second.GetProperty("bridgeId").GetString() });
+        Assert.Equal(HttpStatusCode.NotFound, wrong.StatusCode);
+    }
+
+    [Fact]
+    public async Task Ends_that_are_not_two_explored_Concepts_and_a_steer_that_does_not_fit_are_refused()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, obsidian, pumice) = await TwoExploredAsync(app.Client);
+        var journey = await GetJsonAsync(app.Client, $"/api/journeys/{id}");
+        string unexplored = journey.GetProperty("concepts").EnumerateArray()
+            .First(c => c.GetProperty("status").GetString() == "Unexplored").GetProperty("id").GetString()!;
+
+        async Task<(HttpStatusCode, string?)> Ask(object body)
+        {
+            var response = await SendAsync(app.Client, HttpMethod.Post, $"/api/journeys/{id}/bridges", body);
+            return (response.StatusCode, await CodeAsync(response));
+        }
+
+        Assert.Equal((HttpStatusCode.BadRequest, "toInvalid"), await Ask(new { from = obsidian, to = obsidian }));
+        Assert.Equal((HttpStatusCode.BadRequest, "toInvalid"), await Ask(new { from = obsidian, to = unexplored }));
+        Assert.Equal((HttpStatusCode.BadRequest, "toInvalid"), await Ask(new { from = obsidian }));
+        Assert.Equal((HttpStatusCode.BadRequest, "fromInvalid"), await Ask(new { from = unexplored, to = pumice }));
+        Assert.Equal((HttpStatusCode.BadRequest, "whyInvalid"), await Ask(new { from = obsidian, to = pumice, why = "see https://example.com" }));
+        Assert.DoesNotContain(RequestKind.Bridge, await KindsAsync(app));
+    }
+
+    [Fact]
+    public async Task With_no_good_Bridge_nothing_joins_the_map()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, obsidian, pumice) = await TwoExploredAsync(app.Client);
+
+        var lines = await BridgeAsync(app.Client, id, new { from = obsidian, to = pumice, why = "nowhere at all" });
+
+        Assert.Equal(["step", "noBridge", "done"], lines.Select(l => l.GetProperty("type").GetString()));
+        Assert.Empty((await GetJsonAsync(app.Client, $"/api/journeys/{id}")).GetProperty("bridges").EnumerateArray());
+    }
+
+    [Theory]
+    [InlineData("straight there", "with no topic between them")]
+    [InlineData("back the way", "along the way the map already joins them")]
+    public async Task A_Bridge_with_no_stone_or_back_along_the_way_is_asked_again_and_kept_for_one_more_try(string why, string problem)
+    {
+        var app = await StartWithAdminAsync();
+        var (id, obsidian, pumice) = await TwoExploredAsync(app.Client);
+
+        var lines = await BridgeAsync(app.Client, id, new { from = obsidian, to = pumice, why });
+
+        Assert.Equal("capReached", lines[^2].GetProperty("type").GetString());
+        Assert.Contains(lines, l => l.GetProperty("type").GetString() == "step" && l.GetProperty("text").GetString()!.Contains(problem, StringComparison.Ordinal));
+        Assert.Empty((await GetJsonAsync(app.Client, $"/api/journeys/{id}")).GetProperty("bridges").EnumerateArray());
+
+        // One more try carries on from what the first found, and is used once.
+        var more = await BridgeAsync(app.Client, id, new { from = obsidian, to = pumice, why }, more: true);
+        Assert.Equal("noBridge", more[^2].GetProperty("type").GetString());
+        var again = await SendAsync(app.Client, HttpMethod.Post, $"/api/journeys/{id}/bridges/more", new { from = obsidian, to = pumice, why });
+        Assert.Equal("noMoreTry", await CodeAsync(again));
+    }
+
+    [Fact]
+    public async Task Deleting_the_Concept_a_Bridge_ends_on_takes_it_while_uncemented_and_leaves_it_once_cemented()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, obsidian, pumice) = await TwoExploredAsync(app.Client);
+        var loose = (await BridgeAsync(app.Client, id, new { from = obsidian, to = pumice, reach = "close" }))
+            .Single(l => l.GetProperty("type").GetString() == "bridged");
+        var kept = (await BridgeAsync(app.Client, id, new { from = obsidian, to = pumice, reach = "close", why = "by the rocks" }))
+            .Single(l => l.GetProperty("type").GetString() == "bridged");
+        string keptStone = kept.GetProperty("concepts")[0].GetProperty("id").GetString()!;
+        await ExploreAsync(app.Client, id, keptStone);
+
+        var deleted = await GetJsonAsync(app.Client, $"/api/journeys/{id}/concepts/{pumice}", method: HttpMethod.Delete);
+
+        var gone = deleted.GetProperty("deleted").EnumerateArray().Select(d => d.GetString()).ToList();
+        Assert.Contains(pumice, gone);
+        Assert.Contains(loose.GetProperty("concepts")[0].GetProperty("id").GetString(), gone);
+        Assert.DoesNotContain(keptStone, gone);
+        var journey = await GetJsonAsync(app.Client, $"/api/journeys/{id}");
+        var bridge = Assert.Single(journey.GetProperty("bridges").EnumerateArray());
+        Assert.Equal(kept.GetProperty("bridgeId").GetString(), bridge.GetProperty("id").GetString());
+        Assert.Equal((JsonValueKind.Null, JsonValueKind.Null), (bridge.GetProperty("toId").ValueKind, bridge.GetProperty("toLabel").ValueKind));
+        Assert.Empty(journey.GetProperty("crossLinks").EnumerateArray());
+
+        // Its file, a cemented Bridge with a steer and nowhere to end, is read back as it is.
+        var copy = await ImportAsync(app.Client, await app.Client.GetStringAsync($"/api/journeys/{id}/export"));
+        Assert.Equal(HttpStatusCode.OK, copy.StatusCode);
+        string copyId = (await copy.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+        var copied = Assert.Single((await GetJsonAsync(app.Client, $"/api/journeys/{copyId}")).GetProperty("bridges").EnumerateArray());
+        Assert.Equal(("by the rocks", JsonValueKind.Null), (copied.GetProperty("why").GetString(), copied.GetProperty("toId").ValueKind));
+    }
+
+    [Fact]
+    public async Task Removing_a_Bridge_between_two_Concepts_takes_its_stones_and_its_Cross_link()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, obsidian, pumice) = await TwoExploredAsync(app.Client);
+        var bridged = (await BridgeAsync(app.Client, id, new { from = obsidian, to = pumice })).Single(l => l.GetProperty("type").GetString() == "bridged");
+
+        var removed = await GetJsonAsync(app.Client, $"/api/journeys/{id}/bridges/{bridged.GetProperty("bridgeId").GetString()}", method: HttpMethod.Delete);
+
+        Assert.Equal(obsidian, removed.GetProperty("openId").GetString());
+        Assert.Empty(removed.GetProperty("returned").EnumerateArray());
+        var journey = await GetJsonAsync(app.Client, $"/api/journeys/{id}");
+        Assert.Empty(journey.GetProperty("bridges").EnumerateArray());
+        Assert.Empty(journey.GetProperty("crossLinks").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task A_journeys_file_keeps_where_a_Bridge_ends_and_its_steer()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, obsidian, pumice) = await TwoExploredAsync(app.Client);
+        await BridgeAsync(app.Client, id, new { from = obsidian, to = pumice, why = "through the rocks" });
+        string file = await app.Client.GetStringAsync($"/api/journeys/{id}/export");
+
+        var copy = await ImportAsync(app.Client, file);
+
+        Assert.Equal(HttpStatusCode.OK, copy.StatusCode);
+        string copyId = (await copy.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+        var journey = await GetJsonAsync(app.Client, $"/api/journeys/{copyId}");
+        var bridge = Assert.Single(journey.GetProperty("bridges").EnumerateArray());
+        string to = bridge.GetProperty("toId").GetString()!;
+        Assert.Equal(("Pumice", "through the rocks", "leads to"),
+            (journey.GetProperty("concepts").EnumerateArray().Single(c => c.GetProperty("id").GetString() == to).GetProperty("name").GetString(),
+            bridge.GetProperty("why").GetString(), bridge.GetProperty("toLabel").GetString()));
+
+        // A file whose Bridge ends on a Concept with no Cross-link from its last stone is refused.
+        var node = System.Text.Json.Nodes.JsonNode.Parse(file)!;
+        node["crossLinks"] = new System.Text.Json.Nodes.JsonArray();
+        var refused = await ImportAsync(app.Client, node.ToJsonString());
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_public_link_shows_a_Bridge_between_two_Concepts_once_it_is_cemented()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, obsidian, pumice) = await TwoExploredAsync(app.Client);
+        var bridged = (await BridgeAsync(app.Client, id, new { from = obsidian, to = pumice, reach = "far" }))
+            .Single(l => l.GetProperty("type").GetString() == "bridged");
+        var stones = bridged.GetProperty("concepts").EnumerateArray().Select(c => c.GetProperty("id").GetString()!).ToList();
+        string link = (await GetJsonAsync(app.Client, $"/api/journeys/{id}/public", method: HttpMethod.Put)).GetProperty("link").GetString()!;
+        var anyone = Anyone(app);
+        string token = link[(link.LastIndexOf('/') + 1)..];
+
+        var before = await GetJsonAsync(anyone, $"/api/public/{token}");
+        Assert.DoesNotContain(before.GetProperty("concepts").EnumerateArray(), c => stones.Contains(c.GetProperty("id").GetString()!));
+        Assert.Empty(before.GetProperty("crossLinks").EnumerateArray());
+
+        await ExploreAsync(app.Client, id, stones[0]);
+        var after = await GetJsonAsync(anyone, $"/api/public/{token}");
+
+        Assert.Subset(after.GetProperty("concepts").EnumerateArray().Select(c => c.GetProperty("id").GetString()!).ToHashSet(), stones.ToHashSet());
+        var closing = Assert.Single(after.GetProperty("crossLinks").EnumerateArray());
+        Assert.Equal((stones[^1], pumice), (closing.GetProperty("from").GetString(), closing.GetProperty("to").GetString()));
+    }
+
+    [Fact]
+    public async Task Writing_a_Bridge_between_two_Concepts_explores_its_stones_and_cements_it()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, obsidian, pumice) = await TwoExploredAsync(app.Client);
+        var bridged = (await BridgeAsync(app.Client, id, new { from = obsidian, to = pumice, reach = "far" }))
+            .Single(l => l.GetProperty("type").GetString() == "bridged");
+
+        var response = await SendAsync(app.Client, HttpMethod.Post, $"/api/journeys/{id}/bridges/{bridged.GetProperty("bridgeId").GetString()}/write", null);
+
+        string text = await response.Content.ReadAsStringAsync();
+        Assert.Equal(3, text.Split('\n').Count(l => l.Contains("\"type\":\"written\"", StringComparison.Ordinal)));
+        var bridge = Assert.Single((await GetJsonAsync(app.Client, $"/api/journeys/{id}")).GetProperty("bridges").EnumerateArray());
+        Assert.True(bridge.GetProperty("cemented").GetBoolean());
+        Assert.Equal(pumice, bridge.GetProperty("toId").GetString());
+    }
+
+    private async Task<RunningApp> StartWithAdminAsync()
+    {
+        var app = await RunningApp.StartAsync(
+            s => s.AddSingleton<ILoggerProvider>(logs),
+            "--SignIn:Mode", "Links", "--SignIn:PublicUrl", "http://127.0.0.1");
+        apps.Add(app);
+        string token = logs.Newest("SetupLink")!.Split('#')[1];
+        await GetJsonAsync(app.Client, "/api/invites/accept", new { token, name = "Ada", email = "ada@example.com" });
+        return app;
+    }
+
+    private HttpClient Anyone(RunningApp app)
+    {
+        var client = new HttpClient { BaseAddress = app.Client.BaseAddress };
+        clients.Add(client);
+        return client;
+    }
+
+    private static async Task<List<RequestKind?>> KindsAsync(RunningApp app)
+    {
+        using var scope = app.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<LapillosDb>().ModelCalls.Select(c => c.Kind).ToListAsync();
+    }
+
+    /// <summary>A journey from Lava with Obsidian and Pumice, two of its Related Topics, explored.</summary>
+    private static async Task<(string Id, string Obsidian, string Pumice)> TwoExploredAsync(HttpClient client)
+    {
+        var started = await GetJsonAsync(client, "/api/journeys", new { concept = "Lava" });
+        string id = started.GetProperty("id").GetString()!;
+        await ExploreAsync(client, id, started.GetProperty("rootId").GetString()!);
+        var concepts = (await GetJsonAsync(client, $"/api/journeys/{id}")).GetProperty("concepts").EnumerateArray().ToList();
+        string Named(string name) => concepts.Single(c => c.GetProperty("name").GetString() == name).GetProperty("id").GetString()!;
+        string obsidian = Named("Obsidian");
+        string pumice = Named("Pumice");
+        await ExploreAsync(client, id, obsidian);
+        await ExploreAsync(client, id, pumice);
+        return (id, obsidian, pumice);
+    }
+
+    /// <summary>Asks for a Bridge between two Concepts, or one more try at it, and reads every line of the answer.</summary>
+    private static async Task<List<JsonElement>> BridgeAsync(HttpClient client, string id, object body, bool more = false)
+    {
+        var response = await SendAsync(client, HttpMethod.Post, $"/api/journeys/{id}/bridges{(more ? "/more" : "")}", body);
+        string text = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.OK, text);
+        var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => JsonDocument.Parse(l).RootElement).ToList();
+        Assert.DoesNotContain(lines, l => l.GetProperty("type").GetString() == "error");
+        return lines;
+    }
+
+    private static Task<HttpResponseMessage> ImportAsync(HttpClient client, string file) =>
+        client.PostAsync("/api/journeys/import", new StringContent(file, System.Text.Encoding.UTF8, "application/json"));
+
+    private static async Task ExploreAsync(HttpClient client, string id, string concept)
+    {
+        var response = await client.PostAsync($"/api/journeys/{id}/concepts/{concept}/explore", null);
+        string text = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.OK, text);
+        Assert.Contains("\"type\":\"done\"", text);
+    }
+
+    private static async Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string path, object? body)
+    {
+        using var request = new HttpRequestMessage(method, path);
+        if (body is not null)
+        {
+            request.Content = JsonContent.Create(body);
+        }
+
+        var response = await client.SendAsync(request);
+        await response.Content.LoadIntoBufferAsync();
+        return response;
+    }
+
+    private static async Task<JsonElement> GetJsonAsync(HttpClient client, string address, object? body = null, HttpMethod? method = null)
+    {
+        var response = await SendAsync(client, method ?? (body is null ? HttpMethod.Get : HttpMethod.Post), address, body);
+        Assert.True(response.IsSuccessStatusCode, $"{address} answered {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+        return response.StatusCode == HttpStatusCode.NoContent ? default : await response.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    private static async Task<string?> CodeAsync(HttpResponseMessage response) =>
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString();
+}

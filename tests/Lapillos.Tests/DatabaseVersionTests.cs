@@ -27,7 +27,7 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
     /// of the new layout. From version 12, line endings are read as \n first, so the hash is the same on Windows; the
     /// earlier ones were recorded without that.
     /// </summary>
-    private static readonly Dictionary<int, string> Layouts = new()
+    internal static readonly Dictionary<int, string> Layouts = new()
     {
         [8] = "762A3B59CADF9D1DB18F10CB953D1C8FC474060BAEDD7217EEAAA56E59388EBE",
         [9] = "004CF7F531A6ABA94E79D3C911A366BFBEAF473487DF3134DDD1DC5C643D0453",
@@ -50,6 +50,7 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         [26] = "5C4A663DD82E43AF36E0417A5362283F1D7030329D29F43AB6CC0EE287DDE368",
         [27] = "1C2E1587C96E7553BCD6612A90D14930568CAA8E060D119D6A0C14E280F3C56B",
         [28] = "FEE3188BFC3AA6540DBA11420D32A9733BFBA0B9585D7459BB5E49F4700326EF",
+        [29] = "ABB318EA49799F701D32CE81D13CB0140E38DEC2E71E1CA97A34E019E078B0D4",
     };
 
     private readonly string folder = Directory.CreateTempSubdirectory("lapillos-version-").FullName;
@@ -758,7 +759,7 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
 
     /// <summary>A hash of the tables. EF Core writes the SQL that makes a table with the system's line endings, so the
     /// same tables read \r\n on Windows and \n elsewhere: each becomes \n, to give one hash everywhere.</summary>
-    private static string Layout(string path)
+    internal static string Layout(string path)
     {
         using var connection = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=false");
         connection.Open();

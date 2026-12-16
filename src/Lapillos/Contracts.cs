@@ -95,8 +95,16 @@ public record CameFrom(string Topic, string Summary, string? Goal);
 /// <param name="EndsOn">The Loose topic the Bridge ends on.</param>
 /// <param name="Why">What the reader who named the Loose topic said about why it interests them, if they did.</param>
 /// <param name="BeforeText">What the reader read of the stone before, trimmed, when it is explored. Empty when it isn't.</param>
+/// <param name="NextText">
+/// For the last stone of a Bridge between two Concepts, the start of the text of the Concept it leads on to, trimmed.
+/// </param>
+/// <param name="EndsOnMap">
+/// Whether the Bridge ends on a Concept already on the map, by another way than the one that joins it to the start, so that
+/// <paramref name="Why"/> is the reader's steer for the Bridge.
+/// </param>
 public record BridgeNeighbours(
-    string Before, string? Label, string? Next, string? NextLabel, string EndsOn, string? Why, string? BeforeText);
+    string Before, string? Label, string? Next, string? NextLabel, string EndsOn, string? Why, string? BeforeText,
+    string? NextText = null, bool EndsOnMap = false);
 
 public record RelatedTopic(string Name, string Why)
 {

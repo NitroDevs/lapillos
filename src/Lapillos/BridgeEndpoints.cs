@@ -13,6 +13,15 @@ public record LooseTopicRequest(string? Name, string? Why);
 public record BridgeRequest(
     [property: JsonConverter(typeof(CamelCaseEnum<BridgeReach>))] BridgeReach? Reach, string? From, Guid? Replacing);
 
+/// <param name="From">The explored Concept the Bridge starts from, such as <c>c12</c>: its stones hang from it.</param>
+/// <param name="To">The explored Concept it ends on, other than <paramref name="From"/>.</param>
+/// <param name="Reach">How far the Bridge may reach: <c>close</c>, <c>middling</c> (the default) or <c>far</c>, at least 2 Hops.</param>
+/// <param name="Why">The way the reader would like it to go, if they say: one line of at most <see cref="MapLimits.Why"/> characters.</param>
+/// <param name="Replacing">A Bridge between the same two, from the same start, to replace: Try another or Reach further.</param>
+public record BridgeBetweenRequest(
+    string? From, string? To, [property: JsonConverter(typeof(CamelCaseEnum<BridgeReach>))] BridgeReach? Reach, string? Why,
+    Guid? Replacing);
+
 /// <summary>Why a request about a Loose topic or a Bridge was refused, as the api answers it.</summary>
 public static class BridgeCodes
 {
@@ -42,11 +51,20 @@ public static class BridgeCodes
 
     /// <summary>409: Write the bridge is running for this Bridge already.</summary>
     public const string BridgeWriting = "bridgeWriting";
+
+    /// <summary>The reach asked for allows a single Hop at most, too short for a Bridge between two Concepts.</summary>
+    public const string ReachTooShort = "reachTooShort";
     /// <summary>
     /// 409: nothing is kept for one more try at this Loose topic: its first try didn't reach its cap, or the one more
     /// try was used, or what was kept ran out, or it was another Person's.
     /// </summary>
     public const string NoMoreTry = "noMoreTry";
+
+    /// <summary>400: the Concept a Bridge between two Concepts ends on isn't an explored Concept, other than its start, that stays on the map.</summary>
+    public const string ToInvalid = "toInvalid";
+
+    /// <summary>400: the steer for a Bridge between two Concepts isn't one line that fits, or holds a web address.</summary>
+    public const string WhyInvalid = "whyInvalid";
 }
 
 public static class BridgeEndpoints
@@ -96,6 +114,18 @@ public static class BridgeEndpoints
         journeys.MapPost("{id:guid}/loose-topics/{looseId:guid}/bridge/more", (
             Guid id, Guid looseId, BridgeRequest request, JourneyWriter writer, CurrentPerson me) =>
             BridgeAsync(id, looseId, request, writer, me, more: true))
+            .RequireJourney(JourneyAccess.Edit).LimitWriting();
+
+        // Asks the model for a Bridge between two explored Concepts, by another way than the one the map shows (ADR 0020),
+        // and streams the same events as a Bridge to a Loose topic. "bridged" carries its stones and, as "closing", the
+        // Cross-link from its last stone to where it ends.
+        journeys.MapPost("{id:guid}/bridges", (Guid id, BridgeBetweenRequest request, JourneyWriter writer, CurrentPerson me) =>
+            BridgeBetweenAsync(id, request, writer, me, more: false))
+            .RequireJourney(JourneyAccess.Edit).LimitWriting();
+
+        // One more try at a Bridge between two Concepts after "capReached", as for a Bridge to a Loose topic.
+        journeys.MapPost("{id:guid}/bridges/more", (Guid id, BridgeBetweenRequest request, JourneyWriter writer, CurrentPerson me) =>
+            BridgeBetweenAsync(id, request, writer, me, more: true))
             .RequireJourney(JourneyAccess.Edit).LimitWriting();
 
         // What a Bridge may cost, for the estimate beside Bridge it.
@@ -156,6 +186,33 @@ public static class BridgeEndpoints
         return start.Events is { } events ? new Streamed(events) : Refused(start.Refused!.Value, start.ConceptId);
     }
 
+    private static async Task<IResult> BridgeBetweenAsync(
+        Guid id, BridgeBetweenRequest request, JourneyWriter writer, CurrentPerson me, bool more)
+    {
+        int from = request.From is { } f ? JourneyEndpoints.IdOf(f) : 0;
+        if (from == 0)
+        {
+            return Refused(BridgeRefusal.FromInvalid);
+        }
+
+        int to = request.To is { } t ? JourneyEndpoints.IdOf(t) : 0;
+        if (to == 0 || to == from)
+        {
+            return Refused(BridgeRefusal.ToInvalid);
+        }
+
+        string? why = string.IsNullOrWhiteSpace(request.Why) ? null : MapLimits.Line(request.Why, MapLimits.Why);
+        if (why is null && !string.IsNullOrWhiteSpace(request.Why))
+        {
+            return SignIn.Problem(StatusCodes.Status400BadRequest, BridgeCodes.WhyInvalid,
+                $"Say which way you'd like the bridge to go in one line of at most {MapLimits.Why} characters, with no web address.");
+        }
+
+        var start = await writer.BridgeBetweenAsync(
+            id, me.Id, from, to, request.Reach ?? BridgeReach.Middling, why, request.Replacing, me.ReaderName, more);
+        return start.Events is { } events ? new Streamed(events) : Refused(start.Refused!.Value);
+    }
+
     private static IResult Refused(BridgeRefusal refused, int? conceptId = null, string? name = null) => refused switch
     {
         BridgeRefusal.AlreadyOnMap => Results.Json(
@@ -178,6 +235,10 @@ public static class BridgeEndpoints
             "This bridge is being written. Its topics will appear as each is written."),
         BridgeRefusal.Busy => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.ConceptBusy,
             "Part of this bridge is being written. Try again once it's done."),
+        BridgeRefusal.ToInvalid => SignIn.Problem(StatusCodes.Status400BadRequest, BridgeCodes.ToInvalid,
+            "A bridge between two Concepts ends on an explored Concept on the map, other than where it starts."),
+        BridgeRefusal.ReachTooShort => SignIn.Problem(StatusCodes.Status400BadRequest, BridgeCodes.ReachTooShort,
+            "This reach allows a single hop, too short for a bridge between two Concepts. Reach further."),
         BridgeRefusal.NoMoreTry => SignIn.Problem(StatusCodes.Status409Conflict, BridgeCodes.NoMoreTry,
             "There's no earlier try to carry on from. Ask for the bridge again."),
         _ => Results.NotFound(),

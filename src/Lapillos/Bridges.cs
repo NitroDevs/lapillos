@@ -28,9 +28,11 @@ public class LooseTopic(string name, string? why, DateTime createdAt)
 }
 
 /// <summary>
-/// A chain of new Concepts the model made from an explored Concept on the map to a <see cref="LooseTopic"/>, each joined
-/// to the one before by a Connection, a Hop, whose label reads as a sentence: "from, label, to". The Loose topic is last.
-/// Its stones are the model's, as Suggested topics are; the Loose topic stays its maker's.
+/// A chain of new Concepts the model made from an explored Concept on the map to a <see cref="LooseTopic"/>, or to
+/// another explored Concept, each joined to the one before by a Connection, a Hop, whose label reads as a sentence:
+/// "from, label, to". A Loose topic is its last stone. A Concept it ends on is not one of its stones: its last Hop is a
+/// Cross-link from its last stone to <see cref="To"/>. Its stones are the model's, as Suggested topics are; a Loose
+/// topic stays its maker's.
 /// </summary>
 public class Bridge(BridgeReach reach, DateTime createdAt)
 {
@@ -43,6 +45,13 @@ public class Bridge(BridgeReach reach, DateTime createdAt)
     public string? Reader { get; init; }
     public BridgeReach Reach { get; private set; } = reach;
     public DateTime CreatedAt { get; private set; } = createdAt;
+    /// <summary>
+    /// The explored Concept it ends on, by another way than the one that already joins it to <see cref="From"/>. Empty for
+    /// a Bridge to a Loose topic, and once the Concept it ended on, or its last Hop, is deleted.
+    /// </summary>
+    public Concept? To { get; set; }
+    /// <summary>The reader's steer for a Bridge between two Concepts, in their own words, such as "through his directing".</summary>
+    public string? Why { get; set; }
 
     /// <summary>True while Write the bridge runs for it. Never saved, so a restart ends it.</summary>
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]
@@ -126,11 +135,29 @@ public partial class KnowledgeJourney
         }
 
         var next = ChildrenOf(stone).FirstOrDefault(c => c.BridgeId == bridgeId);
+        string? text = TextOf(before);
+        if (bridge.To is { } to)
+        {
+            // Between two Concepts: the last stone leads on to the Concept the Bridge ends on, by its closing Cross-link.
+            var closing = next is null ? ClosingLinkOf(bridge) : null;
+            return new(before.Name, stone.HopLabel, next?.Name ?? to.Name, next?.HopLabel ?? closing?.Label, to.Name, bridge.Why, text,
+                next is null ? TextOf(to) : null, EndsOnMap: true);
+        }
+
         var loose = last.LooseTopicId is { } looseId ? LooseTopics.Find(l => l.Id == looseId) : null;
-        string? text = before.ExploredAt is null || before.Sections.Count == 0
-            ? null
-            : Trimmed(string.Join("\n\n", before.Sections.OrderBy(s => s.Position).Select(s => s.Text)), NeighbourText);
         return new(before.Name, stone.HopLabel, next?.Name, next?.HopLabel, last.Name, loose?.Why, text);
+    }
+
+    /// <summary>
+    /// The start of an explored Concept's text, for a stone beside it on a Bridge, or nothing when it has none. A personal
+    /// Section, or one with a personal Passage, is left out: the stone's own text is public, and could repeat it.
+    /// </summary>
+    private static string? TextOf(Concept concept)
+    {
+        var shared = concept.Sections
+            .Where(s => s.Visibility != Visibility.Personal && !s.Passages.Any(p => p.Visibility == Visibility.Personal))
+            .OrderBy(s => s.Position).Select(s => s.Text).ToList();
+        return concept.ExploredAt is null || shared.Count == 0 ? null : Trimmed(string.Join("\n\n", shared), NeighbourText);
     }
 
     /// <summary>The start of a text, cut at the last paragraph or sentence that fits, or at a word.</summary>
@@ -305,7 +332,7 @@ public sealed class BridgeSettings
 public record BridgeAttempt(string Answer, string Problem);
 
 /// <summary>What the model is asked for a Bridge, and how its answer is read and checked.</summary>
-public static class BridgePlans
+public static partial class BridgePlans
 {
     /// <summary>How much of the map, in characters, the model is given.</summary>
     public const int MapBudget = 24_000;
@@ -383,10 +410,19 @@ public static class BridgePlans
     /// the picked stone are left out first, or with none picked, the deepest from the Start.
     /// </summary>
     /// <param name="leaveOut">Concepts that are going, such as the Bridge being replaced.</param>
-    public static List<Concept> Numbered(KnowledgeJourney journey, Concept? from, IReadOnlySet<Concept> leaveOut)
+    /// <param name="to">For a Bridge between two Concepts, the one it ends on: the nearer to either end is kept first.</param>
+    public static List<Concept> Numbered(KnowledgeJourney journey, Concept? from, IReadOnlySet<Concept> leaveOut, Concept? to = null)
     {
         var explored = journey.Concepts.Where(c => c.ExploredAt is not null && !leaveOut.Contains(c)).ToList();
         var distance = DistancesFrom(journey, from ?? journey.Root);
+        if (to is not null)
+        {
+            foreach (var (concept, d) in DistancesFrom(journey, to))
+            {
+                distance[concept] = Math.Min(d, distance.GetValueOrDefault(concept, int.MaxValue));
+            }
+        }
+
         var kept = new List<Concept>();
         int used = 0;
         foreach (var concept in explored.OrderBy(c => distance.GetValueOrDefault(c, int.MaxValue)).ThenBy(c => c.Id))

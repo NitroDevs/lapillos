@@ -201,9 +201,14 @@ public record RefreshedEvent(int Version, DateTime WrittenAt) : JourneyEvent;
 /// <param name="Spent">What the Bridge has cost so far, in US dollars, by the prices set. Calls with no price count as nothing.</param>
 public record BridgeStepEvent(string Text, decimal Spent = 0) : JourneyEvent;
 /// <summary>The Bridge is checked and saved, on the map now.</summary>
-/// <param name="Concepts">Its new Concepts, in order from the stone it starts at, ending with the Loose topic.</param>
+/// <param name="Concepts">
+/// Its new Concepts, in order from the stone it starts at, ending with the Loose topic, or for a Bridge between two
+/// Concepts, with its last stone.
+/// </param>
 /// <param name="Replaced">The Bridge it took the place of, removed with everything grown from it, for Try another.</param>
-public record BridgedEvent(Guid BridgeId, IReadOnlyList<ConceptView> Concepts, Guid? Replaced = null) : JourneyEvent;
+/// <param name="Closing">For a Bridge between two Concepts, its last Hop: the Cross-link from its last stone to where it ends.</param>
+public record BridgedEvent(
+    Guid BridgeId, IReadOnlyList<ConceptView> Concepts, Guid? Replaced = null, CrossLinkView? Closing = null) : JourneyEvent;
 /// <summary>The model found no good Bridge within the Hops asked for, and said why. Nothing changed.</summary>
 public record NoBridgeEvent(string Reason) : JourneyEvent;
 /// <summary>Write the bridge starts on one of its stones: what exploring it streams comes next.</summary>
