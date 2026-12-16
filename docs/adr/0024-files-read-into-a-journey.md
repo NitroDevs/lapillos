@@ -1,6 +1,8 @@
 # Files read into a journey (experiment, step 1)
 
-Proposed, 16 December 2026. Nothing is built until Sean settles the choices at the end. Read against `main` at b112e2b,
+Accepted, 16 December 2026: Sean took every suggested answer in the choices at the end, topics on the map rather than
+Loose topics included. Nothing is built until he says so; it will need the next data version's migration and step up
+(ADR 0021). Read against `main` at b112e2b,
 `concept-bridges` (ADR 0020) and `database-upgrades` (ADR 0021).
 
 A reader adds a file to a Knowledge Journey, a Markdown note, a PDF or an image, and the model reads it and puts new
@@ -191,9 +193,9 @@ The Files of a journey listed and renamed; reading a File again; Files that spea
 "Your files" Source ticked per journey); starting a journey from a File, as from a Picture; originals in R2 and in a
 journey file; more kinds (Word, web pages, audio with a transcript); OCR for scans; agents adding Files.
 
-## Choices for Sean
+## Choices settled
 
-Each has a suggested answer first.
+Sean, 16 December 2026, took the suggested answer, given first, in each.
 
 1. **The word.** Suggested: File, since Asset already means Wikipedia's public files. Or: Document, Attachment.
 2. **Kinds in step 1.** Suggested: Markdown and plain text, PDFs with a text layer, and images. Or: text and Markdown
