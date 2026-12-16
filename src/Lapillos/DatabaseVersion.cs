@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -37,41 +38,6 @@ public static class DataVersion
     public const int Current = 28;
 }
 
-/// <summary>One step from a version of the database to the next. It is run on a copy, which replaces the database only
-/// once every step has worked.</summary>
-public delegate Task DatabaseUpgrade(LapillosDb db, CancellationToken ct);
-
-/// <summary>
-/// The upgrades this build can run, by the version each starts from: the step from version N to N+1 is under N. None yet:
-/// until the app is deployed, a change to what is stored makes a new version with no way up from the one before it.
-/// </summary>
-public sealed class DatabaseUpgrades(IReadOnlyDictionary<int, DatabaseUpgrade> steps)
-{
-    public static DatabaseUpgrades None { get; } = new(new Dictionary<int, DatabaseUpgrade>());
-
-    public IReadOnlyDictionary<int, DatabaseUpgrade> Steps => steps;
-
-    /// <summary>Whether a database of this version can be brought to <see cref="DataVersion.Current"/>. A database with
-    /// no version was made before versions, so nothing says what is in it.</summary>
-    public bool CanUpgrade(int from)
-    {
-        if (from is < 1 or >= DataVersion.Current)
-        {
-            return false;
-        }
-
-        for (int version = from; version < DataVersion.Current; version++)
-        {
-            if (!steps.ContainsKey(version))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-}
-
 /// <summary>Why the server can't use the database it found.</summary>
 public enum DatabaseProblem
 {
@@ -83,6 +49,8 @@ public enum DatabaseProblem
     Newer,
     /// <summary>Not a database SQLite can read.</summary>
     Unreadable,
+    /// <summary>An older version with a way up, whose upgrade failed. It is as it was, and a restart tries again.</summary>
+    UpgradeFailed,
 }
 
 /// <summary>What the server does at startup when it can't use the database: set by <c>Database:WhenUnsupported</c>.</summary>
@@ -98,7 +66,13 @@ public enum WhenUnsupported
 
 /// <summary>What the database file holds, as far as the version check goes.</summary>
 /// <param name="Version">Its <c>user_version</c>, or nothing when it can't be read.</param>
-public record DatabaseFound(bool Empty, int? Version, DatabaseProblem? Problem);
+/// <param name="UpgradeFailure">When an upgrade of it failed, which step and why.</param>
+public record DatabaseFound(bool Empty, int? Version, DatabaseProblem? Problem, DatabaseUpgradeFailure? UpgradeFailure = null);
+
+/// <summary>Why an upgrade of the database failed, for the logs and the reader.</summary>
+/// <param name="Step">The version the step that failed starts from: it goes to the next.</param>
+/// <param name="Reason">What went wrong, as the step or SQLite said it.</param>
+public record DatabaseUpgradeFailure(int Step, string Reason, DateTime At);
 
 /// <summary>What became of a database the server couldn't use.</summary>
 /// <param name="Action"><c>deleted</c> or <c>renamed</c>.</param>
@@ -117,9 +91,10 @@ public record DatabaseReplaced(string Action, int? Version, DatabaseProblem Prob
 /// <param name="Size">The held file's size, in bytes.</param>
 /// <param name="ModifiedAt">When the held file was last written.</param>
 /// <param name="Replaced">The database set aside or deleted since the server started, if one was.</param>
+/// <param name="UpgradeFailure">When the problem is a failed upgrade, which step failed and why.</param>
 public record DatabaseStatus(
     string State, string File, int? Version, int SupportedVersion, DatabaseProblem? Problem, string? Message, long? Size,
-    DateTime? ModifiedAt, DatabaseReplaced? Replaced, bool CodeRequired = false);
+    DateTime? ModifiedAt, DatabaseReplaced? Replaced, bool CodeRequired = false, DatabaseUpgradeFailure? UpgradeFailure = null);
 
 /// <summary>A request to delete or rename the held database.</summary>
 /// <param name="Confirm">The database's file name, as <see cref="DatabaseStatus.File"/> gives it.</param>
@@ -129,7 +104,7 @@ public record DatabaseChoiceRequest(string? Confirm, string? Code = null);
 /// <summary>
 /// Opens the database at startup only when its version is one this build reads. A database with no file yet, or an empty
 /// one, is made new and stamped with <see cref="DataVersion.Current"/>. One that is older is upgraded, when there is a
-/// way up from its version. Any other is left exactly as it is, and the server is <em>held</em>: the api answers only
+/// way up from its version; if the upgrade fails, the database is left as it was and the server is held. Any other is left exactly as it is, and the server is <em>held</em>: the api answers only
 /// with the database's status, until the reader deletes the database or renames it, each time starting a new one.
 /// </summary>
 public sealed class DatabaseGate(
@@ -168,7 +143,14 @@ public sealed class DatabaseGate(
             }
             else if (found.Version is { } version && upgrades.CanUpgrade(version))
             {
-                await UpgradeAsync(version, ct);
+                // A failed upgrade holds whatever Database:WhenUnsupported says: the database is one this build can
+                // read once its step is fixed, never one to delete or set aside by itself.
+                if (await UpgradeAsync(version, ct) is { } failed)
+                {
+                    Volatile.Write(ref _held, failed);
+                    log.LogWarning("{Message} Lapillos is waiting: a build with the step fixed upgrades it when it starts, " +
+                        "or it can be downloaded, renamed or deleted, as GET /api/database says.", Explain(failed));
+                }
             }
             else if (when == WhenUnsupported.Hold)
             {
@@ -270,7 +252,7 @@ public sealed class DatabaseGate(
 
         var info = new FileInfo(file.Path);
         return new("held", FileName, found.Version, DataVersion.Current, found.Problem, Explain(found),
-            info.Exists ? info.Length : null, info.Exists ? info.LastWriteTimeUtc : null, Replaced);
+            info.Exists ? info.Length : null, info.Exists ? info.LastWriteTimeUtc : null, Replaced, UpgradeFailure: found.UpgradeFailure);
     }
 
     /// <summary>
@@ -337,6 +319,10 @@ public sealed class DatabaseGate(
         DatabaseProblem.Newer =>
             $"The database {FileName} is version {found.Version}, made by a newer build of Lapillos than this one, which reads " +
             $"version {DataVersion.Current}.",
+        DatabaseProblem.UpgradeFailed =>
+            $"The database {FileName} is version {found.Version}, and upgrading it to version {DataVersion.Current} failed at " +
+            $"the step from version {found.UpgradeFailure?.Step} to {found.UpgradeFailure?.Step + 1}: {found.UpgradeFailure?.Reason} " +
+            "The database is as it was.",
         _ => $"The file {FileName} isn't a database Lapillos can read.",
     };
 
@@ -381,52 +367,114 @@ public sealed class DatabaseGate(
 
     /// <summary>
     /// Upgrades a copy one version at a time, then puts it in the database's place, keeping the database it replaces
-    /// beside it as the reader would have if they had renamed it. If a step fails, the copy is deleted, and the database
-    /// is as it was.
+    /// beside it, named apart from one the reader renamed, as <see cref="BeforeUpgrade"/>. If anything fails, the copy is
+    /// deleted, the database is as it was, and what failed is returned, for the server to hold.
     /// </summary>
-    private async Task UpgradeAsync(int from, CancellationToken ct)
+    private async Task<DatabaseFound?> UpgradeAsync(int from, CancellationToken ct)
     {
         string upgrading = file.Path + ".upgrading";
-        DeleteParts(upgrading);
-        // Nothing has the database open, so its files are copied as they are, and the database itself is never opened.
-        foreach (string part in Parts.Where(part => File.Exists(file.Path + part)))
-        {
-            File.Copy(file.Path + part, upgrading + part);
-        }
-
+        int step = from;
         try
         {
-            for (int version = from; version < DataVersion.Current; version++)
+            DeleteParts(upgrading);
+            // Nothing has the database open, so its files are copied as they are, and the database itself is never opened.
+            foreach (string part in Parts.Where(part => File.Exists(file.Path + part)))
             {
-                await using var db = Open(upgrading);
-                await upgrades.Steps[version](db, ct);
-                await StampAsync(db, version + 1, ct);
+                File.Copy(file.Path + part, upgrading + part);
             }
+
+            log.LogInformation("Upgrading the database {File} from version {From} to {Version}", FileName, from, DataVersion.Current);
+            await upgrades.RunAsync(upgrading, from, version =>
+            {
+                step = version;
+                log.LogInformation("Upgrading the database from version {From} to {To}", version, version + 1);
+            }, ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            SqliteConnection.ClearAllPools();
+            DeleteParts(upgrading);
+            log.LogError(e, "Upgrading the database {File} failed at the step from version {From} to {To}. The database is as it was.",
+                FileName, step, step + 1);
+            return new(false, from, DatabaseProblem.UpgradeFailed, new(step, Reason(e), time.GetUtcNow().UtcDateTime));
         }
         catch
         {
             DeleteParts(upgrading);
             throw;
         }
-        string kept = SetAside(from);
+
+        string kept = SetAside(from, BeforeUpgrade);
         MoveParts(upgrading, file.Path);
         log.LogInformation("Upgraded the database {File} from version {From} to {Version}. The database before is kept as {Kept}",
             FileName, from, DataVersion.Current, kept);
+        return null;
+    }
+
+    /// <summary>What went wrong, in a line: the status is open to everyone, so the whole exception goes only to the log.</summary>
+    private static string Reason(Exception e)
+    {
+        string line = e.Message.ReplaceLineEndings("\n").Split('\n')[0].Trim();
+        return line.Length > 300 ? line[..300] + "…" : line;
+    }
+
+    /// <summary>What ends the name of a database an upgrade set aside, before its extension, so that clearing old ones
+    /// never takes a database the reader renamed.</summary>
+    private const string BeforeUpgrade = "-before-upgrade";
+
+    /// <summary>
+    /// Deletes the databases upgrades set aside, all but the newest <paramref name="keep"/>, each with SQLite's own files
+    /// beside it: each upgrade keeps one, on a disk that may be small. Never touches a database the reader renamed, which
+    /// is named without <see cref="BeforeUpgrade"/>. Run once the server has started, after an upgrade has worked.
+    /// </summary>
+    public void ClearOldCopies(int keep)
+    {
+        string folder = Path.GetDirectoryName(file.Path)!;
+        string stem = Path.GetFileNameWithoutExtension(file.Path);
+        string extension = Path.GetExtension(file.Path);
+        var named = new Regex(
+            $"^{Regex.Escape(stem)}-v\\d+-(?<at>\\d{{8}}-\\d{{6}})Z(?:-(?<n>\\d+))?" +
+            $"{BeforeUpgrade}{Regex.Escape(extension)}$",
+            RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+        var old = Directory.EnumerateFiles(folder)
+            .Select(Path.GetFileName)
+            .Select(name => (Name: name!, Match: named.Match(name!)))
+            .Where(f => f.Match.Success)
+            .OrderByDescending(f => f.Match.Groups["at"].Value, StringComparer.Ordinal)
+            .ThenByDescending(f => f.Match.Groups["n"].Success ? int.Parse(f.Match.Groups["n"].Value, CultureInfo.InvariantCulture) : 1)
+            .Skip(keep);
+        foreach (var (name, _) in old)
+        {
+            try
+            {
+                DeleteParts(Path.Combine(folder, name));
+                log.LogInformation("Deleted {Name}, a database kept from before an upgrade, as {Keep} newer ones are kept", name, keep);
+            }
+            catch (IOException e)
+            {
+                log.LogWarning(e, "Couldn't delete {Name}, a database kept from before an upgrade", name);
+            }
+            catch (UnauthorizedAccessException e)
+            {
+                log.LogWarning(e, "Couldn't delete {Name}, a database kept from before an upgrade", name);
+            }
+        }
     }
 
     /// <summary>Moves the database, with its other files, to a name beside it that says its version and when.</summary>
     /// <returns>The new file name.</returns>
-    private string SetAside(int? version)
+    /// <param name="suffix">Ends the name before its extension, as <see cref="BeforeUpgrade"/> does.</param>
+    private string SetAside(int? version, string suffix = "")
     {
         string folder = Path.GetDirectoryName(file.Path)!;
         string stem = $"{Path.GetFileNameWithoutExtension(file.Path)}-{(version is { } v ? $"v{v}" : "unreadable")}-" +
             $"{time.GetUtcNow():yyyyMMdd-HHmmss}Z";
         string extension = Path.GetExtension(file.Path);
-        string name = stem + extension;
+        string name = stem + suffix + extension;
         int n = 2;
         while (Parts.Any(part => File.Exists(Path.Combine(folder, name + part))))
         {
-            name = $"{stem}-{n++}{extension}";
+            name = $"{stem}-{n++}{suffix}{extension}";
         }
 
         MoveParts(file.Path, Path.Combine(folder, name));
@@ -480,19 +528,31 @@ public static class DatabaseEndpoints
             ? when
             : WhenUnsupported.Hold;
 
-    /// <summary>What is wrong with <c>Database:WhenUnsupported</c>, if anything.</summary>
+    /// <summary>How many databases set aside by upgrades are kept, when <c>Database:KeepBeforeUpgrade</c> isn't set.</summary>
+    public const int KeepBeforeUpgrade = 3;
+
+    /// <summary><c>Database:KeepBeforeUpgrade</c>, or <see cref="KeepBeforeUpgrade"/>.</summary>
+    public static int KeepBeforeUpgradeSetting(this IConfiguration config) =>
+        int.TryParse(config["Database:KeepBeforeUpgrade"], NumberStyles.None, CultureInfo.InvariantCulture, out int keep) && keep >= 2
+            ? keep
+            : KeepBeforeUpgrade;
+
+    /// <summary>What is wrong with <c>Database:WhenUnsupported</c> or <c>Database:KeepBeforeUpgrade</c>, if anything.</summary>
     public static IEnumerable<string> Problems(IConfiguration config)
     {
         string? value = config["Database:WhenUnsupported"];
-        if (string.IsNullOrEmpty(value))
-        {
-            yield break;
-        }
-
-        if (!Enum.TryParse<WhenUnsupported>(value, ignoreCase: true, out var when) || !Enum.IsDefined(when)
-            || int.TryParse(value, out _))
+        if (!string.IsNullOrEmpty(value)
+            && (!Enum.TryParse<WhenUnsupported>(value, ignoreCase: true, out var when) || !Enum.IsDefined(when) || int.TryParse(value, out _)))
         {
             yield return $"Database:WhenUnsupported is \"{value}\". It is Hold, Delete or Rename.";
+        }
+
+        string? keep = config["Database:KeepBeforeUpgrade"];
+        if (!string.IsNullOrEmpty(keep)
+            && !(int.TryParse(keep, NumberStyles.None, CultureInfo.InvariantCulture, out int kept) && kept >= 2))
+        {
+            yield return $"Database:KeepBeforeUpgrade is \"{keep}\". It is a whole number, at least 2: an upgrade's database " +
+                "before it, and the one before that, are always kept.";
         }
     }
 

@@ -16,8 +16,9 @@ When the server starts, it reads the version from the database file's header, wi
 | --- | --- |
 | Missing or empty | Makes a new database, of version 28 |
 | Version 28 | Uses it |
-| An older version this build can upgrade | Upgrades a copy, then puts it in place and keeps the one before beside it, renamed as below. No build has an upgrade yet |
+| An older version this build can upgrade | Upgrades a copy, then puts it in place and keeps the one before beside it, as in [Upgrades](#upgrades) |
 | No version (made before versions), older with no upgrade, newer, or not a database | Leaves it exactly as it is, and waits for you to choose |
+| One whose upgrade failed | Leaves it exactly as it is, and waits for you to choose, as in [Upgrades](#upgrades) |
 
 While it waits, the web app is still served, and asks what to do: any page of it says what is wrong with the database,
 its file, size and when it last changed, and offers to download a copy, keep it and start a new one, or delete it and
@@ -41,6 +42,25 @@ There are two choices, each starting a new, empty database:
 Either way, you can only export journeys from a database with a build that reads it. If you want to keep some, export
 them before you start the new build, or rename the old database rather than delete it.
 
+## Upgrades
+
+From version 28, the first database kept, every build that raises the version can upgrade a database of every version
+from 28 ([ADR 0021](adr/0021-a-step-up-for-every-version-from-28.md)). The server runs a step for each version in turn
+on a copy of the database, `lapillos.db.upgrading`, each in a transaction that also stamps the version it reaches. Only
+once all have worked does the copy take the database's place. The database as it was is kept beside it, as
+`lapillos-v<version>-<date>-<time>Z-before-upgrade.db`, such as `lapillos-v28-20261220-091502Z-before-upgrade.db`.
+
+When the server has started, it deletes all but the newest three of those, with their `-wal` and `-shm` files. The
+setting `Database:KeepBeforeUpgrade` (`Database__KeepBeforeUpgrade`) keeps another number, at least 2, as the server
+won't start with fewer: an upgrade needs room for two databases on the disk, and Fly's is 1 GB. A database renamed by
+the choice below is never deleted this way, as its name doesn't end in `-before-upgrade`. Backups off the server, as in
+[Backups](backups.md), are the longer guard: a wrong upgrade may show only days later.
+
+If a step fails, the copy is deleted and the database is left as it was. The server then waits, as for a database it
+can't use, whatever `Database:WhenUnsupported` says: the database is one a build with the step fixed can read. The
+status says which step failed and why, under `upgradeFailure`, and the logs say the whole error. A restart tries
+again; the next build, with the step fixed, upgrades it.
+
 ### On a server with nobody to ask
 
 On Fly, or at home with Docker Compose, the server can choose by itself when it starts, with the setting
@@ -53,7 +73,8 @@ On Fly, or at home with Docker Compose, the server can choose by itself when it 
 | `Delete` | Deletes the old database and starts a new one |
 
 Either way, the logs say what it found and what it did, and `GET /api/database` says it under `replaced`. The server
-won't start with any other value. A database it can use, or upgrade, is never touched by this setting.
+won't start with any other value. A database it can use, or upgrade, is never touched by this setting, nor one whose
+upgrade failed. Leave it unset on Fly, so that a build that can't upgrade the database waits rather than deletes it.
 
 ## The api, for the web app
 
@@ -83,15 +104,18 @@ The status:
   "size": 1236992,
   "modifiedAt": "2026-12-13T04:52:54Z",
   "replaced": null,
-  "codeRequired": false
+  "codeRequired": false,
+  "upgradeFailure": null
 }
 ```
 
 - `state`: `held`, or `ready` when the server uses the database. When ready, `version` is 21 and `problem`, `message`,
   `size` and `modifiedAt` are null.
 - `version`: the version in the file. 0 for a database made before versions, null for a file that isn't a database.
-- `problem`: `unstamped` (made before versions), `older` (with no upgrade), `newer` (made by a newer build), or
-  `unreadable` (not a database).
+- `problem`: `unstamped` (made before versions), `older` (with no upgrade), `newer` (made by a newer build),
+  `upgradeFailed` (its upgrade failed), or `unreadable` (not a database).
+- `upgradeFailure`: when the upgrade failed, `{ "step": 28, "reason": "…", "at": "2026-12-20T09:15:02Z" }`: the version
+  the failed step starts from, the first line of the error, and when. Null otherwise.
 - `message`: the same, said for the reader.
 - `codeRequired`: true while the database is held with sign-in on, when the three choices need the code from the
   server's log.
