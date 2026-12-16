@@ -63,6 +63,13 @@ public partial class JourneyWriter(
             var links = journey.CrossLinks.ToList();
             var visits = journey.Visits.ToList();
             var saving = journey.Bridges.ToDictionary(b => b.Id);
+            // A Bridge between two Concepts may end on one saved after it, so where it ends is set once all are saved.
+            var ends = saving.Values.Where(b => b.To is not null).ToDictionary(b => b, b => b.To!);
+            foreach (var bridge in ends.Keys)
+            {
+                bridge.To = null;
+            }
+
             journey.Concepts.Clear();
             journey.CrossLinks.Clear();
             journey.Visits.Clear();
@@ -92,6 +99,11 @@ public partial class JourneyWriter(
                 concept.Sections.AddRange(sections[concept]);
                 await db.SaveChangesAsync();
             }
+            foreach (var (bridge, to) in ends)
+            {
+                bridge.To = to;
+            }
+
             // Neither leads to another of its kind, so each kind is saved in the order it was added.
             journey.CrossLinks.AddRange(links);
             journey.Visits.AddRange(visits);
@@ -272,9 +284,16 @@ public partial class JourneyWriter(
             }
 
             var branch = journey.BranchOf(concept);
-            // A Bridge being made from a stone in the branch counts as writing it.
+            // A Bridge to a Concept in the branch goes with it while uncemented, since it would lead nowhere.
+            var leadingIn = branch.ToHashSet();
+            foreach (var bridge in journey.Bridges.Where(b => b.To is { } to && leadingIn.Contains(to) && !journey.IsCemented(b)).ToList())
+            {
+                branch.AddRange(journey.BranchOf(bridge).Where(leadingIn.Add));
+            }
+
+            // A Bridge being made from or to a stone in the branch counts as writing it.
             // So does a Bridge being written whose stones are in it, since the next stone may start at any moment.
-            if (branch.Exists(c => _writing.ContainsKey(c.Id) || _bridging.Values.Contains(c.Id)
+            if (branch.Exists(c => _writing.ContainsKey(c.Id) || _bridging.Values.Contains(c.Id) || _bridgingTo.Values.Contains(c.Id)
                 || (c.BridgeId is { } bridgeId && _bridgeWriting.ContainsKey(bridgeId))))
             {
                 return new(ConceptDeleted.Busy, []);

@@ -132,9 +132,10 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
                 .HasFilter("ExploredAt IS NOT NULL").HasDatabaseName("IX_Concepts_ExploredOnce");
             concept.HasIndex("JourneyId").IsUnique()
                 .HasFilter("ParentId IS NULL").HasDatabaseName("IX_Concepts_OneRoot");
-            // A Bridge's stones go with the Bridge: removing it deletes them first, and this only tidies. Where it starts is
-            // set first, so that its From is not taken for this.
+            // A Bridge's stones go with the Bridge: removing it deletes them first, and this only tidies. Where it starts
+            // and ends are set first, so that its From and To are not taken for this.
             model.Entity<Bridge>().HasOne(b => b.From).WithMany().HasForeignKey("FromId").IsRequired();
+            model.Entity<Bridge>().HasOne(b => b.To).WithMany().HasForeignKey("ToId");
             concept.HasOne<Bridge>().WithMany().HasForeignKey(c => c.BridgeId).OnDelete(DeleteBehavior.SetNull);
             concept.Property(c => c.HopLabel).HasMaxLength(MapLimits.Label);
             // Checked at the end of a statement, not row by row, so that deleting a journey's Loose topics and Concepts
@@ -161,6 +162,10 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             bridge.Property(b => b.Id).ValueGeneratedNever();
             // A Bridge goes with the Concept it starts from, and its stones with it, as they grow from that Concept.
             bridge.HasOne(b => b.From).WithMany().HasForeignKey("FromId").IsRequired().OnDelete(DeleteBehavior.Cascade);
+            // A Bridge between two Concepts keeps its stones when the Concept it ends on goes: deleting it takes an
+            // uncemented Bridge first, and a cemented one stays as a branch with no end.
+            bridge.HasOne(b => b.To).WithMany().HasForeignKey("ToId").OnDelete(DeleteBehavior.SetNull);
+            bridge.Property(b => b.Why).HasMaxLength(MapLimits.Why);
             bridge.Property(b => b.Reach).HasConversion<string>().HasMaxLength(10);
             bridge.Property(b => b.Reader).HasMaxLength(Readers.MaxName);
             // People are never deleted, only removed, so what they asked for stays theirs.

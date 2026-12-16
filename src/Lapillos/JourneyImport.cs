@@ -287,6 +287,29 @@ public static partial class JourneyImport
             });
         }
 
+        // A Bridge between two Concepts ends on an explored Concept other than its start, its stones hold no Loose
+        // topic, and one Cross-link runs from its last stone to where it ends.
+        for (int index = 0; index < (file.Bridges?.Count ?? 0); index++)
+        {
+            var part = file.Bridges![index];
+            if (bridges[part.Id].Made is not { } made || (part.ToId is null && part.Why is null))
+            {
+                continue;
+            }
+
+            Collect(problems, $"$.bridges[{index}]", () =>
+            {
+                string problem = "A Bridge between two Concepts doesn't end on an explored Concept by a Cross-link from its last stone.";
+                Require(part.ToId is { } toId && concepts.TryGetValue(toId, out var to) && to.ExploredAt is not null
+                    && to != made.From, problem);
+                var stones = journey.StonesOf(made);
+                Require(stones.Count > 0 && stones.TrueForAll(c => c.LooseTopicId is null), problem);
+                made.To = concepts[part.ToId!];
+                Require(journey.ClosingLinkOf(made) is not null, problem);
+                made.Why = part.Why is null ? null : Line(part.Why, MapLimits.Why, "A Bridge's steer", required: true);
+            });
+        }
+
         for (int index = 0; index < file.Visits.Count; index++)
         {
             var visit = file.Visits[index];

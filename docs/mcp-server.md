@@ -118,7 +118,7 @@ Reading, with any token:
 | --- | --- | --- |
 | `list_journeys` | `whose` (`mine` or `shared`), `subject`, `archived`, `skip`, `take` | The Library, latest first |
 | `search` | `query`, `subject` | Concepts across the journeys the Person may read |
-| `get_journey` | `journeyId` | The map: Concepts, Connections, Cross-links, Bridges and the lock, without text |
+| `get_journey` | `journeyId` | The map: Concepts, Connections, Cross-links, Bridges (with `toId` and `why` for one between two Concepts) and the lock, without text |
 | `read_concept` | `journeyId`, `conceptId`, `version` | A Concept's text, current or an earlier Version, with Section ids, writers and visibility |
 | `reading_now` | `journeyId`, `since` | Where the Person reads: their place and their Visits since a time, the last day by default |
 | `export_journey` | `journeyId`, `forRepository` | The whole journey as a file. `forRepository` gives the file to commit as `name.lapillos.json` |

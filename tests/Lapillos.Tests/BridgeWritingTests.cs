@@ -55,6 +55,43 @@ public sealed class BridgeWritingTests : IDisposable
     }
 
     [Fact]
+    public void The_last_stone_of_a_Bridge_between_two_Concepts_leads_on_to_where_it_ends_and_knows_its_text()
+    {
+        var journey = KnowledgeJourney.Start("Tom Hanks", People.Owner, Now);
+        journey.AddSection(journey.Root, "Tom Hanks is an actor.", "scripted", Now);
+        var griffith = journey.AddByAgent(journey.Root, "The Andy Griffith Show", "w", Now, "Ada", People.Owner);
+        journey.AddSection(griffith, "A sitcom set in Mayberry.", "scripted", Now);
+        var bridge = new Bridge(BridgeReach.Middling, Now) { From = journey.Root, To = griffith, Why = "through his directing", PersonId = People.Owner };
+
+        var (stones, closing) = journey.AddBridgeBetween(bridge, [new("Splash", "starred in", "w"), new("The Andy Griffith Show", "was directed by an actor from", "w")], Now);
+
+        var stone = Assert.Single(stones);
+        Assert.Equal((stone, griffith, "was directed by an actor from"), (closing.From, closing.To, closing.Label));
+        Assert.Same(closing, journey.ClosingLinkOf(bridge));
+        Assert.Equal(
+            new BridgeNeighbours("Tom Hanks", "starred in", "The Andy Griffith Show", "was directed by an actor from", "The Andy Griffith Show",
+                "through his directing", "Tom Hanks is an actor.", "A sitcom set in Mayberry.", EndsOnMap: true),
+            journey.RequestFor(stone, RequestKind.Explore).Bridge);
+    }
+
+    [Fact]
+    public async Task A_stone_on_a_Bridge_between_two_Concepts_is_told_where_it_ends_and_the_readers_steer()
+    {
+        var model = new FakeModel();
+        var request = new ConceptRequest(RequestKind.Explore, "Splash", ["Tom Hanks"], ["Tom Hanks"], [], "")
+        {
+            Bridge = new("Tom Hanks", "starred in", "The Andy Griffith Show", "was directed by an actor from", "The Andy Griffith Show",
+                "through his directing", null, "A sitcom set in Mayberry.", EndsOnMap: true),
+        };
+
+        await Run(model, request);
+
+        Assert.Contains("joins two Concepts already on the map by another way", model.TextInput);
+        Assert.Contains("The way the reader wanted the bridge to go, in their words: through his directing", model.TextInput);
+        Assert.Contains("A sitcom set in Mayberry.", model.TextInput);
+    }
+
+    [Fact]
     public void The_stone_befores_text_is_cut_where_a_paragraph_or_sentence_ends()
     {
         string text = string.Join(" ", Enumerable.Repeat("Lava flows downhill.", 200));

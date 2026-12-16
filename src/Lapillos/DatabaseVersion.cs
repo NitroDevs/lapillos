@@ -33,9 +33,10 @@ public static class DataVersion
     /// Version 25 keeps which journey was started from which Concept's Chat, in the database only. Version 26 keeps each
     /// journey's Loose topics and Bridges, in the database and in its file. Version 27 gives each Section an id, a
     /// visibility and the agent that wrote it, in the database and in its file. Version 28 keeps how each journey began and
-    /// who made each Highlight, in the database only.
+    /// who made each Highlight, in the database only. Version 29 lets a Bridge end on a Concept, with the reader's steer,
+    /// in the database and in its file.
     /// </summary>
-    public const int Current = 28;
+    public const int Current = 29;
 }
 
 /// <summary>Why the server can't use the database it found.</summary>
