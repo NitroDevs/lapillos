@@ -1,6 +1,6 @@
 # Bridges between two Concepts
 
-Proposed, 16 December 2026. Not built: the choices at the end are open.
+Accepted as a design, 16 December 2026: Sean settled every choice below as suggested. Not built yet.
 
 A reader picks two explored Concepts on a journey, such as "Tom Hanks career" and "The Andy Griffith Show", and asks the
 model for another way between them than the one the map already shows (Bosom Buddies, Happy Days, Ron Howard). Today a
@@ -82,9 +82,9 @@ not as a new thing.
   step 1.
 - **Letting the model pick either end.** The reader asked about two Concepts; picking them is the point.
 
-## Open choices
+## Choices settled
 
-Each with the answer suggested above.
+Sean, 16 December 2026, took the first answer in each.
 
 1. **How the way to avoid is found.** Suggested: the shortest way over Connections and Cross-links, the tree's way on a
    tie. Or: always the tree's way, the solid lines the reader sees.
