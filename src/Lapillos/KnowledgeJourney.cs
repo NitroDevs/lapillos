@@ -62,6 +62,50 @@ public static class Visibilities
 /// <param name="Reader">That Person's name when it wrote. Empty in a file exported for a repository.</param>
 public record AgentWriter(string Name, Guid? ReaderId, string? Reader);
 
+/// <summary>The way a journey began.</summary>
+public enum StartWay
+{
+    /// <summary>Started on the home screen, from a name, a picture or an item of a Source.</summary>
+    Home,
+    /// <summary>Started from words in a reply in the Person's Chat at a Concept of another journey.</summary>
+    Chat,
+    /// <summary>Started from a topic on another journey's map.</summary>
+    Topic,
+    /// <summary>Started by an agent over the MCP server, with an <see cref="AgentToken"/>.</summary>
+    Agent,
+    /// <summary>Made from a journey file, by Import in the app or an agent's <c>import_journey</c>.</summary>
+    Import,
+}
+
+/// <summary>What a journey started on the home screen was started from.</summary>
+public enum HomeStart
+{
+    /// <summary>A name the reader typed.</summary>
+    Name,
+    /// <summary>A picture, which the AI named.</summary>
+    Picture,
+    /// <summary>An item of an explorable Source, such as a file in a repository: the Start is tied to it.</summary>
+    Item,
+}
+
+/// <summary>How a journey began, kept in the database only, never in a journey file.</summary>
+/// <param name="From">For <see cref="StartWay.Home"/>, what it was started from.</param>
+/// <param name="Agent">
+/// For <see cref="StartWay.Agent"/>, and for an import an agent made, the name its <see cref="AgentToken"/> was given.
+/// </param>
+/// <param name="ImportedAt">For <see cref="StartWay.Import"/>, when it was imported.</param>
+/// <param name="ExportedAt">For <see cref="StartWay.Import"/>, when the file says it was exported.</param>
+/// <param name="KnowsWhereItCameFrom">
+/// For <see cref="StartWay.Topic"/>, whether its Start was written knowing the topic it came from.
+/// </param>
+public sealed record JourneyBeginning(
+    StartWay Way, HomeStart? From = null, string? Agent = null, DateTime? ImportedAt = null, DateTime? ExportedAt = null,
+    bool? KnowsWhereItCameFrom = null)
+{
+    /// <summary>Started on the home screen from a typed name.</summary>
+    public static JourneyBeginning Typed { get; } = new(StartWay.Home, HomeStart.Name);
+}
+
 /// <summary>How far a <see cref="Bridge"/> may reach, as a range of Hops that <see cref="BridgeSettings"/> sets.</summary>
 public enum BridgeReach { Close, Middling, Far }
 
@@ -114,6 +158,8 @@ public partial class KnowledgeJourney
     /// <summary>The Person it belongs to.</summary>
     public Guid OwnerId { get; private set; }
     public DateTime StartedAt { get; private set; }
+    /// <summary>How it began, such as from the home screen, a Chat or an import.</summary>
+    public JourneyBeginning Began { get; private set; } = JourneyBeginning.Typed;
     /// <summary>When the content last changed. Opening a Concept does not count.</summary>
     public DateTime UpdatedAt { get; private set; }
 
@@ -188,15 +234,17 @@ public partial class KnowledgeJourney
     /// <param name="sources">The ids of the Sources to write from, in order.</param>
     /// <param name="anchor">The item of an explorable Source the journey starts from, if it does.</param>
     /// <param name="goal">What the journey is for, already checked with <see cref="GoalFrom"/>. Empty for an organic one.</param>
+    /// <param name="began">How it began: from a typed name on the home screen, unless said.</param>
     public static KnowledgeJourney Start(
         string startingConcept, Guid ownerId, DateTime now, IEnumerable<string>? sources = null, string? reader = null,
-        ConceptAnchor? anchor = null, string? goal = null)
+        ConceptAnchor? anchor = null, string? goal = null, JourneyBeginning? began = null)
     {
         var journey = new KnowledgeJourney
         {
             Id = Guid.CreateVersion7(),
             OwnerId = ownerId,
             StartedAt = now,
+            Began = began ?? JourneyBeginning.Typed,
             UpdatedAt = now,
             Sources = [.. (sources ?? []).Distinct()],
             Goal = goal,
@@ -209,12 +257,16 @@ public partial class KnowledgeJourney
     /// A journey that another reader exported, under a new id, to be filled with its Concepts, Cross-links and Visits.
     /// It counts as changed now, so that it shows first among the reader's journeys.
     /// </summary>
+    /// <param name="exportedAt">When the file says it was exported.</param>
+    /// <param name="agent">The name of the agent's token that imported it, if an agent did.</param>
     public static KnowledgeJourney Imported(
-        Guid ownerId, DateTime startedAt, DateTime now, IEnumerable<string> sources, Subject? subject, string? goal = null) => new()
+        Guid ownerId, DateTime startedAt, DateTime now, IEnumerable<string> sources, Subject? subject, string? goal = null,
+        DateTime? exportedAt = null, string? agent = null) => new()
         {
             Id = Guid.CreateVersion7(),
             OwnerId = ownerId,
             StartedAt = startedAt,
+            Began = new(StartWay.Import, Agent: agent, ImportedAt: now, ExportedAt: exportedAt),
             UpdatedAt = now,
             Sources = [.. sources.Distinct()],
             Subject = subject,
@@ -590,7 +642,7 @@ public partial class KnowledgeJourney
         var topic = FindHighlighted(concept, words) ?? TopicNamed(named, concept, ConceptOrigin.Highlight, now, reader, readerId);
         if (!section.Highlights.Any(h => h.Start == start && h.Words == words))
         {
-            section.Highlights.Add(new Highlight(words, start, now) { Topic = topic });
+            section.Highlights.Add(new Highlight(words, start, now) { Topic = topic, PersonId = readerId });
             UpdatedAt = now;
         }
         return topic;
@@ -911,6 +963,8 @@ public class Highlight(string words, int start, DateTime createdAt)
     public int Start { get; private set; } = start;
     public DateTime CreatedAt { get; private set; } = createdAt;
     public Concept Topic { get; set; } = null!;
+    /// <summary>The Person who highlighted them. Empty for a Highlight imported from a journey file, which says no one.</summary>
+    public Guid? PersonId { get; init; }
 }
 
 /// <summary>One time a Person opened a Concept.</summary>

@@ -282,6 +282,8 @@ public sealed class McpServerTests : IAsyncDisposable
         var started = Json(await mcp.CallToolAsync("start_journey", Args(new { name = "Lapillos", goal = "How the server is built" })));
         string id = started.GetProperty("id").GetString()!, root = started.GetProperty("rootId").GetString()!;
         Assert.Equal("How the server is built", started.GetProperty("goal").GetString());
+        var began = (await GetJsonAsync(app.Client, $"/api/journeys/{id}/overview")).GetProperty("setup").GetProperty("began");
+        Assert.Equal(("agent", "Claude Code"), (began.GetProperty("way").GetString(), began.GetProperty("agent").GetString()));
 
         var first = Json(await mcp.CallToolAsync("add_section", Args(new
         {
@@ -385,6 +387,9 @@ public sealed class McpServerTests : IAsyncDisposable
 
         var imported = Json(await mcp.CallToolAsync("import_journey", Args(new { journey = file })));
         Assert.NotEqual(id, imported.GetProperty("id").GetString());
+        var began = (await GetJsonAsync(app.Client, $"/api/journeys/{imported.GetProperty("id").GetString()}/overview"))
+            .GetProperty("setup").GetProperty("began");
+        Assert.Equal(("import", "Claude Code"), (began.GetProperty("way").GetString(), began.GetProperty("agent").GetString()));
         Assert.Equal(2, (await GetJsonAsync(app.Client, "/api/journeys")).GetProperty("total").GetInt32());
 
         var broken = System.Text.Json.Nodes.JsonNode.Parse(file.GetRawText())!;

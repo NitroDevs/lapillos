@@ -46,6 +46,9 @@ public static class JourneyAccessCodes
     /// <summary>404: the topic a journey would be started from is no longer on the map.</summary>
     public const string TopicGone = "topicGone";
 
+    /// <summary>400: <c>timeZone</c> isn't a time zone this server knows by its IANA name, such as America/New_York.</summary>
+    public const string TimeZoneInvalid = "timeZoneInvalid";
+
     /// <summary>400: <c>archived</c> is neither true nor false.</summary>
     public const string ArchivedInvalid = "archivedInvalid";
 

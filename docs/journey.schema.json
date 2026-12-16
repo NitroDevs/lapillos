@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/NitroDevs/lapillos/main/docs/journey.schema.json",
-  "title": "Lapillos journey, version 27",
-  "description": "A Knowledge Journey exported from Lapillos, or written for it. Files of version 5 to 27 are read.",
+  "title": "Lapillos journey, version 28",
+  "description": "A Knowledge Journey exported from Lapillos, or written for it. Files of version 5 to 28 are read.",
   "type": "object",
   "properties": {
     "format": {

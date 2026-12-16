@@ -184,8 +184,10 @@ public static partial class JourneyImport
     /// Whether a Passage of a Source whose links are set in this server's settings, such as trusted websites, may keep its
     /// link: a page on a site this server trusts. Its text is kept either way. Without it, no such link is kept.
     /// </param>
+    /// <param name="agent">The name of the agent's token importing it, when an agent does.</param>
     public static (KnowledgeJourney Journey, Concept? LastRead) Build(
-        JourneyExport file, Guid ownerId, DateTime now, IReadOnlyCollection<string> usable, Func<string, string?, bool>? mayLink = null)
+        JourneyExport file, Guid ownerId, DateTime now, IReadOnlyCollection<string> usable, Func<string, string?, bool>? mayLink = null,
+        string? agent = null)
     {
         Require(file.Concepts.Count is > 0 and <= MaxConcepts, $"A journey has from 1 to {MaxConcepts} Concepts.");
         Require(file.CrossLinks.Count <= MaxCrossLinks, $"A journey has at most {MaxCrossLinks} Cross-links.");
@@ -201,7 +203,7 @@ public static partial class JourneyImport
             $"The journey's goal is one line of at most {MapLimits.Goal} characters, with no web address.");
         var journey = KnowledgeJourney.Imported(
             ownerId, Utc(file.Journey.StartedAt), now, named.Select(SourceCatalog.IdOf).OfType<string>().Where(usable.Contains), file.Journey.Subject,
-            file.Journey.Goal);
+            file.Journey.Goal, Utc(file.ExportedAt), agent);
 
         // The file's ids mean something only inside the file.
         var looseTopics = LooseTopicsFrom(file.LooseTopics, journey);

@@ -272,6 +272,23 @@ public class Spending(IServiceScopeFactory scopes, ModelPrices prices, TimeProvi
             await ByKindAsync(calls, ct));
     }
 
+    /// <summary>
+    /// What a journey has cost, for its overview: in all, by kind of request, and by day, as <paramref name="dayOf"/> names
+    /// the day of a call. The caller checks that the Person is its owner.
+    /// </summary>
+    public static async Task<JourneyOverview.CostsPart> ForOverviewAsync(
+        LapillosDb db, Guid id, Func<DateTime, string> dayOf, CancellationToken ct)
+    {
+        var calls = db.ModelCalls.AsNoTracking().Where(c => c.JourneyId == id);
+        var each = await calls.Select(c => new { c.At, c.Cost, c.InputTokens, c.OutputTokens }).ToListAsync(ct);
+        return new(
+            await TotalAsync(calls, ct),
+            await ByKindAsync(calls, ct),
+            [.. each.GroupBy(c => dayOf(c.At)).OrderBy(g => g.Key, StringComparer.Ordinal)
+                .Select(g => new JourneyOverview.CostDayPart(g.Key, new(
+                    g.Sum(c => c.Cost ?? 0), g.Sum(c => c.InputTokens), g.Sum(c => c.OutputTokens), g.Count(), g.Count(c => c.Cost == null))))]);
+    }
+
     /// <summary>What the AI has cost the whole app, in all and this month, and each Person's share.</summary>
     public static async Task<SpendingView> AllAsync(LapillosDb db, DateTime now, CancellationToken ct)
     {
