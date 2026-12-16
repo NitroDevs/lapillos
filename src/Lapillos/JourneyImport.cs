@@ -299,14 +299,19 @@ public static partial class JourneyImport
 
             Collect(problems, $"$.bridges[{index}]", () =>
             {
+                // A cemented Bridge whose far end or last stone was deleted keeps its steer, with nowhere to end.
+                made.Why = part.Why is null ? null : Line(part.Why, MapLimits.Why, "A Bridge's steer", required: true);
+                if (part.ToId is null)
+                {
+                    return;
+                }
+
                 string problem = "A Bridge between two Concepts doesn't end on an explored Concept by a Cross-link from its last stone.";
-                Require(part.ToId is { } toId && concepts.TryGetValue(toId, out var to) && to.ExploredAt is not null
-                    && to != made.From, problem);
+                Require(concepts.TryGetValue(part.ToId, out var to) && to.ExploredAt is not null && to != made.From, problem);
                 var stones = journey.StonesOf(made);
                 Require(stones.Count > 0 && stones.TrueForAll(c => c.LooseTopicId is null), problem);
-                made.To = concepts[part.ToId!];
+                made.To = to;
                 Require(journey.ClosingLinkOf(made) is not null, problem);
-                made.Why = part.Why is null ? null : Line(part.Why, MapLimits.Why, "A Bridge's steer", required: true);
             });
         }
 

@@ -175,7 +175,7 @@ public sealed class BridgeBetweenTests : IAsyncDisposable
         var (id, obsidian, pumice) = await TwoExploredAsync(app.Client);
         var loose = (await BridgeAsync(app.Client, id, new { from = obsidian, to = pumice, reach = "close" }))
             .Single(l => l.GetProperty("type").GetString() == "bridged");
-        var kept = (await BridgeAsync(app.Client, id, new { from = obsidian, to = pumice, reach = "close" }))
+        var kept = (await BridgeAsync(app.Client, id, new { from = obsidian, to = pumice, reach = "close", why = "by the rocks" }))
             .Single(l => l.GetProperty("type").GetString() == "bridged");
         string keptStone = kept.GetProperty("concepts")[0].GetProperty("id").GetString()!;
         await ExploreAsync(app.Client, id, keptStone);
@@ -191,6 +191,13 @@ public sealed class BridgeBetweenTests : IAsyncDisposable
         Assert.Equal(kept.GetProperty("bridgeId").GetString(), bridge.GetProperty("id").GetString());
         Assert.Equal((JsonValueKind.Null, JsonValueKind.Null), (bridge.GetProperty("toId").ValueKind, bridge.GetProperty("toLabel").ValueKind));
         Assert.Empty(journey.GetProperty("crossLinks").EnumerateArray());
+
+        // Its file, a cemented Bridge with a steer and nowhere to end, is read back as it is.
+        var copy = await ImportAsync(app.Client, await app.Client.GetStringAsync($"/api/journeys/{id}/export"));
+        Assert.Equal(HttpStatusCode.OK, copy.StatusCode);
+        string copyId = (await copy.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+        var copied = Assert.Single((await GetJsonAsync(app.Client, $"/api/journeys/{copyId}")).GetProperty("bridges").EnumerateArray());
+        Assert.Equal(("by the rocks", JsonValueKind.Null), (copied.GetProperty("why").GetString(), copied.GetProperty("toId").ValueKind));
     }
 
     [Fact]
