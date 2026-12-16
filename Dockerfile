@@ -1,6 +1,6 @@
 # Lapillos in one container: the server, the built web app, and cloudflared, the program that connects it to a
 # Cloudflare Tunnel. By default the server listens only on localhost inside the container, so only the tunnel reaches
-# it. compose.yaml changes that, to reach it on a home network instead.
+# it. compose.yaml changes that, to reach it on a home network instead, and fly.toml, for Fly's own proxy.
 # docs/deploying.md and docs/hosting-at-home.md say how to run it.
 
 # Each image is pinned by its digest, which names its exact content: a tag can be moved to something else. Dependabot

@@ -11,7 +11,7 @@ spending is the writing limit, 300 requests an hour and 6 at once for everyone t
 project with a monthly budget, as in [Costs and limits](costs-and-limits.md). It is plain HTTP, not HTTPS, so anyone
 on the network can read what passes between a browser and the server. **Keep it off the public internet**: don't
 forward the port on your router. To reach it from outside your home, use the Cloudflare Tunnel and Access setup in
-[Deploying](deploying.md), never a tunnel alone, and turn the server's Access check back on with
+[Deploying](deploying.md), never a tunnel to this setup alone, which has no sign-in, and turn the server's Access check back on with
 `SignIn__Mode=Access`, `SignIn__PublicUrl` and Access's settings in `.env`, then take the setup link from
 `docker compose logs` to become the first admin, as in [Deploying](deploying.md#first-deploy).
 

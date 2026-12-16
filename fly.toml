@@ -1,16 +1,24 @@
-# Lapillos on Fly.io: one machine with a disk, reached only through a Cloudflare Tunnel.
+# Lapillos on Fly.io: one machine with a disk, with a public port behind a Cloudflare-proxied subdomain, and the app's
+# own invite-only sign-in (SignIn__Mode=Links), as in docs/adr/0016. docs/deploying.md has the steps and the secrets.
+#
+# To reach it only through a Cloudflare Tunnel instead, as in docs/adr/0006, delete the [env] and [http_service]
+# sections, so that the server listens only inside the machine and Fly gives it no public port, and set TUNNEL_TOKEN.
 
 # Fly app names are shared by everyone on Fly. Change this to the name you created.
 app = "lapillos"
+# Ashburn, Virginia. Any region near you will do; the disk must be made in the same one.
 primary_region = "iad"
 
 # Time for the server to finish and save text it is writing before the machine stops.
 kill_signal = "SIGTERM"
 kill_timeout = 30
 
+# The image listens only on localhost, for the tunnel. This listens on every address, for Fly's proxy.
 [env]
   ASPNETCORE_URLS = "http://+:8080"
 
+# The public port. No HTTP health check: Fly sends it to the machine's own address, which AllowedHosts refuses. The
+# machine never stops for being idle, so that writing in the background isn't cut off.
 [http_service]
   internal_port = 8080
   force_https = true

@@ -357,7 +357,7 @@ change their address.
 | | None | Access | Links |
 | --- | --- | --- | --- |
 | Who gets in | Everyone who reaches the port, as the one admin | Whoever Access lets in, if they are a Person | Whoever has a session cookie |
-| Where it fits | Home, on the household's network | Fly behind the tunnel, or home behind the tunnel | Fly or home behind the tunnel, or home behind another HTTPS proxy |
+| Where it fits | Home, on the household's network | Fly behind the tunnel, or home behind the tunnel | Fly behind Cloudflare's proxy (as deployed) or the tunnel, or home behind the tunnel or another HTTPS proxy |
 | Invites | Not offered | Yes: accepting binds the Access email to the new Person | Yes |
 | Sign-in links | No | No: Access signs people in | Emailed on request, or copied by an admin |
 | Sessions and devices | No | No: Access keeps its own | Yes |
@@ -377,8 +377,8 @@ Changing mode keeps the People. The owner of `None` is the first admin's Person:
 names them and gives them an email, so journeys made with no sign-in stay theirs.
 
 **HTTPS for Links.** The session cookie is `Secure` with the `__Host-` prefix, which browsers keep only over HTTPS. So
-Links mode needs `SignIn:PublicUrl` to start with `https://`, and the server won't start otherwise. The tunnel gives
-HTTPS on Fly and at home. `SignIn:AllowHttp=true` allows an `http://` address on purpose, with a cookie named without
+Links mode needs `SignIn:PublicUrl` to start with `https://`, and the server won't start otherwise. Cloudflare's proxy
+or the tunnel gives HTTPS on Fly, and the tunnel at home. `SignIn:AllowHttp=true` allows an `http://` address on purpose, with a cookie named without
 the prefix and not `Secure`, for a network you trust; the logs warn about it each start. `localhost` is allowed over
 HTTP without it, for development.
 
@@ -558,7 +558,8 @@ sent in the background, so the answer says nothing about who has an account. Lim
 
 - 3 links per address in 15 minutes;
 - 10 requests per client in an hour, by `CF-Connecting-IP` when the request came through the tunnel, otherwise the
-  connection's address;
+  connection's address. Behind Cloudflare's proxy on Fly, every connection comes from Fly's proxy, so this counts
+  everyone together;
 - 100 emails a day for the whole app, so a flood can't hurt the sending account, set by `Email:PerDay`. Invites count
   too. Over it, an invite is still made, with `notSent` `tooManyEmails`.
 

@@ -106,7 +106,7 @@ take them again.</sub>
 | [Sources](docs/sources.md) | Writing from Wikipedia, your Zotero library, Kentico's documentation, trusted websites and MCP servers, code repositories, and your Plex library |
 | [Costs and limits](docs/costs-and-limits.md) | The writing limit, spend limits at the provider, and what each call cost |
 | [Security](docs/security.md) | Keys, requests from other sites, text from outside, and the server's Access check |
-| [Deploying](docs/deploying.md) | One container on Fly.io behind Cloudflare Access |
+| [Deploying](docs/deploying.md) | One container on Fly.io, behind Cloudflare's proxy with invite-only sign-in, or through a tunnel and Access |
 | [Hosting at home](docs/hosting-at-home.md) | Docker Compose on a home network, copies by hand, and upgrades |
 | [Database versions](docs/database-versions.md) | What the server does with a database from another version, and the setting for servers with nobody to ask |
 | [Copies of the database](docs/backups.md) | Daily copies in Cloudflare R2 or other S3-compatible storage, and putting one back |

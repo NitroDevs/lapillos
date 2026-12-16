@@ -1,13 +1,22 @@
 # Deploying
 
-The plan, from [ADR 0006](adr/0006-one-container-behind-cloudflare-access.md): one container on Fly.io with a small disk, reached only
-through a Cloudflare Tunnel, with Cloudflare Access letting in one email address. Nothing here has been deployed yet.
+One container on Fly.io with a small disk, in one of two ways:
+
+- **Behind Cloudflare's proxy**, from [ADR 0016](adr/0016-fly-behind-cloudflares-proxy-with-invite-only-sign-in.md), and
+  what `fly.toml` is set up for. The app has a public port on Fly, a subdomain on your Cloudflare domain is proxied to
+  it, and the app's own invite-only sign-in (`SignIn__Mode=Links`) decides who gets in. Invited People sign in on any
+  device with an emailed link or a passkey. Deployed since 16 December 2026.
+- **Through a Cloudflare Tunnel and Access**, from [ADR 0006](adr/0006-one-container-behind-cloudflare-access.md). The
+  app has no public port, and Cloudflare Access lets in only the addresses you name. Best for one person, or where
+  strangers mustn't reach the app at all. Not deployed yet.
+
 To run it on a computer at home instead, see [Hosting at home](hosting-at-home.md).
 
-The `Dockerfile` builds the web app and the server into one image, with `cloudflared`, the tunnel program. Inside the
-container the server listens only on `localhost:8080`, so only the tunnel reaches it, and the database is
-`/data/lapillos.db`, on Fly's disk. `fly.toml` gives the app no public port. GitHub Actions builds the image and checks
-it with `deploy/check-image.sh` on every push, but never pushes or deploys it.
+The `Dockerfile` builds the web app and the server into one image, with `cloudflared`, the tunnel program, which starts
+only when `TUNNEL_TOKEN` is set. In the image the server listens only on `localhost:8080`, so only the tunnel reaches
+it; `fly.toml`'s `[env]` makes it listen on every address, and its `[http_service]` gives it a public port, for the
+proxied way. The database is `/data/lapillos.db`, on Fly's disk. GitHub Actions builds the image and checks it with
+`deploy/check-image.sh` on every push, but never pushes or deploys it.
 
 ## Trying the image
 
@@ -26,14 +35,15 @@ The journeys are kept in the Docker volume `lapillos-try`, so they are still the
 | Setting | What it is |
 | --- | --- |
 | `OpenAI__ApiKey` | The OpenAI key. A secret. Other providers' keys work the same way, as in [AI providers](ai-providers.md) |
-| `TUNNEL_TOKEN` | The Cloudflare Tunnel's token. A secret. Without it, `cloudflared` doesn't start |
-| `AllowedHosts` | The address people use, such as `lapillos.example.com`. Until it is set, every request through the tunnel is refused. The server won't start if it is empty or `*` |
+| `TUNNEL_TOKEN` | Tunnel only. The Cloudflare Tunnel's token. A secret. Without it, `cloudflared` doesn't start |
+| `AllowedHosts` | The address people use, such as `lapillos.example.com`. A request to any other address, such as `<app>.fly.dev`, is refused. The server won't start if it is empty or `*` |
+| `ASPNETCORE_URLS` | Where the server listens: `http://localhost:8080` in the image, for the tunnel, and `http://+:8080` in `fly.toml`'s `[env]`, for Fly's proxy |
 | `SignIn__PublicUrl` | The address people use, such as `https://lapillos.example.com`. The server builds the setup link with it |
-| `Access__TeamDomain` | Your Cloudflare Zero Trust team domain, such as `myteam.cloudflareaccess.com` |
-| `Access__Audience` | The Access application's Application Audience (AUD) tag |
-| `Access__AllowedEmails` | Optional. Email addresses, separated by semicolons. If set, the server lets in only these, whatever Access allows |
-| `SignIn__Mode` | `Access` in the image. Only a setup without Access, such as the one at home, sets it to `None`. It replaces `Access__Enabled`, which the server now refuses to start with. See [Sign-in and sharing](sign-in-and-sharing.md) |
-| `Email__Smtp__Host`, `Email__Smtp__UserName`, `Email__Smtp__Password`, `Email__Smtp__From` | Optional. A mail server to email invites and, with `SignIn__Mode=Links`, sign-in links, such as Resend or Postmark, as in [Sign-in and sharing](sign-in-and-sharing.md#email). The password is a secret. `Email__PerDay` limits the emails a day, 100 if not set |
+| `Access__TeamDomain` | Access only. Your Cloudflare Zero Trust team domain, such as `myteam.cloudflareaccess.com` |
+| `Access__Audience` | Access only. The Access application's Application Audience (AUD) tag |
+| `Access__AllowedEmails` | Access only, and optional. Email addresses, separated by semicolons. If set, the server lets in only these, whatever Access allows |
+| `SignIn__Mode` | `Access` in the image. `Links` behind Cloudflare's proxy, and `None` at home. It replaces `Access__Enabled`, which the server now refuses to start with. See [Sign-in and sharing](sign-in-and-sharing.md) |
+| `Email__Smtp__Host`, `Email__Smtp__UserName`, `Email__Smtp__Password`, `Email__Smtp__From` | A mail server to email invites and, with `SignIn__Mode=Links`, sign-in links. Optional, but without it People can't ask for a link themselves on a new device: an admin copies one for them. Such as Resend or Postmark, as in [Sign-in and sharing](sign-in-and-sharing.md#email). The password is a secret. `Email__PerDay` limits the emails a day, 100 if not set |
 | `WritingLimit__PerHour`, `WritingLimit__AtOnce` | The limits on writing for everyone together, if not 300 and 6. `WritingLimit__PerPerson__PerHour` and `WritingLimit__PerPerson__AtOnce` are each Person's, if not 120 and 3. See [Costs and limits](costs-and-limits.md) |
 | `Zotero__Library`, `Zotero__ApiKey`, `Zotero__FullText` | Optional. The Zotero library to write from, as in [Sources](sources.md#zotero). The key is a secret |
 | `Sources__KenticoDocs__Enabled` | Optional. `true` offers Kentico's documentation, as in [Sources](sources.md#kentico-documentation) |
@@ -45,16 +55,72 @@ The journeys are kept in the Docker volume `lapillos-try`, so they are still the
 
 How the server checks Access itself, and when it refuses to start, is in [Security](security.md).
 
-## First deploy
+## Before the first deploy
 
 These steps are yours: they need your accounts, your domain and your card.
 
 1. **AI provider.** Make a project just for Lapillos, with its own key, and set the project's monthly budget. Test that
    the budget stops requests, with a tiny amount, before going on.
-2. **Domain.** Have a domain on Cloudflare. Access needs one.
-3. **Tunnel.** In Cloudflare Zero Trust, under Networks, Tunnels, create a tunnel of type Cloudflared and copy its
+2. **Domain.** Have a domain on Cloudflare, managing its DNS. Both ways need one.
+3. **Fly.** Install `flyctl` and sign in with `fly auth login`, adding a card for the monthly allowance. Choose an app
+   name and a region near you, put them in `fly.toml` as `app` and `primary_region`, then create the app and its disk,
+   in the same region:
+
+   ```powershell
+   fly apps create <your-app-name>
+   fly volumes create lapillos_data --region <region> --size 1
+   ```
+
+   Fly warns that one volume is one host and suggests two. Ignore it: only one machine may use the database.
+
+Secrets can be set before the first deploy. `--stage` stores them for the next deploy, and leaving it out restarts the
+running machine with them. `fly secrets list` shows their names, never their values.
+
+## First deploy behind Cloudflare's proxy
+
+1. **Email.** At Resend, add and verify a domain or subdomain, such as `lapillos.example.com`: its DNS records go in
+   Cloudflare. Make an API key with sending access only. Postmark, or any mail server with STARTTLS on port 587, works
+   too, as in [Sign-in and sharing](sign-in-and-sharing.md#email).
+2. **Secrets.**
+
+   ```powershell
+   fly secrets set --stage OpenAI__ApiKey=<key> SignIn__Mode=Links AllowedHosts=lapillos.example.com `
+     SignIn__PublicUrl=https://lapillos.example.com Email__Smtp__Host=smtp.resend.com Email__Smtp__UserName=resend `
+     Email__Smtp__Password=<resend key> "Email__Smtp__From=Lapillos <no-reply@lapillos.example.com>"
+   ```
+
+3. **Deploy** one machine. `--ha=false` keeps it to one: only one may use the database.
+
+   ```powershell
+   fly deploy --ha=false
+   ```
+
+4. **Certificate.** Fly needs one for your subdomain, as Cloudflare will connect to it with that name:
+
+   ```powershell
+   fly certs add lapillos.example.com
+   ```
+
+   It prints the DNS records it wants. Cloudflare's proxy hides the app from Fly's usual check, so use the
+   `_acme-challenge` CNAME it offers, not the A and AAAA records.
+5. **DNS.** In Cloudflare, add the `_acme-challenge` CNAME from step 4 with the proxy off (grey cloud), and a CNAME from
+   your subdomain to `<your-app-name>.fly.dev` with the proxy on (orange cloud).
+6. **SSL.** Under SSL/TLS, Overview, set the mode to Full (strict). Not Flexible: Fly redirects plain HTTP to HTTPS, and
+   the page loops. `fly certs show lapillos.example.com` says when Fly's certificate is issued, usually in minutes.
+7. **Become the first admin.** `fly logs` has a line "Open https://lapillos.example.com/setup#… to become the first
+   admin". Open it, and give your name and email address. It works once, and each start of the server replaces it with
+   a new one until it is used.
+8. **Invite People** from People in the app, with the email sent. Once in, each can add a passkey, or ask for a link on
+   another device.
+
+## First deploy through the tunnel and Access
+
+To go this way, first delete the `[env]` and `[http_service]` sections from `fly.toml`, as its first lines say, so that
+the server listens only inside the machine and Fly gives it no public port.
+
+1. **Tunnel.** In Cloudflare Zero Trust, under Networks, Tunnels, create a tunnel of type Cloudflared and copy its
    token. Add a public hostname, such as `lapillos.example.com`, with the service `HTTP` and `localhost:8080`.
-4. **Access.** Under Access, Applications, add a self-hosted application for that hostname, with one policy: Allow,
+2. **Access.** Under Access, Applications, add a self-hosted application for that hostname, with one policy: Allow,
    Include, Emails, your address. Use the one-time PIN as the login method. In its cookie settings, turn on HttpOnly
    and set SameSite to Lax. Turn on the tunnel's "Protect with Access" for the hostname too. Protect the email account
    with two-factor sign-in, because it becomes the key.
@@ -63,30 +129,30 @@ These steps are yours: they need your accounts, your domain and your card.
    controls, Applications: choose Edit on the application and copy it from Additional settings. The **team domain** is
    your team name followed by `.cloudflareaccess.com`. It is the address of Access's login page, so you can also copy
    it from there when you test the login.
-5. **Fly.** Install `flyctl` and sign in with `fly auth login`, adding a card for the monthly allowance. Choose an app
-   name, put it in `fly.toml` as `app`, then create the app, its disk and its secrets, and deploy one machine:
+3. **Secrets, and deploy** one machine:
 
    ```powershell
-   fly apps create <your-app-name>
-   fly volumes create lapillos_data --region ord --size 1
    fly secrets set --stage OpenAI__ApiKey=<key> TUNNEL_TOKEN=<token> AllowedHosts=lapillos.example.com `
      SignIn__PublicUrl=https://lapillos.example.com Access__TeamDomain=<team>.cloudflareaccess.com `
      Access__Audience=<aud-tag>
    fly deploy --ha=false
    ```
 
-   `--ha=false` keeps it to one machine: only one may use the database.
-6. **Check it.** Open the address on your phone. You should get Cloudflare's login page first, then the app.
+4. **Check it.** Open the address on your phone. You should get Cloudflare's login page first, then the app.
    `fly logs` shows the server and the tunnel, including each request the server refused and why. If the app answers
    403 after you signed in, check the AUD tag and team domain against the dashboard.
-7. **Become the first admin.** Until someone has, the app answers `notInvited`. `fly logs` has a line "Open
+5. **Become the first admin.** Until someone has, the app answers `notInvited`. `fly logs` has a line "Open
    https://lapillos.example.com/setup#… to become the first admin". Open that link, signed in to Access with the
    address you will use, and give your name. It works once, and each start of the server replaces it with a new one
    until it is used.
 
+The tunnel also works with `SignIn__Mode=Links` and no Access: the same sign-in as behind the proxy, with no public
+port. Leave out the Access application and the `Access__` settings, and set `SignIn__Mode=Links` and email as above.
+
 ## Public links with Access
 
-A journey's owner can turn on a public link, which anyone may open without signing in (see
+Only for the tunnel and Access: behind Cloudflare's proxy with no Access, public links and `/mcp` reach the server as
+they are. A journey's owner can turn on a public link, which anyone may open without signing in (see
 [Sign-in and sharing](sign-in-and-sharing.md#public-links)). With Access in front of the app, Cloudflare must let those
 addresses through, or the link only reaches Access's login page. The server already lets them through its own Access
 check, and nothing else.
@@ -119,8 +185,13 @@ each token may make. Leave the path out while no one uses agents.
 Run `fly deploy --ha=false` again. If the new version stores journeys differently, it can't use the database on the
 disk. It leaves it as it is and waits, and the app asks whether to delete it or rename it, as in
 [Database versions](database-versions.md). To keep a renamed database, which stays on the disk, take it off with
-`fly ssh sftp shell` and `get`. Export any journeys you want to read later before you deploy.
+`fly ssh sftp shell` and `get`. Export any journeys you want to read later before you deploy. Deleting or renaming it
+starts a new database with no People either: everyone is invited again, and adds their passkeys again. Keeping the
+database across versions is planned in [Ideas](ideas.md#keeping-the-database-across-versions).
 
 Fly keeps a daily snapshot of the disk for 5 days, which is not a backup kept anywhere else. To keep copies off Fly
-too, see [Copies of the database](backups.md). Not yet tested anywhere: the whole path through Fly, the tunnel and Access, the server's check of a
-real Access token, streaming through it, and whether 512 MB is enough for both programs.
+too, see [Copies of the database](backups.md).
+
+Not yet tested: the whole path through the tunnel and Access, the server's check of a real Access token, and whether
+512 MB is enough with `cloudflared` beside the server. Behind Cloudflare's proxy, long streamed replies through both
+Cloudflare's and Fly's proxies.
