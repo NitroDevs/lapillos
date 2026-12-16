@@ -543,7 +543,7 @@ function JourneyMap({
     replacing?: BridgeView,
     more = false,
   ) => {
-    setBridging({ ask, steps: [], spent: 0 });
+    setBridging({ ask, steps: [], spent: 0, reach });
     setConfirmingRemove(false);
     if (replacing) setBarBridgeId(replacing.id);
     try {

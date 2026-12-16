@@ -317,6 +317,15 @@ test("Another way to… bridges two explored topics, its last Hop drawn even wit
   await between
     .getByRole("textbox", { name: /The way you’d like it to go/ })
     .fill("by way of glass");
+  // Another tab and back keeps what was picked.
+  await panel(page).getByRole("tab", { name: "New topic" }).click();
+  await panel(page).getByRole("tab", { name: "Between two" }).click();
+  await expect(
+    between.getByRole("combobox", { name: /^To/ }).locator("option:checked"),
+  ).toHaveText(first);
+  await expect(
+    between.getByRole("textbox", { name: /The way you’d like it to go/ }),
+  ).toHaveValue("by way of glass");
   await between.getByRole("button", { name: "Bridge them" }).click();
 
   // The Bridge grows from the first, and its last Hop reaches the second, labelled, even with Cross-links hidden.
@@ -328,11 +337,18 @@ test("Another way to… bridges two explored topics, its last Hop drawn even wit
   await page.getByRole("checkbox", { name: /^Cross-links/ }).uncheck();
   await expect(page.locator(".closing-hop")).toHaveCount(1);
 
-  // Try another replaces it between the same two.
-  const before = await page.locator(".stone[data-bridge]").count();
+  // Try another replaces it between the same two: its stones go, and new ones take their place.
+  const bridgeStones = page.locator(
+    ".react-flow__node:has(.stone[data-bridge])",
+  );
+  const before = await bridgeStones.count();
+  const old = await bridgeStones.first().getAttribute("data-id");
   await bar.getByRole("button", { name: "Try another" }).click();
+  await expect(page.locator(`.react-flow__node[data-id="${old}"]`)).toHaveCount(
+    0,
+  );
   await expect(bar).toContainText(`Another way from ${root} to ${first}`);
-  await expect(page.locator(".stone[data-bridge]")).toHaveCount(before);
+  await expect(bridgeStones).toHaveCount(before);
   await expect(page.locator(".closing-hop")).toHaveCount(1);
   await bar.getByRole("button", { name: "Close the bridge's bar" }).click();
 
