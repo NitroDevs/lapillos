@@ -63,6 +63,7 @@ import { Overview } from "./Overview";
 import { Masthead } from "./Masthead";
 import {
   branchOf,
+  bridgesGoingWith,
   onOpenBridge,
   openBridges,
   childrenOf,
@@ -1416,19 +1417,12 @@ function JourneyMap({
           <DeleteConcept
             journeyId={journey.id}
             branch={branchOf(journey, deletingId)}
-            bridgesEnding={(() => {
-              // Uncemented Bridges that end on what goes, and start outside it, go with it.
-              const going = new Set(
-                branchOf(journey, deletingId).map((c) => c.id),
-              );
-              return bridges.filter(
-                (b) =>
-                  !!b.toId &&
-                  going.has(b.toId) &&
-                  !going.has(b.fromId) &&
-                  openBridgeIds.has(b.id),
-              ).length;
-            })()}
+            bridgesEnding={bridgesGoingWith(
+              journey,
+              deletingId,
+              bridges,
+              openBridgeIds,
+            )}
             onDeleted={deleted}
             onCancel={() => setDeletingId(null)}
           />
