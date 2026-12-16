@@ -1,6 +1,6 @@
 # A Person's overview, worked out from what is kept
 
-Proposed, 16 December 2026. Not built. The choices still open are at the end.
+Accepted, 16 December 2026, with the eight choices at the end as suggested. Not built yet.
 
 The [journey overview](../using-the-app.md#a-journey-overview) answers questions about one journey. Nothing answers
 them across a Person's journeys: "Which journey is my most expensive?", "When did I start journeys this past year?",
@@ -24,8 +24,7 @@ Everything these questions need is already kept: journeys with their `StartedAt`
   Subject has the most are sorts and groupings of rows the web app already has, so new questions don't need new
   endpoints.
 - **Called a Person's overview in code, not an account's.** CONTEXT.md avoids "account" and "user". The class is
-  `PersonOverview`, the route is under `/api/me`, and the page could be called "Your journeys at a glance" or
-  "Overview" in the Library. See choice 1.
+  `PersonOverview`, the route is under `/api/me`, and the page is called "Overview" in the Library and the Menu.
 
 ## What it holds
 
@@ -93,7 +92,7 @@ The web app then draws, in SVG with no chart library, as the journey overview do
 - **Storing totals per journey**, kept up as calls are recorded: a table change, a step up, and two records of cost
   that could disagree, for queries that take milliseconds.
 - **An app-wide overview for admins** in the same page: the admin Costs page already gives each Person's share, and an
-  overview of other People's reading would show what they read, which nothing else does. Left for later, as choice 3.
+  overview of other People's reading would show what they read, which nothing else does. Left for later, as choice 3 settles.
 
 ## Consequences
 
@@ -102,18 +101,18 @@ The web app then draws, in SVG with no chart library, as the journey overview do
   as the Costs page already says.
 - The web side is the page, its pictures, and opening it from the Library and the Menu.
 
-## Choices still open
+## Choices settled
 
-1. **What to call it.** Suggested: "Overview" in the Library's header and the Menu, `PersonOverview` in code. Not
+1. **What to call it.** "Overview" in the Library's header and the Menu, `PersonOverview` in code. Not
    "Account", which CONTEXT.md avoids.
-2. **Shared journeys.** Suggested: the Person's own journeys are the overview; others' appear only in a short "Shared
+2. **Shared journeys.** The Person's own journeys are the overview; others' appear only in a short "Shared
    with you" part, with the Person's own reading and costs there.
-3. **An admin's app-wide view.** Suggested: not now. The admin Costs page covers money; reading across People is
+3. **An admin's app-wide view.** Not now. The admin Costs page covers money; reading across People is
    theirs.
-4. **Time range.** Suggested: totals for all time, pictures for the past 12 months, with no picker in the first
+4. **Time range.** Totals for all time, pictures for the past 12 months, with no picker in the first
    version. A year picker can come later, as `?year=2026`.
-5. **Which cost "most expensive" ranks by.** Suggested: the journey's whole cost, everyone's requests, since the owner
+5. **Which cost "most expensive" ranks by.** The journey's whole cost, everyone's requests, since the owner
    pays for the journey as a whole; `yourCost` beside it when editors have asked too.
-6. **Archived journeys.** Suggested: counted, and marked in the list, since they keep everything.
-7. **Server or web app.** Suggested: the server sends rows and series, the web app ranks and draws, as above.
-8. **Through MCP too.** Suggested: later, as a read-only `get_overview` tool, once the page has settled what it says.
+6. **Archived journeys.** Counted, and marked in the list, since they keep everything.
+7. **Server or web app.** The server sends rows and series, the web app ranks and draws, as above.
+8. **Through MCP too.** Later, as a read-only `get_overview` tool, once the page has settled what it says.
