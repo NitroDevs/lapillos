@@ -1,6 +1,6 @@
 # Main is always deployable, versions are set when a branch merges, and releases are tags
 
-Proposed, 16 December 2026. Builds on [ADR 0021](0021-a-step-up-for-every-version-from-28.md): it says how a version is
+Accepted, 16 December 2026. Builds on [ADR 0021](0021-a-step-up-for-every-version-from-28.md): it says how a version is
 raised; this says when a number is taken, and what gets deployed.
 
 Lapillos runs on Fly with invited People, and from version 28 their database is kept. Until now, `main` was where work
@@ -75,7 +75,15 @@ calls its version something else.
 ## Consequences
 
 - Branch protection on `main`, Sean's to set: pull requests only, the `checks` and `image` jobs required, branches up to
-  date before merging, no force pushes, no deleting it.
+  date before merging, no force pushes, no deleting it. No approvals are required, since no one can approve their own
+  pull request.
+- Pull requests merge with a merge commit, as before, so a branch's own commits stay as points to go back to.
+- Fly is deployed by hand, `fly deploy --ha=false` from a checkout of the tag, for now. A workflow that deploys when a
+  tag is pushed, with a Fly token kept in GitHub, can come once releases are routine.
+- Every step from 28 stays in the build, so a release from any version since upgrades straight to the newest.
+- A guard is planned, not built: the server would hold a database whose newest migration in EF Core's history isn't the
+  one this build has for that version, which catches a database a branch build upgraded.
+- No image is published. A home server checks out the newest tag and builds it, as now from `main`.
 - A branch's database is the branch's. A build of a branch that raises the version upgrades the database it is given,
   and if the version is renumbered later, `main` would read that database as its own number with other tables. Run
   branch builds on a database kept for it, such as `data/agent.db`, as AGENTS.md already says for agents, and never on
