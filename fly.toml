@@ -1,16 +1,21 @@
 # Lapillos on Fly.io: one machine with a disk, reached only through a Cloudflare Tunnel.
-#
-# There is no [http_service] or [[services]] section, on purpose: without one, Fly gives the app no public port, and
-# the tunnel is the only way in. docs/deploying.md has the steps, and the secrets this needs.
 
 # Fly app names are shared by everyone on Fly. Change this to the name you created.
 app = "lapillos"
-# Chicago. Any region near you will do.
-primary_region = "ord"
+primary_region = "iad"
 
 # Time for the server to finish and save text it is writing before the machine stops.
 kill_signal = "SIGTERM"
 kill_timeout = 30
+
+[env]
+  ASPNETCORE_URLS = "http://+:8080"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"
+  min_machines_running = 1
 
 [build]
   dockerfile = "Dockerfile"

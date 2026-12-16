@@ -520,3 +520,51 @@ What was noted before, still true:
   people beyond family and friends.
 - Provider data policies apply to whatever is sent: OpenAI keeps abuse-monitoring logs for up to 30 days by default,
   even with response storage off.
+
+### Keeping the database across versions
+
+Noted 16 December 2026, once Lapillos ran on Fly with invited People. Every change that raises the version today
+leaves a database no build can use, and deleting or renaming it loses the People, their invites, sessions and
+passkeys, the record of costs, and the journeys not exported. [ADR 0002](adr/0002-one-version-for-database-and-journey-files.md)
+planned for this: "There are none until databases have to be kept." Most of the machinery is built, as in
+[Database versions](database-versions.md): `DatabaseGate` reads the version from the file's header, runs the steps in
+`DatabaseUpgrades` on a copy, stamps the copy after each, sets the old database aside and moves the copy into place.
+What is left:
+
+- **The policy.** From version 28, every change that raises the version comes with a step up from the one before. A
+  new ADR says so, and amends ADR 0002's last line. Versions before 28 get no steps: the database on Fly is the first
+  to keep. `Database__WhenUnsupported` stays unset on Fly, so a build with no way up holds rather than deletes.
+- **Steps see no EF model.** `LapillosDb` is always the newest model, so a step from 30 to 31, run in a chain from 28,
+  would query columns that aren't there yet. A step takes a `SqliteConnection` and its transaction, not `LapillosDb`,
+  and reads and writes rows with plain SQL and records of its own. One class per step, named for the versions it joins.
+- **Where the SQL comes from: open.** Either each step's SQL is written by hand in raw string literals in its class, or
+  EF writes the tables' SQL: one migration per version, instead of one replaced on every change, with
+  `user_version` still the number the server goes by. EF already writes SQLite's table rebuilds (make the new table,
+  copy, drop, rename), the step most easily got wrong by hand. That leaves hand-written SQL, and C#, for changes to
+  the data alone. ADR 0002 set EF's migration history aside only while one migration was replaced each time. Leaning
+  towards EF, given how often the tables change.
+- **Tests from a database of each version.** CI can't make an old database, as the code that made it is gone, so one
+  is kept for each version from 28, as text: `tests/Lapillos.Tests/Databases/v28.sql`, the tables and a few rows
+  standing for each kind (a journey, a Person with a passkey, a Chat). A test builds each one, runs the steps up, and
+  checks that the layout matches a new database's, by the hash `Layouts` already keeps, and that the rows came through
+  as each step means. The test that asks for a new version when the tables change also writes the file for it, so
+  raising the version is one step.
+- **A failed step holds instead of stopping the server.** Today its exception leaves `OpenAsync`, the server doesn't
+  start, and Fly restarts it again and again. Instead the copy is deleted, as now, and the server holds, with the step
+  that failed and why in the database's status, so the download and the choices still work.
+- **Clearing old copies.** Each upgrade keeps the database before it, and needs room for two while it runs, on a 1 GB
+  disk. Once the app has started (`IHostApplicationLifetime.ApplicationStarted`), delete all but the newest
+  `Database:KeepBeforeUpgrade`, 3 if not set, and at least 2. A copy set aside by an upgrade is named apart from one
+  the reader renamed, such as `lapillos-v28-<time>Z-before-upgrade.db`, so that a rename is never cleared. Started
+  isn't proof the upgrade was right: a wrong data step may show days later, so [copies off Fly](backups.md) are the
+  longer guard.
+- **Watching an upgrade: later, if cheap.** Today the steps run before the server listens, so there is nothing to
+  watch, and requests to it wait or fail until the port opens. A third state of the gate, `upgrading`, beside `ready` and
+  `held`, would let the server listen first: the api answers 409 as when held, `GET /api/database` says which step
+  of how many, open to everyone as it says nothing private, and the web app asks again every few seconds. `/health`
+  would answer not ready meanwhile, or Fly would take a long upgrade for a healthy app. A small database upgrades in
+  seconds, so the failure above matters more than progress: build this only if it comes nearly free with it.
+
+How an upgrade starts doesn't change: `fly deploy` stops the old machine, which has 30 seconds to finish writing, and
+the new one upgrades at startup before it listens. Only one machine can mount the disk, so nothing else writes
+meanwhile.
