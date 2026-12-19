@@ -191,7 +191,6 @@ function JourneyMap({
   const [bridging, setBridging] = useState<Bridging | null>(null);
   /** The Bridge whose bar is showing while it is being replaced, when the cursor has moved on. */
   const [barBridgeId, setBarBridgeId] = useState<string | null>(null);
-  const [confirmingRemove, setConfirmingRemove] = useState(false);
   /** The Bridge whose bar the reader closed, until the cursor leaves it. */
   const [closedBarId, setClosedBarId] = useState<string | null>(null);
   const [lockError, setLockError] = useState<string | null>(null);
@@ -550,7 +549,6 @@ function JourneyMap({
     asking.current = true;
     const bridgeId = replacing?.id;
     setBridging({ ask, bridgeId, steps: [], spent: 0, reach });
-    setConfirmingRemove(false);
     if (replacing) setBarBridgeId(replacing.id);
     try {
       const signal = new AbortController().signal;
@@ -596,12 +594,7 @@ function JourneyMap({
         else {
           setBridging(null);
           setBarBridgeId(null);
-          if (e.replaced)
-            drop(
-              Object.values(latestConcepts.current)
-                .filter((c) => c.bridgeId === e.replaced)
-                .map((c) => c.id),
-            );
+          if (e.replaced) drop(e.deleted);
           if (ask.kind === "loose")
             setLooseTopics((all) => all.filter((l) => l.id !== ask.looseId));
           // The Bridge has the whole map to grow across.
@@ -628,8 +621,6 @@ function JourneyMap({
     }
   };
 
-  const latestConcepts = useRef(concepts);
-  latestConcepts.current = concepts;
   /** A Bridge's stones in order, from the one after its start to its Loose topic. */
   const stonesOf = (b: BridgeView) => {
     const on = Object.values(concepts).filter((c) => c.bridgeId === b.id);
@@ -720,7 +711,6 @@ function JourneyMap({
   const writeAcross = async (b: BridgeView) => {
     setWritingBridgeId(b.id);
     setWriteProblem(null);
-    setConfirmingRemove(false);
     setBarBridgeId(b.id);
     setBridges((all) =>
       all.map((x) => (x.id === b.id ? { ...x, writing: true } : x)),
@@ -744,7 +734,6 @@ function JourneyMap({
   };
 
   const takeAway = async (b: BridgeView) => {
-    setConfirmingRemove(false);
     try {
       deleted(await removeBridge(saved.id, b.id), true);
       setBarBridgeId(null);
@@ -1581,6 +1570,7 @@ function JourneyMap({
         )}
         {barBridge && !isReplaying && (
           <BridgeBar
+            key={barBridge.id}
             bridge={barBridge}
             stones={barStones}
             from={concepts[barBridge.fromId]}
@@ -1589,7 +1579,6 @@ function JourneyMap({
             grown={barGrown}
             canRemove={mayRemove}
             canAsk={mayRemove && canEdit}
-            confirming={confirmingRemove}
             working={(!!barBusy && "steps" in barBusy) || barWriting}
             canWrite={mayWrite}
             writing={barWriting}
@@ -1628,15 +1617,8 @@ function JourneyMap({
               if (barAsk)
                 void bridge(barAsk, reach, barBridge.fromId, barBridge);
             }}
-            onRemove={() =>
-              barGrown > 0
-                ? setConfirmingRemove(true)
-                : void takeAway(barBridge)
-            }
-            onConfirm={() => void takeAway(barBridge)}
-            onCancel={() => setConfirmingRemove(false)}
+            onRemove={() => void takeAway(barBridge)}
             onClose={() => {
-              setConfirmingRemove(false);
               setClosedBarId(barBridge.id);
               setBarBridgeId(null);
               setWriteProblem(null);

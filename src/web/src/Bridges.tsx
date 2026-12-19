@@ -160,7 +160,7 @@ export function BuildBridge({
   // Bridge being asked for between two, so that its progress or one more try shows where it was asked.
   const [between, setBetween] = useState<BetweenChoice>(() => {
     const asked = bridging?.ask.kind === "between" ? bridging.ask : null;
-    if (asked && !betweenFrom)
+    if (asked && (!betweenFrom || betweenFrom === asked.from))
       return {
         from: asked.from,
         to: asked.to,
@@ -858,12 +858,9 @@ export function BridgeBar({
   to,
   canRemove,
   canAsk,
-  confirming,
   working,
   onTryAnother,
   onRemove,
-  onConfirm,
-  onCancel,
   onClose,
   grown,
   readerId,
@@ -896,16 +893,25 @@ export function BridgeBar({
   to: Concept | undefined;
   canRemove: boolean;
   canAsk: boolean;
-  confirming: boolean;
   working: boolean;
   onTryAnother: (reach: BridgeReach) => void;
   onRemove: () => void;
-  onConfirm: () => void;
-  onCancel: () => void;
   /** How many Concepts grew from its stones, which go with it. */
   grown: number;
   readerId: string | null;
 }) {
+  const [pending, setPending] = useState<"remove" | BridgeReach | null>(null);
+  const total = bridge.removesConcepts ?? stones.length + grown;
+  const others = bridge.removesBridges ?? 0;
+  const act = (action: "remove" | BridgeReach) => {
+    if (pending !== action && (total > stones.length || others > 0)) {
+      setPending(action);
+      return;
+    }
+    setPending(null);
+    if (action === "remove") onRemove();
+    else onTryAnother(action);
+  };
   const between = !!bridge.toId;
   const endName = between ? to?.name : stones.at(-1)?.name;
   const wider = further(bridge.reach);
@@ -924,22 +930,34 @@ export function BridgeBar({
           <path d="M3.5 3.5l9 9m0-9l-9 9" />
         </svg>
       </button>
-      {confirming ? (
+      {pending && canRemove && (pending === "remove" || canAsk) ? (
         <>
           <p>
-            Remove this bridge
-            {grown > 0
-              ? `, with ${grown} more ${grown === 1 ? "stone" : "stones"} grown from it`
-              : ""}
-            ?{" "}
+            {pending === "remove"
+              ? "Remove this bridge?"
+              : "Replace this bridge if another is found?"}{" "}
+            This deletes {total} {total === 1 ? "stone" : "stones"} in total
+            {others > 0 &&
+              ` and ${others} other ${others === 1 ? "bridge" : "bridges"}`}
+            .
             {between
-              ? "Its stones go, and the two stay as they were."
-              : `${endName} goes back to Build a bridge.`}
+              ? " Both ends stay."
+              : pending === "remove" &&
+                ` ${endName} goes back to Build a bridge.`}
           </p>
           <div className="bridge-actions">
-            <button onClick={onCancel}>Keep it</button>
-            <button className="remove" data-confirm onClick={onConfirm}>
-              Remove
+            <button onClick={() => setPending(null)}>Keep it</button>
+            <button
+              className="remove"
+              data-confirm
+              disabled={working}
+              onClick={() => act(pending)}
+            >
+              {pending === "remove"
+                ? "Remove"
+                : pending === bridge.reach
+                  ? "Try another"
+                  : "Reach further"}
             </button>
           </div>
         </>
@@ -985,15 +1003,12 @@ export function BridgeBar({
                   <>
                     <button
                       disabled={working}
-                      onClick={() => onTryAnother(bridge.reach)}
+                      onClick={() => act(bridge.reach)}
                     >
                       Try another
                     </button>
                     {wider && (
-                      <button
-                        disabled={working}
-                        onClick={() => onTryAnother(wider)}
-                      >
+                      <button disabled={working} onClick={() => act(wider)}>
                         Reach further
                       </button>
                     )}
@@ -1003,7 +1018,7 @@ export function BridgeBar({
                   <button
                     className="remove"
                     disabled={working}
-                    onClick={onRemove}
+                    onClick={() => act("remove")}
                   >
                     <svg viewBox="0 0 16 16" aria-hidden="true">
                       <path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.8 6.5v5M9.2 6.5v5" />

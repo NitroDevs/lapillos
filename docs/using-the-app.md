@@ -439,8 +439,9 @@ bridge…", and goes once nothing is left to write, or stays to say why a stone 
 sees it running from the Bridge's `writing`. **Try another** asks for another Bridge in its place, at the same
 reach, and **Reach further** at a further one; when that spends its cap, the bar asks the same one question as the
 panel. **Remove bridge**, in red at the far end, takes it off the map, puts its
-Loose topic back in Build a bridge and leaves the reader on the map at the stone it started from, first asking when
-stones have grown from it. If another reader explored one of its stones first, the bar stays to say so in the server's
+Loose topic back in Build a bridge and leaves the reader on the map at the stone it started from. If removing or
+replacing a Bridge would also delete other stones, the bar asks first and shows the total number of stones and
+any other Bridges that would go. If another reader explored one of its stones first, the bar stays to say so in the server's
 words, keeping only Write the bridge, and the map catches up. A cemented Bridge's bar has only Write the bridge.
 Its reach sets how many Hops a Bridge aims for: `close` 1 to 2, `middling` 2 to 4 (the default) and `far` 4 to 6, as
 the settings `Bridge:Reach:Close`, `Bridge:Reach:Middling` and `Bridge:Reach:Far` say, such as `2-4`, at most 8. The most is a limit and the least

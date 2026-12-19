@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import type { BridgeEvent, JourneyView } from "../src/ai";
 
 // Build a bridge: topics named apart from the map wait in a panel beside it until a Bridge joins them to it. The
 // scripted model bridges through its volcano topics, with "leads to" on every hop, and finds no bridge to a name with
@@ -279,6 +280,73 @@ test("a Bridge another tab has cemented can't be removed: the bar says why, and 
   await expect(bar).toHaveCount(0);
 });
 
+test("removal and replacement warn about other Bridges and replacement clears all deleted stones", async ({
+  page,
+}) => {
+  await startJourney(page, `Magma ${unique()}`);
+  await openPanel(page);
+  await addLoose(page, `Music ${unique()}`);
+  let replacement: BridgeEvent;
+  // Simulate a descendant added by an agent and a stone on another Bridge ending there.
+  await page.route("**/api/journeys/*", async (route) => {
+    const response = await route.fetch();
+    const view = (await response.json()) as JourneyView;
+    const bridge = view.bridges?.[0];
+    if (bridge) {
+      const stones = view.concepts.filter((c) => c.bridgeId === bridge.id);
+      replacement = {
+        type: "bridged",
+        bridgeId: "new",
+        replaced: bridge.id,
+        concepts: [
+          { ...stones[0], id: "90003", name: "Replacement", bridgeId: "new" },
+        ],
+        deleted: [...stones.map((stone) => stone.id), "90001", "90002"],
+      };
+      bridge.removesConcepts = replacement.deleted.length;
+      bridge.removesBridges = 1;
+      view.concepts.push(
+        {
+          ...stones[0],
+          id: "90001",
+          name: "Extra descendant",
+          parentId: stones[0].id,
+          bridgeId: null,
+        },
+        { ...stones[0], id: "90002", name: "Distant stone", bridgeId: "other" },
+      );
+    }
+    await route.fulfill({ response, json: view });
+  });
+  await topics(page).getByRole("button", { name: "Bridge it" }).click();
+  const bar = page.getByRole("region", { name: "Bridge", exact: true });
+  await expect(bar).toBeVisible();
+  await page.unroute("**/api/journeys/*");
+  const extra = page
+    .locator(".stone")
+    .filter({ hasText: /Extra descendant|Distant stone/ });
+  await expect(extra).toHaveCount(2);
+  const total = (await page.locator(".stone[data-bridge]").count()) + 1;
+  for (const name of ["Remove bridge", "Reach further", "Try another"]) {
+    await bar.getByRole("button", { name }).click();
+    await expect(bar).toContainText(
+      `${total} stones in total and 1 other bridge`,
+    );
+    if (name !== "Try another")
+      await bar.getByRole("button", { name: "Keep it" }).click();
+  }
+  await page.route("**/loose-topics/*/bridge", (route) =>
+    route.fulfill({
+      body: `${JSON.stringify(replacement)}\n{"type":"done"}\n`,
+    }),
+  );
+  await bar.getByRole("button", { name: "Try another" }).click();
+  await expect(
+    page.locator(".stone", { hasText: "Replacement" }),
+  ).toBeVisible();
+  await expect(extra).toHaveCount(0);
+});
+
 test("Another way to… bridges two explored topics, its last Hop drawn even with Cross-links hidden, and deleting where it ends warns that it goes too", async ({
   page,
 }) => {
@@ -314,9 +382,21 @@ test("Another way to… bridges two explored topics, its last Hop drawn even wit
   await between
     .getByRole("combobox", { name: /^To/ })
     .selectOption({ label: first });
-  await between
-    .getByRole("textbox", { name: /The way you’d like it to go/ })
-    .fill("by way of glass");
+  const steer = between.getByRole("textbox", {
+    name: /The way you’d like it to go/,
+  });
+  await steer.fill("elusive");
+  await between.getByRole("button", { name: "Bridge them" }).click();
+  const offer = between.getByRole("button", { name: "Let it" });
+  await expect(offer).toBeVisible();
+  await panel(page)
+    .getByRole("button", { name: "Close Build a bridge" })
+    .click();
+  await card(page).getByRole("button", { name: "Another way to…" }).click();
+  await expect(offer).toBeVisible();
+  await expect(steer).toHaveValue("elusive");
+  await between.getByRole("button", { name: "No", exact: true }).click();
+  await steer.fill("by way of glass");
   // Another tab and back keeps what was picked.
   await panel(page).getByRole("tab", { name: "New topic" }).click();
   await panel(page).getByRole("tab", { name: "Between two" }).click();

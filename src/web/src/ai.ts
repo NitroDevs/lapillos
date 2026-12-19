@@ -1569,6 +1569,9 @@ export interface BridgeView {
   toLabel?: string | null;
   /** The way the reader asked it to go, if they said. */
   why?: string | null;
+  /** Total Concepts and other Bridges lost on removal or replacement, until cemented. */
+  removesConcepts?: number | null;
+  removesBridges?: number | null;
 }
 
 /** What the browser hears while a Bridge is being made. */
@@ -1584,6 +1587,8 @@ export type BridgeEvent =
       concepts: ConceptView[];
       /** The Bridge it replaced, for Try another. */
       replaced?: string | null;
+      /** All Concepts removed with the old Bridge, including other Bridges' stones. */
+      deleted: string[];
       /** For a Bridge between two Concepts: the Cross-link from its last stone to where it ends, already saved. */
       closing?: CrossLink | null;
     }
