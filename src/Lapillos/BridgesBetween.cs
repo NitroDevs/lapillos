@@ -191,10 +191,36 @@ public static partial class BridgePlans
 
     /// <summary>
     /// A reach's range for a Bridge between two Concepts: its most as set, its least at least 2, since one Hop would be no
-    /// stone and only a Cross-link.
+    /// stone and only a Cross-link. A reach set to a single Hop at most is refused, not raised.
     /// </summary>
     public static (int Least, int Most) RangeBetween((int Least, int Most) range) =>
-        (Math.Max(2, range.Least), Math.Max(2, range.Most));
+        (Math.Max(2, range.Least), range.Most);
+
+    /// <summary>
+    /// How much of the way that joins the two, and of other Bridges' stones between them, the model is given, in characters
+    /// each. Beyond it the rest is left out; the Bridge is still checked against all of it as it is saved.
+    /// </summary>
+    public const int WayBudget = 6_000;
+
+    /// <summary>Lines in order, as many as fit in <see cref="WayBudget"/>, with a note when some were left out.</summary>
+    private static string Budgeted(IEnumerable<string> lines)
+    {
+        List<string> kept = [];
+        int used = 0;
+        foreach (string line in lines)
+        {
+            if (used + line.Length + 1 > WayBudget)
+            {
+                kept.Add("…and more, left out here for length.");
+                break;
+            }
+
+            kept.Add(line);
+            used += line.Length + 1;
+        }
+
+        return string.Join('\n', kept);
+    }
 
     /// <summary>What the model is given for a Bridge between two Concepts.</summary>
     /// <param name="numbered">The explored Concepts on the map, by number from 1, for context.</param>
@@ -226,7 +252,7 @@ public static partial class BridgePlans
 
             Other bridges between them already go through these, which this one must not use:
             <others>
-            {ConceptChat.Fenced(string.Join('\n', others))}
+            {ConceptChat.Fenced(Budgeted(others))}
             </others>
             """;
         return $"""
@@ -243,7 +269,7 @@ public static partial class BridgePlans
 
             The way the map joins them now, which the Bridge must not go through:
             <way>
-            {ConceptChat.Fenced(string.Join('\n', way))}
+            {ConceptChat.Fenced(Budgeted(way))}
             </way>{taken}
 
             Hops: {hops}
@@ -281,18 +307,19 @@ public static partial class BridgePlans
             throw new LanguageModelException("The AI gave neither a bridge nor why there is none. Try again.");
         }
 
-        if (hops.Count > range.Most)
-        {
-            throw new LanguageModelException(
-                $"The AI made a bridge of {hops.Count} hops, more than the {range.Most} this reach allows. Try again.");
-        }
-
+        // Cut where it first reaches the far Concept before counting: what comes after isn't part of it.
         var toNames = to.OtherNames.Append(to.Name).Select(SameKey).Where(k => k.Length > 0).ToHashSet();
         bool IsTo(HopAnswer? hop) => hop?.Name is { } n && toNames.Contains(SameKey(n));
         int reached = hops.FindIndex(IsTo);
         if (reached >= 0)
         {
             hops = hops[..(reached + 1)];
+        }
+
+        if (hops.Count > range.Most)
+        {
+            throw new LanguageModelException(
+                $"The AI made a bridge of {hops.Count} hops, more than the {range.Most} this reach allows. Try again.");
         }
 
         if (hops.Count < 2)

@@ -35,6 +35,8 @@ public enum BridgeRefusal
     NoMoreTry,
     /// <summary>The Concept a Bridge between two Concepts ends on isn't an explored Concept, other than its start, that stays on the map.</summary>
     ToInvalid,
+    /// <summary>The reach is set to a single Hop at most, too short for a Bridge between two Concepts, which needs two.</summary>
+    ReachTooShort,
 }
 
 /// <summary>What a Bridge may cost, in US dollars, for the estimate beside Bridge it.</summary>
@@ -64,14 +66,31 @@ public record LooseTopicView(Guid Id, string Name, string? Why, string? Reader, 
 /// </param>
 /// <param name="ToLabel">The label of its last Hop, the closing Cross-link, while it has one.</param>
 /// <param name="Why">The reader's steer for a Bridge between two Concepts, if they gave one.</param>
+/// <param name="RemovesConcepts">
+/// While it isn't cemented, how many Concepts removing or replacing it deletes: its stones, what grew from them, and the
+/// stones of every other Bridge not yet cemented that ends among them, and so on. Empty once it is cemented.
+/// </param>
+/// <param name="RemovesBridges">
+/// While it isn't cemented, how many other Bridges go with it, for the reader to be warned before removing or replacing
+/// it. Empty once it is cemented.
+/// </param>
 public record BridgeView(
     Guid Id, string FromId, Guid? ReaderId, string? Reader,
     [property: System.Text.Json.Serialization.JsonConverter(typeof(CamelCaseEnum<BridgeReach>))] BridgeReach Reach,
-    DateTime CreatedAt, bool Cemented, bool Writing, string? ToId = null, string? ToLabel = null, string? Why = null)
+    DateTime CreatedAt, bool Cemented, bool Writing, string? ToId = null, string? ToLabel = null, string? Why = null,
+    int? RemovesConcepts = null, int? RemovesBridges = null)
 {
-    public static BridgeView Of(KnowledgeJourney journey, Bridge b) =>
-        new(b.Id, View.Id(b.From), b.PersonId, b.Reader, b.Reach, b.CreatedAt, journey.IsCemented(b), b.IsWriting,
-            b.To is { } to ? View.Id(to) : null, journey.ClosingLinkOf(b)?.Label, b.Why);
+    /// <param name="index">The map's links, made once for all of its Bridges.</param>
+    public static BridgeView Of(KnowledgeJourney journey, Bridge b, RemovalIndex? index = null)
+    {
+        bool cemented = journey.IsCemented(b);
+        var going = !cemented && journey.StonesOf(b) is [var first, ..]
+            ? KnowledgeJourney.RemovalOf(first, index ?? new RemovalIndex(journey)).Going
+            : null;
+        return new(b.Id, View.Id(b.From), b.PersonId, b.Reader, b.Reach, b.CreatedAt, cemented, b.IsWriting,
+            b.To is { } to ? View.Id(to) : null, journey.ClosingLinkOf(b)?.Label, b.Why, going?.Count,
+            going?.Where(c => c.BridgeId is not null && c.BridgeId != b.Id).Select(c => c.BridgeId).Distinct().Count());
+    }
 }
 
 public partial class JourneyWriter
@@ -335,6 +354,12 @@ public partial class JourneyWriter
         List<Concept> numbered;
         List<BridgeAttempt> attempts = [];
         var range = BridgePlans.RangeBetween(bridgeSettings.RangeOf(reach));
+        if (range.Most < 2)
+        {
+            // Set to a single Hop at most, which would be no stone and only a Cross-link: its most is kept, not raised.
+            return new(null, BridgeRefusal.ReachTooShort);
+        }
+
         var key = PairKey(journeyId, fromId, toId);
         await changing.WaitAsync();
         try
@@ -361,6 +386,12 @@ public partial class JourneyWriter
             if (refused is not null)
             {
                 return new(null, refused);
+            }
+
+            // Try another keeps the steer of the Bridge it replaces, unless it is given another.
+            if (why is null && replacingId is { } replacedId && journey.Bridges.Find(b => b.Id == replacedId) is { Why: { } keptWhy })
+            {
+                why = keptWhy;
             }
 
             if (going.Contains(from))
@@ -441,9 +472,8 @@ public partial class JourneyWriter
             return ([], BridgeRefusal.NotYours);
         }
 
-        var branch = journey.BranchOf(replaced);
-        return branch.Exists(c => _writing.ContainsKey(c.Id)) || _bridgeWriting.ContainsKey(replaced.Id)
-            ? ([], BridgeRefusal.Busy) : ([.. branch], null);
+        var (going, busy) = journey.StonesOf(replaced) is [var first, ..] ? RemovalOf(journey, first) : ([], false);
+        return busy ? ([], BridgeRefusal.Busy) : ([.. going], null);
     }
 
     /// <summary>
@@ -479,7 +509,7 @@ public partial class JourneyWriter
             await using var transaction = await db.Database.BeginTransactionAsync();
             if (replacingId is not null)
             {
-                await RemoveBranchAsync(db, journeyId, [.. going.Select(c => c.Id)], going.First().Parent!.Id);
+                await RemoveBranchAsync(db, journeyId, going);
                 db.ChangeTracker.Clear();
                 journey = (await LoadAsync(db, journeyId, personId, null, JourneyAccess.Edit))!;
                 from = journey.Concepts.Single(c => c.Id == fromId);
@@ -497,7 +527,11 @@ public partial class JourneyWriter
             var (stones, closing) = journey.AddBridgeBetween(bridge, hops, DateTime.UtcNow);
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
-            return (new BridgedEvent(bridge.Id, [.. stones.Select(View.Of)], replacingId, View.Of(closing)), null);
+            return (new BridgedEvent(bridge.Id, [.. stones.Select(View.Of)], replacingId, View.Of(closing))
+            {
+                Deleted = [.. going.Select(View.Id)],
+                Returned = [.. going.Where(c => c.LooseTopicId is not null).Select(c => c.LooseTopicId!.Value)],
+            }, null);
         }
         finally
         {
@@ -542,9 +576,8 @@ public partial class JourneyWriter
             return ([], BridgeRefusal.NotYours);
         }
 
-        var branch = journey.BranchOf(replaced);
-        return branch.Exists(c => _writing.ContainsKey(c.Id)) || _bridgeWriting.ContainsKey(replaced.Id)
-            ? ([], BridgeRefusal.Busy) : ([.. branch], null);
+        var (going, busy) = journey.StonesOf(replaced) is [var first, ..] ? RemovalOf(journey, first) : ([], false);
+        return busy ? ([], BridgeRefusal.Busy) : ([.. going], null);
     }
 
     private async Task PlanBridgeAsync(BridgePlan plan, List<BridgeAttempt> attempts, int costAt, ChannelWriter<JourneyEvent> events)
@@ -710,7 +743,7 @@ public partial class JourneyWriter
             await using var transaction = await db.Database.BeginTransactionAsync();
             if (replacingId is not null)
             {
-                await RemoveBranchAsync(db, journeyId, [.. going.Select(c => c.Id)], going.First().Parent!.Id);
+                await RemoveBranchAsync(db, journeyId, going);
                 db.ChangeTracker.Clear();
                 journey = (await LoadAsync(db, journeyId, personId, null, JourneyAccess.Edit))!;
                 loose = journey.LooseTopics.Single(l => l.Id == looseId);
@@ -721,7 +754,12 @@ public partial class JourneyWriter
             var stones = journey.AddBridge(bridge, hops, loose, DateTime.UtcNow);
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
-            return (new BridgedEvent(bridge.Id, [.. stones.Select(View.Of)], replacingId), null);
+            return (new BridgedEvent(bridge.Id, [.. stones.Select(View.Of)], replacingId)
+            {
+                Deleted = [.. going.Select(View.Id)],
+                // The Loose topic the new Bridge ends on went back to the tray and straight out of it again.
+                Returned = [.. going.Where(c => c.LooseTopicId is { } id && id != looseId).Select(c => c.LooseTopicId!.Value)],
+            }, null);
         }
         finally
         {
@@ -895,8 +933,8 @@ public partial class JourneyWriter
                 return new(BridgeRefusal.NotYours);
             }
 
-            var branch = journey.BranchOf(bridge);
-            if (branch.Exists(c => _writing.ContainsKey(c.Id)) || _bridgeWriting.ContainsKey(bridge.Id))
+            var (branch, busy) = journey.StonesOf(bridge) is [var first, ..] ? RemovalOf(journey, first) : ([], false);
+            if (busy)
             {
                 return new(BridgeRefusal.Busy);
             }
@@ -904,7 +942,7 @@ public partial class JourneyWriter
             List<int> ids = [.. branch.Select(c => c.Id)];
             List<Guid> returned = [.. branch.Where(c => c.LooseTopicId is not null).Select(c => c.LooseTopicId!.Value)];
             await using var transaction = await db.Database.BeginTransactionAsync();
-            await RemoveBranchAsync(db, journeyId, ids, bridge.From.Id);
+            await RemoveBranchAsync(db, journeyId, branch);
             await transaction.CommitAsync();
             return new(null, ids, bridge.From.Id, returned);
         }
@@ -915,17 +953,55 @@ public partial class JourneyWriter
     }
 
     /// <summary>
-    /// Deletes Concepts for good, in the transaction under way: they leave search, each Person's place among them moves
-    /// to <paramref name="parentId"/>, and their Sections, Cross-links, highlights and Visits go with them, by the
-    /// database's cascading deletes. A Loose topic among them goes back to the tray, and a Bridge left with no stones goes.
-    /// A Bridge between two Concepts whose closing Cross-link, from its last stone, went no longer ends on a Concept.
+    /// What goes when <paramref name="top"/> goes, as <see cref="KnowledgeJourney.RemovalOf"/> finds it, and whether it
+    /// is busy: when any of it is being written or a Bridge is being made from or to it, when a Bridge whose stones are in
+    /// it is being written, since its next stone may start at any moment, or when a stone of a Bridge that ends on it is
+    /// being written: that Bridge is cemented as soon as its first stone is, and needs where it ends to the last.
     /// </summary>
-    private static async Task RemoveBranchAsync(LapillosDb db, Guid journeyId, List<int> ids, int parentId)
+    /// <returns>What goes, <paramref name="top"/> first.</returns>
+    private (List<Concept> Going, bool Busy) RemovalOf(KnowledgeJourney journey, Concept top)
     {
+        var index = new RemovalIndex(journey);
+        var (going, endingIn) = KnowledgeJourney.RemovalOf(top, index);
+        bool busy = going.Exists(c => _writing.ContainsKey(c.Id) || _bridging.Values.Contains(c.Id) || _bridgingTo.Values.Contains(c.Id)
+                || (c.BridgeId is { } bridgeId && _bridgeWriting.ContainsKey(bridgeId)))
+            || endingIn.Exists(b => _bridgeWriting.ContainsKey(b.Id) || index.Stones[b.Id].Any(s => _writing.ContainsKey(s.Id)));
+        return (going, busy);
+    }
+
+    /// <summary>
+    /// Deletes Concepts for good, in the transaction under way: they leave search, each Person's place among them moves
+    /// to the nearest Concept above it that stays, by one update for each such Concept that someone is reading below, and their Sections, Cross-links, highlights and Visits go with them, by
+    /// the database's cascading deletes. A Loose topic among them goes back to the tray, and a Bridge left with no stones
+    /// goes. A Bridge between two Concepts whose closing Cross-link, from its last stone, went no longer ends on a Concept.
+    /// </summary>
+    private static async Task RemoveBranchAsync(LapillosDb db, Guid journeyId, IReadOnlyCollection<Concept> going)
+    {
+        var gone = going.ToHashSet();
+        List<int> ids = [.. going.Select(c => c.Id)];
         await db.RemoveFromSearchAsync(ids);
-        await db.Set<JourneyReading>()
+        // Only the places someone is reading at move, each group by one update, however many Concepts go.
+        var byId = going.ToDictionary(c => c.Id);
+        var read = await db.Set<JourneyReading>()
             .Where(r => EF.Property<Guid>(r, "JourneyId") == journeyId && ids.Contains(r.ConceptId))
-            .ExecuteUpdateAsync(r => r.SetProperty(x => x.ConceptId, parentId));
+            .Select(r => r.ConceptId).Distinct().ToListAsync();
+        foreach (var place in read.GroupBy(id =>
+        {
+            var at = byId[id];
+            while (gone.Contains(at) && at.Parent is { } up)
+            {
+                at = up;
+            }
+
+            return at.Id;
+        }))
+        {
+            List<int> here = [.. place];
+            await db.Set<JourneyReading>()
+                .Where(r => EF.Property<Guid>(r, "JourneyId") == journeyId && here.Contains(r.ConceptId))
+                .ExecuteUpdateAsync(r => r.SetProperty(x => x.ConceptId, place.Key));
+        }
+
         await db.Journeys.Where(j => j.Id == journeyId).ExecuteUpdateAsync(j => j.SetProperty(x => x.UpdatedAt, DateTime.UtcNow));
         await db.Set<Concept>().Where(c => ids.Contains(c.Id)).ExecuteDeleteAsync();
         await db.Set<Bridge>()

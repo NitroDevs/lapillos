@@ -756,11 +756,62 @@ test.describe("on a tablet", () => {
   });
 });
 
+test("Menu opens from the right on the start page, library and map", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const checkMenu = async () => {
+    const button = page.getByRole("button", { name: "Menu", exact: true });
+    await button.click();
+    const list = page.getByRole("list", { name: "Menu" });
+    await expect(list).toBeInViewport({ ratio: 1 });
+    const trigger = (await button.boundingBox())!;
+    const menu = (await list.boundingBox())!;
+    expect(trigger.x + trigger.width).toBeGreaterThan(1200);
+    expect(menu.x).toBeLessThan(trigger.x);
+    await page.keyboard.press("Escape");
+  };
+  await page.goto("/");
+  await checkMenu();
+  await page.getByRole("link", { name: "Lapillos: all journeys" }).click();
+  await expect(page.locator(".library")).toBeVisible();
+  await checkMenu();
+  await startJourney(page, `Basalt ${unique()}`);
+  await checkMenu();
+});
+
 test.describe("on a phone", () => {
   test.use({
     viewport: { width: 390, height: 844 },
     hasTouch: true,
     isMobile: true,
+  });
+
+  test("the start heading clears the masthead on a short phone", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.goto("/");
+    const header = (await page.locator(".start .masthead").boundingBox())!;
+    const heading = (await page.locator(".start h1").boundingBox())!;
+    expect(heading.y).toBeGreaterThanOrEqual(header.y + header.height);
+    const field = page.getByLabel("What are you curious about?");
+    await expect(field).not.toBeFocused();
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "flower.png",
+      mimeType: "image/png",
+      buffer: PIXEL,
+    });
+    const preview = page.getByRole("img", { name: /^Your picture/ });
+    await expect(preview).toBeVisible();
+    const question = (await field.boundingBox())!;
+    expect(question.width).toBeGreaterThan(260);
+    expect(question.y + question.height).toBeLessThanOrEqual(
+      (await preview.boundingBox())!.y,
+    );
+    await page.screenshot({ path: test.info().outputPath("phone-start.png") });
+    await page.getByRole("button", { name: "Remove the picture" }).tap();
+    await expect(preview).toHaveCount(0);
   });
 
   test("the library narrows by subject", async ({ page }) => {
@@ -843,9 +894,18 @@ test.describe("on a phone", () => {
     const related = card(page).getByRole("navigation", {
       name: "Related topics",
     });
-    await related
-      .getByRole("button", { name: "Explore Pumice for later" })
-      .tap();
+    const later = related.getByRole("button", {
+      name: "Explore Pumice for later",
+    });
+    const topic = related.getByRole("button", { name: /^Pumice/ });
+    await later.scrollIntoViewIfNeeded();
+    const bounds = (await topic.boundingBox())!;
+    expect((await later.boundingBox())!.x).toBeCloseTo(
+      bounds.x + bounds.width,
+      0,
+    );
+    await page.screenshot({ path: test.info().outputPath("phone-topics.png") });
+    await later.tap();
     await expect(
       related.getByRole("button", { name: /^Pumice/ }),
     ).toContainText("Ready to read");
@@ -859,6 +919,7 @@ test.describe("on a phone", () => {
       .tap();
     await expectReading(page, "Obsidian");
     await expectOnScreen(card(page));
+    await expect(page.locator(".stone + .for-later:visible")).toHaveCount(0);
     await page.screenshot({ path: test.info().outputPath("phone-topic.png") });
 
     await page.getByRole("button", { name: "Map", exact: true }).tap();
@@ -866,6 +927,14 @@ test.describe("on a phone", () => {
     const pebble = page.locator("button.pebble", { hasText: "Obsidian" });
     await expectOnScreen(pebble);
     await expectOnScreen(page.getByRole("navigation", { name: "Map" }));
+    for (const control of await page
+      .locator(".toolbar :is(button, label)")
+      .all()) {
+      await expectOnScreen(control);
+      expect(
+        await control.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
+    }
     await page.getByRole("checkbox", { name: "Age" }).check();
     await expect(pebble.getByText("Explored just now")).toHaveCSS(
       "opacity",
@@ -906,7 +975,16 @@ test("the map's keyboard shortcuts are listed, and typing a question doesn't set
   // Keys typed while it's open are its own: C doesn't hide the Cross-links behind it.
   await page.keyboard.press("c");
   await expect(crossLinks).toBeChecked();
-  await shortcuts.getByRole("button", { name: "Done" }).click();
+  await page.setViewportSize({ width: 360, height: 640 });
+  const close = shortcuts.getByRole("button", { name: "Close dialog" });
+  await shortcuts.evaluate((dialog) => dialog.scrollTo(0, dialog.scrollHeight));
+  await expect(close).toBeInViewport({ ratio: 1 });
+  const box = (await shortcuts.boundingBox())!;
+  const control = (await close.boundingBox())!;
+  expect(control.x + control.width).toBeGreaterThan(box.x + box.width - 32);
+  expect(control.y).toBeLessThan(box.y + 32);
+  await close.click();
+  await page.setViewportSize({ width: 1280, height: 720 });
   await expect(shortcuts).toHaveCount(0);
 
   // And so does the Menu.

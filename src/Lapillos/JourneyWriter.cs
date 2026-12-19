@@ -283,36 +283,16 @@ public partial class JourneyWriter(
                 return new(ConceptDeleted.Root, []);
             }
 
-            var branch = journey.BranchOf(concept);
-            // A Bridge to a Concept in what goes goes with it while uncemented, since it would lead nowhere, and so on for
-            // Bridges to what grew from its stones, until none is left.
-            var leadingIn = branch.ToHashSet();
-            for (bool more = true; more;)
-            {
-                var endingIn = journey.Bridges
-                    .Where(b => b.To is { } to && leadingIn.Contains(to) && !journey.IsCemented(b) && !journey.StonesOf(b).All(leadingIn.Contains))
-                    .ToList();
-                more = endingIn.Count > 0;
-                foreach (var bridge in endingIn)
-                {
-                    branch.AddRange(journey.BranchOf(bridge).Where(leadingIn.Add));
-                }
-            }
-
-            // A Bridge being made from or to a stone in the branch counts as writing it.
-            // So does a Bridge being written whose stones are in it, since the next stone may start at any moment, and one
-            // being written that ends in it, cemented as soon as its first stone is, which needs where it ends to the last.
-            if (branch.Exists(c => _writing.ContainsKey(c.Id) || _bridging.Values.Contains(c.Id) || _bridgingTo.Values.Contains(c.Id)
-                || (c.BridgeId is { } bridgeId && _bridgeWriting.ContainsKey(bridgeId)))
-                || journey.Bridges.Any(b => b.To is { } to && leadingIn.Contains(to) && _bridgeWriting.ContainsKey(b.Id)))
+            var (going, busy) = RemovalOf(journey, concept);
+            if (busy)
             {
                 return new(ConceptDeleted.Busy, []);
             }
 
-            List<int> ids = [.. branch.Select(c => c.Id)];
-            List<Guid> returned = [.. branch.Where(c => c.LooseTopicId is not null).Select(c => c.LooseTopicId!.Value)];
+            List<int> ids = [.. going.Select(c => c.Id)];
+            List<Guid> returned = [.. going.Where(c => c.LooseTopicId is not null).Select(c => c.LooseTopicId!.Value)];
             await using var transaction = await db.Database.BeginTransactionAsync();
-            await RemoveBranchAsync(db, journeyId, ids, parent.Id);
+            await RemoveBranchAsync(db, journeyId, going);
             await transaction.CommitAsync();
             return new(ConceptDeleted.Done, ids, parent.Id, returned);
         }
@@ -598,8 +578,8 @@ public partial class JourneyWriter(
     }
 
     /// <summary>
-    /// The explored stone before a Bridge stone being written, whose text the request still lacks because only the
-    /// Concept being written has its text loaded. Nothing for a Concept on no Bridge.
+    /// The explored stone before a Bridge stone being written, whose text the request still lacks: it is read from the
+    /// database, with its Passages, so that personal text stays out. Nothing for a Concept on no Bridge.
     /// </summary>
     private static int? BeforeOf(Concept concept, ConceptRequest request) =>
         request.Bridge is { BeforeText: null } && concept.Parent is { ExploredAt: not null } parent ? parent.Id : null;
@@ -627,16 +607,25 @@ public partial class JourneyWriter(
             ? request with { Bridge = request.Bridge! with { NextText = text } }
             : request;
 
-    /// <summary>The start of a Concept's text, trimmed for a stone beside it on a Bridge, or nothing when it has none.</summary>
+    /// <summary>
+    /// The start of a Concept's text, trimmed for a stone beside it on a Bridge, or nothing when it has none. A personal
+    /// Section, or one citing a Passage whose text is kept back, is left out: the stone's own text is public, and could
+    /// repeat it.
+    /// </summary>
     private async Task<string?> TextOfAsync(Guid journeyId, Guid personId, int conceptId)
     {
         await using var scope = scopes.CreateAsyncScope();
-        var texts = await scope.ServiceProvider.GetRequiredService<LapillosDb>().Journeys
+        var sections = await scope.ServiceProvider.GetRequiredService<LapillosDb>().Journeys
             .Allowing(personId, JourneyAccess.Edit).Where(j => j.Id == journeyId)
             .SelectMany(j => j.Concepts).Where(c => c.Id == conceptId)
-            .SelectMany(c => c.Sections).OrderBy(s => s.Position).Select(s => s.Text)
+            .SelectMany(c => c.Sections)
+            .Where(s => s.Visibility != Visibility.Personal)
+            .Include(s => s.Passages)
+            .OrderBy(s => s.Position)
             .ToListAsync();
-        return texts.Count == 0 ? null : KnowledgeJourney.Trimmed(string.Join("\n\n", texts), KnowledgeJourney.NeighbourText);
+        // A Passage is personal by its Source as well as by its own field, as on a public link.
+        List<string> shared = [.. sections.Where(s => !s.Passages.Any(p => p.KeptBack())).Select(s => s.Text)];
+        return shared.Count == 0 ? null : KnowledgeJourney.Trimmed(string.Join("\n\n", shared), KnowledgeJourney.NeighbourText);
     }
 
     /// <param name="personId">Who asked: the owner, or anyone the journey is shared with to edit.</param>

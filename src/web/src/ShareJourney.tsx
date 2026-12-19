@@ -1,3 +1,4 @@
+import { CloseButton } from "./CloseButton";
 import { useEffect, useRef, useState } from "react";
 import {
   ConceptError,
@@ -167,7 +168,10 @@ export function ShareJourney({
         </>
       ) : (
         <>
-          <h2 id="share-title">Share “{name}”</h2>
+          <header className="dialog-heading">
+            <h2 id="share-title">Share “{name}”</h2>
+            <CloseButton onClose={onClose} autoFocus />
+          </header>
           <p>
             Who can see it now: <strong>{SAYS[sharing]}</strong>.
           </p>
@@ -236,9 +240,6 @@ export function ShareJourney({
                 {SAYS[wider]}…
               </button>
             ))}
-            <button onClick={onClose} autoFocus>
-              Done
-            </button>
           </div>
         </>
       )}

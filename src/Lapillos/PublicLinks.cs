@@ -188,9 +188,16 @@ public static class PublicLinks
         open.MapGet("{token}/concepts/{conceptId}/sections", async (
             string token, string conceptId, HttpContext http, LapillosDb db, CancellationToken ct) =>
         {
-            if (!Tokens.LooksLikeOne(token) || !await Find(db, token).AnyAsync(ct))
+            if (await MapAsync(db, token, ct) is not { } map)
             {
                 return Unknown();
+            }
+
+            // Only a Concept the public map shows has its text read out, so that nothing it leaves out, such as what an
+            // agent wrote beneath a Bridge not yet cemented, can be read by its id.
+            if (!map.Concepts.Any(c => c.Id == conceptId))
+            {
+                return Tagged(http, new List<SectionView>());
             }
 
             int id = JourneyEndpoints.IdOf(conceptId);
@@ -290,13 +297,19 @@ public static class PublicLinks
             }
         }
         // A Bridge between two Concepts leads on to where it ends by its closing Cross-link: once any of its stones is
-        // explored, all of them show, and so does that Cross-link.
+        // explored, all of them show, and so does that Cross-link. Until then it shows not at all, nor anything an agent
+        // wrote beneath its stones, as it may still be removed (ADR 0020).
+        var index = new RemovalIndex(journey);
         foreach (var bridge in journey.Bridges.Where(b => b.To is not null))
         {
-            var stones = journey.Concepts.Where(c => c.BridgeId == bridge.Id).ToList();
-            if (stones.Exists(c => c.ExploredAt is not null))
+            var stones = index.Stones[bridge.Id].ToList();
+            if (journey.IsCemented(bridge))
             {
                 leading.UnionWith(stones);
+            }
+            else if (stones.Find(s => s.Parent == bridge.From) is { } first)
+            {
+                shown.ExceptWith(Below(first, index));
             }
         }
 
@@ -307,6 +320,20 @@ public static class PublicLinks
             [.. journey.CrossLinks.Where(l => l.From is not null && l.To is not null && shown.Contains(l.From) && shown.Contains(l.To))
                 .Select(View.Of)],
             journey.Goal);
+    }
+
+    /// <summary>A Concept and everything that grew from it.</summary>
+    private static IEnumerable<Concept> Below(Concept top, RemovalIndex index)
+    {
+        var queue = new Queue<Concept>([top]);
+        while (queue.TryDequeue(out var c))
+        {
+            yield return c;
+            foreach (var child in index.Children[c])
+            {
+                queue.Enqueue(child);
+            }
+        }
     }
 
     private static ConceptView PublicConcept(Concept c) => View.Of(c) with
