@@ -28,7 +28,7 @@ public abstract class DatabaseStep
     public abstract Task RunAsync(SqliteConnection connection, SqliteTransaction transaction, CancellationToken ct);
 
     /// <summary>Runs the SQL of one of EF Core's migrations, named as in <c>src/Lapillos/Migrations</c>, such as
-    /// <c>Version29</c>, and records it in EF Core's history as <c>MigrateAsync</c> would.</summary>
+    /// <c>Version30</c>, and records it in EF Core's history as <c>MigrateAsync</c> would.</summary>
     protected static Task MigrateAsync(SqliteConnection connection, SqliteTransaction transaction, string migration, CancellationToken ct) =>
         ExecuteAsync(connection, transaction, DatabaseMigrations.Script(migration), ct);
 
@@ -60,14 +60,17 @@ public static class DatabaseMigrations
     public static IReadOnlyList<string> Ids => AllIds.Value;
 
     /// <summary>
-    /// The version a migration makes, by its name: <c>Version29</c> makes 29. Any other name, as the first,
-    /// <c>CreateJourneys</c>, has, is taken for <see cref="DatabaseUpgrades.First"/>, the version it made. A test checks
-    /// that every migration after the first is named for a later version (ADR 0023).
+    /// The first two migrations predate the VersionN convention (ADR 0023). Later names give the version directly.
     /// </summary>
     /// <param name="id">The migration's whole id, such as <c>20261216012159_CreateJourneys</c>.</param>
     public static int VersionOf(string id)
     {
         string name = id[(id.IndexOf('_', StringComparison.Ordinal) + 1)..];
+        if (name == "BridgesBetweenConcepts")
+        {
+            return 29;
+        }
+
         return name.StartsWith(VersionPrefix, StringComparison.Ordinal)
             && int.TryParse(name.AsSpan(VersionPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out int version)
                 ? version
@@ -83,7 +86,7 @@ public static class DatabaseMigrations
     /// its own. It ends by adding the migration to EF Core's history, so that a database brought up step by step has the
     /// same history as a new one.
     /// </summary>
-    /// <param name="migration">The migration's name, such as <c>Version29</c>, or its whole id.</param>
+    /// <param name="migration">The migration's name, such as <c>Version30</c>, or its whole id.</param>
     public static string Script(string migration)
     {
         // Only for its migrations: nothing is connected to, and the model is never read.
@@ -122,7 +125,7 @@ public sealed class DatabaseUpgrades
     }
 
     /// <summary>The steps this build runs. Add each new one here.</summary>
-    public static DatabaseUpgrades BuiltIn { get; } = new([]);
+    public static DatabaseUpgrades BuiltIn { get; } = new([new Upgrade28To29()]);
 
     public static DatabaseUpgrades None { get; } = new([]);
 

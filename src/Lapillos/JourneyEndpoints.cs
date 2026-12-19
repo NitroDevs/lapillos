@@ -201,9 +201,25 @@ public record RefreshedEvent(int Version, DateTime WrittenAt) : JourneyEvent;
 /// <param name="Spent">What the Bridge has cost so far, in US dollars, by the prices set. Calls with no price count as nothing.</param>
 public record BridgeStepEvent(string Text, decimal Spent = 0) : JourneyEvent;
 /// <summary>The Bridge is checked and saved, on the map now.</summary>
-/// <param name="Concepts">Its new Concepts, in order from the stone it starts at, ending with the Loose topic.</param>
+/// <param name="Concepts">
+/// Its new Concepts, in order from the stone it starts at, ending with the Loose topic, or for a Bridge between two
+/// Concepts, with its last stone.
+/// </param>
 /// <param name="Replaced">The Bridge it took the place of, removed with everything grown from it, for Try another.</param>
-public record BridgedEvent(Guid BridgeId, IReadOnlyList<ConceptView> Concepts, Guid? Replaced = null) : JourneyEvent;
+/// <param name="Closing">For a Bridge between two Concepts, its last Hop: the Cross-link from its last stone to where it ends.</param>
+public record BridgedEvent(
+    Guid BridgeId, IReadOnlyList<ConceptView> Concepts, Guid? Replaced = null, CrossLinkView? Closing = null) : JourneyEvent
+{
+    /// <summary>
+    /// When it replaced a Bridge, the ids of every Concept that went: the replaced Bridge's stones and what grew from
+    /// them, and the stones of every other Bridge not yet cemented that ended among them, with theirs. Their Cross-links
+    /// and the Bridges left with no stones went too. Empty when nothing was replaced.
+    /// </summary>
+    public IReadOnlyList<string> Deleted { get; init; } = [];
+
+    /// <summary>The Loose topics among what went, back in the tray, other than one the new Bridge ends on.</summary>
+    public IReadOnlyList<Guid> Returned { get; init; } = [];
+}
 /// <summary>The model found no good Bridge within the Hops asked for, and said why. Nothing changed.</summary>
 public record NoBridgeEvent(string Reason) : JourneyEvent;
 /// <summary>Write the bridge starts on one of its stones: what exploring it streams comes next.</summary>
@@ -232,13 +248,20 @@ public static class View
     public static string Id(Concept concept) => Id(concept.Id);
     public static string Id(int conceptId) => $"c{conceptId}";
 
+    /// <summary>The map's Bridges, oldest first, with what removing each would take, from one index of the map.</summary>
+    private static List<BridgeView> BridgeViews(KnowledgeJourney journey)
+    {
+        var index = new RemovalIndex(journey);
+        return [.. journey.Bridges.OrderBy(b => b.CreatedAt).Select(b => BridgeView.Of(journey, b, index))];
+    }
+
     /// <summary>The map as its owner sees it.</summary>
     /// <param name="reader">Who is reading now.</param>
     public static JourneyView Of(KnowledgeJourney journey, string? reader = null) => new(
         journey.Id, Id(journey.Root), journey.LastReadBy(journey.OwnerId) is { } id ? Id(id) : null, journey.UseWikipedia,
         journey.Concepts.Select(Of), journey.CrossLinks.Select(Of), journey.UseZotero, reader, journey.Sources, journey.OwnerId,
         Sharing: journey.Sharing, ArchivedAt: journey.ArchivedAt, Goal: journey.Goal,
-        LooseTopics: [.. journey.Tray.Select(LooseTopicView.Of)], Bridges: [.. journey.Bridges.OrderBy(b => b.CreatedAt).Select(b => BridgeView.Of(journey, b))],
+        LooseTopics: [.. journey.Tray.Select(LooseTopicView.Of)], Bridges: BridgeViews(journey),
         UpdatedAt: journey.UpdatedAt);
 
     /// <summary>The map as one Person sees it: where their own reading stopped, and what they may do with it.</summary>
@@ -249,7 +272,7 @@ public static class View
         ArchivedAt: journey.OwnerId == reader.Id ? journey.ArchivedAt : null, Goal: journey.Goal,
         // The tray is for those who may add to the map.
         LooseTopics: JourneyAccessRules.Of(journey, reader.Id) >= JourneyAccess.Edit ? [.. journey.Tray.Select(LooseTopicView.Of)] : [],
-        Bridges: [.. journey.Bridges.OrderBy(b => b.CreatedAt).Select(b => BridgeView.Of(journey, b))], UpdatedAt: journey.UpdatedAt);
+        Bridges: BridgeViews(journey), UpdatedAt: journey.UpdatedAt);
 
     public static ConceptView Of(Concept c) => new(
         Id(c), c.Name, c.Why, c.Parent is null ? null : Id(c.Parent), c.Origin, c.Side, c.Tone, c.Status, c.Summary, c.OpenedAt is not null, c.IsWriting,

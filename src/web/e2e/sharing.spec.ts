@@ -32,6 +32,16 @@ async function asAdas(page: Page, access: "read" | "edit") {
   });
 }
 
+test("a shared journey keeps the menu on a phone screen", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await startJourney(page, `Basalt ${unique()}`);
+  await asAdas(page, "edit");
+  await page.reload();
+  await expect(page.getByText("Ada’s journey, shared to add to")).toBeVisible();
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await expect(menu(page)).toBeInViewport({ ratio: 1 });
+});
+
 test("a journey shared to read can be read, and nothing more", async ({
   page,
 }) => {
@@ -115,7 +125,7 @@ test("the owner shares a journey a step at a time, asked each time", async ({
   await expect(
     share.getByRole("button", { name: "Everyone can read it…" }),
   ).toHaveCount(0);
-  await share.getByRole("button", { name: "Done" }).click();
+  await share.getByRole("button", { name: "Close dialog" }).click();
   await expect(page.getByText("Shared with everyone to read")).toBeVisible();
 
   // The server kept it: the library says so.

@@ -16,7 +16,7 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261216012159_CreateJourneys";
+    public override string LastMigrationId => "20261216032134_BridgesBetweenConcepts";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -95,6 +95,13 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .HasMaxLength(100)
                     .HasColumnType("TEXT");
 
+                b.Property<int?>("ToId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Why")
+                    .HasMaxLength(80)
+                    .HasColumnType("TEXT");
+
                 b.HasKey("Id");
 
                 b.HasIndex("FromId");
@@ -102,6 +109,8 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                 b.HasIndex("JourneyId");
 
                 b.HasIndex("PersonId");
+
+                b.HasIndex("ToId");
 
                 b.ToTable("Bridges");
             });
@@ -1042,7 +1051,14 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .HasForeignKey("PersonId")
                     .OnDelete(DeleteBehavior.Restrict);
 
+                b.HasOne("Lapillos.Concept", "To")
+                    .WithMany()
+                    .HasForeignKey("ToId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
                 b.Navigation("From");
+
+                b.Navigation("To");
             });
 
         modelBuilder.Entity("Lapillos.Chat", b =>

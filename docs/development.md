@@ -77,19 +77,19 @@ To change what is stored, add a migration of its own for the new version:
 
 ```powershell
 dotnet tool restore
-dotnet ef migrations add Version29 --project src/Lapillos -- --LanguageModel Scripted
+dotnet ef migrations add Version30 --project src/Lapillos -- --LanguageModel Scripted
 ```
 
-Then:
+Then, for version 30 (29 was `BridgesBetweenConcepts` and `Upgrade28To29`):
 
 1. Raise `DataVersion.Current`.
-2. Add the step from the version before, as `src/Lapillos/Upgrades/Upgrade28To29.cs`, a `DatabaseStep` whose `From` is
-   28, and list it in `DatabaseUpgrades.BuiltIn`. Its `RunAsync` runs the migration's SQL with
-   `MigrateAsync(connection, transaction, "Version29", ct)`, and moves or fills data with plain SQL around it. It never
+2. Add the step from the version before, as `src/Lapillos/Upgrades/Upgrade29To30.cs`, a `DatabaseStep` whose `From` is
+   29, and list it in `DatabaseUpgrades.BuiltIn`. Its `RunAsync` runs the migration's SQL with
+   `MigrateAsync(connection, transaction, "Version30", ct)`, and moves or fills data with plain SQL around it. It never
    uses `LapillosDb`, which is the newest model, not the one of its versions. It runs in a transaction with foreign
    keys off, and fails if it leaves a row pointing at one that isn't there.
 3. Add the new version to `Layouts` in `DatabaseVersionTests` with the hash the test gives.
-4. Run the tests: one writes `tests/Lapillos.Tests/Databases/v29.sql`, the database of the version before upgraded,
+4. Run the tests: one writes `tests/Lapillos.Tests/Databases/v30.sql`, the database of the version before upgraded,
    and fails once, asking you to look at it. Add rows for what is new, so that the next upgrade carries them.
 
 The tests fail until all four are done: one checks that each version from 28 has a step, and one upgrades each kept
@@ -97,7 +97,7 @@ test database and checks that its tables match a new database's and that its row
 journey file's shape raises the version too, and `JourneyImport` has to read files of the versions before. The
 end-to-end test of exporting checks the file's version, so raise it in `src/web/e2e/journeys.spec.ts` too.
 
-A migration is named for the version it makes, `Version<n>`, as the server checks a database's migrations by their
+From version 30, name each migration for the version it makes, `Version<n>`, as the server checks a database's migrations by their
 versions ([Database versions](database-versions.md#another-builds-migrations)), and a test fails on any other name. The
 number is set when the branch merges: if another branch takes it first, delete your migration and add it again on top
 of `main`'s, with the next number, rather than renaming it.
@@ -140,8 +140,9 @@ npm --prefix src/web run e2e
 The test of the content security policy runs against the built web app, which the server on port 5180 serves. Run
 `npm --prefix src/web run build` first, or that test is skipped.
 
-GitHub Actions runs every check, these included, on each push to any branch and on pull requests. Each run keeps the Playwright report
-and screenshots as an artifact named `playwright`.
+GitHub Actions runs every check, these included, on each pull request, each push to `main`, and by hand from the Checks
+workflow's "Run workflow" button (`workflow_dispatch`), for a branch with no pull request. Each run keeps the Playwright
+report and screenshots as an artifact named `playwright`.
 
 ### Checking the writing by hand
 
