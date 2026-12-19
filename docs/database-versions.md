@@ -75,7 +75,8 @@ number made twice shows. Nothing is written beside the database to read it.
 
 If they differ, the server leaves the database as it is and waits, whatever `Database:WhenUnsupported` says, as no
 setting should delete what may be the only copy of a branch's work. The status's `problem` is `otherMigrations`, and
-its message names the migrations found and those this build has. A build of the branch that made it still reads it.
+its message names the migrations found and those this build has. Open **Migration details** on the database screen
+to see that message. If another branch made the database, try the build that last used it.
 Otherwise download, rename or delete it, as above. Run a branch's build on a database of its own, such as
 `data/agent.db`, never on one you keep.
 

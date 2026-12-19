@@ -409,7 +409,7 @@ public sealed class DatabaseGate(
         var ids = new List<string>();
         while (reader.Read())
         {
-            ids.Add(reader.GetString(0));
+            ids.Add(reader.IsDBNull(0) ? "(NULL)" : reader.GetString(0));
         }
 
         return [.. ids];

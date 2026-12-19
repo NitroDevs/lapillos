@@ -623,11 +623,28 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         Assert.Contains("Lava", (await app.Client.GetFromJsonAsync<JsonElement>("/api/journeys")).GetRawText());
     }
 
+    [Fact]
+    public async Task A_version_28_database_with_another_migration_is_held_before_any_upgrade()
+    {
+        TestDatabases.Build(28, Database);
+        Change(Database, "UPDATE __EFMigrationsHistory SET MigrationId = '20261215000000_OtherBranch'");
+        string before = Fingerprint();
+
+        var app = await StartAsync("--Database:WhenUnsupported", "Delete");
+
+        var status = await StatusAsync(app);
+        Assert.Equal("held", status.GetProperty("state").GetString());
+        Assert.Equal("otherMigrations", status.GetProperty("problem").GetString());
+        Assert.Equal(28, status.GetProperty("version").GetInt32());
+        Assert.Equal(before, Fingerprint());
+    }
+
     [Theory]
     // A branch's migration, as a build of a branch leaves it when its version is renumbered before it merges.
     [InlineData("INSERT INTO __EFMigrationsHistory VALUES ('20261217000000_OtherBranch', '11.0.1')", "20261217000000_OtherBranch")]
     // The first migration made again, as before databases were kept.
     [InlineData("UPDATE __EFMigrationsHistory SET MigrationId = '20261215000000_CreateJourneys' WHERE MigrationId = '20261216012159_CreateJourneys'", "20261215000000_CreateJourneys")]
+    [InlineData("DROP TABLE __EFMigrationsHistory; CREATE TABLE __EFMigrationsHistory (MigrationId TEXT); INSERT INTO __EFMigrationsHistory VALUES (NULL)", "(NULL)")]
     // No history at all.
     [InlineData("DROP TABLE __EFMigrationsHistory", "records no migrations")]
     public async Task A_database_whose_migrations_arent_this_builds_is_held_as_it_is(string change, string recorded)

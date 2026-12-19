@@ -3286,6 +3286,13 @@ button:disabled {
 .gate-card dd {
   margin: 0;
 }
+.gate-card details {
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+.gate-card summary {
+  cursor: pointer;
+}
 .database-options {
   display: grid;
   gap: 10px;
