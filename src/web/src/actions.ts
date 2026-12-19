@@ -57,6 +57,9 @@ export interface StoneActions {
   openJourney: (journeyId: string, conceptId: string) => void;
   /** Opens the form to start a journey of the reader's own from a topic. Missing on a public link. */
   startJourneyFrom?: (conceptId: string) => void;
+  /** Opens Build a bridge on Between two, starting from this topic: "Another way to…". Missing where the reader can't
+   * add to the journey. */
+  bridgeFrom?: (conceptId: string) => void;
   /** The Bridge the reader is pointing at or on, whose stones light up together. */
   litBridgeId: string | null;
   /** The Bridges none of whose stones is explored yet, drawn as a way across the map. */
