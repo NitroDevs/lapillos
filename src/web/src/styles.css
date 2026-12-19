@@ -904,12 +904,16 @@ button:disabled {
   pointer-events: none;
 }
 /* Titles grow as the camera pulls back, so the map stays legible from a distance. */
+.face .name {
+  flex: none;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
 .pebble .name {
   font-weight: 680;
-  font-size: clamp(17px, calc(13.5px / var(--zoom)), 29px);
+  font-size: min(var(--title-limit, 29px), max(17px, 13.5px / var(--zoom)));
   line-height: 1.12;
   letter-spacing: -0.01em;
-  text-wrap: balance;
 }
 .pebble .summary {
   --room: clamp(0, (var(--zoom) - 0.7) * 40, 1);
@@ -1010,7 +1014,7 @@ button:disabled {
 }
 .topic .name {
   font-weight: 620;
-  font-size: clamp(15.5px, calc(13px / var(--zoom)), 26px);
+  font-size: min(var(--title-limit, 26px), max(15.5px, 13px / var(--zoom)));
   line-height: 1.15;
 }
 .topic .why {
