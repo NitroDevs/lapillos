@@ -52,4 +52,8 @@
     <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.38.0.16364" />
   </ItemGroup>
 
+  <!-- Isolated renderer evaluation (issue #53). -->
+  <ItemGroup>
+    <PackageVersion Include="Meziantou.Framework.Mermaid" Version="1.0.14" />
+  </ItemGroup>
 </Project>
