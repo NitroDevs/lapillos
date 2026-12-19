@@ -433,7 +433,7 @@ function Start({
             }
             maxLength={picture ? 200 : 60}
             autoComplete="off"
-            autoFocus
+            autoFocus={!window.matchMedia("(pointer: coarse)").matches}
           />
           <input
             ref={pictureInput}

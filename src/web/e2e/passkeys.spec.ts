@@ -51,7 +51,7 @@ test("someone adds a passkey when they join, then signs in with it", async ({
   await offer.getByRole("button", { name: "Add a passkey" }).click();
   const added = page.getByRole("dialog", { name: "Passkey added" });
   await expect(added).toBeVisible();
-  await added.getByRole("button", { name: "Done" }).click();
+  await added.getByRole("button", { name: "Close dialog" }).click();
 
   // Signed out, the passkey signs them in, with no address asked for.
   await page.getByRole("button", { name: "Menu" }).click();

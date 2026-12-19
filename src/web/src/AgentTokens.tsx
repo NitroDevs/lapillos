@@ -96,11 +96,7 @@ export function AgentTokens() {
           onCancel={() => setMaking(false)}
         />
       ) : (
-        !made && (
-          <button className="quiet" onClick={() => setMaking(true)}>
-            Make a token
-          </button>
-        )
+        !made && <button onClick={() => setMaking(true)}>Make a token</button>
       )}
     </section>
   );
