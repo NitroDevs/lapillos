@@ -70,7 +70,7 @@ public sealed class WayBetweenTests
     }
 
     [Fact]
-    public void A_stone_is_never_given_personal_text_from_where_it_ends()
+    public void A_stone_is_never_given_text_from_where_it_ends_that_the_map_in_memory_holds()
     {
         var journey = KnowledgeJourney.Start("Tom Hanks", People.Owner, Now);
         journey.AddSection(journey.Root, "Tom Hanks is an actor.", "scripted", Now);
@@ -82,6 +82,9 @@ public sealed class WayBetweenTests
 
         var told = journey.RequestFor(stones[0], RequestKind.Explore).Bridge!;
 
-        Assert.Equal("A sitcom set in Mayberry.", told.NextText);
+        // The map in memory may hold Sections without their Passages, so the text is read from the database when the
+        // stone is written, leaving out what is personal by its Section, its Passage or its Source.
+        Assert.Null(told.NextText);
+        Assert.Null(told.BeforeText);
     }
 }

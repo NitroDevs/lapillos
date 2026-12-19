@@ -578,8 +578,8 @@ public partial class JourneyWriter(
     }
 
     /// <summary>
-    /// The explored stone before a Bridge stone being written, whose text the request still lacks because only the
-    /// Concept being written has its text loaded. Nothing for a Concept on no Bridge.
+    /// The explored stone before a Bridge stone being written, whose text the request still lacks: it is read from the
+    /// database, with its Passages, so that personal text stays out. Nothing for a Concept on no Bridge.
     /// </summary>
     private static int? BeforeOf(Concept concept, ConceptRequest request) =>
         request.Bridge is { BeforeText: null } && concept.Parent is { ExploredAt: not null } parent ? parent.Id : null;
@@ -609,19 +609,23 @@ public partial class JourneyWriter(
 
     /// <summary>
     /// The start of a Concept's text, trimmed for a stone beside it on a Bridge, or nothing when it has none. A personal
-    /// Section, or one with a personal Passage, is left out: the stone's own text is public, and could repeat it.
+    /// Section, or one citing a Passage whose text is kept back, is left out: the stone's own text is public, and could
+    /// repeat it.
     /// </summary>
     private async Task<string?> TextOfAsync(Guid journeyId, Guid personId, int conceptId)
     {
         await using var scope = scopes.CreateAsyncScope();
-        var texts = await scope.ServiceProvider.GetRequiredService<LapillosDb>().Journeys
+        var sections = await scope.ServiceProvider.GetRequiredService<LapillosDb>().Journeys
             .Allowing(personId, JourneyAccess.Edit).Where(j => j.Id == journeyId)
             .SelectMany(j => j.Concepts).Where(c => c.Id == conceptId)
             .SelectMany(c => c.Sections)
-            .Where(s => s.Visibility != Visibility.Personal && !s.Passages.Any(p => p.Visibility == Visibility.Personal))
-            .OrderBy(s => s.Position).Select(s => s.Text)
+            .Where(s => s.Visibility != Visibility.Personal)
+            .Include(s => s.Passages)
+            .OrderBy(s => s.Position)
             .ToListAsync();
-        return texts.Count == 0 ? null : KnowledgeJourney.Trimmed(string.Join("\n\n", texts), KnowledgeJourney.NeighbourText);
+        // A Passage is personal by its Source as well as by its own field, as on a public link.
+        List<string> shared = [.. sections.Where(s => !s.Passages.Any(p => p.KeptBack())).Select(s => s.Text)];
+        return shared.Count == 0 ? null : KnowledgeJourney.Trimmed(string.Join("\n\n", shared), KnowledgeJourney.NeighbourText);
     }
 
     /// <param name="personId">Who asked: the owner, or anyone the journey is shared with to edit.</param>

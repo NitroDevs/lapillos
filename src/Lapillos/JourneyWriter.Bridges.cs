@@ -66,14 +66,31 @@ public record LooseTopicView(Guid Id, string Name, string? Why, string? Reader, 
 /// </param>
 /// <param name="ToLabel">The label of its last Hop, the closing Cross-link, while it has one.</param>
 /// <param name="Why">The reader's steer for a Bridge between two Concepts, if they gave one.</param>
+/// <param name="RemovesConcepts">
+/// While it isn't cemented, how many Concepts removing or replacing it deletes: its stones, what grew from them, and the
+/// stones of every other Bridge not yet cemented that ends among them, and so on. Empty once it is cemented.
+/// </param>
+/// <param name="RemovesBridges">
+/// While it isn't cemented, how many other Bridges go with it, for the reader to be warned before removing or replacing
+/// it. Empty once it is cemented.
+/// </param>
 public record BridgeView(
     Guid Id, string FromId, Guid? ReaderId, string? Reader,
     [property: System.Text.Json.Serialization.JsonConverter(typeof(CamelCaseEnum<BridgeReach>))] BridgeReach Reach,
-    DateTime CreatedAt, bool Cemented, bool Writing, string? ToId = null, string? ToLabel = null, string? Why = null)
+    DateTime CreatedAt, bool Cemented, bool Writing, string? ToId = null, string? ToLabel = null, string? Why = null,
+    int? RemovesConcepts = null, int? RemovesBridges = null)
 {
-    public static BridgeView Of(KnowledgeJourney journey, Bridge b) =>
-        new(b.Id, View.Id(b.From), b.PersonId, b.Reader, b.Reach, b.CreatedAt, journey.IsCemented(b), b.IsWriting,
-            b.To is { } to ? View.Id(to) : null, journey.ClosingLinkOf(b)?.Label, b.Why);
+    /// <param name="index">The map's links, made once for all of its Bridges.</param>
+    public static BridgeView Of(KnowledgeJourney journey, Bridge b, RemovalIndex? index = null)
+    {
+        bool cemented = journey.IsCemented(b);
+        var going = !cemented && journey.StonesOf(b) is [var first, ..]
+            ? KnowledgeJourney.RemovalOf(first, index ?? new RemovalIndex(journey)).Going
+            : null;
+        return new(b.Id, View.Id(b.From), b.PersonId, b.Reader, b.Reach, b.CreatedAt, cemented, b.IsWriting,
+            b.To is { } to ? View.Id(to) : null, journey.ClosingLinkOf(b)?.Label, b.Why, going?.Count,
+            going?.Where(c => c.BridgeId is not null && c.BridgeId != b.Id).Select(c => c.BridgeId).Distinct().Count());
+    }
 }
 
 public partial class JourneyWriter
@@ -510,7 +527,11 @@ public partial class JourneyWriter
             var (stones, closing) = journey.AddBridgeBetween(bridge, hops, DateTime.UtcNow);
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
-            return (new BridgedEvent(bridge.Id, [.. stones.Select(View.Of)], replacingId, View.Of(closing)), null);
+            return (new BridgedEvent(bridge.Id, [.. stones.Select(View.Of)], replacingId, View.Of(closing))
+            {
+                Deleted = [.. going.Select(View.Id)],
+                Returned = [.. going.Where(c => c.LooseTopicId is not null).Select(c => c.LooseTopicId!.Value)],
+            }, null);
         }
         finally
         {
@@ -733,7 +754,12 @@ public partial class JourneyWriter
             var stones = journey.AddBridge(bridge, hops, loose, DateTime.UtcNow);
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
-            return (new BridgedEvent(bridge.Id, [.. stones.Select(View.Of)], replacingId), null);
+            return (new BridgedEvent(bridge.Id, [.. stones.Select(View.Of)], replacingId)
+            {
+                Deleted = [.. going.Select(View.Id)],
+                // The Loose topic the new Bridge ends on went back to the tray and straight out of it again.
+                Returned = [.. going.Where(c => c.LooseTopicId is { } id && id != looseId).Select(c => c.LooseTopicId!.Value)],
+            }, null);
         }
         finally
         {
@@ -927,52 +953,25 @@ public partial class JourneyWriter
     }
 
     /// <summary>
-    /// What goes when <paramref name="top"/> goes: its branch, and each Bridge not yet cemented that ends on what goes,
-    /// since it would lead nowhere, with its stones and what grew from them, and so on until none is left. Busy when any of
-    /// it is being written or a Bridge is being made from or to it, when a Bridge whose stones are in it is being written,
-    /// since its next stone may start at any moment, or when a stone of a Bridge that ends on it is being written: that
-    /// Bridge is cemented as soon as its first stone is, and needs where it ends to the last.
+    /// What goes when <paramref name="top"/> goes, as <see cref="KnowledgeJourney.RemovalOf"/> finds it, and whether it
+    /// is busy: when any of it is being written or a Bridge is being made from or to it, when a Bridge whose stones are in
+    /// it is being written, since its next stone may start at any moment, or when a stone of a Bridge that ends on it is
+    /// being written: that Bridge is cemented as soon as its first stone is, and needs where it ends to the last.
     /// </summary>
     /// <returns>What goes, <paramref name="top"/> first.</returns>
     private (List<Concept> Going, bool Busy) RemovalOf(KnowledgeJourney journey, Concept top)
     {
-        // Looked up once, so that a long chain of Bridges costs no more than the map.
-        var children = journey.Concepts.Where(c => c.Parent is not null).ToLookup(c => c.Parent!);
-        var ending = journey.Bridges.Where(b => b.To is not null).ToLookup(b => b.To!);
-        var stones = journey.Concepts.Where(c => c.BridgeId is not null).ToLookup(c => c.BridgeId!.Value);
-        List<Concept> going = [top];
-        var seen = new HashSet<Concept> { top };
-        var queue = new Queue<Concept>([top]);
-        List<Bridge> endingIn = [];
-        while (queue.TryDequeue(out var c))
-        {
-            var next = children[c].ToList();
-            foreach (var bridge in ending[c])
-            {
-                endingIn.Add(bridge);
-                var its = stones[bridge.Id].ToList();
-                if (!its.Exists(s => s.Status != ExplorationStatus.Unexplored) && its.Find(s => s.Parent == bridge.From) is { } first)
-                {
-                    next.Add(first);
-                }
-            }
-
-            foreach (var n in next.Where(seen.Add))
-            {
-                going.Add(n);
-                queue.Enqueue(n);
-            }
-        }
-
+        var index = new RemovalIndex(journey);
+        var (going, endingIn) = KnowledgeJourney.RemovalOf(top, index);
         bool busy = going.Exists(c => _writing.ContainsKey(c.Id) || _bridging.Values.Contains(c.Id) || _bridgingTo.Values.Contains(c.Id)
                 || (c.BridgeId is { } bridgeId && _bridgeWriting.ContainsKey(bridgeId)))
-            || endingIn.Exists(b => _bridgeWriting.ContainsKey(b.Id) || stones[b.Id].Any(s => _writing.ContainsKey(s.Id)));
+            || endingIn.Exists(b => _bridgeWriting.ContainsKey(b.Id) || index.Stones[b.Id].Any(s => _writing.ContainsKey(s.Id)));
         return (going, busy);
     }
 
     /// <summary>
     /// Deletes Concepts for good, in the transaction under way: they leave search, each Person's place among them moves
-    /// to the nearest Concept above it that stays, and their Sections, Cross-links, highlights and Visits go with them, by
+    /// to the nearest Concept above it that stays, by one update for each such Concept that someone is reading below, and their Sections, Cross-links, highlights and Visits go with them, by
     /// the database's cascading deletes. A Loose topic among them goes back to the tray, and a Bridge left with no stones
     /// goes. A Bridge between two Concepts whose closing Cross-link, from its last stone, went no longer ends on a Concept.
     /// </summary>
@@ -981,9 +980,14 @@ public partial class JourneyWriter
         var gone = going.ToHashSet();
         List<int> ids = [.. going.Select(c => c.Id)];
         await db.RemoveFromSearchAsync(ids);
-        foreach (var place in going.GroupBy(c =>
+        // Only the places someone is reading at move, each group by one update, however many Concepts go.
+        var byId = going.ToDictionary(c => c.Id);
+        var read = await db.Set<JourneyReading>()
+            .Where(r => EF.Property<Guid>(r, "JourneyId") == journeyId && ids.Contains(r.ConceptId))
+            .Select(r => r.ConceptId).Distinct().ToListAsync();
+        foreach (var place in read.GroupBy(id =>
         {
-            var at = c;
+            var at = byId[id];
             while (gone.Contains(at) && at.Parent is { } up)
             {
                 at = up;
@@ -992,11 +996,12 @@ public partial class JourneyWriter
             return at.Id;
         }))
         {
-            List<int> here = [.. place.Select(c => c.Id)];
+            List<int> here = [.. place];
             await db.Set<JourneyReading>()
                 .Where(r => EF.Property<Guid>(r, "JourneyId") == journeyId && here.Contains(r.ConceptId))
                 .ExecuteUpdateAsync(r => r.SetProperty(x => x.ConceptId, place.Key));
         }
+
         await db.Journeys.Where(j => j.Id == journeyId).ExecuteUpdateAsync(j => j.SetProperty(x => x.UpdatedAt, DateTime.UtcNow));
         await db.Set<Concept>().Where(c => ids.Contains(c.Id)).ExecuteDeleteAsync();
         await db.Set<Bridge>()

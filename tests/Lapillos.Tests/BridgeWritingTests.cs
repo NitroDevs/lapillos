@@ -46,7 +46,8 @@ public sealed class BridgeWritingTests : IDisposable
         var first = journey.RequestFor(tephra, RequestKind.Explore).Bridge;
         var last = journey.RequestFor(magma, RequestKind.Refresh).Bridge;
 
-        Assert.Equal(new BridgeNeighbours("Lava", "throws out", "Magma chamber", "comes from", "Magma chamber", "Where it waits", "Lava is molten rock."), first);
+        // The text beside it is read from the database when it is written, where every Passage can be seen.
+        Assert.Equal(new BridgeNeighbours("Lava", "throws out", "Magma chamber", "comes from", "Magma chamber", "Where it waits", null), first);
         // The Loose topic ends the Bridge, and the stone before it isn't written yet.
         Assert.Equal(new BridgeNeighbours("Tephra", "comes from", null, null, "Magma chamber", "Where it waits", null), last);
         // Only writing the Concept's own text keeps the Bridge in mind.
@@ -55,7 +56,7 @@ public sealed class BridgeWritingTests : IDisposable
     }
 
     [Fact]
-    public void The_last_stone_of_a_Bridge_between_two_Concepts_leads_on_to_where_it_ends_and_knows_its_text()
+    public void The_last_stone_of_a_Bridge_between_two_Concepts_leads_on_to_where_it_ends()
     {
         var journey = KnowledgeJourney.Start("Tom Hanks", People.Owner, Now);
         journey.AddSection(journey.Root, "Tom Hanks is an actor.", "scripted", Now);
@@ -70,7 +71,7 @@ public sealed class BridgeWritingTests : IDisposable
         Assert.Same(closing, journey.ClosingLinkOf(bridge));
         Assert.Equal(
             new BridgeNeighbours("Tom Hanks", "starred in", "The Andy Griffith Show", "was directed by an actor from", "The Andy Griffith Show",
-                "through his directing", "Tom Hanks is an actor.", "A sitcom set in Mayberry.", EndsOnMap: true),
+                "through his directing", null, EndsOnMap: true),
             journey.RequestFor(stone, RequestKind.Explore).Bridge);
     }
 
@@ -215,6 +216,84 @@ public sealed class BridgeWritingTests : IDisposable
     }
 
     [Fact]
+    public async Task A_stone_is_not_given_text_beside_it_that_cites_a_personal_Source_whatever_its_Passages_say()
+    {
+        var model = new Model();
+        var writer = Writer(model);
+        var (id, tephra, _) = await BridgedAsync(writer);
+        using (var scope = services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            var journey = (await db.FindJourneyAsync(id, People.Owner, RootIdOf(db, id), JourneyAccess.Edit))!;
+            // As a Zotero Passage imported from a file before version 27 is: marked public, from a personal Source.
+            journey.AddSection(journey.Root, "From my own notes on lava.[1]", "scripted", Now,
+                cited: [new Passage(1, "My notes", null, "Lava notes.", null, Now) { SourceId = ZoteroSource.Id, Visibility = Visibility.Public }]);
+            journey.AddSection(journey.Root, "Lava cools into basalt.[1]", "scripted", Now,
+                cited: [new Passage(1, "Lava", null, "Lava cools.", null, Now) { SourceId = WikipediaSource.Id }]);
+            await db.SaveChangesAsync();
+        }
+
+        await Finish(await writer.AskAsync(id, People.Owner, tephra, RequestKind.Explore));
+
+        string input = model.Inputs.Single(i => i.Contains("Concept: Tephra\n", StringComparison.Ordinal));
+        Assert.Contains("Lava cools into basalt.", input);
+        Assert.DoesNotContain("my own notes", input);
+    }
+
+    private static int RootIdOf(LapillosDb db, Guid id) =>
+        db.Journeys.Where(j => j.Id == id).SelectMany(j => j.Concepts).Where(c => c.Parent == null).Select(c => c.Id).Single();
+
+    [Fact]
+    public async Task What_a_Bridge_from_elsewhere_is_being_planned_to_or_written_toward_cannot_go_until_it_is_done()
+    {
+        var model = new Model();
+        var writer = Writer(model);
+        var started = await writer.StartAsync("Lava", People.Owner);
+        await Finish(await writer.AskAsync(started.Id, People.Owner, started.Root.Id, RequestKind.Explore));
+        int obsidian = (await writer.FindAsync(started.Id, People.Owner))!.Concepts.Single(c => c.Name == "Obsidian").Id;
+        await Finish(await writer.AskAsync(started.Id, People.Owner, obsidian, RequestKind.Explore));
+        using (var scope = services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            var journey = (await db.FindJourneyAsync(started.Id, People.Owner, need: JourneyAccess.Edit))!;
+            var to = journey.Concepts.Single(c => c.Id == obsidian);
+            journey.AddSection(to, "My notes on my obsidian knife.", "scripted", Now, visibility: Visibility.Personal);
+            journey.AddBridgeBetween(new Bridge(BridgeReach.Close, Now) { From = journey.Root, To = to, PersonId = People.Owner },
+                [new("Tephra", "throws out", "w"), new("Obsidian", "cools into", "w")], Now);
+            await db.SaveChangesAsync();
+        }
+
+        // While a Bridge that ends on Obsidian is written, Obsidian stays: the Bridge needs where it ends to the last.
+        var gate = new TaskCompletionSource();
+        model.Gate = gate.Task;
+        model.Inputs.Clear();
+        var writing = await writer.WriteBridgeAsync(started.Id, People.Owner, BridgeOf(writer, started.Id), "Ada");
+        await WaitAsync(() => model.Inputs.Count > 0);
+        Assert.Equal(JourneyWriter.ConceptDeleted.Busy, (await writer.DeleteConceptAsync(started.Id, People.Owner, obsidian)).Result);
+        gate.SetResult();
+        await Finish(writing);
+        // Its last stone was given Obsidian's text from the database, without what is personal.
+        string last = model.Inputs.Single(i => i.Contains("Concept: Tephra\n", StringComparison.Ordinal));
+        Assert.Contains("Written about Obsidian.", last);
+        Assert.DoesNotContain("obsidian knife", last);
+
+        // While another Bridge to Obsidian is being planned, Obsidian stays too.
+        var plan = new TaskCompletionSource();
+        model.PlanGate = plan.Task;
+        int asked = model.JsonAsked;
+        var planning = await writer.BridgeBetweenAsync(started.Id, People.Owner, started.Root.Id, obsidian, BridgeReach.Close, null, null, "Ada");
+        await WaitAsync(() => model.JsonAsked > asked);
+        Assert.Equal(JourneyWriter.ConceptDeleted.Busy, (await writer.DeleteConceptAsync(started.Id, People.Owner, obsidian)).Result);
+        plan.SetResult();
+        await Finish(planning.Events!);
+
+        // Once both are done, it can go, and the Bridge that ended on it, cemented now, stays with nowhere to end.
+        Assert.Equal(JourneyWriter.ConceptDeleted.Done, (await writer.DeleteConceptAsync(started.Id, People.Owner, obsidian)).Result);
+        var after = (await writer.FindAsync(started.Id, People.Owner))!;
+        Assert.Null(Assert.Single(after.Bridges).To);
+    }
+
+    [Fact]
     public async Task A_stone_being_explored_already_is_refused_until_it_is_written()
     {
         var gate = new TaskCompletionSource();
@@ -355,8 +434,16 @@ public sealed class BridgeWritingTests : IDisposable
             yield return $"Written about {concept}.";
         }
 
-        public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct) =>
-            Task.FromResult(Connections(topics: ["Basalt", "Obsidian", "Pumice", "Scoria"]));
+        /// <summary>Holds back every answer in JSON from here on, such as a Bridge's plan, until it completes.</summary>
+        public Task PlanGate { get; set; } = Task.CompletedTask;
+        public int JsonAsked;
+
+        public async Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct)
+        {
+            Interlocked.Increment(ref JsonAsked);
+            await PlanGate;
+            return Connections(topics: ["Basalt", "Obsidian", "Pumice", "Scoria"]);
+        }
 
         public Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, CancellationToken ct) =>
             throw new NotSupportedException();

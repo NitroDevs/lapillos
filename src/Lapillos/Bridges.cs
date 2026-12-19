@@ -119,12 +119,48 @@ public partial class KnowledgeJourney
     public bool IsCemented(Bridge bridge) =>
         StonesOf(bridge).Exists(c => c.Status != ExplorationStatus.Unexplored);
 
+    /// <summary>
+    /// What goes when <paramref name="top"/> goes: its branch, and each Bridge not yet cemented that ends on what goes,
+    /// since it would lead nowhere, with its stones and what grew from them, and so on until none is left.
+    /// </summary>
+    /// <param name="index">The map's links, which a caller looking at many Concepts makes once.</param>
+    /// <returns>What goes, <paramref name="top"/> first, and every Bridge that ends on it, cemented or not.</returns>
+    public static (List<Concept> Going, List<Bridge> EndingIn) RemovalOf(Concept top, RemovalIndex index)
+    {
+        List<Concept> going = [top];
+        var seen = new HashSet<Concept> { top };
+        var queue = new Queue<Concept>([top]);
+        List<Bridge> endingIn = [];
+        while (queue.TryDequeue(out var c))
+        {
+            var next = index.Children[c].ToList();
+            foreach (var bridge in index.Ending[c])
+            {
+                endingIn.Add(bridge);
+                var its = index.Stones[bridge.Id].ToList();
+                if (!its.Exists(s => s.Status != ExplorationStatus.Unexplored) && its.Find(s => s.Parent == bridge.From) is { } first)
+                {
+                    next.Add(first);
+                }
+            }
+
+            foreach (var n in next.Where(seen.Add))
+            {
+                going.Add(n);
+                queue.Enqueue(n);
+            }
+        }
+
+        return (going, endingIn);
+    }
+
     /// <summary>How much of the stone before's text a stone being written is given: enough to pick up its thread.</summary>
     public const int NeighbourText = 1500;
 
     /// <summary>
     /// Where a stone stands on its Bridge, its Loose topic included: the Hop into it, the Hop out of it, and the Loose
-    /// topic the Bridge ends on. Nothing for a Concept on no Bridge.
+    /// topic the Bridge ends on. Nothing for a Concept on no Bridge. The text beside it is left out: the writer reads it
+    /// from the database with every Section's Passages, where it can tell what is personal.
     /// </summary>
     public BridgeNeighbours? NeighboursOf(Concept stone)
     {
@@ -135,29 +171,16 @@ public partial class KnowledgeJourney
         }
 
         var next = ChildrenOf(stone).FirstOrDefault(c => c.BridgeId == bridgeId);
-        string? text = TextOf(before);
         if (bridge.To is { } to)
         {
             // Between two Concepts: the last stone leads on to the Concept the Bridge ends on, by its closing Cross-link.
             var closing = next is null ? ClosingLinkOf(bridge) : null;
-            return new(before.Name, stone.HopLabel, next?.Name ?? to.Name, next?.HopLabel ?? closing?.Label, to.Name, bridge.Why, text,
-                next is null ? TextOf(to) : null, EndsOnMap: true);
+            return new(before.Name, stone.HopLabel, next?.Name ?? to.Name, next?.HopLabel ?? closing?.Label, to.Name, bridge.Why,
+                BeforeText: null, EndsOnMap: true);
         }
 
         var loose = last.LooseTopicId is { } looseId ? LooseTopics.Find(l => l.Id == looseId) : null;
-        return new(before.Name, stone.HopLabel, next?.Name, next?.HopLabel, last.Name, loose?.Why, text);
-    }
-
-    /// <summary>
-    /// The start of an explored Concept's text, for a stone beside it on a Bridge, or nothing when it has none. A personal
-    /// Section, or one with a personal Passage, is left out: the stone's own text is public, and could repeat it.
-    /// </summary>
-    private static string? TextOf(Concept concept)
-    {
-        var shared = concept.Sections
-            .Where(s => s.Visibility != Visibility.Personal && !s.Passages.Any(p => p.Visibility == Visibility.Personal))
-            .OrderBy(s => s.Position).Select(s => s.Text).ToList();
-        return concept.ExploredAt is null || shared.Count == 0 ? null : Trimmed(string.Join("\n\n", shared), NeighbourText);
+        return new(before.Name, stone.HopLabel, next?.Name, next?.HopLabel, last.Name, loose?.Why, BeforeText: null);
     }
 
     /// <summary>The start of a text, cut at the last paragraph or sentence that fits, or at a word.</summary>
@@ -207,6 +230,22 @@ public partial class KnowledgeJourney
         UpdatedAt = now;
         return stones;
     }
+}
+
+/// <summary>
+/// A map's links looked up once, so that finding what a removal takes costs no more than the map, however long a chain of
+/// Bridges it follows, and however many Bridges are looked at.
+/// </summary>
+public sealed class RemovalIndex(KnowledgeJourney journey)
+{
+    /// <summary>Each Concept's children.</summary>
+    public ILookup<Concept, Concept> Children { get; } = journey.Concepts.Where(c => c.Parent is not null).ToLookup(c => c.Parent!);
+
+    /// <summary>The Bridges between two Concepts that end on each Concept.</summary>
+    public ILookup<Concept, Bridge> Ending { get; } = journey.Bridges.Where(b => b.To is not null).ToLookup(b => b.To!);
+
+    /// <summary>Each Bridge's stones.</summary>
+    public ILookup<Guid, Concept> Stones { get; } = journey.Concepts.Where(c => c.BridgeId is not null).ToLookup(c => c.BridgeId!.Value);
 }
 
 /// <summary>
