@@ -32,6 +32,16 @@ async function asAdas(page: Page, access: "read" | "edit") {
   });
 }
 
+test("a shared journey keeps the menu on a phone screen", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await startJourney(page, `Basalt ${unique()}`);
+  await asAdas(page, "edit");
+  await page.reload();
+  await expect(page.getByText("Ada’s journey, shared to add to")).toBeVisible();
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await expect(menu(page)).toBeInViewport({ ratio: 1 });
+});
+
 test("a journey shared to read can be read, and nothing more", async ({
   page,
 }) => {

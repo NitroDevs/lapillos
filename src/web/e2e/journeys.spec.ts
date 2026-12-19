@@ -763,6 +763,16 @@ test.describe("on a phone", () => {
     isMobile: true,
   });
 
+  test("the start heading clears the masthead on a short phone", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.goto("/");
+    const header = (await page.locator(".start .masthead").boundingBox())!;
+    const heading = (await page.locator(".start h1").boundingBox())!;
+    expect(heading.y).toBeGreaterThanOrEqual(header.y + header.height);
+  });
+
   test("the library narrows by subject", async ({ page }) => {
     const root = `Geyser ${unique()}`;
     await startJourney(page, root);
@@ -859,6 +869,7 @@ test.describe("on a phone", () => {
       .tap();
     await expectReading(page, "Obsidian");
     await expectOnScreen(card(page));
+    await expect(page.locator(".stone + .for-later:visible")).toHaveCount(0);
     await page.screenshot({ path: test.info().outputPath("phone-topic.png") });
 
     await page.getByRole("button", { name: "Map", exact: true }).tap();
@@ -866,6 +877,14 @@ test.describe("on a phone", () => {
     const pebble = page.locator("button.pebble", { hasText: "Obsidian" });
     await expectOnScreen(pebble);
     await expectOnScreen(page.getByRole("navigation", { name: "Map" }));
+    for (const control of await page
+      .locator(".toolbar :is(button, label)")
+      .all()) {
+      await expectOnScreen(control);
+      expect(
+        await control.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
+    }
     await page.getByRole("checkbox", { name: "Age" }).check();
     await expect(pebble.getByText("Explored just now")).toHaveCSS(
       "opacity",
