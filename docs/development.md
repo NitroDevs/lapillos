@@ -135,8 +135,9 @@ npm --prefix src/web run e2e
 The test of the content security policy runs against the built web app, which the server on port 5180 serves. Run
 `npm --prefix src/web run build` first, or that test is skipped.
 
-GitHub Actions runs every check, these included, on each push to any branch and on pull requests. Each run keeps the Playwright report
-and screenshots as an artifact named `playwright`.
+GitHub Actions runs every check, these included, on each pull request, each push to `main`, and by hand from the Checks
+workflow's "Run workflow" button (`workflow_dispatch`), for a branch with no pull request. Each run keeps the Playwright
+report and screenshots as an artifact named `playwright`.
 
 ### Checking the writing by hand
 

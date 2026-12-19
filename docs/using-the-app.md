@@ -647,7 +647,8 @@ carries an **Agent** mark on the map, as a topic you thought of carries Yours. A
 anyone's name.
 
 The journey's owner decides what a public link leaves out. A Section marked personal shows **Personal** above it, and
-each Section ends with **Keep this part personal** or **Make this part public**. A Passage's note ends the same way, with
+each Section ends with **Hide section from public links** or **Show section on public links**. This also affects
+repository exports and agents without access to personal text. A Passage's note ends with
 **Keep it personal** or **Make it public**: a public link keeps a personal Passage's title, not its text. A Passage from
 your own library is personal whatever it is marked, and its note says so. An agent marks each Section and Passage it
 writes; one it marks personal stays so until you make it public.
