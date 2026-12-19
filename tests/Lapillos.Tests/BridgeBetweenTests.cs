@@ -357,6 +357,8 @@ public sealed class BridgeBetweenTests : IAsyncDisposable
         Assert.DoesNotContain(before.GetProperty("concepts").EnumerateArray(),
             c => stones.Contains(c.GetProperty("id").GetString()!) || c.GetProperty("id").GetString() == agents);
         Assert.Empty(before.GetProperty("crossLinks").EnumerateArray());
+        // Nor can its text be read by its id.
+        Assert.Empty((await GetJsonAsync(anyone, $"/api/public/{token}/concepts/{agents}/sections")).EnumerateArray());
 
         await ExploreAsync(app.Client, id, stones[0]);
         var after = await GetJsonAsync(anyone, $"/api/public/{token}");
@@ -364,6 +366,8 @@ public sealed class BridgeBetweenTests : IAsyncDisposable
         Assert.Subset(after.GetProperty("concepts").EnumerateArray().Select(c => c.GetProperty("id").GetString()!).ToHashSet(), stones.ToHashSet());
         var closing = Assert.Single(after.GetProperty("crossLinks").EnumerateArray());
         Assert.Equal((stones[^1], pumice), (closing.GetProperty("from").GetString(), closing.GetProperty("to").GetString()));
+        // Cemented, the agent's topic shows, with its text.
+        Assert.NotEmpty((await GetJsonAsync(anyone, $"/api/public/{token}/concepts/{agents}/sections")).EnumerateArray());
     }
 
     [Fact]

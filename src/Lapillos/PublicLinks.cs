@@ -188,9 +188,16 @@ public static class PublicLinks
         open.MapGet("{token}/concepts/{conceptId}/sections", async (
             string token, string conceptId, HttpContext http, LapillosDb db, CancellationToken ct) =>
         {
-            if (!Tokens.LooksLikeOne(token) || !await Find(db, token).AnyAsync(ct))
+            if (await MapAsync(db, token, ct) is not { } map)
             {
                 return Unknown();
+            }
+
+            // Only a Concept the public map shows has its text read out, so that nothing it leaves out, such as what an
+            // agent wrote beneath a Bridge not yet cemented, can be read by its id.
+            if (!map.Concepts.Any(c => c.Id == conceptId))
+            {
+                return Tagged(http, new List<SectionView>());
             }
 
             int id = JourneyEndpoints.IdOf(conceptId);
