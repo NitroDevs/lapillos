@@ -1184,12 +1184,14 @@ const Section = memo(function Section({
           disabled={marking}
           title={
             personal
-              ? "A public link shows this part again"
-              : "A public link leaves this part out"
+              ? "Include the section above in public links, repository exports and agent access."
+              : "Mark the section above personal. Public links, repository exports and agents without personal access leave it out."
           }
           onClick={() => void mark(personal ? "public" : "personal")}
         >
-          {personal ? "Make this part public" : "Keep this part personal"}
+          {personal
+            ? "Show section on public links"
+            : "Hide section from public links"}
         </button>
       )}
       {markProblem && (

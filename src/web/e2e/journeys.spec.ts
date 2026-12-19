@@ -894,9 +894,18 @@ test.describe("on a phone", () => {
     const related = card(page).getByRole("navigation", {
       name: "Related topics",
     });
-    await related
-      .getByRole("button", { name: "Explore Pumice for later" })
-      .tap();
+    const later = related.getByRole("button", {
+      name: "Explore Pumice for later",
+    });
+    const topic = related.getByRole("button", { name: /^Pumice/ });
+    await later.scrollIntoViewIfNeeded();
+    const bounds = (await topic.boundingBox())!;
+    expect((await later.boundingBox())!.x).toBeCloseTo(
+      bounds.x + bounds.width,
+      0,
+    );
+    await page.screenshot({ path: test.info().outputPath("phone-topics.png") });
+    await later.tap();
     await expect(
       related.getByRole("button", { name: /^Pumice/ }),
     ).toContainText("Ready to read");

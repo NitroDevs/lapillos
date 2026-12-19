@@ -2825,22 +2825,33 @@ button:disabled {
 }
 .topics div {
   display: flex;
-  gap: 8px;
   margin-bottom: 8px;
+  border-radius: 20px 24px 18px 22px;
+  background: #e6e9e2;
 }
 .topics button {
   flex: 1;
-  padding: 10px 18px 12px;
-  border-radius: 20px 24px 18px 22px;
-  background: #e6e9e2;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 10px 16px 12px;
+  border-radius: inherit;
   font-size: 14px;
   line-height: 1.4;
   text-align: left;
 }
+.topics button:first-child:not(:only-child) {
+  border-radius: 20px 0 0 22px;
+}
 .topics .for-later {
   flex: none;
-  padding: 10px 16px;
+  padding: 10px 12px;
+  border-left: 1px solid #b4bdb1;
+  border-radius: 0 24px 18px 0;
+  color: var(--link);
   font-weight: 650;
+}
+.topics button:not([aria-disabled]):hover {
+  background: #dce2d8;
 }
 .topics b {
   color: var(--ember);
