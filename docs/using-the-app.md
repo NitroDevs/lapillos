@@ -485,9 +485,9 @@ A journey has `looseTopics`, its tray: the Loose topics no Concept points at, ol
 stones is no longer Unexplored, `writing`, true while Write the bridge runs for it, and, while it isn't cemented,
 `removesConcepts` and `removesBridges`: how many Concepts removing or replacing it deletes, and how many other Bridges go
 with it, for a warning before Remove or Try another (both empty once cemented). Removing a Concept takes each Bridge not
-yet cemented that ends on what goes, with its stones, and so on. A Bridge can only end on an explored Concept, and
-exploring a stone cements its Bridge, so removing a Bridge that isn't cemented takes no other Bridge today and
-`removesBridges` is 0; deleting an explored Concept is what takes Bridges from elsewhere. A Concept on a Bridge has
+yet cemented that ends on what goes, with its stones, and so on. A Bridge ends only on an explored Concept, and exploring
+a stone cements its Bridge, so another Bridge goes with one not yet cemented only when it ends on a topic an agent
+explored beneath that Bridge's stones. A Concept on a Bridge has
 `bridgeId` and `hopLabel` (how the stone before leads to it), and the Loose topic at its end `looseTopicId` too, with
 `origin` `Bridge` or `Loose`. Replay's history has `bridged`: each stone, `{ conceptId, bridgeId, at }`, when its Bridge
 was made.
@@ -516,7 +516,8 @@ stones between the same two Concepts, so a pair may have several Bridges that sh
 one line of at most 80 characters, which way they'd like it to go, and each stone is written knowing it. Reach, caps,
 one more try, Write the bridge, cementing and removing work as for a Bridge to a Loose topic. Deleting the Concept it
 ends on takes a Bridge that isn't cemented with it; a cemented one stays, its stones on the map as any branch, with
-`toId` empty. A public link shows it once cemented, as any explored branch. In the journey's file it is a Bridge with
+`toId` empty. A public link shows it once cemented, as any explored branch, and until then shows neither it nor anything
+an agent wrote beneath its stones. In the journey's file it is a Bridge with
 `toId` and `why`; the Overview counts it as a pair, from its start to its end.
 
 Such a Bridge has `toId`, the Concept it ends on, `toLabel`, the closing Cross-link's label, and `why`, the steer.

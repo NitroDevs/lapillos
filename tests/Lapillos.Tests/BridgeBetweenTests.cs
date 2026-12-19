@@ -220,7 +220,7 @@ public sealed class BridgeBetweenTests : IAsyncDisposable
         var second = (await BridgeAsync(app.Client, id, new { from = pumice, to = firstStone, reach = "close" }))
             .Single(l => l.GetProperty("type").GetString() == "bridged");
         string secondStone = second.GetProperty("concepts")[0].GetProperty("id").GetString()!;
-        // Nothing can end on a stone not yet explored, so removing a Bridge not yet cemented takes no other Bridge.
+        // Nothing can end on a stone not yet explored.
         var onStone = await SendAsync(app.Client, HttpMethod.Post, $"/api/journeys/{id}/bridges", new { from = obsidian, to = secondStone });
         Assert.Equal("toInvalid", await CodeAsync(onStone));
         var bridges = (await GetJsonAsync(app.Client, $"/api/journeys/{id}")).GetProperty("bridges").EnumerateArray().ToList();
@@ -248,6 +248,32 @@ public sealed class BridgeBetweenTests : IAsyncDisposable
         Assert.Empty(await db.Set<CrossLink>().Where(l => EF.Property<Guid>(l, "JourneyId") == journeyId).ToListAsync());
         var journey = await GetJsonAsync(app.Client, $"/api/journeys/{id}");
         Assert.Equal(pumice, journey.GetProperty("lastReadId").GetString());
+    }
+
+    [Fact]
+    public async Task A_Bridge_ending_on_an_agents_topic_beneath_another_Bridges_stone_is_counted_and_goes_with_it()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, obsidian, pumice) = await TwoExploredAsync(app.Client);
+        var first = (await BridgeAsync(app.Client, id, new { from = obsidian, to = pumice, reach = "close" }))
+            .Single(l => l.GetProperty("type").GetString() == "bridged");
+        string firstId = first.GetProperty("bridgeId").GetString()!;
+        // An agent writes a topic beneath the first Bridge's stone without exploring the stone, so it stays uncemented.
+        string agents = await AgentTopicAsync(app, id, first.GetProperty("concepts")[0].GetProperty("id").GetString()!, "Volcanic glass");
+        var second = (await BridgeAsync(app.Client, id, new { from = pumice, to = agents, reach = "close" }))
+            .Single(l => l.GetProperty("type").GetString() == "bridged");
+
+        var firstView = (await GetJsonAsync(app.Client, $"/api/journeys/{id}")).GetProperty("bridges").EnumerateArray()
+            .Single(b => b.GetProperty("id").GetString() == firstId);
+        Assert.Equal((3, 1), (firstView.GetProperty("removesConcepts").GetInt32(), firstView.GetProperty("removesBridges").GetInt32()));
+
+        var another = (await BridgeAsync(app.Client, id, new { from = obsidian, to = pumice, reach = "close", replacing = firstId }))
+            .Single(l => l.GetProperty("type").GetString() == "bridged");
+
+        Assert.Equal(3, another.GetProperty("deleted").GetArrayLength());
+        Assert.Contains(second.GetProperty("concepts")[0].GetProperty("id").GetString(),
+            another.GetProperty("deleted").EnumerateArray().Select(d => d.GetString()));
+        Assert.Single((await GetJsonAsync(app.Client, $"/api/journeys/{id}")).GetProperty("bridges").EnumerateArray());
     }
 
     [Fact]
@@ -324,8 +350,12 @@ public sealed class BridgeBetweenTests : IAsyncDisposable
         var anyone = Anyone(app);
         string token = link[(link.LastIndexOf('/') + 1)..];
 
+        // An agent's explored topic beneath the last stone doesn't show it early, nor shows itself.
+        string agents = await AgentTopicAsync(app, id, stones[^1], "Volcanic glass");
+
         var before = await GetJsonAsync(anyone, $"/api/public/{token}");
-        Assert.DoesNotContain(before.GetProperty("concepts").EnumerateArray(), c => stones.Contains(c.GetProperty("id").GetString()!));
+        Assert.DoesNotContain(before.GetProperty("concepts").EnumerateArray(),
+            c => stones.Contains(c.GetProperty("id").GetString()!) || c.GetProperty("id").GetString() == agents);
         Assert.Empty(before.GetProperty("crossLinks").EnumerateArray());
 
         await ExploreAsync(app.Client, id, stones[0]);
@@ -362,6 +392,19 @@ public sealed class BridgeBetweenTests : IAsyncDisposable
         string token = logs.Newest("SetupLink")!.Split('#')[1];
         await GetJsonAsync(app.Client, "/api/invites/accept", new { token, name = "Ada", email = "ada@example.com" });
         return app;
+    }
+
+    /// <summary>An explored topic an agent writes beneath a Concept, as it may through the MCP server.</summary>
+    private static async Task<string> AgentTopicAsync(RunningApp app, string id, string parentId, string name)
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+        var journey = await db.Journeys.Include(j => j.Concepts).ThenInclude(c => c.Sections).SingleAsync(j => j.Id == Guid.Parse(id));
+        var parent = journey.Concepts.Single(c => View.Id(c) == parentId);
+        var topic = journey.AddByAgent(parent, name, "w", DateTime.UtcNow, "Ada", journey.OwnerId);
+        journey.AddSection(topic, $"{name} is written by an agent.", "agent", DateTime.UtcNow);
+        await db.SaveChangesAsync();
+        return View.Id(topic);
     }
 
     private HttpClient Anyone(RunningApp app)
