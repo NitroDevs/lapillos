@@ -81,16 +81,18 @@ calls its version something else.
 - Fly is deployed by hand, `fly deploy --ha=false` from a checkout of the tag, for now. A workflow that deploys when a
   tag is pushed, with a Fly token kept in GitHub, can come once releases are routine.
 - Every step from 28 stays in the build, so a release from any version since upgrades straight to the newest.
-- A guard is planned, not built: the server would hold a database whose newest migration in EF Core's history isn't the
-  one this build has for that version, which catches a database a branch build upgraded.
+- Before opening or upgrading a database from version 28 through the build's current version, the server compares
+  the full EF Core migration history with the migrations it expects for that version. If the history differs or
+  can't be read, the server holds the database unchanged, even with automatic deletion enabled. See
+  [Another build's migrations](../database-versions.md#another-builds-migrations).
 - No image is published. A home server checks out the newest tag and builds it, as now from `main`.
-- A branch's database is the branch's. A build of a branch that raises the version upgrades the database it is given,
-  and if the version is renumbered later, `main` would read that database as its own number with other tables. Run
-  branch builds on a database kept for it, such as `data/agent.db`, as AGENTS.md already says for agents, and never on
-  one you keep. The same for journey files exported from a branch build.
+- Give each branch its own database, such as `data/agent.db` for agents. A branch can upgrade the database it is
+  given. If `main` later uses that version number for different migrations, the
+  [startup guard](../database-versions.md#another-builds-migrations) holds the branch database. It can't undo
+  the upgrade. Keep journey files exported from branch builds separate too.
 - [Deploying](../deploying.md) and [Hosting at home](../hosting-at-home.md) change to deploy a tag, and the first release
   is the tag on the commit Fly runs now.
-- Going back a release is going back a version: an older build holds a newer database. Put the database set aside
+- When rolling back across a data version, an older build holds a newer database by default. Put the database set aside
   before the upgrade, `…-before-upgrade.db`, back in place with the older build, as in
   [Upgrades](../database-versions.md#upgrades).
 - A fix can't be released from an old tag on a branch of its own if it changes what is stored: its number would clash

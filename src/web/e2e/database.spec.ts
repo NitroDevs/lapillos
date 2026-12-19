@@ -15,6 +15,31 @@ const held = {
   replaced: null,
 };
 
+test("a migration mismatch explains how to keep using the database and offers the server details", async ({
+  page,
+}) => {
+  const message =
+    "Recorded 20261215000000_OtherBranch, expected 20261216012159_CreateJourneys.";
+  await page.route("**/api/database", (route) =>
+    route.fulfill({
+      json: {
+        ...held,
+        version: 28,
+        supportedVersion: 29,
+        problem: "otherMigrations",
+        message,
+      },
+    }),
+  );
+  await page.goto("/");
+  await expect(page.getByText(/Try opening it with that build/)).toBeVisible();
+  await page.getByText("Migration details").click();
+  await expect(page.getByText(message)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Download" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Keep it" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Delete it" })).toBeVisible();
+});
+
 test("a database the server cannot use is explained, and can be kept or deleted from the app", async ({
   page,
 }) => {

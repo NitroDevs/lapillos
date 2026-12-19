@@ -603,6 +603,101 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
     }
 
     [Fact]
+    public void The_database_on_Fly_records_the_migrations_this_build_has_for_the_first_kept_version()
+    {
+        // The database deployed on Fly is version 28, made by CreateJourneys, as Databases/v28.sql is: if the check of
+        // its migrations didn't let it through, the next deploy would hold.
+        Assert.Equal(["20261216012159_CreateJourneys"], DatabaseMigrations.Expected(DatabaseUpgrades.First));
+        Assert.Empty(DatabaseMigrations.Expected(DatabaseUpgrades.First - 1));
+        Assert.Equal(DatabaseMigrations.Ids.ToArray(), DatabaseMigrations.Expected(DataVersion.Current));
+    }
+
+    [Fact]
+    public async Task The_kept_database_of_the_first_kept_version_passes_the_check_of_its_migrations()
+    {
+        TestDatabases.Build(DatabaseUpgrades.First, Database);
+
+        var app = await StartAsync();
+
+        Assert.Equal("ready", (await StatusAsync(app)).GetProperty("state").GetString());
+        Assert.Contains("Lava", (await app.Client.GetFromJsonAsync<JsonElement>("/api/journeys")).GetRawText());
+    }
+
+    [Fact]
+    public async Task A_version_28_database_with_another_migration_is_held_before_any_upgrade()
+    {
+        TestDatabases.Build(28, Database);
+        Change(Database, "UPDATE __EFMigrationsHistory SET MigrationId = '20261215000000_OtherBranch'");
+        string before = Fingerprint();
+
+        var app = await StartAsync("--Database:WhenUnsupported", "Delete");
+
+        var status = await StatusAsync(app);
+        Assert.Equal("held", status.GetProperty("state").GetString());
+        Assert.Equal("otherMigrations", status.GetProperty("problem").GetString());
+        Assert.Equal(28, status.GetProperty("version").GetInt32());
+        Assert.Equal(before, Fingerprint());
+    }
+
+    [Theory]
+    // A branch's migration, as a build of a branch leaves it when its version is renumbered before it merges.
+    [InlineData("INSERT INTO __EFMigrationsHistory VALUES ('20261217000000_OtherBranch', '11.0.1')", "20261217000000_OtherBranch")]
+    // The first migration made again, as before databases were kept.
+    [InlineData("UPDATE __EFMigrationsHistory SET MigrationId = '20261215000000_CreateJourneys' WHERE MigrationId = '20261216012159_CreateJourneys'", "20261215000000_CreateJourneys")]
+    [InlineData("DROP TABLE __EFMigrationsHistory; CREATE TABLE __EFMigrationsHistory (MigrationId TEXT); INSERT INTO __EFMigrationsHistory VALUES (NULL)", "(NULL)")]
+    // No history at all.
+    [InlineData("DROP TABLE __EFMigrationsHistory", "records no migrations")]
+    // A history table that exists but can't be read.
+    [InlineData("ALTER TABLE __EFMigrationsHistory RENAME COLUMN MigrationId TO OtherId", null)]
+    public async Task A_database_whose_migrations_arent_this_builds_is_held_as_it_is(string change, string? recorded)
+    {
+        await MakeAndStopAsync();
+        Change(Database, change);
+        string before = Fingerprint();
+
+        // Even with the setting that deletes a database this build can't read: it may be the only copy of a branch's work.
+        var app = await StartAsync("--Database:WhenUnsupported", "Delete");
+
+        Assert.Equal(before, Fingerprint());
+        var status = await StatusAsync(app);
+        Assert.Equal("held", status.GetProperty("state").GetString());
+        Assert.Equal("otherMigrations", status.GetProperty("problem").GetString());
+        Assert.Equal(DataVersion.Current, status.GetProperty("version").GetInt32());
+        string? message = status.GetProperty("message").GetString();
+        if (recorded is null)
+        {
+            Assert.Contains("couldn't be read", message);
+            Assert.Contains("MigrationId", message);
+            Assert.DoesNotContain("renumbered", message);
+        }
+        else
+        {
+            Assert.Contains(recorded, message);
+            Assert.Contains("20261216012159_CreateJourneys", message);
+        }
+        Assert.Equal(JsonValueKind.Null, status.GetProperty("replaced").ValueKind);
+        Assert.Equal(HttpStatusCode.Conflict, (await app.Client.GetAsync("/api/journeys")).StatusCode);
+
+        // Renaming keeps it, and the new database passes.
+        var renamed = await app.Client.PostAsJsonAsync("/api/database/rename", new { confirm = "lapillos.db" });
+        Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);
+        var replaced = (await renamed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("replaced");
+        Assert.Equal("otherMigrations", replaced.GetProperty("problem").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await app.Client.GetAsync("/api/journeys")).StatusCode);
+    }
+
+    [Fact]
+    public void Each_migration_maps_to_the_version_it_makes()
+    {
+        var ids = DatabaseMigrations.Ids;
+        Assert.EndsWith("_CreateJourneys", ids[0]);
+        Assert.Equal(["20261216012159_CreateJourneys", "20261216032134_BridgesBetweenConcepts"], DatabaseMigrations.Expected(29));
+        // Every version, including the current one, needs its own migration in order (ADR 0021).
+        Assert.Equal(Enumerable.Range(DatabaseUpgrades.First, DataVersion.Current - DatabaseUpgrades.First + 1),
+            ids.Select(DatabaseMigrations.VersionOf));
+    }
+
+    [Fact]
     public async Task This_versions_kept_database_is_written_from_the_one_before()
     {
         if (File.Exists(TestDatabases.PathOf(DataVersion.Current)))
@@ -739,12 +834,30 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         command.ExecuteNonQuery();
     }
 
+    /// <summary>Stamps a database with a version. From the first kept version, it also leaves EF Core's history with only
+    /// the migrations of that version, as the server checks them.</summary>
     private static void SetUserVersion(string path, int version)
     {
         using var connection = new SqliteConnection($"Data Source={path};Pooling=false");
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = $"PRAGMA user_version = {version}";
+        command.ExecuteNonQuery();
+        if (version >= DatabaseUpgrades.First)
+        {
+            command.CommandText = "DELETE FROM __EFMigrationsHistory WHERE MigrationId > $last";
+            command.Parameters.AddWithValue("$last", DatabaseMigrations.Expected(version)[^1]);
+            command.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>Runs SQL on a database, outside the server.</summary>
+    private static void Change(string path, string sql)
+    {
+        using var connection = new SqliteConnection($"Data Source={path};Pooling=false");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
         command.ExecuteNonQuery();
     }
 

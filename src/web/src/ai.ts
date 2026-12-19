@@ -515,7 +515,13 @@ export interface DatabaseStatus {
   /** The version this build reads. */
   supportedVersion: number;
   problem:
-    "unstamped" | "older" | "newer" | "unreadable" | "upgradeFailed" | null;
+    | "unstamped"
+    | "older"
+    | "newer"
+    | "unreadable"
+    | "upgradeFailed"
+    | "otherMigrations"
+    | null;
   /** When an upgrade of it failed: the version the failed step starts from, the first line of why, and when. Missing
    * from servers that don't say. */
   upgradeFailure?: { step: number; reason: string; at: string } | null;
