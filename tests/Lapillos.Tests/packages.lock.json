@@ -4,12 +4,12 @@
     "net11.0": {
       "Microsoft.NET.Test.Sdk": {
         "type": "Direct",
-        "requested": "[18.11.1, )",
-        "resolved": "18.11.1",
-        "contentHash": "WhRZZb+oLAB2neaTa773vfPl+eIyfaMtDSZBHFJtWccty0OZbPXimIzDv1/dux5/Sr2/GqKEzOT8U4295g1GJg==",
+        "requested": "[18.13.0, )",
+        "resolved": "18.13.0",
+        "contentHash": "YuUKyZeUpli+YIYAHEEp4G4LzAAL5YtiQtIk6ZugaGIq0T1VHC/kMlu/gCsP3+bIPR9nGy9tRCyLrcx3BhR/hQ==",
         "dependencies": {
-          "Microsoft.CodeCoverage": "18.11.1",
-          "Microsoft.TestPlatform.TestHost": "18.11.1"
+          "Microsoft.CodeCoverage": "18.13.0",
+          "Microsoft.TestPlatform.TestHost": "18.13.0"
         }
       },
       "SonarAnalyzer.CSharp": {
@@ -63,8 +63,8 @@
       },
       "Microsoft.CodeCoverage": {
         "type": "Transitive",
-        "resolved": "18.11.1",
-        "contentHash": "E3VdeksrrkN0fp/Fjsfr3yraNGHbgxRx3k2pjVIohYiZcCcrXQ/Dz6YX7KcZpx8NCf4G8yqnGA5OnMalds/qjg=="
+        "resolved": "18.13.0",
+        "contentHash": "O8AU4DCcO3P0PTkdW5lmXLwvYhF0Kv9EyDZTmNRxhlZuRUEcZxVlvOIlASW9zSMiQT6UPgsqdKFqo+pcKIMRfg=="
       },
       "Microsoft.Data.Sqlite.Core": {
         "type": "Transitive",
@@ -165,15 +165,15 @@
       },
       "Microsoft.TestPlatform.ObjectModel": {
         "type": "Transitive",
-        "resolved": "18.11.1",
-        "contentHash": "CWP0wn6kt1LYKTPIlQZbklsZVZDurjszhX5+ijQaxFTJ4p6SNygniudtTcwIxPU1mDTHba7H3AwQ1AC40AA6bw=="
+        "resolved": "18.13.0",
+        "contentHash": "frrT68FSqHP+wHDF6AoOflZwmfCstO2psxu6qhvY3K4F5ewvf02OrQ+Yy25kBQGy4SPQ/d24kVOZxy9i/9/NtQ=="
       },
       "Microsoft.TestPlatform.TestHost": {
         "type": "Transitive",
-        "resolved": "18.11.1",
-        "contentHash": "dVQMb8GArL+vWgTbYhOgsCA1gKI1l52jfdw9pvQiaet5IbzwioQDCzbGDVt9QeeHCrMnheW2FA+Sm92mxGr+3w==",
+        "resolved": "18.13.0",
+        "contentHash": "XvZpGSw5K8plUz7/FtT9VBb3BKuIr7bvJDLch7ADaG1wuQD4B309zC1sFulSbfYyYXKG9MLqM9ZgL1ForYorAw==",
         "dependencies": {
-          "Microsoft.TestPlatform.ObjectModel": "18.11.1"
+          "Microsoft.TestPlatform.ObjectModel": "18.13.0"
         }
       },
       "MimeTypes": {
@@ -298,12 +298,12 @@
       "lapillos": {
         "type": "Project",
         "dependencies": {
-          "Anthropic": "[13.17.0, )",
-          "Google.GenAI": "[2.3.0, )",
+          "Anthropic": "[13.20.0, )",
+          "Google.GenAI": "[2.5.0, )",
           "Microsoft.Bcl.Cryptography": "[11.0.1, )",
           "Microsoft.EntityFrameworkCore.Sqlite": "[11.0.1, )",
-          "Microsoft.Extensions.AI.Abstractions": "[11.0.1, )",
-          "Microsoft.Extensions.AI.OpenAI": "[11.0.1, )",
+          "Microsoft.Extensions.AI.Abstractions": "[11.1.0, )",
+          "Microsoft.Extensions.AI.OpenAI": "[11.1.0, )",
           "Microsoft.IdentityModel.JsonWebTokens": "[8.25.0, )",
           "Microsoft.IdentityModel.Protocols": "[8.25.0, )",
           "ModelContextProtocol.AspNetCore": "[2.4.1, )",
@@ -313,18 +313,18 @@
       },
       "Anthropic": {
         "type": "CentralTransitive",
-        "requested": "[13.17.0, )",
-        "resolved": "13.17.0",
-        "contentHash": "S0AyvHoeUPJMbibohpWA3Y5EM9twObh7TAm5T8EzE73bjX0/KaMXBUxv8knSqWcW+tgVDPa14lxJtBU5h7aG/A==",
+        "requested": "[13.20.0, )",
+        "resolved": "13.20.0",
+        "contentHash": "Fb8J30eNlfLmGkoWeSm4qHLJcUwfHQqcr6NjZmZ88p6GgsKuTT83Q359g2Kf4xOGECqTVfgixoHEOPSvgvXMbQ==",
         "dependencies": {
           "Microsoft.Extensions.AI.Abstractions": "10.5.1"
         }
       },
       "Google.GenAI": {
         "type": "CentralTransitive",
-        "requested": "[2.3.0, )",
-        "resolved": "2.3.0",
-        "contentHash": "OKBIJdjUVhAWjjY4mmsVq9FvNq8xRcmwngyiqT4BRZhB5v0N2hnbc0l/orwiNnkgMzrKjAZoBRv1uBVdtivd7g==",
+        "requested": "[2.5.0, )",
+        "resolved": "2.5.0",
+        "contentHash": "vKO5TCEZaiM/qZI4PIaZNlJCv6IBGpLc+wRqGdFKROvoaltaKmxxQi2JzU9pTvUBM4O6UNycBq07AidO6Jlljw==",
         "dependencies": {
           "Google.Apis.Auth": "1.69.0",
           "Microsoft.Extensions.AI.Abstractions": "10.6.0",
@@ -353,17 +353,17 @@
       },
       "Microsoft.Extensions.AI.Abstractions": {
         "type": "CentralTransitive",
-        "requested": "[11.0.1, )",
-        "resolved": "11.0.1",
-        "contentHash": "pG3n1nHRnVcYuMAiqhDPuKefXTtUGAhAtqhBUKpNsZXYef9Vm51iZhUAVfQ2EzYhechFaA5hCcgQgK18jTzuiw=="
+        "requested": "[11.1.0, )",
+        "resolved": "11.1.0",
+        "contentHash": "LM+MEQoOk7r+QPXSWPePg6WY9qYKLa2kDyzsV6lkpoMCSifrrO5+XlqFmOPKRnqRQKjssVznBtRc2KkAC9U23A=="
       },
       "Microsoft.Extensions.AI.OpenAI": {
         "type": "CentralTransitive",
-        "requested": "[11.0.1, )",
-        "resolved": "11.0.1",
-        "contentHash": "BPyxzh96v26MfAM61x/5hj1Gt3FbUpqqnRFuKa9j+FIPewNq4qL4zmJzUJv6csyv8nMNX8tdZBKba3H3XK/OBg==",
+        "requested": "[11.1.0, )",
+        "resolved": "11.1.0",
+        "contentHash": "t7U4HjjX1obcJFbNqjc2NIsXd3OuT64KS/5LRrTx+JqtGlab5BtVwwFKyMJGdAvNiV96YvVbZsIgZTVeAdaHJQ==",
         "dependencies": {
-          "Microsoft.Extensions.AI.Abstractions": "11.0.1",
+          "Microsoft.Extensions.AI.Abstractions": "11.1.0",
           "OpenAI": "2.15.0"
         }
       },
