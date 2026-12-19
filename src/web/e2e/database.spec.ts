@@ -77,6 +77,42 @@ test("a database the server cannot use is explained, and can be kept or deleted 
   await expect(page.getByLabel("What are you curious about?")).toBeVisible();
 });
 
+test("a failed upgrade says which step failed and why, and that waiting for a fixed build keeps everything", async ({
+  page,
+}) => {
+  await page.route("**/api/database", (route) =>
+    route.fulfill({
+      json: {
+        ...held,
+        version: 28,
+        supportedVersion: 29,
+        problem: "upgradeFailed",
+        message:
+          "The database lapillos.db is version 28, and upgrading it to version 29 failed at the step from version 28 to 29: no such column: Why The database is as it was.",
+        upgradeFailure: {
+          step: 28,
+          reason: "no such column: Why",
+          at: "2026-12-16T05:10:00Z",
+        },
+      },
+    }),
+  );
+  await page.goto("/journeys");
+  await expect(
+    page.getByRole("heading", { name: "Lapillos can't use its database" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("a step of the upgrade failed. The database is as it was"),
+  ).toBeVisible();
+  await expect(page.getByText("Version 28 to 29, on")).toBeVisible();
+  await expect(page.getByText("no such column: Why")).toBeVisible();
+  await expect(
+    page.getByText("Waiting for a fixed build keeps everything."),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Download" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Keep it" })).toBeVisible();
+});
+
 test("a request the server refuses for its database brings up the same page", async ({
   page,
 }) => {

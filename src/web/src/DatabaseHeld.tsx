@@ -17,6 +17,8 @@ const WHY: Record<NonNullable<DatabaseStatus["problem"]>, string> = {
     "It was made by an earlier build of Lapillos, and this one has no way to bring it up to date.",
   newer: "It was made by a newer build of Lapillos than this one.",
   unreadable: "It isn't a database Lapillos can read.",
+  upgradeFailed:
+    "This build of Lapillos tried to bring it up to date, and a step of the upgrade failed. The database is as it was: a build with that step fixed will upgrade it, and starting Lapillos again tries once more.",
 };
 
 const sizeOf = (bytes: number) =>
@@ -66,6 +68,9 @@ function DatabaseHeld({ status }: { status: DatabaseStatus }) {
   const [askingCode, setAskingCode] = useState(!!status.codeRequired);
   const [code, setCode] = useState("");
   const codeInput = useRef<HTMLInputElement>(null);
+
+  const failure =
+    status.problem === "upgradeFailed" ? status.upgradeFailure : null;
 
   useEffect(() => {
     document.title = "Database · Lapillos";
@@ -142,12 +147,24 @@ function DatabaseHeld({ status }: { status: DatabaseStatus }) {
               <dd>{dayOf(status.modifiedAt)}</dd>
             </>
           )}
+          {failure && (
+            <>
+              <dt>Failed step</dt>
+              <dd>
+                Version {failure.step} to {failure.step + 1}, on{" "}
+                {dayOf(failure.at)}
+              </dd>
+              <dt>Why</dt>
+              <dd>{failure.reason}</dd>
+            </>
+          )}
         </dl>
 
         <h2>To get going again</h2>
         <p>
-          Either choice starts a new, empty database. Its journeys aren't
-          carried over.
+          {failure
+            ? "Waiting for a fixed build keeps everything. Downloading a copy is safe. Either other choice starts a new, empty database: its journeys and People aren't carried over."
+            : "Either choice starts a new, empty database. Its journeys aren't carried over."}
         </p>
         {askingCode && (
           <label className="database-code">
@@ -233,7 +250,9 @@ function DatabaseHeld({ status }: { status: DatabaseStatus }) {
         </ul>
         {error && <p role="alert">{error}</p>}
         <p className="database-more">
-          Or stop Lapillos and start the build that made it.
+          {failure
+            ? "The full error is in the server's log."
+            : "Or stop Lapillos and start the build that made it."}{" "}
           docs/database-versions.md says more.
         </p>
       </div>
