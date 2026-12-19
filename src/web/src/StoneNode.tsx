@@ -1,3 +1,4 @@
+import { CloseButton } from "./CloseButton";
 import {
   createContext,
   memo,
@@ -454,15 +455,10 @@ function CardFace({
         <span className="status" role="status">
           {concept.status}
         </span>
-        <button
-          className="close"
-          onClick={actions.showWholeMap}
-          aria-label="Close and show the whole map"
-        >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M3.5 3.5l9 9m0-9l-9 9" />
-          </svg>
-        </button>
+        <CloseButton
+          onClose={actions.showWholeMap}
+          label="Close and show the whole map"
+        />
       </header>
 
       <div
@@ -1188,12 +1184,14 @@ const Section = memo(function Section({
           disabled={marking}
           title={
             personal
-              ? "A public link shows this part again"
-              : "A public link leaves this part out"
+              ? "Include the section above in public links, repository exports and agent access."
+              : "Mark the section above personal. Public links, repository exports and agents without personal access leave it out."
           }
           onClick={() => void mark(personal ? "public" : "personal")}
         >
-          {personal ? "Make this part public" : "Keep this part personal"}
+          {personal
+            ? "Show section on public links"
+            : "Hide section from public links"}
         </button>
       )}
       {markProblem && (
