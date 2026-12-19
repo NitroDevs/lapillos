@@ -167,11 +167,13 @@ test("what an agent writes is marked as its own, and the owner marks it personal
   // The owner makes the personal part public.
   await parts
     .nth(1)
-    .getByRole("button", { name: "Make this part public" })
+    .getByRole("button", { name: "Show section on public links" })
     .click();
   await expect(parts.nth(1).locator(".personal-mark")).toHaveCount(0);
   await expect(
-    parts.nth(1).getByRole("button", { name: "Keep this part personal" }),
+    parts
+      .nth(1)
+      .getByRole("button", { name: "Hide section from public links" }),
   ).toBeVisible();
 
   // And keeps one Passage of the other part personal, from its note.

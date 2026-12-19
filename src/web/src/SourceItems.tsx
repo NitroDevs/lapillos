@@ -1,3 +1,4 @@
+import { CloseButton } from "./CloseButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ConceptError,
@@ -83,7 +84,10 @@ export function StartFromItem({
         onClose();
       }}
     >
-      <h2 id="start-from-title">Start from {words.name}</h2>
+      <header className="dialog-heading">
+        <h2 id="start-from-title">Start from {words.name}</h2>
+        <CloseButton onClose={onClose} />
+      </header>
       <p>
         Explore one to start a journey from it, written from it first, with
         topics tied to what is near it.
@@ -159,11 +163,6 @@ export function StartFromItem({
         </ul>
       )}
       {error && <p role="alert">{error}</p>}
-      <div className="models-actions">
-        <button type="button" onClick={onClose}>
-          Close
-        </button>
-      </div>
     </dialog>
   );
 }
