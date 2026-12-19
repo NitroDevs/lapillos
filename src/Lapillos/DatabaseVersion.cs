@@ -159,8 +159,7 @@ public sealed class DatabaseGate(
                 // copy of a branch's work, and a build of that branch still reads it.
                 var other = found with { Problem = DatabaseProblem.OtherMigrations, Migrations = migrations };
                 Volatile.Write(ref _held, other);
-                log.LogWarning("{Message} Lapillos is waiting for it to be renamed or deleted, or for a build of the branch that " +
-                    "made it: GET /api/database says how.", Explain(other));
+                log.LogWarning("{Message} Lapillos is waiting for a decision. See GET /api/database.", Explain(other));
             }
             else if (found.Version == DataVersion.Current)
             {
@@ -345,9 +344,7 @@ public sealed class DatabaseGate(
             $"The database {FileName} is version {found.Version}, made by a newer build of Lapillos than this one, which reads " +
             $"version {DataVersion.Current}.",
         DatabaseProblem.OtherMigrations =>
-            $"The database {FileName} is version {found.Version}, but {MigrationsDetail(found.Migrations)} A build of a branch " +
-            "whose version was renumbered before it merged most likely made or upgraded it, and this build would take it for a " +
-            "database it isn't. The database is as it was.",
+            $"The database {FileName} is version {found.Version}, but {MigrationsDetail(found.Migrations)} The database is as it was.",
         DatabaseProblem.UpgradeFailed =>
             $"The database {FileName} is version {found.Version}, and upgrading it to version {DataVersion.Current} failed at " +
             $"the step from version {found.UpgradeFailure?.Step} to {found.UpgradeFailure?.Step + 1}: {found.UpgradeFailure?.Reason} " +
@@ -360,7 +357,7 @@ public sealed class DatabaseGate(
         null => "its migrations couldn't be checked.",
         { Unreadable: { } reason } => $"EF Core's history of its migrations couldn't be read: {reason}",
         _ => $"EF Core's history in it records {List(migrations.Recorded)}, where this build has {List(migrations.Expected)} " +
-            "for that version.",
+            "for that version. A branch whose version was renumbered before it merged may have made or upgraded this database.",
     };
 
     private static string List(string[] ids) => ids.Length == 0 ? "no migrations" : string.Join(", ", ids);

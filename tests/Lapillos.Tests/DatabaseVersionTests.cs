@@ -647,7 +647,9 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
     [InlineData("DROP TABLE __EFMigrationsHistory; CREATE TABLE __EFMigrationsHistory (MigrationId TEXT); INSERT INTO __EFMigrationsHistory VALUES (NULL)", "(NULL)")]
     // No history at all.
     [InlineData("DROP TABLE __EFMigrationsHistory", "records no migrations")]
-    public async Task A_database_whose_migrations_arent_this_builds_is_held_as_it_is(string change, string recorded)
+    // A history table that exists but can't be read.
+    [InlineData("ALTER TABLE __EFMigrationsHistory RENAME COLUMN MigrationId TO OtherId", null)]
+    public async Task A_database_whose_migrations_arent_this_builds_is_held_as_it_is(string change, string? recorded)
     {
         await MakeAndStopAsync();
         Change(Database, change);
@@ -661,8 +663,18 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         Assert.Equal("held", status.GetProperty("state").GetString());
         Assert.Equal("otherMigrations", status.GetProperty("problem").GetString());
         Assert.Equal(DataVersion.Current, status.GetProperty("version").GetInt32());
-        Assert.Contains(recorded, status.GetProperty("message").GetString());
-        Assert.Contains("20261216012159_CreateJourneys", status.GetProperty("message").GetString());
+        string? message = status.GetProperty("message").GetString();
+        if (recorded is null)
+        {
+            Assert.Contains("couldn't be read", message);
+            Assert.Contains("MigrationId", message);
+            Assert.DoesNotContain("renumbered", message);
+        }
+        else
+        {
+            Assert.Contains(recorded, message);
+            Assert.Contains("20261216012159_CreateJourneys", message);
+        }
         Assert.Equal(JsonValueKind.Null, status.GetProperty("replaced").ValueKind);
         Assert.Equal(HttpStatusCode.Conflict, (await app.Client.GetAsync("/api/journeys")).StatusCode);
 
@@ -680,16 +692,9 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         var ids = DatabaseMigrations.Ids;
         Assert.EndsWith("_CreateJourneys", ids[0]);
         Assert.Equal(["20261216012159_CreateJourneys", "20261216032134_BridgesBetweenConcepts"], DatabaseMigrations.Expected(29));
-        int before = 29;
-        foreach (string id in ids.Skip(2))
-        {
-            int version = DatabaseMigrations.VersionOf(id);
-            Assert.True(version > before && version <= DataVersion.Current,
-                $"The migration {id} isn't named Version<n> for a version after {before}, up to {DataVersion.Current}. Each " +
-                $"version from 30 adds a migration named for it, made again if its number changes " +
-                "before it merges (ADR 0023): the server checks a database's migrations by their versions.");
-            before = version;
-        }
+        // Every version, including the current one, needs its own migration in order (ADR 0021).
+        Assert.Equal(Enumerable.Range(DatabaseUpgrades.First, DataVersion.Current - DatabaseUpgrades.First + 1),
+            ids.Select(DatabaseMigrations.VersionOf));
     }
 
     [Fact]
