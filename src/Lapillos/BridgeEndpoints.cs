@@ -224,7 +224,7 @@ public static class BridgeEndpoints
         BridgeRefusal.Joined => SignIn.Problem(StatusCodes.Status409Conflict, BridgeCodes.LooseTopicJoined,
             "This loose topic is on the map already, at the end of a bridge."),
         BridgeRefusal.Bridging => SignIn.Problem(StatusCodes.Status409Conflict, BridgeCodes.Bridging,
-            "A bridge to this loose topic is being made. Try again once it's done."),
+            "A bridge is being made here already. Try again once it's done."),
         BridgeRefusal.FromInvalid => SignIn.Problem(StatusCodes.Status400BadRequest, BridgeCodes.FromInvalid,
             "A bridge starts from an explored Concept on the map."),
         BridgeRefusal.NotYours => SignIn.Problem(StatusCodes.Status403Forbidden, JourneyAccessCodes.OwnerOnly,
