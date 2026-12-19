@@ -136,8 +136,10 @@ The test of the content security policy runs against the built web app, which th
 `npm --prefix src/web run build` first, or that test is skipped.
 
 GitHub Actions runs every check, these included, on each pull request, each push to `main`, and by hand from the Checks
-workflow's "Run workflow" button (`workflow_dispatch`), for a branch with no pull request. Each run keeps the Playwright
-report and screenshots as an artifact named `playwright`.
+workflow's "Run workflow" button (`workflow_dispatch`), for a branch with no pull request. The `server`, `web` and
+`image` jobs run in parallel. The required `checks` job passes only when both `server` and `web` pass. Branch protection
+requires `image` separately. Playwright builds its own server in `web` and runs the tests with one worker because
+they share a database. Each run keeps the Playwright report and screenshots as an artifact named `playwright`.
 
 ### Checking the writing by hand
 

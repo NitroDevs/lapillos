@@ -11,6 +11,8 @@ interface Props {
   journeyId: string;
   /** The Concept to delete and everything that grew from it, the Concept first. */
   branch: Concept[];
+  /** Bridges not yet cemented that end on the branch and start outside it, which go with it, and what goes with them. */
+  bridgesEnding?: { bridges: number; topics: Concept[] };
   onDeleted: (deletion: ConceptDeletion) => void;
   onCancel: () => void;
 }
@@ -19,6 +21,7 @@ interface Props {
 export function DeleteConcept({
   journeyId,
   branch,
+  bridgesEnding = { bridges: 0, topics: [] },
   onDeleted,
   onCancel,
 }: Props) {
@@ -60,7 +63,12 @@ export function DeleteConcept({
       }}
     >
       <h2 id="delete-concept-title">Delete “{concept.name}” for good?</h2>
-      <p>{whatGoes(concept, grown.length, explored)} This can’t be undone.</p>
+      <p>
+        {whatGoes(concept, grown.length, explored)}
+        {bridgesEnding.bridges > 0 &&
+          ` ${bridgeWords(bridgesEnding.bridges, bridgesEnding.topics)}`}{" "}
+        This can’t be undone.
+      </p>
       {error && <p role="alert">{error}</p>}
       <div>
         <button className="danger" onClick={confirm} disabled={deleting}>
@@ -72,6 +80,16 @@ export function DeleteConcept({
       </div>
     </dialog>
   );
+}
+
+/** Says which Bridges go with the Concept, and what grew from their stones that was explored. */
+function bridgeWords(count: number, topics: Concept[]) {
+  const one = count === 1;
+  const explored = topics.filter((c) => c.status !== "Unexplored").length;
+  const which = `${one ? "A bridge" : `${count} bridges`} not yet explored that ${one ? "ends" : "end"} on it ${one ? "goes" : "go"} too`;
+  return explored === 0
+    ? `${which}.`
+    : `${which}, with ${explored} explored ${explored === 1 ? "topic" : "topics"} that grew from ${one ? "its" : "their"} stones.`;
 }
 
 /** Says what goes with the Concept, counted from the map. */
