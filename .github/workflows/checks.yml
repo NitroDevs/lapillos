@@ -15,7 +15,31 @@ permissions:
   contents: read
 
 jobs:
-  checks:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Install server packages
+        run: dotnet restore Lapillos.slnx --locked-mode
+
+      - name: Server build
+        run: dotnet build Lapillos.slnx --no-restore -warnaserror
+
+      - name: Server formatting and analyzers
+        run: dotnet format Lapillos.slnx --no-restore --verify-no-changes
+
+      - name: Server tests
+        run: dotnet test --no-build
+
+  web:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -42,20 +66,6 @@ jobs:
           cache: npm
           cache-dependency-path: src/web/package-lock.json
 
-      # Fails if a package isn't exactly the one in the lock file, or has a known vulnerability.
-      - name: Install server packages
-        run: dotnet restore Lapillos.slnx --locked-mode
-
-      # Any compiler or analyzer warning fails, as does code dotnet format would change: .editorconfig has the rules.
-      - name: Server build
-        run: dotnet build Lapillos.slnx --no-restore -warnaserror
-
-      - name: Server formatting and analyzers
-        run: dotnet format Lapillos.slnx --no-restore --verify-no-changes
-
-      - name: Server tests
-        run: dotnet test --no-build
-
       - name: Install web packages
         run: npm --prefix src/web ci
 
@@ -80,6 +90,9 @@ jobs:
         run: npx --no playwright install --with-deps chromium
 
       - name: End-to-end tests
+        # Playwright builds and starts its own server on this runner.
+        env:
+          RestoreLockedMode: "true"
         run: npm --prefix src/web run e2e
 
       - name: Keep the Playwright report and screenshots
@@ -91,6 +104,16 @@ jobs:
             src/web/playwright-report/
             src/web/test-results/
           retention-days: 14
+
+  # Branch protection requires checks and image (ADR 0023). A skipped job must not mask a failed dependency.
+  checks:
+    needs: [server, web]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require both test jobs to pass
+        run: test "${{ needs.server.result }}" = success && test "${{ needs.web.result }}" = success
 
   image:
     # Builds the deployable image and checks that it runs. Nothing is pushed or deployed.
