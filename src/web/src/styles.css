@@ -1883,7 +1883,7 @@ button:disabled {
   opacity: 0;
   transition: opacity 600ms;
 }
-.hop-label[data-dimmed] {
+.hop-label[data-dimmed]:not([data-gone]) {
   opacity: 0.35;
 }
 @keyframes hop-in {
