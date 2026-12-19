@@ -1,3 +1,4 @@
+import { CloseButton } from "./CloseButton";
 import {
   createContext,
   useContext,
@@ -72,7 +73,9 @@ function Diagram({
         onClick={() => dialog.current?.showModal()}
       >
         <img src={image} alt={label} />
-        <span>Expand diagram ↗</span>
+        <span>
+          <strong>{label}</strong> Expand ↗
+        </span>
       </button>
       <details>
         <summary>Diagram source</summary>
@@ -85,9 +88,7 @@ function Diagram({
       >
         <header>
           <strong>{label}</strong>
-          <button type="button" onClick={() => dialog.current?.close()}>
-            Close
-          </button>
+          <CloseButton label="Close" onClose={() => dialog.current?.close()} />
         </header>
         <div tabIndex={0} role="region" aria-label="Scrollable diagram">
           <img src={image} alt={label} />

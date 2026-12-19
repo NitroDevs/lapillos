@@ -23,6 +23,14 @@ The examples and edge cases are in [Program.cs](Program.cs).
 At 320 px the timeline shrinks to 45% and the sequence to 57%. Use a light backing, accessible text alternative,
 readable source and a keyboard-operated expanded view with scrolling. Check contrast before shipping timelines.
 
+## Lapillos presentation
+
+The comparison above uses the original library colours. The app applies the paper, ink and mineral palette
+after validating the SVG. The same tint joins each timeline date to its events. The renderer keeps its measured
+font and layout. For these examples, removing colour values leaves identical SVG elements and attributes.
+
+![Flowchart, sequence and timeline with the Lapillos palette](lapillos.png)
+
 ## Where the renderer needs limits
 
 - An unclosed node failed at line 2, column 4. Unsupported zenuml failed at line 1, column 1.

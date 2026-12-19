@@ -148,12 +148,62 @@ public static partial class Diagrams
                 return 1;
             }
 
+            ApplyPalette(root);
             await Console.Out.WriteAsync(root.ToString(SaveOptions.DisableFormatting));
             return 0;
         }
         catch (MermaidParseException)
         {
             return 1;
+        }
+    }
+
+    // SVG images cannot inherit the card CSS. Match paper, ink and the mineral tints in styles.css.
+    // Keep the renderer’s measured font, paths, arrowheads and dash patterns. Each timeline colour
+    // identifies a date and its events, so give each of the twelve original colours a distinct pair.
+    private static readonly (string Tint, string Stone)[] Minerals =
+    [
+        ("#d6e9e8", "#4f8f96"), ("#f3e1cd", "#b8763a"), ("#e2eacb", "#7d9445"),
+        ("#e9dced", "#99699c"), ("#f1d9d6", "#c27b78"), ("#dbe3f1", "#5b76a8"),
+        ("#f3eac7", "#b59a3c"), ("#d6eadd", "#579174"), ("#e7ded2", "#8a7358"),
+        ("#dce3e5", "#5c6a70"), ("#ecd7cf", "#9c5a4a"), ("#e1e4dd", "#687569"),
+    ];
+
+    private static void ApplyPalette(XElement root)
+    {
+        var groups = new Dictionary<string, int>();
+        foreach (var element in root.Descendants())
+        {
+            if (element.Attribute("fill") is { } fill && fill.Value != "none")
+            {
+                fill.Value = element.Name.LocalName == "text" ? "#252b29" : fill.Value switch
+                {
+                    "#ffffff" => "#f8f9f5",
+                    "#ececff" => "#e1e4dd",
+                    "#333333" => "#2b3230",
+                    _ => fill.Value,
+                };
+            }
+            if (element.Attribute("stroke") is { } stroke)
+            {
+                stroke.Value = stroke.Value switch
+                {
+                    "#9370db" => "#687569",
+                    "#333333" => "#2b3230",
+                    _ => stroke.Value,
+                };
+            }
+            if (element.Attribute("class")?.Value.StartsWith("timeline-node ", StringComparison.Ordinal) == true
+                && element.Element(element.Name.Namespace + "path")?.Attribute("fill") is { } background
+                && element.Element(element.Name.Namespace + "line")?.Attribute("stroke") is { } rule)
+            {
+                groups.TryAdd(background.Value, groups.Count);
+                int index = groups[background.Value];
+                if (index < Minerals.Length)
+                {
+                    (background.Value, rule.Value) = Minerals[index];
+                }
+            }
         }
     }
 
@@ -195,11 +245,6 @@ public static partial class Diagrams
                 {
                     return false;
                 }
-            }
-            // White timeline text on lavender has poor contrast.
-            if (element.Name.LocalName == "text" && element.Attribute("fill")?.Value == "#ffffff")
-            {
-                element.SetAttributeValue("fill", "#111111");
             }
         }
         return true;

@@ -388,7 +388,20 @@ test("diagram previews accept simple messages and events and refuse active or ov
   ]) {
     const response = await preview(text);
     expect(response.ok()).toBeTruthy();
-    expect(await response.json()).toContain("<svg");
+    const svg: string = await response.json();
+    expect(svg).toContain('fill="#f8f9f5"');
+    if (text.startsWith("timeline")) {
+      // Period and event share a tint, but different dates remain distinct.
+      const tints = Array.from(
+        svg.matchAll(/<path [^>]*fill="(#[0-9a-f]{6})"/g),
+        (match) => match[1],
+      );
+      expect(tints.filter((tint) => tint === "#d6e9e8")).toHaveLength(2);
+      expect(tints.filter((tint) => tint === "#f3e1cd")).toHaveLength(2);
+    } else {
+      expect(svg).toContain("stroke-dasharray");
+      expect(svg).toContain("Reply");
+    }
   }
   for (const text of [
     "flowchart LR\n A[unfinished",
