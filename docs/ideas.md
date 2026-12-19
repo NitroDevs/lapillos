@@ -476,8 +476,11 @@ commit. Keep #13 open until its children are resolved. Move delivered behaviour 
 
 Try [Meziantou.Framework.Mermaid](https://github.com/meziantou/Meziantou.Framework/tree/main/src/Meziantou.Framework.Mermaid)
 on a repository flowchart, a request sequence and a historical timeline. Compare labels, layout and meaning in a
-narrow card and an expanded view. Record where its Mermaid support differs, how to bound rendering work and how to
-display SVG without active content or external requests. If unsuitable, revisit the renderer before shipping it.
+narrow card and an expanded view. Include long labels, unsupported syntax, malformed and oversized inputs.
+Check how links, directives and external resources affect the SVG. Verify package age, exact versions, lock files
+and vulnerability checks. Record examples, warnings, rendering limits, SVG isolation and a go/no-go decision
+with reasons in the evaluation report in the repository (see [PR #62](https://github.com/NitroDevs/lapillos/pull/62)).
+If unsuitable, revisit the renderer before shipping it.
 
 Keep ordinary code fences and citations working. Wait for complete input and fall back to readable source on failure.
 Verify that a Diagram written through MCP survives export, import and restoring a Version.
@@ -489,8 +492,13 @@ Start with **Save as Asset**, **View Asset** and **Show Assets**. A reader can s
 one operation. Repeating it on the same occurrence should find the saved Asset. Never save a partial stream.
 
 For a PDF, first prove that a reader and an authorized agent can each supply one document and associate it with
-two Concepts. Decide storage limits, privacy and export portability before accepting files. Then let the reader
-choose it for a cited answer. Decide separately whether to suggest Related Topics, expand a Concept or build a Bridge.
+two Concepts. Decide storage limits, privacy and export portability before accepting files. Test that sharing
+a journey or exporting it respects restrictions on both the PDF and its Passages. Associating the PDF with
+a Concept grants no additional access.
+
+Let the reader choose the PDF for a cited answer. If it has no readable text, keep it available as an Asset
+and explain why it cannot supply cited Passages. Defer optical character recognition (OCR). Decide separately
+whether to suggest Related Topics, expand a Concept or build a Bridge.
 
 Later candidates include screenshots, code examples, figures and tables extracted from PDFs, journey-wide collection
 and synchronized Embeds. Revisit Embeds only if readers need edits to propagate to existing Sections.
