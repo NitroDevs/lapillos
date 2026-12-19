@@ -1,3 +1,4 @@
+import { CloseButton } from "./CloseButton";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ConceptError,
@@ -75,7 +76,10 @@ export function Overview({
         onClose();
       }}
     >
-      <h2 id="overview-title">{name}</h2>
+      <header className="dialog-heading">
+        <h2 id="overview-title">{name}</h2>
+        <CloseButton onClose={onClose} />
+      </header>
       {overview && <Began overview={overview} onOpenJourney={onOpenJourney} />}
       {problem && <p role="alert">{problem}</p>}
       {!overview && !problem && <p className="costs-loading">Looking…</p>}
@@ -93,10 +97,6 @@ export function Overview({
           <Facts overview={overview} topic={topic} />
         </>
       )}
-
-      <div className="models-actions">
-        <button onClick={onClose}>Done</button>
-      </div>
     </dialog>
   );
 }

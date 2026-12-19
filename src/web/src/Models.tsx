@@ -1,3 +1,4 @@
+import { CloseButton } from "./CloseButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   checkModel,
@@ -129,7 +130,10 @@ export function Models({ onClose, ranOut = null, onTryAgain }: Props) {
         onClose();
       }}
     >
-      <h2 id="models-title">{heading}</h2>
+      <header className="dialog-heading">
+        <h2 id="models-title">{heading}</h2>
+        <CloseButton onClose={onClose} autoFocus={!switchedTo} />
+      </header>
       {switchedTo ? (
         <p role="status">
           <strong>{switchedTo}</strong> writes from now on, for everyone using
@@ -172,8 +176,8 @@ export function Models({ onClose, ranOut = null, onTryAgain }: Props) {
         </p>
       )}
       {error && <p role="alert">{error}</p>}
-      <div className="models-actions">
-        {switchedTo && ranOut && onTryAgain && (
+      {switchedTo && ranOut && onTryAgain && (
+        <div className="models-actions">
           <button
             className="primary"
             onClick={() => {
@@ -183,11 +187,8 @@ export function Models({ onClose, ranOut = null, onTryAgain }: Props) {
           >
             Write it now
           </button>
-        )}
-        <button onClick={onClose} autoFocus={!switchedTo}>
-          {switchedTo || !ranOut ? "Done" : "Close"}
-        </button>
-      </div>
+        </div>
+      )}
     </dialog>
   );
 }
