@@ -814,6 +814,32 @@ test.describe("on a phone", () => {
     await expect(preview).toHaveCount(0);
   });
 
+  test("long stone titles fit when zoomed out", async ({ page }) => {
+    const name = "Electromagnetism and the history of telecommunications";
+    await startJourney(page, name);
+    await page.keyboard.press("Escape");
+    await expect(card(page)).toHaveCount(0);
+    await page.addStyleTag({ content: ".stone { --zoom: 0.35 }" });
+    const title = page.locator(".pebble .name", { hasText: name });
+    await expect(title).toBeVisible();
+    await expect
+      .poll(() =>
+        title.evaluate((el) => {
+          const stone = el.closest(".stone")!.getBoundingClientRect();
+          const text = document.createRange();
+          text.selectNodeContents(el);
+          const rect = text.getBoundingClientRect();
+          return (
+            rect.top > stone.top &&
+            rect.bottom < stone.bottom &&
+            rect.left > stone.left &&
+            rect.right < stone.right
+          );
+        }),
+      )
+      .toBe(true);
+  });
+
   test("the library narrows by subject", async ({ page }) => {
     const root = `Geyser ${unique()}`;
     await startJourney(page, root);
