@@ -52,6 +52,11 @@ public enum DatabaseProblem
     Unreadable,
     /// <summary>An older version with a way up, whose upgrade failed. It is as it was, and a restart tries again.</summary>
     UpgradeFailed,
+    /// <summary>
+    /// A version this build reads or upgrades, whose migrations in EF Core's history aren't the ones this build has for
+    /// it: most likely made or upgraded by a build of a branch whose version was renumbered before it merged (ADR 0023).
+    /// </summary>
+    OtherMigrations,
 }
 
 /// <summary>What the server does at startup when it can't use the database: set by <c>Database:WhenUnsupported</c>.</summary>
@@ -68,7 +73,16 @@ public enum WhenUnsupported
 /// <summary>What the database file holds, as far as the version check goes.</summary>
 /// <param name="Version">Its <c>user_version</c>, or nothing when it can't be read.</param>
 /// <param name="UpgradeFailure">When an upgrade of it failed, which step and why.</param>
-public record DatabaseFound(bool Empty, int? Version, DatabaseProblem? Problem, DatabaseUpgradeFailure? UpgradeFailure = null);
+/// <param name="Migrations">When its migrations aren't this build's for its version, which they are.</param>
+public record DatabaseFound(
+    bool Empty, int? Version, DatabaseProblem? Problem, DatabaseUpgradeFailure? UpgradeFailure = null,
+    DatabaseMigrationsFound? Migrations = null);
+
+/// <summary>The migrations EF Core recorded in a database, against those this build has for its version.</summary>
+/// <param name="Recorded">The ids recorded in it, oldest first.</param>
+/// <param name="Expected">The ids this build records for a database of that version, oldest first.</param>
+/// <param name="Unreadable">When EF Core's history couldn't be read, why.</param>
+public record DatabaseMigrationsFound(string[] Recorded, string[] Expected, string? Unreadable = null);
 
 /// <summary>Why an upgrade of the database failed, for the logs and the reader.</summary>
 /// <param name="Step">The version the step that failed starts from: it goes to the next.</param>
@@ -137,6 +151,15 @@ public sealed class DatabaseGate(
                 DeleteParts(file.Path);
                 await CreateAsync(ct);
                 log.LogInformation("Made a new database, {File}, of version {Version}", FileName, DataVersion.Current);
+            }
+            else if (found.Version is int checkedVersion and >= DatabaseUpgrades.First and <= DataVersion.Current
+                && CheckMigrations(file.Path, checkedVersion) is { } migrations)
+            {
+                // Held whatever Database:WhenUnsupported says, as no setting should delete it by itself: it may be the only
+                // copy of a branch's work, and a build of that branch still reads it.
+                var other = found with { Problem = DatabaseProblem.OtherMigrations, Migrations = migrations };
+                Volatile.Write(ref _held, other);
+                log.LogWarning("{Message} Lapillos is waiting for a decision. See GET /api/database.", Explain(other));
             }
             else if (found.Version == DataVersion.Current)
             {
@@ -320,12 +343,74 @@ public sealed class DatabaseGate(
         DatabaseProblem.Newer =>
             $"The database {FileName} is version {found.Version}, made by a newer build of Lapillos than this one, which reads " +
             $"version {DataVersion.Current}.",
+        DatabaseProblem.OtherMigrations =>
+            $"The database {FileName} is version {found.Version}, but {MigrationsDetail(found.Migrations)} The database is as it was.",
         DatabaseProblem.UpgradeFailed =>
             $"The database {FileName} is version {found.Version}, and upgrading it to version {DataVersion.Current} failed at " +
             $"the step from version {found.UpgradeFailure?.Step} to {found.UpgradeFailure?.Step + 1}: {found.UpgradeFailure?.Reason} " +
             "The database is as it was.",
         _ => $"The file {FileName} isn't a database Lapillos can read.",
     };
+
+    private static string MigrationsDetail(DatabaseMigrationsFound? migrations) => migrations switch
+    {
+        null => "its migrations couldn't be checked.",
+        { Unreadable: { } reason } => $"EF Core's history of its migrations couldn't be read: {reason}",
+        _ => $"EF Core's history in it records {List(migrations.Recorded)}, where this build has {List(migrations.Expected)} " +
+            "for that version. A branch whose version was renumbered before it merged may have made or upgraded this database.",
+    };
+
+    private static string List(string[] ids) => ids.Length == 0 ? "no migrations" : string.Join(", ", ids);
+
+    /// <summary>
+    /// Checks that EF Core's history in the database holds the migrations this build has for its version, and no others
+    /// (ADR 0023). A version number is set when a branch merges, so a build of a branch can stamp a database with a number
+    /// <c>main</c> later gives other tables; the history tells them apart, as each migration's id holds when it was made.
+    /// Nothing in the database's folder is written.
+    /// </summary>
+    /// <returns>What was found, when it isn't what this build has; null when it is.</returns>
+    private static DatabaseMigrationsFound? CheckMigrations(string path, int version)
+    {
+        string[] expected = DatabaseMigrations.Expected(version);
+        try
+        {
+            string[] recorded = RecordedMigrations(path);
+            return recorded.SequenceEqual(expected, StringComparer.Ordinal) ? null : new(recorded, expected);
+        }
+        catch (SqliteException e)
+        {
+            return new([], expected, Reason(e));
+        }
+    }
+
+    /// <summary>
+    /// The ids EF Core recorded, read from the file as it is, as <see cref="Inspect"/> reads the version: as immutable,
+    /// so that SQLite makes no <c>-shm</c> or <c>-wal</c> file beside a database it holds. The history is written when a
+    /// database is made or upgraded, each time on a copy closed before it is moved into place, so it is in the file.
+    /// </summary>
+    private static string[] RecordedMigrations(string path)
+    {
+        string uri = new Uri(Path.GetFullPath(path)).AbsoluteUri + "?immutable=1";
+        using var connection = new SqliteConnection(
+            new SqliteConnectionStringBuilder { DataSource = uri, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = '__EFMigrationsHistory'";
+        if (Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
+        {
+            return [];
+        }
+
+        command.CommandText = "SELECT MigrationId FROM __EFMigrationsHistory ORDER BY MigrationId";
+        using var reader = command.ExecuteReader();
+        var ids = new List<string>();
+        while (reader.Read())
+        {
+            ids.Add(reader.IsDBNull(0) ? "(NULL)" : reader.GetString(0));
+        }
+
+        return [.. ids];
+    }
 
     private async Task ReplaceAsync(DatabaseFound found, bool rename, bool atStartup, CancellationToken ct)
     {

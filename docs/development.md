@@ -97,6 +97,11 @@ test database and checks that its tables match a new database's and that its row
 journey file's shape raises the version too, and `JourneyImport` has to read files of the versions before. The
 end-to-end test of exporting checks the file's version, so raise it in `src/web/e2e/journeys.spec.ts` too.
 
+From version 30, name each migration for the version it makes, `Version<n>`, as the server checks a database's migrations by their
+versions ([Database versions](database-versions.md#another-builds-migrations)), and a test fails on any other name. The
+number is set when the branch merges: if another branch takes it first, delete your migration and add it again on top
+of `main`'s, with the next number, rather than renaming it.
+
 `--LanguageModel Scripted` lets the server be built without a provider's key.
 
 The search table is not part of EF Core's model, so a generated migration knows nothing of it. A change to what is

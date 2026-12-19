@@ -17,6 +17,8 @@ const WHY: Record<NonNullable<DatabaseStatus["problem"]>, string> = {
     "It was made by an earlier build of Lapillos, and this one has no way to bring it up to date.",
   newer: "It was made by a newer build of Lapillos than this one.",
   unreadable: "It isn't a database Lapillos can read.",
+  otherMigrations:
+    "This build can't verify the database's migration history. A different branch of Lapillos may have made or upgraded it. Try opening it with that build to keep working with your journeys.",
   upgradeFailed:
     "This build of Lapillos tried to bring it up to date, and a step of the upgrade failed. The database is as it was: a build with that step fixed will upgrade it, and starting Lapillos again tries once more.",
 };
@@ -125,7 +127,7 @@ function DatabaseHeld({ status }: { status: DatabaseStatus }) {
         <Logo />
         <h1>Lapillos can't use its database</h1>
         <p>
-          {status.problem ? WHY[status.problem] : status.message} This build
+          {(status.problem && WHY[status.problem]) ?? status.message} This build
           reads version {status.supportedVersion}
           {status.version ? `; the database is version ${status.version}` : ""}.
           Lapillos hasn't changed it, and won't until you choose what to do.
@@ -160,6 +162,12 @@ function DatabaseHeld({ status }: { status: DatabaseStatus }) {
           )}
         </dl>
 
+        {status.problem === "otherMigrations" && status.message && (
+          <details>
+            <summary>Migration details</summary>
+            <p>{status.message}</p>
+          </details>
+        )}
         <h2>To get going again</h2>
         <p>
           {failure

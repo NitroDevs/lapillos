@@ -18,10 +18,11 @@ When the server starts, it reads the version from the database file's header, wi
 | The file | What the server does |
 | --- | --- |
 | Missing or empty | Makes a new database, of version 29 |
-| Version 29 | Uses it |
-| An older version this build can upgrade | Upgrades a copy, then puts it in place and keeps the one before beside it, as in [Upgrades](#upgrades) |
+| Version 29 with matching migrations | Uses it |
+| An older version this build can upgrade with matching migrations | Upgrades a copy, then puts it in place and keeps the one before beside it, as in [Upgrades](#upgrades) |
 | No version (made before versions), older with no upgrade, newer, or not a database | Leaves it exactly as it is, and waits for you to choose |
 | One whose upgrade failed | Leaves it exactly as it is, and waits for you to choose, as in [Upgrades](#upgrades) |
+| Version 28 through this build's current version with mismatched or unreadable migration history | Leaves it exactly as it is, and waits for you to choose, as in [Another build's migrations](#another-builds-migrations) |
 
 While it waits, the web app is still served, and asks what to do: any page of it says what is wrong with the database,
 its file, size and when it last changed, and offers to download a copy, keep it and start a new one, or delete it and
@@ -64,6 +65,21 @@ can't use, whatever `Database:WhenUnsupported` says: the database is one a build
 status says which step failed and why, under `upgradeFailure`, and the logs say the whole error. A restart tries
 again; the next build, with the step fixed, upgrades it.
 
+## Another build's migrations
+
+A version number is set when a branch merges, and a branch that merges after another renumbers its version. So a build
+of a branch can stamp a database with a number that `main` later gives to other tables. For versions 28 through 29,
+the server checks EF Core's history (`__EFMigrationsHistory`) before using or upgrading the database. It expects
+exactly the migrations this build has for that version. Each migration's id includes the time it was made, so two
+branches using the same version can be told apart. Nothing is written beside the database to read it.
+
+If they differ or the history can't be read, the server leaves the database as it is and waits, whatever
+`Database:WhenUnsupported` says. It may be the only copy of a branch's work. The status's `problem` is
+`otherMigrations`. Open **Migration details** on the database screen to see the recorded and expected migrations
+or the read error. If another branch made the database, try the build that last used it.
+Otherwise download, rename or delete it, as above. Run a branch's build on a database of its own, such as
+`data/agent.db`, never on one you keep.
+
 ### On a server with nobody to ask
 
 On Fly, or at home with Docker Compose, the server can choose by itself when it starts, with the setting
@@ -76,8 +92,9 @@ On Fly, or at home with Docker Compose, the server can choose by itself when it 
 | `Delete` | Deletes the old database and starts a new one |
 
 Either way, the logs say what it found and what it did, and `GET /api/database` says it under `replaced`. The server
-won't start with any other value. A database it can use, or upgrade, is never touched by this setting, nor one whose
-upgrade failed. Leave it unset on Fly, so that a build that can't upgrade the database waits rather than deletes it.
+won't start with any other value. This setting never replaces a database of a version the server can use or upgrade,
+even if the migration check or upgrade fails. A newer version skips the migration check. **`Delete` deletes a newer
+database.** Leave the setting unset on Fly so the server waits for a decision.
 
 ## The api, for the web app
 
@@ -116,7 +133,8 @@ The status:
   `size` and `modifiedAt` are null.
 - `version`: the version in the file. 0 for a database made before versions, null for a file that isn't a database.
 - `problem`: `unstamped` (made before versions), `older` (with no upgrade), `newer` (made by a newer build),
-  `upgradeFailed` (its upgrade failed), or `unreadable` (not a database).
+  `upgradeFailed` (its upgrade failed), `otherMigrations` (mismatched or unreadable migration history), or
+  `unreadable` (not a database).
 - `upgradeFailure`: when the upgrade failed, `{ "step": 28, "reason": "…", "at": "2026-12-20T09:15:02Z" }`: the version
   the failed step starts from, the first line of the error, and when. Null otherwise.
 - `message`: the same, said for the reader.
