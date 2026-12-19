@@ -1,7 +1,10 @@
 name: Checks
 
+# A pull request's run tests its branch merged into main, so pushes to other branches would only repeat it. A branch
+# with no pull request can be checked by hand, from workflow_dispatch.
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 

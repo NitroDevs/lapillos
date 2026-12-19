@@ -52,7 +52,7 @@ test("the start page names the model that writes, and the reader can switch to a
     "Scripted spare writes from now on",
   );
   await expect(providers.nth(1)).toContainText("Writing now");
-  await dialog.getByRole("button", { name: "Done" }).click();
+  await dialog.getByRole("button", { name: "Close dialog" }).click();
   await expect(
     page.locator(".start small", { hasText: "Written by AI" }),
   ).toContainText("Written by AI with Scripted spare");
@@ -112,7 +112,7 @@ test("the card offers another model after running out, and the map can open the 
   await expect(failure).toContainText("This couldn't be written.");
   await failure.getByRole("button", { name: "Choose another model" }).click();
   await expect(page.getByRole("dialog", { name: "AI models" })).toBeVisible();
-  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Close dialog" }).click();
 
   await page.locator(".masthead").getByRole("button", { name: "Menu" }).click();
   await page
@@ -135,7 +135,7 @@ test("every page has the mark, which leads to all journeys, and a Menu with AI m
     .getByRole("button", { name: "AI models" })
     .click();
   await expect(page.getByRole("dialog", { name: "AI models" })).toBeVisible();
-  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Close dialog" }).click();
 
   await home.click();
   await expect(page).toHaveURL("/journeys");

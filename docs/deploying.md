@@ -16,7 +16,7 @@ The `Dockerfile` builds the web app and the server into one image, with `cloudfl
 only when `TUNNEL_TOKEN` is set. In the image the server listens only on `localhost:8080`, so only the tunnel reaches
 it; `fly.toml`'s `[env]` makes it listen on every address, and its `[http_service]` gives it a public port, for the
 proxied way. The database is `/data/lapillos.db`, on Fly's disk. GitHub Actions builds the image and checks it with
-`deploy/check-image.sh` on every push, but never pushes or deploys it.
+`deploy/check-image.sh` on every pull request and every push to `main`, but never pushes or deploys it.
 
 ## Trying the image
 
