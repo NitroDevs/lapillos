@@ -771,6 +771,23 @@ test.describe("on a phone", () => {
     const header = (await page.locator(".start .masthead").boundingBox())!;
     const heading = (await page.locator(".start h1").boundingBox())!;
     expect(heading.y).toBeGreaterThanOrEqual(header.y + header.height);
+    const field = page.getByLabel("What are you curious about?");
+    await expect(field).not.toBeFocused();
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "flower.png",
+      mimeType: "image/png",
+      buffer: PIXEL,
+    });
+    const preview = page.getByRole("img", { name: /^Your picture/ });
+    await expect(preview).toBeVisible();
+    const question = (await field.boundingBox())!;
+    expect(question.width).toBeGreaterThan(260);
+    expect(question.y + question.height).toBeLessThanOrEqual(
+      (await preview.boundingBox())!.y,
+    );
+    await page.screenshot({ path: test.info().outputPath("phone-start.png") });
+    await page.getByRole("button", { name: "Remove the picture" }).tap();
+    await expect(preview).toHaveCount(0);
   });
 
   test("the library narrows by subject", async ({ page }) => {
