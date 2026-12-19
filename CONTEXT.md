@@ -199,15 +199,28 @@ Its abstract, and with full text on, parts of its PDF, are Passages. The reader'
 _Avoid_: Item (Zotero's word, which also covers notes and attachments)
 
 **Asset**:
-A public file that goes with a Concept's text: the main image of the Wikipedia article the text draws on, if it has
-one that may be used freely, and up to three of the article's recordings, films and PDFs. Its kind is Image, Audio,
-Video or Document. The app stores only the URL, its author and its licence, never the file.
+Material kept with a Knowledge Journey that can support one or more Concepts. Today a Section can show a freely
+usable Wikipedia image and up to three recordings, films or PDFs. Lapillos keeps their URLs, authors and licences.
+[ADR 0024](docs/adr/0024-diagrams-and-journey-assets.md) describes planned support for supplied and extracted Assets.
+
+**Diagram**:
+A visual explanation defined in a language such as Mermaid. An **Inline Diagram** is written directly in a Section.
+
+**Extraction**:
+Keeping existing material from a Section or document as an independent Asset, retaining its origin when known.
+
+**Association**:
+A link between an Asset and a Concept it supports in the same Knowledge Journey.
+_Avoid_: Connection, Cross-link (both join Concepts)
+
+**Embed**:
+A reference within a Section that displays an existing Asset. An Inline Diagram contains its own definition instead.
 
 **Picture**:
 An image the reader gives when starting a Knowledge Journey, alone or with a question about it, such as "What flower
 is this?". The AI names the starting Concept from it, and the journey goes on as if that name had been typed. The
 picture is not kept.
-_Avoid_: Asset (a Source's image), upload, photo
+_Avoid_: Asset (kept with the journey), upload, photo
 
 **Model Call**:
 One call to an AI provider: its provider, model, tokens in and out, and its Cost. A request at a Concept can make
