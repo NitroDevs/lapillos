@@ -159,6 +159,10 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
         {
             return BridgeJson(input);
         }
+        if (input.Contains(BridgePlans.MarkerBetween))
+        {
+            return BridgeBetweenJson(input);
+        }
         if (input.Contains("Name the one topic"))
         {
             return JsonSerializer.Serialize(
@@ -223,6 +227,64 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
             looseOtherNames = Array.Empty<string>(),
             noBridge = "",
         }, JsonSerializerOptions.Web);
+    }
+
+    /// <summary>
+    /// For a Bridge between two Concepts: the fewest Hops asked for, through topics from <see cref="Topics"/> neither on
+    /// the map nor on the way that joins the two now, ending on the second. The reader's steer picks what goes wrong: one
+    /// that says "nowhere" has no Bridge; "straight" joins the two with no stone between; "back" goes through the way
+    /// that joins them, by another name of a Concept on it; "elusive" gives Bridges too long for the map until one more try, and "unreachable" on one more
+    /// try too.
+    /// </summary>
+    private static string BridgeBetweenJson(string input)
+    {
+        string Line(string label) =>
+            Regex.Match(input, $@"^{label}: (.+?)\s*$", RegexOptions.Multiline, TimeSpan.FromSeconds(1)).Groups[1].Value;
+        string to = Line("To");
+        string steer = Line("The way the reader would like it to go");
+        var way = Regex.Match(input, @"<way>\s*(.*?)\s*</way>", RegexOptions.Singleline, TimeSpan.FromSeconds(1)).Groups[1].Value
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(l => l.TrimEnd('.').Split(", ")).SelectMany(p => new[] { p[0], p[^1] }).Distinct().ToList();
+        string from = Line("From");
+        string[] others = Regex.Match(input, @"<others>\s*(.*?)\s*</others>", RegexOptions.Singleline, TimeSpan.FromSeconds(1)).Groups[1].Value
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        static object Answer(IEnumerable<string> names, string noBridge = "") => new
+        {
+            hops = names.Select(n => new { name = n, label = "leads to", why = "A step on the scripted model's bridge" }),
+            noBridge,
+        };
+
+        if (steer.Contains("unreachable", StringComparison.OrdinalIgnoreCase)
+            || (steer.Contains("elusive", StringComparison.OrdinalIgnoreCase) && !input.Contains(BridgePlans.MoreMarker)))
+        {
+            return JsonSerializer.Serialize(
+                Answer(Enumerable.Range(1, BridgeSettings.MostHops + 1).Select(i => $"Step {i} towards {to}")), JsonSerializerOptions.Web);
+        }
+
+        if (steer.Contains("nowhere", StringComparison.OrdinalIgnoreCase))
+        {
+            return JsonSerializer.Serialize(
+                Answer([], $"No other way leads to {to} this closely, as far as the scripted model knows."), JsonSerializerOptions.Web);
+        }
+
+        if (steer.Contains("straight", StringComparison.OrdinalIgnoreCase))
+        {
+            return JsonSerializer.Serialize(Answer([to]), JsonSerializerOptions.Web);
+        }
+
+        var hops = Regex.Match(input, @"^Hops: (?:exactly (\d+)|from (\d+) to \d+)", RegexOptions.Multiline, TimeSpan.FromSeconds(1));
+        int count = int.Parse(hops.Groups[1].Success ? hops.Groups[1].Value : hops.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+        if (steer.Contains("back", StringComparison.OrdinalIgnoreCase)
+            && way.Find(n => n != from && n != to) is { } onWay)
+        {
+            // The scripted model gives each Concept it writes the other name "…ite".
+            return JsonSerializer.Serialize(Answer([$"{onWay}ite", to]), JsonSerializerOptions.Web);
+        }
+
+        var taken = Regex.Matches(input, @"^\d+\. (.+?)(?: — | Under: |$)", RegexOptions.Multiline, TimeSpan.FromSeconds(1))
+            .Select(m => m.Groups[1].Value.Trim()).Concat(way).Concat(others).Append(to).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return JsonSerializer.Serialize(
+            Answer(Topics.Where(t => !taken.Contains(t)).Take(count - 1).Append(to)), JsonSerializerOptions.Web);
     }
 
     private static string ConceptIn(string input) => ConceptLine().Match(input) is { Success: true } m

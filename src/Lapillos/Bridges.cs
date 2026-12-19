@@ -28,9 +28,11 @@ public class LooseTopic(string name, string? why, DateTime createdAt)
 }
 
 /// <summary>
-/// A chain of new Concepts the model made from an explored Concept on the map to a <see cref="LooseTopic"/>, each joined
-/// to the one before by a Connection, a Hop, whose label reads as a sentence: "from, label, to". The Loose topic is last.
-/// Its stones are the model's, as Suggested topics are; the Loose topic stays its maker's.
+/// A chain of new Concepts the model made from an explored Concept on the map to a <see cref="LooseTopic"/>, or to
+/// another explored Concept, each joined to the one before by a Connection, a Hop, whose label reads as a sentence:
+/// "from, label, to". A Loose topic is its last stone. A Concept it ends on is not one of its stones: its last Hop is a
+/// Cross-link from its last stone to <see cref="To"/>. Its stones are the model's, as Suggested topics are; a Loose
+/// topic stays its maker's.
 /// </summary>
 public class Bridge(BridgeReach reach, DateTime createdAt)
 {
@@ -43,6 +45,13 @@ public class Bridge(BridgeReach reach, DateTime createdAt)
     public string? Reader { get; init; }
     public BridgeReach Reach { get; private set; } = reach;
     public DateTime CreatedAt { get; private set; } = createdAt;
+    /// <summary>
+    /// The explored Concept it ends on, by another way than the one that already joins it to <see cref="From"/>. Empty for
+    /// a Bridge to a Loose topic, and once the Concept it ended on, or its last Hop, is deleted.
+    /// </summary>
+    public Concept? To { get; set; }
+    /// <summary>The reader's steer for a Bridge between two Concepts, in their own words, such as "through his directing".</summary>
+    public string? Why { get; set; }
 
     /// <summary>True while Write the bridge runs for it. Never saved, so a restart ends it.</summary>
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]
@@ -110,12 +119,48 @@ public partial class KnowledgeJourney
     public bool IsCemented(Bridge bridge) =>
         StonesOf(bridge).Exists(c => c.Status != ExplorationStatus.Unexplored);
 
+    /// <summary>
+    /// What goes when <paramref name="top"/> goes: its branch, and each Bridge not yet cemented that ends on what goes,
+    /// since it would lead nowhere, with its stones and what grew from them, and so on until none is left.
+    /// </summary>
+    /// <param name="index">The map's links, which a caller looking at many Concepts makes once.</param>
+    /// <returns>What goes, <paramref name="top"/> first, and every Bridge that ends on it, cemented or not.</returns>
+    public static (List<Concept> Going, List<Bridge> EndingIn) RemovalOf(Concept top, RemovalIndex index)
+    {
+        List<Concept> going = [top];
+        var seen = new HashSet<Concept> { top };
+        var queue = new Queue<Concept>([top]);
+        List<Bridge> endingIn = [];
+        while (queue.TryDequeue(out var c))
+        {
+            var next = index.Children[c].ToList();
+            foreach (var bridge in index.Ending[c])
+            {
+                endingIn.Add(bridge);
+                var its = index.Stones[bridge.Id].ToList();
+                if (!its.Exists(s => s.Status != ExplorationStatus.Unexplored) && its.Find(s => s.Parent == bridge.From) is { } first)
+                {
+                    next.Add(first);
+                }
+            }
+
+            foreach (var n in next.Where(seen.Add))
+            {
+                going.Add(n);
+                queue.Enqueue(n);
+            }
+        }
+
+        return (going, endingIn);
+    }
+
     /// <summary>How much of the stone before's text a stone being written is given: enough to pick up its thread.</summary>
     public const int NeighbourText = 1500;
 
     /// <summary>
     /// Where a stone stands on its Bridge, its Loose topic included: the Hop into it, the Hop out of it, and the Loose
-    /// topic the Bridge ends on. Nothing for a Concept on no Bridge.
+    /// topic the Bridge ends on. Nothing for a Concept on no Bridge. The text beside it is left out: the writer reads it
+    /// from the database with every Section's Passages, where it can tell what is personal.
     /// </summary>
     public BridgeNeighbours? NeighboursOf(Concept stone)
     {
@@ -126,11 +171,16 @@ public partial class KnowledgeJourney
         }
 
         var next = ChildrenOf(stone).FirstOrDefault(c => c.BridgeId == bridgeId);
+        if (bridge.To is { } to)
+        {
+            // Between two Concepts: the last stone leads on to the Concept the Bridge ends on, by its closing Cross-link.
+            var closing = next is null ? ClosingLinkOf(bridge) : null;
+            return new(before.Name, stone.HopLabel, next?.Name ?? to.Name, next?.HopLabel ?? closing?.Label, to.Name, bridge.Why,
+                BeforeText: null, EndsOnMap: true);
+        }
+
         var loose = last.LooseTopicId is { } looseId ? LooseTopics.Find(l => l.Id == looseId) : null;
-        string? text = before.ExploredAt is null || before.Sections.Count == 0
-            ? null
-            : Trimmed(string.Join("\n\n", before.Sections.OrderBy(s => s.Position).Select(s => s.Text)), NeighbourText);
-        return new(before.Name, stone.HopLabel, next?.Name, next?.HopLabel, last.Name, loose?.Why, text);
+        return new(before.Name, stone.HopLabel, next?.Name, next?.HopLabel, last.Name, loose?.Why, BeforeText: null);
     }
 
     /// <summary>The start of a text, cut at the last paragraph or sentence that fits, or at a word.</summary>
@@ -180,6 +230,22 @@ public partial class KnowledgeJourney
         UpdatedAt = now;
         return stones;
     }
+}
+
+/// <summary>
+/// A map's links looked up once, so that finding what a removal takes costs no more than the map, however long a chain of
+/// Bridges it follows, and however many Bridges are looked at.
+/// </summary>
+public sealed class RemovalIndex(KnowledgeJourney journey)
+{
+    /// <summary>Each Concept's children.</summary>
+    public ILookup<Concept, Concept> Children { get; } = journey.Concepts.Where(c => c.Parent is not null).ToLookup(c => c.Parent!);
+
+    /// <summary>The Bridges between two Concepts that end on each Concept.</summary>
+    public ILookup<Concept, Bridge> Ending { get; } = journey.Bridges.Where(b => b.To is not null).ToLookup(b => b.To!);
+
+    /// <summary>Each Bridge's stones.</summary>
+    public ILookup<Guid, Concept> Stones { get; } = journey.Concepts.Where(c => c.BridgeId is not null).ToLookup(c => c.BridgeId!.Value);
 }
 
 /// <summary>
@@ -305,7 +371,7 @@ public sealed class BridgeSettings
 public record BridgeAttempt(string Answer, string Problem);
 
 /// <summary>What the model is asked for a Bridge, and how its answer is read and checked.</summary>
-public static class BridgePlans
+public static partial class BridgePlans
 {
     /// <summary>How much of the map, in characters, the model is given.</summary>
     public const int MapBudget = 24_000;
@@ -383,10 +449,19 @@ public static class BridgePlans
     /// the picked stone are left out first, or with none picked, the deepest from the Start.
     /// </summary>
     /// <param name="leaveOut">Concepts that are going, such as the Bridge being replaced.</param>
-    public static List<Concept> Numbered(KnowledgeJourney journey, Concept? from, IReadOnlySet<Concept> leaveOut)
+    /// <param name="to">For a Bridge between two Concepts, the one it ends on: the nearer to either end is kept first.</param>
+    public static List<Concept> Numbered(KnowledgeJourney journey, Concept? from, IReadOnlySet<Concept> leaveOut, Concept? to = null)
     {
         var explored = journey.Concepts.Where(c => c.ExploredAt is not null && !leaveOut.Contains(c)).ToList();
         var distance = DistancesFrom(journey, from ?? journey.Root);
+        if (to is not null)
+        {
+            foreach (var (concept, d) in DistancesFrom(journey, to))
+            {
+                distance[concept] = Math.Min(d, distance.GetValueOrDefault(concept, int.MaxValue));
+            }
+        }
+
         var kept = new List<Concept>();
         int used = 0;
         foreach (var concept in explored.OrderBy(c => distance.GetValueOrDefault(c, int.MaxValue)).ThenBy(c => c.Id))

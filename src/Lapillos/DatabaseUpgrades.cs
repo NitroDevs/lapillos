@@ -91,7 +91,7 @@ public sealed class DatabaseUpgrades
     }
 
     /// <summary>The steps this build runs. Add each new one here.</summary>
-    public static DatabaseUpgrades BuiltIn { get; } = new([]);
+    public static DatabaseUpgrades BuiltIn { get; } = new([new Upgrade28To29()]);
 
     public static DatabaseUpgrades None { get; } = new([]);
 

@@ -62,7 +62,9 @@ A short chain of new Concepts the model makes, on a reader's ask, from an explor
 for each Hop but the last, which is the Loose topic itself. Its reach, Close, Middling or Far, sets the most Hops it may
 have, and how many it aims for; a nearer Loose topic gets fewer. Removing it takes its stones and everything grown from
 them, and puts the Loose topic back in the tray; the Owner may, and whoever asked for it while nothing has grown from
-its stones, until it is cemented. A stone named as a Concept explored elsewhere leads to that Concept.
+its stones, until it is cemented. A stone named as a Concept explored elsewhere leads to that Concept. A Bridge may
+instead end on an explored Concept, as another way between two Concepts than the one the map shows: its last Hop is
+then a Cross-link from its last stone to that Concept, it has at least one stone, and it may carry the reader's steer.
 _Avoid_: Path, chain, link
 
 **One more try**:

@@ -482,7 +482,12 @@ link shows a Bridge's stones only where something explored lies beyond them, and
 A journey has `looseTopics`, its tray: the Loose topics no Concept points at, oldest first, each with `id`, `name`,
 `why`, `reader`, `readerId` and `createdAt`. Empty to those who can only read. It has `bridges` too, each with `id`,
 `fromId` (the Concept it starts from), `readerId`, `reader`, `reach`, `createdAt`, `cemented`, true once any of its
-stones is no longer Unexplored, and `writing`, true while Write the bridge runs for it. A Concept on a Bridge has
+stones is no longer Unexplored, `writing`, true while Write the bridge runs for it, and, while it isn't cemented,
+`removesConcepts` and `removesBridges`: how many Concepts removing or replacing it deletes, and how many other Bridges go
+with it, for a warning before Remove or Try another (both empty once cemented). Removing a Concept takes each Bridge not
+yet cemented that ends on what goes, with its stones, and so on. A Bridge ends only on an explored Concept, and exploring
+a stone cements its Bridge, so another Bridge goes with one not yet cemented only when it ends on a topic an agent
+explored beneath that Bridge's stones. A Concept on a Bridge has
 `bridgeId` and `hopLabel` (how the stone before leads to it), and the Loose topic at its end `looseTopicId` too, with
 `origin` `Bridge` or `Loose`. Replay's history has `bridged`: each stone, `{ conceptId, bridgeId, at }`, when its Bridge
 was made.
@@ -491,7 +496,7 @@ was made.
 | --- | --- |
 | `POST /api/journeys/{id}/loose-topics` | `{ name, why? }` puts a topic in the tray: `201` with it, or `200` with the one of that name already there. `409` with `alreadyOnMap` and `conceptId` when a Concept of that name is explored, `409` with `trayFull` at 50, `400` with `looseTopicInvalid` for a name or reason that isn't one short line. Calls no model. |
 | `DELETE /api/journeys/{id}/loose-topics/{looseId}` | Deletes a Loose topic in the tray: `204`. `409` with `looseTopicJoined` once it is on the map, `409` with `bridging` while a Bridge to it is being made, `403` with `ownerOnly` for anyone but its maker and the Owner. |
-| `POST /api/journeys/{id}/loose-topics/{looseId}/bridge` | `{ reach?, from?, replacing? }` asks for a Bridge, from the explored Concept `from`, or from where the model picks. Streams `step` lines (`{ text, spent }`, `spent` being what it has cost so far in US dollars), then `bridged` (`{ bridgeId, concepts, replaced }`: the new Concepts, from the start to the Loose topic, already saved) or `noBridge` (`{ reason }`) or `capReached` (`{ spent, more }`: it spent its cap with no Bridge, and one more try may spend up to `more`), then `done`, or `error`. With `replacing`, the Bridge that ends on this Loose topic now, Try another: the old one goes only once the new one is saved, and `replaced` names it. `409` with `looseTopicJoined` when it is on the map and nothing is replaced, `409` with `bridging` while one is being made, `409` with `alreadyOnMap` and `conceptId`, `400` with `fromInvalid` for a start that isn't explored, `409` with `bridgeCemented` to replace a cemented Bridge, `403` with `ownerOnly` to replace a Bridge that isn't the reader's to remove. |
+| `POST /api/journeys/{id}/loose-topics/{looseId}/bridge` | `{ reach?, from?, replacing? }` asks for a Bridge, from the explored Concept `from`, or from where the model picks. Streams `step` lines (`{ text, spent }`, `spent` being what it has cost so far in US dollars), then `bridged` (`{ bridgeId, concepts, replaced, deleted, returned }`: the new Concepts, from the start to the Loose topic, already saved; with `replaced`, `deleted` holds the ids of every Concept that went with the old Bridge, and `returned` the Loose topics among them back in the tray, both empty when nothing was replaced) or `noBridge` (`{ reason }`) or `capReached` (`{ spent, more }`: it spent its cap with no Bridge, and one more try may spend up to `more`), then `done`, or `error`. With `replacing`, the Bridge that ends on this Loose topic now, Try another: the old one goes only once the new one is saved, and `replaced` names it. `409` with `looseTopicJoined` when it is on the map and nothing is replaced, `409` with `bridging` while one is being made, `409` with `alreadyOnMap` and `conceptId`, `400` with `fromInvalid` for a start that isn't explored, `409` with `bridgeCemented` to replace a cemented Bridge, `403` with `ownerOnly` to replace a Bridge that isn't the reader's to remove. |
 | `POST /api/journeys/{id}/loose-topics/{looseId}/bridge/more` | One more try, after `capReached`, with the same body: the same events, thinking harder, from where the first try got to, under `Bridge:MoreCap`. If it finds no Bridge it answers `noBridge`, never `capReached`. `409` with `noMoreTry` when nothing is kept: the first try didn't reach its cap, the one more try was used, 30 minutes went by, or someone else asked; the other refusals as for the first. |
 | `GET /api/journeys/{id}/bridge-costs` | `{ low, cap, moreCap }` in US dollars, for the estimate beside Bridge it: what a Bridge costs at the low end by the price set for the model writing now (3,000 tokens in, 2,000 out; `null` with no price set), and each try's cap. For those who may add to the journey. |
 | `POST /api/journeys/{id}/bridges/{bridgeId}/write` | Write the bridge: explores its Unexplored stones in order. For each, streams `writing` (`{ conceptId }`), then what exploring it streams (`text`, `asset`, `textComplete`, `connected`, or `alreadyOnMap` for a stone whose name is explored elsewhere by then, which stays Unexplored), then `written` (`{ conceptId }`) once it is saved; then `done`, or `error` when a stone fails, the stones before it kept. Just `done` when every stone is explored already. A stone someone else started exploring meanwhile is waited for and skipped. `404` for no such Bridge, `409` with `bridgeWriting` while it runs for that Bridge ("This bridge is being written. Its topics will appear as each is written."), `409` with `conceptBusy` while one of its Unexplored stones is being explored, `429` past the writing limit, one permit for each stone it would write. |
@@ -499,6 +504,28 @@ was made.
 
 Deleting a Concept answers with `returned` too. Every change here answers `423` with `locked` while someone else holds
 the journey's lock.
+
+### A Bridge between two Concepts
+
+A Bridge may also end on a Concept already explored on the map, as another way between two Concepts than the one the
+map shows ([ADR 0020](adr/0020-bridges-between-two-concepts.md)). The server side is built; the web app's way to ask
+for one is to come. Its stones hang from where it starts, and its last Hop is a Cross-link from the last stone to the
+Concept it ends on, so it has at least two Hops. The model is shown the shortest way the map already joins the two,
+through Connections and Cross-links, and its stones may not be on it, under any name; nor may they be another Bridge's
+stones between the same two Concepts, so a pair may have several Bridges that share no stone. The reader may say, in
+one line of at most 80 characters, which way they'd like it to go, and each stone is written knowing it. Reach, caps,
+one more try, Write the bridge, cementing and removing work as for a Bridge to a Loose topic. Deleting the Concept it
+ends on takes a Bridge that isn't cemented with it; a cemented one stays, its stones on the map as any branch, with
+`toId` empty. A public link shows it once cemented, as any explored branch, and until then shows neither it nor anything
+an agent wrote beneath its stones. In the journey's file it is a Bridge with
+`toId` and `why`; the Overview counts it as a pair, from its start to its end.
+
+Such a Bridge has `toId`, the Concept it ends on, `toLabel`, the closing Cross-link's label, and `why`, the steer.
+
+| Request | What it does |
+| --- | --- |
+| `POST /api/journeys/{id}/bridges` | `{ from, to, reach?, why?, replacing? }` asks for a Bridge from the explored Concept `from` to the explored Concept `to`. Streams as asking for a Bridge to a Loose topic does; `bridged` also has `closing`, the Cross-link from the last stone to `to`. With `replacing`, a Bridge between the same two Concepts, Try another, which keeps its steer when none is given. `400` with `fromInvalid` or `toInvalid` for an end that isn't an explored Concept, or the same one twice, `400` with `whyInvalid` for a steer that isn't one short line, `400` with `reachTooShort` for a reach set to a single Hop at most (its most is kept, never raised), `409` with `bridging` while one is being made between them, and the refusals to replace as for a Loose topic. |
+| `POST /api/journeys/{id}/bridges/more` | One more try, after `capReached`, with the same body, as for a Loose topic. |
 
 ## Default Sources
 
