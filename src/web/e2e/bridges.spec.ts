@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import type { BridgeEvent, JourneyView } from "../src/ai";
 
 // Build a bridge: topics named apart from the map wait in a panel beside it until a Bridge joins them to it. The
 // scripted model bridges through its volcano topics, with "leads to" on every hop, and finds no bridge to a name with
@@ -277,4 +278,186 @@ test("a Bridge another tab has cemented can't be removed: the bar says why, and 
   await expect(page.locator(".stone[data-bridge]")).toHaveCount(0);
   await bar.getByRole("button", { name: /^Close/ }).click();
   await expect(bar).toHaveCount(0);
+});
+
+test("removal and replacement warn about other Bridges and replacement clears all deleted stones", async ({
+  page,
+}) => {
+  const root = `Magma ${unique()}`;
+  await startJourney(page, root);
+  await openPanel(page);
+  await addLoose(page, `Music ${unique()}`);
+  let replacement: BridgeEvent;
+  // Simulate a descendant added by an agent and a stone on another Bridge ending there.
+  await page.route("**/api/journeys/*", async (route) => {
+    const response = await route.fetch();
+    const view = (await response.json()) as JourneyView;
+    const bridge = view.bridges?.[0];
+    if (bridge) {
+      const stones = view.concepts.filter((c) => c.bridgeId === bridge.id);
+      replacement = {
+        type: "bridged",
+        bridgeId: "new",
+        replaced: bridge.id,
+        concepts: [
+          { ...stones[0], id: "90003", name: "Replacement", bridgeId: "new" },
+        ],
+        deleted: [...stones.map((stone) => stone.id), "90001", "90002"],
+      };
+      bridge.removesConcepts = replacement.deleted.length;
+      bridge.removesBridges = 1;
+      view.concepts.push(
+        {
+          ...stones[0],
+          id: "90001",
+          name: "Extra descendant",
+          status: "Reading",
+          opened: true,
+          parentId: stones[0].id,
+          bridgeId: null,
+        },
+        { ...stones[0], id: "90002", name: "Distant stone", bridgeId: "other" },
+      );
+    }
+    await route.fulfill({ response, json: view });
+  });
+  await topics(page).getByRole("button", { name: "Bridge it" }).click();
+  const bar = page.getByRole("region", { name: "Bridge", exact: true });
+  await expect(bar).toBeVisible();
+  await page.unroute("**/api/journeys/*");
+  const extra = page
+    .locator(".stone")
+    .filter({ hasText: /Extra descendant|Distant stone/ });
+  await expect(extra).toHaveCount(2);
+  const total = (await page.locator(".stone[data-bridge]").count()) + 1;
+  for (const name of ["Remove bridge", "Reach further", "Try another"]) {
+    await bar.getByRole("button", { name }).click();
+    await expect(bar).toContainText(
+      `${total} stones in total and 1 other bridge`,
+    );
+    if (name !== "Try another")
+      await bar.getByRole("button", { name: "Keep it" }).click();
+  }
+  const planned = Promise.withResolvers<void>();
+  await page.route("**/loose-topics/*/bridge", async (route) => {
+    await planned.promise;
+    await route.fulfill({
+      body: `${JSON.stringify(replacement)}\n{"type":"done"}\n`,
+    });
+  });
+  await page.route("**/concepts/90001/sections", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await bar.getByRole("button", { name: "Try another" }).click();
+  await page.locator(".stone", { hasText: "Extra descendant" }).click();
+  await expect(card(page).getByRole("heading", { level: 1 })).toHaveText(
+    "Extra descendant",
+  );
+  planned.resolve();
+  await expect(
+    page.locator(".stone", { hasText: "Replacement" }),
+  ).toBeVisible();
+  await expect(extra).toHaveCount(0);
+  await page.getByRole("button", { name: `Back to ${root}` }).click();
+  await expect(card(page).getByRole("heading", { level: 1 })).toHaveText(root);
+});
+
+test("Another way to… bridges two explored topics, its last Hop drawn even with Cross-links hidden, and deleting where it ends warns that it goes too", async ({
+  page,
+}) => {
+  const root = `Magma ${unique()}`;
+  await startJourney(page, root);
+  const heading = card(page).getByRole("heading", { level: 1 });
+  const explored = (name: string) =>
+    page.locator('.stone[data-status="Reading"]', {
+      has: page.locator(".name").getByText(name, { exact: true }),
+    });
+
+  // Explore one of its topics, then go back to where the journey started.
+  const first = (await page
+    .locator(".face.topic")
+    .first()
+    .locator(".name")
+    .textContent())!;
+  await page.locator(".face.topic").first().click();
+  await expect(heading).toHaveText(first);
+  await expect(card(page).getByRole("status")).toHaveText("Reading");
+  await page.getByRole("button", { name: `Back to ${root}` }).click();
+  await expect(heading).toHaveText(root);
+
+  // Another way to… opens Build a bridge on Between two, from the topic it was chosen on.
+  await card(page).getByRole("button", { name: "Another way to…" }).click();
+  const between = panel(page).getByRole("tabpanel", { name: "Between two" });
+  await expect(
+    panel(page).getByRole("tab", { name: "Between two" }),
+  ).toHaveAttribute("aria-selected", "true");
+  await expect(
+    between.getByRole("combobox", { name: /^From/ }).locator("option:checked"),
+  ).toHaveText(root);
+  await between
+    .getByRole("combobox", { name: /^To/ })
+    .selectOption({ label: first });
+  const steer = between.getByRole("textbox", {
+    name: /The way you’d like it to go/,
+  });
+  await steer.fill("elusive");
+  await between.getByRole("button", { name: "Bridge them" }).click();
+  const offer = between.getByRole("button", { name: "Let it" });
+  await expect(offer).toBeVisible();
+  await panel(page)
+    .getByRole("button", { name: "Close Build a bridge" })
+    .click();
+  await card(page).getByRole("button", { name: "Another way to…" }).click();
+  await expect(offer).toBeVisible();
+  await expect(steer).toHaveValue("elusive");
+  await between.getByRole("button", { name: "No", exact: true }).click();
+  await steer.fill("by way of glass");
+  // Another tab and back keeps what was picked.
+  await panel(page).getByRole("tab", { name: "New topic" }).click();
+  await panel(page).getByRole("tab", { name: "Between two" }).click();
+  await expect(
+    between.getByRole("combobox", { name: /^To/ }).locator("option:checked"),
+  ).toHaveText(first);
+  await expect(
+    between.getByRole("textbox", { name: /The way you’d like it to go/ }),
+  ).toHaveValue("by way of glass");
+  await between.getByRole("button", { name: "Bridge them" }).click();
+
+  // The Bridge grows from the first, and its last Hop reaches the second, labelled, even with Cross-links hidden.
+  const bar = page.getByRole("region", { name: "Bridge", exact: true });
+  await expect(bar).toContainText(`Another way from ${root} to ${first}`);
+  await expect(bar).toContainText("by way of glass");
+  await expect(panel(page)).toHaveCount(0);
+  await expect(page.locator(".closing-hop")).toHaveCount(1);
+  await page.getByRole("checkbox", { name: /^Cross-links/ }).uncheck();
+  await expect(page.locator(".closing-hop")).toHaveCount(1);
+
+  // Try another replaces it between the same two: its stones go, and new ones take their place.
+  const bridgeStones = page.locator(
+    ".react-flow__node:has(.stone[data-bridge])",
+  );
+  const before = await bridgeStones.count();
+  const old = await bridgeStones.first().getAttribute("data-id");
+  await bar.getByRole("button", { name: "Try another" }).click();
+  await expect(page.locator(`.react-flow__node[data-id="${old}"]`)).toHaveCount(
+    0,
+  );
+  await expect(bar).toContainText(`Another way from ${root} to ${first}`);
+  await expect(bridgeStones).toHaveCount(before);
+  await expect(page.locator(".closing-hop")).toHaveCount(1);
+  await bar.getByRole("button", { name: "Close the bridge's bar" }).click();
+
+  // Deleting the topic it ends on says the Bridge goes too, and it does.
+  await explored(first).click();
+  await expect(heading).toHaveText(first);
+  await card(page).getByRole("button", { name: "Delete…" }).click();
+  const asked = page.getByRole("dialog", {
+    name: `Delete “${first}” for good?`,
+  });
+  await expect(asked).toContainText(
+    "A bridge not yet explored that ends on it goes too.",
+  );
+  await asked.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.locator(".stone[data-bridge]")).toHaveCount(0);
+  await expect(page.locator(".closing-hop")).toHaveCount(0);
 });
