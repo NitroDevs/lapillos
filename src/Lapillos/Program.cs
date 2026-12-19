@@ -1,5 +1,10 @@
 using Lapillos;
 
+if (args is ["--render-diagram"])
+{
+    return await Diagrams.RunWorkerAsync();
+}
+
 try
 {
     var app = await LapillosApp.BuildAsync(args);

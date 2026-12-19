@@ -172,6 +172,37 @@ calling one is refused with 403 `sourcesRefused`:
 - **Limits.** Over a Source's agent searches a minute, the search answers 429 `sourceLimit`, naming it, with
   `retryAfter` in seconds, and counts none of the Sources asked. Search the others without it, or wait.
 
+## Writing Diagrams
+
+In a Section written with add_section or revise_section, explain the idea in prose and put a simple Diagram
+in its own closed Mermaid fence. Keep citations outside the fence. The normal Section text is all you send.
+
+````markdown
+```mermaid
+flowchart LR
+    Client[React client] --> API[Journey API]
+    API --> DB[SQLite]
+```
+
+```mermaid
+sequenceDiagram
+    Reader->>Lapillos: Explore
+    Lapillos-->>Reader: Explanation
+```
+
+```mermaid
+timeline
+    title Crisis of the Third Century
+    235 : Severus Alexander assassinated
+    284 : Diocletian becomes emperor
+```
+````
+
+Use one arrow or event per line. Flowcharts accept LR, TD or TB with simple rectangular nodes. Start IDs with
+an ASCII letter and use letters, digits and underscores. Use short plain labels. Links, directives, styling,
+HTML and other Mermaid features fall back to source. Keep each block within 4,000 characters, with up to 32
+lines after the heading and at most 200 characters per line.
+
 ## The journey schema
 
 `docs/journey.schema.json` is made from the types an import reads, and a test checks that it is the same as the app's.

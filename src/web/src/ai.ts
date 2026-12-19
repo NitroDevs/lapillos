@@ -2042,3 +2042,16 @@ export async function* readLines(
     reader.releaseLock();
   }
 }
+
+export async function diagramPreview(
+  text: string,
+  signal: AbortSignal,
+): Promise<string | null> {
+  const response = await send("/api/diagrams", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+    signal,
+  });
+  return response.ok ? response.json() : null;
+}

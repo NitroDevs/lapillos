@@ -83,6 +83,8 @@ public static class LapillosApp
         app.MapSignIn();
         app.MapPeople();
         app.MapJourneys();
+        app.MapPost("/api/diagrams", Diagrams.PreviewAsync)
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(32_768));
         app.MapChats();
         app.MapTopicJourneys();
         app.MapBridges();

@@ -1,3 +1,4 @@
+import { CompletedSection, SectionCode } from "./Diagram";
 import { CloseButton } from "./CloseButton";
 import {
   createContext,
@@ -1104,6 +1105,7 @@ const Section = memo(function Section({
   // Made once for each list of highlights, in a useMemo, so that Markdown keeps the same components between renders.
   const components = useMemo(
     () => ({
+      pre: SectionCode,
       // oxlint-disable-next-line react/no-unstable-nested-components
       mark: ({
         children,
@@ -1164,16 +1166,20 @@ const Section = memo(function Section({
         </p>
       )}
       <NoteContext.Provider value={{ noted, setNoted, noteId }}>
-        <Markdown
-          remarkPlugins={[remarkGfm, remarkCitations]}
-          rehypePlugins={rehypePlugins}
-          disallowedElements={["img", "a"]}
-          unwrapDisallowed
-          skipHtml
-          components={components}
+        <CompletedSection.Provider
+          value={arriving || actions.isPublic ? "" : section.text}
         >
-          {arriving ? closeOpenMarkup(section.text) : section.text}
-        </Markdown>
+          <Markdown
+            remarkPlugins={[remarkGfm, remarkCitations]}
+            rehypePlugins={rehypePlugins}
+            disallowedElements={["img", "a"]}
+            unwrapDisallowed
+            skipHtml
+            components={components}
+          >
+            {arriving ? closeOpenMarkup(section.text) : section.text}
+          </Markdown>
+        </CompletedSection.Provider>
       </NoteContext.Provider>
       {onOwnTopic && !arriving && (
         <button

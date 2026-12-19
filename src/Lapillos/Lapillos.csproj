@@ -7,6 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Meziantou.Framework.Mermaid" />
     <PackageReference Include="Anthropic" />
     <PackageReference Include="Google.GenAI" />
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />

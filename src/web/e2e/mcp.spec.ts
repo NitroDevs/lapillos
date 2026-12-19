@@ -286,3 +286,117 @@ test("an import the server refuses says its first problem and how many more ther
 
   await request.delete(`/api/me/agent-tokens/${tokenId}`);
 });
+
+test("an MCP Diagram survives restore and export, expands on mobile and leaves unsupported fences readable", async ({
+  page,
+  request,
+}) => {
+  const made = await request.post("/api/me/agent-tokens", {
+    data: {
+      name: "Diagram writer",
+      access: "write",
+      days: 1,
+      includesPersonal: true,
+    },
+  });
+  const { token, id } = await made.json();
+  const journey = await callTool(request, token, "start_journey", {
+    name: `Diagram ${unique()}`,
+    sources: ["wikipedia"],
+  });
+  const text = [
+    "The client calls the server [1].",
+    "```mermaid",
+    "flowchart LR",
+    "Client[React client] --> Server[Journey API]",
+    "```",
+    "```js",
+    "const port = 5180;",
+    "```",
+    "```mermaid",
+    "flowchart LR",
+    "A --> B",
+    'click A "https://example.invalid"',
+    "```",
+    "```mermaid",
+    "timeline",
+    "235 : An unfinished timeline",
+  ].join("\n");
+  await callTool(request, token, "add_section", {
+    journeyId: journey.id,
+    conceptId: journey.rootId,
+    section: {
+      text,
+      model: "agent",
+      visibility: "public",
+      passages: [
+        {
+          number: 1,
+          source: "wikipedia",
+          title: "Client",
+          text: "A client sends a request.",
+          visibility: "public",
+        },
+      ],
+    },
+  });
+  await request.delete(`/api/me/agent-tokens/${id}`);
+  const base = `/api/journeys/${journey.id}`;
+  await page.goto(`/journeys/${journey.id}`);
+  const expand = page.getByRole("button", { name: "Expand diagram" });
+  await expect(expand).toHaveCount(1);
+  await expect(page.locator("code.language-js")).toContainText("5180");
+  await expect(page.locator("pre:visible")).toHaveCount(3);
+  await expect(page.locator(".text sup").first()).toBeVisible();
+  await expand.focus();
+  await page.keyboard.press("Enter");
+  const viewer = page.getByRole("dialog", { name: "Flowchart" });
+  await expect(viewer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(viewer).toBeHidden();
+  await expect(expand).toBeFocused();
+  const concept = `${base}/concepts/${journey.rootId}`;
+  const versions = await (await request.get(`${concept}/versions`)).json();
+  const refresh = await request.post(`${concept}/refresh`);
+  expect(refresh.ok()).toBeTruthy();
+  expect(await (await request.get(`${concept}/versions`)).json()).toHaveLength(
+    2,
+  );
+  const restored = await request.post(
+    `${concept}/versions/${versions[0].version}/restore`,
+  );
+  expect(restored.ok()).toBeTruthy();
+  const file = await (await request.get(`${base}/export`)).json();
+  const imported = await request.post("/api/journeys/import", { data: file });
+  expect(imported.ok()).toBeTruthy();
+  await page.setViewportSize({ width: 375, height: 720 });
+  await page.goto(`/journeys/${(await imported.json()).id}`);
+  await expand.click();
+  await expect(viewer).toBeVisible();
+  await viewer.getByRole("button", { name: "Close" }).click();
+  await expect(expand).toBeFocused();
+});
+
+test("diagram previews accept simple messages and events and refuse active or oversized content", async ({
+  request,
+}) => {
+  const preview = (text: string) =>
+    request.post("/api/diagrams", { data: { text } });
+  for (const text of [
+    "sequenceDiagram\nReader->>App: Explore\nApp-->>Reader: Reply",
+    "timeline\ntitle Events\n235 : Start\n284 : End",
+  ]) {
+    const response = await preview(text);
+    expect(response.ok()).toBeTruthy();
+    expect(await response.json()).toContain("<svg");
+  }
+  for (const text of [
+    "flowchart LR\n A[unfinished",
+    'flowchart LR\n A --> B\nclick A "https://example.invalid"',
+    "%%{init: {}}%%\nflowchart LR\n A --> B",
+    "flowchart LR\n A[<img>] --> B",
+    `timeline\n1 : ${"x".repeat(4000)}`,
+  ]) {
+    expect((await preview(text)).status()).toBe(400);
+  }
+});
