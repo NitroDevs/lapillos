@@ -8,6 +8,7 @@ import {
   type LabelSpot,
 } from "./crossLinks";
 import { pathFrom, type Foreground } from "./focus";
+import type { BridgeView } from "./ai";
 import { onOpenBridge, openBridges, type KnowledgeJourney } from "./journey";
 import type { Stone } from "./layout";
 
@@ -43,6 +44,7 @@ export function Connections({
   openId,
   activeId,
   showCrossLinks,
+  bridges,
   zoom,
 }: {
   journey: KnowledgeJourney;
@@ -55,13 +57,63 @@ export function Connections({
   openId: string | null;
   activeId: string;
   showCrossLinks: boolean;
+  /** Every Bridge: one between two Concepts, while open, ends with a Cross-link drawn as its last Hop. */
+  bridges: BridgeView[];
   zoom: number;
 }) {
   const { concepts, crossLinks, rootId } = journey;
   const onPath = pathFrom(journey, focusId ?? activeId);
+  const open = useMemo(() => openBridges(concepts), [concepts]);
+
+  // The Cross-link that closes an open Bridge between two Concepts, from its last stone, is drawn as the Bridge's last
+  // Hop, even with Cross-links hidden. Once the Bridge is cemented, it is a Cross-link like any other.
+  const closing = useMemo(() => {
+    const out = new Map<string, string>();
+    for (const b of bridges) {
+      if (!b.toId || !open.has(b.id)) continue;
+      const stones = Object.values(concepts).filter((c) => c.bridgeId === b.id);
+      const last = stones.find(
+        (s) => !stones.some((other) => other.parentId === s.id),
+      );
+      const link = crossLinks.find(
+        (l) => l.from === last?.id && l.to === b.toId,
+      );
+      if (link) out.set(link.id, b.toLabel ?? link.label);
+    }
+    return out;
+  }, [bridges, open, concepts, crossLinks]);
 
   const scale = 1 / Math.max(0.4, Math.min(1, zoom));
+  const curveOf = (link: { from: string; to: string }) => {
+    const from = stones.get(link.from);
+    const to = stones.get(link.to);
+    return from && to ? curveBetween(from, to, stones.get(rootId)!) : null;
+  };
+  const hopCurves = crossLinks.flatMap((link) => {
+    const curve = closing.has(link.id) ? curveOf(link) : null;
+    return curve ? [{ link, label: closing.get(link.id)!, curve }] : [];
+  });
+  // Its label goes where along it no stone covers it, as a Cross-link's does.
+  const hopSpots = placeLabels(
+    hopCurves.map(({ link, label, curve }) => ({
+      id: link.id,
+      curve,
+      near: 0.5,
+      w: (label.length * 6.7 + 24) * scale,
+      h: 28 * scale,
+    })),
+    hopCurves.length
+      ? [...stones.values()].flatMap((s) =>
+          s.folded ? [] : [{ ...s, cost: 100 }],
+        )
+      : [],
+  );
+  const hops = hopCurves.map((h) => ({
+    ...h,
+    spot: hopSpots.get(h.link.id) ?? { t: 0.5, dy: 0 },
+  }));
   const links = (showCrossLinks ? crossLinks : []).flatMap((link) => {
+    if (closing.has(link.id)) return [];
     const from = stones.get(link.from);
     const to = stones.get(link.to);
     if (!from || !to) return [];
@@ -86,6 +138,7 @@ export function Connections({
     if (!foreground) return;
     const ends = new Set<string>();
     const labels = crossLinks.flatMap((link) => {
+      if (closing.has(link.id)) return [];
       const from = settled.get(link.from);
       const to = settled.get(link.to);
       if (!foreground.crossLinks.has(link.id) || !from || !to) return [];
@@ -126,8 +179,6 @@ export function Connections({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settled, inFront, keptBright, openId, room]);
 
-  const open = useMemo(() => openBridges(concepts), [concepts]);
-
   return (
     <>
       <ViewportPortal>
@@ -162,6 +213,21 @@ export function Connections({
               className="cross-link"
               d={pathOf(curve)}
               data-dimmed={!!foreground || undefined}
+            />
+          ))}
+          {hops.map(({ link, curve }) => (
+            <path
+              key={link.id}
+              className="branch closing-hop"
+              d={pathOf(curve)}
+              data-bridge
+              data-dimmed={
+                (!!foreground &&
+                  ![link.from, link.to].every((end) =>
+                    foreground.concepts.has(end),
+                  )) ||
+                undefined
+              }
             />
           ))}
         </svg>
@@ -206,6 +272,24 @@ export function Connections({
               }}
             >
               {concept.hopLabel}
+            </div>
+          );
+        })}
+        {hops.map(({ link, label, curve, spot }) => {
+          const { x, y } = pointAt(curve, spot);
+          const bright =
+            !foreground ||
+            [link.from, link.to].every((end) => foreground.concepts.has(end));
+          return (
+            <div
+              key={`hop-${link.id}`}
+              className="hop-label"
+              data-dimmed={!bright || undefined}
+              style={{
+                transform: `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${scale})`,
+              }}
+            >
+              {label}
             </div>
           );
         })}
