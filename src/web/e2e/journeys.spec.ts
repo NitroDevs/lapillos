@@ -756,6 +756,30 @@ test.describe("on a tablet", () => {
   });
 });
 
+test("Menu opens from the right on the start page, library and map", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const checkMenu = async () => {
+    const button = page.getByRole("button", { name: "Menu", exact: true });
+    await button.click();
+    const list = page.getByRole("list", { name: "Menu" });
+    await expect(list).toBeInViewport({ ratio: 1 });
+    const trigger = (await button.boundingBox())!;
+    const menu = (await list.boundingBox())!;
+    expect(trigger.x + trigger.width).toBeGreaterThan(1200);
+    expect(menu.x).toBeLessThan(trigger.x);
+    await page.keyboard.press("Escape");
+  };
+  await page.goto("/");
+  await checkMenu();
+  await page.getByRole("link", { name: "Lapillos: all journeys" }).click();
+  await expect(page.locator(".library")).toBeVisible();
+  await checkMenu();
+  await startJourney(page, `Basalt ${unique()}`);
+  await checkMenu();
+});
+
 test.describe("on a phone", () => {
   test.use({
     viewport: { width: 390, height: 844 },

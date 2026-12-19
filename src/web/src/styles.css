@@ -2601,8 +2601,8 @@ button:disabled {
 }
 .keys {
   position: absolute;
-  z-index: 5;
-  right: 12px;
+  z-index: 4;
+  right: 100px;
   top: 12px;
   margin: 0;
   font-size: 13px;
@@ -2769,11 +2769,6 @@ button:disabled {
     order: 1;
     flex: none;
   }
-  /* Menu is at the right edge here, so its list opens leftwards. */
-  .site-menu ul {
-    left: auto;
-    right: -4px;
-  }
   .masthead :is(button, a) {
     padding: 12px 0;
   }
@@ -2892,6 +2887,15 @@ button:disabled {
 .site-menu {
   position: relative;
 }
+/* Keep the map draggable between the journey details and Menu. */
+.canvas:not([data-small]) .site-menu {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  padding: 4px 12px 6px;
+  border-radius: 18px;
+  background: rgb(206 210 203 / 0.9);
+}
 .masthead .site-menu > button {
   display: inline-flex;
   align-items: center;
@@ -2914,7 +2918,7 @@ button:disabled {
 .site-menu ul {
   position: absolute;
   top: calc(100% + 6px);
-  left: -12px;
+  right: 0;
   min-width: 190px;
   margin: 0;
   padding: 8px;
@@ -2968,6 +2972,10 @@ button:disabled {
 /* The start page and the library have the same masthead as the map. On the library it is a row above the header, and
    scrolls away with the page. */
 .start > .masthead {
+  right: 12px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
   background: none;
 }
 @media (max-width: 719px), (max-height: 760px) {
@@ -2976,13 +2984,6 @@ button:disabled {
   }
   .start > .masthead {
     inset: 8px 16px auto;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .start .site-menu ul {
-    left: auto;
-    right: 0;
   }
   .start h1 {
     font-size: 32px;
@@ -3006,7 +3007,7 @@ button:disabled {
   }
 }
 @media (max-width: 719px) {
-  .start .site-menu > button,
+  .masthead .site-menu > button,
   .start .brand,
   .use-source > label {
     min-height: 44px;
@@ -3047,6 +3048,7 @@ button:disabled {
 .library > .masthead {
   position: static;
   grid-column: 1 / -1;
+  justify-content: space-between;
   flex-direction: row;
   align-items: center;
   gap: 18px;
@@ -4155,7 +4157,8 @@ button:disabled {
   margin: 0;
 }
 /* The map's own controls stay clear of the panel. */
-.canvas[data-chatting] :is(.toolbar, .keys, .react-flow__minimap, .bridge-bar) {
+.canvas[data-chatting]
+  :is(.toolbar, .keys, .site-menu, .react-flow__minimap, .bridge-bar) {
   margin-right: 400px;
 }
 /* On a phone the Chat covers the screen, as the open card does. */
@@ -4166,7 +4169,7 @@ button:disabled {
     border-left: 0;
   }
   .canvas[data-chatting]
-    :is(.toolbar, .keys, .react-flow__minimap, .bridge-bar) {
+    :is(.toolbar, .keys, .site-menu, .react-flow__minimap, .bridge-bar) {
     margin-right: 0;
   }
 }
