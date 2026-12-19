@@ -454,6 +454,55 @@ for and paid for only when the reader asks.
 - **More kinds of Asset**: built for Wikipedia's own recordings, films and PDFs, kept as addresses, never files. See
   [Sound, film and documents](using-the-app.md#sound-film-and-documents). Other Sources can give them too.
 
+## Diagrams and journey Assets
+
+**Decided** in [ADR 0024](adr/0024-diagrams-and-journey-assets.md). Follow
+[issue #13](https://github.com/NitroDevs/lapillos/issues/13) for progress. Each row has a GitHub issue with acceptance
+criteria. Link the implementation PR to its issue and #13. Close the child after merge to main and record the merge
+commit. Keep #13 open until its children are resolved. Move delivered behaviour into the user and agent guides.
+
+| Issue | After | Deliverable |
+| --- | --- | --- |
+| [#53](https://github.com/NitroDevs/lapillos/issues/53) | — | Evaluate server-side Mermaid rendering in .NET |
+| [#54](https://github.com/NitroDevs/lapillos/issues/54) | #53 | Render inline Mermaid Diagrams and open an expanded view |
+| [#55](https://github.com/NitroDevs/lapillos/issues/55) | — | Keep Assets in a Knowledge Journey and associate them with Concepts |
+| [#56](https://github.com/NitroDevs/lapillos/issues/56) | #54 and #55 | Save an inline Diagram as an Asset without changing its Section |
+| [#57](https://github.com/NitroDevs/lapillos/issues/57) | #56 | Let an external agent extract existing Diagrams through MCP |
+| [#58](https://github.com/NitroDevs/lapillos/issues/58) | #56 | Offer optional automatic Diagram Extraction |
+| [#59](https://github.com/NitroDevs/lapillos/issues/59) | #55 | Accept reader and agent supplied PDFs as journey Assets |
+| [#60](https://github.com/NitroDevs/lapillos/issues/60) | #59 | Use a supplied PDF as cited material when requested |
+
+### First experiment
+
+Try [Meziantou.Framework.Mermaid](https://github.com/meziantou/Meziantou.Framework/tree/main/src/Meziantou.Framework.Mermaid)
+on a repository flowchart, a request sequence and a historical timeline. Compare labels, layout and meaning in a
+narrow card and an expanded view. Include long labels, unsupported syntax, malformed and oversized inputs.
+Check how links, directives and external resources affect the SVG. Verify package age, exact versions, lock files
+and vulnerability checks. Record examples, warnings, rendering limits, SVG isolation and a go/no-go decision
+with reasons in the evaluation report in the repository (see [PR #62](https://github.com/NitroDevs/lapillos/pull/62)).
+If unsuitable, revisit the renderer before shipping it.
+
+Keep ordinary code fences and citations working. Wait for complete input and fall back to readable source on failure.
+Verify that a Diagram written through MCP survives export, import and restoring a Version.
+
+### Extraction and supplied material
+
+Start with **Save as Asset**, **View Asset** and **Show Assets**. A reader can save a useful Diagram even when
+**Automatically save diagrams as Assets** is off (the default). Manual, MCP and automatic Extraction should share
+one operation. Repeating it on the same occurrence should find the saved Asset. Never save a partial stream.
+
+For a PDF, first prove that a reader and an authorized agent can each supply one document and associate it with
+two Concepts. Decide storage limits, privacy and export portability before accepting files. Test that sharing
+a journey or exporting it respects restrictions on both the PDF and its Passages. Associating the PDF with
+a Concept grants no additional access.
+
+Let the reader choose the PDF for a cited answer. If it has no readable text, keep it available as an Asset
+and explain why it cannot supply cited Passages. Defer optical character recognition (OCR). Decide separately
+whether to suggest Related Topics, expand a Concept or build a Bridge.
+
+Later candidates include screenshots, code examples, figures and tables extracted from PDFs, journey-wide collection
+and synchronized Embeds. Revisit Embeds only if readers need edits to propagate to existing Sections.
+
 ## Agents
 
 ### Lapillos as an MCP server
