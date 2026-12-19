@@ -1,3 +1,4 @@
+import { CloseButton } from "./CloseButton";
 import { useEffect, useRef } from "react";
 
 /** Every key the map answers to, in the order a reader would reach for them. */
@@ -40,15 +41,13 @@ export function Shortcuts({ onClose }: { onClose: () => void }) {
         onClose();
       }}
     >
-      <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+      <header className="dialog-heading">
+        <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+        <CloseButton onClose={onClose} autoFocus />
+      </header>
       <Keys caption="On the map" keys={MAP_KEYS} />
       <Keys caption="While reading" keys={READING_KEYS} />
       <Keys caption="During a Replay" keys={REPLAY_KEYS} />
-      <div className="models-actions">
-        <button onClick={onClose} autoFocus>
-          Done
-        </button>
-      </div>
     </dialog>
   );
 }

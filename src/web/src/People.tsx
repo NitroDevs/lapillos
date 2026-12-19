@@ -1,3 +1,4 @@
+import { CloseButton } from "./CloseButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   changePerson,
@@ -137,7 +138,10 @@ export function People({ onClose }: { onClose: () => void }) {
         onClose();
       }}
     >
-      <h2 id="people-title">People</h2>
+      <header className="dialog-heading">
+        <h2 id="people-title">People</h2>
+        <CloseButton onClose={onClose} />
+      </header>
       <p>
         Who can use this Lapillos. Admins choose its AI models and settings, and
         invite others; readers make and read their own journeys.
@@ -198,10 +202,6 @@ export function People({ onClose }: { onClose: () => void }) {
           </ul>
         </section>
       )}
-
-      <div className="models-actions">
-        <button onClick={onClose}>Done</button>
-      </div>
     </dialog>
   );
 }

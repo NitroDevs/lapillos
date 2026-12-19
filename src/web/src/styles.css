@@ -311,7 +311,7 @@ button:disabled {
   scrollbar-gutter: stable;
   background: var(--ash);
 }
-.library header {
+.library > header {
   position: sticky;
   top: 0;
   z-index: 1;
@@ -642,7 +642,7 @@ button:disabled {
     grid-template: max-content max-content max-content 1fr / minmax(0, 1fr);
     padding: 0 18px;
   }
-  .library header {
+  .library > header {
     position: static;
     flex-wrap: wrap;
     gap: 16px;
@@ -2477,10 +2477,6 @@ button:disabled {
   display: flex;
   justify-content: flex-end;
 }
-.models-actions button {
-  background: var(--ash);
-  color: var(--ink);
-}
 .models .models-loading,
 .models .models-note {
   font-size: 14.5px;
@@ -2876,12 +2872,34 @@ button:disabled {
   text-underline-offset: 3px;
 }
 
-.models-actions {
-  gap: 10px;
+/* Keep the close control within reach while scrolling long dialogs. */
+.dialog-heading {
+  position: sticky;
+  top: -28px;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin: -28px -16px 0 0;
+  padding-top: 28px;
+  background: var(--paper);
 }
-.models-actions button.primary {
-  background: var(--basalt);
-  color: var(--paper);
+.dialog-heading h2 {
+  overflow-wrap: anywhere;
+}
+.dialog-heading button.close {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: -8px 0 0;
+  padding: 13px;
+  border-radius: 50%;
+  color: var(--ink);
+  background: var(--paper);
+}
+.dialog-heading button.close:hover {
+  background: #e6e9e2;
 }
 
 .site-menu {

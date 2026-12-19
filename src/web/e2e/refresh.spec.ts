@@ -75,7 +75,7 @@ test("the Menu shows what the AI has cost, for the journey open and for them all
     costs.getByRole("heading", { name: "All journeys" }),
   ).toBeVisible();
   await expect(costs.getByText("This month")).toBeVisible();
-  await costs.getByRole("button", { name: "Done" }).click();
+  await costs.getByRole("button", { name: "Close dialog" }).click();
   await expect(costs).toHaveCount(0);
 
   await page.getByRole("link", { name: "Lapillos: all journeys" }).click();

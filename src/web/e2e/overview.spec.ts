@@ -26,7 +26,7 @@ test("a journey's overview shows how it began, its shape, and facts, from the Me
   await expect(overview).toContainText(/of its \d+ topics are explored/);
   // The owner sees the cost; the scripted model has no price set.
   await expect(overview).toContainText("What it has cost");
-  await overview.getByRole("button", { name: "Done" }).click();
+  await overview.getByRole("button", { name: "Close dialog" }).click();
   await expect(overview).toHaveCount(0);
 
   await page.goto("/journeys");

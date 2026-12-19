@@ -1,3 +1,4 @@
+import { CloseButton } from "./CloseButton";
 import { useEffect, useRef, useState } from "react";
 import {
   ConceptError,
@@ -79,7 +80,10 @@ export function Costs({ onClose, journey = null }: Props) {
         onClose();
       }}
     >
-      <h2 id="costs-title">What the AI has cost</h2>
+      <header className="dialog-heading">
+        <h2 id="costs-title">What the AI has cost</h2>
+        <CloseButton onClose={onClose} />
+      </header>
       <p>
         Estimates from the prices in the server's settings, for every call to an
         AI provider. Your provider's bill is what counts.
@@ -149,10 +153,6 @@ export function Costs({ onClose, journey = null }: Props) {
           )}
         </section>
       )}
-
-      <div className="models-actions">
-        <button onClick={onClose}>Done</button>
-      </div>
     </dialog>
   );
 }

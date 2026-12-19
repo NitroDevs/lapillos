@@ -1,3 +1,4 @@
+import { CloseButton } from "./CloseButton";
 import {
   createContext,
   memo,
@@ -454,15 +455,10 @@ function CardFace({
         <span className="status" role="status">
           {concept.status}
         </span>
-        <button
-          className="close"
-          onClick={actions.showWholeMap}
-          aria-label="Close and show the whole map"
-        >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M3.5 3.5l9 9m0-9l-9 9" />
-          </svg>
-        </button>
+        <CloseButton
+          onClose={actions.showWholeMap}
+          label="Close and show the whole map"
+        />
       </header>
 
       <div

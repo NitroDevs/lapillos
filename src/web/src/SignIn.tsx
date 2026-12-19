@@ -1,3 +1,4 @@
+import { CloseButton } from "./CloseButton";
 import {
   createContext,
   useCallback,
@@ -154,9 +155,12 @@ function OfferPasskey({ onClose }: { onClose: () => void }) {
         if (!adding) onClose();
       }}
     >
-      <h2 id="offer-passkey-title">
-        {added ? "Passkey added" : "Sign in faster next time?"}
-      </h2>
+      <header className="dialog-heading">
+        <h2 id="offer-passkey-title">
+          {added ? "Passkey added" : "Sign in faster next time?"}
+        </h2>
+        {added && <CloseButton onClose={onClose} autoFocus />}
+      </header>
       {added ? (
         <p>
           Next time, choose “Sign in with a passkey”, and your device signs you
@@ -170,26 +174,20 @@ function OfferPasskey({ onClose }: { onClose: () => void }) {
         </p>
       )}
       {problem && <p role="alert">{problem}</p>}
-      <div>
-        {added ? (
-          <button onClick={onClose} autoFocus>
-            Done
+      {!added && (
+        <div>
+          <button
+            className="primary"
+            onClick={() => void add()}
+            disabled={adding}
+          >
+            {adding ? "Adding…" : "Add a passkey"}
           </button>
-        ) : (
-          <>
-            <button
-              className="primary"
-              onClick={() => void add()}
-              disabled={adding}
-            >
-              {adding ? "Adding…" : "Add a passkey"}
-            </button>
-            <button onClick={onClose} disabled={adding} autoFocus>
-              Not now
-            </button>
-          </>
-        )}
-      </div>
+          <button onClick={onClose} disabled={adding} autoFocus>
+            Not now
+          </button>
+        </div>
+      )}
     </dialog>
   );
 }
@@ -759,7 +757,10 @@ export function You({ onClose }: { onClose: () => void }) {
         onClose();
       }}
     >
-      <h2 id="you-title">You</h2>
+      <header className="dialog-heading">
+        <h2 id="you-title">You</h2>
+        <CloseButton onClose={onClose} />
+      </header>
       <p className="you-who">
         {person.role === "admin" ? "Admin" : "Reader"}
         {person.email && <>, {person.email}</>}
@@ -839,9 +840,6 @@ export function You({ onClose }: { onClose: () => void }) {
       )}
       {links && status.passkeys && <Passkeys />}
       <AgentTokens />
-      <div className="models-actions">
-        <button onClick={onClose}>Done</button>
-      </div>
     </dialog>
   );
 }

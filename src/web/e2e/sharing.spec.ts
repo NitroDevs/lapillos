@@ -125,7 +125,7 @@ test("the owner shares a journey a step at a time, asked each time", async ({
   await expect(
     share.getByRole("button", { name: "Everyone can read it…" }),
   ).toHaveCount(0);
-  await share.getByRole("button", { name: "Done" }).click();
+  await share.getByRole("button", { name: "Close dialog" }).click();
   await expect(page.getByText("Shared with everyone to read")).toBeVisible();
 
   // The server kept it: the library says so.

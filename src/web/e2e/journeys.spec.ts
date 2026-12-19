@@ -966,7 +966,16 @@ test("the map's keyboard shortcuts are listed, and typing a question doesn't set
   // Keys typed while it's open are its own: C doesn't hide the Cross-links behind it.
   await page.keyboard.press("c");
   await expect(crossLinks).toBeChecked();
-  await shortcuts.getByRole("button", { name: "Done" }).click();
+  await page.setViewportSize({ width: 360, height: 640 });
+  const close = shortcuts.getByRole("button", { name: "Close dialog" });
+  await shortcuts.evaluate((dialog) => dialog.scrollTo(0, dialog.scrollHeight));
+  await expect(close).toBeInViewport({ ratio: 1 });
+  const box = (await shortcuts.boundingBox())!;
+  const control = (await close.boundingBox())!;
+  expect(control.x + control.width).toBeGreaterThan(box.x + box.width - 32);
+  expect(control.y).toBeLessThan(box.y + 32);
+  await close.click();
+  await page.setViewportSize({ width: 1280, height: 720 });
   await expect(shortcuts).toHaveCount(0);
 
   // And so does the Menu.
