@@ -594,7 +594,21 @@ function JourneyMap({
         else {
           setBridging(null);
           setBarBridgeId(null);
-          if (e.replaced) drop(e.deleted);
+          if (e.replaced && replacing) {
+            // The reader may have moved into the branch while the replacement was being planned.
+            const gone = new Set(e.deleted);
+            const start = replacing.fromId;
+            const surviving = (id: string) => (gone.has(id) ? start : id);
+            setActiveId(surviving);
+            setCursorId(surviving);
+            setTrail((trail) => {
+              const kept = trail.filter((id) => !gone.has(id));
+              return gone.has(trail.at(-1)!) && kept.at(-1) !== start
+                ? [...kept, start]
+                : kept;
+            });
+            drop(e.deleted);
+          }
           if (ask.kind === "loose")
             setLooseTopics((all) => all.filter((l) => l.id !== ask.looseId));
           // The Bridge has the whole map to grow across.

@@ -283,7 +283,8 @@ test("a Bridge another tab has cemented can't be removed: the bar says why, and 
 test("removal and replacement warn about other Bridges and replacement clears all deleted stones", async ({
   page,
 }) => {
-  await startJourney(page, `Magma ${unique()}`);
+  const root = `Magma ${unique()}`;
+  await startJourney(page, root);
   await openPanel(page);
   await addLoose(page, `Music ${unique()}`);
   let replacement: BridgeEvent;
@@ -310,6 +311,8 @@ test("removal and replacement warn about other Bridges and replacement clears al
           ...stones[0],
           id: "90001",
           name: "Extra descendant",
+          status: "Reading",
+          opened: true,
           parentId: stones[0].id,
           bridgeId: null,
         },
@@ -335,16 +338,28 @@ test("removal and replacement warn about other Bridges and replacement clears al
     if (name !== "Try another")
       await bar.getByRole("button", { name: "Keep it" }).click();
   }
-  await page.route("**/loose-topics/*/bridge", (route) =>
-    route.fulfill({
+  const planned = Promise.withResolvers<void>();
+  await page.route("**/loose-topics/*/bridge", async (route) => {
+    await planned.promise;
+    await route.fulfill({
       body: `${JSON.stringify(replacement)}\n{"type":"done"}\n`,
-    }),
+    });
+  });
+  await page.route("**/concepts/90001/sections", (route) =>
+    route.fulfill({ json: [] }),
   );
   await bar.getByRole("button", { name: "Try another" }).click();
+  await page.locator(".stone", { hasText: "Extra descendant" }).click();
+  await expect(card(page).getByRole("heading", { level: 1 })).toHaveText(
+    "Extra descendant",
+  );
+  planned.resolve();
   await expect(
     page.locator(".stone", { hasText: "Replacement" }),
   ).toBeVisible();
   await expect(extra).toHaveCount(0);
+  await page.getByRole("button", { name: `Back to ${root}` }).click();
+  await expect(card(page).getByRole("heading", { level: 1 })).toHaveText(root);
 });
 
 test("Another way to… bridges two explored topics, its last Hop drawn even with Cross-links hidden, and deleting where it ends warns that it goes too", async ({
