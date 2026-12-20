@@ -109,6 +109,108 @@ public sealed class JourneyAssetTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_PDF_is_kept_as_a_Document_by_its_bytes_and_sent_only_as_a_PDF()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        byte[] pdf = Pdfs.Plain();
+
+        // Named as an image and sent as one: what it is comes from its bytes.
+        var added = await UploadAsync(app.Client, id, pdf, "field_notes-2026.png", concepts: [root]);
+        Assert.Equal(HttpStatusCode.Created, added.StatusCode);
+        var asset = await added.Content.ReadFromJsonAsync<JsonElement>();
+        string assetId = asset.GetProperty("id").GetString()!;
+        Assert.Equal(("Document", "application/pdf", pdf.Length, 0, 0, "personal", "field notes 2026"), (
+            asset.GetProperty("kind").GetString(), asset.GetProperty("mediaType").GetString(), asset.GetProperty("size").GetInt64(),
+            asset.GetProperty("width").GetInt32(), asset.GetProperty("height").GetInt32(), asset.GetProperty("visibility").GetString(),
+            asset.GetProperty("title").GetString()));
+        Assert.Equal([root], Uses(asset));
+        Assert.Equal($"/api/journeys/{id}/assets/{assetId}/file", asset.GetProperty("url").GetString());
+
+        var file = await app.Client.GetAsync(asset.GetProperty("url").GetString());
+        Assert.Equal((HttpStatusCode.OK, "application/pdf"), (file.StatusCode, file.Content.Headers.ContentType!.MediaType));
+        Assert.Equal("nosniff", file.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.Contains("sandbox", file.Headers.GetValues("Content-Security-Policy").Single(), StringComparison.Ordinal);
+        Assert.Equal(("inline", $"{Guid.Parse(assetId):N}.pdf"), (file.Content.Headers.ContentDisposition!.DispositionType,
+            file.Content.Headers.ContentDisposition.FileNameStar));
+        Assert.Equal(pdf, await file.Content.ReadAsByteArrayAsync());
+        // Its file is kept outside the web root, named by its id alone.
+        string path = app.Services.GetRequiredService<AssetStore>().PathOf(Guid.Parse(id), Guid.Parse(assetId));
+        Assert.Equal(pdf, await File.ReadAllBytesAsync(path));
+
+        // An image named as a PDF stays an image, and one with no name or title is called for its kind.
+        var image = await UploadAsync(app.Client, id, Images.Png, "lava.pdf");
+        Assert.Equal("Image", (await image.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("kind").GetString());
+        var unnamed = await (await UploadAsync(app.Client, id, Pdfs.Compressed(), ".pdf")).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(("Document", "Document"), (unnamed.GetProperty("kind").GetString(), unnamed.GetProperty("title").GetString()));
+
+        // Deleting it deletes its file.
+        Assert.Equal(HttpStatusCode.OK, (await app.Client.DeleteAsync($"/api/journeys/{id}/assets/{assetId}?uses=1")).StatusCode);
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task A_damaged_encrypted_or_too_large_PDF_is_refused_saying_why_and_nothing_is_kept()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, _) = await StartJourneyAsync(app.Client, "Lava");
+
+        var cut = await UploadAsync(app.Client, id, Pdfs.Plain()[..200], "notes.pdf");
+        Assert.Equal((HttpStatusCode.BadRequest, "documentInvalid"), (cut.StatusCode, await CodeAsync(cut)));
+        var locked = await UploadAsync(app.Client, id, Pdfs.Plain(trailer: "/Encrypt 9 0 R"), "notes.pdf");
+        Assert.Equal((HttpStatusCode.BadRequest, "documentEncrypted"), (locked.StatusCode, await CodeAsync(locked)));
+        var large = await UploadAsync(app.Client, id, Pdfs.OfSize(AssetLimits.MaxBytes + 1), "notes.pdf");
+        Assert.Equal((HttpStatusCode.RequestEntityTooLarge, "assetTooLarge"), (large.StatusCode, await CodeAsync(large)));
+        var text = await UploadAsync(app.Client, id, "Notes on lava"u8.ToArray(), "notes.pdf");
+        Assert.Equal((HttpStatusCode.BadRequest, "notAnImage"), (text.StatusCode, await CodeAsync(text)));
+
+        Assert.Empty((await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets")).EnumerateArray());
+        Assert.False(Directory.Exists(app.Services.GetRequiredService<AssetStore>().Folder)
+            && Directory.EnumerateFiles(app.Services.GetRequiredService<AssetStore>().Folder, "*", SearchOption.AllDirectories).Any());
+
+        // One of exactly the most a file may be is kept.
+        Assert.Equal(HttpStatusCode.Created, (await UploadAsync(app.Client, id, Pdfs.OfSize(AssetLimits.MaxBytes), "notes.pdf")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_PDF_is_read_supplied_and_shown_publicly_only_as_the_journey_and_its_owner_allow()
+    {
+        var app = await StartWithAdminAsync();
+        var bea = await AddPersonAsync(app, "Bea", "bea@example.com");
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        await ExploreAsync(app.Client, id, root);
+        string pdf = await AddAsync(app.Client, id, Pdfs.Plain(), "Field notes", [root]);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await bea.GetAsync($"/api/journeys/{id}/assets/{pdf}/file")).StatusCode);
+        await ShareAsync(app.Client, id, "read");
+        Assert.Equal(HttpStatusCode.OK, (await bea.GetAsync($"/api/journeys/{id}/assets/{pdf}/file")).StatusCode);
+        var readOnly = await UploadAsync(bea, id, Pdfs.Plain(), "hers.pdf");
+        Assert.Equal((HttpStatusCode.Forbidden, "readOnly"), (readOnly.StatusCode, await CodeAsync(readOnly)));
+
+        // A lock keeps others from adding one while it holds.
+        await ShareAsync(app.Client, id, "edit");
+        await GetJsonAsync(app.Client, $"/api/journeys/{id}/lock", new { }, HttpMethod.Put);
+        var locked = await UploadAsync(bea, id, Pdfs.Plain(), "hers.pdf");
+        Assert.Equal(HttpStatusCode.Locked, locked.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await app.Client.DeleteAsync($"/api/journeys/{id}/lock")).StatusCode);
+        string hers = await AddAsync(bea, id, Pdfs.Compressed(), "Her notes", [root]);
+        Assert.Equal("Bea", (await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets/{hers}")).GetProperty("reader").GetString());
+
+        string link = (await GetJsonAsync(app.Client, $"/api/journeys/{id}/public", method: HttpMethod.Put)).GetProperty("link").GetString()!;
+        string token = link[(link.LastIndexOf('/') + 1)..];
+        var anyone = Anyone(app);
+        Assert.Empty((await GetJsonAsync(anyone, $"/api/public/{token}/assets")).EnumerateArray());
+        Assert.Equal(HttpStatusCode.NotFound, (await anyone.GetAsync($"/api/public/{token}/assets/{pdf}/file")).StatusCode);
+        await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets/{pdf}/visibility", new { visibility = "public" }, HttpMethod.Put);
+        var shown = Assert.Single((await GetJsonAsync(anyone, $"/api/public/{token}/assets")).EnumerateArray());
+        Assert.Equal((pdf, "Document", JsonValueKind.Null), (shown.GetProperty("id").GetString(), shown.GetProperty("kind").GetString(),
+            shown.GetProperty("reader").ValueKind));
+        var file = await anyone.GetAsync(shown.GetProperty("url").GetString());
+        Assert.Equal((HttpStatusCode.OK, "application/pdf"), (file.StatusCode, file.Content.Headers.ContentType!.MediaType));
+        Assert.Equal(HttpStatusCode.NotFound, (await anyone.GetAsync($"/api/public/{token}/assets/{hers}/file")).StatusCode);
+    }
+
+    [Fact]
     public async Task A_deleted_branch_leaves_the_Asset_and_deleting_it_first_says_what_it_supports()
     {
         var app = await StartWithAdminAsync();
@@ -280,6 +382,50 @@ public sealed class JourneyAssetTests : IAsyncDisposable
             Encoding.UTF8.GetString(file).Replace("\"assets\": [", "\"assets\": [null, ", StringComparison.Ordinal))));
         Assert.Equal(HttpStatusCode.BadRequest, nothing.StatusCode);
         Assert.Contains("$.assets[0]", await nothing.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task An_export_carries_a_PDF_whole_and_an_import_takes_it_only_as_the_server_would()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        byte[] pdf = Pdfs.Compressed();
+        await AddAsync(app.Client, id, pdf, "Field notes", [root]);
+
+        byte[] file = await app.Client.GetByteArrayAsync($"/api/journeys/{id}/export");
+        using (var document = JsonDocument.Parse(file))
+        {
+            var exported = Assert.Single(document.RootElement.GetProperty("assets").EnumerateArray());
+            Assert.Equal(("Document", "application/pdf"), (exported.GetProperty("kind").GetString(), exported.GetProperty("mediaType").GetString()));
+            Assert.Equal(pdf, Convert.FromBase64String(exported.GetProperty("data").GetString()!));
+        }
+
+        Assert.Empty(JsonDocument.Parse(await app.Client.GetByteArrayAsync($"/api/journeys/{id}/export?personalText=false"))
+            .RootElement.GetProperty("assets").EnumerateArray());
+
+        var imported = await app.Client.PostAsync("/api/journeys/import", new ByteArrayContent(file));
+        Assert.Equal(HttpStatusCode.OK, imported.StatusCode);
+        string copy = (await imported.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+        var copied = Assert.Single((await GetJsonAsync(app.Client, $"/api/journeys/{copy}/assets")).EnumerateArray());
+        Assert.Equal(("Document", "application/pdf", "personal", "Lava"), (copied.GetProperty("kind").GetString(),
+            copied.GetProperty("mediaType").GetString(), copied.GetProperty("visibility").GetString(),
+            copied.GetProperty("concepts")[0].GetProperty("name").GetString()));
+        Assert.Equal(pdf, await app.Client.GetByteArrayAsync(copied.GetProperty("url").GetString()));
+
+        // Its bytes are checked again, whatever the file says: damaged, encrypted, or an image said to be a Document.
+        string text = Encoding.UTF8.GetString(file);
+        foreach (byte[] instead in new[] { pdf[..100], Pdfs.Plain(trailer: "/Encrypt 9 0 R"), Images.Png })
+        {
+            var refused = await app.Client.PostAsync("/api/journeys/import", new ByteArrayContent(Encoding.UTF8.GetBytes(
+                text.Replace(Convert.ToBase64String(pdf), Convert.ToBase64String(instead), StringComparison.Ordinal))));
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.Contains("$.assets[0]", await refused.Content.ReadAsStringAsync());
+        }
+
+        // Nor is a PDF taken as an image.
+        var said = await app.Client.PostAsync("/api/journeys/import", new ByteArrayContent(Encoding.UTF8.GetBytes(
+            text.Replace("\"kind\": \"Document\"", "\"kind\": \"Image\"", StringComparison.Ordinal))));
+        Assert.Equal(HttpStatusCode.BadRequest, said.StatusCode);
     }
 
     [Fact]

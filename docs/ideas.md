@@ -470,7 +470,7 @@ commit. Keep #13 open until its children are resolved. Move delivered behaviour 
 | [#57](https://github.com/NitroDevs/lapillos/issues/57) | #77 | Let an external agent extract existing Diagrams through MCP (built, as below) |
 | [#58](https://github.com/NitroDevs/lapillos/issues/58) | #56 | Offer optional automatic Diagram Extraction (server built, issue 85, as below) |
 | [#91](https://github.com/NitroDevs/lapillos/issues/91) | #85 | Find a kept Diagram from a Section carried into a new Version (built, data version 33) |
-| [#59](https://github.com/NitroDevs/lapillos/issues/59) | #55 | Accept reader and agent supplied PDFs as journey Assets |
+| [#59](https://github.com/NitroDevs/lapillos/issues/59) | #55 | Accept reader and agent supplied PDFs as journey Assets (server built, issue 92, data version 34; app to come) |
 | [#60](https://github.com/NitroDevs/lapillos/issues/60) | #59 | Use a supplied PDF as cited material when requested |
 
 The [renderer evaluation](../tools/MermaidEvaluation/README.md) and

@@ -7,7 +7,7 @@ namespace Lapillos;
 
 /// <summary>
 /// A journey's Assets in the api (ADR 0024): listing and opening them, for anyone who may read the journey; supplying an
-/// image, linking and unlinking, for anyone who may change it; making one public, for its owner; and deleting one, for its
+/// image or a PDF, linking and unlinking, for anyone who may change it; making one public, for its owner; and deleting one, for its
 /// owner or whoever supplied it. A public link shows only public Assets, with only the Concepts it shows.
 /// </summary>
 public static class AssetEndpoints
@@ -67,8 +67,8 @@ public static class AssetEndpoints
                 : Results.NotFound())
             .RequireJourney(JourneyAccess.Read);
 
-        // Supplies an image, as multipart/form-data: file, and optionally title and any number of concept. It starts
-        // personal.
+        // Supplies an image or a PDF, as multipart/form-data: file, and optionally title and any number of concept. What it
+        // is comes from its bytes, never its name or the type the browser gave. It starts personal.
         journeys.MapPost("{id:guid}/assets", UploadAsync)
             .RequireJourney(JourneyAccess.Edit)
             .WithMetadata(new RequestSizeLimitAttribute(AssetLimits.MaxBytes + FormMargin));
@@ -177,12 +177,18 @@ public static class AssetEndpoints
             await read.ReadExactlyAsync(bytes, ct);
         }
 
-        if (ImageCheck.Read(bytes) is not { } image)
+        if (AssetFile.Read(bytes, out var problem) is not { } kept)
         {
-            return NotAnImage();
+            return problem switch
+            {
+                PdfProblem.Encrypted => DocumentEncrypted(),
+                PdfProblem.Malformed => DocumentInvalid(),
+                _ => SignIn.Problem(StatusCodes.Status400BadRequest, AssetCodes.NotAnImage,
+                    "This isn't a JPEG, PNG, GIF or WebP image or a PDF Lapillos can keep: it may be another kind, damaged, or too large to show."),
+            };
         }
 
-        if (AssetTitles.From(form["title"], file.FileName) is not { } title)
+        if (AssetTitles.From(form["title"], file.FileName, kept.Kind == AssetKind.Document ? "Document" : "Image") is not { } title)
         {
             return TitleInvalid();
         }
@@ -193,7 +199,7 @@ public static class AssetEndpoints
             return Refused(AssetChange.ConceptNotFound);
         }
 
-        var result = await writer.AddAssetAsync(id, me.Id, new(bytes, image, title, concepts, Visibility.Personal, me.ReaderName), ct);
+        var result = await writer.AddAssetAsync(id, me.Id, new(bytes, kept, title, concepts, Visibility.Personal, me.ReaderName), ct);
         return result is { Change: AssetChange.Done, Asset: { } asset }
             ? Results.Json(JourneyAssetView.Of(asset, JourneyAssetView.UrlOf(id, asset.Id)), JourneyEndpoints.Json,
                 statusCode: StatusCodes.Status201Created)
@@ -317,6 +323,7 @@ public static class AssetEndpoints
         "image/png" => ".png",
         "image/gif" => ".gif",
         "image/webp" => ".webp",
+        PdfCheck.MediaType => ".pdf",
         DiagramTitles.MediaType => ".mmd",
         _ => "",
     };
@@ -354,10 +361,16 @@ public static class AssetEndpoints
     };
 
     private static IResult FileMissing() => SignIn.Problem(StatusCodes.Status400BadRequest, AssetCodes.FileMissing,
-        "Send the image as multipart/form-data, as one file named file.");
+        "Send the image or PDF as multipart/form-data, as one file named file.");
 
     internal static IResult TooLarge() => SignIn.Problem(StatusCodes.Status413PayloadTooLarge, AssetCodes.TooLarge,
-        $"This image is larger than {AssetLimits.MaxBytes / 1024 / 1024} MB, the most one may be.");
+        $"This file is larger than {AssetLimits.MaxBytes / 1024 / 1024} MB, the most one may be.");
+
+    internal static IResult DocumentInvalid() => SignIn.Problem(StatusCodes.Status400BadRequest, AssetCodes.DocumentInvalid,
+        "This PDF is damaged or cut short: Lapillos can't follow it to its pages, so it isn't kept.");
+
+    internal static IResult DocumentEncrypted() => SignIn.Problem(StatusCodes.Status400BadRequest, AssetCodes.DocumentEncrypted,
+        "This PDF is encrypted or protected by a password, so it isn't kept. Save a copy without protection and supply that.");
 
     internal static IResult NotAnImage() => SignIn.Problem(StatusCodes.Status400BadRequest, AssetCodes.NotAnImage,
         "This isn't a JPEG, PNG, GIF or WebP image Lapillos can keep: it may be another kind, damaged, or too large to show.");

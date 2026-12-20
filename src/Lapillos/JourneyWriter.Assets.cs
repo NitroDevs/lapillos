@@ -110,7 +110,7 @@ public record AssetResult(AssetChange Change, JourneyAsset? Asset = null, IReadO
 /// <param name="Concepts">The Concepts it supports from the start, by id. Each must be in the journey.</param>
 /// <param name="Agent">The agent's token that supplies it, when an agent does.</param>
 public record NewAsset(
-    byte[] Bytes, CheckedImage Image, string Title, IReadOnlyList<int> Concepts, Visibility Visibility, string? Reader, string? Agent = null);
+    byte[] Bytes, AssetFile File, string Title, IReadOnlyList<int> Concepts, Visibility Visibility, string? Reader, string? Agent = null);
 
 public partial class JourneyWriter
 {
@@ -146,10 +146,11 @@ public partial class JourneyWriter
             var asset = new JourneyAsset
             {
                 JourneyId = journeyId,
+                Kind = added.File.Kind,
                 Title = added.Title,
-                MediaType = added.Image.MediaType,
-                Width = added.Image.Width,
-                Height = added.Image.Height,
+                MediaType = added.File.MediaType,
+                Width = added.File.Width,
+                Height = added.File.Height,
                 Size = added.Bytes.Length,
                 Sha256 = AssetStore.Hash(added.Bytes),
                 Visibility = added.Visibility,
