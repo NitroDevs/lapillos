@@ -10,6 +10,8 @@ public enum AssetOrigin
 {
     /// <summary>A reader, or an agent for its Person, supplied the file itself.</summary>
     Upload,
+    /// <summary>Copied from material already in the journey, such as an Inline Diagram in a Section, which stays as it was.</summary>
+    Extraction,
 }
 
 /// <summary>
@@ -49,9 +51,57 @@ public class JourneyAsset
     /// <summary>The Concepts it supports, oldest link first.</summary>
     public List<Association> Associations { get; init; } = [];
 
+    /// <summary>
+    /// A Diagram's Mermaid text, which is what the Diagram is: a picture of it is drawn from it when shown. Empty for an
+    /// image, whose file is on the disk.
+    /// </summary>
+    public string? Text { get; init; }
+
+    /// <summary>
+    /// The Section an extracted Asset was copied from, while it is still kept: it goes when its Concept's branch does, and
+    /// the Asset stays.
+    /// </summary>
+    public Section? FromSection { get; set; }
+
+    /// <summary>The id of <see cref="FromSection"/>, while it is kept.</summary>
+#pragma warning disable S1144 // EF Core sets it.
+    public int? FromSectionId { get; private set; }
+#pragma warning restore S1144
+
+    /// <summary>The Concept whose Section it was copied from, while it is still on the map.</summary>
+    public Concept? FromConcept { get; set; }
+
+    /// <summary>The id of <see cref="FromConcept"/>, while it is on the map.</summary>
+#pragma warning disable S1144 // EF Core sets it.
+    public int? FromConceptId { get; private set; }
+#pragma warning restore S1144
+
+    /// <summary>
+    /// Where an extracted Asset was found and who wrote it, kept with it so that it says so after its Section or branch has
+    /// gone. Empty for an upload.
+    /// </summary>
+    public AssetDerivation? Derivation { get; set; }
+
     /// <summary>Its bytes while it is being imported with a journey, before they are written to the disk. Never stored.</summary>
     internal byte[]? Content { get; set; }
 }
+
+/// <summary>
+/// Where an extracted Asset was found, and who wrote what it was copied from: authorship, kept apart from who saved it.
+/// </summary>
+/// <param name="ConceptName">The name of the Concept whose Section it was in, when it was copied.</param>
+/// <param name="At">Where its fence started in the Section's text, as <see cref="MermaidFence.At"/>.</param>
+/// <param name="Version">Which Version of the Concept's text the Section belonged to.</param>
+/// <param name="Model">The AI model that wrote the Section, or that the agent said it was.</param>
+/// <param name="Provider">That model's provider, when known.</param>
+/// <param name="Agent">The agent's token that wrote the Section, when an agent did.</param>
+/// <param name="WrittenAt">When the Section was written.</param>
+/// <param name="Personal">
+/// Whether the Section was personal when it was copied. A Diagram from a personal Section can be made public only once that
+/// Section is public, or, when the Section has gone, never.
+/// </param>
+public sealed record AssetDerivation(
+    string ConceptName, int At, int Version, string Model, string? Provider, string? Agent, DateTime WrittenAt, bool Personal);
 
 /// <summary>A link between an Asset and a Concept it supports, in the same journey. It grants no access of its own.</summary>
 public class Association
@@ -78,6 +128,16 @@ public static class AssetLimits
     public const int MaxPerJourney = 50;
     /// <summary>An Asset's title: one line.</summary>
     public const int Title = 120;
+    /// <summary>
+    /// The longest a Diagram's Mermaid text may be, in characters: as long as the server's preview draws
+    /// (<see cref="Diagrams.Supported"/>).
+    /// </summary>
+    public const int MaxDiagramText = 4000;
+    /// <summary>
+    /// The most a request to keep a Diagram may be, in bytes: room for the longest text and title even with every character
+    /// escaped in JSON, as the preview's own requests are held to.
+    /// </summary>
+    public const int MaxDiagramRequestBytes = 32 * 1024;
     /// <summary>The widest or tallest image taken.</summary>
     public const int MaxSide = 16_384;
     /// <summary>The most pixels an image may have, so that no browser is asked to draw an enormous one.</summary>
@@ -582,6 +642,24 @@ public static class AssetCodes
 
     /// <summary>403: only the journey's owner, or whoever supplied the Asset, may delete it.</summary>
     public const string NotYours = "assetNotYours";
+
+    /// <summary>400: the request to keep a Diagram doesn't say its Section, where it starts and its text.</summary>
+    public const string DiagramRequestInvalid = "diagramRequestInvalid";
+
+    /// <summary>404: there is no such Section in the journey, current or of an earlier Version.</summary>
+    public const string SectionNotFound = "sectionNotFound";
+
+    /// <summary>
+    /// 409: the Section has no completed Mermaid fence starting there whose text is the one sent: it has changed since it was
+    /// read, or the request points elsewhere. Nothing was kept.
+    /// </summary>
+    public const string DiagramStale = "diagramStale";
+
+    /// <summary>400: the Diagram isn't one the server's preview draws, so it isn't kept.</summary>
+    public const string DiagramNotSupported = "diagramNotSupported";
+
+    /// <summary>409: a Diagram copied from a personal Section stays personal until that Section is public.</summary>
+    public const string PersonalSource = "assetPersonalSource";
 }
 
 /// <summary>A Concept an Asset supports.</summary>
@@ -592,19 +670,41 @@ public record AssetUseView(string Id, string Name);
 /// <param name="Reader">Who supplied it, by name. Left out on a public link.</param>
 /// <param name="Agent">The agent's token that supplied it, when one did.</param>
 /// <param name="Concepts">The Concepts it supports, in the order they were linked. On a public link, only those it shows.</param>
+/// <param name="Text">A Diagram's Mermaid text, which is the Diagram. Left out for an image.</param>
+/// <param name="Derivation">Where an extracted Asset was found and who wrote it. Left out for an upload.</param>
 public record JourneyAssetView(
     Guid Id, AssetKind Kind, AssetOrigin Origin, string Title, string MediaType, int Width, int Height, long Size,
-    [property: System.Text.Json.Serialization.JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility Visibility, DateTime AddedAt, string? Reader, string? Agent, IReadOnlyList<AssetUseView> Concepts, string Url)
+    [property: System.Text.Json.Serialization.JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility Visibility, DateTime AddedAt, string? Reader, string? Agent, IReadOnlyList<AssetUseView> Concepts, string Url,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Text = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DerivationView? Derivation = null)
 {
     public static JourneyAssetView Of(JourneyAsset asset, string url, IEnumerable<AssetUseView>? concepts = null) => new(
         asset.Id, asset.Kind, asset.Origin, asset.Title, asset.MediaType, asset.Width, asset.Height, asset.Size, asset.Visibility,
         asset.AddedAt, asset.Reader, asset.AgentName,
         [.. concepts ?? asset.Associations.OrderBy(a => a.Id).Select(a => new AssetUseView(View.Id(a.Concept), a.Concept.Name))],
-        url);
+        url, asset.Text, DerivationView.Of(asset));
 
     public static string UrlOf(Guid journeyId, Guid assetId) => $"/api/journeys/{journeyId}/assets/{assetId}/file";
 
     public static string PublicUrlOf(string token, Guid assetId) => $"{PublicLinks.Api}/{token}/assets/{assetId}/file";
+}
+
+/// <summary>Where an extracted Asset was found, and who wrote the Section it was found in.</summary>
+/// <param name="ConceptId">The Concept it was found in, such as c12, while that Concept is on the map.</param>
+/// <param name="ConceptName">That Concept's name when it was copied, kept after the Concept has gone.</param>
+/// <param name="SectionId">The Section it was found in, while that Section is kept.</param>
+/// <param name="At">Where its fence started in that Section's text.</param>
+/// <param name="Version">Which Version of the Concept's text that Section belonged to.</param>
+/// <param name="Model">The AI model that wrote the Section, or that the agent said it was.</param>
+/// <param name="Agent">The agent's token that wrote the Section, when one did.</param>
+/// <param name="Personal">Whether the Section was personal when it was copied.</param>
+public record DerivationView(
+    string? ConceptId, string ConceptName, int? SectionId, int At, int Version, string Model, string? Provider, string? Agent,
+    DateTime WrittenAt, bool Personal)
+{
+    public static DerivationView? Of(JourneyAsset asset) => asset.Derivation is not { } from ? null : new(
+        asset.FromConceptId is { } concept ? View.Id(concept) : null, from.ConceptName, asset.FromSectionId, from.At,
+        from.Version, from.Model, from.Provider, from.Agent, from.WrittenAt, from.Personal);
 }
 
 /// <summary>The title an Asset is given from what was typed, or from its file's name when nothing was.</summary>
@@ -633,5 +733,31 @@ public static class AssetTitles
         }
 
         return named is { Length: > 0 } ? named : "Image";
+    }
+}
+
+/// <summary>What a Diagram Asset is called when nobody named it, and what its text is.</summary>
+public static class DiagramTitles
+{
+    /// <summary>The media type a Diagram's text is kept and sent as.</summary>
+    public const string MediaType = "text/vnd.mermaid";
+
+    /// <summary>What kind of Diagram the text defines, as the web app labels it.</summary>
+    public static string KindOf(string text)
+    {
+        // The preview ignores blank lines and indentation, so the first line may not be the type.
+        string first = text.TrimStart();
+        return first.StartsWith("timeline", StringComparison.Ordinal) ? "Timeline"
+            : first.StartsWith("sequenceDiagram", StringComparison.Ordinal) ? "Sequence diagram"
+            : "Flowchart";
+    }
+
+    /// <summary>Its kind and the Concept it was found in, such as "Timeline from Pumice", as one line.</summary>
+    public static string Of(string text, string conceptName)
+    {
+        string kind = KindOf(text);
+        string title = $"{kind} from {conceptName}";
+        return MapLimits.Line(title.Length <= AssetLimits.Title ? title : title[..AssetLimits.Title].TrimEnd(), AssetLimits.Title)
+            ?? kind;
     }
 }

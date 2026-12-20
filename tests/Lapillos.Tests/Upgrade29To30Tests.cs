@@ -37,6 +37,8 @@ public sealed class Upgrade29To30Tests : IDisposable
     public async Task A_version_30_database_reads_its_Asset_and_the_Concepts_it_supports()
     {
         TestDatabases.Build(30, path);
+        // Read with this build's model, which is of a later version.
+        await DatabaseUpgrades.BuiltIn.RunAsync(path, 30, _ => { }, default);
 
         await using var db = Open();
         var asset = await db.Assets.Include(a => a.Associations.OrderBy(x => x.Id)).ThenInclude(x => x.Concept).SingleAsync();

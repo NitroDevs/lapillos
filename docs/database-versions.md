@@ -1,18 +1,20 @@
 # Database versions
 
 The database and the journey files Lapillos exports carry one version number, which goes up whenever what is stored
-changes. This build reads and writes version **30**. The number goes on from the journey file's own versions, 5 to 7, so
+changes. This build reads and writes version **31**. The number goes on from the journey file's own versions, 5 to 7, so
 a file exported before keeps meaning what it did.
 
 - **The database** carries it in SQLite's header, as `PRAGMA user_version`. A new database is stamped with it.
-- **A journey file** carries it as `"version"`. An import reads files of version 5 to 30, and refuses others, saying
+- **A journey file** carries it as `"version"`. An import reads files of version 5 to 31, and refuses others, saying
   which versions this build reads.
 
 Version 29 lets a Bridge end on a Concept ([ADR 0020](adr/0020-bridges-between-two-concepts.md)). Version 30 keeps
 Assets with a journey, each linked with the Concepts it supports ([ADR 0024](adr/0024-diagrams-and-journey-assets.md)):
 their rows are in the database, and their files in a folder beside it, as in
-[Where the journeys are kept](hosting-at-home.md#where-the-journeys-are-kept). A version 28 database, the one first
-deployed, is upgraded to it, as in [Upgrades](#upgrades).
+[Where the journeys are kept](hosting-at-home.md#where-the-journeys-are-kept). Version 31 keeps Diagram Assets, with
+their Mermaid text and where each was found, in the database and the journey file
+([Diagram Assets](using-the-app.md#diagram-assets)). A version 28 database, the one first deployed, is upgraded to it,
+as in [Upgrades](#upgrades).
 
 ## When the database is from another version
 
@@ -20,8 +22,8 @@ When the server starts, it reads the version from the database file's header, wi
 
 | The file | What the server does |
 | --- | --- |
-| Missing or empty | Makes a new database, of version 30 |
-| Version 30 with matching migrations | Uses it |
+| Missing or empty | Makes a new database, of version 31 |
+| Version 31 with matching migrations | Uses it |
 | An older version this build can upgrade with matching migrations | Upgrades a copy, then puts it in place and keeps the one before beside it, as in [Upgrades](#upgrades) |
 | No version (made before versions), older with no upgrade, newer, or not a database | Leaves it exactly as it is, and waits for you to choose |
 | One whose upgrade failed | Leaves it exactly as it is, and waits for you to choose, as in [Upgrades](#upgrades) |
@@ -75,7 +77,7 @@ again; the next build, with the step fixed, upgrades it.
 ## Another build's migrations
 
 A version number is set when a branch merges, and a branch that merges after another renumbers its version. So a build
-of a branch can stamp a database with a number that `main` later gives to other tables. For versions 28 through 30,
+of a branch can stamp a database with a number that `main` later gives to other tables. For versions 28 through 31,
 the server checks EF Core's history (`__EFMigrationsHistory`) before using or upgrading the database. It expects
 exactly the migrations this build has for that version. Each migration's id includes the time it was made, so two
 branches using the same version can be told apart. Nothing is written beside the database to read it.

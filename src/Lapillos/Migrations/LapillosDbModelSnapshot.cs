@@ -16,7 +16,7 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220055255_Version30";
+    public override string LastMigrationId => "20261220155016_Version31";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -445,6 +445,12 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .HasMaxLength(100)
                     .HasColumnType("TEXT");
 
+                b.Property<int?>("FromConceptId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int?>("FromSectionId")
+                    .HasColumnType("INTEGER");
+
                 b.Property<int>("Height")
                     .HasColumnType("INTEGER");
 
@@ -481,6 +487,10 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                 b.Property<long>("Size")
                     .HasColumnType("INTEGER");
 
+                b.Property<string>("Text")
+                    .HasMaxLength(4000)
+                    .HasColumnType("TEXT");
+
                 b.Property<string>("Title")
                     .IsRequired()
                     .HasMaxLength(120)
@@ -495,6 +505,10 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
+
+                b.HasIndex("FromConceptId");
+
+                b.HasIndex("FromSectionId");
 
                 b.HasIndex("JourneyId");
 
@@ -1295,6 +1309,16 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Lapillos.JourneyAsset", b =>
             {
+                b.HasOne("Lapillos.Concept", "FromConcept")
+                    .WithMany()
+                    .HasForeignKey("FromConceptId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                b.HasOne("Lapillos.Section", "FromSection")
+                    .WithMany()
+                    .HasForeignKey("FromSectionId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
                 b.HasOne("Lapillos.KnowledgeJourney", null)
                     .WithMany("Assets")
                     .HasForeignKey("JourneyId")
@@ -1306,6 +1330,61 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .HasForeignKey("PersonId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
+
+                b.OwnsOne("Lapillos.AssetDerivation", "Derivation", b1 =>
+                    {
+                        b1.Property<Guid>("JourneyAssetId")
+                            .HasColumnType("TEXT");
+
+                        b1.Property<string>("Agent")
+                            .HasMaxLength(100)
+                            .HasColumnType("TEXT")
+                            .HasColumnName("FromAgent");
+
+                        b1.Property<int>("At")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("FromAt");
+
+                        b1.Property<string>("ConceptName")
+                            .IsRequired()
+                            .HasMaxLength(200)
+                            .HasColumnType("TEXT")
+                            .HasColumnName("FromConceptName");
+
+                        b1.Property<string>("Model")
+                            .IsRequired()
+                            .HasColumnType("TEXT")
+                            .HasColumnName("FromModel");
+
+                        b1.Property<bool>("Personal")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("FromPersonal");
+
+                        b1.Property<string>("Provider")
+                            .HasColumnType("TEXT")
+                            .HasColumnName("FromProvider");
+
+                        b1.Property<int>("Version")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("FromVersion");
+
+                        b1.Property<DateTime>("WrittenAt")
+                            .HasColumnType("TEXT")
+                            .HasColumnName("FromWrittenAt");
+
+                        b1.HasKey("JourneyAssetId");
+
+                        b1.ToTable("JourneyAssets");
+
+                        b1.WithOwner()
+                            .HasForeignKey("JourneyAssetId");
+                    });
+
+                b.Navigation("Derivation");
+
+                b.Navigation("FromConcept");
+
+                b.Navigation("FromSection");
             });
 
         modelBuilder.Entity("Lapillos.JourneyLink", b =>

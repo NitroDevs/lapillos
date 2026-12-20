@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/NitroDevs/lapillos/main/docs/journey.schema.json",
-  "title": "Lapillos journey, version 30",
-  "description": "A Knowledge Journey exported from Lapillos, or written for it. Files of version 5 to 30 are read.",
+  "title": "Lapillos journey, version 31",
+  "description": "A Knowledge Journey exported from Lapillos, or written for it. Files of version 5 to 31 are read.",
   "type": "object",
   "properties": {
     "format": {
@@ -426,7 +426,8 @@
                         "Image",
                         "Audio",
                         "Video",
-                        "Document"
+                        "Document",
+                        "Diagram"
                       ],
                       "default": "Image"
                     },
@@ -543,7 +544,8 @@
                           "Image",
                           "Audio",
                           "Video",
-                          "Document"
+                          "Document",
+                          "Diagram"
                         ],
                         "default": "Image"
                       },
@@ -871,12 +873,14 @@
               "Image",
               "Audio",
               "Video",
-              "Document"
+              "Document",
+              "Diagram"
             ]
           },
           "origin": {
             "enum": [
-              "Upload"
+              "Upload",
+              "Extraction"
             ]
           },
           "title": {
@@ -932,6 +936,87 @@
             "type": [
               "string",
               "null"
+            ],
+            "default": null
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "derivation": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "conceptId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "conceptName": {
+                "type": "string"
+              },
+              "sectionId": {
+                "type": [
+                  "string",
+                  "integer",
+                  "null"
+                ],
+                "pattern": "^-?(?:0|[1-9]\\d*)$"
+              },
+              "at": {
+                "type": [
+                  "string",
+                  "integer"
+                ],
+                "pattern": "^-?(?:0|[1-9]\\d*)$"
+              },
+              "version": {
+                "type": [
+                  "string",
+                  "integer"
+                ],
+                "pattern": "^-?(?:0|[1-9]\\d*)$"
+              },
+              "model": {
+                "type": "string"
+              },
+              "provider": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "agent": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "writtenAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "personal": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "conceptId",
+              "conceptName",
+              "sectionId",
+              "at",
+              "version",
+              "model",
+              "provider",
+              "agent",
+              "writtenAt",
+              "personal"
             ],
             "default": null
           }

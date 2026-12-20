@@ -239,6 +239,7 @@ public static partial class JourneyImport
         }
 
         // Sections next, as they lead to Concepts anywhere on the map.
+        var sections = new Dictionary<int, Section?>();
         for (int index = 0; index < file.Concepts.Count; index++)
         {
             var part = file.Concepts[index];
@@ -251,8 +252,17 @@ public static partial class JourneyImport
             for (int position = 0; position < ordered.Count; position++)
             {
                 var (section, at) = ordered[position];
-                Collect(problems, $"$.concepts[{index}].sections[{at}]",
-                    () => concept.Sections.Add(SectionFrom(section, position, concept, concepts, mayLink)));
+                Collect(problems, $"$.concepts[{index}].sections[{at}]", () =>
+                {
+                    var made = SectionFrom(section, position, concept, concepts, mayLink);
+                    concept.Sections.Add(made);
+                    // What a Diagram Asset was copied from, by the Section's id in the file. An id two Sections share
+                    // leads to neither.
+                    if (section.Id is { } fileId && !sections.TryAdd(fileId, made))
+                    {
+                        sections[fileId] = null;
+                    }
+                });
             }
 
             if (concept.Sections.Count > 0)
@@ -338,13 +348,13 @@ public static partial class JourneyImport
             Collect(problems, $"$.assets[{index}]", () =>
             {
                 Require(part is not null, "An Asset in the file is empty.");
-                if (part!.Data is null)
+                if (part!.Data is null && part.Kind != AssetKind.Diagram)
                 {
                     // Its file was missing where it was exported, as the file says: nothing to keep.
                     return;
                 }
 
-                var asset = AssetFrom(part, journey, concepts, assetIds);
+                var asset = AssetFrom(part, journey, concepts, sections, assetIds);
                 assetBytes += asset.Size;
                 Require(assetBytes <= AssetLimits.MaxJourneyBytes,
                     $"A journey's Assets are at most {AssetLimits.MaxJourneyBytes / 1024 / 1024} MB together.");
@@ -365,12 +375,18 @@ public static partial class JourneyImport
     /// dimensions are read from its bytes again, whatever the file says. It is its importer's, as what they supplied is.
     /// </summary>
     private static JourneyAsset AssetFrom(
-        JourneyExport.AssetPart part, KnowledgeJourney journey, Dictionary<string, Concept> concepts, HashSet<string> ids)
+        JourneyExport.AssetPart part, KnowledgeJourney journey, Dictionary<string, Concept> concepts, Dictionary<int, Section?> sections,
+        HashSet<string> ids)
     {
         Require(part.Id.Length is > 0 and <= 50 && ids.Add(part.Id), "An Asset has no id of its own in the file.");
         string title = Line(part.Title ?? "", AssetLimits.Title, "An Asset's title", required: true);
-        Require(part.Kind == AssetKind.Image && Enum.IsDefined(part.Origin) && Enum.IsDefined(part.Visibility),
+        Require(part.Kind is AssetKind.Image or AssetKind.Diagram && Enum.IsDefined(part.Origin) && Enum.IsDefined(part.Visibility),
             $"The Asset \"{title}\" is of a kind, origin or visibility Lapillos doesn't know.");
+        if (part.Kind == AssetKind.Diagram)
+        {
+            return DiagramFrom(part, title, journey, concepts, sections);
+        }
+
         Require((part.Data?.Length ?? 0) is > 0 and <= (AssetLimits.MaxBytes + 2) / 3 * 4,
             $"The Asset \"{title}\" has no image, or one larger than {AssetLimits.MaxBytes / 1024 / 1024} MB.");
         byte[] bytes = new byte[part.Data!.Length * 3 / 4];
@@ -400,15 +416,79 @@ public static partial class JourneyImport
             Visibility = part.Visibility,
             PersonId = journey.OwnerId,
             Reader = ReaderOf(part.Reader),
-            // As a token's name was taken when it was made, which is all it was checked against then.
-            AgentName = Readers.Tidy(new string([.. (part.Agent ?? "").Where(c => !char.IsControl(c))])) is { } agent
-                ? agent[..Math.Min(agent.Length, AgentTokenLimits.MaxName)]
-                : null,
+            AgentName = AgentOf(part.Agent),
             AddedAt = added,
             Associations = [.. linked.Select(c => new Association { Concept = c, CreatedAt = added })],
             Content = bytes,
         };
     }
+
+    /// <summary>
+    /// A Diagram Asset from the file, taken only if its Mermaid text is one the server would keep itself: one its preview
+    /// draws. Where it was found comes with it, linked again with its Concept and Section when the file has them.
+    /// </summary>
+    private static JourneyAsset DiagramFrom(
+        JourneyExport.AssetPart part, string title, KnowledgeJourney journey, Dictionary<string, Concept> concepts,
+        Dictionary<int, Section?> sections)
+    {
+        Require(part.Data is null && part.Text is { Length: > 0 and <= AssetLimits.MaxDiagramText }
+            && Diagrams.Supported(part.Text.ReplaceLineEndings("\n")),
+            $"The Diagram Asset \"{title}\" has no Mermaid text Lapillos can draw, or has a file.");
+        var linked = new HashSet<Concept>();
+        foreach (string? conceptId in part.ConceptIds ?? [])
+        {
+            Require(conceptId is not null, $"The Asset \"{title}\" supports a Concept with no id.");
+            Require(linked.Add(Find(concepts, conceptId!, $"The Asset \"{title}\"")), $"The Asset \"{title}\" supports a Concept twice.");
+        }
+
+        AssetDerivation? derivation = null;
+        Concept? fromConcept = null;
+        Section? fromSection = null;
+        if (part.Derivation is { } from)
+        {
+            string problem = $"Where the Diagram Asset \"{title}\" was found isn't said as Lapillos says it.";
+            Require(from.At >= 0 && from.Version >= 1, problem);
+            string conceptName = Line(from.ConceptName ?? "", MapLimits.StartName, "The name of the Concept a Diagram was found in", required: true);
+            // Who wrote what it was found in, held to the rules for a Section's writer.
+            string model = Line(from.Model ?? "", 100, $"The model that wrote what the Diagram Asset \"{title}\" was found in", required: true);
+            string? provider = from.Provider is null ? null : Line(from.Provider, 100, $"The provider that wrote what the Diagram Asset \"{title}\" was found in", required: true);
+            fromConcept = from.ConceptId is { } conceptId ? Find(concepts, conceptId, $"The Asset \"{title}\"") : null;
+            // A Section left out of the file, such as a personal one, leaves the Diagram where it is, without it.
+            fromSection = from.SectionId is { } sectionId && sections.TryGetValue(sectionId, out var found) && found is not null
+                && fromConcept?.Sections.Contains(found) == true ? found : null;
+            // A Section comes in as its Concept's current text, Version 1, whatever its Version was where it was exported.
+            derivation = new(conceptName, from.At, fromSection?.Version ?? from.Version, model, provider, AgentOf(from.Agent), Utc(from.WrittenAt), from.Personal);
+        }
+
+        var added = Utc(part.AddedAt);
+        return new JourneyAsset
+        {
+            JourneyId = journey.Id,
+            Kind = AssetKind.Diagram,
+            Origin = part.Origin,
+            Title = title,
+            MediaType = DiagramTitles.MediaType,
+            Size = System.Text.Encoding.UTF8.GetByteCount(part.Text!),
+            Sha256 = AssetStore.Hash(System.Text.Encoding.UTF8.GetBytes(part.Text!)),
+            Text = part.Text,
+            // One copied from a personal Section is public only while that Section is, as in the app.
+            Visibility = derivation is { Personal: true } && fromSection?.Visibility != Visibility.Public ? Visibility.Personal : part.Visibility,
+            PersonId = journey.OwnerId,
+            Reader = ReaderOf(part.Reader),
+            AgentName = AgentOf(part.Agent),
+            AddedAt = added,
+            FromConcept = fromConcept,
+            FromSection = fromSection,
+            Derivation = derivation,
+            Associations = [.. linked.Select(c => new Association { Concept = c, CreatedAt = added })],
+        };
+    }
+
+    /// <summary>An agent's token's name from a file, as a token's name was taken when it was made, which is all it was checked against then.</summary>
+    private static string? AgentOf(string? name) =>
+        Readers.Tidy(new string([.. (name ?? "").Where(c => !char.IsControl(c))])) is { } agent
+            ? agent[..Math.Min(agent.Length, AgentTokenLimits.MaxName)]
+            : null;
 
     /// <summary>
     /// Runs one part's checks, and keeps its problem, with the part's path in front of any path the problem has within it.

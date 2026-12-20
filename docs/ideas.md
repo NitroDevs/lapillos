@@ -466,7 +466,7 @@ commit. Keep #13 open until its children are resolved. Move delivered behaviour 
 | [#53](https://github.com/NitroDevs/lapillos/issues/53) | — | Evaluate server-side Mermaid rendering in .NET |
 | [#54](https://github.com/NitroDevs/lapillos/issues/54) | #53 | Render inline Mermaid Diagrams and open an expanded view |
 | [#55](https://github.com/NitroDevs/lapillos/issues/55) | — | Keep Assets in a Knowledge Journey and associate them with Concepts (built, as below) |
-| [#56](https://github.com/NitroDevs/lapillos/issues/56) | #54 and #55 | Save an inline Diagram as an Asset without changing its Section |
+| [#56](https://github.com/NitroDevs/lapillos/issues/56) | #54 and #55 | Save an inline Diagram as an Asset without changing its Section (server built, issue 77, as below) |
 | [#57](https://github.com/NitroDevs/lapillos/issues/57) | #56 | Let an external agent extract existing Diagrams through MCP |
 | [#58](https://github.com/NitroDevs/lapillos/issues/58) | #56 | Offer optional automatic Diagram Extraction |
 | [#59](https://github.com/NitroDevs/lapillos/issues/59) | #55 | Accept reader and agent supplied PDFs as journey Assets |
@@ -493,6 +493,23 @@ Built at data version 30, with images supplied through the app or an agent as th
 - **Checked by its bytes**: JPEG, PNG, GIF or WebP, read far enough to find a sensible size; never SVG. The server keeps
   the bytes as given, so a photo may keep where it was taken. The web app is asked to make an image smaller before
   sending it, as it does a Picture, which drops that; an agent's image is kept as the agent sent it.
+
+### Diagram Assets (#56, server in #77)
+
+Built at data version 31, as [Diagram Assets](using-the-app.md#diagram-assets) describes, with the web app's controls
+still to come in #56. Chosen there, for Sean to confirm or change:
+
+- **One occurrence is a Section's id, where its fence starts and its text.** The server finds the Section's completed
+  Mermaid fences itself, by the web app's rules (`MermaidFences`, checked against `mermaidFence.ts` on thousands of
+  texts while it was built), and refuses a choice that no longer matches. The same occurrence again finds its Asset,
+  for as long as its Section is kept.
+- **The text is kept in the database, not as a file**, as a Diagram is at most 4,000 characters: it is in every copy of
+  the database, unlike an image.
+- **Only a Diagram the preview draws is kept**, so that a Diagram Asset can always be shown. An agent's Extraction
+  (#57) may want any completed Mermaid fence instead.
+- **A Diagram from a personal Section stays personal** until that Section is public, and for good once it has gone.
+
+The same operation, `JourneyWriter.ExtractDiagramAsync`, is meant to serve #57 and #58, which add who extracts it.
 
 ### Extraction and supplied material
 
