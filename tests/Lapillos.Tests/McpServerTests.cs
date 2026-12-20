@@ -25,11 +25,11 @@ public sealed class McpServerTests : IAsyncDisposable
     /// <summary>Words of a Section an agent marks personal.</summary>
     private const string Secret = "a note kept for me alone";
 
-    private static readonly string[] ReadTools = ["list_journeys", "search", "get_journey", "read_concept", "reading_now", "export_journey", "get_schema", "list_assets", "get_asset"];
+    private static readonly string[] ReadTools = ["list_journeys", "search", "get_journey", "read_concept", "reading_now", "export_journey", "get_schema", "list_assets", "get_asset", "list_diagrams"];
 
     private static readonly string[] WriteTools =
         ["import_journey", "start_journey", "add_concept", "add_section", "add_cross_link", "revise_section", "revise_concept", "set_visibility",
-        "add_image", "link_asset", "unlink_asset"];
+        "add_image", "link_asset", "unlink_asset", "extract_diagrams"];
 
     private readonly LogRecorder logs = new();
     private readonly List<RunningApp> apps = [];
@@ -500,6 +500,164 @@ public sealed class McpServerTests : IAsyncDisposable
         Assert.Single(read.Content);
     }
 
+    /// <summary>A Section's text with three Inline Diagrams: a flowchart, one the app doesn't draw, and a timeline.</summary>
+    private const string Flowchart = "flowchart LR\nA[Lava] --> B[Pumice]";
+    private const string Undrawn = "graph TD\nA-->B";
+    private const string Timeline = "timeline\ntitle Eruptions\n79 : Vesuvius";
+    private const string WithDiagrams =
+        $"Lava cools.\n\n```mermaid\n{Flowchart}\n```\n\nSome of it froths.\n\n```mermaid\n{Undrawn}\n```\n\n```mermaid\n{Timeline}\n```\n";
+
+    [Fact]
+    public async Task An_agent_keeps_chosen_Diagrams_or_a_Concepts_and_asking_again_finds_what_was_kept()
+    {
+        var app = await StartAsync();
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        int section = await WriteSectionAsync(app, id, root, WithDiagrams);
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+        var before = Json(await mcp.CallToolAsync("read_concept", Args(new { journeyId = id, conceptId = root })));
+
+        var listed = Json(await mcp.CallToolAsync("list_diagrams", Args(new { journeyId = id, conceptId = root }))).EnumerateArray().ToList();
+        Assert.Equal([Flowchart, Undrawn, Timeline], listed.Select(d => d.GetProperty("text").GetString()));
+        Assert.Equal([true, false, true], listed.Select(d => d.GetProperty("supported").GetBoolean()));
+        Assert.Equal(["Flowchart", "Flowchart", "Timeline"], listed.Select(d => d.GetProperty("kind").GetString()));
+        Assert.All(listed, d => Assert.Equal((root, section), (d.GetProperty("conceptId").GetString(), d.GetProperty("sectionId").GetInt32())));
+        Assert.All(listed, d => Assert.False(d.TryGetProperty("assetId", out _)));
+        int first = listed[0].GetProperty("at").GetInt32();
+
+        var chosen = Json(await mcp.CallToolAsync("extract_diagrams", Args(new
+        {
+            journeyId = id,
+            diagrams = new[] { new { sectionId = section, at = first, text = Flowchart, title = "Lava to pumice" } },
+        })));
+        Assert.Equal((1, 0), (chosen.GetProperty("saved").GetInt32(), chosen.GetProperty("alreadySaved").GetInt32()));
+        var kept = chosen.GetProperty("diagrams")[0];
+        Assert.Equal(("saved", section, first), (kept.GetProperty("status").GetString(), kept.GetProperty("sectionId").GetInt32(), kept.GetProperty("at").GetInt32()));
+        var asset = kept.GetProperty("asset");
+        string assetId = asset.GetProperty("id").GetString()!;
+        Assert.Equal(
+            ("Diagram", "Lava to pumice", Flowchart, "personal", "Claude Code"),
+            (asset.GetProperty("kind").GetString(), asset.GetProperty("title").GetString(), asset.GetProperty("text").GetString(),
+                asset.GetProperty("visibility").GetString(), asset.GetProperty("agent").GetString()));
+        Assert.Equal([root], asset.GetProperty("concepts").EnumerateArray().Select(c => c.GetProperty("id").GetString()));
+        Assert.Equal(section, asset.GetProperty("derivation").GetProperty("sectionId").GetInt32());
+        Assert.Equal(assetId, Json(await mcp.CallToolAsync("list_diagrams", Args(new { journeyId = id, conceptId = root })))[0].GetProperty("assetId").GetString());
+
+        var whole = Json(await mcp.CallToolAsync("extract_diagrams", Args(new { journeyId = id, conceptId = root })));
+        Assert.Equal(["alreadySaved", "notSupported", "saved"], whole.GetProperty("diagrams").EnumerateArray().Select(d => d.GetProperty("status").GetString()));
+        Assert.Equal((1, 1), (whole.GetProperty("saved").GetInt32(), whole.GetProperty("alreadySaved").GetInt32()));
+        Assert.Equal(assetId, whole.GetProperty("diagrams")[0].GetProperty("asset").GetProperty("id").GetString());
+        Assert.False(whole.GetProperty("diagrams")[1].TryGetProperty("asset", out _));
+        string timeline = whole.GetProperty("diagrams")[2].GetProperty("asset").GetProperty("id").GetString()!;
+
+        // A retry, after an answer that was lost, keeps nothing twice.
+        var again = Json(await mcp.CallToolAsync("extract_diagrams", Args(new { journeyId = id, conceptId = root })));
+        Assert.Equal(["alreadySaved", "notSupported", "alreadySaved"], again.GetProperty("diagrams").EnumerateArray().Select(d => d.GetProperty("status").GetString()));
+        Assert.Equal(timeline, again.GetProperty("diagrams")[2].GetProperty("asset").GetProperty("id").GetString());
+        Assert.Equal(2, (await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets")).GetArrayLength());
+
+        var stale = Json(await mcp.CallToolAsync("extract_diagrams", Args(new
+        {
+            journeyId = id,
+            diagrams = new object[]
+            {
+                new { sectionId = section, at = first + 1, text = Flowchart },
+                new { sectionId = section, at = first, text = Timeline },
+                new { sectionId = 99999, at = 0, text = Flowchart },
+            },
+        })));
+        Assert.Equal(["stale", "stale", "sectionNotFound"], stale.GetProperty("diagrams").EnumerateArray().Select(d => d.GetProperty("status").GetString()));
+
+        // Keeping them changed neither the text nor its Version.
+        var after = Json(await mcp.CallToolAsync("read_concept", Args(new { journeyId = id, conceptId = root })));
+        Assert.Equal(before.GetProperty("version").GetInt32(), after.GetProperty("version").GetInt32());
+        Assert.Equal(before.GetProperty("sections").GetRawText(), after.GetProperty("sections").GetRawText());
+    }
+
+    [Fact]
+    public async Task Keeping_Diagrams_needs_a_write_token_that_includes_personal_text_and_a_whole_request()
+    {
+        var app = await StartAsync();
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        int section = await WriteSectionAsync(app, id, root, WithDiagrams);
+        var reading = await ConnectAsync(app, await TokenAsync(app.Client, "read", includesPersonal: true));
+        var plain = await ConnectAsync(app, await TokenAsync(app.Client, "write"));
+        var writer = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+        object all = new { journeyId = id, conceptId = root };
+
+        Assert.Equal(3, Json(await reading.CallToolAsync("list_diagrams", Args(all))).GetArrayLength());
+        Assert.Equal((403, "writeRefused"), Refusal(await reading.CallToolAsync("extract_diagrams", Args(all))));
+        Assert.Equal((403, "personalTextNeeded"), Refusal(await plain.CallToolAsync("extract_diagrams", Args(all))));
+
+        Assert.Equal((400, "diagramRequestInvalid"), Refusal(await writer.CallToolAsync("extract_diagrams", Args(new { journeyId = id }))));
+        Assert.Equal((400, "diagramRequestInvalid"), Refusal(await writer.CallToolAsync("extract_diagrams", Args(new
+        {
+            journeyId = id,
+            conceptId = root,
+            diagrams = new[] { new { sectionId = section, at = 0, text = Flowchart } },
+        }))));
+        var incomplete = await writer.CallToolAsync("extract_diagrams", Args(new
+        {
+            journeyId = id,
+            diagrams = new object[] { new { sectionId = section, at = 0 }, new { sectionId = section, at = -1, text = Flowchart, title = "https://example.com" } },
+        }));
+        Assert.Equal((400, "diagramRequestInvalid"), Refusal(incomplete));
+        Assert.Equal(
+            ["$.diagrams[0].text", "$.diagrams[1].at", "$.diagrams[1].title"],
+            JsonSerializer.Deserialize<JsonElement>(Text(incomplete)).GetProperty("problems").EnumerateArray().Select(p => p.GetProperty("path").GetString()));
+        Assert.Equal((404, "conceptNotFound"), Refusal(await writer.CallToolAsync("extract_diagrams", Args(new { journeyId = id, conceptId = "c9999" }))));
+        Assert.Equal((404, "conceptNotFound"), Refusal(await reading.CallToolAsync("list_diagrams", Args(new { journeyId = id, conceptId = "c9999" }))));
+        Assert.Empty((await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets")).EnumerateArray());
+    }
+
+    [Fact]
+    public async Task A_Diagram_in_a_personal_Section_is_listed_only_to_a_token_with_personal_text_and_kept_personal()
+    {
+        var app = await StartAsync();
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        int section = await WriteSectionAsync(app, id, root, WithDiagrams, Visibility.Personal);
+        var plain = await ConnectAsync(app, await TokenAsync(app.Client, "read"));
+        var writer = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+        object all = new { journeyId = id, conceptId = root };
+
+        Assert.Empty(Json(await plain.CallToolAsync("list_diagrams", Args(all))).EnumerateArray());
+        var kept = Json(await writer.CallToolAsync("extract_diagrams", Args(all)));
+        var asset = kept.GetProperty("diagrams")[0].GetProperty("asset");
+        Assert.True(asset.GetProperty("derivation").GetProperty("personal").GetBoolean());
+        Assert.Equal(section, asset.GetProperty("derivation").GetProperty("sectionId").GetInt32());
+
+        // The owner can't publish it while its Section is personal.
+        var published = await app.Client.PutAsJsonAsync(
+            $"/api/journeys/{id}/assets/{asset.GetProperty("id").GetString()}/visibility", new { visibility = "public" });
+        Assert.Equal(HttpStatusCode.Conflict, published.StatusCode);
+        Assert.Empty(Json(await plain.CallToolAsync("list_assets", Args(new { journeyId = id }))).EnumerateArray());
+    }
+
+    [Fact]
+    public async Task An_agent_keeps_Diagrams_only_where_its_Person_may_change_the_journey()
+    {
+        var app = await StartSignedInAsync();
+        var bea = await AddPersonAsync(app, "Bea", "bea@example.com");
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        await WriteSectionAsync(app, id, root, WithDiagrams);
+        var mcp = await ConnectAsync(app, await TokenAsync(bea, "write", includesPersonal: true));
+        object all = new { journeyId = id, conceptId = root };
+
+        Assert.Equal((404, "notFound"), Refusal(await mcp.CallToolAsync("extract_diagrams", Args(all))));
+
+        await ShareAsync(app.Client, id, "read");
+        Assert.Equal(3, Json(await mcp.CallToolAsync("list_diagrams", Args(all))).GetArrayLength());
+        Assert.Equal(403, Refusal(await mcp.CallToolAsync("extract_diagrams", Args(all))).Status);
+
+        await ShareAsync(app.Client, id, "edit");
+        Assert.Equal(HttpStatusCode.OK, (await app.Client.PutAsync($"/api/journeys/{id}/lock", null)).StatusCode);
+        Assert.Equal((423, "locked"), Refusal(await mcp.CallToolAsync("extract_diagrams", Args(all))));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await app.Client.DeleteAsync($"/api/journeys/{id}/lock")).StatusCode);
+        var kept = Json(await mcp.CallToolAsync("extract_diagrams", Args(all)));
+        Assert.Equal(2, kept.GetProperty("saved").GetInt32());
+        Assert.Equal("Bea", kept.GetProperty("diagrams")[0].GetProperty("asset").GetProperty("reader").GetString());
+    }
+
     // Setting up.
 
     private sealed record PersonalSetup(RunningApp App, string Id, string Root, McpClient Plain, McpClient Personal);
@@ -556,6 +714,16 @@ public sealed class McpServerTests : IAsyncDisposable
 
     private static async Task ShareAsync(HttpClient client, string id, string sharing) =>
         Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync($"/api/journeys/{id}/sharing", new { sharing })).StatusCode);
+
+    /// <summary>Writes the text of the Concept's first Section, as if it had been written so, and gives that Section's id.</summary>
+    private static async Task<int> WriteSectionAsync(RunningApp app, string id, string conceptId, string text, Visibility visibility = Visibility.Public)
+    {
+        int section = (await GetJsonAsync(app.Client, $"/api/journeys/{id}/concepts/{conceptId}/sections"))[0].GetProperty("id").GetInt32();
+        using var scope = app.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<LapillosDb>().Set<Section>().Where(s => s.Id == section)
+            .ExecuteUpdateAsync(u => u.SetProperty(s => s.Text, text).SetProperty(s => s.Visibility, visibility));
+        return section;
+    }
 
     private static async Task<string> TokenAsync(HttpClient client, string access, bool includesPersonal = false) =>
         (await PostJsonAsync(client, "/api/me/agent-tokens", new { name = "Claude Code", access, includesPersonal })).GetProperty("token").GetString()!;

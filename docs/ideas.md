@@ -467,7 +467,7 @@ commit. Keep #13 open until its children are resolved. Move delivered behaviour 
 | [#54](https://github.com/NitroDevs/lapillos/issues/54) | #53 | Render inline Mermaid Diagrams and open an expanded view |
 | [#55](https://github.com/NitroDevs/lapillos/issues/55) | — | Keep Assets in a Knowledge Journey and associate them with Concepts (built, as below) |
 | [#56](https://github.com/NitroDevs/lapillos/issues/56) | #54 and #55 | Save an inline Diagram as an Asset without changing its Section (server built, issue 77, as below) |
-| [#57](https://github.com/NitroDevs/lapillos/issues/57) | #56 | Let an external agent extract existing Diagrams through MCP |
+| [#57](https://github.com/NitroDevs/lapillos/issues/57) | #56 | Let an external agent extract existing Diagrams through MCP (built, as below) |
 | [#58](https://github.com/NitroDevs/lapillos/issues/58) | #56 | Offer optional automatic Diagram Extraction |
 | [#59](https://github.com/NitroDevs/lapillos/issues/59) | #55 | Accept reader and agent supplied PDFs as journey Assets |
 | [#60](https://github.com/NitroDevs/lapillos/issues/60) | #59 | Use a supplied PDF as cited material when requested |
@@ -510,6 +510,18 @@ still to come in #56. Chosen there, for Sean to confirm or change:
 - **A Diagram from a personal Section stays personal** until that Section is public, and for good once it has gone.
 
 The same operation, `JourneyWriter.ExtractDiagramAsync`, is meant to serve #57 and #58, which add who extracts it.
+
+### Extraction by agents (#57)
+
+Built as two MCP tools, `list_diagrams` and `extract_diagrams`, as [Extracting Diagrams](mcp-server.md#extracting-diagrams)
+describes, through `JourneyWriter.ExtractDiagramAsync` with the token's name as the agent. No change to what is stored.
+Chosen there, for Sean to confirm or change:
+
+- **A token that includes personal text**, for keeping: every kept Diagram starts personal, and a token without personal
+  text could neither read, link nor name what it kept.
+- **Only Diagrams the app draws**, as in the app, so that a Diagram Asset can always be shown. The others are listed with
+  `supported` false and answered `notSupported`.
+- **A Concept's current text** for `conceptId`; an earlier Version's Section is kept only when named by its id.
 
 ### Extraction and supplied material
 
