@@ -86,7 +86,7 @@ public sealed class PersonOverviewTests : IDisposable
         Assert.Equal(["Leaf", "Basalt"], overview.Journeys.Select(j => j.Name));
         var leafs = overview.Journeys[0];
         Assert.Equal(
-            ((Subject?)Subject.LivingThings, StartWay.Home, Sharing.Read, (DateTime?)null),
+            ((Subject?)Subject.LivingThings, StartWay.Home, Sharing.Read, null),
             (leafs.Subject, leafs.Began, leafs.Sharing, leafs.ArchivedAt));
         Assert.Equal(["wikipedia"], leafs.Sources);
         Assert.Equal((1, 3, (DateTime?)Start), (leafs.Explored, leafs.OnMap, leafs.LastReadAt));
@@ -94,8 +94,8 @@ public sealed class PersonOverviewTests : IDisposable
         Assert.Equal((0.41m, 4), (leafs.Cost.Cost, leafs.Cost.Calls));
         Assert.Equal((0.38m, 3), (leafs.YourCost.Cost, leafs.YourCost.Calls));
         var basalts = overview.Journeys[1];
-        Assert.Equal((StartWay.Import, (DateTime?)Start, (Subject?)null), (basalts.Began, basalts.ArchivedAt, basalts.Subject));
-        Assert.Equal((0, 0, (DateTime?)null), (basalts.YourCost.Calls, basalts.Cost.Calls, basalts.LastReadAt));
+        Assert.Equal((StartWay.Import, (DateTime?)Start, null), (basalts.Began, basalts.ArchivedAt, basalts.Subject));
+        Assert.Equal((0, 0, null), (basalts.YourCost.Calls, basalts.Cost.Calls, basalts.LastReadAt));
 
         // Of Robin's journeys, only Coffee: Tea is private now, and Juice was never Sam's to read or ask in.
         var shared = Assert.Single(overview.Shared);

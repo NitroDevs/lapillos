@@ -75,7 +75,7 @@ public record PersonOverview(
     /// <summary>Counts for all time.</summary>
     /// <param name="Journeys">The Person's own, archived included.</param>
     /// <param name="Explored">Topics with text across their own journeys.</param>
-    /// <param name="SharedWithYou">As many as <see cref="PersonOverview.Shared"/> lists.</param>
+    /// <param name="SharedWithYou">As many as <see cref="Shared"/> lists.</param>
     /// <param name="DaysReadOn">The days they opened a topic on, in any journey they may still read, ever.</param>
     public record TotalsPart(int Journeys, int Archived, int Explored, int SharedWithYou, int DaysReadOn);
 
