@@ -30,6 +30,7 @@ test("with no sign-in, the owner names themself under You", async ({
   await expect(menu(page).getByRole("button")).toHaveText([
     "AI models",
     "Costs",
+    "Overview",
     "Database backup",
     "You",
   ]);
@@ -65,6 +66,7 @@ test("a reader is offered no admin choices", async ({ page }) => {
   await page.getByRole("button", { name: "Menu" }).click();
   await expect(menu(page).getByRole("button")).toHaveText([
     "Costs",
+    "Overview",
     "You",
     "Sign out",
   ]);
@@ -74,6 +76,7 @@ test("a reader is offered no admin choices", async ({ page }) => {
   await expect(menu(page).getByRole("button")).toHaveText([
     "New journey",
     "Costs",
+    "Overview",
     "You",
     "Sign out",
   ]);

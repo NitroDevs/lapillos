@@ -1,3 +1,4 @@
+import { PersonOverview } from "./PersonOverview";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { DatabaseBackup } from "./DatabaseBackup";
@@ -34,6 +35,7 @@ interface Props {
 export function Masthead({ onHome, items, note, children }: Props) {
   const signedIn = useSignedIn();
   const isAdmin = useIsAdmin();
+  const [personOverview, setPersonOverview] = useState(false);
   const [showingYou, setShowingYou] = useState(false);
   const [showingPeople, setShowingPeople] = useState(false);
   const [showingBackup, setShowingBackup] = useState(false);
@@ -41,6 +43,9 @@ export function Masthead({ onHome, items, note, children }: Props) {
   const people = isAdmin && signedIn && signedIn.status.mode !== "none";
   const all: MenuItem[] = [
     ...items.filter((item) => isAdmin || !item.adminOnly),
+    ...(signedIn
+      ? [{ label: "Overview", onSelect: () => setPersonOverview(true) }]
+      : []),
     ...(people
       ? [{ label: "People", onSelect: () => setShowingPeople(true) }]
       : []),
@@ -83,6 +88,11 @@ export function Masthead({ onHome, items, note, children }: Props) {
       {note && <p className="whose-journey">{note}</p>}
       {children}
       {/* Outside the masthead, whose styles aren't meant for a dialog. */}
+      {personOverview &&
+        createPortal(
+          <PersonOverview onClose={() => setPersonOverview(false)} />,
+          document.body,
+        )}
       {showingYou &&
         createPortal(
           <You onClose={() => setShowingYou(false)} />,
