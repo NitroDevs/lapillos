@@ -23,7 +23,12 @@ public sealed class DatabaseCopy(DatabaseFile database, DatabaseGate gate, strin
     {
         // The copy before it is compressed is as big as the database, so it goes in a folder of its own that is deleted
         // whatever happens, the request cancelled or the disk full.
-        var folder = Directory.CreateDirectory(Path.Combine(WorkFolder, $"lapillos-snapshot-{Guid.NewGuid():N}"));
+        // Readable by the server's own user only, as the database is: SQLite writes the snapshot with the usual umask,
+        // so the folder is what keeps other users on the computer out of it.
+        string path = Path.Combine(WorkFolder, $"lapillos-snapshot-{Guid.NewGuid():N}");
+        var folder = OperatingSystem.IsWindows()
+            ? Directory.CreateDirectory(path)
+            : Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         try
         {
             string snapshot = Path.Combine(folder.FullName, "lapillos.db");
@@ -31,7 +36,7 @@ public sealed class DatabaseCopy(DatabaseFile database, DatabaseGate gate, strin
             await CheckAsync(snapshot, ct);
 
             await using var source = File.OpenRead(snapshot);
-            await using var target = File.Create(compressed);
+            await using var target = new FileStream(compressed, OwnerOnly(FileMode.CreateNew, FileAccess.Write));
             await using var gzip = new GZipStream(target, CompressionLevel.SmallestSize);
             await source.CopyToAsync(gzip, ct);
         }
@@ -39,6 +44,21 @@ public sealed class DatabaseCopy(DatabaseFile database, DatabaseGate gate, strin
         {
             folder.Delete(recursive: true);
         }
+    }
+
+    /// <summary>
+    /// How a copy's file is opened: made readable by the server's own user only, as it may sit in the system's shared
+    /// folder for temporary files.
+    /// </summary>
+    public static FileStreamOptions OwnerOnly(FileMode mode, FileAccess access, FileOptions options = FileOptions.None)
+    {
+        var opened = new FileStreamOptions { Mode = mode, Access = access, Options = options, BufferSize = 81920 };
+        if (!OperatingSystem.IsWindows() && mode is FileMode.CreateNew or FileMode.Create)
+        {
+            opened.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+
+        return opened;
     }
 
     /// <summary>
@@ -150,13 +170,28 @@ public static class DatabaseBackup
                 throw;
             }
 
-            // Said in the log, as it holds every Person's private journeys: who asked for it, by their id.
-            log.LogInformation("Made a backup of the database for {Person} to download: {Size:N0} bytes", me.Id, new FileInfo(made).Length);
-            // Deleted once it has been sent, or the download cancelled or failed: the file goes when the stream closes.
-            var stream = new FileStream(made, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 81920,
-                FileOptions.DeleteOnClose | FileOptions.Asynchronous);
-            string stem = Path.GetFileNameWithoutExtension(database.Path);
-            return Results.File(stream, "application/gzip", $"{stem}-v{DataVersion.Current}-{now:yyyyMMdd-HHmmss}Z.db.gz");
+            FileStream? stream = null;
+            try
+            {
+                // Deleted once it has been sent, or the download cancelled or failed: the file goes when the stream closes.
+                stream = new FileStream(made, DatabaseCopy.OwnerOnly(FileMode.Open, FileAccess.Read,
+                    FileOptions.DeleteOnClose | FileOptions.Asynchronous));
+                // Said in the log, as it holds every Person's private journeys: who asked for it, by their id.
+                log.LogInformation("Made a backup of the database for {Person} to download: {Size:N0} bytes", me.Id, stream.Length);
+                string stem = Path.GetFileNameWithoutExtension(database.Path);
+                return Results.File(stream, "application/gzip", $"{stem}-v{DataVersion.Current}-{now:yyyyMMdd-HHmmss}Z.db.gz");
+            }
+            catch
+            {
+                // Until the response owns the stream, nothing else deletes the backup.
+                if (stream is not null)
+                {
+                    await stream.DisposeAsync();
+                }
+
+                DeleteIfMade(made);
+                throw;
+            }
         });
     }
 

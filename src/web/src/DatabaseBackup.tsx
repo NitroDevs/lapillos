@@ -14,17 +14,24 @@ export function DatabaseBackup({ onClose }: { onClose: () => void }) {
   const [making, setMaking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  // Closing the dialog stops a backup still being made, so that nothing is downloaded after it has gone.
+  const stop = useRef<AbortController | null>(null);
 
   useEffect(() => {
     dialog.current?.showModal();
+    return () => stop.current?.abort();
   }, []);
 
   const download = async () => {
+    stop.current?.abort();
+    const controller = new AbortController();
+    stop.current = controller;
     setMaking(true);
     setError(null);
     setSaved(null);
     try {
-      const { file, name } = await downloadDatabaseBackup();
+      const { file, name } = await downloadDatabaseBackup(controller.signal);
+      if (controller.signal.aborted) return;
       const url = URL.createObjectURL(file);
       const link = document.createElement("a");
       link.href = url;
@@ -34,9 +41,10 @@ export function DatabaseBackup({ onClose }: { onClose: () => void }) {
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
       setSaved(name);
     } catch (e) {
+      if (controller.signal.aborted) return;
       setError(messageOf(e));
     } finally {
-      setMaking(false);
+      if (!controller.signal.aborted) setMaking(false);
     }
   };
 
@@ -63,13 +71,16 @@ export function DatabaseBackup({ onClose }: { onClose: () => void }) {
         and email addresses. Keep it somewhere only you can open.
       </p>
       <p className="models-note">
-        To put it back, leave it beside the database as{" "}
-        <code>restore.db.gz</code> and restart Lapillos.
+        To put it back where Lapillos runs in its container, such as on Fly,
+        leave it beside the database as <code>restore.db.gz</code> and restart
+        the container. Run another way, "Putting a copy back" in docs/backups.md
+        says how.
       </p>
       {error && <p role="alert">{error}</p>}
       {saved && (
         <p className="models-note" role="status">
-          Downloaded {saved}.
+          Your browser is saving {saved}. Check that it finished before you rely
+          on it.
         </p>
       )}
       <div className="models-actions">

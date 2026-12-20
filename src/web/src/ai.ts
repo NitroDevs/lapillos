@@ -1155,9 +1155,12 @@ export interface DatabaseBackup {
  * copy, checks it, and sends it compressed, as the server puts it back when left as restore.db.gz. Fetched, rather than
  * followed as a link, so that a backup that can't be made says why here.
  */
-export async function downloadDatabaseBackup(): Promise<DatabaseBackup> {
+export async function downloadDatabaseBackup(
+  signal?: AbortSignal,
+): Promise<DatabaseBackup> {
   const response = await send("/api/admin/database/backup", {
     cache: "no-store",
+    signal,
   });
   if (!response.ok) {
     const said: { message?: unknown } | null = await response
@@ -1172,8 +1175,17 @@ export async function downloadDatabaseBackup(): Promise<DatabaseBackup> {
   const disposition = response.headers.get("Content-Disposition") ?? "";
   const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
   const plain = /filename="?([^";]+)"?/i.exec(disposition)?.[1];
+  let file: Blob;
+  try {
+    file = await response.blob();
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new ConceptError(
+      "The backup stopped arriving before it was whole, so nothing was downloaded. Try again.",
+    );
+  }
   return {
-    file: await response.blob(),
+    file,
     name: encoded
       ? decodeURIComponent(encoded)
       : (plain ?? "lapillos-backup.db.gz"),

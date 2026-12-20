@@ -135,6 +135,24 @@ public sealed partial class DatabaseBackupTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_backup_is_readable_by_the_servers_user_only()
+    {
+        // Windows has no Unix file modes.
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var app = await StartAsync();
+        string made = Path.Combine(work, "backup.db.gz");
+
+        await app.Services.GetRequiredService<DatabaseCopy>().MakeAsync(made, CancellationToken.None);
+
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(made));
+        File.Delete(made);
+    }
+
+    [Fact]
     public async Task Only_an_admin_downloads_a_backup()
     {
         var app = await StartAsync(null, "--SignIn:Mode", "Links", "--SignIn:PublicUrl", Links);
@@ -195,9 +213,15 @@ public sealed partial class DatabaseBackupTests : IAsyncDisposable
                 Interlocked.Increment(ref started);
             }
         });
-        while (Volatile.Read(ref started) < 3)
+        // A writer that fails is awaited, so that its failure is reported rather than waited on.
+        while (Volatile.Read(ref started) < 3 && !writer.IsCompleted)
         {
             await Task.Delay(10);
+        }
+
+        if (writer.IsCompleted)
+        {
+            await writer;
         }
 
         var backups = new List<byte[]>();

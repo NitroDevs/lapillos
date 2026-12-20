@@ -102,3 +102,8 @@ No copies are made while it waits.
    ```
 
 3. The logs say `Put back the database from restore.db`. If they say it couldn't be put back, the database is as it was.
+
+`restore.db.gz` is put back by the container's start, on Fly and with Docker. Lapillos started another way, such as with
+Aspire or `dotnet run`, doesn't look for it: stop the server, decompress the copy over the database file, such as
+`gunzip --stdout lapillos-v29-20261220-041502Z.db.gz > data/lapillos.db`, delete the `-wal` and `-shm` files beside it,
+and start the server again. Keep the old database first if you may want it back.
