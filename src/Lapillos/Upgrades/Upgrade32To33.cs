@@ -19,7 +19,9 @@ public sealed class Upgrade32To33 : DatabaseStep
         await ExecuteAsync(connection, transaction, """
             UPDATE "Sections" AS "n" SET "CarriedFromId" = (
                 SELECT "o"."Id" FROM "Sections" AS "o"
-                WHERE coalesce("o"."ConceptId", "o"."EarlierConceptId") = coalesce("n"."ConceptId", "n"."EarlierConceptId")
+                -- Each column compared on its own, so that its index narrows the search.
+                WHERE ("o"."EarlierConceptId" = coalesce("n"."ConceptId", "n"."EarlierConceptId")
+                    OR "o"."ConceptId" = coalesce("n"."ConceptId", "n"."EarlierConceptId"))
                   AND "o"."Version" < "n"."Version" AND "o"."Position" = "n"."Position" AND "o"."Text" = "n"."Text"
                   AND "o"."Model" = "n"."Model" AND "o"."WrittenAt" = "n"."WrittenAt"
                 ORDER BY "o"."Version" DESC LIMIT 1)

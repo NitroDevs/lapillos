@@ -827,12 +827,48 @@ public sealed class McpServerTests : IAsyncDisposable
         // Where it was first found stays as it was.
         Assert.Equal(first, (await byHand.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("derivation").GetProperty("sectionId").GetInt32());
 
+        // An export names the current copy, as the Section first found in isn't in the file, so an import binds it again.
+        var imported = await app.Client.PostAsync("/api/journeys/import", new ByteArrayContent(await app.Client.GetByteArrayAsync($"/api/journeys/{id}/export")));
+        string copy = (await imported.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+        string copyRoot = (await GetJsonAsync(app.Client, $"/api/journeys/{copy}")).GetProperty("rootId").GetString()!;
+        Assert.True(Json(await mcp.CallToolAsync("list_diagrams", Args(new { journeyId = copy, conceptId = copyRoot })))[0].TryGetProperty("assetId", out _));
+        Assert.Equal("alreadySaved", Json(await mcp.CallToolAsync("extract_diagrams", Args(new { journeyId = copy, conceptId = copyRoot })))
+            .GetProperty("diagrams")[0].GetProperty("status").GetString());
+        Assert.Single((await GetJsonAsync(app.Client, $"/api/journeys/{copy}/assets")).EnumerateArray());
+
         // Written afresh, the text is new, and its Diagram is another occurrence.
         var refreshed = await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/refresh", null);
         Assert.Contains("\"type\":\"refreshed\"", await refreshed.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         Assert.DoesNotContain(
             Json(await mcp.CallToolAsync("list_diagrams", Args(new { journeyId = id, conceptId = root }))).EnumerateArray(),
             d => d.TryGetProperty("assetId", out _));
+    }
+
+    [Fact]
+    public async Task A_Diagram_from_a_personal_Section_can_be_made_public_once_a_copy_carried_from_it_is()
+    {
+        var app = await StartAsync();
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+        object diagram = new { text = $"```mermaid\n{Flowchart}\n```", model = "claude-opus", visibility = "personal" };
+        object other = new { text = "Lava cools into basalt.", model = "claude-opus", visibility = "public" };
+        Json(await mcp.CallToolAsync("add_section", Args(new { journeyId = id, conceptId = root, section = diagram })));
+        int second = Json(await mcp.CallToolAsync("add_section", Args(new { journeyId = id, conceptId = root, section = other })))
+            .GetProperty("section").GetProperty("id").GetInt32();
+        string kept = Json(await mcp.CallToolAsync("extract_diagrams", Args(new { journeyId = id, conceptId = root })))
+            .GetProperty("diagrams")[0].GetProperty("asset").GetProperty("id").GetString()!;
+        Json(await mcp.CallToolAsync("revise_section", Args(new { journeyId = id, sectionId = second, section = other })));
+        int carried = Json(await mcp.CallToolAsync("list_diagrams", Args(new { journeyId = id, conceptId = root })))[0]
+            .GetProperty("sectionId").GetInt32();
+
+        var blocked = await app.Client.PutAsJsonAsync($"/api/journeys/{id}/assets/{kept}/visibility", new { visibility = "public" });
+        Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
+
+        // The Section it was found in is of an earlier Version now, and stays personal: its copy is what the reader publishes.
+        Json(await mcp.CallToolAsync("set_visibility", Args(new { journeyId = id, sectionId = carried, visibility = "public" })));
+        var published = await app.Client.PutAsJsonAsync($"/api/journeys/{id}/assets/{kept}/visibility", new { visibility = "public" });
+        Assert.Equal(HttpStatusCode.OK, published.StatusCode);
+        Assert.Equal("public", (await published.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("visibility").GetString());
     }
 
     [Fact]
