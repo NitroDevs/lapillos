@@ -2203,6 +2203,7 @@ export function journeyAssets(journeyId: string, publicToken?: string) {
     : `/api/journeys/${encodeURIComponent(journeyId)}/assets`;
   async function request<T>(suffix: string, init?: RequestInit): Promise<T> {
     const response = await send(base + suffix, init);
+    if (response.status === 423) lockedOut.dispatchEvent(new Event("locked"));
     if (response.ok) return response.json();
     const problem = await response.json().catch(() => null);
     if (problem?.code === "diagramStale" || problem?.code === "sectionNotFound")
