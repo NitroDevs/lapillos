@@ -148,6 +148,10 @@ test("exploring any stone of a Bridge cements it: its stones become ordinary top
   await expect(page.locator(".stone[data-bridge]")).toHaveCount(0);
   await expect(page.locator(".branch[data-bridge]")).toHaveCount(0);
   await expect(page.locator(".hop-label:not([data-gone])")).toHaveCount(0);
+  // Simulate focus on an unrelated Cross-link. Dimming must never reveal a cemented Hop.
+  const gone = page.locator(".hop-label[data-gone]").first();
+  await gone.evaluate((label) => label.setAttribute("data-dimmed", ""));
+  await expect(gone).toHaveCSS("opacity", "0");
   // It can't be swapped or removed now, but its other topics can still be written.
   const bar = page.getByRole("region", { name: "Bridge", exact: true });
   await expect(

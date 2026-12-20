@@ -172,6 +172,39 @@ function useLingering(on: boolean, ms: number) {
   return on || lingering;
 }
 
+/** Measure at the largest zoomed-out size once per name, never on each camera move. */
+function StoneName({ name, topic = false }: { name: string; topic?: boolean }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const title = ref.current!;
+    const fit = () => {
+      // Leave room for the rounded ends and, on explored stones, the marks.
+      const height = topic ? 54 : 84;
+      let low = 8;
+      let high = topic ? 26 : 29;
+      while (low < high) {
+        const size = Math.ceil((low + high) / 2);
+        title.style.fontSize = `${size}px`;
+        if (title.offsetHeight <= height) low = size;
+        else high = size - 1;
+      }
+      title.style.removeProperty("font-size");
+      title.style.setProperty("--title-limit", `${low}px`);
+    };
+    fit();
+    if (document.fonts.status === "loading") {
+      void document.fonts.ready.then(() => {
+        if (ref.current === title) fit();
+      });
+    }
+  }, [name, topic]);
+  return (
+    <span className="name" ref={ref}>
+      {name}
+    </span>
+  );
+}
+
 function TopicFace({ concept, folded, alreadyOnMap }: StoneData) {
   const actions = useContext(StoneActionsContext);
   return (
@@ -194,7 +227,7 @@ function TopicFace({ concept, folded, alreadyOnMap }: StoneData) {
           : actions.open(concept.id)
       }
     >
-      <span className="name">{concept.name}</span>
+      <StoneName name={concept.name} topic />
       <span className="why">
         {concept.error
           ? "Couldn't be written. Click to try again."
@@ -268,7 +301,7 @@ function PebbleFace({
       onFocus={() => actions.setCursor(concept.id)}
       onClick={() => actions.open(concept.id)}
     >
-      <span className="name">{concept.name}</span>
+      <StoneName name={concept.name} />
       <span className="summary" data-age={showAge || undefined}>
         {concept.status === "Loading"
           ? "Loading…"

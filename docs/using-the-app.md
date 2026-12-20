@@ -102,7 +102,8 @@ In the web app:
 
 Menu, beside the mark at the top left of every page, holds what can be done from there. AI models and Costs are on every
 page, and New journey on the library and the map. With sign-in on, You and Sign out are on every page too, and People
-for an admin (see [People and signing in](#people-and-signing-in)). On the map it also holds what acts on the whole
+for an admin (see [People and signing in](#people-and-signing-in)). An admin, or the owner with sign-in off, also has
+Database backup, which downloads a copy of the whole database (see [Copies of the database](backups.md)). On the map it also holds what acts on the whole
 journey:
 
 - **Share…**, for the owner, shares it with everyone, and turns its public link on or off. See
@@ -178,6 +179,53 @@ in the Library, without opening the map. It shows:
 - **What it has become**: facts such as how many topics are explored, the deepest branch, the topic that leads to
   the most, Cross-links and Bridges, words and passages, when you last read it, and your Highlights, questions and
   Chats. A fact that would be zero isn't shown.
+
+## A Person's overview
+
+The server works out an overview of a Person's own journeys, all of them together, for a page that answers "Which
+journey is my most expensive?", "When did I start journeys this past year?" and "What do I explore most?" It asks the
+AI nothing, keeps nothing and needs no data version: it is counted from what each journey, Visit and Model Call already
+holds, as [ADR 0022](adr/0022-a-persons-overview-worked-out-from-what-is-kept.md) settles. The server sends a row for each
+journey and a few series, and the web app ranks, groups and draws them.
+
+- **Only the Person's own.** Nobody sees another Person's overview, admins included.
+- **A journey's whole cost is its owner's to see**, as on the journey's Costs: `cost` counts every Person's requests in
+  it, editors' included, and `yourCost` the owner's own.
+- **On others' journeys, only what the Person did.** `shared` lists another Person's journey only while the Person may
+  still read it, and only once they have read or asked for anything in it, with their own reading and costs there and
+  never the journey's total. What they spent in a journey since deleted, or one they may no longer read, counts in
+  `spending.deletedJourneys`, without its name.
+- **A request counts for the Person who asked**, as on the Costs page, so `spending.total` is `total` of
+  `GET /api/me/costs`, and every request of theirs is in exactly one of `journeys[].yourCost`, `shared[].yourCost`,
+  `spending.deletedJourneys` and `spending.noJourney`.
+- **Totals are for all time; the series for the past year**: 12 months of spending, this one last, and the days read
+  on in the past 365.
+
+| Route | What it does |
+| --- | --- |
+| `GET /api/me/overview?timeZone=` | The signed-in Person's overview. `timeZone`, an IANA name such as `America/New_York` and UTC when left out, sets which day each Visit falls on, as `yyyy-MM-dd`, and which month each request, as `yyyy-MM`. 400 `timeZoneInvalid`. With no sign-in, the one owner's |
+
+It answers:
+
+- `timeZone`, as asked for, or `UTC`.
+- `journeys`: the Person's own, archived included, newest first, each with `id`, `name` (its Start's), `subject`
+  (`null` for none yet), `startedAt`, `began` (`home`, `chat`, `topic`, `agent` or `import`), `sources` in order,
+  `archivedAt`, `sharing` (`private`, `read` or `edit`), `explored` and `onMap` topics, `lastReadAt` (the Person's own
+  Visits, `null` when never), `cost` (everyone's requests in it) and `yourCost` (the Person's own).
+- `shared`: others' journeys, most lately read first, each with `id`, `name`, `owner` (`{id, name}`), `lastReadAt`
+  (`null` when the Person only asked) and `yourCost`.
+- `spending`, the Person's own requests everywhere: `total`; `thisMonth` (since the 1st, in UTC, as on the Costs page);
+  `months`, the past 12 in the time zone, oldest first, each `{month, cost}`, months with nothing included; `kinds` and
+  `models` as on the Costs pages; `deletedJourneys`, requests in journeys since deleted or that the Person may no
+  longer read; and `noJourney`, Retries, checks of a provider out of credit, and Pictures named before a journey began
+  (a Picture's naming stays here once its journey is deleted).
+- `readDays`: each day of the past 365 read on, in any journey the Person may still read, oldest first, with its
+  `visits`. Days with none are left out.
+- `totals`: `journeys` and `archived` of their own, `explored` topics across their own, `sharedWithYou` (as many as
+  `shared`) and `daysReadOn`, ever.
+
+Each cost is `{cost, inputTokens, outputTokens, calls, unpriced}`, as in [Costs and limits](costs-and-limits.md). The
+web app's page, its pictures, and opening it from the Library and the Menu are still to come.
 
 ## Writing a Concept afresh
 
