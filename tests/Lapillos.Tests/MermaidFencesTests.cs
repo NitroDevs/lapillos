@@ -76,6 +76,22 @@ public sealed class MermaidFencesTests
     public void Only_spaces_and_tabs_are_blank() => Assert.Empty(Diagrams("- a\n\n  ```mermaid\n\u00a0\n  flowchart LR\n  ```"));
 
     [Fact]
+    public void Blocks_nested_past_the_limit_are_read_as_text_and_a_long_text_is_read_quickly()
+    {
+        string deep = string.Concat(Enumerable.Repeat("> ", MermaidFences.MaxDepth + 1)) + "```mermaid\nflowchart LR\n```";
+        Assert.Empty(Diagrams(deep));
+
+        // Thirty thousand items inside one another, then a hundred thousand blank lines.
+        string huge = string.Concat(Enumerable.Repeat("- ", 30_000)) + "x" + new string('\n', 100_000) + "```mermaid\nflowchart LR\nA --> B\n```";
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        var found = MermaidFences.Find(huge);
+        Assert.True(timer.Elapsed < TimeSpan.FromSeconds(5), $"Reading took {timer.Elapsed}.");
+        Assert.Equal([Flowchart], found.Select(f => f.Text));
+
+        Assert.Throws<OperationCanceledException>(() => MermaidFences.Find(huge, new CancellationToken(canceled: true)));
+    }
+
+    [Fact]
     public void Identical_fences_are_told_apart_by_where_they_start()
     {
         const string fence = "```mermaid\nflowchart LR\nA --> B\n```";

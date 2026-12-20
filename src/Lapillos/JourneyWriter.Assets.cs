@@ -138,6 +138,31 @@ public partial class JourneyWriter
     public async Task<ExtractionResult> ExtractDiagramAsync(
         Guid journeyId, Guid personId, string? reader, DiagramOccurrence wanted, string? agent = null, CancellationToken ct = default)
     {
+        // The Section's text is read and searched before the lock is taken, so that a long one holds up no other change, and
+        // read again under it, so that what is kept is what is there.
+        string scanned;
+        MermaidFence? fence;
+        await using (var reading = scopes.CreateAsyncScope())
+        {
+            if (await SectionTextAsync(reading.ServiceProvider.GetRequiredService<LapillosDb>(), journeyId, wanted.SectionId, ct) is not { } text)
+            {
+                return new(ExtractionChange.SectionNotFound);
+            }
+
+            scanned = text;
+            fence = MermaidFences.Find(text, ct).FirstOrDefault(f => f.At == wanted.At);
+        }
+
+        if (fence is null || !string.Equals(fence.Text, wanted.Text, StringComparison.Ordinal))
+        {
+            return new(ExtractionChange.Stale);
+        }
+
+        if (!Diagrams.Supported(fence.Text.ReplaceLineEndings("\n")))
+        {
+            return new(ExtractionChange.NotSupported);
+        }
+
         await changing.WaitAsync(ct);
         try
         {
@@ -157,15 +182,9 @@ public partial class JourneyWriter
             }
 
             var section = await db.Set<Section>().SingleAsync(s => s.Id == wanted.SectionId, ct);
-            if (MermaidFences.Find(section.Text).SingleOrDefault(f => f.At == wanted.At) is not { } fence
-                || !string.Equals(fence.Text, wanted.Text, StringComparison.Ordinal))
+            if (!string.Equals(section.Text, scanned, StringComparison.Ordinal))
             {
                 return new(ExtractionChange.Stale);
-            }
-
-            if (!Diagrams.Supported(fence.Text.ReplaceLineEndings("\n")))
-            {
-                return new(ExtractionChange.NotSupported);
             }
 
             string hash = AssetStore.Hash(System.Text.Encoding.UTF8.GetBytes(fence.Text));
@@ -216,6 +235,14 @@ public partial class JourneyWriter
         {
             changing.Release();
         }
+    }
+
+    /// <summary>The text of a Section of the journey, current or of an earlier Version, or nothing when it has no such Section.</summary>
+    private static async Task<string?> SectionTextAsync(LapillosDb db, Guid journeyId, int sectionId, CancellationToken ct)
+    {
+        var concepts = db.Journeys.Where(j => j.Id == journeyId).SelectMany(j => j.Concepts);
+        return await concepts.SelectMany(c => c.Sections).Where(s => s.Id == sectionId).Select(s => s.Text).FirstOrDefaultAsync(ct)
+            ?? await concepts.SelectMany(c => c.EarlierSections).Where(s => s.Id == sectionId).Select(s => s.Text).FirstOrDefaultAsync(ct);
     }
 
     /// <summary>Whether the journey, and the server, have room for another Asset of this many bytes.</summary>

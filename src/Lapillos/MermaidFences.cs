@@ -114,8 +114,15 @@ public static partial class MermaidFences
         }
     }
 
+    /// <summary>The most quotes and list items followed inside one another, far more than any Section needs.</summary>
+    public const int MaxDepth = 32;
+
     /// <summary>The completed Mermaid fences in the text, in order.</summary>
-    public static IReadOnlyList<MermaidFence> Find(string markdown)
+    /// <remarks>
+    /// Blocks nested deeper than <see cref="MaxDepth"/> aren't followed: their markers are read as text, so a fence inside
+    /// them isn't found. Each line is read in time proportional to the blocks open, which this bounds.
+    /// </remarks>
+    public static IReadOnlyList<MermaidFence> Find(string markdown, CancellationToken ct = default)
     {
         var found = new List<MermaidFence>();
         var open = new List<Container>();
@@ -125,6 +132,7 @@ public static partial class MermaidFences
 
         foreach (var (text, start, ending) in Lines(markdown))
         {
+            ct.ThrowIfCancellationRequested();
             var line = new Line(text, start);
             int matched = Match(line, open);
             bool all = matched == open.Count;
@@ -209,7 +217,8 @@ public static partial class MermaidFences
                 }
 
                 line.SkipColumns(indent);
-                if (line.Next == '>')
+                bool room = open.Count < MaxDepth;
+                if (room && line.Next == '>')
                 {
                     Close(open, ref matched, ref paragraph);
                     line.Skip(1);
@@ -241,7 +250,7 @@ public static partial class MermaidFences
 
                 // A list breaks into a paragraph only under its rules, but an item of a list already open simply follows it.
                 bool interrupts = paragraph && !started && (all || open[matched].Kind != Kind.Item);
-                if (ListMarker(line, interrupts) is { } width)
+                if (room && ListMarker(line, interrupts) is { } width)
                 {
                     Close(open, ref matched, ref paragraph);
                     line.Skip(width);
