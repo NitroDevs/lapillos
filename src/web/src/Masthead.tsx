@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { DatabaseBackup } from "./DatabaseBackup";
 import { Logo } from "./Logo";
 import { People } from "./People";
 import { signOutHere, useIsAdmin, useSignedIn, You } from "./SignIn";
@@ -35,12 +36,22 @@ export function Masthead({ onHome, items, note, children }: Props) {
   const isAdmin = useIsAdmin();
   const [showingYou, setShowingYou] = useState(false);
   const [showingPeople, setShowingPeople] = useState(false);
+  const [showingBackup, setShowingBackup] = useState(false);
   // With no sign-in, everyone is the owner: there is nobody to invite.
   const people = isAdmin && signedIn && signedIn.status.mode !== "none";
   const all: MenuItem[] = [
     ...items.filter((item) => isAdmin || !item.adminOnly),
     ...(people
       ? [{ label: "People", onSelect: () => setShowingPeople(true) }]
+      : []),
+    // With no sign-in, the one owner is the admin, and has the database to keep too.
+    ...(isAdmin && signedIn
+      ? [
+          {
+            label: "Database backup",
+            onSelect: () => setShowingBackup(true),
+          },
+        ]
       : []),
     ...(signedIn
       ? [{ label: "You", onSelect: () => setShowingYou(true) }]
@@ -80,6 +91,11 @@ export function Masthead({ onHome, items, note, children }: Props) {
       {showingPeople &&
         createPortal(
           <People onClose={() => setShowingPeople(false)} />,
+          document.body,
+        )}
+      {showingBackup &&
+        createPortal(
+          <DatabaseBackup onClose={() => setShowingBackup(false)} />,
           document.body,
         )}
     </div>

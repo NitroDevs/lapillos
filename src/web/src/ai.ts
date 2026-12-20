@@ -1144,6 +1144,54 @@ const call = (path: string, init?: CallOptions) =>
 export const fetchSpending = async (): Promise<SpendingView> =>
   (await request("/api/admin/costs")).json();
 
+/** A backup of the whole database, and the name the server gave it. */
+export interface DatabaseBackup {
+  file: Blob;
+  name: string;
+}
+
+/**
+ * Downloads a backup of the whole database: every Person and journey, private ones too. Admins only. The server makes a
+ * copy, checks it, and sends it compressed, as the server puts it back when left as restore.db.gz. Fetched, rather than
+ * followed as a link, so that a backup that can't be made says why here.
+ */
+export async function downloadDatabaseBackup(
+  signal?: AbortSignal,
+): Promise<DatabaseBackup> {
+  const response = await send("/api/admin/database/backup", {
+    cache: "no-store",
+    signal,
+  });
+  if (!response.ok) {
+    const said: { message?: unknown } | null = await response
+      .json()
+      .catch(() => null);
+    throw new ConceptError(
+      typeof said?.message === "string"
+        ? said.message
+        : `Lapillos couldn't make a backup (${response.status}). Try again, and if it fails again, look at the server's log.`,
+    );
+  }
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+  const plain = /filename="?([^";]+)"?/i.exec(disposition)?.[1];
+  let file: Blob;
+  try {
+    file = await response.blob();
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new ConceptError(
+      "The backup stopped arriving before it was whole, so nothing was downloaded. Try again.",
+    );
+  }
+  return {
+    file,
+    name: encoded
+      ? decodeURIComponent(encoded)
+      : (plain ?? "lapillos-backup.db.gz"),
+  };
+}
+
 /** What the signed-in Person's own requests have cost. */
 export const fetchMyCosts = async (): Promise<MyCostsView> =>
   (await request("/api/me/costs")).json();
