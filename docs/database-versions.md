@@ -64,7 +64,8 @@ When the server has started, it deletes all but the newest three of those, with 
 setting `Database:KeepBeforeUpgrade` (`Database__KeepBeforeUpgrade`) keeps another number, at least 2, as the server
 won't start with fewer: an upgrade needs room for two databases on the disk, and Fly's is 1 GB. A database renamed by
 the choice below is never deleted this way, as its name doesn't end in `-before-upgrade`. Backups off the server, as in
-[Backups](backups.md), are the longer guard: a wrong upgrade may show only days later.
+[Backups](backups.md), are the longer guard: a wrong upgrade may show only days later. An admin can also download a
+backup from the app's Menu just before deploying an upgrade.
 
 If a step fails, the copy is deleted and the database is left as it was. The server then waits, as for a database it
 can't use, whatever `Database:WhenUnsupported` says: the database is one a build with the step fixed can read. The
