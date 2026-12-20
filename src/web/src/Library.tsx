@@ -1,3 +1,4 @@
+import { PersonOverview } from "./PersonOverview";
 import { useEffect, useRef, useState } from "react";
 import { addressOf } from "./address";
 import {
@@ -76,6 +77,7 @@ export function Library({
   };
   const [importing, setImporting] = useState(false);
   const [choosingModel, setChoosingModel] = useState(false);
+  const [personOverview, setPersonOverview] = useState(false);
   const [showingCosts, setShowingCosts] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const importFile = async (file: File | undefined) => {
@@ -149,6 +151,12 @@ export function Library({
           aria-label="Search your journeys and those shared with you"
           autoComplete="off"
         />
+        <button
+          className="open-overview"
+          onClick={() => setPersonOverview(true)}
+        >
+          Overview
+        </button>
         <label className="import" aria-disabled={importing || undefined}>
           {importing ? "Importing…" : "Import journey"}
           <input
@@ -321,6 +329,9 @@ export function Library({
         />
       )}
       {choosingModel && <Models onClose={() => setChoosingModel(false)} />}
+      {personOverview && (
+        <PersonOverview onClose={() => setPersonOverview(false)} />
+      )}
       {showingCosts && <Costs onClose={() => setShowingCosts(false)} />}
       {overviewOf && (
         <Overview
