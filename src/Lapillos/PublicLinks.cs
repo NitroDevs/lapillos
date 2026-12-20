@@ -249,7 +249,7 @@ public static class PublicLinks
     }
 
     /// <summary>The journey with this public link, while its owner hasn't been removed.</summary>
-    private static IQueryable<KnowledgeJourney> Find(LapillosDb db, string token) =>
+    internal static IQueryable<KnowledgeJourney> Find(LapillosDb db, string token) =>
         db.Journeys.Where(j => j.PublicToken == token && db.People.Any(p => p.Id == j.OwnerId && p.RemovedAt == null));
 
     /// <summary>
@@ -257,7 +257,7 @@ public static class PublicLinks
     /// (or a Bridge's stones on the way to one, or on a Bridge between two Concepts once one of its stones is explored),
     /// and the Cross-links between them. The tray of Loose topics is never shown. Readers' names and an anchor on one of the owner's own items are left out.
     /// </summary>
-    private static async Task<PublicJourneyView?> MapAsync(LapillosDb db, string token, CancellationToken ct)
+    internal static async Task<PublicJourneyView?> MapAsync(LapillosDb db, string token, CancellationToken ct)
     {
         if (!Tokens.LooksLikeOne(token))
         {
@@ -370,6 +370,6 @@ public static class PublicLinks
         };
     }
 
-    private static IResult Unknown() => SignIn.Problem(StatusCodes.Status404NotFound, SignInCodes.LinkUnknown,
+    internal static IResult Unknown() => SignIn.Problem(StatusCodes.Status404NotFound, SignInCodes.LinkUnknown,
         "This public link isn't one Lapillos made, or its owner has turned it off.");
 }

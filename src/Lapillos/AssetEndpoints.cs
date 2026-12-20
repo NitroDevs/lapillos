@@ -1,0 +1,261 @@
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Net.Http.Headers;
+
+namespace Lapillos;
+
+/// <summary>
+/// A journey's Assets in the api (ADR 0024): listing and opening them, for anyone who may read the journey; supplying an
+/// image, linking and unlinking, for anyone who may change it; making one public, for its owner; and deleting one, for its
+/// owner or whoever supplied it. A public link shows only public Assets, with only the Concepts it shows.
+/// </summary>
+public static class AssetEndpoints
+{
+    /// <summary>What a form may hold besides its file: its title and the Concepts it is linked with.</summary>
+    private const int FormMargin = 64 * 1024;
+
+    public static void MapAssets(this IEndpointRouteBuilder app)
+    {
+        var journeys = app.MapGroup("/api/journeys");
+
+        // Every Asset of the journey, oldest first, or only those that support one Concept (concept=c12).
+        journeys.MapGet("{id:guid}/assets", async (Guid id, LapillosDb db, CancellationToken ct, string? concept = null) =>
+        {
+            int? conceptId = concept is null ? null : JourneyEndpoints.IdOf(concept);
+            var found = await ListAsync(db, id, conceptId, ct);
+            return Results.Json(found.Select(a => JourneyAssetView.Of(a, JourneyAssetView.UrlOf(id, a.Id))), JourneyEndpoints.Json);
+        }).RequireJourney(JourneyAccess.Read);
+
+        // One Asset, with the Concepts it supports: what to tell the reader before it is deleted.
+        journeys.MapGet("{id:guid}/assets/{assetId:guid}", async (Guid id, Guid assetId, LapillosDb db) =>
+            await JourneyWriter.FindAssetAsync(db, id, assetId) is { } asset
+                ? Results.Json(JourneyAssetView.Of(asset, JourneyAssetView.UrlOf(id, asset.Id)), JourneyEndpoints.Json)
+                : Results.NotFound())
+            .RequireJourney(JourneyAccess.Read);
+
+        // The Asset's file, as the server found it to be.
+        journeys.MapGet("{id:guid}/assets/{assetId:guid}/file", async (
+            Guid id, Guid assetId, LapillosDb db, AssetStore store, HttpContext http, CancellationToken ct) =>
+            await db.Assets.AsNoTracking().SingleOrDefaultAsync(a => a.Id == assetId && a.JourneyId == id, ct) is { } asset
+                ? File(http, store, asset, "private, no-cache")
+                : Results.NotFound())
+            .RequireJourney(JourneyAccess.Read);
+
+        // Supplies an image, as multipart/form-data: file, and optionally title and any number of concept. It starts
+        // personal.
+        journeys.MapPost("{id:guid}/assets", UploadAsync)
+            .RequireJourney(JourneyAccess.Edit)
+            .WithMetadata(new RequestSizeLimitAttribute(AssetLimits.MaxBytes + FormMargin));
+
+        journeys.MapPut("{id:guid}/assets/{assetId:guid}/concepts/{conceptId}", async (
+            Guid id, Guid assetId, string conceptId, JourneyWriter writer) =>
+            Answer(id, JourneyEndpoints.IdOf(conceptId) is var cid and > 0
+                ? await writer.LinkAssetAsync(id, assetId, cid)
+                : new AssetResult(AssetChange.ConceptNotFound)))
+            .RequireJourney(JourneyAccess.Edit);
+
+        journeys.MapDelete("{id:guid}/assets/{assetId:guid}/concepts/{conceptId}", async (
+            Guid id, Guid assetId, string conceptId, JourneyWriter writer) =>
+            Answer(id, await writer.UnlinkAssetAsync(id, assetId, JourneyEndpoints.IdOf(conceptId))))
+            .RequireJourney(JourneyAccess.Edit);
+
+        // Public lets a public link show it, beside the Concepts that link shows; personal keeps it off again.
+        journeys.MapPut("{id:guid}/assets/{assetId:guid}/visibility", async (
+            Guid id, Guid assetId, VisibilityRequest request, JourneyWriter writer) =>
+            request.Visibility is not { } visibility
+                ? SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.VisibilityInvalid, "Say visibility: public or personal.")
+                : Answer(id, await writer.SetAssetVisibilityAsync(id, assetId, visibility)))
+            .RequireJourney(JourneyAccess.Owner, heedLock: true);
+
+        // Deletes it for good. One that supports Concepts goes only with uses, the number of them the reader was shown.
+        journeys.MapDelete("{id:guid}/assets/{assetId:guid}", async (
+            Guid id, Guid assetId, JourneyWriter writer, CurrentPerson me, HttpContext http, int? uses = null) =>
+            Answer(id, await writer.DeleteAssetAsync(
+                id, assetId, me.Id, JourneyAccessRules.Found(http) == JourneyAccess.Owner, uses), deleted: true))
+            .RequireJourney(JourneyAccess.Edit);
+
+        var open = app.MapGroup(PublicLinks.Api).OpenToAll();
+
+        // The journey's public Assets that support a Concept its public map shows, with only those Concepts.
+        open.MapGet("{token}/assets", async (string token, HttpContext http, LapillosDb db, CancellationToken ct) =>
+            await PublicAsync(db, token, ct) is { } shown
+                ? PublicLinks.Tagged(http, shown.Select(s => PublicView(token, s.Asset, s.Uses)).ToList())
+                : PublicLinks.Unknown());
+
+        open.MapGet("{token}/assets/{assetId:guid}/file", async (
+            string token, Guid assetId, HttpContext http, LapillosDb db, AssetStore store, CancellationToken ct) =>
+            await PublicAsync(db, token, ct) is not { } shown
+                ? PublicLinks.Unknown()
+                : shown.FirstOrDefault(s => s.Asset.Id == assetId) is { } found
+                    ? File(http, store, found.Asset, "public, no-cache")
+                    : Results.NotFound());
+    }
+
+    /// <summary>An Asset as a public link shows it: with nobody's name, and the link's own address for its file.</summary>
+    private static JourneyAssetView PublicView(string token, JourneyAsset asset, IReadOnlyList<AssetUseView> uses) =>
+        JourneyAssetView.Of(asset, JourneyAssetView.PublicUrlOf(token, asset.Id), uses) with { Reader = null, Agent = null };
+
+    private static async Task<IResult> UploadAsync(
+        Guid id, HttpRequest request, JourneyWriter writer, CurrentPerson me, CancellationToken ct)
+    {
+        if (!request.HasFormContentType)
+        {
+            return FileMissing();
+        }
+
+        IFormCollection form;
+        try
+        {
+            form = await request.ReadFormAsync(new FormOptions { MultipartBodyLengthLimit = AssetLimits.MaxBytes + FormMargin }, ct);
+        }
+        catch (Exception e) when (e is InvalidDataException
+            || (e is BadHttpRequestException bad && bad.StatusCode == StatusCodes.Status413PayloadTooLarge))
+        {
+            return TooLarge();
+        }
+
+        if (form.Files is not [{ Name: "file" } file])
+        {
+            return FileMissing();
+        }
+
+        if (file.Length > AssetLimits.MaxBytes)
+        {
+            return TooLarge();
+        }
+
+        byte[] bytes = new byte[file.Length];
+        await using (var read = file.OpenReadStream())
+        {
+            await read.ReadExactlyAsync(bytes, ct);
+        }
+
+        if (ImageCheck.Read(bytes) is not { } image)
+        {
+            return NotAnImage();
+        }
+
+        if (AssetTitles.From(form["title"], file.FileName) is not { } title)
+        {
+            return TitleInvalid();
+        }
+
+        var concepts = form["concept"].Select(c => JourneyEndpoints.IdOf(c ?? "")).ToList();
+        if (concepts.Contains(0))
+        {
+            return Refused(AssetChange.ConceptNotFound);
+        }
+
+        var result = await writer.AddAssetAsync(id, me.Id, new(bytes, image, title, concepts, Visibility.Personal, me.ReaderName), ct);
+        return result is { Change: AssetChange.Done, Asset: { } asset }
+            ? Results.Json(JourneyAssetView.Of(asset, JourneyAssetView.UrlOf(id, asset.Id)), JourneyEndpoints.Json,
+                statusCode: StatusCodes.Status201Created)
+            : Refused(result.Change);
+    }
+
+    /// <summary>The journey's Assets, oldest first, with the Concepts each supports, or those that support one Concept.</summary>
+    internal static Task<List<JourneyAsset>> ListAsync(LapillosDb db, Guid journeyId, int? conceptId, CancellationToken ct)
+    {
+        var assets = db.Assets.AsNoTracking().Where(a => a.JourneyId == journeyId);
+        if (conceptId is { } supporting)
+        {
+            assets = assets.Where(a => a.Associations.Any(x => x.Concept.Id == supporting));
+        }
+
+        return assets.Include(a => a.Associations.OrderBy(x => x.Id)).ThenInclude(x => x.Concept)
+            .OrderBy(a => a.AddedAt).ThenBy(a => a.Id).AsSplitQuery().ToListAsync(ct);
+    }
+
+    /// <summary>
+    /// What a public link shows of the journey's Assets: those marked public that support at least one Concept its map shows,
+    /// each with only those Concepts. Nothing when there is no such link.
+    /// </summary>
+    internal static async Task<List<(JourneyAsset Asset, IReadOnlyList<AssetUseView> Uses)>?> PublicAsync(
+        LapillosDb db, string token, CancellationToken ct)
+    {
+        if (await PublicLinks.MapAsync(db, token, ct) is not { } map)
+        {
+            return null;
+        }
+
+        var shown = map.Concepts.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        var journeyId = await PublicLinks.Find(db, token).Select(j => j.Id).SingleAsync(ct);
+        return [.. (await ListAsync(db, journeyId, null, ct))
+            .Where(a => a.Visibility == Visibility.Public)
+            .Select(a => (Asset: a, Uses: (IReadOnlyList<AssetUseView>)[.. JourneyWriter.UsesOf(a).Where(u => shown.Contains(u.Id))]))
+            .Where(a => a.Uses.Count > 0)];
+    }
+
+    /// <summary>
+    /// The file, as its own media type, never sniffed as another, shown rather than run, and tagged with its hash, so that
+    /// a browser that has it already is answered 304.
+    /// </summary>
+    private static IResult File(HttpContext http, AssetStore store, JourneyAsset asset, string caching)
+    {
+        if (store.Open(asset.JourneyId, asset.Id) is not { } file)
+        {
+            return Results.NotFound();
+        }
+
+        http.Response.Headers.CacheControl = caching;
+        http.Response.Headers.XContentTypeOptions = "nosniff";
+        http.Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
+        http.Response.Headers.ContentDisposition = new ContentDispositionHeaderValue("inline")
+        {
+            FileNameStar = $"{asset.Id:N}{Extension(asset.MediaType)}",
+        }.ToString();
+        return Results.Stream(file, asset.MediaType, entityTag: new EntityTagHeaderValue($"\"{asset.Sha256}\""));
+    }
+
+    private static string Extension(string mediaType) => mediaType switch
+    {
+        "image/jpeg" => ".jpg",
+        "image/png" => ".png",
+        "image/gif" => ".gif",
+        "image/webp" => ".webp",
+        _ => "",
+    };
+
+    private static IResult Answer(Guid journeyId, AssetResult result, bool deleted = false) => result switch
+    {
+        { Change: AssetChange.Done, Asset: { } asset } when deleted => Results.Json(
+            new { deleted = asset.Id, unlinked = JourneyWriter.UsesOf(asset) }, JourneyEndpoints.Json),
+        { Change: AssetChange.Done, Asset: { } asset } => Results.Json(
+            JourneyAssetView.Of(asset, JourneyAssetView.UrlOf(journeyId, asset.Id)), JourneyEndpoints.Json),
+        { Change: AssetChange.InUse } => Results.Json(
+            new
+            {
+                code = AssetCodes.InUse,
+                message = $"This Asset supports {Count(result.Uses!.Count)}. Say how many with uses={result.Uses.Count} to delete it anyway.",
+                concepts = result.Uses,
+            }, JourneyEndpoints.Json, statusCode: StatusCodes.Status409Conflict),
+        _ => Refused(result.Change),
+    };
+
+    private static string Count(int concepts) => concepts == 1 ? "1 Concept" : $"{concepts} Concepts";
+
+    internal static IResult Refused(AssetChange change) => change switch
+    {
+        AssetChange.ConceptNotFound => SignIn.Problem(StatusCodes.Status404NotFound, AssetCodes.ConceptNotFound,
+            "There is no such Concept in this journey."),
+        AssetChange.Full => SignIn.Problem(StatusCodes.Status409Conflict, AssetCodes.Full,
+            $"This journey keeps as many Assets as it may: {AssetLimits.MaxPerJourney}, or {AssetLimits.MaxJourneyBytes / 1024 / 1024} MB " +
+            "together, or the server has no more room for them."),
+        AssetChange.NotYours => SignIn.Problem(StatusCodes.Status403Forbidden, AssetCodes.NotYours,
+            "Only the journey's owner, or whoever supplied this Asset, may delete it."),
+        _ => Results.NotFound(),
+    };
+
+    private static IResult FileMissing() => SignIn.Problem(StatusCodes.Status400BadRequest, AssetCodes.FileMissing,
+        "Send the image as multipart/form-data, as one file named file.");
+
+    internal static IResult TooLarge() => SignIn.Problem(StatusCodes.Status413PayloadTooLarge, AssetCodes.TooLarge,
+        $"This image is larger than {AssetLimits.MaxBytes / 1024 / 1024} MB, the most one may be.");
+
+    internal static IResult NotAnImage() => SignIn.Problem(StatusCodes.Status400BadRequest, AssetCodes.NotAnImage,
+        "This isn't a JPEG, PNG, GIF or WebP image Lapillos can keep: it may be another kind, damaged, or too large to show.");
+
+    internal static IResult TitleInvalid() => SignIn.Problem(StatusCodes.Status400BadRequest, AssetCodes.TitleInvalid,
+        $"Give the title as one line of at most {AssetLimits.Title} characters, with no web address.");
+}
