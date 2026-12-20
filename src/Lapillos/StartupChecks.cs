@@ -12,7 +12,7 @@ public static class StartupChecks
     {
         var problems = AllowedHostsProblems(config, environment).Concat(signIn.Problems()).Concat(email.Problems())
             .Concat(publicLinks.Problems()).Concat(access.Problems()).Concat(Readers.Problems(config))
-            .Concat(config.BackupSettings().Problems()).Concat(DatabaseEndpoints.Problems(config)).Concat(SourceAccess.Problems(config)).Concat(AgentSourceLimits.Problems(config))
+            .Concat(config.BackupSettings().Problems()).Concat(DatabaseEndpoints.Problems(config)).Concat(SourceAccess.Problems(config)).Concat(AgentSourceLimits.Problems(config)).Concat(AssetSettings.Problems(config))
             .ToList();
         if (problems.Count > 0)
         {

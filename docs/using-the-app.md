@@ -291,6 +291,68 @@ In the web app, below the picture of a Concept's first text:
 - The card is the same on the public page and in a Replay. Earlier versions lists versions without their text, so it
   shows no pictures or players.
 
+## Assets
+
+An Asset is material kept with a journey that can support any number of its Concepts ([ADR
+0024](adr/0024-diagrams-and-journey-assets.md)). For now it is an image a reader supplies through the app, or an agent
+through the [MCP server](mcp-server.md): a JPEG, PNG, GIF or WebP of at most 5 MB. Unlike a Section's picture, which
+stays on Wikimedia, its file is kept on the server, beside the database, as in
+[Where the journeys are kept](hosting-at-home.md#where-the-journeys-are-kept), and is never sent to the AI.
+
+- **Supplying one.** Anyone who may add to the journey, and isn't kept out by another reader's lock. The server reads
+  the file's own bytes to find what it is and its size, whatever its name or type says, and refuses anything else,
+  SVG included, or a damaged image, or one wider or taller than 16,384 pixels. A journey keeps at most 50 Assets and
+  12 MB of them, so that its export can still be imported, and the server at most `Assets:TotalMegabytes` (200) of all
+  of them, counted from the files in its folder too, so that one left behind still counts. Its title is what the reader typed, or the file's name.
+- **Personal at first.** Supplying an image is no permission to publish it, so every Asset starts personal: a public
+  link, an export without personal text and an agent whose token doesn't include personal text leave it out. Only the
+  journey's owner can make one public, and a public link then shows it beside the Concepts that link shows, with no
+  reader's name.
+- **Linking.** Anyone who may add to the journey links an Asset with any of its Concepts, explored or not, and unlinks
+  it. A link grants no access of its own.
+- **What stays.** Unlinking it, deleting a Concept or its branch, or writing a Concept afresh or bringing back an
+  earlier version, leaves the Asset with the journey. Deleting the journey deletes its Assets and their files.
+- **Deleting one** is for the journey's owner, or whoever supplied it. One that supports Concepts goes only when the
+  request says how many, as the reader was told: otherwise it is refused, with the Concepts it supports.
+- **Exports** carry each Asset the export may hold, with its file in base64 and the Concepts it supports, and an import
+  takes each again only if it is an image the server would take itself. An Asset whose file is missing from the server,
+  as after putting back the database alone, goes in with `data` null, and an import leaves it out. The MCP server's `export_journey` leaves them
+  out: agents read them with `list_assets` and `get_asset`.
+
+| Request | What it does |
+| --- | --- |
+| `GET /api/journeys/{id}/assets` | The journey's Assets, oldest first, each as below. `?concept=c12` gives only those that support that Concept. For anyone who may read the journey. |
+| `GET /api/journeys/{id}/assets/{assetId}` | One Asset, with the Concepts it supports: what to tell the reader before it is deleted. |
+| `GET /api/journeys/{id}/assets/{assetId}/file` | Its file, as its own `mediaType`, with `X-Content-Type-Options: nosniff`, a sandboxing content security policy and an `ETag` of its hash, so a browser that has it is answered `304`. |
+| `POST /api/journeys/{id}/assets` | Supplies an image, as `multipart/form-data`: `file`, and optionally `title` and any number of `concept` (such as `c12`). `201` with the Asset. `400` `notAnImage`, `assetTitleInvalid` or `assetFileMissing`, `413` `assetTooLarge`, `404` `conceptNotFound`, `409` `assetsFull`. Needs a journey the Person may add to. |
+| `PUT /api/journeys/{id}/assets/{assetId}/concepts/{conceptId}` | Links it with the Concept, and answers with the Asset. Linking again changes nothing. `404` `conceptNotFound`. |
+| `DELETE /api/journeys/{id}/assets/{assetId}/concepts/{conceptId}` | Unlinks it, and answers with the Asset. Unlinking again changes nothing. `404` `conceptNotFound` for a Concept not in the journey. |
+| `PUT /api/journeys/{id}/assets/{assetId}/visibility` | `{ "visibility": "public" }` or `"personal"`. Owner only. |
+| `DELETE /api/journeys/{id}/assets/{assetId}?uses=2` | Deletes it and its file. Without `uses`, or with a number other than how many Concepts it supports, one that supports any is refused with `409` `assetInUse` and `concepts`, the Concepts it supports. Answers `deleted` and `unlinked`, the Concepts it no longer supports. `403` `assetNotYours` for someone who neither owns the journey nor supplied it. |
+| `GET /api/public/{token}/assets` | On a public link: its public Assets that support a Concept the link shows, with only those Concepts, no `reader` or `agent`, and `url` the link's own. |
+| `GET /api/public/{token}/assets/{assetId}/file` | The file of one of those. |
+
+An Asset, as each answers it:
+
+```json
+{
+  "id": "0193f6c2-…",
+  "kind": "Image",
+  "origin": "Upload",
+  "title": "Lava flow at night",
+  "mediaType": "image/jpeg",
+  "width": 1600,
+  "height": 1200,
+  "size": 412345,
+  "visibility": "personal",
+  "addedAt": "2026-12-20T06:00:00Z",
+  "reader": "Ada",
+  "agent": null,
+  "concepts": [{ "id": "c1", "name": "Lava" }],
+  "url": "/api/journeys/…/assets/0193f6c2-…/file"
+}
+```
+
 ## Deleting a Concept
 
 The owner of a journey can delete one Concept from it for good. Everything that grows from it goes too: its Related
@@ -300,7 +362,8 @@ else on the map changes, except that:
 - a Section elsewhere that was made into a topic in the branch stays, no longer leading anywhere, and words highlighted
   elsewhere that led into the branch are no longer highlighted;
 - a Cross-link with either end in the branch goes;
-- anyone whose reading stopped in the branch picks up again at the Concept it grew from.
+- anyone whose reading stopped in the branch picks up again at the Concept it grew from;
+- an [Asset](#assets) linked with a Concept in the branch stays with the journey, without that link.
 
 What the AI cost for the branch stays in Costs, under the journey but no longer under a topic. Search stops finding it.
 The starting Concept can't be deleted, only the whole journey, and nothing can be deleted while any Concept in the

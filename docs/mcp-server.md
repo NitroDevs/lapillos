@@ -123,6 +123,8 @@ Reading, with any token:
 | `reading_now` | `journeyId`, `since` | Where the Person reads: their place and their Visits since a time, the last day by default |
 | `export_journey` | `journeyId`, `forRepository` | The whole journey as a file. `forRepository` gives the file to commit as `name.lapillos.json` |
 | `get_schema` | | The journey JSON Schema, also at [journey.schema.json](journey.schema.json) |
+| `list_assets` | `journeyId`, `conceptId` | The journey's [Assets](using-the-app.md#assets), each with the Concepts it supports, or only those that support one Concept |
+| `get_asset` | `journeyId`, `assetId` | One Asset as JSON, then the image itself as an image content block |
 
 Writing, with a write token while `Mcp:Write` is on. A read token doesn't list these, and calling one is refused with
 403 `writeRefused`:
@@ -137,6 +139,9 @@ Writing, with a write token while `Mcp:Write` is on. A read token doesn't list t
 | `revise_section` | `journeyId`, `sectionId`, `section` | Writes one of the agent's own Sections again, as a new Version. Highlights stay with the earlier Version |
 | `revise_concept` | `journeyId`, `conceptId`, `name`, `why`, `summary` | Changes a Concept the agent added |
 | `set_visibility` | `journeyId`, `sectionId`, `visibility`, `passage` | Marks one of the agent's own Sections, or one Passage, public or personal |
+| `add_image` | `journeyId`, `title`, `data`, `conceptIds` | Keeps an image, in base64, as an Asset the agent supplied, linked with the Concepts given. JPEG, PNG, GIF or WebP of at most 5 MB, checked by its bytes. It starts personal; only the owner makes it public, in the app |
+| `link_asset` | `journeyId`, `assetId`, `conceptId` | Links an Asset with a Concept of the same journey |
+| `unlink_asset` | `journeyId`, `assetId`, `conceptId` | Unlinks it. The Asset stays with the journey |
 
 A Section is `{ text, model, visibility, passages, provider }`, and a Passage `{ number, source, title, text,
 visibility, heading, locator, itemKey, byline, handle, presentation, retrievedAt }`, in the shapes of the schema. Its
@@ -144,6 +149,10 @@ text is checked as an import's is: at most 20,000 characters, with only the link
 500 Sections at most. An agent revises only what an agent wrote for the same Person; the app's own text, and other
 People's, it leaves as it is. A journey made by `import_journey` is the Person's, and its Concepts aren't marked as an
 agent's.
+
+An Asset is personal until the journey's owner makes it public, so `list_assets` and `get_asset` show it, and
+`link_asset` and `unlink_asset` change it, only through a token that includes personal text. Deleting an Asset is the
+app's. `export_journey` leaves Assets out, as their files would fill an agent's context: read them with these tools.
 
 Searching the Sources the app holds, with any token while `Mcp:Sources` is on. Without it they aren't listed, and
 calling one is refused with 403 `sourcesRefused`:

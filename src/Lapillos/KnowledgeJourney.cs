@@ -227,6 +227,11 @@ public partial class KnowledgeJourney
     public List<LooseTopic> LooseTopics { get; private set; } = [];
     /// <summary>Every Bridge on the map, in the order they were made.</summary>
     public List<Bridge> Bridges { get; private set; } = [];
+    /// <summary>
+    /// The Assets kept with it (ADR 0024), with the Concepts each supports. Loaded only where asked for: the map is loaded
+    /// without them.
+    /// </summary>
+    public List<JourneyAsset> Assets { get; private set; } = [];
 
     public Concept Root => Concepts.Single(c => c.Parent is null);
 

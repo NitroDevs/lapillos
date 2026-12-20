@@ -11,6 +11,10 @@ the newest copy in the bucket, so restarting the server doesn't make one each ti
 minute after the server starts. A copy that fails is tried again an hour later. The logs (`fly logs`, or
 `docker compose logs` at home) say each copy made and each failure, with the storage's reason, such as `AccessDenied`.
 
+A copy holds the database alone. The files of journeys' [Assets](using-the-app.md#assets), the images readers and
+agents supply, are in a folder beside it, and aren't copied: on Fly, only the volume's own daily snapshots, kept 5 days,
+hold them. Putting them in the bucket too is still to come.
+
 A copy holds every journey and the email address or name of each reader on them. R2 keeps it encrypted on its disks.
 Anyone with the bucket's key can read it.
 
@@ -63,7 +67,8 @@ database, the data version and when it was made, in UTC, such as `lapillos-v29-2
 back the same way as a copy from the bucket, below. The copies in the bucket go on as they were, on their own schedule.
 
 A backup holds every Person, with their names and email addresses, and every journey, private ones too. Keep it
-somewhere only you can open. The server logs the id of the admin who downloaded each one.
+somewhere only you can open. The server logs the id of the admin who downloaded each one. Like the copies in the
+bucket, it holds the database alone, not the files of journeys' Assets.
 
 The server makes it in its folder for temporary files, which needs free space about the size of the database for a
 moment, and deletes it once it has been sent, or the download is cancelled or fails. Neither the backup nor a refusal is

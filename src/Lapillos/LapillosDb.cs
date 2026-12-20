@@ -26,6 +26,8 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
 
     public DbSet<AgentToken> AgentTokens => Set<AgentToken>();
 
+    public DbSet<JourneyAsset> Assets => Set<JourneyAsset>();
+
     /// <summary>
     /// Loads the map of a Knowledge Journey, or nothing if it does not exist or the Person may not
     /// <paramref name="need"/> it. Text can be long, so only the Sections of the Concept <paramref name="withTextOf"/> are
@@ -344,6 +346,34 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             link.HasIndex(l => l.FromConceptId);
         });
         AgentTokenModel.Configure(model);
+        model.Entity<JourneyAsset>(asset =>
+        {
+            asset.ToTable("JourneyAssets");
+            // Its id is made with it, as its file is named by it before its row is saved.
+            asset.Property(a => a.Id).ValueGeneratedNever();
+            // It goes with its journey. Its file goes too, as the server deletes the journey's folder after.
+            asset.HasOne<KnowledgeJourney>().WithMany(j => j.Assets).HasForeignKey(a => a.JourneyId).OnDelete(DeleteBehavior.Cascade);
+            asset.Property(a => a.Kind).HasConversion<string>().HasMaxLength(20);
+            asset.Property(a => a.Origin).HasConversion<string>().HasMaxLength(20);
+            asset.Property(a => a.Title).HasMaxLength(AssetLimits.Title);
+            asset.Property(a => a.MediaType).HasMaxLength(100);
+            asset.Property(a => a.Sha256).HasMaxLength(64);
+            asset.Property(a => a.Visibility).HasConversion<string>().HasMaxLength(10);
+            asset.Property(a => a.Reader).HasMaxLength(Readers.MaxName);
+            asset.Property(a => a.AgentName).HasMaxLength(AgentTokenLimits.MaxName);
+            // People are never deleted, only removed, so what they supplied stays theirs.
+            asset.HasOne<Person>().WithMany().HasForeignKey(a => a.PersonId).OnDelete(DeleteBehavior.Restrict);
+            asset.HasMany(a => a.Associations).WithOne().HasForeignKey(a => a.AssetId).OnDelete(DeleteBehavior.Cascade);
+            asset.Ignore(a => a.Content);
+        });
+        model.Entity<Association>(association =>
+        {
+            association.ToTable("Associations");
+            // An Association goes with the Concept it links, when its branch is deleted, and the Asset stays.
+            association.HasOne(a => a.Concept).WithMany().HasForeignKey("ConceptId").IsRequired().OnDelete(DeleteBehavior.Cascade);
+            association.HasIndex(nameof(Association.AssetId), "ConceptId").IsUnique();
+            association.HasIndex("ConceptId");
+        });
         model.Entity<CrossLink>(link =>
         {
             link.ToTable("CrossLinks");

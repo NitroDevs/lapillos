@@ -25,7 +25,7 @@ public record JourneyExport(
     string Format, int Version, DateTime ExportedAt, JourneyExport.JourneyPart Journey,
     IReadOnlyList<JourneyExport.ConceptPart> Concepts, IReadOnlyList<JourneyExport.CrossLinkPart> CrossLinks,
     IReadOnlyList<JourneyExport.VisitPart> Visits, IReadOnlyList<JourneyExport.LooseTopicPart>? LooseTopics = null,
-    IReadOnlyList<JourneyExport.BridgePart>? Bridges = null)
+    IReadOnlyList<JourneyExport.BridgePart>? Bridges = null, IReadOnlyList<JourneyExport.AssetPart>? Assets = null)
 {
     public const string FormatName = "lapillos-journey";
     /// <summary>The version a file is exported with: the same number as the database's.</summary>
@@ -35,7 +35,8 @@ public record JourneyExport(
     /// that wrote a Section. Version 8 changed only the database, so its files are shaped as 7's are. Version 9 lists each
     /// journey's and Section's Sources by id, and gives every Passage the same fields whatever its Source. Version 10 adds
     /// the item of an explorable Source a Concept is tied to. Version 26 adds Loose topics and Bridges. Version 27 adds
-    /// Section ids, the agent that wrote a Section, the Agent Origin, and the visibility of Sections and Passages.
+    /// Section ids, the agent that wrote a Section, the Agent Origin, and the visibility of Sections and Passages. Version
+    /// 30 adds Assets, with their files and the Concepts each supports.
     /// </summary>
     public const int OldestReadable = 5;
 
@@ -98,6 +99,25 @@ public record JourneyExport(
     /// <param name="Why">For a Bridge between two Concepts, the reader's steer, when they gave one. Not before version 29.</param>
     public record BridgePart(
         string Id, string FromId, BridgeReach Reach, string? Reader, DateTime CreatedAt, string? ToId = null, string? Why = null);
+
+    /// <summary>
+    /// An Asset kept with the journey, with its file, and the Concepts it supports (ADR 0024). Not before version 30.
+    /// </summary>
+    /// <param name="ConceptIds">The Concepts it supports, in the order they were linked.</param>
+    /// <param name="Data">
+    /// Its file, in base64. An import checks it again, and takes only an image it would take itself. Null when its file was
+    /// missing from the server that exported it, such as after the database alone was put back: an import then leaves the
+    /// Asset out.
+    /// </param>
+    /// <param name="Visibility"><c>personal</c> keeps it off a public link, and out of an export without personal text.</param>
+    /// <param name="Reader">Who supplied it, when one was named.</param>
+    /// <param name="Agent">The agent's token that supplied it, when an agent did.</param>
+    public record AssetPart(
+        string Id, AssetKind Kind, AssetOrigin Origin, string Title, string MediaType, int Width, int Height, DateTime AddedAt,
+        IReadOnlyList<string> ConceptIds, string? Data,
+        [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility Visibility,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reader = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Agent = null);
 
     /// <param name="Model">The AI model that wrote it.</param>
     /// <param name="Wikipedia">What Wikipedia gave it.</param>
@@ -192,9 +212,13 @@ public record JourneyExport(
     /// True for a file to commit to a repository: no personal text, no Visits, no place to pick up, no Readers' names or
     /// ids, and dated when the journey last changed, so that exporting it again unchanged gives the same file.
     /// </param>
+    /// <param name="assets">
+    /// Where the files of its Assets are kept. Without it, the file has no Assets. An Asset whose file is missing goes in
+    /// with no data, so that the file says so.
+    /// </param>
     public static async Task<JourneyExport?> FindAsync(
         LapillosDb db, Guid journeyId, Guid personId, DateTime now, CancellationToken ct = default, bool personalText = true,
-        bool forRepository = false)
+        bool forRepository = false, AssetStore? assets = null)
     {
         var journey = await db.Journeys.ReadableBy(personId)
             .Include(j => j.Concepts.OrderBy(c => c.Id))
@@ -208,12 +232,36 @@ public record JourneyExport(
             .Include(j => j.Bridges.OrderBy(b => b.CreatedAt))
             .AsSplitQuery()
             .SingleOrDefaultAsync(j => j.Id == journeyId, ct);
-        return journey is null ? null : Of(journey, now, personalText, personId, forRepository);
+        if (journey is null)
+        {
+            return null;
+        }
+
+        var files = new Dictionary<Guid, byte[]?>();
+        if (assets is not null)
+        {
+            bool personal = personalText && !forRepository;
+            foreach (var asset in await AssetEndpoints.ListAsync(db, journeyId, null, ct))
+            {
+                if (personal || asset.Visibility == Visibility.Public)
+                {
+                    journey.Assets.Add(asset);
+                    files[asset.Id] = await assets.ReadAsync(journeyId, asset.Id, ct);
+                }
+            }
+        }
+
+        return Of(journey, now, personalText, personId, forRepository, files);
     }
 
     /// <param name="personId">Whose Visits and place go in the file: the owner's when left out.</param>
+    /// <param name="assetFiles">
+    /// The journey's Assets that go in the file, by Asset, with their files, or null for one whose file is missing. Those not
+    /// here stay out.
+    /// </param>
     public static JourneyExport Of(
-        KnowledgeJourney journey, DateTime now, bool personalText = true, Guid? personId = null, bool forRepository = false)
+        KnowledgeJourney journey, DateTime now, bool personalText = true, Guid? personId = null, bool forRepository = false,
+        IReadOnlyDictionary<Guid, byte[]?>? assetFiles = null)
     {
         personalText &= !forRepository;
         var whose = personId ?? journey.OwnerId;
@@ -254,7 +302,14 @@ public record JourneyExport(
             [.. journey.Bridges.OrderBy(b => b.CreatedAt).ThenBy(b => b.Id)
                 .Select(b => new BridgePart(
                     $"b{b.Id:N}", View.Id(b.From), b.Reach, forRepository ? null : b.Reader, b.CreatedAt,
-                    b.To is { } to ? View.Id(to) : null, b.Why))]);
+                    b.To is { } to ? View.Id(to) : null, b.Why))],
+            [.. journey.Assets.OrderBy(a => a.AddedAt).ThenBy(a => a.Id)
+                .Where(a => (personalText || a.Visibility == Visibility.Public) && assetFiles?.ContainsKey(a.Id) == true)
+                .Select(a => new AssetPart(
+                    $"a{a.Id:N}", a.Kind, a.Origin, a.Title, a.MediaType, a.Width, a.Height, a.AddedAt,
+                    [.. a.Associations.OrderBy(x => x.Id).Select(x => View.Id(x.Concept))],
+                    assetFiles![a.Id] is { } bytes ? Convert.ToBase64String(bytes) : null,
+                    a.Visibility, forRepository ? null : a.Reader, a.AgentName))]);
     }
 
     /// <summary>
