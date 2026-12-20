@@ -125,6 +125,7 @@ Reading, with any token:
 | `get_schema` | | The journey JSON Schema, also at [journey.schema.json](journey.schema.json) |
 | `list_assets` | `journeyId`, `conceptId` | The journey's [Assets](using-the-app.md#assets), each with the Concepts it supports, or only those that support one Concept |
 | `get_asset` | `journeyId`, `assetId` | One Asset as JSON, then the image itself as an image content block. A Diagram Asset is its Mermaid `text`, in the JSON, with nothing after it |
+| `list_diagrams` | `journeyId`, `conceptId`, `skip` | The Inline Diagrams in a Concept's current text: each completed Mermaid fence's `sectionId`, `at`, `supported`, `kind` (when supported) and `text`, and `assetId` once kept |
 
 Writing, with a write token while `Mcp:Write` is on. A read token doesn't list these, and calling one is refused with
 403 `writeRefused`:
@@ -142,6 +143,7 @@ Writing, with a write token while `Mcp:Write` is on. A read token doesn't list t
 | `add_image` | `journeyId`, `title`, `data`, `conceptIds` | Keeps an image, in base64, as an Asset the agent supplied, linked with the Concepts given. JPEG, PNG, GIF or WebP of at most 5 MB, checked by its bytes. It starts personal; only the owner makes it public, in the app |
 | `link_asset` | `journeyId`, `assetId`, `conceptId` | Links an Asset with a Concept of the same journey |
 | `unlink_asset` | `journeyId`, `assetId`, `conceptId` | Unlinks it. The Asset stays with the journey |
+| `extract_diagrams` | `journeyId`, `diagrams` or `conceptId` | Keeps Inline Diagrams as Diagram Assets, as [Extracting Diagrams](#extracting-diagrams) describes |
 
 A Section is `{ text, model, visibility, passages, provider }`, and a Passage `{ number, source, title, text,
 visibility, heading, locator, itemKey, byline, handle, presentation, retrievedAt }`, in the shapes of the schema. Its
@@ -211,6 +213,36 @@ Use one arrow or event per line. Flowcharts accept LR, TD or TB with simple rect
 an ASCII letter and use letters, digits and underscores. Use short plain labels. Links, directives, styling,
 HTML and other Mermaid features fall back to source. Keep each block within 4,000 characters, with up to 32
 lines after the heading and at most 200 characters per line.
+
+## Extracting Diagrams
+
+An agent keeps Inline Diagrams that are already in a journey's text as Diagram Assets, by the same operation as Save as
+Asset in the app ([ADR 0024](adr/0024-diagrams-and-journey-assets.md)): no model is asked, and the Section, its text and
+its Version stay as they are. Each Asset is linked with the Concept it was found in, starts personal, and records where it
+was found and who wrote that Section. One from a personal Section stays personal until that Section is public.
+
+- **Finding them.** `list_diagrams` gives a Concept's completed Mermaid fences in order, from its current Sections, 100 at
+  most from `skip`: ask again with `skip` to read on.
+  `supported` says whether the app draws one, within 4,000 characters as it stands; only those are kept, and only they
+  have a `kind`, such as Flowchart. A fence longer than 4,000 characters is listed without its `text`. `assetId` is there once one is kept, if the token may
+  read that Asset. A token without personal text doesn't see a personal Section's Diagrams.
+- **Keeping them.** `extract_diagrams` takes either `diagrams`, at most 50 of `{ sectionId, at, text, title }` as
+  `list_diagrams` gives them, with `title` optional, or `conceptId`, for the first 50 Diagrams in that Concept's current
+  text, with `more` true when it has others: name those in `diagrams`. It
+  needs a write token that includes personal text, as every kept Diagram starts personal: other tokens are refused with
+  403 `writeRefused` or `personalTextNeeded`. It needs the right to change the journey, as the other write tools do.
+- **What it answers.** `{ saved, alreadySaved, diagrams, more }`, with one entry for each Diagram, in the order asked: its
+  `sectionId`, `at` and `status`, with its `asset` when it was kept now or before. `status` is `saved`, `alreadySaved`
+  (kept before: the Asset is the one it became), `stale` (the Section has no such Diagram there now: list again),
+  `notSupported`, `sectionNotFound` or `full` (the journey keeps 50 Assets at most). With `conceptId`, a Diagram whose Section stopped being current, as when the Concept was
+  written again meanwhile, is `stale`.
+- **Asking again.** Keeping the same Diagram again answers `alreadySaved` with the same Asset, so an agent that lost an
+  answer just asks again. A Diagram with the same text elsewhere, even in the same Section, is another one.
+- **Across a journey.** Read the map with `get_journey`, then call `list_diagrams` for each Concept with text, choose,
+  and keep the chosen with `extract_diagrams`. To keep everything, call `extract_diagrams` with each `conceptId`. Where it
+  answers `more`, read the rest with `list_diagrams` and `skip`, and name them in `diagrams`. A `full` Diagram leaves the
+  others to try: a smaller one may fit, and one kept before is still `alreadySaved`. `list_assets` then gives what the
+  journey holds.
 
 ## The journey schema
 
