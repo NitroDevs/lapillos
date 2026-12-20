@@ -506,6 +506,12 @@ public sealed class AssetStore(string folder, long totalBytes = AssetSettings.De
         }
     }
 
+    /// <summary>What every file in the folder takes, whether or not a row still points at it.</summary>
+    public long UsedBytes() =>
+        Directory.Exists(Folder)
+            ? new DirectoryInfo(Folder).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length)
+            : 0;
+
     /// <summary>The whole file, or nothing when it isn't there.</summary>
     public async Task<byte[]?> ReadAsync(Guid journeyId, Guid assetId, CancellationToken ct)
     {

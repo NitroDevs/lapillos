@@ -471,6 +471,7 @@ public sealed class McpServerTests : IAsyncDisposable
 
         var unlinked = Json(await writer.CallToolAsync("unlink_asset", Args(new { journeyId = id, assetId, conceptId = root })));
         Assert.Equal([obsidian], unlinked.GetProperty("concepts").EnumerateArray().Select(c => c.GetProperty("id").GetString()));
+        Assert.Equal((404, "conceptNotFound"), Refusal(await writer.CallToolAsync("unlink_asset", Args(new { journeyId = id, assetId, conceptId = "c9999" }))));
     }
 
     // Setting up.

@@ -55,7 +55,8 @@ public partial class JourneyWriter
 
             var kept = await db.Assets.Where(a => a.JourneyId == journeyId).GroupBy(_ => 1)
                 .Select(g => new { Count = g.Count(), Bytes = g.Sum(a => a.Size) }).SingleOrDefaultAsync(ct);
-            long all = await db.Assets.SumAsync(a => a.Size, ct);
+            // What the files take on the disk, if more than the rows say, such as when a deleted Asset's file couldn't go.
+            long all = Math.Max(await db.Assets.SumAsync(a => a.Size, ct), store.UsedBytes());
             if ((kept?.Count ?? 0) >= AssetLimits.MaxPerJourney || (kept?.Bytes ?? 0) + added.Bytes.Length > AssetLimits.MaxJourneyBytes
                 || all + added.Bytes.Length > store.TotalBytes)
             {
@@ -119,12 +120,19 @@ public partial class JourneyWriter
             return AssetChange.Done;
         });
 
-    /// <summary>Unlinks the Asset from a Concept. The Asset stays with the journey. Unlinking it again changes nothing.</summary>
+    /// <summary>
+    /// Unlinks the Asset from a Concept of its journey. The Asset stays with the journey. Unlinking it again changes nothing.
+    /// </summary>
     public Task<AssetResult> UnlinkAssetAsync(Guid journeyId, Guid assetId, int conceptId) =>
-        ChangeAssetAsync(journeyId, assetId, (_, asset, _) =>
+        ChangeAssetAsync(journeyId, assetId, async (db, asset, _) =>
         {
-            asset.Associations.RemoveAll(a => a.Concept.Id == conceptId);
-            return Task.FromResult(AssetChange.Done);
+            if (asset.Associations.RemoveAll(a => a.Concept.Id == conceptId) == 0
+                && await ConceptsAsync(db, journeyId, [conceptId], default) is not [_])
+            {
+                return AssetChange.ConceptNotFound;
+            }
+
+            return AssetChange.Done;
         });
 
     /// <summary>Marks the Asset public, so that a public link may show it, or personal again. The caller checks it is the owner.</summary>

@@ -65,7 +65,7 @@ public partial class JourneyWriter(
             var visits = journey.Visits.ToList();
             var keptAssets = journey.Assets.ToList();
             if (keptAssets.Count > 0 && assets is { } store
-                && await db.Assets.SumAsync(a => a.Size) + keptAssets.Sum(a => a.Size) > store.TotalBytes)
+                && Math.Max(await db.Assets.SumAsync(a => a.Size), store.UsedBytes()) + keptAssets.Sum(a => a.Size) > store.TotalBytes)
             {
                 throw new ImportException("This server has no more room for the journey's Assets, so nothing was imported.", "$.assets");
             }

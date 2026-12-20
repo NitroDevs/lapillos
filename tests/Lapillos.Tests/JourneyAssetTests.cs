@@ -77,6 +77,10 @@ public sealed class JourneyAssetTests : IAsyncDisposable
         var unlinked = await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets/{assetId}/concepts/{root}", method: HttpMethod.Delete);
         Assert.Equal([obsidian], Uses(unlinked));
         Assert.Equal([obsidian], Uses(await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets/{assetId}")));
+        // Unlinking again changes nothing, and a Concept not in the journey isn't found.
+        Assert.Equal([obsidian], Uses(await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets/{assetId}/concepts/{root}", method: HttpMethod.Delete)));
+        var unknown = await app.Client.DeleteAsync($"/api/journeys/{id}/assets/{assetId}/concepts/c99999");
+        Assert.Equal((HttpStatusCode.NotFound, "conceptNotFound"), (unknown.StatusCode, await CodeAsync(unknown)));
     }
 
     [Fact]
@@ -313,6 +317,20 @@ public sealed class JourneyAssetTests : IAsyncDisposable
         var full = await UploadAsync(app.Client, id, Images.PngOf(400 * 1024));
         Assert.Equal((HttpStatusCode.Conflict, "assetsFull"), (full.StatusCode, await CodeAsync(full)));
         Assert.Single((await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets")).EnumerateArray());
+    }
+
+    [Fact]
+    public async Task A_file_left_behind_still_counts_toward_the_servers_room()
+    {
+        var app = await StartWithAdminAsync("--Assets:TotalMegabytes", "1");
+        var (id, _) = await StartJourneyAsync(app.Client, "Lava");
+        var store = app.Services.GetRequiredService<AssetStore>();
+        string left = Path.Combine(store.Folder, Guid.NewGuid().ToString("N"), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.GetDirectoryName(left)!);
+        await File.WriteAllBytesAsync(left, new byte[700 * 1024]);
+
+        var full = await UploadAsync(app.Client, id, Images.PngOf(400 * 1024));
+        Assert.Equal((HttpStatusCode.Conflict, "assetsFull"), (full.StatusCode, await CodeAsync(full)));
     }
 
     [Fact]

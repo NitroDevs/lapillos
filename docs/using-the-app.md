@@ -293,7 +293,7 @@ stays on Wikimedia, its file is kept on the server, beside the database, as in
   the file's own bytes to find what it is and its size, whatever its name or type says, and refuses anything else,
   SVG included, or a damaged image, or one wider or taller than 16,384 pixels. A journey keeps at most 50 Assets and
   12 MB of them, so that its export can still be imported, and the server at most `Assets:TotalMegabytes` (200) of all
-  of them. Its title is what the reader typed, or the file's name.
+  of them, counted from the files in its folder too, so that one left behind still counts. Its title is what the reader typed, or the file's name.
 - **Personal at first.** Supplying an image is no permission to publish it, so every Asset starts personal: a public
   link, an export without personal text and an agent whose token doesn't include personal text leave it out. Only the
   journey's owner can make one public, and a public link then shows it beside the Concepts that link shows, with no
@@ -316,7 +316,7 @@ stays on Wikimedia, its file is kept on the server, beside the database, as in
 | `GET /api/journeys/{id}/assets/{assetId}/file` | Its file, as its own `mediaType`, with `X-Content-Type-Options: nosniff`, a sandboxing content security policy and an `ETag` of its hash, so a browser that has it is answered `304`. |
 | `POST /api/journeys/{id}/assets` | Supplies an image, as `multipart/form-data`: `file`, and optionally `title` and any number of `concept` (such as `c12`). `201` with the Asset. `400` `notAnImage`, `assetTitleInvalid` or `assetFileMissing`, `413` `assetTooLarge`, `404` `conceptNotFound`, `409` `assetsFull`. Needs a journey the Person may add to. |
 | `PUT /api/journeys/{id}/assets/{assetId}/concepts/{conceptId}` | Links it with the Concept, and answers with the Asset. Linking again changes nothing. `404` `conceptNotFound`. |
-| `DELETE /api/journeys/{id}/assets/{assetId}/concepts/{conceptId}` | Unlinks it, and answers with the Asset. |
+| `DELETE /api/journeys/{id}/assets/{assetId}/concepts/{conceptId}` | Unlinks it, and answers with the Asset. Unlinking again changes nothing. `404` `conceptNotFound` for a Concept not in the journey. |
 | `PUT /api/journeys/{id}/assets/{assetId}/visibility` | `{ "visibility": "public" }` or `"personal"`. Owner only. |
 | `DELETE /api/journeys/{id}/assets/{assetId}?uses=2` | Deletes it and its file. Without `uses`, or with a number other than how many Concepts it supports, one that supports any is refused with `409` `assetInUse` and `concepts`, the Concepts it supports. Answers `deleted` and `unlinked`, the Concepts it no longer supports. `403` `assetNotYours` for someone who neither owns the journey nor supplied it. |
 | `GET /api/public/{token}/assets` | On a public link: its public Assets that support a Concept the link shows, with only those Concepts, no `reader` or `agent`, and `url` the link's own. |
