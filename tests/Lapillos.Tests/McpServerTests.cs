@@ -519,7 +519,7 @@ public sealed class McpServerTests : IAsyncDisposable
         var listed = Json(await mcp.CallToolAsync("list_diagrams", Args(new { journeyId = id, conceptId = root }))).EnumerateArray().ToList();
         Assert.Equal([Flowchart, Undrawn, Timeline], listed.Select(d => d.GetProperty("text").GetString()));
         Assert.Equal([true, false, true], listed.Select(d => d.GetProperty("supported").GetBoolean()));
-        Assert.Equal(["Flowchart", "Flowchart", "Timeline"], listed.Select(d => d.GetProperty("kind").GetString()));
+        Assert.Equal(["Flowchart", null, "Timeline"], listed.Select(d => d.TryGetProperty("kind", out var kind) ? kind.GetString() : null));
         Assert.All(listed, d => Assert.Equal((root, section), (d.GetProperty("conceptId").GetString(), d.GetProperty("sectionId").GetInt32())));
         Assert.All(listed, d => Assert.False(d.TryGetProperty("assetId", out _)));
         int first = listed[0].GetProperty("at").GetInt32();
@@ -630,6 +630,66 @@ public sealed class McpServerTests : IAsyncDisposable
             $"/api/journeys/{id}/assets/{asset.GetProperty("id").GetString()}/visibility", new { visibility = "public" });
         Assert.Equal(HttpStatusCode.Conflict, published.StatusCode);
         Assert.Empty(Json(await plain.CallToolAsync("list_assets", Args(new { journeyId = id }))).EnumerateArray());
+    }
+
+    [Fact]
+    public async Task An_empty_or_oversized_Diagram_is_answered_not_supported_and_nothing_is_kept()
+    {
+        var app = await StartAsync();
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        // Within 4,000 characters once its line endings are read, but not as it stands, which is what an import checks.
+        string oversized = "flowchart LR\r\n" + string.Join("\r\n", Enumerable.Range(10, 32).Select(i => $"N{i}[{new string('a', 110)}] --> M{i}"));
+        Assert.True(oversized.Length > 4000 && oversized.ReplaceLineEndings("\n").Length <= 4000);
+        int section = await WriteSectionAsync(app, id, root, $"```mermaid\n```\n\n```mermaid\r\n{oversized}\r\n```\r\n");
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+        object all = new { journeyId = id, conceptId = root };
+
+        var listed = Json(await mcp.CallToolAsync("list_diagrams", Args(all))).EnumerateArray().ToList();
+        Assert.Equal(["", oversized], listed.Select(d => d.GetProperty("text").GetString()));
+        Assert.All(listed, d => Assert.False(d.GetProperty("supported").GetBoolean() || d.TryGetProperty("kind", out _)));
+
+        var whole = Json(await mcp.CallToolAsync("extract_diagrams", Args(all)));
+        Assert.Equal(["notSupported", "notSupported"], whole.GetProperty("diagrams").EnumerateArray().Select(d => d.GetProperty("status").GetString()));
+        var empty = Json(await mcp.CallToolAsync("extract_diagrams", Args(new
+        {
+            journeyId = id,
+            diagrams = new[] { new { sectionId = section, at = listed[0].GetProperty("at").GetInt32(), text = "" } },
+        })));
+        Assert.Equal("notSupported", empty.GetProperty("diagrams")[0].GetProperty("status").GetString());
+
+        // The writer refuses it however it is asked for.
+        using var scope = app.Services.CreateScope();
+        var writer = scope.ServiceProvider.GetRequiredService<JourneyWriter>();
+        var result = await writer.ExtractDiagramAsync(
+            Guid.Parse(id), Guid.Empty, null, new DiagramOccurrence(section, listed[1].GetProperty("at").GetInt32(), oversized));
+        Assert.Equal(ExtractionChange.NotSupported, result.Change);
+        Assert.Empty((await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets")).EnumerateArray());
+    }
+
+    [Fact]
+    public async Task A_Concepts_Diagram_is_kept_only_while_its_Section_is_current()
+    {
+        var app = await StartAsync();
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+        object section = new { text = $"```mermaid\n{Flowchart}\n```", model = "claude-opus", visibility = "public" };
+        int written = Json(await mcp.CallToolAsync("add_section", Args(new { journeyId = id, conceptId = root, section })))
+            .GetProperty("section").GetProperty("id").GetInt32();
+        Json(await mcp.CallToolAsync("revise_section", Args(new { journeyId = id, sectionId = written, section })));
+
+        // As if the Concept was written again between reading it and keeping its Diagrams.
+        using var scope = app.Services.CreateScope();
+        var writer = scope.ServiceProvider.GetRequiredService<JourneyWriter>();
+        var stale = await writer.ExtractDiagramAsync(Guid.Parse(id), Guid.Empty, null, new DiagramOccurrence(written, 0, Flowchart, CurrentOnly: true));
+        Assert.Equal(ExtractionChange.Stale, stale.Change);
+
+        // Named by its id, an earlier Version's Section is kept.
+        var named = Json(await mcp.CallToolAsync("extract_diagrams", Args(new
+        {
+            journeyId = id,
+            diagrams = new[] { new { sectionId = written, at = 0, text = Flowchart } },
+        })));
+        Assert.Equal("saved", named.GetProperty("diagrams")[0].GetProperty("status").GetString());
     }
 
     [Fact]

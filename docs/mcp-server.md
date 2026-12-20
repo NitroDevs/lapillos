@@ -125,7 +125,7 @@ Reading, with any token:
 | `get_schema` | | The journey JSON Schema, also at [journey.schema.json](journey.schema.json) |
 | `list_assets` | `journeyId`, `conceptId` | The journey's [Assets](using-the-app.md#assets), each with the Concepts it supports, or only those that support one Concept |
 | `get_asset` | `journeyId`, `assetId` | One Asset as JSON, then the image itself as an image content block. A Diagram Asset is its Mermaid `text`, in the JSON, with nothing after it |
-| `list_diagrams` | `journeyId`, `conceptId` | The Inline Diagrams in a Concept's current text: each completed Mermaid fence's `sectionId`, `at`, `kind`, `supported` and `text`, and `assetId` once kept |
+| `list_diagrams` | `journeyId`, `conceptId` | The Inline Diagrams in a Concept's current text: each completed Mermaid fence's `sectionId`, `at`, `supported`, `kind` (when supported) and `text`, and `assetId` once kept |
 
 Writing, with a write token while `Mcp:Write` is on. A read token doesn't list these, and calling one is refused with
 403 `writeRefused`:
@@ -222,7 +222,8 @@ its Version stay as they are. Each Asset is linked with the Concept it was found
 was found and who wrote that Section. One from a personal Section stays personal until that Section is public.
 
 - **Finding them.** `list_diagrams` gives a Concept's completed Mermaid fences in order, from its current Sections.
-  `supported` says whether the app draws one; only those are kept. `assetId` is there once one is kept, if the token may
+  `supported` says whether the app draws one, within 4,000 characters as it stands; only those are kept, and only they
+  have a `kind`, such as Flowchart. `assetId` is there once one is kept, if the token may
   read that Asset. A token without personal text doesn't see a personal Section's Diagrams.
 - **Keeping them.** `extract_diagrams` takes either `diagrams`, at most 50 of `{ sectionId, at, text, title }` as
   `list_diagrams` gives them, with `title` optional, or `conceptId`, for every Diagram in that Concept's current text. It
@@ -231,7 +232,9 @@ was found and who wrote that Section. One from a personal Section stays personal
 - **What it answers.** `{ saved, alreadySaved, diagrams }`, with one entry for each Diagram, in the order asked: its
   `sectionId`, `at` and `status`, with its `asset` when it was kept now or before. `status` is `saved`, `alreadySaved`
   (kept before: the Asset is the one it became), `stale` (the Section has no such Diagram there now: list again),
-  `notSupported`, `sectionNotFound` or `full` (the journey keeps 50 Assets at most).
+  `notSupported`, `sectionNotFound`, `full` (the journey keeps 50 Assets at most) or `notTried` (past the 50 one call
+  keeps: ask again for the rest). With `conceptId`, a Diagram whose Section stopped being current, as when the Concept was
+  written again meanwhile, is `stale`.
 - **Asking again.** Keeping the same Diagram again answers `alreadySaved` with the same Asset, so an agent that lost an
   answer just asks again. A Diagram with the same text elsewhere, even in the same Section, is another one.
 - **Across a journey.** Read the map with `get_journey`, then call `list_diagrams` for each Concept with text, choose,

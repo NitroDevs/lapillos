@@ -12,12 +12,13 @@ namespace Lapillos;
 /// <param name="ConceptId">The Concept whose text it is in, such as c12.</param>
 /// <param name="SectionId">The Section it is in.</param>
 /// <param name="At">Where its opening fence starts in the Section's text, in UTF-16 code units.</param>
-/// <param name="Kind">What kind of Diagram it is, as the app labels it, such as Flowchart.</param>
+/// <param name="Kind">What kind of Diagram it is, as the app labels it, such as Flowchart. Left out for one the app doesn't draw.</param>
 /// <param name="Supported">Whether the app draws it, which keeping it as an Asset needs.</param>
 /// <param name="Text">Its Mermaid text, without its fences.</param>
 /// <param name="AssetId">The Asset it was kept as, when it was and this token may read that Asset.</param>
 public record InlineDiagramView(
-    string ConceptId, int SectionId, int At, string Kind, bool Supported, string Text,
+    string ConceptId, int SectionId, int At,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Kind, bool Supported, string Text,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? AssetId);
 
 /// <summary>Which Inline Diagram an agent wants kept, as <c>list_diagrams</c> gives it.</summary>
@@ -30,8 +31,9 @@ public record AgentDiagramChoice(int? SectionId, int? At, string? Text, string? 
 /// <summary>What became of one Inline Diagram an agent asked to keep.</summary>
 /// <param name="Status">
 /// <c>saved</c> (kept now), <c>alreadySaved</c> (kept before: the Asset is the one it became), <c>stale</c> (the Section has
-/// no such Diagram there now), <c>notSupported</c> (the app doesn't draw it), <c>sectionNotFound</c> or <c>full</c> (the
-/// journey keeps as many Assets as it may).
+/// no such Diagram there now, or for a Concept's, is no longer current), <c>notSupported</c> (the app doesn't draw it),
+/// <c>sectionNotFound</c>, <c>full</c> (the journey keeps as many Assets as it may) or <c>notTried</c> (past the 50 one
+/// call keeps: ask again for the rest).
 /// </param>
 /// <param name="Asset">The Asset, when it was saved now or before.</param>
 public record ExtractedDiagramView(
@@ -71,9 +73,7 @@ public static partial class AgentAssetTools
 
         var kept = await KeptDiagramsAsync(db, journeyId, found, me, ct);
         return AgentTools.Answer(
-            found.Select(d => new InlineDiagramView(
-                conceptId, d.SectionId, d.Fence.At, DiagramTitles.KindOf(d.Fence.Text), Supported(d.Fence),
-                d.Fence.Text, kept.TryGetValue((d.SectionId, d.Fence.At, Hash(d.Fence.Text)), out var asset) ? asset : null)).ToList(),
+            found.Select(d => View(conceptId, d, kept)).ToList(),
             JourneyEndpoints.Json);
     }
 
@@ -114,7 +114,7 @@ public static partial class AgentAssetTools
                 return ConceptNotFound();
             }
 
-            wanted = [.. found.Select(d => new DiagramOccurrence(d.SectionId, d.Fence.At, d.Fence.Text))];
+            wanted = [.. found.Select(d => new DiagramOccurrence(d.SectionId, d.Fence.At, d.Fence.Text, CurrentOnly: true))];
         }
         else if (diagrams is not null && conceptId is null)
         {
@@ -132,10 +132,25 @@ public static partial class AgentAssetTools
                 "Give diagrams, the Diagrams to keep, or conceptId, to keep every Diagram in that Concept: one of them.");
         }
 
+        // The writer reads each Diagram's Section again. A Concept's Diagrams that the app doesn't draw, those past as many as
+        // one call keeps and those after the journey is full are answered without that.
         var results = new List<ExtractedDiagramView>(wanted.Count);
+        int tried = 0;
+        bool full = false;
         foreach (var occurrence in wanted)
         {
+            string? skipped = conceptId is not null && !Supported(occurrence.Text) ? "notSupported"
+                : full ? "full"
+                : ++tried > MaxDiagramsPerCall ? "notTried"
+                : null;
+            if (skipped is not null)
+            {
+                results.Add(new(occurrence.SectionId, occurrence.At, skipped, null));
+                continue;
+            }
+
             var result = await writer.ExtractDiagramAsync(journeyId, me.Person.Id, me.Person.ReaderName, occurrence, me.Name, ct);
+            full = result.Change == ExtractionChange.Full;
             results.Add(new(
                 occurrence.SectionId, occurrence.At, StatusOf(result.Change),
                 result.Asset is { } asset ? JourneyAssetView.Of(asset, JourneyAssetView.UrlOf(journeyId, asset.Id)) : null));
@@ -196,7 +211,17 @@ public static partial class AgentAssetTools
 
     private static string Hash(string text) => AssetStore.Hash(System.Text.Encoding.UTF8.GetBytes(text));
 
-    private static bool Supported(MermaidFence fence) => Diagrams.Supported(fence.Text.ReplaceLineEndings("\n"));
+    /// <summary>Whether the app draws it and keeps it: within the limit as it stands, as the writer and an import check it.</summary>
+    private static bool Supported(string text) =>
+        text.Length <= AssetLimits.MaxDiagramText && Diagrams.Supported(text.ReplaceLineEndings("\n"));
+
+    private static InlineDiagramView View(string conceptId, FoundDiagram d, Dictionary<(int, int, string), Guid> kept)
+    {
+        bool drawn = Supported(d.Fence.Text);
+        return new(
+            conceptId, d.SectionId, d.Fence.At, drawn ? DiagramTitles.KindOf(d.Fence.Text) : null, drawn, d.Fence.Text,
+            kept.TryGetValue((d.SectionId, d.Fence.At, Hash(d.Fence.Text)), out var asset) ? asset : null);
+    }
 
     /// <summary>Every problem with the Diagrams an agent named, each at its JSON path.</summary>
     private static List<ProblemAt> Check(AgentDiagramChoice[] diagrams)
@@ -226,7 +251,8 @@ public static partial class AgentAssetTools
                 problems.Add(new($"{at}.at", "Say where the Diagram's fence starts, as list_diagrams gives it."));
             }
 
-            if (d.Text is not { Length: > 0 and <= AssetLimits.MaxDiagramText })
+            // An empty fence is listed, so it may be named: it is answered notSupported, not refused.
+            if (d.Text is not { Length: <= AssetLimits.MaxDiagramText })
             {
                 problems.Add(new($"{at}.text", $"Give the Diagram's text, of at most {AssetLimits.MaxDiagramText} characters, as list_diagrams gives it."));
             }
