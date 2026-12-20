@@ -1,3 +1,4 @@
+import { Diagram } from "./Diagram";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { StoneActionsContext } from "./actions";
 import {
@@ -11,6 +12,7 @@ import { CloseButton } from "./CloseButton";
 import { assetImage } from "./picture";
 
 interface Props {
+  savedId?: string;
   journeyId: string;
   publicToken?: string;
   concept: AssetUse;
@@ -19,6 +21,7 @@ interface Props {
 }
 
 export function JourneyAssets({
+  savedId,
   journeyId,
   publicToken,
   concept,
@@ -33,7 +36,7 @@ export function JourneyAssets({
   const dialog = useRef<HTMLDialogElement>(null);
   const [items, setItems] = useState<JourneyAsset[]>();
   const [all, setAll] = useState(false);
-  const [selected, setSelected] = useState<string>();
+  const [selected, setSelected] = useState(savedId);
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -130,6 +133,9 @@ export function JourneyAssets({
           }}
         />
       </header>
+      {savedId && item?.id === savedId && (
+        <p role="status">Saved as an Asset</p>
+      )}
       {lockedBy && <p>{lockedBy} has locked this journey for editing.</p>}
       <fieldset disabled={busy}>
         {(item || adding) && (
@@ -195,7 +201,13 @@ export function JourneyAssets({
           </form>
         ) : item ? (
           <>
-            {missing ? (
+            {item.kind === "Diagram" && item.text ? (
+              <SavedDiagram
+                item={item}
+                text={item.text}
+                isPublic={!!publicToken}
+              />
+            ) : missing ? (
               <p role="alert">This image is unavailable.</p>
             ) : (
               <a href={item.url} target="_blank" rel="noreferrer">
@@ -210,7 +222,7 @@ export function JourneyAssets({
             {!publicToken && (
               <p className="asset-credit">
                 {item.visibility === "personal" ? "Personal" : "Public"}
-                {item.reader && ` · Added by ${item.reader}`}
+                {item.reader && ` · Saved by ${item.reader}`}
                 {item.agent && ` via ${item.agent}`}
               </p>
             )}
@@ -242,7 +254,7 @@ export function JourneyAssets({
               <>
                 <h3>Linked Concepts</h3>
                 {!item.concepts.length && (
-                  <p>No links yet. This image stays in the journey.</p>
+                  <p>No links yet. This Asset stays in the journey.</p>
                 )}
                 {item.concepts.map((c) => (
                   <div className="asset-row" key={c.id}>
@@ -315,7 +327,9 @@ export function JourneyAssets({
                       className="quiet danger"
                       onClick={() => setDeleting(item.concepts)}
                     >
-                      Delete image…
+                      {item.kind === "Diagram"
+                        ? "Delete diagram…"
+                        : "Delete image…"}
                     </button>
                   </div>
                 )}
@@ -335,14 +349,18 @@ export function JourneyAssets({
             {shown.length === 0 ? (
               <p>
                 {all
-                  ? "No images in this journey yet."
-                  : "No images linked to this Concept yet."}
+                  ? "No Assets in this journey yet."
+                  : "No Assets linked to this Concept yet."}
               </p>
             ) : (
               <div className="asset-grid">
                 {shown.map((a) => (
                   <button key={a.id} onClick={() => show(a.id)}>
-                    <img loading="lazy" alt="" src={a.url} />
+                    {a.kind === "Diagram" ? (
+                      <span className="diagram-tile">Diagram</span>
+                    ) : (
+                      <img loading="lazy" alt="" src={a.url} />
+                    )}
                     <span>{a.title}</span>
                   </button>
                 ))}
@@ -373,4 +391,50 @@ function message(e: unknown) {
   return e instanceof ConceptError
     ? e.message
     : "Couldn’t update Assets. Please try again.";
+}
+
+function SavedDiagram({
+  item,
+  text,
+  isPublic,
+}: {
+  item: JourneyAsset;
+  text: string;
+  isPublic: boolean;
+}) {
+  const from = item.derivation;
+  const source = (
+    <pre className="asset-mermaid">
+      <code>{text}</code>
+    </pre>
+  );
+  return (
+    <>
+      {isPublic ? (
+        source
+      ) : (
+        <Diagram key={text} text={text}>
+          {source}
+        </Diagram>
+      )}
+      {from && !isPublic && (
+        <p className="asset-credit">
+          From <strong>{from.conceptName}</strong> · Version {from.version} ·{" "}
+          {new Date(from.writtenAt).toLocaleDateString()}
+          <br />
+          Written by{" "}
+          {[from.agent, from.provider, from.model].filter(Boolean).join(" · ")}
+          {item.visibility === "personal" &&
+            from.personal &&
+            !from.sectionId && (
+              <>
+                <br />
+                The personal Section is gone, so this Diagram must stay
+                personal.
+              </>
+            )}
+        </p>
+      )}
+    </>
+  );
 }

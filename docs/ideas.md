@@ -466,8 +466,8 @@ commit. Keep #13 open until its children are resolved. Move delivered behaviour 
 | [#53](https://github.com/NitroDevs/lapillos/issues/53) | — | Evaluate server-side Mermaid rendering in .NET |
 | [#54](https://github.com/NitroDevs/lapillos/issues/54) | #53 | Render inline Mermaid Diagrams and open an expanded view |
 | [#55](https://github.com/NitroDevs/lapillos/issues/55) | — | Keep Assets in a Knowledge Journey and associate them with Concepts (built, as below) |
-| [#56](https://github.com/NitroDevs/lapillos/issues/56) | #54 and #55 | Save an inline Diagram as an Asset without changing its Section (server built, issue 77, as below) |
-| [#57](https://github.com/NitroDevs/lapillos/issues/57) | #56 | Let an external agent extract existing Diagrams through MCP |
+| [#56](https://github.com/NitroDevs/lapillos/issues/56) | #54 and #55 | Save an inline Diagram as an Asset without changing its Section (built in #77 and #81) |
+| [#57](https://github.com/NitroDevs/lapillos/issues/57) | #77 | Let an external agent extract existing Diagrams through MCP |
 | [#58](https://github.com/NitroDevs/lapillos/issues/58) | #56 | Offer optional automatic Diagram Extraction |
 | [#59](https://github.com/NitroDevs/lapillos/issues/59) | #55 | Accept reader and agent supplied PDFs as journey Assets |
 | [#60](https://github.com/NitroDevs/lapillos/issues/60) | #59 | Use a supplied PDF as cited material when requested |
@@ -496,8 +496,7 @@ Built at data version 30, with images supplied through the app or an agent as th
 
 ### Diagram Assets (#56, server in #77)
 
-Built at data version 31, as [Diagram Assets](using-the-app.md#diagram-assets) describes, with the web app's controls
-still to come in #56. Chosen there, for Sean to confirm or change:
+Built at data version 31, as [Diagram Assets](using-the-app.md#diagram-assets) describes, with the reader controls in #81. Chosen there, for Sean to confirm or change:
 
 - **One occurrence is a Section's id, where its fence starts and its text.** The server finds the Section's completed
   Mermaid fences itself, by the web app's rules (`MermaidFences`, checked against `mermaidFence.ts` on thousands of
