@@ -217,8 +217,7 @@ public static partial class AgentAssetTools
     private static string Hash(string text) => AssetStore.Hash(System.Text.Encoding.UTF8.GetBytes(text));
 
     /// <summary>Whether the app draws it and keeps it: within the limit as it stands, as the writer and an import check it.</summary>
-    private static bool Supported(string text) =>
-        text.Length <= AssetLimits.MaxDiagramText && Diagrams.Supported(text.ReplaceLineEndings("\n"));
+    private static bool Supported(string text) => JourneyWriter.Keepable(text);
 
     private static InlineDiagramView View(string conceptId, FoundDiagram d, Dictionary<(int, int, string), Guid> kept)
     {

@@ -53,6 +53,12 @@ public class Person
     /// use, are kept but skipped, so that a Source switched off and on again comes back.
     /// </summary>
     public List<string>? DefaultSources { get; set; }
+
+    /// <summary>
+    /// Whether each Inline Diagram the app draws, in text they write from now on, is kept as a Diagram Asset as it is written
+    /// (ADR 0024, issue 58). Off until they turn it on. Only their own writing, and their agents', follows it.
+    /// </summary>
+    public bool AutomaticDiagramExtraction { get; set; }
 }
 
 /// <summary>

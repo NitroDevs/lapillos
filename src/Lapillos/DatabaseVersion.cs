@@ -36,9 +36,10 @@ public static class DataVersion
     /// who made each Highlight, in the database only. Version 29 lets a Bridge end on a Concept, with the reader's steer,
     /// in the database and in its file. Version 30 keeps Assets with a journey, each linked with the Concepts it supports
     /// (ADR 0024), in the database and in its file. Version 31 keeps Diagram Assets, with their Mermaid text and where each
-    /// was found, in the database and in its file.
+    /// was found, in the database and in its file. Version 32 keeps each Person's choice to keep their Inline Diagrams as
+    /// Diagram Assets as they write, in the database only.
     /// </summary>
-    public const int Current = 31;
+    public const int Current = 32;
 }
 
 /// <summary>Why the server can't use the database it found.</summary>

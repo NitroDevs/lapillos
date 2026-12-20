@@ -468,7 +468,7 @@ commit. Keep #13 open until its children are resolved. Move delivered behaviour 
 | [#55](https://github.com/NitroDevs/lapillos/issues/55) | — | Keep Assets in a Knowledge Journey and associate them with Concepts (built, as below) |
 | [#56](https://github.com/NitroDevs/lapillos/issues/56) | #54 and #55 | Save an inline Diagram as an Asset without changing its Section (built in #77 and #81) |
 | [#57](https://github.com/NitroDevs/lapillos/issues/57) | #77 | Let an external agent extract existing Diagrams through MCP (built, as below) |
-| [#58](https://github.com/NitroDevs/lapillos/issues/58) | #56 | Offer optional automatic Diagram Extraction |
+| [#58](https://github.com/NitroDevs/lapillos/issues/58) | #56 | Offer optional automatic Diagram Extraction (server built, issue 85, as below) |
 | [#59](https://github.com/NitroDevs/lapillos/issues/59) | #55 | Accept reader and agent supplied PDFs as journey Assets |
 | [#60](https://github.com/NitroDevs/lapillos/issues/60) | #59 | Use a supplied PDF as cited material when requested |
 
@@ -521,6 +521,19 @@ Chosen there, for Sean to confirm or change:
 - **Only Diagrams the app draws**, as in the app, so that a Diagram Asset can always be shown. The others are listed with
   `supported` false and answered `notSupported`.
 - **A Concept's current text** for `conceptId`; an earlier Version's Section is kept only when named by its id.
+
+### Automatic Extraction (#58, server in #85)
+
+Built at data version 32, as [Keeping Diagrams as you write](using-the-app.md#keeping-diagrams-as-you-write) describes,
+with the web app's control on the You page still to come. Each Person's own choice, `People.AutomaticDiagramExtraction`,
+applies to their writing and their agents'. Chosen there, and kept by Sean on 20 December 2026:
+
+- **Kept as each piece of writing finishes, before the reader hears it has**, so a Diagram is there when the text is,
+  at the cost of a moment's delay. No Model Call, by the same operation as Save as Asset.
+- **Failures are only logged**: a full journey, or an error, stops keeping that writing's Diagrams, and the writing stays.
+  The reader isn't told; Save as Asset still works once there is room.
+- **Writing a Concept afresh counts as new writing** for each of its Sections, as the issue lists rewriting. Bringing
+  back a Version doesn't.
 
 ### Extraction and supplied material
 

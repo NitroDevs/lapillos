@@ -573,9 +573,19 @@ public partial class JourneyWriter(
                         break;
                     case TextCompleteEvent complete:
                         var writtenAt = DateTime.UtcNow;
-                        await ChangeAsync(journeyId, personId, conceptId, (journey, concept) => journey.AddSection(
-                            concept, text.ToString(), complete.Model ?? model.Name, writtenAt, complete.Sources, complete.Cited, complete.Asset,
-                            complete.Provider, complete.Media));
+                        Section? added = null;
+                        if (await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
+                        {
+                            journey.AddSection(
+                                concept, text.ToString(), complete.Model ?? model.Name, writtenAt, complete.Sources, complete.Cited,
+                                complete.Asset, complete.Provider, complete.Media);
+                            added = concept.Sections[^1];
+                        }) && added is { } saved)
+                        {
+                            // Kept before the reader hears it is written, so that its Diagrams are there when its text is.
+                            await KeepWrittenDiagramsAsync(journeyId, personId, [saved.Id]);
+                        }
+
                         events.TryWrite(new WrittenEvent(
                             writtenAt, complete.Wikipedia, [.. complete.Cited.Select(View.Of)],
                             complete.Asset is null ? null : View.Of(complete.Asset), complete.Zotero, complete.Model ?? model.Name,
@@ -806,7 +816,15 @@ public partial class JourneyWriter(
 
             int version = 0;
             var refreshedAt = DateTime.UtcNow;
-            await ChangeAsync(journeyId, personId, conceptId, (journey, concept) => version = journey.Refresh(concept, rewritten, refreshedAt));
+            List<Section> fresh = [];
+            if (await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
+            {
+                version = journey.Refresh(concept, rewritten, refreshedAt);
+                fresh = version > 0 ? [.. concept.Sections.OrderBy(s => s.Position)] : [];
+            }))
+            {
+                await KeepWrittenDiagramsAsync(journeyId, personId, [.. fresh.Select(s => s.Id)]);
+            }
             last = version > 0
                 ? new RefreshedEvent(version, refreshedAt)
                 : new FailedEvent("This Concept changed while it was being written afresh, so the new text wasn't kept.");

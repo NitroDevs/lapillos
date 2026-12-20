@@ -159,8 +159,7 @@ public partial class JourneyWriter
             return new(ExtractionChange.Stale);
         }
 
-        // The limit is on the text as kept, before its line endings are read, as an import checks it.
-        if (fence.Text.Length > AssetLimits.MaxDiagramText || !Diagrams.Supported(fence.Text.ReplaceLineEndings("\n")))
+        if (!Keepable(fence.Text))
         {
             return new(ExtractionChange.NotSupported);
         }
@@ -242,6 +241,73 @@ public partial class JourneyWriter
         finally
         {
             changing.Release();
+        }
+    }
+
+    /// <summary>
+    /// Whether an Inline Diagram can be kept as an Asset: the app draws it, and it is within the limit as it stands, before its
+    /// line endings are read, as an import checks it.
+    /// </summary>
+    public static bool Keepable(string text) =>
+        text.Length <= AssetLimits.MaxDiagramText && Diagrams.Supported(text.ReplaceLineEndings("\n"));
+
+    /// <summary>
+    /// After new writing is saved, keeps each Inline Diagram that can be kept in these Sections as a Diagram Asset, when the
+    /// Person who wrote them, or whose agent did, has turned on <see cref="Person.AutomaticDiagramExtraction"/> (issue 58).
+    /// It is the same operation as Save as Asset, with no Model Call and no new Version. A Section that other writing has
+    /// since carried into an earlier Version is still kept from, as it was new writing when it was written. The writing stays as it is whatever happens here: a failure, or a journey that keeps as many
+    /// Assets as it may, is logged and stops it, and each Diagram can still be kept by hand.
+    /// </summary>
+    /// <param name="personId">Who wrote the Sections, or whose agent did: their own choice applies, never the owner's.</param>
+    /// <param name="agent">The agent's token that wrote them, when one did.</param>
+    internal async Task KeepWrittenDiagramsAsync(Guid journeyId, Guid personId, IReadOnlyList<int> sectionIds, string? agent = null)
+    {
+        if (sectionIds.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            string? reader;
+            Dictionary<int, string> texts;
+            await using (var scope = scopes.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+                var person = await db.People.AsNoTracking().Where(p => p.Id == personId)
+                    .Select(p => new { p.AutomaticDiagramExtraction, p.Name }).FirstOrDefaultAsync();
+                if (person is not { AutomaticDiagramExtraction: true })
+                {
+                    return;
+                }
+
+                reader = Readers.Tidy(person.Name);
+                texts = await db.Set<Section>().AsNoTracking().Where(s => sectionIds.Contains(s.Id))
+                    .ToDictionaryAsync(s => s.Id, s => s.Text);
+            }
+
+            foreach (int sectionId in sectionIds)
+            {
+                if (!texts.TryGetValue(sectionId, out string? text))
+                {
+                    continue;
+                }
+
+                foreach (var fence in MermaidFences.Find(text).Where(f => Keepable(f.Text)))
+                {
+                    var result = await ExtractDiagramAsync(journeyId, personId, reader, new(sectionId, fence.At, fence.Text), agent);
+                    if (result.Change == ExtractionChange.Full)
+                    {
+                        log.LogInformation("The journey {Journey} keeps as many Assets as it may, so new Diagrams weren't kept automatically", journeyId);
+                        return;
+                    }
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            // What was written is saved already, and stays.
+            log.LogWarning(e, "Diagrams in new writing in the journey {Journey} couldn't be kept automatically", journeyId);
         }
     }
 

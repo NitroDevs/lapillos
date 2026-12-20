@@ -244,6 +244,10 @@ was found and who wrote that Section. One from a personal Section stays personal
   others to try: a smaller one may fit, and one kept before is still `alreadySaved`. `list_assets` then gives what the
   journey holds.
 
+An agent's `add_section` and `revise_section` keep the new Section's Diagrams as Assets by themselves when its Person
+has turned on [Keeping Diagrams as you write](using-the-app.md#keeping-diagrams-as-you-write). Its answer doesn't say
+so: `list_diagrams` gives each Diagram's `assetId` once kept, for a token that may read the Asset.
+
 ## The journey schema
 
 `docs/journey.schema.json` is made from the types an import reads, and a test checks that it is the same as the app's.
