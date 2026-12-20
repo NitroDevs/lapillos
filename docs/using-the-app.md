@@ -382,6 +382,11 @@ Saving the same occurrence again opens that copy. To find it later, choose **Sho
 **Delete diagram…** removes the saved copy and leaves the original Section intact. Public links show the Mermaid
 source without the original Section’s details.
 
+Under **Menu → You → Diagrams**, turn on **Automatically save diagrams as Assets** to keep supported Diagrams
+when you or your agents finish writing a Section. It starts off and follows you into shared journeys. Each
+collaborator uses their own preference. Turning it on leaves earlier writing alone. Turning it off keeps the
+Assets you already saved. You can always use **Save as Asset** on an editable journey.
+
 - **Which Diagram.** The web app names one occurrence: the Section's `id`, where its opening fence starts in the
   Section's text (`at`, counted in UTF-16 code units, as the Markdown parser's `position.start.offset` gives it) and the
   Diagram's text as it read it. The server reads the stored Section itself, finds its completed Mermaid fences by the same

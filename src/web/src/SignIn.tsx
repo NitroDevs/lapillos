@@ -9,6 +9,7 @@ import {
 } from "react";
 import {
   acceptInvite,
+  automaticDiagramExtraction,
   askForSignInLink,
   ConceptError,
   endOtherSessions,
@@ -713,7 +714,67 @@ export async function signOutHere() {
   }
 }
 
-/** The name others see, and the browsers this Person is signed in on. */
+function DiagramPreference() {
+  const [enabled, setEnabled] = useState<boolean>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const sync = async (next?: boolean) => {
+    setBusy(true);
+    setError("");
+    try {
+      setEnabled(await automaticDiagramExtraction(next));
+    } catch (error) {
+      setError(messageOf(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    void sync();
+  }, []);
+
+  return (
+    <section aria-labelledby="you-diagrams">
+      <h3 id="you-diagrams">Diagrams</h3>
+      {enabled === undefined ? (
+        !error && <p role="status">Loading preference…</p>
+      ) : (
+        <>
+          <label className="diagram-preference">
+            <input
+              type="checkbox"
+              checked={enabled}
+              disabled={busy}
+              aria-describedby="diagram-note"
+              onChange={(event) => void sync(event.target.checked)}
+            />
+            Automatically save diagrams as Assets
+          </label>
+          <p id="diagram-note" className="models-note">
+            Applies to new Sections you or your agents write, including in
+            shared journeys. Saved diagrams start personal. You can still save
+            individual diagrams by hand.
+          </p>
+          {busy && <span role="status">Saving…</span>}
+        </>
+      )}
+      {error && (
+        <p role="alert">
+          {error}{" "}
+          {enabled === undefined && (
+            <button className="quiet" onClick={() => void sync()}>
+              Try again
+            </button>
+          )}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** The name others see, writing preferences and signed-in browsers. */
 export function You({ onClose }: { onClose: () => void }) {
   const signedIn = useSignedIn()!;
   const { person, status } = signedIn;
@@ -798,6 +859,7 @@ export function You({ onClose }: { onClose: () => void }) {
           {saved ? "Saved." : "Shown on the topics you think of."}
         </p>
       </section>
+      <DiagramPreference />
       {links && (
         <section aria-labelledby="you-devices">
           <h3 id="you-devices">Where you're signed in</h3>
