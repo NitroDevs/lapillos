@@ -9,31 +9,43 @@ import {
   type ComponentProps,
 } from "react";
 import type { ExtraProps } from "react-markdown";
-import { diagramPreview } from "./ai";
+import { StoneActionsContext } from "./actions";
+import { ConceptError, diagramPreview } from "./ai";
 import { completedMermaid } from "./mermaidFence";
 
-export const CompletedSection = createContext("");
+export const CompletedSection = createContext<{
+  markdown: string;
+  conceptId: string;
+  sectionId?: number;
+} | null>(null);
 
 export function SectionCode({
   node,
   children,
   ...props
 }: ComponentProps<"pre"> & ExtraProps) {
-  const markdown = useContext(CompletedSection);
+  const section = useContext(CompletedSection);
+  const markdown = section?.markdown;
   const text = node && markdown ? completedMermaid(markdown, node) : null;
   const source = <pre {...props}>{children}</pre>;
   if (text === null) return source;
   return (
-    <Diagram key={text} text={text}>
+    <Diagram
+      key={`${section?.sectionId}:${node?.position?.start.offset}:${text}`}
+      text={text}
+      at={node?.position?.start.offset}
+    >
       {source}
     </Diagram>
   );
 }
 
-function Diagram({
+export function Diagram({
+  at,
   text,
   children,
 }: {
+  at?: number;
   text: string;
   children: React.ReactNode;
 }) {
@@ -80,6 +92,7 @@ function Diagram({
         </span>
       </button>
       {/* Highlights count only the text of the Markdown, so the controls' own words are left out of selections. */}
+      {at !== undefined && <SaveDiagram at={at} text={text} />}
       <details>
         <summary>Diagram source</summary>
         <div id={sourceId}>{children}</div>
@@ -98,5 +111,37 @@ function Diagram({
         </div>
       </dialog>
     </figure>
+  );
+}
+
+function SaveDiagram({ at, text }: { at: number; text: string }) {
+  const section = useContext(CompletedSection);
+  const actions = useContext(StoneActionsContext);
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState("");
+  if (section?.sectionId === undefined) return null;
+  const { conceptId, sectionId } = section;
+  const save = async () => {
+    setSaving(true);
+    setProblem("");
+    try {
+      await actions.saveDiagram(conceptId, { sectionId, at, text });
+    } catch (e) {
+      setProblem(
+        e instanceof ConceptError
+          ? e.message
+          : "Couldn’t save this Diagram. Try again.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <div className="save-diagram">
+      <button disabled={saving} onClick={save}>
+        {saving ? "Saving…" : "Save as Asset"}
+      </button>
+      {problem && <p role="alert">{problem}</p>}
+    </div>
   );
 }

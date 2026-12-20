@@ -1,6 +1,7 @@
 import { createContext } from "react";
 import type {
   Details,
+  DiagramOccurrence,
   HighlightView,
   JourneyLinkView,
   VersionView,
@@ -24,6 +25,10 @@ export interface StoneActions {
   chatting: boolean;
   /** Opens the Chat panel about the open Concept, or closes it. */
   toggleChat: () => void;
+  saveDiagram: (
+    conceptId: string,
+    occurrence: DiagramOccurrence,
+  ) => Promise<void>;
   showAssets: (id: string) => void;
   /** Asks before deleting a Concept and everything that grew from it. */
   deleteConcept: (id: string) => void;

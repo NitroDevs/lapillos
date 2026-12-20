@@ -21,6 +21,7 @@ import {
   bridgeBetween,
   bridgeTo,
   ConceptError,
+  journeyAssets,
   RefusedError,
   exportUrl,
   lockJourney,
@@ -168,7 +169,10 @@ function JourneyMap({
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const [goal, setGoal] = useState(saved.goal ?? null);
   const [changingGoal, setChangingGoal] = useState(false);
-  const [assetConcept, setAssetConcept] = useState<string | null>(null);
+  const [gallery, setGallery] = useState<{
+    conceptId: string;
+    savedId?: string;
+  } | null>(null);
   /** The Concept whose deletion is being asked about. */
   const [deletingId, setDeletingId] = useState<string | null>(null);
   /** The topic a journey of the reader's own is being started from. */
@@ -1018,7 +1022,20 @@ function JourneyMap({
         setBetweenFrom(null);
         setChatting((on) => !on);
       },
-      showAssets: setAssetConcept,
+      showAssets: (conceptId) => setGallery({ conceptId }),
+      saveDiagram: async (conceptId, occurrence) => {
+        try {
+          const asset = await journeyAssets(saved.id).extract(occurrence);
+          setGallery({ conceptId, savedId: asset.id });
+        } catch (error) {
+          if (
+            error instanceof RefusedError &&
+            (error.code === "diagramStale" || error.code === "sectionNotFound")
+          )
+            await loadText(conceptId);
+          throw error;
+        }
+      },
       deleteConcept: (id) => {
         if (isOwner && id !== saved.rootId) setDeletingId(id);
       },
@@ -1437,13 +1454,14 @@ function JourneyMap({
             onClose={() => setStartingFromId(null)}
           />
         )}
-        {assetConcept && concepts[assetConcept] && (
+        {gallery && concepts[gallery.conceptId] && (
           <JourneyAssets
             journeyId={saved.id}
             publicToken={saved.publicToken}
-            concept={concepts[assetConcept]}
+            concept={concepts[gallery.conceptId]}
+            savedId={gallery.savedId}
             concepts={Object.values(concepts)}
-            onClose={() => setAssetConcept(null)}
+            onClose={() => setGallery(null)}
           />
         )}
         {deletingId && concepts[deletingId] && (

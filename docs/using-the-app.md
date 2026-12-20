@@ -299,12 +299,12 @@ In the web app, below the picture of a Concept's first text:
 ## Assets
 
 An Asset is material kept with a journey that can support any number of its Concepts ([ADR
-0024](adr/0024-diagrams-and-journey-assets.md)). For now it is an image a reader supplies through the app, or an agent
-through the [MCP server](mcp-server.md): a JPEG, PNG, GIF or WebP of at most 5 MB. Unlike a Section's picture, which
+0024](adr/0024-diagrams-and-journey-assets.md)). An Asset can be a [Diagram](#diagram-assets) or an image supplied by a reader or an agent
+through the [MCP server](mcp-server.md). Images can be JPEG, PNG, GIF or WebP up to 5 MB. Unlike a Section's picture, which
 stays on Wikimedia, its file is kept on the server, beside the database, as in
 [Where the journeys are kept](hosting-at-home.md#where-the-journeys-are-kept), and is never sent to the AI.
 
-Choose **Show Assets** on a Concept card to see its images. **Whole journey** also shows images linked to other
+Choose **Show Assets** on a Concept card to see its images and Diagrams. **Whole journey** also shows Assets linked to other
 Concepts and those with no links left. Choose an image to see its title, who supplied it when known and which
 Concepts it supports. Open the image itself to see it at full size.
 
@@ -314,7 +314,7 @@ longest side to at most 1,536 pixels. Animations lose their motion. Give the ima
 
 To reuse it, choose another Concept and **Link**. **Unlink** removes just that Association. **Delete image…**
 lists the affected Concepts before permanent deletion. The owner can choose **Make public** or **Make personal**.
-On a public link, **Show Assets** shows only public images associated with Concepts visible there.
+On a public link, **Show Assets** shows only public Assets associated with Concepts visible there.
 
 - **Supplying one.** Anyone who may add to the journey, and isn't kept out by another reader's lock. The server reads
   the file's own bytes to find what it is and its size, whatever its name or type says, and refuses anything else,
@@ -375,6 +375,12 @@ An Asset, as each answers it:
 A reader can keep an [Inline Diagram](#inline-diagrams) from a Section as a Diagram Asset, which then lives on whatever
 happens to the Section ([ADR 0024](adr/0024-diagrams-and-journey-assets.md), issue 56). Saving it is Extraction: the
 Section, its Versions and the map stay exactly as they were, and no AI is asked.
+
+When you can edit a journey, choose **Save as Asset** beside **Diagram source** on a rendered Diagram.
+The saved copy opens immediately. You can expand it, see where it came from and link it to other Concepts.
+Saving the same occurrence again opens that copy. To find it later, choose **Show Assets** on the Concept card.
+**Delete diagram…** removes the saved copy and leaves the original Section intact. Public links show the Mermaid
+source without the original Section’s details.
 
 - **Which Diagram.** The web app names one occurrence: the Section's `id`, where its opening fence starts in the
   Section's text (`at`, counted in UTF-16 code units, as the Markdown parser's `position.start.offset` gives it) and the

@@ -462,3 +462,123 @@ test("diagram previews accept simple messages and events and refuse active or ov
     expect((await preview(text)).status()).toBe(400);
   }
 });
+
+test("a reader can save, revisit and unlink a Diagram without changing the Section", async ({
+  page,
+  request,
+}) => {
+  const { token, id } = await (
+    await request.post("/api/me/agent-tokens", {
+      data: {
+        name: "Diagram author",
+        access: "write",
+        days: 1,
+        includesPersonal: true,
+      },
+    })
+  ).json();
+  const name = `Crater ${unique()}`;
+  const journey = await callTool(request, token, "start_journey", {
+    name,
+    sources: ["wikipedia"],
+  });
+  const fence = [
+    "```mermaid",
+    "flowchart LR",
+    "A[Lava] --> B[Pumice]",
+    "```",
+  ].join("\n");
+  const text = `A volcano 🌋\n\n${fence}\n\nA second example\n\n${fence}`;
+  await callTool(request, token, "add_section", {
+    journeyId: journey.id,
+    conceptId: journey.rootId,
+    section: {
+      text,
+      model: "Diagram model",
+      visibility: "personal",
+      passages: [],
+    },
+  });
+  await request.delete(`/api/me/agent-tokens/${id}`);
+  const base = `/api/journeys/${journey.id}`;
+  await page.setViewportSize({ width: 375, height: 760 });
+  await page.goto(`/journeys/${journey.id}`);
+  const save = page.getByRole("button", { name: "Save as Asset" });
+  const assets = page.locator("dialog.journey-assets");
+  const close = assets.getByRole("button", { name: "Close dialog" });
+  await expect(save).toHaveCount(2);
+  await page.screenshot({ path: test.info().outputPath("before.png") });
+  await page.route(
+    "**/assets/diagrams",
+    (route) =>
+      route.fulfill({
+        status: 409,
+        json: { code: "diagramStale", message: "Choose the Diagram again." },
+      }),
+    { times: 1 },
+  );
+  const reload = page.waitForResponse((r) => r.url().endsWith("/sections"));
+  await save.last().click();
+  await reload;
+  await expect(page.getByText("Choose the Diagram again.")).toBeVisible();
+  for (const status of [201, 200]) {
+    const response = page.waitForResponse((r) =>
+      r.url().endsWith("/assets/diagrams"),
+    );
+    await save.last().click();
+    const saved = await response;
+    expect(saved.status()).toBe(status);
+    expect((await saved.json()).derivation.at).toBe(
+      text.lastIndexOf("```mermaid"),
+    );
+    await expect(assets).toContainText("Saved as an Asset");
+    await expect(assets).toContainText("Diagram author");
+    await expect(assets).toContainText("Diagram model");
+    await expect(
+      assets.getByRole("button", { name: "Expand diagram" }),
+    ).toBeVisible();
+    await assets.screenshot({ path: test.info().outputPath("saved.png") });
+    await close.click();
+  }
+  expect(await (await request.get(`${base}/assets`)).json()).toHaveLength(1);
+  expect(
+    await (
+      await request.get(`${base}/concepts/${journey.rootId}/versions`)
+    ).json(),
+  ).toHaveLength(1);
+  await page.getByRole("button", { name: "Show Assets" }).click();
+  await assets.getByRole("button", { name: /Flowchart from/ }).click();
+  await assets.getByRole("button", { name: "Make public" }).click();
+  await expect(assets.getByRole("alert")).toContainText("personal Section");
+  await close.click();
+  await page
+    .getByRole("button", { name: "Show section on public links" })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Hide section from public links" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Show Assets" }).click();
+  await assets.getByRole("button", { name: /Flowchart from/ }).click();
+  await assets.getByRole("button", { name: "Make public" }).click();
+  await expect(
+    assets.getByRole("button", { name: "Make personal" }),
+  ).toBeVisible();
+  const { link } = await (await request.put(`${base}/public`)).json();
+  const visitor = await page.context().newPage();
+  await visitor.goto(link);
+  await visitor.getByRole("button", { name: "Show Assets" }).click();
+  const publicAssets = visitor.locator("dialog.journey-assets");
+  await publicAssets.getByRole("button", { name: /Diagram/ }).click();
+  await expect(publicAssets.locator("pre")).toContainText(
+    "A[Lava] --> B[Pumice]",
+  );
+  await expect(publicAssets).not.toContainText("Diagram author");
+  await expect(
+    publicAssets.getByRole("button", { name: "Delete diagram…" }),
+  ).toHaveCount(0);
+  await visitor.close();
+  await assets.getByRole("button", { name: `Unlink ${name}` }).click();
+  await expect(assets).toContainText("No links yet");
+  await close.click();
+  await expect(save).toHaveCount(2);
+});

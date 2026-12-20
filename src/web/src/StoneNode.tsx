@@ -1206,7 +1206,15 @@ const Section = memo(function Section({
       )}
       <NoteContext.Provider value={{ noted, setNoted, noteId }}>
         <CompletedSection.Provider
-          value={arriving || actions.isPublic ? "" : section.text}
+          value={
+            arriving || actions.isPublic
+              ? null
+              : {
+                  markdown: section.text,
+                  conceptId,
+                  sectionId: actions.canEdit && !busy ? sectionId : undefined,
+                }
+          }
         >
           <Markdown
             remarkPlugins={[remarkGfm, remarkCitations]}

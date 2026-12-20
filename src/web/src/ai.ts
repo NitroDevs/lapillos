@@ -2162,7 +2162,24 @@ export interface AssetUse {
   id: string;
   name: string;
 }
+export interface DiagramOccurrence {
+  sectionId: number;
+  at: number;
+  text: string;
+}
 export interface JourneyAsset {
+  kind: "Image" | "Diagram";
+  text?: string;
+  derivation?: {
+    conceptName: string;
+    sectionId: number | null;
+    version: number;
+    agent: string | null;
+    model: string;
+    provider: string | null;
+    writtenAt: string;
+    personal: boolean;
+  };
   id: string;
   title: string;
   url: string;
@@ -2188,6 +2205,8 @@ export function journeyAssets(journeyId: string, publicToken?: string) {
     const response = await send(base + suffix, init);
     if (response.ok) return response.json();
     const problem = await response.json().catch(() => null);
+    if (problem?.code === "diagramStale" || problem?.code === "sectionNotFound")
+      throw new RefusedError(problem.message, problem.code);
     if (problem?.code === "assetInUse") throw new AssetInUse(problem.concepts);
     throw new ConceptError(
       problem?.message ??
@@ -2197,6 +2216,12 @@ export function journeyAssets(journeyId: string, publicToken?: string) {
     );
   }
   return {
+    extract: (occurrence: DiagramOccurrence) =>
+      request<JourneyAsset>("/diagrams", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(occurrence),
+      }),
     list: (signal: AbortSignal) => request<JourneyAsset[]>("", { signal }),
     add: (file: File, title: string, concept: string) => {
       const body = new FormData();
