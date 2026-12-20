@@ -676,6 +676,7 @@ Every error is JSON with `code` and `message`, as the api's are now. New codes: 
 | `DELETE /api/me/sessions/{id}` | Ends one. Ending the current one signs out |
 | `POST /api/me/sessions/end-others` | Ends all but this one |
 | `GET /api/me/costs` | What their own requests have cost, this month and in all |
+| `GET /api/me/overview?timeZone=` | Their own journeys together, with their spending and reading over time, as in [A Person's overview](using-the-app.md#a-persons-overview) |
 | `GET /api/me/passkeys` | Their passkeys: `{ id, name, createdAt, lastUsedAt, backedUp }` |
 | `POST /api/me/passkeys/options`, `POST /api/me/passkeys` | Adds one, as in [What is built](#what-is-built) |
 | `PUT /api/me/passkeys/{id}`, `DELETE /api/me/passkeys/{id}` | Renames one, `{ name }`, or removes it |

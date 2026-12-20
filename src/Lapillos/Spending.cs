@@ -289,6 +289,53 @@ public class Spending(IServiceScopeFactory scopes, ModelPrices prices, TimeProvi
                     g.Sum(c => c.Cost ?? 0), g.Sum(c => c.InputTokens), g.Sum(c => c.OutputTokens), g.Count(), g.Count(c => c.Cost == null))))]);
     }
 
+    /// <summary>What a Person's overview shows of money, and what each journey cost for its rows.</summary>
+    /// <param name="ByJourney">For each of the Person's own journeys, every Person's requests in it.</param>
+    /// <param name="Yours">For each journey that still is, the Person's own requests in it, whoever owns it.</param>
+    public sealed record PersonOverviewCosts(
+        PersonOverview.SpendingPart Spending, Dictionary<Guid, CostView> ByJourney, Dictionary<Guid, CostView> Yours);
+
+    /// <summary>
+    /// What a Person's own requests have cost, everywhere, for their overview: in all, this month in UTC, each of the past
+    /// months in the time zone, by kind and by model; and what each journey cost, for their rows.
+    /// </summary>
+    public static async Task<PersonOverviewCosts> ForPersonOverviewAsync(
+        LapillosDb db, Guid personId, DateTime now, TimeZoneInfo zone, CancellationToken ct)
+    {
+        var theirs = db.ModelCalls.AsNoTracking().Where(c => c.PersonId == personId);
+        var month = MonthOf(now);
+        var months = PersonOverview.MonthsBefore(now, zone);
+        // A little more than the months shown, however far the time zone is from UTC; calls outside them are dropped below.
+        var since = now.AddMonths(-PersonOverview.MonthsShown).AddDays(-2);
+        var recent = await theirs.Where(c => c.At >= since)
+            .Select(c => new { c.At, c.Cost, c.InputTokens, c.OutputTokens }).ToListAsync(ct);
+        var byMonth = recent.GroupBy(c => PersonOverview.MonthOf(c.At, zone)).ToDictionary(g => g.Key, g => new CostView(
+            g.Sum(c => c.Cost ?? 0), g.Sum(c => c.InputTokens), g.Sum(c => c.OutputTokens), g.Count(), g.Count(c => c.Cost == null)));
+        // Calls with no journey and no kind, or naming a Picture, were made for no journey: Retries, checks of a provider
+        // out of credit, and Pictures named before a journey began. Other requests with no journey were in one since
+        // deleted, and those in a journey the Person may no longer read are counted with them, without its name.
+        var forNone = theirs.Where(c => c.JourneyId == null && (c.Kind == null || c.Kind == RequestKind.Picture));
+        var unlisted = theirs.Where(c => c.JourneyId == null
+            ? c.Kind != null && c.Kind != RequestKind.Picture
+            : !db.Journeys.Any(j => j.Id == c.JourneyId && (j.OwnerId == personId || j.Sharing != Sharing.Private)));
+
+        var spending = new PersonOverview.SpendingPart(
+            await TotalAsync(theirs, ct),
+            await TotalAsync(theirs.Where(c => c.At >= month), ct),
+            [.. months.Select(m => new PersonOverview.MonthPart(m, byMonth.GetValueOrDefault(m) ?? CostView.None))],
+            await ByKindAsync(theirs, ct),
+            await ByModelAsync(theirs, ct),
+            await TotalAsync(unlisted, ct),
+            await TotalAsync(forNone, ct));
+        return new(
+            spending,
+            // From the Person's own journeys to their calls, by the index on JourneyId, not through everyone's calls.
+            await ByJourneyAsync(
+                db.Journeys.Where(j => j.OwnerId == personId)
+                    .Join(db.ModelCalls.AsNoTracking(), j => (Guid?)j.Id, c => c.JourneyId, (_, c) => c), ct),
+            await ByJourneyAsync(theirs, ct));
+    }
+
     /// <summary>What the AI has cost the whole app, in all and this month, and each Person's share.</summary>
     public static async Task<SpendingView> AllAsync(LapillosDb db, DateTime now, CancellationToken ct)
     {
@@ -333,6 +380,14 @@ public class Spending(IServiceScopeFactory scopes, ModelPrices prices, TimeProvi
             Totals = new Totals(
                 g.Sum(c => c.Cost ?? 0), g.Sum(c => c.InputTokens), g.Sum(c => c.OutputTokens), g.Count(), g.Count(c => c.Cost == null)),
         }).ToListAsync(ct)).ToDictionary(p => p.Id, p => p.Totals.ToView());
+
+    private static async Task<Dictionary<Guid, CostView>> ByJourneyAsync(IQueryable<ModelCall> calls, CancellationToken ct) =>
+        (await calls.Where(c => c.JourneyId != null).GroupBy(c => c.JourneyId!.Value).Select(g => new
+        {
+            Id = g.Key,
+            Totals = new Totals(
+                g.Sum(c => c.Cost ?? 0), g.Sum(c => c.InputTokens), g.Sum(c => c.OutputTokens), g.Count(), g.Count(c => c.Cost == null)),
+        }).ToListAsync(ct)).ToDictionary(j => j.Id, j => j.Totals.ToView());
 
     private sealed record Totals(decimal Cost, long InputTokens, long OutputTokens, int Calls, int Unpriced)
     {

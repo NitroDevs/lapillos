@@ -94,6 +94,7 @@ out of credit, "Check again", is counted for the app and the admin who asked, bu
 | --- | --- |
 | `GET /api/journeys/{id}/costs` | The journey's `total`, each Concept's in `concepts` (for every request made at it), each model's in `models` and each kind of request's in `kinds` |
 | `GET /api/me/costs` | What the signed-in Person's own requests have cost, `total` and `thisMonth`, in every journey |
+| `GET /api/me/overview` | The same `total` and `thisMonth`, with each of the past 12 months, by kind, by model, and by journey, as in [A Person's overview](using-the-app.md#a-persons-overview) |
 | `GET /api/admin/costs` | Admins only. The whole app's `total` and `thisMonth` (since the 1st, in UTC), each model's in `models`, and each Person's share in `people`, deleted journeys and checks included. It was `GET /api/costs` |
 
 Each cost has `cost` in US dollars, `inputTokens`, `outputTokens`, `calls` and `unpriced`, the calls whose model had
