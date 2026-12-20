@@ -164,7 +164,7 @@ public static partial class Diagrams
             }
 
             var root = XElement.Parse(svg);
-            if (!Safe(root))
+            if (!IsSupportedSvg(root))
             {
                 return 1;
             }
@@ -229,7 +229,8 @@ public static partial class Diagrams
         }
     }
 
-    private static bool Safe(XElement root)
+    /// <summary>Checks the size and drawing vocabulary of rendered SVG before applying our palette.</summary>
+    public static bool IsSupportedSvg(XElement root)
     {
         XNamespace ns = "http://www.w3.org/2000/svg";
         if (root.Name != ns + "svg")
