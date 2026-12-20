@@ -12,14 +12,14 @@ namespace Lapillos;
 /// a token that includes personal text. Deleting one, and making it public, are the app's.
 /// </summary>
 [McpServerToolType]
-public static class AgentAssetTools
+public static partial class AgentAssetTools
 {
     private const string Journey = "The journey's id, a GUID.";
     private const string AssetIdIs = "The Asset's id, a GUID, as list_assets gives it.";
     private const string ConceptIdIs = "A Concept's id, such as c12.";
 
     /// <summary>The tools here that change a journey.</summary>
-    public static readonly IReadOnlySet<string> WriteTools = new HashSet<string>(StringComparer.Ordinal) { "add_image", "link_asset", "unlink_asset" };
+    public static readonly IReadOnlySet<string> WriteTools = new HashSet<string>(StringComparer.Ordinal) { "add_image", "link_asset", "unlink_asset", "extract_diagrams" };
 
     [McpServerTool(Name = "list_assets", ReadOnly = true, Idempotent = true)]
     [Description(

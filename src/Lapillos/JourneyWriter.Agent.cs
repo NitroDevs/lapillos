@@ -68,6 +68,11 @@ public partial class JourneyWriter
                 null, agent, section.Visibility);
             result = new(AgentChange.Done, concept, concept.Sections[^1]);
         });
+        if (result is { Change: AgentChange.Done, Section: { } added })
+        {
+            await KeepWrittenDiagramsAsync(journeyId, personId, [added.Id], agent.Name);
+        }
+
         return result;
     }
 
@@ -135,6 +140,12 @@ public partial class JourneyWriter
                 result = new(AgentChange.Done, concept, concept.Sections.Single(s => s.Position == position));
             }
         });
+        // Only the Section written again is new writing: the others are the text it had, carried into the new Version.
+        if (result is { Change: AgentChange.Done, Section: { } revised })
+        {
+            await KeepWrittenDiagramsAsync(journeyId, personId, [revised.Id], agent.Name);
+        }
+
         return result;
     }
 

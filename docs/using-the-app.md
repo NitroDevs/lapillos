@@ -384,6 +384,11 @@ Saving the same occurrence again opens that copy. To find it later, choose **Sho
 **Delete diagram…** removes the saved copy and leaves the original Section intact. Public links show the Mermaid
 source without the original Section’s details.
 
+Under **Menu → You → Diagrams**, turn on **Automatically save diagrams as Assets** to keep supported Diagrams
+when you or your agents finish writing a Section. It starts off and follows you into shared journeys. Each
+collaborator uses their own preference. Turning it on leaves earlier writing alone. Turning it off keeps the
+Assets you already saved. You can always use **Save as Asset** on an editable journey.
+
 - **Which Diagram.** The web app names one occurrence: the Section's `id`, where its opening fence starts in the
   Section's text (`at`, counted in UTF-16 code units, as the Markdown parser's `position.start.offset` gives it) and the
   Diagram's text as it read it. The server reads the stored Section itself, finds its completed Mermaid fences by the same
@@ -446,6 +451,33 @@ Assets answers it:
   }
 }
 ```
+
+### Keeping Diagrams as you write
+
+Each Person can choose to keep the Diagrams in their own new writing as Diagram Assets as it is written (issue 58). It
+is off until they turn it on, and it is theirs alone: on a shared journey, each writer's own choice applies to what they
+write, and the owner's never applies to anyone else's writing. An agent writing through a Person's
+[agent token](mcp-server.md#agent-tokens) follows that Person's choice.
+
+- **What counts as new writing.** A Section once it is complete: exploring a Concept, Tell me more, an answer to a
+  question, each stone of a Bridge, writing a Concept afresh (each of its new Sections), and an agent's `add_section` or
+  `revise_section` (only the Section it wrote, not the others carried into the new Version). Text cut short, cancelled or
+  failed is not saved, so nothing of it is kept.
+- **What doesn't.** Turning the choice on keeps nothing already written. Reading, bringing back an earlier Version and
+  importing a journey keep nothing either.
+- **How.** It is the same operation as Save as Asset: each completed Mermaid fence the app draws, within 4,000
+  characters, in the new Sections is kept, starting personal, with who wrote it in `derivation`, the writer in `reader`
+  and their agent in `agent`. No AI is asked and no Version is made. Saving one by hand afterwards opens the copy kept.
+- **When it can't.** The writing is saved first and stays whatever happens. If the journey keeps as many Assets as it
+  may, the Diagrams of that writing after the first that doesn't fit aren't kept, and if keeping one fails, the rest of
+  that writing's aren't tried. Either is noted in the server's log, and the reader isn't told. Each can still be saved by
+  hand with **Save as Asset** once there is room. An agent's token gains no access by it: an agent that can't read
+  personal Assets can't read the ones kept for its Person.
+
+| Request | What it does |
+| --- | --- |
+| `GET /api/me/automatic-diagram-extraction` | `{ "enabled": false }`: the signed-in Person's choice, or the one Person's when sign-in is off. Off by default |
+| `PUT /api/me/automatic-diagram-extraction` | `{ "enabled": true }`, a required boolean. Answers the choice now kept, in the same shape. `400` `extractionSettingInvalid` without `enabled` |
 
 ## Deleting a Concept
 

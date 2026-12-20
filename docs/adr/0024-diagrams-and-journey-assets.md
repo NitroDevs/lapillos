@@ -18,6 +18,17 @@ would refer to an existing Asset and is a separate, deferred capability.
 Saving an existing fence needs no Model Call. Asking the model to infer a timeline from prose is generation.
 The resulting Diagram can then be extracted like any other.
 
+### Automatic Extraction (20 December 2026)
+
+The Person writing a Section chooses whether to save its supported Diagrams automatically. This preference
+travels with them into shared journeys because it changes how they contribute material. It gives them no
+additional rights over the journey. For an agent, use the Person represented by its token. Keep the Owner’s
+control over publishing Assets and the restrictions inherited from personal material.
+
+The preference starts off. Apply it only after successful writing, including rewriting. Turning it on, reading,
+importing and restoring a Version do not extract existing Diagrams. A failed save leaves the finished Section
+intact and available for manual Extraction.
+
 ## Ownership and history
 
 A Knowledge Journey owns its saved Assets. An Association connects an Asset to a Concept in that journey.
