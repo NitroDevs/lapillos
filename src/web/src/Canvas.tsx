@@ -169,6 +169,7 @@ function JourneyMap({
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const [goal, setGoal] = useState(saved.goal ?? null);
   const [changingGoal, setChangingGoal] = useState(false);
+  const [staleDiagram, setStaleDiagram] = useState<string | null>(null);
   const [gallery, setGallery] = useState<{
     conceptId: string;
     savedId?: string;
@@ -1022,8 +1023,11 @@ function JourneyMap({
         setBetweenFrom(null);
         setChatting((on) => !on);
       },
+      staleDiagram,
+      dismissStaleDiagram: () => setStaleDiagram(null),
       showAssets: (conceptId) => setGallery({ conceptId }),
       saveDiagram: async (conceptId, occurrence) => {
+        setStaleDiagram(null);
         try {
           const asset = await journeyAssets(saved.id).extract(occurrence);
           setGallery({ conceptId, savedId: asset.id });
@@ -1031,8 +1035,11 @@ function JourneyMap({
           if (
             error instanceof RefusedError &&
             (error.code === "diagramStale" || error.code === "sectionNotFound")
-          )
-            await loadText(conceptId);
+          ) {
+            // The reload may replace the entire Section, including its Save button.
+            setStaleDiagram(conceptId);
+            return loadText(conceptId);
+          }
           throw error;
         }
       },
@@ -1086,6 +1093,7 @@ function JourneyMap({
     }),
     [
       ask,
+      staleDiagram,
       canEdit,
       chatting,
       isPublic,
@@ -1456,6 +1464,7 @@ function JourneyMap({
         )}
         {gallery && concepts[gallery.conceptId] && (
           <JourneyAssets
+            key={gallery.savedId ?? gallery.conceptId}
             journeyId={saved.id}
             publicToken={saved.publicToken}
             concept={concepts[gallery.conceptId]}

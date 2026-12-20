@@ -25,6 +25,8 @@ export interface StoneActions {
   chatting: boolean;
   /** Opens the Chat panel about the open Concept, or closes it. */
   toggleChat: () => void;
+  staleDiagram: string | null;
+  dismissStaleDiagram: () => void;
   saveDiagram: (
     conceptId: string,
     occurrence: DiagramOccurrence,

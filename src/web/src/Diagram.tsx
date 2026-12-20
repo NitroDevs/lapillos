@@ -100,6 +100,7 @@ export function Diagram({
       <dialog
         ref={dialog}
         aria-label={label}
+        onCancel={(event) => event.stopPropagation()}
         onKeyDown={(event) => event.stopPropagation()}
       >
         <header>

@@ -424,12 +424,15 @@ function SavedDiagram({
           <br />
           Written by{" "}
           {[from.agent, from.provider, from.model].filter(Boolean).join(" · ")}
-          {from.personal && !from.sectionId && (
-            <>
-              <br />
-              The personal Section is gone, so this Diagram must stay personal.
-            </>
-          )}
+          {item.visibility === "personal" &&
+            from.personal &&
+            !from.sectionId && (
+              <>
+                <br />
+                The personal Section is gone, so this Diagram must stay
+                personal.
+              </>
+            )}
         </p>
       )}
     </>

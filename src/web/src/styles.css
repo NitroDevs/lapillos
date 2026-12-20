@@ -5255,3 +5255,18 @@ i.key-line.tree-cross {
   background: #e6e9e2;
   border-radius: 12px;
 }
+
+.stale-diagram {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.75rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  font: 500 0.95rem/1.4 var(--sans);
+}
+.stale-diagram button {
+  margin-left: 0.5rem;
+  color: var(--link);
+}

@@ -508,6 +508,12 @@ function CardFace({
         onPointerDown={() => (follow.current = null)}
         data-rewriting={concept.rewriting ? true : undefined}
       >
+        {actions.staleDiagram === concept.id && (
+          <div role="alert" className="stale-diagram">
+            The Section changed. Nothing was saved. Choose the Diagram again.
+            <button onClick={actions.dismissStaleDiagram}>Dismiss</button>
+          </div>
+        )}
         {concept.rewriting && (
           <p className="rewriting" role="status">
             Writing afresh: part {concept.rewriting.part + 1} of{" "}

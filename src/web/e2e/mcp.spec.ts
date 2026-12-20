@@ -502,25 +502,31 @@ test("a reader can save, revisit and unlink a Diagram without changing the Secti
   await request.delete(`/api/me/agent-tokens/${id}`);
   const base = `/api/journeys/${journey.id}`;
   await page.setViewportSize({ width: 375, height: 760 });
+  // The reader has an older copy. The live server has both fences at different offsets.
+  await page.route(
+    "**/concepts/*/sections",
+    async (route) => {
+      const response = await route.fetch();
+      const sections = await response.json();
+      sections[0].text = `Older text.\n\n${sections[0].text}`;
+      await route.fulfill({ response, json: sections });
+    },
+    { times: 1 },
+  );
   await page.goto(`/journeys/${journey.id}`);
   const save = page.getByRole("button", { name: "Save as Asset" });
   const assets = page.locator("dialog.journey-assets");
   const close = assets.getByRole("button", { name: "Close dialog" });
   await expect(save).toHaveCount(2);
+  await expect(page.getByText("Older text.")).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("before.png") });
-  await page.route(
-    "**/assets/diagrams",
-    (route) =>
-      route.fulfill({
-        status: 409,
-        json: { code: "diagramStale", message: "Choose the Diagram again." },
-      }),
-    { times: 1 },
-  );
   const reload = page.waitForResponse((r) => r.url().endsWith("/sections"));
   await save.last().click();
   await reload;
-  await expect(page.getByText("Choose the Diagram again.")).toBeVisible();
+  await expect(page.getByText("Older text.")).toHaveCount(0);
+  await expect(page.getByText(/choose the Diagram again/i)).toBeVisible();
+  // Both previews render independently after the Section changes.
+  await expect(save).toHaveCount(2);
   for (const status of [201, 200]) {
     const response = page.waitForResponse((r) =>
       r.url().endsWith("/assets/diagrams"),
@@ -538,6 +544,11 @@ test("a reader can save, revisit and unlink a Diagram without changing the Secti
       assets.getByRole("button", { name: "Expand diagram" }),
     ).toBeVisible();
     await assets.screenshot({ path: test.info().outputPath("saved.png") });
+    await assets.getByRole("button", { name: "Expand diagram" }).click();
+    await expect(assets.locator("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(assets.locator("dialog")).toBeHidden();
+    await expect(assets).toBeVisible();
     await close.click();
   }
   expect(await (await request.get(`${base}/assets`)).json()).toHaveLength(1);
