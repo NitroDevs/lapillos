@@ -33,6 +33,8 @@ browser can't read, such as an iPhone's HEIC in some browsers, is refused: save 
 - Select words in the text to explore them as a Concept of their own. Ctrl-click explores them while you keep reading.
   The words stay marked and lead to that Concept. Stones that were your idea, not the AI's, say "Yours".
 - Wheel over the text scrolls it. Wheel over the ground zooms, and dragging pans.
+- Return to a journey in the same browser and it opens as you left it. If you closed the text, the map
+  centers on the last Concept you pointed to. Otherwise you resume reading.
 - Arrow keys point, Enter opens, Esc steps back to the text and then to the whole map.
 - Backspace returns to the previous Concept, F shows the whole map, C toggles Cross-links, A toggles Age: how long ago
   you explored each Concept, in place of its summary.

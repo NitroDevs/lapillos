@@ -74,6 +74,11 @@ test("a topic is bridged to the map, and goes back to Build a bridge when the Br
   await expect(end).toBeVisible();
   await expect(page.locator(".stone[data-bridge]")).toHaveCount(before);
 
+  // Wait for the replacement Bridge to finish growing and focus its last stone.
+  await expect(end.locator("button.topic")).toBeFocused();
+  // Restore the map at the Bridge before deleting the bookmarked stone.
+  await page.reload();
+  await expect(end.locator("button.topic")).toBeFocused();
   // Removing it takes its stones away and puts the topic back in the list, leaving the map showing.
   await bar.getByRole("button", { name: "Remove bridge" }).click();
   await expect(page.locator(".stone[data-bridge]")).toHaveCount(0);
@@ -88,7 +93,8 @@ test("a topic is bridged to the map, and goes back to Build a bridge when the Br
   await page.keyboard.press("Escape");
   await expect(panel(page)).toHaveCount(0);
   await page.reload();
-  await expect(card(page).getByRole("status")).toHaveText("Reading");
+  await expect(page.locator("button.pebble")).toBeFocused();
+  await expect(card(page)).toHaveCount(0);
   await openPanel(page);
   await topics(page)
     .getByRole("button", { name: `Remove ${name}` })
@@ -264,7 +270,11 @@ test("a Bridge another tab has cemented can't be removed: the bar says why, and 
   // Meanwhile, another tab explores one of its stones.
   const other = await context.newPage();
   await other.goto(page.url());
-  await other.locator(".stone[data-bridge]").first().click();
+  // The map resumes at the far end. Fit it before choosing the first stone.
+  const firstStone = other.locator(".stone[data-bridge]").first();
+  await expect(firstStone).toBeAttached();
+  await other.keyboard.press("f");
+  await firstStone.click();
   await expect(card(other).getByRole("status")).toHaveText("Reading");
   await other.close();
 
