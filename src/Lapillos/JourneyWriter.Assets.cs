@@ -223,11 +223,18 @@ public partial class JourneyWriter
     {
         var kept = await db.Assets.Where(a => a.JourneyId == journeyId).GroupBy(_ => 1)
             .Select(g => new { Count = g.Count(), Bytes = g.Sum(a => a.Size) }).SingleOrDefaultAsync(ct);
-        // What the files take on the disk, if more than the rows say, such as when a deleted Asset's file couldn't go.
-        long all = Math.Max(await db.Assets.SumAsync(a => a.Size, ct), assets?.UsedBytes() ?? 0);
+        long all = await KeptAssetBytesAsync(db, assets, ct);
         return (kept?.Count ?? 0) < AssetLimits.MaxPerJourney && (kept?.Bytes ?? 0) + bytes <= AssetLimits.MaxJourneyBytes
             && all + bytes <= (assets?.TotalBytes ?? (AssetSettings.DefaultTotalMegabytes * 1024L * 1024));
     }
+
+    /// <summary>
+    /// What every journey's Assets take: the images' files, or what is on the disk if that is more, such as when a deleted
+    /// Asset's file couldn't go, and the Diagrams' text, which is in the database, not on the disk.
+    /// </summary>
+    private static async Task<long> KeptAssetBytesAsync(LapillosDb db, AssetStore? store, CancellationToken ct) =>
+        Math.Max(await db.Assets.Where(a => a.Text == null).SumAsync(a => a.Size, ct), store?.UsedBytes() ?? 0)
+        + await db.Assets.Where(a => a.Text != null).SumAsync(a => a.Size, ct);
 
     /// <summary>Links the Asset with a Concept of its journey. Linking it again changes nothing.</summary>
     public Task<AssetResult> LinkAssetAsync(Guid journeyId, Guid assetId, int conceptId) =>

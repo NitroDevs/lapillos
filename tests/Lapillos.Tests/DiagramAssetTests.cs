@@ -198,7 +198,27 @@ public sealed class DiagramAssetTests : IAsyncDisposable
         await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets/{personal}/visibility", new { visibility = "public" }, HttpMethod.Put);
         var shown = Assert.Single((await GetJsonAsync(anyone, $"/api/public/{token}/assets")).EnumerateArray());
         Assert.Equal((Flowchart, JsonValueKind.Null), (shown.GetProperty("text").GetString(), shown.GetProperty("reader").ValueKind));
+        // Where it was found may be a Concept the link doesn't show.
+        Assert.False(shown.TryGetProperty("derivation", out _));
         Assert.Equal(Flowchart, await anyone.GetStringAsync(shown.GetProperty("url").GetString()));
+    }
+
+    [Fact]
+    public async Task An_imported_Diagram_from_a_personal_Section_stays_personal_whatever_its_file_says()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        int section = await WriteAsync(app, id, root, Text);
+        await SetVisibilityAsync(app.Client, id, section, "personal");
+        await ExtractAsync(app.Client, id, section, MermaidFences.Find(Text)[0].At, Flowchart);
+        var file = System.Text.Json.Nodes.JsonNode.Parse(await app.Client.GetByteArrayAsync($"/api/journeys/{id}/export"))!;
+        file["assets"]![0]!["visibility"] = "public";
+
+        var imported = await app.Client.PostAsync("/api/journeys/import", new ByteArrayContent(Encoding.UTF8.GetBytes(file.ToJsonString())));
+
+        Assert.Equal(HttpStatusCode.OK, imported.StatusCode);
+        string copy = (await imported.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+        Assert.Equal("personal", (await GetJsonAsync(app.Client, $"/api/journeys/{copy}/assets"))[0].GetProperty("visibility").GetString());
     }
 
     [Fact]

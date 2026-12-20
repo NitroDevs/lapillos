@@ -375,9 +375,13 @@ Section, its Versions and the map stay exactly as they were, and no AI is asked.
   name, where it was, which Version, and the model, provider or agent that wrote that Section: who wrote it, apart from
   `reader`, who kept it. Writing the Concept afresh, bringing back an earlier Version or deleting the branch leaves it.
 - **Personal.** Like any Asset, it starts personal. One copied from a personal Section can be made public only while
-  that Section is public, and never once that Section has gone: `409` `assetPersonalSource`.
+  that Section is public, and never once that Section has gone: `409` `assetPersonalSource`. A public link shows a public
+  one without its `derivation`, which may name a Concept the link doesn't show.
+- **Room.** Its text counts toward the same limits as images, in the journey and on the server, though it is kept in the
+  database rather than on the disk.
 - **Exports** carry it with its `text` and `derivation` and no `data`, and an import takes it only if the server's
-  preview would draw it, linked again with the imported Concept and Section it came from.
+  preview would draw it, linked again with the imported Concept and Section it came from. One copied from a personal
+  Section comes in personal unless that Section comes in public.
 
 | Request | What it does |
 | --- | --- |

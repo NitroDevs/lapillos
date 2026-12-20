@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Lapillos;
 
 /// <summary>
@@ -20,7 +22,7 @@ public sealed record MermaidFence(int At, string Text);
 /// fence ends it inside the same blocks. One that its blocks, or the text, end first is not completed, and stays source.
 /// Raw HTML, which Sections never show, is read as text.
 /// </summary>
-public static class MermaidFences
+public static partial class MermaidFences
 {
     private enum Kind
     {
@@ -49,7 +51,7 @@ public static class MermaidFences
         public int Position { get; set; }
         public int Column { get; set; }
 
-        public bool Blank => Text.AsSpan(Position).IsWhiteSpace();
+        public bool Blank => SpacesAndTabs(Text.AsSpan(Position));
 
         public char Next => Position < Text.Length ? Text[Position] : '\0';
 
@@ -112,6 +114,7 @@ public static class MermaidFences
         var found = new List<MermaidFence>();
         var open = new List<Container>();
         Fence? fence = null;
+        int? html = null;
         bool paragraph = false, indentedCode = false;
 
         foreach (var (text, start, ending) in Lines(markdown))
@@ -146,6 +149,22 @@ public static class MermaidFences
 
                 // Its blocks ended before it did: it was never completed.
                 fence = null;
+            }
+
+            if (html is { } kind)
+            {
+                if (all && !(kind >= 6 && line.Blank))
+                {
+                    // An HTML block goes on, as text no fence can start in, until its end condition.
+                    if (kind < 6 && HtmlEnds(kind, line.Text.AsSpan(line.Position)))
+                    {
+                        html = null;
+                    }
+
+                    continue;
+                }
+
+                html = null;
             }
 
             if (indentedCode && all && (line.Blank || line.Indent >= 4))
@@ -192,6 +211,13 @@ public static class MermaidFences
                     continue;
                 }
 
+                if (paragraph && all && !started && SetextUnderline(line))
+                {
+                    // It makes the paragraph above a heading, which ends it.
+                    paragraph = false;
+                    break;
+                }
+
                 if (ThematicBreak(line))
                 {
                     Close(open, ref matched, ref paragraph);
@@ -221,6 +247,14 @@ public static class MermaidFences
                     Close(open, ref matched, ref paragraph);
                     paragraph = false;
                     fence = opened;
+                    break;
+                }
+
+                if (HtmlStarts(line, paragraph && !started) is { } htmlKind)
+                {
+                    Close(open, ref matched, ref paragraph);
+                    paragraph = false;
+                    html = htmlKind < 6 && HtmlEnds(htmlKind, line.Text.AsSpan(line.Position)) ? null : htmlKind;
                     break;
                 }
 
@@ -338,8 +372,10 @@ public static class MermaidFences
             return null;
         }
 
-        string language = info.Split([' ', '\t'], 2)[0];
-        return new(marker, length, indent, line.Start + line.Position, language == "mermaid");
+        // The info string's backslash escapes and character references are read as CommonMark reads them.
+        string language = System.Net.WebUtility.HtmlDecode(BackslashEscapes().Replace(info.Split([' ', '\t'], 2)[0], "$1"));
+        // The web app's renderer names the code's language by the part before any of JavaScript's whitespace.
+        return new(marker, length, indent, line.Start + line.Position, ScriptWhitespace().Split(language)[0] == "mermaid");
     }
 
     /// <summary>Whether the line is a closing fence for the open one: indented less than 4, as long or longer, then nothing.</summary>
@@ -358,7 +394,7 @@ public static class MermaidFences
             length++;
         }
 
-        return length >= fence.Length && rest[length..].IsWhiteSpace();
+        return length >= fence.Length && SpacesAndTabs(rest[length..]);
     }
 
     /// <summary>
@@ -396,7 +432,7 @@ public static class MermaidFences
             return null;
         }
 
-        if (inParagraph && (rest[width..].IsWhiteSpace() || !first))
+        if (inParagraph && (SpacesAndTabs(rest[width..]) || !first))
         {
             return null;
         }
@@ -429,6 +465,121 @@ public static class MermaidFences
 
         return count >= 3;
     }
+
+    /// <summary>Whether text holds nothing but spaces and tabs, which is all CommonMark counts as blank.</summary>
+    private static bool SpacesAndTabs(ReadOnlySpan<char> text) => !text.ContainsAnyExcept(' ', '\t');
+
+    /// <summary>A setext heading's underline: <c>=</c> or <c>-</c> repeated, then nothing but spaces and tabs.</summary>
+    private static bool SetextUnderline(Line line)
+    {
+        var rest = line.Text.AsSpan(line.Position);
+        if (rest.Length == 0 || rest[0] is not ('=' or '-'))
+        {
+            return false;
+        }
+
+        int length = 0;
+        while (length < rest.Length && rest[length] == rest[0])
+        {
+            length++;
+        }
+
+        return SpacesAndTabs(rest[length..]);
+    }
+
+    private static readonly string[] RawTags = ["script", "pre", "style", "textarea"];
+
+    private static readonly HashSet<string> BlockTags = new(
+    [
+        "address", "article", "aside", "base", "basefont", "blockquote", "body", "caption", "center", "col", "colgroup", "dd",
+        "details", "dialog", "dir", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "frame", "frameset",
+        "h1", "h2", "h3", "h4", "h5", "h6", "head", "header", "hr", "html", "iframe", "legend", "li", "link", "main", "menu",
+        "menuitem", "nav", "noframes", "ol", "optgroup", "option", "p", "param", "search", "section", "summary", "table", "tbody",
+        "td", "tfoot", "th", "thead", "title", "tr", "track", "ul",
+    ], StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Which of CommonMark's seven kinds of HTML block the line starts, or nothing. Sections never show raw HTML, but its
+    /// blocks still decide where a fence can start, as they do for the web app's parser. The seventh kind can't break into a
+    /// paragraph.
+    /// </summary>
+    private static int? HtmlStarts(Line line, bool inParagraph)
+    {
+        var rest = line.Text.AsSpan(line.Position);
+        if (rest.Length < 2 || rest[0] != '<')
+        {
+            return null;
+        }
+
+        foreach (string tag in RawTags)
+        {
+            if (rest.Length > tag.Length && rest[1..].StartsWith(tag, StringComparison.OrdinalIgnoreCase)
+                && (rest.Length == tag.Length + 1 || rest[tag.Length + 1] is ' ' or '\t' or '>'))
+            {
+                return 1;
+            }
+        }
+
+        if (rest.StartsWith("<!--"))
+        {
+            return 2;
+        }
+
+        if (rest.StartsWith("<?"))
+        {
+            return 3;
+        }
+
+        if (rest.StartsWith("<![CDATA["))
+        {
+            return 5;
+        }
+
+        if (rest[1] == '!' && rest.Length > 2 && char.IsAsciiLetter(rest[2]))
+        {
+            return 4;
+        }
+
+        int name = rest[1] == '/' ? 2 : 1;
+        int end = name;
+        while (end < rest.Length && char.IsAsciiLetterOrDigit(rest[end]))
+        {
+            end++;
+        }
+
+        if (end > name && BlockTags.Contains(rest[name..end].ToString())
+            && (end == rest.Length || rest[end] is ' ' or '\t' or '>' || rest[end..].StartsWith("/>")))
+        {
+            return 6;
+        }
+
+        return !inParagraph && CompleteTag().IsMatch(rest) ? 7 : null;
+    }
+
+    /// <summary>Whether a line holds the end of an HTML block of the first five kinds.</summary>
+    private static bool HtmlEnds(int kind, ReadOnlySpan<char> text) => kind switch
+    {
+        1 => text.Contains("</script>", StringComparison.OrdinalIgnoreCase) || text.Contains("</pre>", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("</style>", StringComparison.OrdinalIgnoreCase) || text.Contains("</textarea>", StringComparison.OrdinalIgnoreCase),
+        2 => text.Contains("-->", StringComparison.Ordinal),
+        3 => text.Contains("?>", StringComparison.Ordinal),
+        4 => text.Contains('>'),
+        _ => text.Contains("]]>", StringComparison.Ordinal),
+    };
+
+    /// <summary>A whole opening or closing tag, other than the raw ones, alone on its line.</summary>
+    [GeneratedRegex(
+        """^(?:<(?!(?:script|pre|style|textarea)\b)[A-Za-z][A-Za-z0-9-]*(?:[ \t]+[A-Za-z_:][A-Za-z0-9_.:-]*(?:[ \t]*=[ \t]*(?:[^ \t"'=<>`]+|'[^']*'|"[^"]*"))?)*[ \t]*/?>|</[A-Za-z][A-Za-z0-9-]*[ \t]*>)[ \t]*$""",
+        RegexOptions.IgnoreCase)]
+    private static partial Regex CompleteTag();
+
+    /// <summary>What JavaScript's <c>\s</c> matches.</summary>
+    [GeneratedRegex("[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+")]
+    private static partial Regex ScriptWhitespace();
+
+    /// <summary>A backslash before ASCII punctuation, which stands for that punctuation alone.</summary>
+    [GeneratedRegex("""\\([!-/:-@\[-`{-~])""")]
+    private static partial Regex BackslashEscapes();
 
     /// <summary>An ATX heading, which is a block of its own and no paragraph.</summary>
     private static bool Heading(Line line)

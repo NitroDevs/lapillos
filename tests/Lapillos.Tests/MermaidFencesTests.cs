@@ -50,6 +50,21 @@ public sealed class MermaidFencesTests
     [InlineData("```Mermaid\nflowchart LR\n```")]
     public void Other_code_is_not_a_diagram(string markdown) => Assert.Empty(Diagrams(markdown));
 
+    [Theory]
+    // An HTML block holds what looks like a fence, and the one after it is the Diagram.
+    [InlineData("<!--\n~~~mermaid\n-->\n\n~~~mermaid\nflowchart LR\nA --> B\n~~~")]
+    // A setext heading ends its paragraph, so a list after it may start at any number.
+    [InlineData("Title\n===\n2. ```mermaid\n   flowchart LR\n   A --> B\n   ```")]
+    // The info string's character references are read.
+    [InlineData("```m&#101;rmaid\nflowchart LR\nA --> B\n```")]
+    [InlineData("```mermaid\u00a0\nflowchart LR\nA --> B\n```")]
+    public void Blocks_around_a_fence_and_its_info_string_are_read_as_CommonMark_reads_them(string markdown) =>
+        Assert.Equal([Flowchart], Diagrams(markdown));
+
+    // A no-break space isn't blank, so the list item's fence ends at it, unclosed.
+    [Fact]
+    public void Only_spaces_and_tabs_are_blank() => Assert.Empty(Diagrams("- a\n\n  ```mermaid\n\u00a0\n  flowchart LR\n  ```"));
+
     [Fact]
     public void Identical_fences_are_told_apart_by_where_they_start()
     {

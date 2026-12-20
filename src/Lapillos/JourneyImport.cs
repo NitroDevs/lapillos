@@ -239,7 +239,7 @@ public static partial class JourneyImport
         }
 
         // Sections next, as they lead to Concepts anywhere on the map.
-        var sections = new Dictionary<int, Section>();
+        var sections = new Dictionary<int, Section?>();
         for (int index = 0; index < file.Concepts.Count; index++)
         {
             var part = file.Concepts[index];
@@ -256,10 +256,11 @@ public static partial class JourneyImport
                 {
                     var made = SectionFrom(section, position, concept, concepts, mayLink);
                     concept.Sections.Add(made);
-                    // What a Diagram Asset was copied from, by the Section's id in the file.
-                    if (section.Id is { } fileId)
+                    // What a Diagram Asset was copied from, by the Section's id in the file. An id two Sections share
+                    // leads to neither.
+                    if (section.Id is { } fileId && !sections.TryAdd(fileId, made))
                     {
-                        sections.TryAdd(fileId, made);
+                        sections[fileId] = null;
                     }
                 });
             }
@@ -374,7 +375,7 @@ public static partial class JourneyImport
     /// dimensions are read from its bytes again, whatever the file says. It is its importer's, as what they supplied is.
     /// </summary>
     private static JourneyAsset AssetFrom(
-        JourneyExport.AssetPart part, KnowledgeJourney journey, Dictionary<string, Concept> concepts, Dictionary<int, Section> sections,
+        JourneyExport.AssetPart part, KnowledgeJourney journey, Dictionary<string, Concept> concepts, Dictionary<int, Section?> sections,
         HashSet<string> ids)
     {
         Require(part.Id.Length is > 0 and <= 50 && ids.Add(part.Id), "An Asset has no id of its own in the file.");
@@ -428,7 +429,7 @@ public static partial class JourneyImport
     /// </summary>
     private static JourneyAsset DiagramFrom(
         JourneyExport.AssetPart part, string title, KnowledgeJourney journey, Dictionary<string, Concept> concepts,
-        Dictionary<int, Section> sections)
+        Dictionary<int, Section?> sections)
     {
         Require(part.Data is null && part.Text is { Length: > 0 and <= AssetLimits.MaxDiagramText }
             && Diagrams.Supported(part.Text.ReplaceLineEndings("\n")),
@@ -451,7 +452,7 @@ public static partial class JourneyImport
             string conceptName = Line(from.ConceptName ?? "", MapLimits.StartName, "The name of the Concept a Diagram was found in", required: true);
             fromConcept = from.ConceptId is { } conceptId ? Find(concepts, conceptId, $"The Asset \"{title}\"") : null;
             // A Section left out of the file, such as a personal one, leaves the Diagram where it is, without it.
-            fromSection = from.SectionId is { } sectionId && sections.TryGetValue(sectionId, out var found)
+            fromSection = from.SectionId is { } sectionId && sections.TryGetValue(sectionId, out var found) && found is not null
                 && fromConcept?.Sections.Contains(found) == true ? found : null;
             derivation = new(conceptName, from.At, from.Version, from.Model, from.Provider, from.Agent, Utc(from.WrittenAt), from.Personal);
         }
@@ -467,7 +468,8 @@ public static partial class JourneyImport
             Size = System.Text.Encoding.UTF8.GetByteCount(part.Text!),
             Sha256 = AssetStore.Hash(System.Text.Encoding.UTF8.GetBytes(part.Text!)),
             Text = part.Text,
-            Visibility = part.Visibility,
+            // One copied from a personal Section is public only while that Section is, as in the app.
+            Visibility = derivation is { Personal: true } && fromSection?.Visibility != Visibility.Public ? Visibility.Personal : part.Visibility,
             PersonId = journey.OwnerId,
             Reader = ReaderOf(part.Reader),
             AgentName = AgentOf(part.Agent),

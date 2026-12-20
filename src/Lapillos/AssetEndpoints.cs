@@ -96,9 +96,12 @@ public static class AssetEndpoints
                     : Results.NotFound());
     }
 
-    /// <summary>An Asset as a public link shows it: with nobody's name, and the link's own address for its file.</summary>
+    /// <summary>
+    /// An Asset as a public link shows it: with nobody's name, the link's own address for its file, and nothing of where it
+    /// was found, which may be a Concept or Section the link doesn't show.
+    /// </summary>
     private static JourneyAssetView PublicView(string token, JourneyAsset asset, IReadOnlyList<AssetUseView> uses) =>
-        JourneyAssetView.Of(asset, JourneyAssetView.PublicUrlOf(token, asset.Id), uses) with { Reader = null, Agent = null };
+        JourneyAssetView.Of(asset, JourneyAssetView.PublicUrlOf(token, asset.Id), uses) with { Reader = null, Agent = null, Derivation = null };
 
     private static async Task<IResult> UploadAsync(
         Guid id, HttpRequest request, JourneyWriter writer, CurrentPerson me, CancellationToken ct)
