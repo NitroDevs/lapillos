@@ -254,8 +254,8 @@ public partial class JourneyWriter
     /// <summary>
     /// After new writing is saved, keeps each Inline Diagram that can be kept in these Sections as a Diagram Asset, when the
     /// Person who wrote them, or whose agent did, has turned on <see cref="Person.AutomaticDiagramExtraction"/> (issue 58).
-    /// It is the same operation as Save as Asset, with no Model Call and no new Version, and a Section that is no longer
-    /// current is left alone. The writing stays as it is whatever happens here: a failure, or a journey that keeps as many
+    /// It is the same operation as Save as Asset, with no Model Call and no new Version. A Section that other writing has
+    /// since carried into an earlier Version is still kept from, as it was new writing when it was written. The writing stays as it is whatever happens here: a failure, or a journey that keeps as many
     /// Assets as it may, is logged and stops it, and each Diagram can still be kept by hand.
     /// </summary>
     /// <param name="personId">Who wrote the Sections, or whose agent did: their own choice applies, never the owner's.</param>
@@ -295,7 +295,7 @@ public partial class JourneyWriter
 
                 foreach (var fence in MermaidFences.Find(text).Where(f => Keepable(f.Text)))
                 {
-                    var result = await ExtractDiagramAsync(journeyId, personId, reader, new(sectionId, fence.At, fence.Text, CurrentOnly: true), agent);
+                    var result = await ExtractDiagramAsync(journeyId, personId, reader, new(sectionId, fence.At, fence.Text), agent);
                     if (result.Change == ExtractionChange.Full)
                     {
                         log.LogInformation("The journey {Journey} keeps as many Assets as it may, so new Diagrams weren't kept automatically", journeyId);

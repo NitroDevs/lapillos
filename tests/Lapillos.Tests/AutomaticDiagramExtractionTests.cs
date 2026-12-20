@@ -20,6 +20,7 @@ public sealed class AutomaticDiagramExtractionTests : IAsyncDisposable
 {
     private const string Flowchart = "flowchart LR\nA[Lava] --> B[Pumice]";
     private const string Fenced = $"\n\n```mermaid\n{Flowchart}\n```\n";
+    private const string Timeline = "timeline\ntitle Eruptions\n79 : Vesuvius";
 
     private readonly LogRecorder logs = new();
     private readonly List<RunningApp> apps = [];
@@ -60,7 +61,12 @@ public sealed class AutomaticDiagramExtractionTests : IAsyncDisposable
 
         var missing = await app.Client.PutAsJsonAsync(Setting, new { });
         Assert.Equal((HttpStatusCode.BadRequest, "extractionSettingInvalid"), (missing.StatusCode, await CodeAsync(missing)));
-        Assert.Equal(HttpStatusCode.BadRequest, (await app.Client.PutAsJsonAsync(Setting, new { enabled = "yes" })).StatusCode);
+        foreach (object wrong in new object[] { new { enabled = "yes" }, new { enabled = 1 }, new { enabled = (bool?)null } })
+        {
+            var refused = await app.Client.PutAsJsonAsync(Setting, wrong);
+            Assert.Equal((HttpStatusCode.BadRequest, "extractionSettingInvalid"), (refused.StatusCode, await CodeAsync(refused)));
+        }
+
         Assert.True((await SettingAsync(app.Client)).GetProperty("enabled").GetBoolean());
 
         await TurnAsync(app.Client, false);
@@ -200,6 +206,42 @@ public sealed class AutomaticDiagramExtractionTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Once_the_journey_is_full_the_rest_of_the_writings_Diagrams_wait_to_be_saved_by_hand()
+    {
+        var app = await StartAsync(new Diagrammed(new ScriptedLanguageModel(), $"{Fenced}\n```mermaid\n{Timeline}\n```\n"));
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava");
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+        var images = new List<string>();
+        for (int i = 1; i < AssetLimits.MaxPerJourney; i++)
+        {
+            images.Add(Json(await mcp.CallToolAsync("add_image", Args(new { journeyId = id, title = $"Lava {i}", data = Convert.ToBase64String(Images.Png) })))
+                .GetProperty("id").GetString()!);
+        }
+
+        await TurnAsync(app.Client, true);
+        string done = await WriteAsync(app.Client, $"/api/journeys/{id}/concepts/{root}/tellMeMore");
+
+        // The writing and its first Diagram are kept; the second didn't fit, and nothing went wrong for the reader.
+        Assert.DoesNotContain("\"type\":\"error\"", done, StringComparison.Ordinal);
+        var assets = await AssetsAsync(app.Client, id);
+        Assert.Equal(AssetLimits.MaxPerJourney, assets.Count);
+        Assert.Equal(Flowchart, assets[^1].GetProperty("text").GetString());
+        var section = (await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{id}/concepts/{root}/sections")).EnumerateArray().Last();
+        string text = section.GetProperty("text").GetString()!;
+        Assert.Contains(Timeline, text, StringComparison.Ordinal);
+
+        // Once there is room, it is saved by hand.
+        Assert.Equal(HttpStatusCode.OK, (await app.Client.DeleteAsync($"/api/journeys/{id}/assets/{images[0]}")).StatusCode);
+        var saved = await app.Client.PostAsJsonAsync($"/api/journeys/{id}/assets/diagrams", new
+        {
+            sectionId = section.GetProperty("id").GetInt32(),
+            at = MermaidFences.Find(text).Single(f => f.Text == Timeline).At,
+            text = Timeline,
+        });
+        Assert.Equal(HttpStatusCode.Created, saved.StatusCode);
+    }
+
+    [Fact]
     public async Task An_imported_journey_keeps_no_Diagram_on_its_way_in()
     {
         var app = await StartAsync();
@@ -324,11 +366,11 @@ public sealed class AutomaticDiagramExtractionTests : IAsyncDisposable
     /// The scripted model, ending each text it writes with an Inline Diagram, or failing once the Diagram is written, before
     /// the text is complete.
     /// </summary>
-    private sealed class Diagrammed(ILanguageModel inner, bool fail = false) : ILanguageModel
+    private sealed class Diagrammed(ILanguageModel inner, string tail = Fenced, bool fail = false) : ILanguageModel
     {
         public string Name => inner.Name;
 
-        public ILanguageModel ForRequest(Action<ModelUsage>? used = null) => new Diagrammed(inner.ForRequest(used), fail);
+        public ILanguageModel ForRequest(Action<ModelUsage>? used = null) => new Diagrammed(inner.ForRequest(used), tail, fail);
 
         public async IAsyncEnumerable<string> StreamTextAsync(string instructions, string input, [EnumeratorCancellation] CancellationToken ct)
         {
@@ -337,7 +379,7 @@ public sealed class AutomaticDiagramExtractionTests : IAsyncDisposable
                 yield return chunk;
             }
 
-            yield return Fenced;
+            yield return tail;
             if (fail)
             {
                 throw new LanguageModelException("The scripted model stopped.");

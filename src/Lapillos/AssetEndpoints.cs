@@ -25,12 +25,16 @@ public static class AssetEndpoints
                 JourneyEndpoints.Json));
 
         app.MapPut("/api/me/automatic-diagram-extraction", async (
-            AutomaticExtractionRequest? request, CurrentPerson me, LapillosDb db, CancellationToken ct) =>
+            System.Text.Json.JsonElement request, CurrentPerson me, LapillosDb db, CancellationToken ct) =>
         {
-            if (request is not { Enabled: { } enabled })
+            // Read by hand, so that "yes" or 1 gets the same answer as nothing.
+            if (request.ValueKind != System.Text.Json.JsonValueKind.Object || !request.TryGetProperty("enabled", out var value)
+                || value.ValueKind is not (System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False))
             {
                 return SignIn.Problem(StatusCodes.Status400BadRequest, AssetCodes.ExtractionSettingInvalid, "Say enabled: true or false.");
             }
+
+            bool enabled = value.GetBoolean();
 
             var person = await db.People.SingleAsync(p => p.Id == me.Id, ct);
             person.AutomaticDiagramExtraction = enabled;
@@ -235,9 +239,6 @@ public static class AssetEndpoints
 
     /// <summary>Whether the reader's new writing keeps its Inline Diagrams as Assets as it is written.</summary>
     public record AutomaticExtractionView(bool Enabled);
-
-    /// <param name="Enabled">Required: true or false.</param>
-    public record AutomaticExtractionRequest(bool? Enabled);
 
     /// <summary>Which Inline Diagram to keep as an Asset.</summary>
     /// <param name="SectionId">The Section's id, as the journey's view gives it.</param>

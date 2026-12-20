@@ -553,7 +553,6 @@ public partial class JourneyWriter(
         JourneyEvent last = new FinishedEvent();
         // Told from inside the model's calls, so recorded between events, and once more at the end.
         var used = new ConcurrentQueue<ModelUsage>();
-        Section? written = null;
         try
         {
             using var limit = new CancellationTokenSource(TimeLimit);
@@ -574,13 +573,19 @@ public partial class JourneyWriter(
                         break;
                     case TextCompleteEvent complete:
                         var writtenAt = DateTime.UtcNow;
-                        await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
+                        Section? added = null;
+                        if (await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
                         {
                             journey.AddSection(
                                 concept, text.ToString(), complete.Model ?? model.Name, writtenAt, complete.Sources, complete.Cited,
                                 complete.Asset, complete.Provider, complete.Media);
-                            written = concept.Sections[^1];
-                        });
+                            added = concept.Sections[^1];
+                        }) && added is { } saved)
+                        {
+                            // Kept before the reader hears it is written, so that its Diagrams are there when its text is.
+                            await KeepWrittenDiagramsAsync(journeyId, personId, [saved.Id]);
+                        }
+
                         events.TryWrite(new WrittenEvent(
                             writtenAt, complete.Wikipedia, [.. complete.Cited.Select(View.Of)],
                             complete.Asset is null ? null : View.Of(complete.Asset), complete.Zotero, complete.Model ?? model.Name,
@@ -609,12 +614,6 @@ public partial class JourneyWriter(
             last = Failed(e, request.Kind);
         }
         await RecordAsync(personId, journeyId, conceptId, request.Kind, used);
-        // A Section saved is complete, even if what came after it failed. Its Diagrams are kept before the reader hears.
-        if (written is { Id: > 0 } saved)
-        {
-            await KeepWrittenDiagramsAsync(journeyId, personId, [saved.Id]);
-        }
-
         // Free the Concept first, so that the reader can ask again as soon as they hear.
         _writing.TryRemove(conceptId, out _);
         events.TryWrite(last);
@@ -818,12 +817,14 @@ public partial class JourneyWriter(
             int version = 0;
             var refreshedAt = DateTime.UtcNow;
             List<Section> fresh = [];
-            await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
+            if (await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
             {
                 version = journey.Refresh(concept, rewritten, refreshedAt);
                 fresh = version > 0 ? [.. concept.Sections.OrderBy(s => s.Position)] : [];
-            });
-            await KeepWrittenDiagramsAsync(journeyId, personId, [.. fresh.Select(s => s.Id)]);
+            }))
+            {
+                await KeepWrittenDiagramsAsync(journeyId, personId, [.. fresh.Select(s => s.Id)]);
+            }
             last = version > 0
                 ? new RefreshedEvent(version, refreshedAt)
                 : new FailedEvent("This Concept changed while it was being written afresh, so the new text wasn't kept.");
