@@ -199,9 +199,11 @@ Its abstract, and with full text on, parts of its PDF, are Passages. The reader'
 _Avoid_: Item (Zotero's word, which also covers notes and attachments)
 
 **Asset**:
-Material kept with a Knowledge Journey that can support one or more Concepts. Today a Section can show a freely
-usable Wikipedia image and up to three recordings, films or PDFs. Lapillos keeps their URLs, authors and licences.
-[ADR 0024](docs/adr/0024-diagrams-and-journey-assets.md) describes planned support for supplied and extracted Assets.
+Material kept with a Knowledge Journey that can support one or more Concepts. A Section can show a freely usable
+Wikipedia image and up to three recordings, films or PDFs, of which Lapillos keeps the URLs, authors and licences. A
+journey also keeps the images readers and agents supply, files and all, each linked with any of its Concepts by an
+Association, and personal until its owner makes one public. [ADR 0024](docs/adr/0024-diagrams-and-journey-assets.md)
+describes the rest of supplied and extracted Assets.
 
 **Diagram**:
 A visual explanation defined in a language such as Mermaid. An **Inline Diagram** is written directly in a Section.

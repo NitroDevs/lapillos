@@ -22,6 +22,17 @@
           "MimeTypes": "2.5.2"
         }
       },
+      "Meziantou.Framework.Mermaid": {
+        "type": "Direct",
+        "requested": "[1.0.14, )",
+        "resolved": "1.0.14",
+        "contentHash": "Cab2OFJ4uwXpxHCBc4G8xFtj5dLidjXXsER0MXemPlwaaZSueNEXaSuH4Ts1nU196dOpRjjTKBAxo7Ee9xx8oA==",
+        "dependencies": {
+          "Meziantou.Framework.Charts": "1.0.11",
+          "Meziantou.Framework.Diagrams": "1.0.9",
+          "Meziantou.Framework.Yaml": "2.0.21"
+        }
+      },
       "Microsoft.Bcl.Cryptography": {
         "type": "Direct",
         "requested": "[11.0.1, )",
@@ -153,6 +164,60 @@
         "type": "Transitive",
         "resolved": "3.0.10",
         "contentHash": "yZIhtw8sYuvsONzQbZxWpR60tMWYHXoo0DL6nyOqSFiU5POjBTSEyWFpTQtJEZuy+oqiYTXKXY/Mjx7KnqIQFw=="
+      },
+      "Meziantou.Framework.Charts": {
+        "type": "Transitive",
+        "resolved": "1.0.11",
+        "contentHash": "HVH3ErM8xAvT4MZNOTbGo2G/cP0z+fluBCuEsT//aM36tSr+yUvJGmTg05x8FZzL2IlL0w8DATDW8VyXcrpEeA==",
+        "dependencies": {
+          "Meziantou.Framework.Geo": "1.0.7",
+          "Meziantou.Framework.VectorGraphics": "1.0.8"
+        }
+      },
+      "Meziantou.Framework.Diagrams": {
+        "type": "Transitive",
+        "resolved": "1.0.9",
+        "contentHash": "bK+k4BWo9FO7mtwQYho2zGXmQSRMJ4kVeM4fygw/lnEs8jqbPif39B53swgcr2M69wgv1NI7lq6e90k9QpwOFw==",
+        "dependencies": {
+          "Meziantou.Framework.VectorGraphics": "1.0.8"
+        }
+      },
+      "Meziantou.Framework.Fonts": {
+        "type": "Transitive",
+        "resolved": "1.0.17",
+        "contentHash": "eepE9LKlB834hiy33AgwaVBnZx1/m3PEKPoYKxbXy8dfg9w4P8shLkDfNvHtOSXdpuib8ze6TgGpUmxtc1Q1Kg==",
+        "dependencies": {
+          "Meziantou.Framework.Hashing": "1.0.5",
+          "Meziantou.Framework.Unicode": "2.0.19"
+        }
+      },
+      "Meziantou.Framework.Geo": {
+        "type": "Transitive",
+        "resolved": "1.0.7",
+        "contentHash": "cmQdRc6YiK+ZtJBRh7pn7swCx+/eCgLHkDoWSqt2zdArFuscW3sHcXRQTZ0MjujpF+mRJQsG30zSucfilyzxtA=="
+      },
+      "Meziantou.Framework.Hashing": {
+        "type": "Transitive",
+        "resolved": "1.0.5",
+        "contentHash": "OYMP37vKvxtvWU/rWUm3YQDFUVdl/749B9I2Jt7r+lW2SRvg7XKHIA87VHLwFZxQed7hfKRIL93l5vesUZaalg=="
+      },
+      "Meziantou.Framework.Unicode": {
+        "type": "Transitive",
+        "resolved": "2.0.19",
+        "contentHash": "1Wne0PAvY+TcZ5d8W2D106LSdhfTVJPgIZN73i+m869Jd1ir/1wbHz7Y10Zh1pmmQHdrI+gSv1qE6gBckqkvrg=="
+      },
+      "Meziantou.Framework.VectorGraphics": {
+        "type": "Transitive",
+        "resolved": "1.0.8",
+        "contentHash": "3/xkcNKtITG7tBgmjkQvoIh9rxPjusmyP1jUwVJ1oKPeWHNzXtWUEEIPAbIxyu4Fz8tVSxkW5erEEtlJOMDQxw==",
+        "dependencies": {
+          "Meziantou.Framework.Fonts": "1.0.17"
+        }
+      },
+      "Meziantou.Framework.Yaml": {
+        "type": "Transitive",
+        "resolved": "2.0.21",
+        "contentHash": "8StJSreqgMSf6mBvHvYPa6mj6O7+vL7Sdl5mU8kWWaorjPoRAhYo+Bs54+RfRiJP5LYhGChADR+flCiQzfZk0A=="
       },
       "Microsoft.Build.Framework": {
         "type": "Transitive",

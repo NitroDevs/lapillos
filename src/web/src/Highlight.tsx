@@ -18,10 +18,13 @@ interface Highlighted {
 /** What the button needs below the words, the fade at the bottom of the text included. */
 const ROOM = 100;
 
+/** What is on screen but not in the Markdown: who wrote a Section, citations, notes, and a diagram's controls and viewer. */
+const NOT_TEXT = ".section-marks, .cite, .note, button, summary, dialog";
+
 /** A copy of what a range holds, without what is not part of the text. */
 function readable(range: Range): DocumentFragment {
   const text = range.cloneContents();
-  text.querySelectorAll(".cite, .note, button").forEach((e) => e.remove());
+  text.querySelectorAll(NOT_TEXT).forEach((e) => e.remove());
   return text;
 }
 
@@ -35,7 +38,7 @@ function highlightIn(body: HTMLElement): Highlighted | null {
       ? range.startContainer
       : range.startContainer.parentElement;
   const section = first?.closest(".text > section");
-  if (!section || !body.contains(section) || first!.closest(".note, button"))
+  if (!section || !body.contains(section) || first!.closest(NOT_TEXT))
     return null;
   // Selecting a whole paragraph often ends at the start of whatever comes after it.
   if (!section.contains(range.endContainer))

@@ -2097,6 +2097,19 @@ export async function* readLines(
   }
 }
 
+export async function diagramPreview(
+  text: string,
+  signal: AbortSignal,
+): Promise<string | null> {
+  const response = await send("/api/diagrams", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+    signal,
+  });
+  return response.ok ? response.json() : null;
+}
+
 export interface PersonOverviewView {
   timeZone: string;
   journeys: {

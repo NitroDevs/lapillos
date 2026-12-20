@@ -16,7 +16,7 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261216032134_BridgesBetweenConcepts";
+    public override string LastMigrationId => "20261220055255_Version30";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -67,6 +67,31 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("AgentTokens");
+            });
+
+        modelBuilder.Entity("Lapillos.Association", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("AssetId")
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("ConceptId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ConceptId");
+
+                b.HasIndex("AssetId", "ConceptId")
+                    .IsUnique();
+
+                b.ToTable("Associations");
             });
 
         modelBuilder.Entity("Lapillos.Bridge", b =>
@@ -406,6 +431,76 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                 b.HasIndex("UsedById");
 
                 b.ToTable("Invites");
+            });
+
+        modelBuilder.Entity("Lapillos.JourneyAsset", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("AddedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("AgentName")
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("Height")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("JourneyId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("MediaType")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Origin")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("PersonId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Reader")
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Sha256")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("Size")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Visibility")
+                    .IsRequired()
+                    .HasMaxLength(10)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("Width")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("JourneyId");
+
+                b.HasIndex("PersonId");
+
+                b.ToTable("JourneyAssets");
             });
 
         modelBuilder.Entity("Lapillos.JourneyLink", b =>
@@ -1032,6 +1127,23 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("Lapillos.Association", b =>
+            {
+                b.HasOne("Lapillos.JourneyAsset", null)
+                    .WithMany("Associations")
+                    .HasForeignKey("AssetId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Lapillos.Concept", "Concept")
+                    .WithMany()
+                    .HasForeignKey("ConceptId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Concept");
+            });
+
         modelBuilder.Entity("Lapillos.Bridge", b =>
             {
                 b.HasOne("Lapillos.Concept", "From")
@@ -1179,6 +1291,21 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("UsedById")
                     .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("Lapillos.JourneyAsset", b =>
+            {
+                b.HasOne("Lapillos.KnowledgeJourney", null)
+                    .WithMany("Assets")
+                    .HasForeignKey("JourneyId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Lapillos.Person", null)
+                    .WithMany()
+                    .HasForeignKey("PersonId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Lapillos.JourneyLink", b =>
@@ -1515,8 +1642,15 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                 b.Navigation("Sections");
             });
 
+        modelBuilder.Entity("Lapillos.JourneyAsset", b =>
+            {
+                b.Navigation("Associations");
+            });
+
         modelBuilder.Entity("Lapillos.KnowledgeJourney", b =>
             {
+                b.Navigation("Assets");
+
                 b.Navigation("Bridges");
 
                 b.Navigation("Concepts");

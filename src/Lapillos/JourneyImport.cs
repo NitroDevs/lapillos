@@ -328,12 +328,86 @@ public static partial class JourneyImport
             Collect(problems, "$.journey.lastReadConceptId", () => lastRead = Find(concepts, id, "Where reading stopped"));
         }
 
+        var assets = file.Assets ?? [];
+        Require(assets.Count <= AssetLimits.MaxPerJourney, $"A journey has at most {AssetLimits.MaxPerJourney} Assets.");
+        var assetIds = new HashSet<string>(StringComparer.Ordinal);
+        long assetBytes = 0;
+        for (int index = 0; index < assets.Count; index++)
+        {
+            var part = assets[index];
+            Collect(problems, $"$.assets[{index}]", () =>
+            {
+                Require(part is not null, "An Asset in the file is empty.");
+                if (part!.Data is null)
+                {
+                    // Its file was missing where it was exported, as the file says: nothing to keep.
+                    return;
+                }
+
+                var asset = AssetFrom(part, journey, concepts, assetIds);
+                assetBytes += asset.Size;
+                Require(assetBytes <= AssetLimits.MaxJourneyBytes,
+                    $"A journey's Assets are at most {AssetLimits.MaxJourneyBytes / 1024 / 1024} MB together.");
+                journey.Assets.Add(asset);
+            });
+        }
+
         if (problems.Count > 0)
         {
             throw new ImportException(problems[0].Message, problems[0].Path) { Problems = problems };
         }
 
         return (journey, lastRead);
+    }
+
+    /// <summary>
+    /// An Asset from the file, taken only if its file is an image the server would take itself: its kind, size and
+    /// dimensions are read from its bytes again, whatever the file says. It is its importer's, as what they supplied is.
+    /// </summary>
+    private static JourneyAsset AssetFrom(
+        JourneyExport.AssetPart part, KnowledgeJourney journey, Dictionary<string, Concept> concepts, HashSet<string> ids)
+    {
+        Require(part.Id.Length is > 0 and <= 50 && ids.Add(part.Id), "An Asset has no id of its own in the file.");
+        string title = Line(part.Title ?? "", AssetLimits.Title, "An Asset's title", required: true);
+        Require(part.Kind == AssetKind.Image && Enum.IsDefined(part.Origin) && Enum.IsDefined(part.Visibility),
+            $"The Asset \"{title}\" is of a kind, origin or visibility Lapillos doesn't know.");
+        Require((part.Data?.Length ?? 0) is > 0 and <= (AssetLimits.MaxBytes + 2) / 3 * 4,
+            $"The Asset \"{title}\" has no image, or one larger than {AssetLimits.MaxBytes / 1024 / 1024} MB.");
+        byte[] bytes = new byte[part.Data!.Length * 3 / 4];
+        Require(Convert.TryFromBase64String(part.Data, bytes, out int written), $"The image of the Asset \"{title}\" isn't base64.");
+        bytes = bytes[..written];
+        var image = ImageCheck.Read(bytes);
+        Require(image is not null, $"The image of the Asset \"{title}\" isn't a JPEG, PNG, GIF or WebP image Lapillos can keep.");
+        var linked = new HashSet<Concept>();
+        foreach (string? conceptId in part.ConceptIds ?? [])
+        {
+            Require(conceptId is not null, $"The Asset \"{title}\" supports a Concept with no id.");
+            Require(linked.Add(Find(concepts, conceptId!, $"The Asset \"{title}\"")), $"The Asset \"{title}\" supports a Concept twice.");
+        }
+
+        var added = Utc(part.AddedAt);
+        return new JourneyAsset
+        {
+            JourneyId = journey.Id,
+            Kind = part.Kind,
+            Origin = part.Origin,
+            Title = title,
+            MediaType = image!.MediaType,
+            Width = image.Width,
+            Height = image.Height,
+            Size = bytes.Length,
+            Sha256 = AssetStore.Hash(bytes),
+            Visibility = part.Visibility,
+            PersonId = journey.OwnerId,
+            Reader = ReaderOf(part.Reader),
+            // As a token's name was taken when it was made, which is all it was checked against then.
+            AgentName = Readers.Tidy(new string([.. (part.Agent ?? "").Where(c => !char.IsControl(c))])) is { } agent
+                ? agent[..Math.Min(agent.Length, AgentTokenLimits.MaxName)]
+                : null,
+            AddedAt = added,
+            Associations = [.. linked.Select(c => new Association { Concept = c, CreatedAt = added })],
+            Content = bytes,
+        };
     }
 
     /// <summary>

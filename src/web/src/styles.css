@@ -4950,6 +4950,91 @@ i.key-line.tree-cross {
   background: none;
 }
 
+.inline-diagram {
+  font: 0.875rem/1.4 var(--sans);
+  margin: 1rem 0;
+  min-width: 0;
+}
+.inline-diagram > button {
+  display: grid;
+  justify-items: center;
+  width: 100%;
+  gap: 0.875rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.875rem;
+  background: var(--paper);
+  color: var(--ink-soft);
+  cursor: zoom-in;
+}
+.inline-diagram > button:hover {
+  border-color: var(--basalt);
+}
+.inline-diagram > button span {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  border-top: 1px solid var(--ash);
+  padding-top: 0.6rem;
+}
+.inline-diagram strong {
+  font: 600 1rem var(--serif);
+  color: var(--ink);
+}
+.inline-diagram details {
+  margin-top: 0.4rem;
+}
+.inline-diagram > button img {
+  max-width: 100%;
+  min-width: 0;
+  max-height: 18rem;
+  object-fit: contain;
+}
+.inline-diagram summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+.inline-diagram pre {
+  overflow: auto;
+}
+.inline-diagram dialog {
+  max-width: 94vw;
+  max-height: 92dvh;
+  padding: 0;
+  border: none;
+  border-radius: 1.25rem;
+  background: var(--paper);
+  color: var(--ink);
+}
+.inline-diagram dialog::backdrop {
+  background: rgb(12 24 22 / 60%);
+}
+.inline-diagram dialog header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 2rem;
+  padding: 0.7rem 1rem;
+  border-bottom: 1px solid var(--ash);
+}
+.inline-diagram dialog button {
+  color: var(--ink-soft);
+  background: var(--paper);
+  cursor: pointer;
+}
+.inline-diagram dialog div {
+  overflow: auto;
+  max-height: 75dvh;
+}
+.inline-diagram dialog img {
+  min-width: min(32rem, 90vw);
+  display: block;
+  max-width: none;
+  max-height: none;
+}
+
 .person-overview {
   overflow-wrap: anywhere;
 }

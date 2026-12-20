@@ -275,8 +275,8 @@ public sealed class JourneyImportTests : IDisposable
     }
 
     [Theory]
-    [InlineData(30, "exported by a newer version of Lapillos, in a file of version 30. This version of Lapillos reads journey files of version 5 to 29, so update it first.")]
-    [InlineData(4, "exported by an older version of Lapillos, in a file of version 4. This version of Lapillos reads journey files of version 5 to 29.")]
+    [InlineData(31, "exported by a newer version of Lapillos, in a file of version 31. This version of Lapillos reads journey files of version 5 to 30, so update it first.")]
+    [InlineData(4, "exported by an older version of Lapillos, in a file of version 4. This version of Lapillos reads journey files of version 5 to 30.")]
     public void A_version_this_build_cant_read_says_which_it_can(int version, string message)
     {
         var refused = Assert.Throws<ImportException>(() =>

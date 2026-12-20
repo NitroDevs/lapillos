@@ -77,19 +77,19 @@ To change what is stored, add a migration of its own for the new version:
 
 ```powershell
 dotnet tool restore
-dotnet ef migrations add Version30 --project src/Lapillos -- --LanguageModel Scripted
+dotnet ef migrations add Version31 --project src/Lapillos -- --LanguageModel Scripted
 ```
 
-Then, for version 30 (29 was `BridgesBetweenConcepts` and `Upgrade28To29`):
+Then, for version 31 (30 was `Version30` and `Upgrade29To30`):
 
 1. Raise `DataVersion.Current`.
-2. Add the step from the version before, as `src/Lapillos/Upgrades/Upgrade29To30.cs`, a `DatabaseStep` whose `From` is
-   29, and list it in `DatabaseUpgrades.BuiltIn`. Its `RunAsync` runs the migration's SQL with
-   `MigrateAsync(connection, transaction, "Version30", ct)`, and moves or fills data with plain SQL around it. It never
+2. Add the step from the version before, as `src/Lapillos/Upgrades/Upgrade30To31.cs`, a `DatabaseStep` whose `From` is
+   30, and list it in `DatabaseUpgrades.BuiltIn`. Its `RunAsync` runs the migration's SQL with
+   `MigrateAsync(connection, transaction, "Version31", ct)`, and moves or fills data with plain SQL around it. It never
    uses `LapillosDb`, which is the newest model, not the one of its versions. It runs in a transaction with foreign
    keys off, and fails if it leaves a row pointing at one that isn't there.
 3. Add the new version to `Layouts` in `DatabaseVersionTests` with the hash the test gives.
-4. Run the tests: one writes `tests/Lapillos.Tests/Databases/v30.sql`, the database of the version before upgraded,
+4. Run the tests: one writes `tests/Lapillos.Tests/Databases/v31.sql`, the database of the version before upgraded,
    and fails once, asking you to look at it. Add rows for what is new, so that the next upgrade carries them.
 
 The tests fail until all four are done: one checks that each version from 28 has a step, and one upgrades each kept
