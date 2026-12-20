@@ -734,6 +734,50 @@ public sealed class McpServerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_Diagram_kept_is_found_again_once_its_Section_is_carried_into_a_new_Version()
+    {
+        var app = await StartAsync();
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+        object diagram = new { text = $"```mermaid\n{Flowchart}\n```", model = "claude-opus", visibility = "public" };
+        object other = new { text = "Lava cools into basalt.", model = "claude-opus", visibility = "public" };
+        int first = Json(await mcp.CallToolAsync("add_section", Args(new { journeyId = id, conceptId = root, section = diagram })))
+            .GetProperty("section").GetProperty("id").GetInt32();
+        int second = Json(await mcp.CallToolAsync("add_section", Args(new { journeyId = id, conceptId = root, section = other })))
+            .GetProperty("section").GetProperty("id").GetInt32();
+        string kept = Json(await mcp.CallToolAsync("extract_diagrams", Args(new { journeyId = id, conceptId = root })))
+            .GetProperty("diagrams")[0].GetProperty("asset").GetProperty("id").GetString()!;
+
+        // Revising the other Section carries this one, unchanged, into the new Version under a new id.
+        Json(await mcp.CallToolAsync("revise_section", Args(new { journeyId = id, sectionId = second, section = other })));
+        var listed = Json(await mcp.CallToolAsync("list_diagrams", Args(new { journeyId = id, conceptId = root })))[0];
+        int carried = listed.GetProperty("sectionId").GetInt32();
+        Assert.NotEqual(first, carried);
+        Assert.Equal(kept, listed.GetProperty("assetId").GetString());
+
+        var again = Json(await mcp.CallToolAsync("extract_diagrams", Args(new { journeyId = id, conceptId = root })));
+        Assert.Equal(("alreadySaved", kept), (again.GetProperty("diagrams")[0].GetProperty("status").GetString(),
+            again.GetProperty("diagrams")[0].GetProperty("asset").GetProperty("id").GetString()));
+        var byHand = await app.Client.PostAsJsonAsync($"/api/journeys/{id}/assets/diagrams", new
+        {
+            sectionId = carried,
+            at = listed.GetProperty("at").GetInt32(),
+            text = Flowchart,
+        });
+        Assert.Equal(HttpStatusCode.OK, byHand.StatusCode);
+        Assert.Single((await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets")).EnumerateArray());
+        // Where it was first found stays as it was.
+        Assert.Equal(first, (await byHand.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("derivation").GetProperty("sectionId").GetInt32());
+
+        // Written afresh, the text is new, and its Diagram is another occurrence.
+        var refreshed = await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/refresh", null);
+        Assert.Contains("\"type\":\"refreshed\"", await refreshed.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            Json(await mcp.CallToolAsync("list_diagrams", Args(new { journeyId = id, conceptId = root }))).EnumerateArray(),
+            d => d.TryGetProperty("assetId", out _));
+    }
+
+    [Fact]
     public async Task An_agent_keeps_Diagrams_only_where_its_Person_may_change_the_journey()
     {
         var app = await StartSignedInAsync();

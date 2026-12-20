@@ -80,9 +80,11 @@ public static partial class AgentAssetTools
         }
 
         var page = found.Skip(Math.Max(0, skip)).Take(MaxListed).ToList();
-        var kept = await KeptDiagramsAsync(db, journeyId, page, me, ct);
+        int concept = JourneyEndpoints.IdOf(conceptId);
+        var kept = await KeptDiagramsAsync(db, journeyId, concept, page, me, ct);
+        var copies = await SectionCopies.OfConceptAsync(db, concept, ct);
         return AgentTools.Answer(
-            page.Select(d => View(conceptId, d, kept)).ToList(),
+            page.Select(d => View(conceptId, d, kept, copies)).ToList(),
             JourneyEndpoints.Json);
     }
 
@@ -188,16 +190,20 @@ public static partial class AgentAssetTools
         return [.. sections.SelectMany(s => MermaidFences.Find(s.Text, ct).Select(f => new FoundDiagram(s.Id, f)))];
     }
 
-    /// <summary>The Diagram Assets these occurrences became, by Section, where the fence starts and its text's hash, that this token may read.</summary>
+    /// <summary>
+    /// The Diagram Assets these occurrences of one Concept became, that this token may read, by the Section (as
+    /// <see cref="SectionCopies"/> groups its copies), where the fence starts and its text's hash.
+    /// </summary>
     private static async Task<Dictionary<(int, int, string), Guid>> KeptDiagramsAsync(
-        LapillosDb db, Guid journeyId, List<FoundDiagram> found, AgentCaller me, CancellationToken ct)
+        LapillosDb db, Guid journeyId, int conceptId, List<FoundDiagram> found, AgentCaller me, CancellationToken ct)
     {
-        var sections = found.Select(d => d.SectionId).Distinct().ToList();
-        if (sections.Count == 0)
+        if (found.Count == 0)
         {
             return [];
         }
 
+        var copies = await SectionCopies.OfConceptAsync(db, conceptId, ct);
+        var sections = found.SelectMany(d => copies.With(d.SectionId)).Distinct().ToList();
         var kept = await db.Assets.AsNoTracking()
             .Where(a => a.JourneyId == journeyId && a.Kind == AssetKind.Diagram && a.FromSectionId != null && sections.Contains(a.FromSectionId.Value))
             .Where(a => me.IncludesPersonal || a.Visibility == Visibility.Public)
@@ -208,7 +214,7 @@ public static partial class AgentAssetTools
         var byOccurrence = new Dictionary<(int, int, string), Guid>();
         foreach (var a in kept)
         {
-            byOccurrence.TryAdd((a.Section, a.At, a.Sha256), a.Id);
+            byOccurrence.TryAdd((copies.Of(a.Section), a.At, a.Sha256), a.Id);
         }
 
         return byOccurrence;
@@ -219,13 +225,13 @@ public static partial class AgentAssetTools
     /// <summary>Whether the app draws it and keeps it: within the limit as it stands, as the writer and an import check it.</summary>
     private static bool Supported(string text) => JourneyWriter.Keepable(text);
 
-    private static InlineDiagramView View(string conceptId, FoundDiagram d, Dictionary<(int, int, string), Guid> kept)
+    private static InlineDiagramView View(string conceptId, FoundDiagram d, Dictionary<(int, int, string), Guid> kept, SectionCopies copies)
     {
         bool drawn = Supported(d.Fence.Text);
         return new(
             conceptId, d.SectionId, d.Fence.At, drawn ? DiagramTitles.KindOf(d.Fence.Text) : null, drawn,
             d.Fence.Text.Length <= AssetLimits.MaxDiagramText ? d.Fence.Text : null,
-            kept.TryGetValue((d.SectionId, d.Fence.At, Hash(d.Fence.Text)), out var asset) ? asset : null);
+            kept.TryGetValue((copies.Of(d.SectionId), d.Fence.At, Hash(d.Fence.Text)), out var asset) ? asset : null);
     }
 
     /// <summary>Every problem with the Diagrams an agent named, each at its JSON path.</summary>

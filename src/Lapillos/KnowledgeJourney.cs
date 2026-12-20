@@ -521,6 +521,7 @@ public partial class KnowledgeJourney
                 Asset = part.Asset,
                 Media = [.. part.Media ?? []],
                 Topic = earlier[position].Topic,
+                CarriedFromId = part.CarriedFrom,
             });
         }
         UpdatedAt = now;
@@ -879,6 +880,13 @@ public class Section(int position, string text, string model, DateTime writtenAt
     public Concept? Topic { get; set; }
     /// <summary>Personal keeps it off a public link, with its Passages.</summary>
     public Visibility Visibility { get; set; }
+
+    /// <summary>
+    /// The Section of the Concept's earlier text that this one is, carried unchanged into a new Version beside one written
+    /// again (issue 91), so that what was kept from it, such as a Diagram, is found from this one too. Empty for text
+    /// written, imported or written afresh. Not a foreign key: it is only ever looked for among the Concept's own Sections.
+    /// </summary>
+    public int? CarriedFromId { get; init; }
     /// <summary>The agent that wrote it, when <see cref="Model"/> is what the agent said it was. Empty for the app's model.</summary>
     public AgentWriter? Agent
     {
@@ -896,15 +904,16 @@ public class Section(int position, string text, string model, DateTime writtenAt
 }
 
 /// <summary>One Section of a Concept's text, written afresh but not yet saved.</summary>
+/// <param name="CarriedFrom">The Section this one is, unchanged, when it is carried into the new Version as it was.</param>
 public record RewrittenSection(
     string Text, string Model, string? Provider, DateTime WrittenAt, IReadOnlyList<SectionSource> Sources,
     IReadOnlyList<Passage> Cited, Asset? Asset, IReadOnlyList<Asset>? Media = null, AgentWriter? Agent = null,
-    Visibility? Visibility = null)
+    Visibility? Visibility = null, int? CarriedFrom = null)
 {
     /// <summary>A Section as it is, to keep beside one written afresh, with copies of what it holds.</summary>
     public static RewrittenSection Kept(Section s) => new(
         s.Text, s.Model, s.Provider, s.WrittenAt, [.. s.Sources.Select(x => x with { })], [.. s.Passages.OrderBy(p => p.Number).Select(p => p.Numbered(p.Number))],
-        s.Asset?.Copy(), [.. s.Media.Select(m => m.Copy())], s.Agent, s.Visibility);
+        s.Asset?.Copy(), [.. s.Media.Select(m => m.Copy())], s.Agent, s.Visibility, s.Id);
 }
 
 /// <summary>What one Source gave one Section.</summary>

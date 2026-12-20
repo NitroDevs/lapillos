@@ -37,9 +37,10 @@ public static class DataVersion
     /// in the database and in its file. Version 30 keeps Assets with a journey, each linked with the Concepts it supports
     /// (ADR 0024), in the database and in its file. Version 31 keeps Diagram Assets, with their Mermaid text and where each
     /// was found, in the database and in its file. Version 32 keeps each Person's choice to keep their Inline Diagrams as
-    /// Diagram Assets as they write, in the database only.
+    /// Diagram Assets as they write, in the database only. Version 33 keeps which Section each was carried from, unchanged,
+    /// into a new Version, in the database only.
     /// </summary>
-    public const int Current = 32;
+    public const int Current = 33;
 }
 
 /// <summary>Why the server can't use the database it found.</summary>

@@ -20,6 +20,57 @@ public enum AssetChange
     PersonalSource,
 }
 
+/// <summary>
+/// Which of a Concept's Sections are the same Section, carried unchanged from one Version into the next (issue 91): what
+/// was kept from one of them, such as a Diagram, is found from each.
+/// </summary>
+public sealed class SectionCopies
+{
+    private readonly Dictionary<int, int> root;
+
+    private SectionCopies(Dictionary<int, int> root) => this.root = root;
+
+    /// <summary>The Concept's Sections, current and of earlier Versions, grouped by the Section each was carried from.</summary>
+    public static async Task<SectionCopies> OfConceptAsync(LapillosDb db, int conceptId, CancellationToken ct = default)
+    {
+        var sections = await db.Set<Section>().AsNoTracking()
+            .Where(s => EF.Property<int?>(s, "ConceptId") == conceptId || EF.Property<int?>(s, "EarlierConceptId") == conceptId)
+            .Select(s => new { s.Id, s.CarriedFromId }).ToListAsync(ct);
+        var parent = sections.ToDictionary(s => s.Id, s => s.Id);
+        int Find(int id)
+        {
+            while (parent[id] != id)
+            {
+                parent[id] = parent[parent[id]];
+                id = parent[id];
+            }
+
+            return id;
+        }
+
+        foreach (var s in sections)
+        {
+            // One carried from a Section the Concept no longer has stands alone.
+            if (s.CarriedFromId is { } from && parent.ContainsKey(from))
+            {
+                parent[Find(s.Id)] = Find(from);
+            }
+        }
+
+        return new(sections.ToDictionary(s => s.Id, s => Find(s.Id)));
+    }
+
+    /// <summary>The same Section for every copy of it: a Section the Concept doesn't have is its own.</summary>
+    public int Of(int sectionId) => root.TryGetValue(sectionId, out int found) ? found : sectionId;
+
+    /// <summary>The Section and every copy of it.</summary>
+    public List<int> With(int sectionId)
+    {
+        int of = Of(sectionId);
+        return [.. root.Where(r => r.Value == of).Select(r => r.Key).Append(sectionId).Distinct()];
+    }
+}
+
 /// <summary>What became of a request to keep an Inline Diagram as an Asset.</summary>
 public enum ExtractionChange
 {
@@ -195,8 +246,10 @@ public partial class JourneyWriter
             }
 
             string hash = AssetStore.Hash(System.Text.Encoding.UTF8.GetBytes(fence.Text));
+            // The same Section carried unchanged into other Versions holds the same occurrence (issue 91).
+            var copies = (await SectionCopies.OfConceptAsync(db, concept.Id, ct)).With(section.Id);
             var kept = await db.Assets.Where(a => a.JourneyId == journeyId && a.Kind == AssetKind.Diagram
-                    && a.FromSectionId == section.Id && a.Derivation!.At == fence.At && a.Sha256 == hash)
+                    && a.FromSectionId != null && copies.Contains(a.FromSectionId.Value) && a.Derivation!.At == fence.At && a.Sha256 == hash)
                 .OrderBy(a => a.AddedAt).ThenBy(a => a.Id).Select(a => a.Id).FirstOrDefaultAsync(ct);
             if (kept != Guid.Empty)
             {
