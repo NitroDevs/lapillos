@@ -250,7 +250,7 @@ public sealed class JourneyAssetTests : IAsyncDisposable
         using (var document = JsonDocument.Parse(file))
         {
             var assets = document.RootElement.GetProperty("assets");
-            Assert.Equal(30, document.RootElement.GetProperty("version").GetInt32());
+            Assert.Equal(31, document.RootElement.GetProperty("version").GetInt32());
             Assert.Equal(["Night flow", "Cooled flow"], assets.EnumerateArray().Select(a => a.GetProperty("title").GetString()));
             Assert.Equal(Images.Gif, Convert.FromBase64String(assets[0].GetProperty("data").GetString()!));
             Assert.Equal(2, assets[0].GetProperty("conceptIds").GetArrayLength());

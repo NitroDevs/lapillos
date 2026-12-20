@@ -929,6 +929,11 @@ public enum AssetKind
     Video,
     /// <summary>A document such as a PDF, opened in a tab of its own.</summary>
     Document,
+    /// <summary>
+    /// A Diagram kept with a journey as an Asset, defined by its Mermaid text, which the web app shows through the server's
+    /// preview.
+    /// </summary>
+    Diagram,
 }
 
 /// <summary>

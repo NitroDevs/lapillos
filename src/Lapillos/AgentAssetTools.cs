@@ -44,7 +44,7 @@ public static class AgentAssetTools
     }
 
     [McpServerTool(Name = "get_asset", ReadOnly = true, Idempotent = true)]
-    [Description("One Asset: what it is and the Concepts it supports, then the image itself.")]
+    [Description("One Asset: what it is and the Concepts it supports, then the image itself. A Diagram's Mermaid text is in what it is, as text.")]
     public static async Task<CallToolResult> GetAsset(
         IHttpContextAccessor accessor, AssetStore store,
         [Description(Journey)] Guid journeyId,
@@ -57,23 +57,27 @@ public static class AgentAssetTools
             return refused;
         }
 
-        if (await JourneyWriter.FindAssetAsync(AgentTools.Db(http), journeyId, assetId) is not { } asset || !Shows(me, asset)
-            || await store.ReadAsync(journeyId, assetId, ct) is not { } bytes)
+        if (await JourneyWriter.FindAssetAsync(AgentTools.Db(http), journeyId, assetId) is not { } asset || !Shows(me, asset))
         {
             return AgentTools.NotFound();
         }
 
-        return new()
+        var described = new TextContentBlock
         {
-            Content =
-            [
-                new TextContentBlock
-                {
-                    Text = JsonSerializer.Serialize(JourneyAssetView.Of(asset, JourneyAssetView.UrlOf(journeyId, asset.Id)), JourneyEndpoints.Json),
-                },
-                ImageContentBlock.FromBytes(bytes, asset.MediaType),
-            ],
+            Text = JsonSerializer.Serialize(JourneyAssetView.Of(asset, JourneyAssetView.UrlOf(journeyId, asset.Id)), JourneyEndpoints.Json),
         };
+        // A Diagram is its Mermaid text, which the description holds: there is no file to send.
+        if (asset.Text is not null)
+        {
+            return new() { Content = [described] };
+        }
+
+        if (await store.ReadAsync(journeyId, assetId, ct) is not { } bytes)
+        {
+            return AgentTools.NotFound();
+        }
+
+        return new() { Content = [described, ImageContentBlock.FromBytes(bytes, asset.MediaType)] };
     }
 
     [McpServerTool(Name = "add_image", Destructive = false)]

@@ -365,6 +365,21 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             asset.HasOne<Person>().WithMany().HasForeignKey(a => a.PersonId).OnDelete(DeleteBehavior.Restrict);
             asset.HasMany(a => a.Associations).WithOne().HasForeignKey(a => a.AssetId).OnDelete(DeleteBehavior.Cascade);
             asset.Ignore(a => a.Content);
+            asset.Property(a => a.Text).HasMaxLength(AssetLimits.MaxDiagramText);
+            // An extracted Asset stays when the Section or the Concept it was copied from goes, and says what they were.
+            asset.HasOne(a => a.FromSection).WithMany().HasForeignKey(a => a.FromSectionId).OnDelete(DeleteBehavior.SetNull);
+            asset.HasOne(a => a.FromConcept).WithMany().HasForeignKey(a => a.FromConceptId).OnDelete(DeleteBehavior.SetNull);
+            asset.OwnsOne(a => a.Derivation, from =>
+            {
+                from.Property(d => d.ConceptName).HasColumnName("FromConceptName").HasMaxLength(MapLimits.StartName);
+                from.Property(d => d.At).HasColumnName("FromAt");
+                from.Property(d => d.Version).HasColumnName("FromVersion");
+                from.Property(d => d.Model).HasColumnName("FromModel");
+                from.Property(d => d.Provider).HasColumnName("FromProvider");
+                from.Property(d => d.Agent).HasColumnName("FromAgent").HasMaxLength(AgentTokenLimits.MaxName);
+                from.Property(d => d.WrittenAt).HasColumnName("FromWrittenAt");
+                from.Property(d => d.Personal).HasColumnName("FromPersonal");
+            });
         });
         model.Entity<Association>(association =>
         {

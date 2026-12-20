@@ -48,6 +48,12 @@ public static class AssetEndpoints
             .RequireJourney(JourneyAccess.Edit)
             .WithMetadata(new RequestSizeLimitAttribute(AssetLimits.MaxBytes + FormMargin));
 
+        // Keeps an Inline Diagram from a stored Section as a Diagram Asset: 201 with a new one, 200 with the one this
+        // occurrence became before. The Section stays as it is.
+        journeys.MapPost("{id:guid}/assets/diagrams", ExtractAsync)
+            .RequireJourney(JourneyAccess.Edit)
+            .WithMetadata(new RequestSizeLimitAttribute(AssetLimits.MaxDiagramRequestBytes));
+
         journeys.MapPut("{id:guid}/assets/{assetId:guid}/concepts/{conceptId}", async (
             Guid id, Guid assetId, string conceptId, JourneyWriter writer) =>
             Answer(id, JourneyEndpoints.IdOf(conceptId) is var cid and > 0
@@ -92,9 +98,24 @@ public static class AssetEndpoints
                     : Results.NotFound());
     }
 
-    /// <summary>An Asset as a public link shows it: with nobody's name, and the link's own address for its file.</summary>
-    private static JourneyAssetView PublicView(string token, JourneyAsset asset, IReadOnlyList<AssetUseView> uses) =>
-        JourneyAssetView.Of(asset, JourneyAssetView.PublicUrlOf(token, asset.Id), uses) with { Reader = null, Agent = null };
+    /// <summary>
+    /// An Asset as a public link shows it: with nobody's name, the link's own address for its file, and nothing of where it
+    /// was found, which may be a Concept or Section the link doesn't show.
+    /// </summary>
+    /// <remarks>
+    /// A Diagram still named for the Concept it was found in, as it was named for it when nobody gave it a title, is named
+    /// only for its kind when that Concept isn't among those the link shows it beside.
+    /// </remarks>
+    private static JourneyAssetView PublicView(string token, JourneyAsset asset, IReadOnlyList<AssetUseView> uses)
+    {
+        string title = asset is { Text: { } text, Derivation: { } from } && asset.Title == DiagramTitles.Of(text, from.ConceptName)
+            && (asset.FromConceptId is not { } source || !uses.Any(u => u.Id == View.Id(source)))
+            ? DiagramTitles.KindOf(text)
+            : asset.Title;
+        return JourneyAssetView.Of(asset, JourneyAssetView.PublicUrlOf(token, asset.Id), uses)
+            with
+        { Title = title, Reader = null, Agent = null, Derivation = null };
+    }
 
     private static async Task<IResult> UploadAsync(
         Guid id, HttpRequest request, JourneyWriter writer, CurrentPerson me, CancellationToken ct)
@@ -154,6 +175,50 @@ public static class AssetEndpoints
             : Refused(result.Change);
     }
 
+    private static async Task<IResult> ExtractAsync(
+        Guid id, DiagramRequest? request, JourneyWriter writer, CurrentPerson me, CancellationToken ct)
+    {
+        if (request is not { SectionId: { } sectionId, At: { } at and >= 0, Text: { Length: > 0 and <= AssetLimits.MaxDiagramText } text })
+        {
+            return SignIn.Problem(StatusCodes.Status400BadRequest, AssetCodes.DiagramRequestInvalid,
+                $"Say which Diagram: the Section's sectionId, where its fence starts as at, and its text, of at most {AssetLimits.MaxDiagramText} characters.");
+        }
+
+        string? title = null;
+        if (request.Title is not null)
+        {
+            if (string.IsNullOrWhiteSpace(request.Title) || AssetTitles.From(request.Title, null) is not { } line)
+            {
+                return TitleInvalid();
+            }
+
+            title = line;
+        }
+
+        var result = await writer.ExtractDiagramAsync(id, me.Id, me.ReaderName, new(sectionId, at, text, title), ct: ct);
+        return result switch
+        {
+            { Change: ExtractionChange.Created, Asset: { } asset } => Results.Json(
+                JourneyAssetView.Of(asset, JourneyAssetView.UrlOf(id, asset.Id)), JourneyEndpoints.Json,
+                statusCode: StatusCodes.Status201Created),
+            { Change: ExtractionChange.Existing, Asset: { } asset } => Results.Json(
+                JourneyAssetView.Of(asset, JourneyAssetView.UrlOf(id, asset.Id)), JourneyEndpoints.Json),
+            { Change: ExtractionChange.Stale } => SignIn.Problem(StatusCodes.Status409Conflict, AssetCodes.DiagramStale,
+                "The Section has no completed Mermaid Diagram there with that text now. Read the Section again and choose the Diagram again."),
+            { Change: ExtractionChange.NotSupported } => SignIn.Problem(StatusCodes.Status400BadRequest, AssetCodes.DiagramNotSupported,
+                "This Diagram isn't one Lapillos can draw, so it isn't kept as an Asset."),
+            { Change: ExtractionChange.Full } => Refused(AssetChange.Full),
+            _ => SignIn.Problem(StatusCodes.Status404NotFound, AssetCodes.SectionNotFound, "There is no such Section in this journey."),
+        };
+    }
+
+    /// <summary>Which Inline Diagram to keep as an Asset.</summary>
+    /// <param name="SectionId">The Section's id, as the journey's view gives it.</param>
+    /// <param name="At">Where the Diagram's opening fence starts in the Section's text, in UTF-16 code units.</param>
+    /// <param name="Text">The Diagram's text as it was read, without its fences.</param>
+    /// <param name="Title">What to call it, one line. Named for its kind and Concept when left out.</param>
+    public record DiagramRequest(int? SectionId, int? At, string? Text, string? Title = null);
+
     /// <summary>The journey's Assets, oldest first, with the Concepts each supports, or those that support one Concept.</summary>
     internal static Task<List<JourneyAsset>> ListAsync(LapillosDb db, Guid journeyId, int? conceptId, CancellationToken ct)
     {
@@ -198,7 +263,11 @@ public static class AssetEndpoints
     /// </summary>
     private static IResult File(HttpContext http, AssetStore store, JourneyAsset asset, string caching)
     {
-        if (store.Open(asset.JourneyId, asset.Id) is not { } file)
+        // A Diagram is its Mermaid text, sent as text: the web app draws it through the preview.
+        Stream? file = asset.Text is { } text
+            ? new MemoryStream(System.Text.Encoding.UTF8.GetBytes(text))
+            : store.Open(asset.JourneyId, asset.Id);
+        if (file is null)
         {
             return Results.NotFound();
         }
@@ -210,7 +279,8 @@ public static class AssetEndpoints
         {
             FileNameStar = $"{asset.Id:N}{Extension(asset.MediaType)}",
         }.ToString();
-        return Results.Stream(file, asset.MediaType, entityTag: new EntityTagHeaderValue($"\"{asset.Sha256}\""));
+        return Results.Stream(file, asset.Text is null ? asset.MediaType : $"{asset.MediaType}; charset=utf-8",
+            entityTag: new EntityTagHeaderValue($"\"{asset.Sha256}\""));
     }
 
     private static string Extension(string mediaType) => mediaType switch
@@ -219,6 +289,7 @@ public static class AssetEndpoints
         "image/png" => ".png",
         "image/gif" => ".gif",
         "image/webp" => ".webp",
+        DiagramTitles.MediaType => ".mmd",
         _ => "",
     };
 
@@ -249,6 +320,8 @@ public static class AssetEndpoints
             "together, or the server has no more room for them."),
         AssetChange.NotYours => SignIn.Problem(StatusCodes.Status403Forbidden, AssetCodes.NotYours,
             "Only the journey's owner, or whoever supplied this Asset, may delete it."),
+        AssetChange.PersonalSource => SignIn.Problem(StatusCodes.Status409Conflict, AssetCodes.PersonalSource,
+            "This Diagram was copied from a personal Section, so it stays personal until that Section is made public."),
         _ => Results.NotFound(),
     };
 

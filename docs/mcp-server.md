@@ -124,7 +124,7 @@ Reading, with any token:
 | `export_journey` | `journeyId`, `forRepository` | The whole journey as a file. `forRepository` gives the file to commit as `name.lapillos.json` |
 | `get_schema` | | The journey JSON Schema, also at [journey.schema.json](journey.schema.json) |
 | `list_assets` | `journeyId`, `conceptId` | The journey's [Assets](using-the-app.md#assets), each with the Concepts it supports, or only those that support one Concept |
-| `get_asset` | `journeyId`, `assetId` | One Asset as JSON, then the image itself as an image content block |
+| `get_asset` | `journeyId`, `assetId` | One Asset as JSON, then the image itself as an image content block. A Diagram Asset is its Mermaid `text`, in the JSON, with nothing after it |
 
 Writing, with a write token while `Mcp:Write` is on. A read token doesn't list these, and calling one is refused with
 403 `writeRefused`:

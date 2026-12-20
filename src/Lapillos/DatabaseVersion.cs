@@ -35,9 +35,10 @@ public static class DataVersion
     /// visibility and the agent that wrote it, in the database and in its file. Version 28 keeps how each journey began and
     /// who made each Highlight, in the database only. Version 29 lets a Bridge end on a Concept, with the reader's steer,
     /// in the database and in its file. Version 30 keeps Assets with a journey, each linked with the Concepts it supports
-    /// (ADR 0024), in the database and in its file.
+    /// (ADR 0024), in the database and in its file. Version 31 keeps Diagram Assets, with their Mermaid text and where each
+    /// was found, in the database and in its file.
     /// </summary>
-    public const int Current = 30;
+    public const int Current = 31;
 }
 
 /// <summary>Why the server can't use the database it found.</summary>
