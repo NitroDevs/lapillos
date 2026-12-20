@@ -33,6 +33,8 @@ browser can't read, such as an iPhone's HEIC in some browsers, is refused: save 
 - Select words in the text to explore them as a Concept of their own. Ctrl-click explores them while you keep reading.
   The words stay marked and lead to that Concept. Stones that were your idea, not the AI's, say "Yours".
 - Wheel over the text scrolls it. Wheel over the ground zooms, and dragging pans.
+- Return to a journey in the same browser and it opens as you left it. If you closed the text, the map
+  centers on the last Concept you pointed to. Otherwise you resume reading.
 - Arrow keys point, Enter opens, Esc steps back to the text and then to the whole map.
 - Backspace returns to the previous Concept, F shows the whole map, C toggles Cross-links, A toggles Age: how long ago
   you explored each Concept, in place of its summary.
@@ -402,6 +404,11 @@ Assets you already saved. You can always use **Save as Asset** on an editable jo
 - **Once for each occurrence.** Asking again for the same occurrence answers `200` with the Asset it became, so a retry
   never keeps two. Two identical fences at different places are two occurrences. Once its Asset is deleted, the
   occurrence can be kept again.
+- **Across Versions.** When an agent writes one Section again, the Concept's other Sections are carried, unchanged, into
+  the new Version under new ids. Each records the Section it was carried from, so a Diagram kept from one copy is the
+  Asset found from every copy, by Save as Asset, `list_diagrams` and `extract_diagrams` alike, while `derivation` still
+  says where it was first found. Text written afresh is new, and so are its Diagrams. Sections carried before version 33
+  are found by their Concept, place, text, model and time of writing.
 - **What it is.** Its Mermaid text, `text`, is the Diagram: the web app draws it through `POST /api/diagrams`,
   as for an Inline Diagram, and its `file` is that text, as `text/vnd.mermaid`. It is linked with the Section's Concept,
   and can be linked with others, unlinked and deleted like any Asset, and counts toward the same limits.
