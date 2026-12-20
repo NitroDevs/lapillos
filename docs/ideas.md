@@ -465,12 +465,30 @@ commit. Keep #13 open until its children are resolved. Move delivered behaviour 
 | --- | --- | --- |
 | [#53](https://github.com/NitroDevs/lapillos/issues/53) | — | Evaluate server-side Mermaid rendering in .NET |
 | [#54](https://github.com/NitroDevs/lapillos/issues/54) | #53 | Render inline Mermaid Diagrams and open an expanded view |
-| [#55](https://github.com/NitroDevs/lapillos/issues/55) | — | Keep Assets in a Knowledge Journey and associate them with Concepts |
+| [#55](https://github.com/NitroDevs/lapillos/issues/55) | — | Keep Assets in a Knowledge Journey and associate them with Concepts (built, as below) |
 | [#56](https://github.com/NitroDevs/lapillos/issues/56) | #54 and #55 | Save an inline Diagram as an Asset without changing its Section |
 | [#57](https://github.com/NitroDevs/lapillos/issues/57) | #56 | Let an external agent extract existing Diagrams through MCP |
 | [#58](https://github.com/NitroDevs/lapillos/issues/58) | #56 | Offer optional automatic Diagram Extraction |
 | [#59](https://github.com/NitroDevs/lapillos/issues/59) | #55 | Accept reader and agent supplied PDFs as journey Assets |
 | [#60](https://github.com/NitroDevs/lapillos/issues/60) | #59 | Use a supplied PDF as cited material when requested |
+
+### Journey Assets (#55)
+
+Built at data version 30, with images supplied through the app or an agent as the first Assets, as
+[Assets](using-the-app.md#assets) describes. Chosen there, for Sean to confirm or change:
+
+- **Files on the data disk, beside the database**, in `Assets:Folder` (`/data/lapillos-assets` on Fly), as the File
+  experiment's settled design had it, not in the database: an upgrade keeps up to three earlier databases beside the new
+  one on Fly's 1 GB disk, and images in the database would be copied each time. So the daily copies off the server, and
+  an admin's backup download, hold the rows but not the files. Moving them to the bucket is the next step.
+- **Limits**: 5 MB an image, as a Picture; 50 Assets and 12 MB a journey, so that an export, which carries them in
+  base64, still fits an import's 20 MB; 200 MB for the server, `Assets:TotalMegabytes`.
+- **Who**: anyone who may add to the journey supplies and links; the owner, or whoever supplied it, deletes it; only the
+  owner makes one public. Not behind a switch, as supplying an image costs nothing and the app is invite-only.
+- **Personal at first**, every one, since supplying material is no permission to publish it.
+- **Checked by its bytes**: JPEG, PNG, GIF or WebP, read far enough to find a sensible size; never SVG. The server keeps
+  the bytes as given, so a photo may keep where it was taken. The web app is asked to make an image smaller before
+  sending it, as it does a Picture, which drops that; an agent's image is kept as the agent sent it.
 
 ### First experiment
 

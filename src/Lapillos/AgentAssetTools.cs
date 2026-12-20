@@ -1,0 +1,192 @@
+using System.ComponentModel;
+using System.Text.Json;
+
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
+
+namespace Lapillos;
+
+/// <summary>
+/// The tools agents use for a journey's Assets (ADR 0024): reading them, supplying an image and linking it with Concepts.
+/// An Asset is personal until the journey's owner makes it public in the app, and an agent reads a personal one only through
+/// a token that includes personal text. Deleting one, and making it public, are the app's.
+/// </summary>
+[McpServerToolType]
+public static class AgentAssetTools
+{
+    private const string Journey = "The journey's id, a GUID.";
+    private const string AssetIdIs = "The Asset's id, a GUID, as list_assets gives it.";
+    private const string ConceptIdIs = "A Concept's id, such as c12.";
+
+    /// <summary>The tools here that change a journey.</summary>
+    public static readonly IReadOnlySet<string> WriteTools = new HashSet<string>(StringComparer.Ordinal) { "add_image", "link_asset", "unlink_asset" };
+
+    [McpServerTool(Name = "list_assets", ReadOnly = true, Idempotent = true)]
+    [Description(
+        "The journey's Assets, such as images a reader or agent supplied, each with the Concepts it supports, oldest first. " +
+        "Personal ones only through a token that includes personal text.")]
+    public static async Task<CallToolResult> ListAssets(
+        IHttpContextAccessor accessor,
+        [Description(Journey)] Guid journeyId,
+        [Description("Only the Assets that support this Concept, such as c12.")] string? conceptId = null,
+        CancellationToken ct = default)
+    {
+        var (http, me) = AgentTools.Caller(accessor);
+        if (await AgentTools.CheckAsync(http, me, journeyId, JourneyAccess.Read, ct) is { } refused)
+        {
+            return refused;
+        }
+
+        var found = await AssetEndpoints.ListAsync(AgentTools.Db(http), journeyId, conceptId is null ? null : JourneyEndpoints.IdOf(conceptId), ct);
+        return AgentTools.Answer(
+            found.Where(a => Shows(me, a)).Select(a => JourneyAssetView.Of(a, JourneyAssetView.UrlOf(journeyId, a.Id))).ToList(),
+            JourneyEndpoints.Json);
+    }
+
+    [McpServerTool(Name = "get_asset", ReadOnly = true, Idempotent = true)]
+    [Description("One Asset: what it is and the Concepts it supports, then the image itself.")]
+    public static async Task<CallToolResult> GetAsset(
+        IHttpContextAccessor accessor, AssetStore store,
+        [Description(Journey)] Guid journeyId,
+        [Description(AssetIdIs)] Guid assetId,
+        CancellationToken ct = default)
+    {
+        var (http, me) = AgentTools.Caller(accessor);
+        if (await AgentTools.CheckAsync(http, me, journeyId, JourneyAccess.Read, ct) is { } refused)
+        {
+            return refused;
+        }
+
+        if (await JourneyWriter.FindAssetAsync(AgentTools.Db(http), journeyId, assetId) is not { } asset || !Shows(me, asset)
+            || await store.ReadAsync(journeyId, assetId, ct) is not { } bytes)
+        {
+            return AgentTools.NotFound();
+        }
+
+        return new()
+        {
+            Content =
+            [
+                new TextContentBlock
+                {
+                    Text = JsonSerializer.Serialize(JourneyAssetView.Of(asset, JourneyAssetView.UrlOf(journeyId, asset.Id)), JourneyEndpoints.Json),
+                },
+                ImageContentBlock.FromBytes(bytes, asset.MediaType),
+            ],
+        };
+    }
+
+    [McpServerTool(Name = "add_image", Destructive = false)]
+    [Description(
+        "Keeps an image with the journey as an Asset, supplied by this agent, linked with the Concepts given. JPEG, PNG, GIF " +
+        "or WebP, at most 5 MB, checked by its bytes. It starts personal: only the journey's owner can make it public, in " +
+        "the app.")]
+    public static async Task<CallToolResult> AddImage(
+        IHttpContextAccessor accessor, JourneyWriter writer,
+        [Description(Journey)] Guid journeyId,
+        [Description("What it shows: one line of at most 120 characters.")] string title,
+        [Description("The image's bytes, in base64.")] string data,
+        [Description("The Concepts it supports, such as [\"c12\"]. None when left out.")] string[]? conceptIds = null,
+        CancellationToken ct = default)
+    {
+        var (http, me) = AgentTools.Caller(accessor);
+        if (await AgentTools.CheckAsync(http, me, journeyId, JourneyAccess.Edit, ct) is { } refused)
+        {
+            return refused;
+        }
+
+        if (string.IsNullOrWhiteSpace(title) || AssetTitles.From(title, null) is not { } line)
+        {
+            return AgentTools.Refused(StatusCodes.Status400BadRequest, AssetCodes.TitleInvalid,
+                $"The title is one line of 1 to {AssetLimits.Title} characters, with no web address.");
+        }
+
+        if (data is not { Length: > 0 } || data.Length > (AssetLimits.MaxBytes + 2) / 3 * 4)
+        {
+            return AgentTools.Refused(StatusCodes.Status413PayloadTooLarge, AssetCodes.TooLarge,
+                $"The image is empty or larger than {AssetLimits.MaxBytes / 1024 / 1024} MB.");
+        }
+
+        byte[] bytes = new byte[data.Length * 3 / 4];
+        if (!Convert.TryFromBase64String(data, bytes, out int written) || ImageCheck.Read(bytes.AsSpan(0, written)) is not { } image)
+        {
+            return AgentTools.Refused(StatusCodes.Status400BadRequest, AssetCodes.NotAnImage,
+                "This isn't a JPEG, PNG, GIF or WebP image in base64 that Lapillos can keep.");
+        }
+
+        var concepts = (conceptIds ?? []).Select(JourneyEndpoints.IdOf).ToList();
+        if (concepts.Contains(0))
+        {
+            return ConceptNotFound();
+        }
+
+        var result = await writer.AddAssetAsync(
+            journeyId, me.Person.Id, new(bytes[..written], image, line, concepts, Visibility.Personal, me.Person.ReaderName, me.Name), ct);
+        return Answered(journeyId, result);
+    }
+
+    [McpServerTool(Name = "link_asset", Destructive = false, Idempotent = true)]
+    [Description("Links an Asset with a Concept of the same journey that it supports.")]
+    public static async Task<CallToolResult> LinkAsset(
+        IHttpContextAccessor accessor, JourneyWriter writer,
+        [Description(Journey)] Guid journeyId,
+        [Description(AssetIdIs)] Guid assetId,
+        [Description(ConceptIdIs)] string conceptId,
+        CancellationToken ct = default)
+    {
+        var (http, me) = AgentTools.Caller(accessor);
+        if (await AgentTools.CheckAsync(http, me, journeyId, JourneyAccess.Edit, ct) is { } refused)
+        {
+            return refused;
+        }
+
+        if (!await MayReadAsync(http, me, journeyId, assetId))
+        {
+            return AgentTools.NotFound();
+        }
+
+        return JourneyEndpoints.IdOf(conceptId) is var id and > 0
+            ? Answered(journeyId, await writer.LinkAssetAsync(journeyId, assetId, id))
+            : ConceptNotFound();
+    }
+
+    [McpServerTool(Name = "unlink_asset", Destructive = false, Idempotent = true)]
+    [Description("Unlinks an Asset from a Concept. The Asset stays with the journey.")]
+    public static async Task<CallToolResult> UnlinkAsset(
+        IHttpContextAccessor accessor, JourneyWriter writer,
+        [Description(Journey)] Guid journeyId,
+        [Description(AssetIdIs)] Guid assetId,
+        [Description(ConceptIdIs)] string conceptId,
+        CancellationToken ct = default)
+    {
+        var (http, me) = AgentTools.Caller(accessor);
+        if (await AgentTools.CheckAsync(http, me, journeyId, JourneyAccess.Edit, ct) is { } refused)
+        {
+            return refused;
+        }
+
+        return await MayReadAsync(http, me, journeyId, assetId)
+            ? Answered(journeyId, await writer.UnlinkAssetAsync(journeyId, assetId, JourneyEndpoints.IdOf(conceptId)))
+            : AgentTools.NotFound();
+    }
+
+    /// <summary>A personal Asset is read, and changed, only through a token that includes personal text.</summary>
+    private static bool Shows(AgentCaller me, JourneyAsset asset) => me.IncludesPersonal || asset.Visibility == Visibility.Public;
+
+    private static async Task<bool> MayReadAsync(HttpContext http, AgentCaller me, Guid journeyId, Guid assetId) =>
+        await JourneyWriter.FindAssetAsync(AgentTools.Db(http), journeyId, assetId) is { } asset && Shows(me, asset);
+
+    private static CallToolResult ConceptNotFound() =>
+        AgentTools.Refused(StatusCodes.Status404NotFound, AssetCodes.ConceptNotFound, "There is no such Concept in this journey.");
+
+    private static CallToolResult Answered(Guid journeyId, AssetResult result) => result switch
+    {
+        { Change: AssetChange.Done, Asset: { } asset } =>
+            AgentTools.Answer(JourneyAssetView.Of(asset, JourneyAssetView.UrlOf(journeyId, asset.Id)), JourneyEndpoints.Json),
+        { Change: AssetChange.ConceptNotFound } => ConceptNotFound(),
+        { Change: AssetChange.Full } => AgentTools.Refused(StatusCodes.Status409Conflict, AssetCodes.Full,
+            $"This journey keeps as many Assets as it may: {AssetLimits.MaxPerJourney}, or {AssetLimits.MaxJourneyBytes / 1024 / 1024} MB " +
+            "together, or the server has no more room for them."),
+        _ => AgentTools.NotFound(),
+    };
+}

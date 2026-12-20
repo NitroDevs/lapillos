@@ -491,7 +491,7 @@ public static class JourneyEndpoints
         // and of parts marked personal. Only the owner may have that text: anyone else's export leaves it out, whatever they
         // ask. for=repository makes a file to commit with the code: no personal text and nothing about who read it.
         journeys.MapGet("{id:guid}/export", async (
-            Guid id, LapillosDb db, CurrentPerson me, HttpContext http, CancellationToken ct, bool personalText = true,
+            Guid id, LapillosDb db, AssetStore assets, CurrentPerson me, HttpContext http, CancellationToken ct, bool personalText = true,
             [FromQuery(Name = "for")] string? purpose = null) =>
         {
             if (purpose is not (null or ExportPurposes.Repository))
@@ -503,7 +503,7 @@ public static class JourneyEndpoints
             bool repository = purpose == ExportPurposes.Repository;
             return await JourneyExport.FindAsync(
                 db, id, me.Id, DateTime.UtcNow, ct, personalText && JourneyAccessRules.Found(http) == JourneyAccess.Owner,
-                repository) is { } export
+                repository, assets) is { } export
                 ? Results.File(export.ToJson(), "application/json", repository
                     ? JourneyExport.RepositoryFileName(export.Journey.Name)
                     : JourneyExport.FileName(export.Journey.Name, export.ExportedAt))

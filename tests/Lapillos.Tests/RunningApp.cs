@@ -57,5 +57,11 @@ public sealed class RunningApp : IAsyncDisposable
         {
             File.Delete(file);
         }
+
+        string assets = Path.ChangeExtension(database, null) + "-assets";
+        if (Directory.Exists(assets))
+        {
+            Directory.Delete(assets, recursive: true);
+        }
     }
 }

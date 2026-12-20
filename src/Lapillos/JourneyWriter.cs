@@ -15,9 +15,10 @@ namespace Lapillos;
 /// How far Bridges reach, how hard the model thinks about them and what they may spend. The defaults when left out.
 /// </param>
 /// <param name="time">The clock that a try at a Bridge, kept for one more, runs out by.</param>
+/// <param name="assets">Where journeys' Assets are kept. Without it, a journey can't be given one.</param>
 public partial class JourneyWriter(
     IServiceScopeFactory scopes, ConceptGenerator generator, ILanguageModel model, ILogger<JourneyWriter> log,
-    Spending? spending = null, BridgeSettings? bridges = null, TimeProvider? time = null)
+    Spending? spending = null, BridgeSettings? bridges = null, TimeProvider? time = null, AssetStore? assets = null)
 {
     private readonly BridgeSettings bridgeSettings = bridges ?? new();
     private readonly TimeProvider clock = time ?? TimeProvider.System;
@@ -62,6 +63,13 @@ public partial class JourneyWriter(
             var sections = concepts.ToDictionary(c => c, c => c.Sections.ToList());
             var links = journey.CrossLinks.ToList();
             var visits = journey.Visits.ToList();
+            var keptAssets = journey.Assets.ToList();
+            if (keptAssets.Count > 0 && assets is { } store
+                && Math.Max(await db.Assets.SumAsync(a => a.Size), store.UsedBytes()) + keptAssets.Sum(a => a.Size) > store.TotalBytes)
+            {
+                throw new ImportException("This server has no more room for the journey's Assets, so nothing was imported.", "$.assets");
+            }
+
             var saving = journey.Bridges.ToDictionary(b => b.Id);
             // A Bridge between two Concepts may end on one saved after it, so where it ends is set once all are saved.
             var ends = saving.Values.Where(b => b.To is not null).ToDictionary(b => b, b => b.To!);
@@ -74,6 +82,7 @@ public partial class JourneyWriter(
             journey.CrossLinks.Clear();
             journey.Visits.Clear();
             journey.Bridges.Clear();
+            journey.Assets.Clear();
             foreach (var concept in concepts)
             {
                 concept.Sections.Clear();
@@ -108,17 +117,38 @@ public partial class JourneyWriter(
             journey.CrossLinks.AddRange(links);
             journey.Visits.AddRange(visits);
             await db.SaveChangesAsync();
-            if (lastRead is not null)
+            // Assets link Concepts, so they come after them, with their files written first, and deleted again unless
+            // everything is committed.
+            bool committed = false;
+            try
             {
-                journey.PickUpAt(journey.OwnerId, lastRead);
-                await db.SaveChangesAsync();
-            }
-            foreach (var concept in concepts)
-            {
-                await db.IndexAsync(concept);
-            }
+                if (keptAssets.Count > 0)
+                {
+                    await SaveImportedAssetFilesAsync(journey.Id, keptAssets);
+                    journey.Assets.AddRange(keptAssets);
+                    await db.SaveChangesAsync();
+                }
 
-            await transaction.CommitAsync();
+                if (lastRead is not null)
+                {
+                    journey.PickUpAt(journey.OwnerId, lastRead);
+                    await db.SaveChangesAsync();
+                }
+                foreach (var concept in concepts)
+                {
+                    await db.IndexAsync(concept);
+                }
+
+                await transaction.CommitAsync();
+                committed = true;
+            }
+            finally
+            {
+                if (!committed && keptAssets.Count > 0)
+                {
+                    DeleteAssetFiles([journey.Id]);
+                }
+            }
         }
         finally
         {
@@ -158,9 +188,12 @@ public partial class JourneyWriter(
             var journeys = db.Journeys.Where(which);
             await using var transaction = await db.Database.BeginTransactionAsync();
             await db.RemoveFromSearchAsync(await journeys.SelectMany(j => j.Concepts).Select(c => c.Id).ToListAsync());
-            // Their Concepts, Sections, Cross-links, Visits and readings go with them, by the database's cascading deletes.
+            var ids = await journeys.Select(j => j.Id).ToListAsync();
+            // Their Concepts, Sections, Cross-links, Visits, readings and Assets go with them, by the database's cascading
+            // deletes, and the Assets' files once they have gone.
             int deleted = await journeys.ExecuteDeleteAsync();
             await transaction.CommitAsync();
+            DeleteAssetFiles(ids);
             return deleted;
         }
         finally

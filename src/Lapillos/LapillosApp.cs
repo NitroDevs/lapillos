@@ -41,6 +41,9 @@ public static class LapillosApp
         string databasePath = Path.Combine(builder.Environment.ContentRootPath, builder.Configuration["Database:Path"]!);
         Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
         builder.Services.AddSingleton(new DatabaseFile(databasePath));
+        builder.Services.AddSingleton(new AssetStore(
+            AssetSettings.Folder(builder.Configuration, builder.Environment.ContentRootPath, databasePath),
+            AssetSettings.TotalBytes(builder.Configuration)));
         builder.Services.TryAddSingleton(DatabaseUpgrades.BuiltIn);
         builder.Services.AddSingleton<DatabaseGate>();
         builder.Services.AddSingleton<DatabaseCopy>();
@@ -88,6 +91,7 @@ public static class LapillosApp
         app.MapChats();
         app.MapTopicJourneys();
         app.MapBridges();
+        app.MapAssets();
         app.MapPublicLinks();
         app.MapPasskeys();
         app.MapAgentTokens();

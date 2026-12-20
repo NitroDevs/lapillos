@@ -53,6 +53,12 @@ computer, and unless you stopped it with `docker compose stop` or `down`. To use
 The database is in the Docker volume `lapillos_data`, mounted at `/data` in the container. It stays when the container
 is stopped, removed or rebuilt. `docker compose down --volumes` deletes it, and every journey with it.
 
+The images readers and agents keep with their journeys, their [Assets](using-the-app.md#assets), are files beside the
+database, in `/data/lapillos-assets`: one folder for each journey that has any, and each file named by its Asset's id.
+The setting `Assets:Folder` (`Assets__Folder`) names another folder, and `Assets:TotalMegabytes` (200) is the most they
+may take together. A journey's folder goes when the journey is deleted. Copying the whole `/data` folder, as below,
+copies them with the database.
+
 Nothing copies it anywhere else, unless you turn on [Copies of the database](backups.md), which works at home as on
 Fly, with the same settings in `.env`. To make a copy by hand instead, stop the server first, so that the copy is
 complete, then copy the whole folder:
