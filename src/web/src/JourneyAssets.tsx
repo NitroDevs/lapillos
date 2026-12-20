@@ -8,7 +8,7 @@ import {
   type JourneyAsset,
 } from "./ai";
 import { CloseButton } from "./CloseButton";
-import { resizedImage } from "./picture";
+import { assetImage } from "./picture";
 
 interface Props {
   journeyId: string;
@@ -159,8 +159,7 @@ export function JourneyAssets({
                     "Choose a JPEG, PNG, GIF or WebP image.",
                   );
                 return api.add(
-                  await resizedImage(file),
-                  file.name,
+                  await assetImage(file),
                   typeof title === "string" ? title : "",
                   concept.id,
                 );
@@ -181,7 +180,7 @@ export function JourneyAssets({
               />
             </label>
             <small>
-              Saved as a still JPEG without photo metadata. Large images are
+              Saved as a still image without photo metadata. Large images are
               resized.
             </small>
             <label>

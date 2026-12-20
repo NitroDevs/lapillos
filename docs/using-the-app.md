@@ -303,9 +303,9 @@ Choose **Show Assets** on a Concept card to see its images. **Whole journey** al
 Concepts and those with no links left. Choose an image to see its title, who supplied it when known and which
 Concepts it supports. Open the image itself to see it at full size.
 
-Choose **Add an image** to link one to the current Concept. The browser saves a still JPEG, resizing the longest
-side to at most 1,536 pixels and removing photo metadata. Transparency becomes white and animations lose their
-motion. Give the image a title or use its file name. **Save as Asset** keeps it personal.
+Choose **Add an image** to link one to the current Concept. The browser saves a still WebP
+(or PNG if WebP encoding is unavailable), keeping transparency and removing photo metadata. It resizes the
+longest side to at most 1,536 pixels. Animations lose their motion. Give the image a title or use its file name. **Save as Asset** keeps it personal.
 
 To reuse it, choose another Concept and **Link**. **Unlink** removes just that Association. **Delete image…**
 lists the affected Concepts before permanent deletion. The owner can choose **Make public** or **Make personal**.

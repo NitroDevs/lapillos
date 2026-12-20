@@ -313,3 +313,66 @@ test("journey Assets on a phone survive unlinking, respect visibility and confir
   await button("Delete permanently").click();
   await expect(dialog).toContainText("Whole journey (0)");
 });
+
+for (const format of ["webp", "png"]) {
+  test(`Asset upload preserves transparency and limits dimensions with ${format}`, async ({
+    page,
+  }) => {
+    await startJourney(page, `Ash ${unique()}`);
+    const png = await page.evaluate((fallback) => {
+      if (fallback) {
+        const encode = Object.getOwnPropertyDescriptor(
+          HTMLCanvasElement.prototype,
+          "toBlob",
+        )!.value as HTMLCanvasElement["toBlob"];
+        HTMLCanvasElement.prototype.toBlob = function (
+          callback,
+          type,
+          quality,
+        ) {
+          encode.call(
+            this,
+            callback,
+            type === "image/webp" ? "image/unsupported" : type,
+            quality,
+          );
+        };
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = 2048;
+      canvas.height = 128;
+      canvas.getContext("2d")!.fillRect(1024, 0, 1024, 128);
+      return canvas.toDataURL().split(",")[1];
+    }, format === "png");
+    await page.getByRole("button", { name: "Show Assets" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Add an image" }).click();
+    await dialog.locator('input[type="file"]').setInputFiles({
+      name: "Ash.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(png, "base64"),
+    });
+    const saved = page.waitForResponse(
+      (r) => r.request().method() === "POST" && r.url().endsWith("/assets"),
+    );
+    await dialog.getByRole("button", { name: "Save as Asset" }).click();
+    expect(await (await saved).json()).toMatchObject({
+      title: "Ash",
+      mediaType: `image/${format}`,
+      width: 1536,
+      height: 96,
+    });
+    const alpha = await dialog
+      .locator("img.asset-preview")
+      .evaluate(async (el: HTMLImageElement) => {
+        await el.decode();
+        const ctx = document.createElement("canvas").getContext("2d")!;
+        ctx.drawImage(el, 0, 0, 100, 10);
+        return [
+          ctx.getImageData(10, 5, 1, 1).data[3],
+          ctx.getImageData(90, 5, 1, 1).data[3],
+        ];
+      });
+    expect(alpha).toEqual([0, 255]);
+  });
+}

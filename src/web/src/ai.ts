@@ -2150,9 +2150,9 @@ export function journeyAssets(journeyId: string, publicToken?: string) {
   }
   return {
     list: (signal: AbortSignal) => request<JourneyAsset[]>("", { signal }),
-    add: (file: Blob, name: string, title: string, concept: string) => {
+    add: (file: File, title: string, concept: string) => {
       const body = new FormData();
-      body.append("file", file, name);
+      body.append("file", file);
       body.append("title", title);
       body.append("concept", concept);
       return request<JourneyAsset>("", { method: "POST", body });
