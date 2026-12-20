@@ -526,7 +526,7 @@ Chosen there, for Sean to confirm or change:
 
 Built at data version 32, as [Keeping Diagrams as you write](using-the-app.md#keeping-diagrams-as-you-write) describes,
 with the web app's control on the You page still to come. Each Person's own choice, `People.AutomaticDiagramExtraction`,
-applies to their writing and their agents'. Chosen there, for Sean to confirm or change:
+applies to their writing and their agents'. Chosen there, and kept by Sean on 20 December 2026:
 
 - **Kept as each piece of writing finishes, before the reader hears it has**, so a Diagram is there when the text is,
   at the cost of a moment's delay. No Model Call, by the same operation as Save as Asset.

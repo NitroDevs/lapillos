@@ -206,6 +206,26 @@ public sealed class AutomaticDiagramExtractionTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Writing_cancelled_after_its_Diagram_keeps_nothing_and_writing_it_again_keeps_one()
+    {
+        var app = await StartAsync(new Diagrammed(new ScriptedLanguageModel(), cancels: new Failures(1)));
+        await TurnAsync(app.Client, true);
+        var started = await PostJsonAsync(app.Client, "/api/journeys", new { concept = "Lava", useWikipedia = true });
+        string id = started.GetProperty("id").GetString()!, root = started.GetProperty("rootId").GetString()!;
+
+        string cancelled = await WriteAsync(app.Client, $"/api/journeys/{id}/concepts/{root}/explore");
+        Assert.Contains("\"type\":\"error\"", cancelled, StringComparison.Ordinal);
+        Assert.Empty(await SectionsAsync(app.Client, id, root));
+        Assert.Empty(await AssetsAsync(app.Client, id));
+
+        string done = await WriteAsync(app.Client, $"/api/journeys/{id}/concepts/{root}/explore");
+        Assert.DoesNotContain("\"type\":\"error\"", done, StringComparison.Ordinal);
+        int section = Assert.Single(await SectionsAsync(app.Client, id, root));
+        var kept = Assert.Single(await AssetsAsync(app.Client, id));
+        Assert.Equal(section, kept.GetProperty("derivation").GetProperty("sectionId").GetInt32());
+    }
+
+    [Fact]
     public async Task Once_the_journey_is_full_the_rest_of_the_writings_Diagrams_wait_to_be_saved_by_hand()
     {
         var app = await StartAsync(new Diagrammed(new ScriptedLanguageModel(), $"{Fenced}\n```mermaid\n{Timeline}\n```\n"));
@@ -362,15 +382,21 @@ public sealed class AutomaticDiagramExtractionTests : IAsyncDisposable
         return JsonSerializer.Deserialize<JsonElement>(text);
     }
 
+    /// <summary>How many more times the model is cancelled before it completes its text.</summary>
+    private sealed class Failures(int left)
+    {
+        public int Left = left;
+    }
+
     /// <summary>
     /// The scripted model, ending each text it writes with an Inline Diagram, or failing once the Diagram is written, before
     /// the text is complete.
     /// </summary>
-    private sealed class Diagrammed(ILanguageModel inner, string tail = Fenced, bool fail = false) : ILanguageModel
+    private sealed class Diagrammed(ILanguageModel inner, string tail = Fenced, bool fail = false, Failures? cancels = null) : ILanguageModel
     {
         public string Name => inner.Name;
 
-        public ILanguageModel ForRequest(Action<ModelUsage>? used = null) => new Diagrammed(inner.ForRequest(used), tail, fail);
+        public ILanguageModel ForRequest(Action<ModelUsage>? used = null) => new Diagrammed(inner.ForRequest(used), tail, fail, cancels);
 
         public async IAsyncEnumerable<string> StreamTextAsync(string instructions, string input, [EnumeratorCancellation] CancellationToken ct)
         {
@@ -383,6 +409,12 @@ public sealed class AutomaticDiagramExtractionTests : IAsyncDisposable
             if (fail)
             {
                 throw new LanguageModelException("The scripted model stopped.");
+            }
+
+            // Cancelled, as when writing runs out of time, after the Diagram and before the text is complete.
+            if (cancels is not null && Interlocked.Decrement(ref cancels.Left) >= 0)
+            {
+                throw new OperationCanceledException();
             }
         }
 
