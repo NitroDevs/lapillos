@@ -693,6 +693,45 @@ public sealed class McpServerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Once_the_journey_is_full_a_Diagram_kept_before_is_still_answered_already_saved()
+    {
+        var app = await StartAsync();
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        int section = await WriteSectionAsync(app, id, root, WithDiagrams);
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+        var listed = Json(await mcp.CallToolAsync("list_diagrams", Args(new { journeyId = id, conceptId = root })));
+        int timeline = listed[2].GetProperty("at").GetInt32();
+        string kept = Json(await mcp.CallToolAsync("extract_diagrams", Args(new
+        {
+            journeyId = id,
+            diagrams = new[] { new { sectionId = section, at = timeline, text = Timeline } },
+        }))).GetProperty("diagrams")[0].GetProperty("asset").GetProperty("id").GetString()!;
+        for (int i = 1; i < AssetLimits.MaxPerJourney; i++)
+        {
+            Json(await mcp.CallToolAsync("add_image", Args(new { journeyId = id, title = $"Lava {i}", data = Convert.ToBase64String(Images.Png) })));
+        }
+
+        var whole = Json(await mcp.CallToolAsync("extract_diagrams", Args(new { journeyId = id, conceptId = root })));
+
+        Assert.Equal(["full", "notSupported", "alreadySaved"], whole.GetProperty("diagrams").EnumerateArray().Select(d => d.GetProperty("status").GetString()));
+        Assert.Equal(kept, whole.GetProperty("diagrams")[2].GetProperty("asset").GetProperty("id").GetString());
+    }
+
+    [Fact]
+    public async Task A_Concepts_Diagrams_are_listed_100_at_a_time_and_kept_50_at_a_time()
+    {
+        var app = await StartAsync();
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        await WriteSectionAsync(app, id, root, string.Concat(Enumerable.Repeat("```mermaid\n```\n\n", 105)));
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+
+        Assert.Equal(100, Json(await mcp.CallToolAsync("list_diagrams", Args(new { journeyId = id, conceptId = root }))).GetArrayLength());
+        Assert.Equal(5, Json(await mcp.CallToolAsync("list_diagrams", Args(new { journeyId = id, conceptId = root, skip = 100 }))).GetArrayLength());
+        var whole = Json(await mcp.CallToolAsync("extract_diagrams", Args(new { journeyId = id, conceptId = root })));
+        Assert.Equal((50, true), (whole.GetProperty("diagrams").GetArrayLength(), whole.GetProperty("more").GetBoolean()));
+    }
+
+    [Fact]
     public async Task An_agent_keeps_Diagrams_only_where_its_Person_may_change_the_journey()
     {
         var app = await StartSignedInAsync();

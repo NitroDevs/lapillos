@@ -32,8 +32,7 @@ public record AgentDiagramChoice(int? SectionId, int? At, string? Text, string? 
 /// <param name="Status">
 /// <c>saved</c> (kept now), <c>alreadySaved</c> (kept before: the Asset is the one it became), <c>stale</c> (the Section has
 /// no such Diagram there now, or for a Concept's, is no longer current), <c>notSupported</c> (the app doesn't draw it),
-/// <c>sectionNotFound</c>, <c>full</c> (the journey keeps as many Assets as it may) or <c>notTried</c> (past the 50 one
-/// call keeps: ask again for the rest).
+/// <c>sectionNotFound</c> or <c>full</c> (the journey keeps as many Assets as it may).
 /// </param>
 /// <param name="Asset">The Asset, when it was saved now or before.</param>
 public record ExtractedDiagramView(
@@ -41,22 +40,30 @@ public record ExtractedDiagramView(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JourneyAssetView? Asset);
 
 /// <summary>What became of each Inline Diagram an agent asked to keep, in the order asked, with how many were kept now and before.</summary>
-public record DiagramExtractionView(int Saved, int AlreadySaved, IReadOnlyList<ExtractedDiagramView> Diagrams);
+/// <param name="More">
+/// For a Concept's: whether it has more Diagrams than the 50 one call takes. Name the rest in <c>diagrams</c>, as
+/// <c>list_diagrams</c> gives them with <c>skip</c>.
+/// </param>
+public record DiagramExtractionView(int Saved, int AlreadySaved, IReadOnlyList<ExtractedDiagramView> Diagrams, bool More = false);
 
 public static partial class AgentAssetTools
 {
+    /// <summary>The most Diagrams <c>list_diagrams</c> gives at once.</summary>
+    public const int MaxListed = 100;
+
     /// <summary>The most Diagrams one call may name: as many Assets as a journey keeps.</summary>
     public const int MaxDiagramsPerCall = AssetLimits.MaxPerJourney;
 
     [McpServerTool(Name = "list_diagrams", ReadOnly = true, Idempotent = true)]
     [Description(
         "The Inline Diagrams in a Concept's current text: each completed Mermaid fence, with its Section, where it starts, " +
-        "its text, whether the app draws it and, once kept, its Asset. Pass these to extract_diagrams to keep some of them. " +
-        "Personal Sections only through a token that includes personal text.")]
+        "its text, whether the app draws it and, once kept, its Asset. At most 100, from skip: ask again with skip to read on. " +
+        "Pass these to extract_diagrams to keep some of them. Personal Sections only through a token that includes personal text.")]
     public static async Task<CallToolResult> ListDiagrams(
         IHttpContextAccessor accessor,
         [Description(Journey)] Guid journeyId,
         [Description(ConceptIdIs)] string conceptId,
+        [Description("How many to skip, to read on.")] int skip = 0,
         CancellationToken ct = default)
     {
         var (http, me) = AgentTools.Caller(accessor);
@@ -71,16 +78,17 @@ public static partial class AgentAssetTools
             return ConceptNotFound();
         }
 
-        var kept = await KeptDiagramsAsync(db, journeyId, found, me, ct);
+        var page = found.Skip(Math.Max(0, skip)).Take(MaxListed).ToList();
+        var kept = await KeptDiagramsAsync(db, journeyId, page, me, ct);
         return AgentTools.Answer(
-            found.Select(d => View(conceptId, d, kept)).ToList(),
+            page.Select(d => View(conceptId, d, kept)).ToList(),
             JourneyEndpoints.Json);
     }
 
     [McpServerTool(Name = "extract_diagrams", Destructive = false, Idempotent = true)]
     [Description(
         "Keeps Inline Diagrams as Assets of the journey, each linked with its Concept, without changing the text or asking a " +
-        "model: the Diagrams named in diagrams, as list_diagrams gives them, or every one in a Concept's current text. " +
+        "model: the Diagrams named in diagrams, as list_diagrams gives them, or the first 50 in a Concept's current text. " +
         "Asking again for one already kept answers alreadySaved with its Asset. Only Diagrams the app draws are kept. Each " +
         "Asset starts personal, so this needs a token that includes personal text.")]
     public static async Task<CallToolResult> ExtractDiagrams(
@@ -89,7 +97,7 @@ public static partial class AgentAssetTools
         [Description(
             "The Diagrams to keep, at most 50, each { sectionId, at, text, title }, with sectionId, at and text as list_diagrams " +
             "gives them. title, one line, is optional. Give this or conceptId.")] AgentDiagramChoice[]? diagrams = null,
-        [Description("Keeps every Inline Diagram in this Concept's current text, such as c12. Give this or diagrams.")] string? conceptId = null,
+        [Description("Keeps the first 50 Inline Diagrams in this Concept's current text, such as c12; more says when it has others. Give this or diagrams.")] string? conceptId = null,
         CancellationToken ct = default)
     {
         var (http, me) = AgentTools.Caller(accessor);
@@ -107,6 +115,7 @@ public static partial class AgentAssetTools
         }
 
         List<DiagramOccurrence> wanted;
+        bool more = false;
         if (conceptId is not null && diagrams is null)
         {
             if (await InlineDiagramsAsync(AgentTools.Db(http), journeyId, JourneyEndpoints.IdOf(conceptId), personal: true, ct) is not { } found)
@@ -114,7 +123,8 @@ public static partial class AgentAssetTools
                 return ConceptNotFound();
             }
 
-            wanted = [.. found.Select(d => new DiagramOccurrence(d.SectionId, d.Fence.At, d.Fence.Text, CurrentOnly: true))];
+            more = found.Count > MaxDiagramsPerCall;
+            wanted = [.. found.Take(MaxDiagramsPerCall).Select(d => new DiagramOccurrence(d.SectionId, d.Fence.At, d.Fence.Text, CurrentOnly: true))];
         }
         else if (diagrams is not null && conceptId is null)
         {
@@ -129,35 +139,28 @@ public static partial class AgentAssetTools
         else
         {
             return AgentTools.Refused(StatusCodes.Status400BadRequest, AssetCodes.DiagramRequestInvalid,
-                "Give diagrams, the Diagrams to keep, or conceptId, to keep every Diagram in that Concept: one of them.");
+                "Give diagrams, the Diagrams to keep, or conceptId, to keep its first 50 Diagrams: one of them.");
         }
 
-        // The writer reads each Diagram's Section again. A Concept's Diagrams that the app doesn't draw, those past as many as
-        // one call keeps and those after the journey is full are answered without that.
+        // Both ways name 50 Diagrams at most, so the writer reads 50 Sections at most. A Concept's Diagrams that the app doesn't
+        // draw are answered without reading them again.
         var results = new List<ExtractedDiagramView>(wanted.Count);
-        int tried = 0;
-        bool full = false;
         foreach (var occurrence in wanted)
         {
-            string? skipped = conceptId is not null && !Supported(occurrence.Text) ? "notSupported"
-                : full ? "full"
-                : ++tried > MaxDiagramsPerCall ? "notTried"
-                : null;
-            if (skipped is not null)
+            if (conceptId is not null && !Supported(occurrence.Text))
             {
-                results.Add(new(occurrence.SectionId, occurrence.At, skipped, null));
+                results.Add(new(occurrence.SectionId, occurrence.At, "notSupported", null));
                 continue;
             }
 
             var result = await writer.ExtractDiagramAsync(journeyId, me.Person.Id, me.Person.ReaderName, occurrence, me.Name, ct);
-            full = result.Change == ExtractionChange.Full;
             results.Add(new(
                 occurrence.SectionId, occurrence.At, StatusOf(result.Change),
                 result.Asset is { } asset ? JourneyAssetView.Of(asset, JourneyAssetView.UrlOf(journeyId, asset.Id)) : null));
         }
 
         return AgentTools.Answer(
-            new DiagramExtractionView(results.Count(r => r.Status == "saved"), results.Count(r => r.Status == "alreadySaved"), results),
+            new DiagramExtractionView(results.Count(r => r.Status == "saved"), results.Count(r => r.Status == "alreadySaved"), results, more),
             JourneyEndpoints.Json);
     }
 
