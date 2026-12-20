@@ -436,15 +436,34 @@ const WEEKS = 26;
 function WhenRead({ overview }: { overview: View }) {
   const { readDays, facts, setup } = overview;
   if (readDays.length < 2) return null;
+  return (
+    <ReadingDays
+      readDays={readDays}
+      daysReadOn={facts.daysReadOn}
+      startedAt={setup.startedAt}
+    />
+  );
+}
+
+export function ReadingDays({
+  readDays,
+  daysReadOn,
+  startedAt,
+}: {
+  readDays: View["readDays"];
+  daysReadOn: number;
+  startedAt?: string;
+}) {
+  const title = startedAt ? "When you read it" : "When you read";
   const visits = new Map(readDays.map((d) => [d.day, d.visits]));
   const most = Math.max(...readDays.map((d) => d.visits));
   const today = new Date();
   today.setHours(12, 0, 0, 0);
-  const began = new Date(setup.startedAt);
+  const began = new Date(startedAt ?? 0);
   began.setHours(12, 0, 0, 0);
   const earliest = new Date(today);
-  earliest.setDate(earliest.getDate() - WEEKS * 7 + 1);
-  const first = began > earliest ? began : earliest;
+  earliest.setDate(earliest.getDate() - (startedAt ? WEEKS * 7 : 365) + 1);
+  const first = new Date(began > earliest ? began : earliest);
   // Columns start on Monday.
   first.setDate(first.getDate() - ((first.getDay() + 6) % 7));
   const days: { day: string; visits: number; future: boolean }[] = [];
@@ -457,7 +476,11 @@ function WhenRead({ overview }: { overview: View }) {
     const d = new Date(first);
     d.setDate(first.getDate() + i);
     const day = localDay(d);
-    days.push({ day, visits: visits.get(day) ?? 0, future: d > today });
+    days.push({
+      day,
+      visits: visits.get(day) ?? 0,
+      future: d > today || (!startedAt && d < earliest),
+    });
   }
   const cell = 11;
   const gap = 2;
@@ -468,7 +491,7 @@ function WhenRead({ overview }: { overview: View }) {
         viewBox={`0 0 ${weeks * (cell + gap)} ${7 * (cell + gap)}`}
         className="overview-days"
         role="img"
-        aria-label={`When you read it: on ${plural(facts.daysReadOn, "day")}, at most ${plural(most, "topic")} opened in a day.`}
+        aria-label={`${title}: on ${plural(daysReadOn, "day")}, at most ${plural(most, "topic")} opened in a day.`}
         style={{ maxWidth: weeks * (cell + gap) * 1.4 }}
       >
         {days.map((d, i) =>
@@ -501,10 +524,14 @@ function WhenRead({ overview }: { overview: View }) {
         )}
       </svg>
       <figcaption>
-        <strong>When you read it</strong>
+        <strong>{title}</strong>
         <span className="overview-key">
-          {plural(facts.daysReadOn, "day")}
-          {began < earliest ? `, the last ${WEEKS} weeks shown` : ""}
+          {plural(daysReadOn, "day")}
+          {!startedAt
+            ? ", the last 365 days shown"
+            : began < earliest
+              ? `, the last ${WEEKS} weeks shown`
+              : ""}
         </span>
       </figcaption>
     </figure>

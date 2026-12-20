@@ -1269,7 +1269,7 @@ function JourneyMap({
                 ? []
                 : [
                     {
-                      label: "Overview",
+                      label: "Journey overview",
                       title:
                         "How it began and was set up, what it has become, and how you have read it",
                       onSelect: () => setShowingOverview(true),

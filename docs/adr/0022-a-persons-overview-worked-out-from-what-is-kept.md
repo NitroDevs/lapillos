@@ -1,7 +1,7 @@
 # A Person's overview, worked out from what is kept
 
-Accepted, 16 December 2026, with the eight choices at the end as suggested. The server side is built, as
-[A Person's overview](../using-the-app.md#a-persons-overview) describes; the web page is still to come.
+Accepted, 16 December 2026, with the eight choices at the end as suggested. The overview is built, as
+[A Person's overview](../using-the-app.md#a-persons-overview) describes.
 
 The [journey overview](../using-the-app.md#a-journey-overview) answers questions about one journey. Nothing answers
 them across a Person's journeys: "Which journey is my most expensive?", "When did I start journeys this past year?",

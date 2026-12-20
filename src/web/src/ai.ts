@@ -2096,3 +2096,51 @@ export async function* readLines(
     reader.releaseLock();
   }
 }
+
+export interface PersonOverviewView {
+  timeZone: string;
+  journeys: {
+    id: string;
+    name: string;
+    subject: Subject | null;
+    startedAt: string;
+    began: "home" | "chat" | "topic" | "agent" | "import";
+    sources: string[];
+    archivedAt: string | null;
+    sharing: "private" | "read" | "edit";
+    explored: number;
+    onMap: number;
+    lastReadAt: string | null;
+    cost: CostView;
+    yourCost: CostView;
+  }[];
+  shared: {
+    id: string;
+    name: string;
+    owner: { id: string; name: string };
+    lastReadAt: string | null;
+    yourCost: CostView;
+  }[];
+  spending: MyCostsView & {
+    months: { month: string; cost: CostView }[];
+    kinds: NonNullable<JourneyCostsView["kinds"]>;
+    models: JourneyCostsView["models"];
+    deletedJourneys: CostView;
+    noJourney: CostView;
+  };
+  readDays: JourneyOverview["readDays"];
+  totals: {
+    journeys: number;
+    archived: number;
+    explored: number;
+    sharedWithYou: number;
+    daysReadOn: number;
+  };
+}
+
+export const fetchPersonOverview = async (): Promise<PersonOverviewView> =>
+  (
+    await answer(
+      `/api/me/overview?timeZone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`,
+    )
+  ).json();
