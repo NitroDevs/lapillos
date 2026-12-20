@@ -21,6 +21,7 @@ import {
   bridgeBetween,
   bridgeTo,
   ConceptError,
+  journeyAssets,
   RefusedError,
   exportUrl,
   lockJourney,
@@ -168,7 +169,11 @@ function JourneyMap({
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const [goal, setGoal] = useState(saved.goal ?? null);
   const [changingGoal, setChangingGoal] = useState(false);
-  const [assetConcept, setAssetConcept] = useState<string | null>(null);
+  const [staleDiagram, setStaleDiagram] = useState<string | null>(null);
+  const [gallery, setGallery] = useState<{
+    conceptId: string;
+    savedId?: string;
+  } | null>(null);
   /** The Concept whose deletion is being asked about. */
   const [deletingId, setDeletingId] = useState<string | null>(null);
   /** The topic a journey of the reader's own is being started from. */
@@ -1018,7 +1023,26 @@ function JourneyMap({
         setBetweenFrom(null);
         setChatting((on) => !on);
       },
-      showAssets: setAssetConcept,
+      staleDiagram,
+      dismissStaleDiagram: () => setStaleDiagram(null),
+      showAssets: (conceptId) => setGallery({ conceptId }),
+      saveDiagram: async (conceptId, occurrence) => {
+        setStaleDiagram(null);
+        try {
+          const asset = await journeyAssets(saved.id).extract(occurrence);
+          setGallery({ conceptId, savedId: asset.id });
+        } catch (error) {
+          if (
+            error instanceof RefusedError &&
+            (error.code === "diagramStale" || error.code === "sectionNotFound")
+          ) {
+            // The reload may replace the entire Section, including its Save button.
+            setStaleDiagram(conceptId);
+            return loadText(conceptId);
+          }
+          throw error;
+        }
+      },
       deleteConcept: (id) => {
         if (isOwner && id !== saved.rootId) setDeletingId(id);
       },
@@ -1069,6 +1093,7 @@ function JourneyMap({
     }),
     [
       ask,
+      staleDiagram,
       canEdit,
       chatting,
       isPublic,
@@ -1437,13 +1462,15 @@ function JourneyMap({
             onClose={() => setStartingFromId(null)}
           />
         )}
-        {assetConcept && concepts[assetConcept] && (
+        {gallery && concepts[gallery.conceptId] && (
           <JourneyAssets
+            key={gallery.savedId ?? gallery.conceptId}
             journeyId={saved.id}
             publicToken={saved.publicToken}
-            concept={concepts[assetConcept]}
+            concept={concepts[gallery.conceptId]}
+            savedId={gallery.savedId}
             concepts={Object.values(concepts)}
-            onClose={() => setAssetConcept(null)}
+            onClose={() => setGallery(null)}
           />
         )}
         {deletingId && concepts[deletingId] && (

@@ -19,7 +19,8 @@ interface Highlighted {
 const ROOM = 100;
 
 /** What is on screen but not in the Markdown: who wrote a Section, citations, notes, and a diagram's controls and viewer. */
-const NOT_TEXT = ".section-marks, .cite, .note, button, summary, dialog";
+const NOT_TEXT =
+  ".section-marks, .cite, .note, button, summary, dialog, .save-diagram";
 
 /** A copy of what a range holds, without what is not part of the text. */
 function readable(range: Range): DocumentFragment {

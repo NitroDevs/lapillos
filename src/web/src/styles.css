@@ -5214,3 +5214,59 @@ i.key-line.tree-cross {
 .person-overview td {
   white-space: normal;
 }
+
+.save-diagram {
+  float: right;
+  font: 600 0.85rem var(--sans);
+  color: var(--link);
+}
+.save-diagram button {
+  padding: 0.25rem;
+}
+.save-diagram button:hover {
+  text-decoration: underline;
+}
+.save-diagram [role="alert"] {
+  color: var(--ember);
+}
+.inline-diagram {
+  display: flow-root;
+}
+.journey-assets .inline-diagram > button {
+  background: var(--paper);
+  color: var(--ink-soft);
+  border-radius: 0.875rem;
+  padding: 0.75rem;
+  width: 100%;
+}
+.asset-grid .diagram-tile {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4/3;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  background: #d6e9e8;
+  font: 600 1rem var(--serif);
+}
+.asset-mermaid {
+  overflow: auto;
+  max-height: 42dvh;
+  padding: 1rem;
+  background: #e6e9e2;
+  border-radius: 12px;
+}
+
+.stale-diagram {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.75rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  font: 500 0.95rem/1.4 var(--sans);
+}
+.stale-diagram button {
+  margin-left: 0.5rem;
+  color: var(--link);
+}

@@ -508,6 +508,12 @@ function CardFace({
         onPointerDown={() => (follow.current = null)}
         data-rewriting={concept.rewriting ? true : undefined}
       >
+        {actions.staleDiagram === concept.id && (
+          <div role="alert" className="stale-diagram">
+            The Section changed. Nothing was saved. Choose the Diagram again.
+            <button onClick={actions.dismissStaleDiagram}>Dismiss</button>
+          </div>
+        )}
         {concept.rewriting && (
           <p className="rewriting" role="status">
             Writing afresh: part {concept.rewriting.part + 1} of{" "}
@@ -1206,7 +1212,15 @@ const Section = memo(function Section({
       )}
       <NoteContext.Provider value={{ noted, setNoted, noteId }}>
         <CompletedSection.Provider
-          value={arriving || actions.isPublic ? "" : section.text}
+          value={
+            arriving || actions.isPublic
+              ? null
+              : {
+                  markdown: section.text,
+                  conceptId,
+                  sectionId: actions.canEdit && !busy ? sectionId : undefined,
+                }
+          }
         >
           <Markdown
             remarkPlugins={[remarkGfm, remarkCitations]}

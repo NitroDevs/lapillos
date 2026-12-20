@@ -269,7 +269,7 @@ test("journey Assets on a phone survive unlinking, respect visibility and confir
   await button(`Unlink ${other}`).click();
   await expect(dialog).toContainText("No links yet");
   await button("← Back to Assets").click();
-  await expect(dialog).toContainText("No images linked");
+  await expect(dialog).toContainText("No Assets linked");
   await button("Whole journey (1)").click();
   await dialog.screenshot({ path: test.info().outputPath("gallery.png") });
   await button("Lava layers").click();
@@ -287,7 +287,7 @@ test("journey Assets on a phone survive unlinking, respect visibility and confir
   await visitor.goto(address);
   const openPublic = visitor.getByRole("button", { name: "Show Assets" });
   await openPublic.click();
-  await expect(visitor.getByRole("dialog")).toContainText("No images linked");
+  await expect(visitor.getByRole("dialog")).toContainText("No Assets linked");
   await visitor.keyboard.press("Escape");
   await show.click();
   await button("Lava layers").click();
