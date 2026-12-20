@@ -478,6 +478,14 @@ public static class SignIn
         me.MapGet("costs", async (CurrentPerson me, LapillosDb db, TimeProvider time, CancellationToken ct) =>
             Results.Json(await Spending.ForPersonAsync(db, me.Id, time.GetUtcNow().UtcDateTime, ct), JourneyEndpoints.Json));
 
+        // One page about their own journeys, worked out from what is kept: a row for each, their spending and reading
+        // over time, and totals (ADR 0022). Days and months are counted in timeZone, by its IANA name, or UTC.
+        me.MapGet("overview", async (CurrentPerson me, LapillosDb db, TimeProvider time, CancellationToken ct, string? timeZone = null) =>
+            JourneyOverview.ZoneOf(timeZone) is not { } zone
+                ? Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.TimeZoneInvalid,
+                    "Name the time zone by its IANA name, such as America/New_York, or leave it out for UTC.")
+                : Results.Json(await PersonOverview.FindAsync(db, me.Id, zone, time.GetUtcNow().UtcDateTime, ct), JourneyEndpoints.Json));
+
         me.MapGet("sessions", async (CurrentPerson me, LapillosDb db, CancellationToken ct) =>
             Results.Json((await db.Sessions.AsNoTracking()
                 .Where(s => s.PersonId == me.Id)
