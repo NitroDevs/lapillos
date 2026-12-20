@@ -304,7 +304,8 @@ stays on Wikimedia, its file is kept on the server, beside the database, as in
 - **Deleting one** is for the journey's owner, or whoever supplied it. One that supports Concepts goes only when the
   request says how many, as the reader was told: otherwise it is refused, with the Concepts it supports.
 - **Exports** carry each Asset the export may hold, with its file in base64 and the Concepts it supports, and an import
-  takes each again only if it is an image the server would take itself. The MCP server's `export_journey` leaves them
+  takes each again only if it is an image the server would take itself. An Asset whose file is missing from the server,
+  as after putting back the database alone, goes in with `data` null, and an import leaves it out. The MCP server's `export_journey` leaves them
   out: agents read them with `list_assets` and `get_asset`.
 
 | Request | What it does |

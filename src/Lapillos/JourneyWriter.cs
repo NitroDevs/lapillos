@@ -117,33 +117,38 @@ public partial class JourneyWriter(
             journey.CrossLinks.AddRange(links);
             journey.Visits.AddRange(visits);
             await db.SaveChangesAsync();
-            // Assets link Concepts, so they come after them, with their files written first and deleted if it fails.
-            if (keptAssets.Count > 0)
+            // Assets link Concepts, so they come after them, with their files written first, and deleted again unless
+            // everything is committed.
+            bool committed = false;
+            try
             {
-                try
+                if (keptAssets.Count > 0)
                 {
                     await SaveImportedAssetFilesAsync(journey.Id, keptAssets);
                     journey.Assets.AddRange(keptAssets);
                     await db.SaveChangesAsync();
                 }
-                catch
+
+                if (lastRead is not null)
+                {
+                    journey.PickUpAt(journey.OwnerId, lastRead);
+                    await db.SaveChangesAsync();
+                }
+                foreach (var concept in concepts)
+                {
+                    await db.IndexAsync(concept);
+                }
+
+                await transaction.CommitAsync();
+                committed = true;
+            }
+            finally
+            {
+                if (!committed && keptAssets.Count > 0)
                 {
                     DeleteAssetFiles([journey.Id]);
-                    throw;
                 }
             }
-
-            if (lastRead is not null)
-            {
-                journey.PickUpAt(journey.OwnerId, lastRead);
-                await db.SaveChangesAsync();
-            }
-            foreach (var concept in concepts)
-            {
-                await db.IndexAsync(concept);
-            }
-
-            await transaction.CommitAsync();
         }
         finally
         {

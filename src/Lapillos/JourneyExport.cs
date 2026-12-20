@@ -104,13 +104,17 @@ public record JourneyExport(
     /// An Asset kept with the journey, with its file, and the Concepts it supports (ADR 0024). Not before version 30.
     /// </summary>
     /// <param name="ConceptIds">The Concepts it supports, in the order they were linked.</param>
-    /// <param name="Data">Its file, in base64. An import checks it again, and takes only an image it would take itself.</param>
+    /// <param name="Data">
+    /// Its file, in base64. An import checks it again, and takes only an image it would take itself. Null when its file was
+    /// missing from the server that exported it, such as after the database alone was put back: an import then leaves the
+    /// Asset out.
+    /// </param>
     /// <param name="Visibility"><c>personal</c> keeps it off a public link, and out of an export without personal text.</param>
     /// <param name="Reader">Who supplied it, when one was named.</param>
     /// <param name="Agent">The agent's token that supplied it, when an agent did.</param>
     public record AssetPart(
         string Id, AssetKind Kind, AssetOrigin Origin, string Title, string MediaType, int Width, int Height, DateTime AddedAt,
-        IReadOnlyList<string> ConceptIds, string Data,
+        IReadOnlyList<string> ConceptIds, string? Data,
         [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility Visibility,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reader = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Agent = null);
@@ -209,8 +213,8 @@ public record JourneyExport(
     /// ids, and dated when the journey last changed, so that exporting it again unchanged gives the same file.
     /// </param>
     /// <param name="assets">
-    /// Where the files of its Assets are kept. Without it, the file has no Assets. An Asset whose file is missing is left
-    /// out, as a file without its image couldn't be imported.
+    /// Where the files of its Assets are kept. Without it, the file has no Assets. An Asset whose file is missing goes in
+    /// with no data, so that the file says so.
     /// </param>
     public static async Task<JourneyExport?> FindAsync(
         LapillosDb db, Guid journeyId, Guid personId, DateTime now, CancellationToken ct = default, bool personalText = true,
@@ -233,16 +237,16 @@ public record JourneyExport(
             return null;
         }
 
-        var files = new Dictionary<Guid, byte[]>();
+        var files = new Dictionary<Guid, byte[]?>();
         if (assets is not null)
         {
             bool personal = personalText && !forRepository;
             foreach (var asset in await AssetEndpoints.ListAsync(db, journeyId, null, ct))
             {
-                if ((personal || asset.Visibility == Visibility.Public) && await assets.ReadAsync(journeyId, asset.Id, ct) is { } bytes)
+                if (personal || asset.Visibility == Visibility.Public)
                 {
                     journey.Assets.Add(asset);
-                    files[asset.Id] = bytes;
+                    files[asset.Id] = await assets.ReadAsync(journeyId, asset.Id, ct);
                 }
             }
         }
@@ -251,10 +255,13 @@ public record JourneyExport(
     }
 
     /// <param name="personId">Whose Visits and place go in the file: the owner's when left out.</param>
-    /// <param name="assetFiles">The files of the journey's Assets that go in the file, by Asset. Those without one stay out.</param>
+    /// <param name="assetFiles">
+    /// The journey's Assets that go in the file, by Asset, with their files, or null for one whose file is missing. Those not
+    /// here stay out.
+    /// </param>
     public static JourneyExport Of(
         KnowledgeJourney journey, DateTime now, bool personalText = true, Guid? personId = null, bool forRepository = false,
-        IReadOnlyDictionary<Guid, byte[]>? assetFiles = null)
+        IReadOnlyDictionary<Guid, byte[]?>? assetFiles = null)
     {
         personalText &= !forRepository;
         var whose = personId ?? journey.OwnerId;
@@ -300,7 +307,8 @@ public record JourneyExport(
                 .Where(a => (personalText || a.Visibility == Visibility.Public) && assetFiles?.ContainsKey(a.Id) == true)
                 .Select(a => new AssetPart(
                     $"a{a.Id:N}", a.Kind, a.Origin, a.Title, a.MediaType, a.Width, a.Height, a.AddedAt,
-                    [.. a.Associations.OrderBy(x => x.Id).Select(x => View.Id(x.Concept))], Convert.ToBase64String(assetFiles![a.Id]),
+                    [.. a.Associations.OrderBy(x => x.Id).Select(x => View.Id(x.Concept))],
+                    assetFiles![a.Id] is { } bytes ? Convert.ToBase64String(bytes) : null,
                     a.Visibility, forRepository ? null : a.Reader, a.AgentName))]);
     }
 

@@ -179,8 +179,13 @@ public static class AssetEndpoints
             return null;
         }
 
+        // The link may have been turned off since the map was read.
+        if (await PublicLinks.Find(db, token).Select(j => (Guid?)j.Id).SingleOrDefaultAsync(ct) is not { } journeyId)
+        {
+            return null;
+        }
+
         var shown = map.Concepts.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
-        var journeyId = await PublicLinks.Find(db, token).Select(j => j.Id).SingleAsync(ct);
         return [.. (await ListAsync(db, journeyId, null, ct))
             .Where(a => a.Visibility == Visibility.Public)
             .Select(a => (Asset: a, Uses: (IReadOnlyList<AssetUseView>)[.. JourneyWriter.UsesOf(a).Where(u => shown.Contains(u.Id))]))

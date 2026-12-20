@@ -272,6 +272,35 @@ public sealed class JourneyAssetTests : IAsyncDisposable
         var refused = await app.Client.PostAsync("/api/journeys/import", new ByteArrayContent(Encoding.UTF8.GetBytes(tampered)));
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
         Assert.Contains("$.assets[0]", await refused.Content.ReadAsStringAsync());
+        var nothing = await app.Client.PostAsync("/api/journeys/import", new ByteArrayContent(Encoding.UTF8.GetBytes(
+            Encoding.UTF8.GetString(file).Replace("\"assets\": [", "\"assets\": [null, ", StringComparison.Ordinal))));
+        Assert.Equal(HttpStatusCode.BadRequest, nothing.StatusCode);
+        Assert.Contains("$.assets[0]", await nothing.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task An_Asset_whose_file_is_missing_is_exported_without_it_and_left_out_on_import()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        string kept = await AddAsync(app.Client, id, Images.Png, "Kept", [root]);
+        string lost = await AddAsync(app.Client, id, Images.Gif, "Lost", [root]);
+        File.Delete(app.Services.GetRequiredService<AssetStore>().PathOf(Guid.Parse(id), Guid.Parse(lost)));
+        Assert.Equal(HttpStatusCode.NotFound, (await app.Client.GetAsync($"/api/journeys/{id}/assets/{lost}/file")).StatusCode);
+
+        byte[] file = await app.Client.GetByteArrayAsync($"/api/journeys/{id}/export");
+        using (var document = JsonDocument.Parse(file))
+        {
+            var assets = document.RootElement.GetProperty("assets");
+            Assert.Equal(["Kept", "Lost"], assets.EnumerateArray().Select(a => a.GetProperty("title").GetString()));
+            Assert.Equal(JsonValueKind.Null, assets[1].GetProperty("data").ValueKind);
+        }
+
+        var imported = await app.Client.PostAsync("/api/journeys/import", new ByteArrayContent(file));
+        Assert.Equal(HttpStatusCode.OK, imported.StatusCode);
+        string copy = (await imported.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+        Assert.Equal(["Kept"], (await GetJsonAsync(app.Client, $"/api/journeys/{copy}/assets")).EnumerateArray().Select(a => a.GetProperty("title").GetString()));
+        Assert.NotEqual(kept, (await GetJsonAsync(app.Client, $"/api/journeys/{copy}/assets"))[0].GetProperty("id").GetString());
     }
 
     [Fact]
@@ -402,13 +431,27 @@ internal static class Images
     public static readonly byte[] Png = Convert.FromBase64String(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
 
-    public static readonly byte[] Gif = Convert.FromBase64String("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7");
+    /// <summary>The rest, 2 by 1 pixels each, as an image library writes them.</summary>
+    public static readonly byte[] Gif = Convert.FromBase64String("R0lGODdhAgABAIEAAMg8FAAAAAAAAAAAACwAAAAAAgABAAAIBQABAAgIADs=");
 
-    public static readonly byte[] WebP = Convert.FromBase64String("UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==");
+    public static readonly byte[] WebP = Convert.FromBase64String("UklGRh4AAABXRUJQVlA4TBEAAAAvAQAAAAdQniKXov+BiOh/AAA=");
+
+    public static readonly byte[] WebPLossy = Convert.FromBase64String(
+        "UklGRjoAAABXRUJQVlA4IC4AAADQAQCdASoCAAEAAUAmJaACdLoB+AADsAD+7tPf/mwK5rn3+//bQ/rQ/rQ/6UAA");
+
+    /// <summary>With an extended header and transparency.</summary>
+    public static readonly byte[] WebPExtended = Convert.FromBase64String(
+        "UklGRlgAAABXRUJQVlA4WAoAAAAQAAAAAQAAAAAAQUxQSAMAAAAAgIAAVlA4IC4AAADQAQCdASoCAAEAAUAmJaACdLoB+AADsAD+7tPf/mwK5rn3+//bQ/rQ/rQ/6UAA");
 
     public static readonly byte[] Jpeg = Convert.FromBase64String(
-        "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////" +
-        "wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=");
+        "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/" +
+        "2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAABAAIDASIAAhEBAxEB/8QA" +
+        "HwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkK" +
+        "FhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXG" +
+        "x8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAEC" +
+        "AxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOE" +
+        "hYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDlqKKK+NP1" +
+        "M//Z");
 
     /// <summary>A 1 by 1 PNG of exactly this many bytes, padded with an image data chunk that no checker reads into.</summary>
     public static byte[] PngOf(int size)

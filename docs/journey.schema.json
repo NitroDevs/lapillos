@@ -910,7 +910,10 @@
             }
           },
           "data": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "visibility": {
             "enum": [

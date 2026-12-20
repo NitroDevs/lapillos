@@ -337,6 +337,13 @@ public static partial class JourneyImport
             var part = assets[index];
             Collect(problems, $"$.assets[{index}]", () =>
             {
+                Require(part is not null, "An Asset in the file is empty.");
+                if (part!.Data is null)
+                {
+                    // Its file was missing where it was exported, as the file says: nothing to keep.
+                    return;
+                }
+
                 var asset = AssetFrom(part, journey, concepts, assetIds);
                 assetBytes += asset.Size;
                 Require(assetBytes <= AssetLimits.MaxJourneyBytes,
@@ -372,9 +379,10 @@ public static partial class JourneyImport
         var image = ImageCheck.Read(bytes);
         Require(image is not null, $"The image of the Asset \"{title}\" isn't a JPEG, PNG, GIF or WebP image Lapillos can keep.");
         var linked = new HashSet<Concept>();
-        foreach (string conceptId in part.ConceptIds ?? [])
+        foreach (string? conceptId in part.ConceptIds ?? [])
         {
-            Require(linked.Add(Find(concepts, conceptId, $"The Asset \"{title}\"")), $"The Asset \"{title}\" supports a Concept twice.");
+            Require(conceptId is not null, $"The Asset \"{title}\" supports a Concept with no id.");
+            Require(linked.Add(Find(concepts, conceptId!, $"The Asset \"{title}\"")), $"The Asset \"{title}\" supports a Concept twice.");
         }
 
         var added = Utc(part.AddedAt);
@@ -392,7 +400,10 @@ public static partial class JourneyImport
             Visibility = part.Visibility,
             PersonId = journey.OwnerId,
             Reader = ReaderOf(part.Reader),
-            AgentName = part.Agent is null ? null : Line(part.Agent, AgentTokenLimits.MaxName, "The agent that supplied an Asset", required: true),
+            // As a token's name was taken when it was made, which is all it was checked against then.
+            AgentName = Readers.Tidy(new string([.. (part.Agent ?? "").Where(c => !char.IsControl(c))])) is { } agent
+                ? agent[..Math.Min(agent.Length, AgentTokenLimits.MaxName)]
+                : null,
             AddedAt = added,
             Associations = [.. linked.Select(c => new Association { Concept = c, CreatedAt = added })],
             Content = bytes,

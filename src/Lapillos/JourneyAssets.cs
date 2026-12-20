@@ -143,7 +143,10 @@ public static class ImageCheck
 
     private static ReadOnlySpan<byte> PngStart => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
-    /// <summary>A PNG: its chunks follow one another to the end chunk, the first is its header and it has image data.</summary>
+    /// <summary>
+    /// A PNG: its chunks follow one another to the end chunk, the first is a header of a depth and colour type PNG has,
+    /// and it has image data.
+    /// </summary>
     private static CheckedImage? Png(ReadOnlySpan<byte> bytes)
     {
         if (!bytes.StartsWith(PngStart))
@@ -153,7 +156,8 @@ public static class ImageCheck
 
         int at = PngStart.Length;
         int width = 0, height = 0;
-        bool data = false, first = true;
+        long data = 0;
+        bool first = true;
         while (at + 12 <= bytes.Length)
         {
             uint length = BinaryPrimitives.ReadUInt32BigEndian(bytes[at..]);
@@ -166,7 +170,8 @@ public static class ImageCheck
             var content = bytes.Slice(at + 8, (int)length);
             if (first)
             {
-                if (!type.SequenceEqual("IHDR"u8) || length != 13)
+                if (!type.SequenceEqual("IHDR"u8) || length != 13 || content[8] is not (1 or 2 or 4 or 8 or 16)
+                    || content[9] is not (0 or 2 or 3 or 4 or 6))
                 {
                     return null;
                 }
@@ -177,11 +182,11 @@ public static class ImageCheck
             }
             else if (type.SequenceEqual("IDAT"u8))
             {
-                data = true;
+                data += length;
             }
             else if (type.SequenceEqual("IEND"u8))
             {
-                return data ? new("image/png", width, height) : null;
+                return data > 0 ? new("image/png", width, height) : null;
             }
 
             at += 12 + (int)length;
@@ -190,7 +195,10 @@ public static class ImageCheck
         return null;
     }
 
-    /// <summary>A JPEG: its segments follow one another from its start to a frame header, which gives its size, and its scan.</summary>
+    /// <summary>
+    /// A JPEG: its segments follow one another from its start to a frame header, which gives its size, then its scan, whose
+    /// data runs to the end marker.
+    /// </summary>
     private static CheckedImage? Jpeg(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8 || bytes[2] != 0xFF)
@@ -239,8 +247,10 @@ public static class ImageCheck
             }
             else if (marker == 0xDA)
             {
-                // The scan: what follows is image data, and the frame header has to have come before it.
-                return width > 0 && height > 0 ? new("image/jpeg", width, height) : null;
+                // The scan: image data, which needs a frame header before it and the end marker after it.
+                var scan = bytes[(at + 2 + length)..];
+                int end = scan.IndexOf([(byte)0xFF, (byte)0xD9]);
+                return width > 0 && height > 0 && end > 0 ? new("image/jpeg", width, height) : null;
             }
             else if (marker == 0xD9)
             {
@@ -253,18 +263,79 @@ public static class ImageCheck
         return null;
     }
 
-    /// <summary>A GIF: its header, a size, and its trailer last.</summary>
+    /// <summary>
+    /// A GIF: its header and size, its colour table if it has one, then blocks to its trailer, among them at least one
+    /// image with data.
+    /// </summary>
     private static CheckedImage? Gif(ReadOnlySpan<byte> bytes)
     {
-        if (bytes.Length < 14 || !(bytes.StartsWith("GIF87a"u8) || bytes.StartsWith("GIF89a"u8)) || bytes[^1] != 0x3B)
+        if (bytes.Length < 14 || !(bytes.StartsWith("GIF87a"u8) || bytes.StartsWith("GIF89a"u8)))
         {
             return null;
         }
 
-        return new("image/gif", BinaryPrimitives.ReadUInt16LittleEndian(bytes[6..]), BinaryPrimitives.ReadUInt16LittleEndian(bytes[8..]));
+        int width = BinaryPrimitives.ReadUInt16LittleEndian(bytes[6..]), height = BinaryPrimitives.ReadUInt16LittleEndian(bytes[8..]);
+        int at = 13 + ColourTable(bytes[10]);
+        bool image = false;
+        while (at < bytes.Length)
+        {
+            switch (bytes[at])
+            {
+                case 0x3B:
+                    return image ? new("image/gif", width, height) : null;
+                case 0x21 when at + 2 <= bytes.Length:
+                    // An extension: its label, then its sub-blocks.
+                    at = SubBlocks(bytes, at + 2, out _);
+                    break;
+                case 0x2C when at + 11 <= bytes.Length:
+                    // An image: its descriptor, its own colour table if any, its code size, then its data's sub-blocks.
+                    at += 10 + ColourTable(bytes[at + 9]);
+                    if (at >= bytes.Length || bytes[at] is < 1 or > 11)
+                    {
+                        return null;
+                    }
+
+                    at = SubBlocks(bytes, at + 1, out long data);
+                    image |= data > 0;
+                    break;
+                default:
+                    return null;
+            }
+
+            if (at < 0)
+            {
+                return null;
+            }
+        }
+
+        return null;
+
+        static int ColourTable(byte packed) => (packed & 0x80) == 0 ? 0 : 3 * (1 << ((packed & 0x07) + 1));
     }
 
-    /// <summary>A WebP: a RIFF file as long as it says, whose first chunk is a lossy, lossless or extended image.</summary>
+    /// <summary>Where a GIF's run of sub-blocks starting at <paramref name="at"/> ends, past its empty last one, or -1.</summary>
+    private static int SubBlocks(ReadOnlySpan<byte> bytes, int at, out long data)
+    {
+        data = 0;
+        while (at < bytes.Length)
+        {
+            int size = bytes[at];
+            if (size == 0)
+            {
+                return at + 1;
+            }
+
+            data += size;
+            at += 1 + size;
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    /// A WebP: a RIFF file as long as it says, whose chunks follow one another to its end, with a lossy or lossless image,
+    /// or an extended header followed by one or by animation frames.
+    /// </summary>
     private static CheckedImage? WebP(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length < 30 || !bytes.StartsWith("RIFF"u8) || !bytes.Slice(8, 4).SequenceEqual("WEBP"u8))
@@ -279,20 +350,58 @@ public static class ImageCheck
             return null;
         }
 
-        var chunk = bytes.Slice(12, 4);
-        var content = bytes[20..];
-        if (chunk.SequenceEqual("VP8 "u8))
+        CheckedImage? found = null;
+        bool extended = false, frames = false;
+        int at = 12;
+        while (at + 8 <= bytes.Length)
         {
-            // A key frame's start code, then 14 bits of width and of height.
-            return content.Length >= 10 && content[3] == 0x9D && content[4] == 0x01 && content[5] == 0x2A
+            var chunk = bytes.Slice(at, 4);
+            uint size = BinaryPrimitives.ReadUInt32LittleEndian(bytes[(at + 4)..]);
+            if (at + 8 + size > bytes.Length)
+            {
+                return null;
+            }
+
+            var content = bytes.Slice(at + 8, (int)size);
+            if (at == 12)
+            {
+                if (chunk.SequenceEqual("VP8X"u8))
+                {
+                    if (size < 10)
+                    {
+                        return null;
+                    }
+
+                    extended = true;
+                    found = new("image/webp", (content[4] | (content[5] << 8) | (content[6] << 16)) + 1,
+                        (content[7] | (content[8] << 8) | (content[9] << 16)) + 1);
+                }
+                else
+                {
+                    return Lossy(chunk, content) ?? Lossless(chunk, content);
+                }
+            }
+            else if (Lossy(chunk, content) is not null || Lossless(chunk, content) is not null
+                || (chunk.SequenceEqual("ANMF"u8) && size > 16))
+            {
+                frames = true;
+            }
+
+            at += 8 + (int)size + (int)(size & 1);
+        }
+
+        return extended && frames ? found : null;
+
+        static CheckedImage? Lossy(ReadOnlySpan<byte> chunk, ReadOnlySpan<byte> content) =>
+            // A key frame's start code, then 14 bits of width and of height, then its data.
+            chunk.SequenceEqual("VP8 "u8) && content.Length > 10 && content[3] == 0x9D && content[4] == 0x01 && content[5] == 0x2A
                 ? new("image/webp", BinaryPrimitives.ReadUInt16LittleEndian(content[6..]) & 0x3FFF,
                     BinaryPrimitives.ReadUInt16LittleEndian(content[8..]) & 0x3FFF)
                 : null;
-        }
 
-        if (chunk.SequenceEqual("VP8L"u8))
+        static CheckedImage? Lossless(ReadOnlySpan<byte> chunk, ReadOnlySpan<byte> content)
         {
-            if (content.Length < 5 || content[0] != 0x2F)
+            if (!chunk.SequenceEqual("VP8L"u8) || content.Length <= 5 || content[0] != 0x2F)
             {
                 return null;
             }
@@ -300,20 +409,6 @@ public static class ImageCheck
             uint bits = BinaryPrimitives.ReadUInt32LittleEndian(content[1..]);
             return new("image/webp", (int)(bits & 0x3FFF) + 1, (int)((bits >> 14) & 0x3FFF) + 1);
         }
-
-        if (chunk.SequenceEqual("VP8X"u8))
-        {
-            if (content.Length < 10)
-            {
-                return null;
-            }
-
-            int width = content[4] | (content[5] << 8) | (content[6] << 16);
-            int height = content[7] | (content[8] << 8) | (content[9] << 16);
-            return new("image/webp", width + 1, height + 1);
-        }
-
-        return null;
     }
 }
 
@@ -379,7 +474,8 @@ public sealed class AssetStore(string folder, long totalBytes = AssetSettings.De
     {
         try
         {
-            return File.OpenRead(PathOf(journeyId, assetId));
+            // Shared for deleting, so that an Asset or journey deleted while its file is being sent goes all the same.
+            return new FileStream(PathOf(journeyId, assetId), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         }
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
         {
