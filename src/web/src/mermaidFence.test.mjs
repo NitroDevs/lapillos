@@ -28,6 +28,9 @@ test("a closed Mermaid fence gives its diagram text", () => {
     diagrams("```mermaid\r\nflowchart LR\r\nA --> B\r\n```\r\n"),
     ["flowchart LR\r\nA --> B"],
   );
+  assert.deepEqual(diagrams("```mermaid\rflowchart LR\rA --> B\r```"), [
+    "flowchart LR\rA --> B",
+  ]);
 });
 
 test("CommonMark's info strings and closing fences are followed", () => {

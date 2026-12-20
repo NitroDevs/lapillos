@@ -428,6 +428,9 @@ test("diagram previews accept simple messages and events and refuse active or ov
   for (const text of [
     "sequenceDiagram\nReader->>App: Explore\nApp-->>Reader: Reply",
     "timeline\ntitle Events\n235 : Start\n284 : End",
+    // Markdown also ends a line at CR LF or a lone CR.
+    "flowchart LR\r\nA --> B",
+    "flowchart LR\rA --> B",
   ]) {
     const response = await preview(text);
     expect(response.ok()).toBeTruthy();
@@ -441,9 +444,12 @@ test("diagram previews accept simple messages and events and refuse active or ov
       );
       expect(tints.filter((tint) => tint === "#d6e9e8")).toHaveLength(2);
       expect(tints.filter((tint) => tint === "#f3e1cd")).toHaveLength(2);
-    } else {
+    } else if (text.startsWith("sequenceDiagram")) {
       expect(svg).toContain("stroke-dasharray");
       expect(svg).toContain("Reply");
+    } else {
+      // Every line was read, however it ended.
+      expect(svg).toMatch(/>A<[\s\S]*>B</);
     }
   }
   for (const text of [

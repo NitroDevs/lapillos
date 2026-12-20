@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -16,7 +17,7 @@ public static partial class Diagrams
     public record Request(string Text);
 
     // Only simple edges, messages and dated events. No configuration, URLs, markup or styling.
-    public static bool Supported(string? source)
+    public static bool Supported([NotNullWhen(true)] string? source)
     {
         if (source is not { Length: > 0 and <= 4000 })
         {
@@ -52,7 +53,9 @@ public static partial class Diagrams
 
     public static async Task<IResult> PreviewAsync(Request request, CancellationToken ct)
     {
-        if (!Supported(request.Text))
+        // Markdown ends a line at CR LF, LF or a lone CR. Lines are split, and the renderer reads them, at LF.
+        string? text = request.Text?.ReplaceLineEndings("\n");
+        if (!Supported(text))
         {
             return Results.BadRequest();
         }
@@ -66,7 +69,7 @@ public static partial class Diagrams
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
             limit.CancelAfter(TimeSpan.FromSeconds(5));
-            string output = await RenderAsync(request.Text, limit.Token);
+            string output = await RenderAsync(text, limit.Token);
             return output.Length == 0 ? Results.BadRequest() : Results.Json(output);
         }
         catch (Exception ex) when (ex is OperationCanceledException or IOException or System.ComponentModel.Win32Exception)
