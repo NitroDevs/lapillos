@@ -2109,3 +2109,67 @@ export async function diagramPreview(
   });
   return response.ok ? response.json() : null;
 }
+
+export interface AssetUse {
+  id: string;
+  name: string;
+}
+export interface JourneyAsset {
+  id: string;
+  title: string;
+  url: string;
+  visibility: Visibility;
+  reader?: string | null;
+  agent?: string | null;
+  concepts: AssetUse[];
+}
+
+export class AssetInUse extends Error {
+  readonly concepts: AssetUse[];
+  constructor(concepts: AssetUse[]) {
+    super("This Asset is still linked.");
+    this.concepts = concepts;
+  }
+}
+
+export function journeyAssets(journeyId: string, publicToken?: string) {
+  const base = publicToken
+    ? `/api/public/${encodeURIComponent(publicToken)}/assets`
+    : `/api/journeys/${encodeURIComponent(journeyId)}/assets`;
+  async function request<T>(suffix: string, init?: RequestInit): Promise<T> {
+    const response = await send(base + suffix, init);
+    if (response.ok) return response.json();
+    const problem = await response.json().catch(() => null);
+    if (problem?.code === "assetInUse") throw new AssetInUse(problem.concepts);
+    throw new ConceptError(
+      problem?.message ??
+        (response.status === 413
+          ? "Choose an image smaller than 5 MB."
+          : "Couldn’t access this Asset. Reopen Assets to try again."),
+    );
+  }
+  return {
+    list: (signal: AbortSignal) => request<JourneyAsset[]>("", { signal }),
+    add: (file: Blob, name: string, title: string, concept: string) => {
+      const body = new FormData();
+      body.append("file", file, name);
+      body.append("title", title);
+      body.append("concept", concept);
+      return request<JourneyAsset>("", { method: "POST", body });
+    },
+    associate: (id: string, concept: string, link: boolean) =>
+      request<JourneyAsset>(`/${id}/concepts/${concept}`, {
+        method: link ? "PUT" : "DELETE",
+      }),
+    visibility: (id: string, visibility: Visibility) =>
+      request<JourneyAsset>(`/${id}/visibility`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ visibility }),
+      }),
+    remove: (id: string, uses?: number) =>
+      request<unknown>(`/${id}${uses === undefined ? "" : `?uses=${uses}`}`, {
+        method: "DELETE",
+      }),
+  };
+}

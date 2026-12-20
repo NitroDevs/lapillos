@@ -299,6 +299,18 @@ through the [MCP server](mcp-server.md): a JPEG, PNG, GIF or WebP of at most 5 M
 stays on Wikimedia, its file is kept on the server, beside the database, as in
 [Where the journeys are kept](hosting-at-home.md#where-the-journeys-are-kept), and is never sent to the AI.
 
+Choose **Show Assets** on a Concept card to see its images. **Whole journey** also shows images linked to other
+Concepts and those with no links left. Choose an image to see its title, who supplied it when known and which
+Concepts it supports. Open the image itself to see it at full size.
+
+Choose **Add an image** to link one to the current Concept. The browser saves a still JPEG, resizing the longest
+side to at most 1,536 pixels and removing photo metadata. Transparency becomes white and animations lose their
+motion. Give the image a title or use its file name. **Save as Asset** keeps it personal.
+
+To reuse it, choose another Concept and **Link**. **Unlink** removes just that Association. **Delete image…**
+lists the affected Concepts before permanent deletion. The owner can choose **Make public** or **Make personal**.
+On a public link, **Show Assets** shows only public images associated with Concepts visible there.
+
 - **Supplying one.** Anyone who may add to the journey, and isn't kept out by another reader's lock. The server reads
   the file's own bytes to find what it is and its size, whatever its name or type says, and refuses anything else,
   SVG included, or a damaged image, or one wider or taller than 16,384 pixels. A journey keeps at most 50 Assets and

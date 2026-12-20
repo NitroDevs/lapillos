@@ -14,7 +14,7 @@ export interface ChosenPicture {
  * Makes a picture the reader chose small enough to send: no side longer than {@link LONGEST_SIDE}, as a JPEG. Its
  * metadata, such as where a photo was taken, is left behind, as only its pixels are drawn.
  */
-export async function choosePicture(file: File): Promise<ChosenPicture> {
+export async function resizedImage(file: File): Promise<Blob> {
   if (!file.type.startsWith("image/"))
     throw new ConceptError("That isn't a picture. Choose a photo or an image.");
   let bitmap: ImageBitmap;
@@ -45,6 +45,11 @@ export async function choosePicture(file: File): Promise<ChosenPicture> {
     throw new ConceptError(
       "That picture can't be read here. Try a JPEG or PNG.",
     );
+  return blob;
+}
+
+export async function choosePicture(file: File): Promise<ChosenPicture> {
+  const blob = await resizedImage(file);
   return {
     upload: { mediaType: "image/jpeg", data: await base64Of(blob) },
     preview: URL.createObjectURL(blob),

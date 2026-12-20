@@ -5034,3 +5034,142 @@ i.key-line.tree-cross {
   max-width: none;
   max-height: none;
 }
+
+/* Journey Assets, shared across the Concepts of one journey. */
+.card .show-assets {
+  display: block;
+  margin: 16px 0;
+  border: 1px solid var(--line);
+  border-radius: 2rem;
+  padding: 8px 16px;
+  font: 600 14px var(--sans);
+}
+.show-assets:hover {
+  background: var(--ash);
+}
+.journey-assets {
+  width: min(650px, 94vw);
+  overflow-wrap: anywhere;
+}
+.journey-assets fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.journey-assets h3 {
+  font: 600 17px var(--serif);
+  margin: 18px 0 8px;
+}
+.journey-assets button {
+  margin: 0;
+  height: auto;
+  min-height: 40px;
+}
+.asset-tabs,
+.asset-actions,
+.asset-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+.asset-tabs,
+.asset-actions {
+  flex-wrap: wrap;
+}
+.asset-tabs {
+  justify-content: flex-start;
+  margin-bottom: 18px;
+}
+.asset-tabs button {
+  padding: 8px 14px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.asset-tabs [aria-pressed="false"] {
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--ash);
+}
+.asset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(148px, 100%), 1fr));
+  gap: 16px;
+  margin: 0 0 20px;
+}
+.asset-grid button {
+  padding: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  align-self: start;
+  border-radius: 12px;
+}
+.asset-grid img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4/3;
+  object-fit: contain;
+  background: #e6e9e2;
+  border-radius: 12px;
+  margin-bottom: 6px;
+}
+.asset-grid button:hover span {
+  text-decoration: underline;
+}
+.asset-upload {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+}
+.asset-upload label {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  font-weight: 600;
+}
+.asset-upload small,
+.asset-credit {
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+.journey-assets input,
+.asset-row select {
+  min-width: 0;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font: 400 16px var(--sans);
+  color: var(--ink);
+  background: var(--paper);
+}
+.asset-preview {
+  display: block;
+  width: 100%;
+  max-height: 40dvh;
+  object-fit: contain;
+  border-radius: 12px;
+  margin-top: 12px;
+  background: #e6e9e2;
+}
+.asset-row button {
+  flex-shrink: 0;
+}
+.asset-row {
+  padding: 6px 0;
+  border-top: 1px solid var(--ash);
+}
+.asset-actions {
+  margin-top: 16px;
+}
+.journey-assets button.danger {
+  color: #9b3520;
+  background: transparent;
+}
+.journey-assets button.quiet:hover,
+.journey-assets button.danger:hover {
+  background: #e6e9e2;
+}
