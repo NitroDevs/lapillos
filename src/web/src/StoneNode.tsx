@@ -644,6 +644,12 @@ function CardFace({
                 </ul>
               </div>
             )}
+            <button
+              className="show-assets"
+              onClick={() => actions.showAssets(concept.id)}
+            >
+              Show Assets
+            </button>
             <JourneyLinks concept={concept} />
             {articles.length > 0 && <SourceList articles={articles} />}
             <p className="source">{sourceLabel(sections)}</p>

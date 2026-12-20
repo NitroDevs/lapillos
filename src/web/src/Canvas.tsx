@@ -1,3 +1,4 @@
+import { JourneyAssets } from "./JourneyAssets";
 import {
   useCallback,
   useEffect,
@@ -167,6 +168,7 @@ function JourneyMap({
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const [goal, setGoal] = useState(saved.goal ?? null);
   const [changingGoal, setChangingGoal] = useState(false);
+  const [assetConcept, setAssetConcept] = useState<string | null>(null);
   /** The Concept whose deletion is being asked about. */
   const [deletingId, setDeletingId] = useState<string | null>(null);
   /** The topic a journey of the reader's own is being started from. */
@@ -1016,6 +1018,7 @@ function JourneyMap({
         setBetweenFrom(null);
         setChatting((on) => !on);
       },
+      showAssets: setAssetConcept,
       deleteConcept: (id) => {
         if (isOwner && id !== saved.rootId) setDeletingId(id);
       },
@@ -1432,6 +1435,15 @@ function JourneyMap({
               onOpenJourney(id, conceptId);
             }}
             onClose={() => setStartingFromId(null)}
+          />
+        )}
+        {assetConcept && concepts[assetConcept] && (
+          <JourneyAssets
+            journeyId={saved.id}
+            publicToken={saved.publicToken}
+            concept={concepts[assetConcept]}
+            concepts={Object.values(concepts)}
+            onClose={() => setAssetConcept(null)}
           />
         )}
         {deletingId && concepts[deletingId] && (
