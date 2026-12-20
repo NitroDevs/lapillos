@@ -1504,33 +1504,45 @@ button:disabled {
   font-size: 13px;
   color: #626b66;
 }
-/* Its size is known before it loads, so the text below never moves. */
-.picture {
-  width: min(100%, 300px * var(--ratio));
-  margin: 4px 0 20px;
+/* Keep the credit wide enough to read even under a very narrow portrait. */
+figure.picture {
+  --picture-height: min(28vh, 240px);
+  margin: 6px 0 18px;
+  text-align: center;
 }
-/* Room beside it for the text. */
-.picture[data-tall] {
+figure.picture[data-tall] {
   float: right;
-  width: min(42%, 300px * var(--ratio));
-  margin: 4px 0 12px 22px;
+  width: 40%;
+  margin: 6px 0 12px 22px;
 }
-.picture img {
+figure.picture img {
   display: block;
-  width: 100%;
+  margin-inline: auto;
+  width: min(100%, var(--picture-height) * var(--ratio));
+  aspect-ratio: var(--ratio);
   height: auto;
-  border-radius: 20px 24px 18px 22px;
-  /* Diagrams are often drawn on nothing. */
+  object-fit: contain;
+  border-radius: 12px;
   background: #fff;
 }
 .picture a {
   color: inherit;
+  text-underline-offset: 3px;
 }
 .picture figcaption {
-  margin-top: 6px;
+  margin-top: 7px;
   font: 13px / 1.4 var(--sans);
   color: #626b66;
   overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  figure.picture,
+  figure.picture[data-tall] {
+    --picture-height: min(24vh, 184px);
+    float: none;
+    width: auto;
+    margin: 6px 0 16px;
+  }
 }
 .source,
 .written {
