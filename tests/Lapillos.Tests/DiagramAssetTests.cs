@@ -200,6 +200,7 @@ public sealed class DiagramAssetTests : IAsyncDisposable
         Assert.Equal((Flowchart, JsonValueKind.Null), (shown.GetProperty("text").GetString(), shown.GetProperty("reader").ValueKind));
         // Where it was found may be a Concept the link doesn't show.
         Assert.False(shown.TryGetProperty("derivation", out _));
+        Assert.Equal("Flowchart from Lava", shown.GetProperty("title").GetString());
         Assert.Equal(Flowchart, await anyone.GetStringAsync(shown.GetProperty("url").GetString()));
     }
 
@@ -296,6 +297,12 @@ public sealed class DiagramAssetTests : IAsyncDisposable
             from.GetProperty("conceptId").ValueKind, from.GetProperty("sectionId").ValueKind, from.GetProperty("conceptName").GetString(),
             from.GetProperty("version").GetInt32()));
         Assert.Equal(Flowchart, await app.Client.GetStringAsync(left.GetProperty("url").GetString()));
+
+        // On a public link, a title named for a Concept the link doesn't show names only the Diagram's kind.
+        await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets/{assetId}/visibility", new { visibility = "public" }, HttpMethod.Put);
+        string link = (await GetJsonAsync(app.Client, $"/api/journeys/{id}/public", method: HttpMethod.Put)).GetProperty("link").GetString()!;
+        var shown = Assert.Single((await GetJsonAsync(Anyone(app), $"/api/public/{link[(link.LastIndexOf('/') + 1)..]}/assets")).EnumerateArray());
+        Assert.Equal("Flowchart", shown.GetProperty("title").GetString());
     }
 
     /// <summary>Gives the Concept a Section with this text, as if the model had written it, and says its id.</summary>

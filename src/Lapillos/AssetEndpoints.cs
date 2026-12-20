@@ -100,8 +100,20 @@ public static class AssetEndpoints
     /// An Asset as a public link shows it: with nobody's name, the link's own address for its file, and nothing of where it
     /// was found, which may be a Concept or Section the link doesn't show.
     /// </summary>
-    private static JourneyAssetView PublicView(string token, JourneyAsset asset, IReadOnlyList<AssetUseView> uses) =>
-        JourneyAssetView.Of(asset, JourneyAssetView.PublicUrlOf(token, asset.Id), uses) with { Reader = null, Agent = null, Derivation = null };
+    /// <remarks>
+    /// A Diagram still named for the Concept it was found in, as it was named for it when nobody gave it a title, is named
+    /// only for its kind when that Concept isn't among those the link shows it beside.
+    /// </remarks>
+    private static JourneyAssetView PublicView(string token, JourneyAsset asset, IReadOnlyList<AssetUseView> uses)
+    {
+        string title = asset is { Text: { } text, Derivation: { } from } && asset.Title == DiagramTitles.Of(text, from.ConceptName)
+            && (asset.FromConceptId is not { } source || !uses.Any(u => u.Id == View.Id(source)))
+            ? DiagramTitles.KindOf(text)
+            : asset.Title;
+        return JourneyAssetView.Of(asset, JourneyAssetView.PublicUrlOf(token, asset.Id), uses)
+            with
+        { Title = title, Reader = null, Agent = null, Derivation = null };
+    }
 
     private static async Task<IResult> UploadAsync(
         Guid id, HttpRequest request, JourneyWriter writer, CurrentPerson me, CancellationToken ct)

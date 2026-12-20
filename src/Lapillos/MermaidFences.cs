@@ -30,8 +30,14 @@ public static partial class MermaidFences
         Item,
     }
 
-    /// <param name="Indent">For a list item, the columns its content is indented by.</param>
-    private sealed record Container(Kind Kind, int Indent);
+    /// <param name="indent">For a list item, the columns its content is indented by.</param>
+    /// <param name="empty">A list item that began with no content: a blank line ends it while it is still empty.</param>
+    private sealed class Container(Kind kind, int indent, bool empty = false)
+    {
+        public Kind Kind { get; } = kind;
+        public int Indent { get; } = indent;
+        public bool Empty { get; set; } = empty;
+    }
 
     private sealed class Fence(char marker, int length, int indent, int at, bool mermaid)
     {
@@ -74,7 +80,7 @@ public static partial class MermaidFences
         /// The columns of a tab read past further than <see cref="SkipColumns"/> was asked to go, which count as spaces before
         /// the rest of the line.
         /// </summary>
-        public int Overshoot { get; private set; }
+        public int Overshoot { get; set; }
 
         /// <summary>The rest of the line, from where reading has got to, a partly read tab's columns as spaces.</summary>
         public string Rest => new string(' ', Overshoot) + Text[Position..];
@@ -122,6 +128,13 @@ public static partial class MermaidFences
             var line = new Line(text, start);
             int matched = Match(line, open);
             bool all = matched == open.Count;
+            if (!line.Blank)
+            {
+                foreach (var container in open.Take(matched))
+                {
+                    container.Empty = false;
+                }
+            }
 
             if (fence is not null)
             {
@@ -177,7 +190,8 @@ public static partial class MermaidFences
             while (true)
             {
                 int indent = line.Indent;
-                if (indent >= 4)
+                // A line of nothing but spaces and tabs is blank, however far they reach.
+                if (indent >= 4 && !line.Blank)
                 {
                     if (paragraph)
                     {
@@ -234,7 +248,7 @@ public static partial class MermaidFences
                     int after = line.Blank ? 1 : line.Indent;
                     int content = after is >= 1 and <= 4 ? after : 1;
                     // Its content's lines are indented as far as its text starts, from where its own blocks' markers end.
-                    open.Add(new(Kind.Item, indent + width + content));
+                    open.Add(new(Kind.Item, indent + width + content, empty: line.Blank));
                     line.SkipColumns(content);
                     matched = open.Count;
                     paragraph = false;
@@ -274,13 +288,14 @@ public static partial class MermaidFences
                     break;
                 }
 
-                if (!(paragraph && !all && !started))
+                bool heading = Heading(line);
+                if (heading || !(paragraph && !all && !started))
                 {
                     // Not a lazy continuation of a paragraph: blocks this line didn't match end.
                     Close(open, ref matched, ref paragraph);
                 }
 
-                paragraph = !Heading(line);
+                paragraph = !heading;
                 break;
             }
         }
@@ -302,12 +317,13 @@ public static partial class MermaidFences
                     break;
                 }
 
-                int position = line.Position, column = line.Column;
+                int position = line.Position, column = line.Column, overshoot = line.Overshoot;
                 line.SkipColumns(indent);
                 if (line.Next != '>')
                 {
                     line.Position = position;
                     line.Column = column;
+                    line.Overshoot = overshoot;
                     break;
                 }
 
@@ -319,6 +335,11 @@ public static partial class MermaidFences
             }
             else if (line.Blank)
             {
+                if (container.Empty)
+                {
+                    break;
+                }
+
                 line.Position = line.Text.Length;
             }
             else if (line.Indent >= container.Indent)
@@ -373,7 +394,7 @@ public static partial class MermaidFences
         }
 
         // The info string's backslash escapes and character references are read as CommonMark reads them.
-        string language = System.Net.WebUtility.HtmlDecode(BackslashEscapes().Replace(info.Split([' ', '\t'], 2)[0], "$1"));
+        string language = Decode(info.Split([' ', '\t'], 2)[0]);
         // The web app's renderer names the code's language by the part before any of JavaScript's whitespace.
         return new(marker, length, indent, line.Start + line.Position, ScriptWhitespace().Split(language)[0] == "mermaid");
     }
@@ -577,9 +598,41 @@ public static partial class MermaidFences
     [GeneratedRegex("[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+")]
     private static partial Regex ScriptWhitespace();
 
-    /// <summary>A backslash before ASCII punctuation, which stands for that punctuation alone.</summary>
-    [GeneratedRegex("""\\([!-/:-@\[-`{-~])""")]
-    private static partial Regex BackslashEscapes();
+    /// <summary>
+    /// Text with its backslash escapes and character references read in one pass, as CommonMark reads an info string: an
+    /// escaped character is taken as it is, never as the start of a reference.
+    /// </summary>
+    private static string Decode(string text)
+    {
+        var read = new System.Text.StringBuilder(text.Length);
+        int at = 0;
+        while (at < text.Length)
+        {
+            if (text[at] == '\\' && at + 1 < text.Length
+                && text[at + 1] is (>= '!' and <= '/') or (>= ':' and <= '@') or (>= '[' and <= '`') or (>= '{' and <= '~'))
+            {
+                read.Append(text[at + 1]);
+                at += 2;
+            }
+            else if (text[at] == '&' && CharacterReference().Match(text, at) is { Success: true } reference
+                && System.Net.WebUtility.HtmlDecode(reference.Value) is var decoded && decoded != reference.Value)
+            {
+                read.Append(decoded);
+                at += reference.Length;
+            }
+            else
+            {
+                read.Append(text[at]);
+                at++;
+            }
+        }
+
+        return read.ToString();
+    }
+
+    /// <summary>A named, decimal or hexadecimal character reference.</summary>
+    [GeneratedRegex("\\G&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});")]
+    private static partial Regex CharacterReference();
 
     /// <summary>An ATX heading, which is a block of its own and no paragraph.</summary>
     private static bool Heading(Line line)
