@@ -48,7 +48,8 @@ public record ExtractionResult(ExtractionChange Change, JourneyAsset? Asset = nu
 /// <param name="At">Where its opening fence starts in the Section's text (<see cref="MermaidFence.At"/>).</param>
 /// <param name="Text">The Diagram's text as the reader or agent saw it, to be sure it is still the one there.</param>
 /// <param name="Title">What to call it. When left out, it is named for its kind and its Concept.</param>
-public record DiagramOccurrence(int SectionId, int At, string Text, string? Title = null);
+/// <param name="CurrentOnly">Whether the Section must still be one of its Concept's current Sections, not an earlier Version's.</param>
+public record DiagramOccurrence(int SectionId, int At, string Text, string? Title = null, bool CurrentOnly = false);
 
 /// <param name="Asset">The Asset as it is now, with the Concepts it supports, or as it was before it was deleted.</param>
 /// <param name="Uses">For <see cref="AssetChange.InUse"/>: the Concepts it supports.</param>
@@ -158,7 +159,8 @@ public partial class JourneyWriter
             return new(ExtractionChange.Stale);
         }
 
-        if (!Diagrams.Supported(fence.Text.ReplaceLineEndings("\n")))
+        // The limit is on the text as kept, before its line endings are read, as an import checks it.
+        if (fence.Text.Length > AssetLimits.MaxDiagramText || !Diagrams.Supported(fence.Text.ReplaceLineEndings("\n")))
         {
             return new(ExtractionChange.NotSupported);
         }
@@ -181,6 +183,12 @@ public partial class JourneyWriter
                 return new(ExtractionChange.SectionNotFound);
             }
 
+            // Text read as current may have become an earlier Version's since, as when the Concept was written again.
+            if (wanted.CurrentOnly && !await db.Set<Concept>().Where(c => c.Id == concept.Id).SelectMany(c => c.Sections).AnyAsync(s => s.Id == wanted.SectionId, ct))
+            {
+                return new(ExtractionChange.Stale);
+            }
+
             var section = await db.Set<Section>().SingleAsync(s => s.Id == wanted.SectionId, ct);
             if (!string.Equals(section.Text, scanned, StringComparison.Ordinal))
             {
@@ -190,7 +198,7 @@ public partial class JourneyWriter
             string hash = AssetStore.Hash(System.Text.Encoding.UTF8.GetBytes(fence.Text));
             var kept = await db.Assets.Where(a => a.JourneyId == journeyId && a.Kind == AssetKind.Diagram
                     && a.FromSectionId == section.Id && a.Derivation!.At == fence.At && a.Sha256 == hash)
-                .Select(a => a.Id).FirstOrDefaultAsync(ct);
+                .OrderBy(a => a.AddedAt).ThenBy(a => a.Id).Select(a => a.Id).FirstOrDefaultAsync(ct);
             if (kept != Guid.Empty)
             {
                 return new(ExtractionChange.Existing, await FindAssetAsync(db, journeyId, kept));
