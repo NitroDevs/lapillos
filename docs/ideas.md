@@ -472,6 +472,10 @@ commit. Keep #13 open until its children are resolved. Move delivered behaviour 
 | [#59](https://github.com/NitroDevs/lapillos/issues/59) | #55 | Accept reader and agent supplied PDFs as journey Assets |
 | [#60](https://github.com/NitroDevs/lapillos/issues/60) | #59 | Use a supplied PDF as cited material when requested |
 
+The [renderer evaluation](../tools/MermaidEvaluation/README.md) and
+[Inline Diagrams](using-the-app.md#inline-diagrams) are built. See
+[Writing Diagrams](mcp-server.md#writing-diagrams) for the supported Mermaid subset.
+
 ### Journey Assets (#55)
 
 Built at data version 30, with images supplied through the app or an agent as the first Assets, as
@@ -489,19 +493,6 @@ Built at data version 30, with images supplied through the app or an agent as th
 - **Checked by its bytes**: JPEG, PNG, GIF or WebP, read far enough to find a sensible size; never SVG. The server keeps
   the bytes as given, so a photo may keep where it was taken. The web app is asked to make an image smaller before
   sending it, as it does a Picture, which drops that; an agent's image is kept as the agent sent it.
-
-### First experiment
-
-Try [Meziantou.Framework.Mermaid](https://github.com/meziantou/Meziantou.Framework/tree/main/src/Meziantou.Framework.Mermaid)
-on a repository flowchart, a request sequence and a historical timeline. Compare labels, layout and meaning in a
-narrow card and an expanded view. Include long labels, unsupported syntax, malformed and oversized inputs.
-Check how links, directives and external resources affect the SVG. Verify package age, exact versions, lock files
-and vulnerability checks. Record examples, warnings, rendering limits, SVG isolation and a go/no-go decision
-with reasons in the evaluation report in the repository (see [PR #62](https://github.com/NitroDevs/lapillos/pull/62)).
-If unsuitable, revisit the renderer before shipping it.
-
-Keep ordinary code fences and citations working. Wait for complete input and fall back to readable source on failure.
-Verify that a Diagram written through MCP survives export, import and restoring a Version.
 
 ### Extraction and supplied material
 

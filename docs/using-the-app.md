@@ -2,6 +2,16 @@
 
 See [CONTEXT.md](../CONTEXT.md) for what the words used here mean.
 
+## Inline Diagrams
+
+When a Section finishes, Lapillos can display a Mermaid flowchart, sequence diagram or timeline in place of
+a fenced code block. Choose **Expand diagram** to see it in a scrollable window. Close it with Escape or
+**Close**. **Diagram source** shows the original text. The text travels with the Section through earlier
+Versions and journey files. This preview neither creates an Asset nor calls the model.
+
+Public links show the source. So do unfinished blocks, unsupported syntax and Diagrams the server cannot
+draw within its limits. See [Writing Diagrams](mcp-server.md#writing-diagrams) for examples and limits.
+
 ## Starting from a picture
 
 On the start page, the picture button beside Explore starts a journey from a picture: choose one, paste it into the

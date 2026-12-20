@@ -286,3 +286,179 @@ test("an import the server refuses says its first problem and how many more ther
 
   await request.delete(`/api/me/agent-tokens/${tokenId}`);
 });
+
+test("an MCP Diagram survives restore and export, expands on mobile and leaves unsupported fences readable", async ({
+  page,
+  request,
+}) => {
+  const made = await request.post("/api/me/agent-tokens", {
+    data: {
+      name: "Diagram writer",
+      access: "write",
+      days: 1,
+      includesPersonal: true,
+    },
+  });
+  const { token, id } = await made.json();
+  const journey = await callTool(request, token, "start_journey", {
+    name: `Diagram ${unique()}`,
+    sources: ["wikipedia"],
+  });
+  const text = [
+    "The client calls the server [1].",
+    "```mermaid",
+    "flowchart LR",
+    "Client[React client] --> Server[Journey API]",
+    "```",
+    "",
+    "Later prose about lahars.",
+    "",
+    // CommonMark allows a space before the info string and a longer closing fence.
+    "~~~~ mermaid",
+    "",
+    "  sequenceDiagram",
+    "Reader->>App: Explore the café",
+    "~~~~~",
+    "```js",
+    "const port = 5180;",
+    "```",
+    "```mermaid",
+    "flowchart LR",
+    "A --> B",
+    'click A "https://example.invalid"',
+    "```",
+    "```mermaid",
+    "timeline",
+    "235 : An unfinished timeline",
+  ].join("\n");
+  await callTool(request, token, "add_section", {
+    journeyId: journey.id,
+    conceptId: journey.rootId,
+    section: {
+      text,
+      model: "agent",
+      visibility: "public",
+      passages: [
+        {
+          number: 1,
+          source: "wikipedia",
+          title: "Client",
+          text: "A client sends a request.",
+          visibility: "public",
+        },
+      ],
+    },
+  });
+  await request.delete(`/api/me/agent-tokens/${id}`);
+  const base = `/api/journeys/${journey.id}`;
+  await page.goto(`/journeys/${journey.id}`);
+  const expands = page.getByRole("button", { name: "Expand diagram" });
+  await expect(expands).toHaveCount(2);
+  const expand = expands.first();
+  await expect(page.locator("code.language-js")).toContainText("5180");
+  await expect(page.locator("pre:visible")).toHaveCount(3);
+  await expect(page.locator(".text sup").first()).toBeVisible();
+  // A blank or indented first line still names the diagram, and its source describes both views.
+  await expect(
+    page.getByRole("img", { name: "Sequence diagram" }).first(),
+  ).toHaveAccessibleDescription(/Reader->>App: Explore the café/);
+  await expect(
+    page.getByRole("img", { name: "Flowchart" }).last(),
+  ).toHaveAccessibleDescription(/Client\[React client\]/);
+  await expand.focus();
+  await page.keyboard.press("Enter");
+  const viewer = page.getByRole("dialog", { name: "Flowchart" });
+  await expect(viewer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(viewer).toBeHidden();
+  await expect(expand).toBeFocused();
+  // The diagrams' controls are not part of the text, so words after them are highlighted where they were chosen.
+  await page
+    .locator(".text > section")
+    .first()
+    .evaluate((section) => {
+      const paragraph = [...section.querySelectorAll("p")].find((p) =>
+        p.textContent.startsWith("Later prose"),
+      )!;
+      const range = document.createRange();
+      range.setStart(paragraph.firstChild!, 0);
+      range.setEnd(paragraph.firstChild!, "Later prose".length);
+      getSelection()!.removeAllRanges();
+      getSelection()!.addRange(range);
+    });
+  // Ctrl-click explores them for later, leaving this Concept open.
+  await page
+    .getByRole("button", { name: "Explore “Later prose” as its own topic" })
+    .click({ modifiers: ["ControlOrMeta"] });
+  await expect(page.locator(".text mark")).toHaveText("Later prose");
+  // The Section is drawn again with its new Highlight, and its diagrams with it.
+  await expect(
+    page.locator("button.pebble", { hasText: "Later prose" }),
+  ).toContainText("Ready to read");
+  await expect(page.getByRole("img", { name: "Flowchart" })).toHaveCount(1);
+  await expect(expands).toHaveCount(2);
+  const concept = `${base}/concepts/${journey.rootId}`;
+  const versions = await (await request.get(`${concept}/versions`)).json();
+  const refresh = await request.post(`${concept}/refresh`);
+  expect(refresh.ok()).toBeTruthy();
+  expect(await (await request.get(`${concept}/versions`)).json()).toHaveLength(
+    2,
+  );
+  const restored = await request.post(
+    `${concept}/versions/${versions[0].version}/restore`,
+  );
+  expect(restored.ok()).toBeTruthy();
+  const file = await (await request.get(`${base}/export`)).json();
+  const imported = await request.post("/api/journeys/import", { data: file });
+  expect(imported.ok()).toBeTruthy();
+  await page.setViewportSize({ width: 375, height: 720 });
+  await page.goto(`/journeys/${(await imported.json()).id}`);
+  await expect(expands).toHaveCount(2);
+  await expand.click();
+  await expect(viewer).toBeVisible();
+  await viewer.getByRole("button", { name: "Close" }).click();
+  await expect(expand).toBeFocused();
+});
+
+test("diagram previews accept simple messages and events and refuse active or oversized content", async ({
+  request,
+}) => {
+  const preview = (text: string) =>
+    request.post("/api/diagrams", { data: { text } });
+  for (const text of [
+    "sequenceDiagram\nReader->>App: Explore\nApp-->>Reader: Reply",
+    "timeline\ntitle Events\n235 : Start\n284 : End",
+    // Markdown also ends a line at CR LF or a lone CR.
+    "flowchart LR\r\nA --> B",
+    "flowchart LR\rA --> B",
+  ]) {
+    const response = await preview(text);
+    expect(response.ok()).toBeTruthy();
+    const svg: string = await response.json();
+    expect(svg).toContain('fill="#f8f9f5"');
+    if (text.startsWith("timeline")) {
+      // Period and event share a tint, but different dates remain distinct.
+      const tints = Array.from(
+        svg.matchAll(/<path [^>]*fill="(#[0-9a-f]{6})"/g),
+        (match) => match[1],
+      );
+      expect(tints.filter((tint) => tint === "#d6e9e8")).toHaveLength(2);
+      expect(tints.filter((tint) => tint === "#f3e1cd")).toHaveLength(2);
+    } else if (text.startsWith("sequenceDiagram")) {
+      expect(svg).toContain("stroke-dasharray");
+      expect(svg).toContain("Reply");
+    } else {
+      // Every line was read, however it ended.
+      expect(svg).toMatch(/>A<[\s\S]*>B</);
+    }
+  }
+  for (const text of [
+    "flowchart LR\n A[unfinished",
+    'flowchart LR\n A --> B\nclick A "https://example.invalid"',
+    "%%{init: {}}%%\nflowchart LR\n A --> B",
+    "flowchart LR\n A[<img>] --> B",
+    `timeline\n1 : ${"x".repeat(4000)}`,
+  ]) {
+    expect((await preview(text)).status()).toBe(400);
+  }
+});
