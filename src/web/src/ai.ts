@@ -869,6 +869,21 @@ export const signOut = async () => {
 export const rename = async (name: string): Promise<Person> =>
   (await answer("/api/me", { method: "PUT", json: { name } })).json();
 
+const extractionPreference = "/api/me/automatic-diagram-extraction";
+
+export async function automaticDiagramExtraction(
+  enabled?: boolean,
+): Promise<boolean> {
+  const response = await answer(
+    extractionPreference,
+    enabled === undefined ? {} : { method: "PUT", json: { enabled } },
+  );
+  const preference = await response.json();
+  if (typeof preference?.enabled !== "boolean")
+    throw new ConceptError("Couldn’t read your diagram preference.");
+  return preference.enabled;
+}
+
 export const fetchSessions = async (): Promise<SessionView[]> =>
   (await answer("/api/me/sessions")).json();
 
