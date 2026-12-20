@@ -1040,3 +1040,48 @@ test("returning to a journey restores map focus until you open a Concept", async
   await page.reload();
   await expectReading(page, "Obsidian");
 });
+
+test("a map bookmark survives reading elsewhere and Back resumes that reading", async ({
+  page,
+}) => {
+  const root = `Volcano ${unique()}`;
+  await startJourney(page, root);
+  const rootId = await card(page).locator(".text").getAttribute("data-stone");
+  const siblings = await page
+    .locator("button.topic")
+    .evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-stone")));
+  await page
+    .getByRole("button", { name: /^Obsidian/ })
+    .first()
+    .click();
+  await expectReading(page, "Obsidian");
+  await page.getByRole("button", { name: "Whole map", exact: true }).click();
+  const bookmark = await page
+    .locator("button.topic")
+    .evaluateAll(
+      (nodes, ids) =>
+        nodes
+          .map((n) => n.getAttribute("data-stone"))
+          .find((id) => !ids.includes(id)),
+      siblings,
+    );
+  const restored = page.locator(`button.topic[data-stone="${bookmark}"]`);
+  await restored.focus();
+  await expect(restored).toBeFocused();
+  // Return the server reading position to the root without changing this browser's map.
+  const path = `/api/journeys/${journeyIdIn(page.url())}/last-read`;
+  const result = await page.request.put(path, { data: { conceptId: rootId } });
+  expect(result.ok()).toBe(true);
+  const visits: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith(path))
+      visits.push(request.postDataJSON().conceptId);
+  });
+  await page.reload();
+  await expect(restored).toBeFocused();
+  await expect(restored).toHaveAttribute("tabindex", "0");
+  expect(visits).toEqual([]);
+  await page.keyboard.press("Backspace");
+  await expectReading(page, root);
+  await expect.poll(() => visits).toEqual([rootId]);
+});

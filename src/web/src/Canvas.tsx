@@ -303,12 +303,19 @@ function JourneyMap({
   const shape = Object.values(concepts)
     .map((c) => `${c.id}${c.status === "Unexplored" ? "?" : ""}`)
     .join();
+  // Another device may have moved the reading position away from this bookmarked topic.
+  const focusedParent =
+    !isOpen && concepts[cursorId]?.status === "Unexplored"
+      ? concepts[cursorId].parentId
+      : null;
   const stones = useMemo(() => {
     // A Replay has every stone in its final place from the start, so that the map fills in and nothing moves aside.
     const unfolded = new Set(
       isReplaying
         ? []
-        : [activeId, concepts[activeId].parentId].filter((id) => id !== null),
+        : [activeId, concepts[activeId].parentId, focusedParent].filter(
+            (id) => id !== null,
+          ),
     );
     previous.current = layOut(journey, {
       openId,
@@ -319,7 +326,7 @@ function JourneyMap({
     });
     return previous.current;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shape, openId, activeId, card, isReplaying]);
+  }, [shape, openId, activeId, focusedParent, card, isReplaying]);
   /** What the map shows: all of the journey, or what there was of it at one step of a Replay. */
   const shown = replay.asItWas ?? journey;
   const shownStones = useMemo(
@@ -478,7 +485,7 @@ function JourneyMap({
     show(target);
   };
   const back = () => {
-    if (!isOpen) return show(activeId);
+    if (!isOpen) return open(activeId);
     if (trail.length < 2) return;
     setTrail(trail.slice(0, -1));
     markOpened(trail.at(-2)!);
