@@ -157,7 +157,7 @@ export function Costs({ onClose, journey = null }: Props) {
   );
 }
 
-function Total({ label, cost }: { label: string; cost: CostView }) {
+export function Total({ label, cost }: { label: string; cost: CostView }) {
   const unpriced = unpricedNote(cost);
   return (
     <p className="costs-total">
@@ -202,7 +202,11 @@ function ByPerson({ people }: { people: PersonCostView[] }) {
 }
 
 /** What each kind of request has cost, as the server orders them, the dearest first. */
-function ByKind({ kinds }: { kinds: NonNullable<JourneyCostsView["kinds"]> }) {
+export function ByKind({
+  kinds,
+}: {
+  kinds: NonNullable<JourneyCostsView["kinds"]>;
+}) {
   const shown = kinds.filter((k) => k.cost.calls > 0);
   if (shown.length === 0) return null;
   return (
@@ -222,7 +226,7 @@ function ByKind({ kinds }: { kinds: NonNullable<JourneyCostsView["kinds"]> }) {
   );
 }
 
-function ByModel({ models }: { models: ModelCostView[] }) {
+export function ByModel({ models }: { models: ModelCostView[] }) {
   if (models.length === 0) return null;
   return (
     <table>

@@ -159,7 +159,7 @@ It answers:
   and all `sections`.
 - `costs`: for the owner, the `total`, by kind in `kinds` as on the Costs page, and by day in `days`.
 
-In the web app, **Overview** opens it: from the Menu inside a journey, and from the ⓘ beside Delete on a journey's row
+In the web app, **Journey overview** opens it: from the Menu inside a journey, and from the ⓘ beside Delete on a journey's row
 in the Library, without opening the map. It shows:
 
 - **How it began**, as a line under the name, linking back to where it was started from. A topic link appears inside
@@ -181,6 +181,11 @@ in the Library, without opening the map. It shows:
   Chats. A fact that would be zero isn't shown.
 
 ## A Person's overview
+
+Open **Overview** in the Library header or the Menu. It includes archived journeys, even when the Library
+is filtered. The monthly charts use your local calendar. The billing total for this month uses UTC.
+The five most expensive journeys are ranked by everyone's requests, with your share alongside.
+The busiest month counts starts and imports, and the biggest journey has the most explored topics.
 
 The server works out an overview of a Person's own journeys, all of them together, for a page that answers "Which
 journey is my most expensive?", "When did I start journeys this past year?" and "What do I explore most?" It asks the

@@ -319,7 +319,7 @@ button:disabled {
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  gap: 20px 40px;
+  gap: 20px clamp(10px, 2vw, 30px);
   padding: 26px 0 20px;
   background: var(--ash);
 }
@@ -356,7 +356,7 @@ button:disabled {
   white-space: nowrap;
 }
 /* A file to import: the label is the button, and the file input inside it is hidden but still reached by keyboard. */
-.library .import {
+.library :is(.import, .open-overview) {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -654,7 +654,7 @@ button:disabled {
     font-size: 26px;
     white-space: nowrap;
   }
-  .library :is(.new, .import) {
+  .library :is(.new, .import, .open-overview) {
     height: 46px;
     padding: 0 18px;
   }
@@ -5033,4 +5033,45 @@ i.key-line.tree-cross {
   display: block;
   max-width: none;
   max-height: none;
+}
+
+.person-overview {
+  overflow-wrap: anywhere;
+}
+.person-overview .overview-pictures {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+}
+.person-overview figure:has(.overview-days) {
+  grid-column: 1/-1;
+}
+.person-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  justify-content: space-between;
+}
+.person-totals dt {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.person-totals dd {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+}
+.person-group {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px;
+  font-size: 13px;
+}
+.person-group svg {
+  grid-column: 1/-1;
+}
+.person-overview summary {
+  cursor: pointer;
+  font-size: 14px;
+}
+.person-overview td {
+  white-space: normal;
 }
