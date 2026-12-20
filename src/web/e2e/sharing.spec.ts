@@ -226,3 +226,153 @@ test("a public link shows the journey to anyone, read only, until it is turned o
   await share.getByRole("button", { name: "Turn on the public link" }).click();
   await expect(share.getByLabel("The public link")).not.toHaveValue(address);
 });
+
+test("journey Assets on a phone survive unlinking, respect visibility and confirm deletion", async ({
+  page,
+  browser,
+}) => {
+  await page.setViewportSize({ width: 375, height: 760 });
+  const name = `Basalt ${unique()}`;
+  await startJourney(page, name);
+  const image = await card(page).screenshot();
+  const show = page.getByRole("button", { name: "Show Assets" });
+  await show.click();
+  const dialog = page.locator("dialog.journey-assets");
+  const button = (label: string) =>
+    dialog.getByRole("button", { name: label, exact: true });
+  await button("Add an image").click();
+  await expect(dialog).toContainText("Images start personal");
+  const file = dialog.locator('input[type="file"]');
+  await file.setInputFiles({
+    name: "bad.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("bad"),
+  });
+  await button("Save as Asset").click();
+  await expect(dialog.getByRole("alert")).toContainText("read");
+  await file.setInputFiles({
+    name: "lava.png",
+    mimeType: "image/png",
+    buffer: image,
+  });
+  await dialog.getByLabel("Title (optional)").fill("Lava layers");
+  await button("Save as Asset").click();
+  await expect(dialog.getByText("Personal", { exact: false })).toBeVisible();
+  const select = dialog.getByLabel("Link to another Concept");
+  const other = await select.locator("option").nth(1).innerText();
+  await select.selectOption({ label: other });
+  await button("Link").click();
+  await expect(button(`Unlink ${other}`)).toBeVisible();
+  await dialog.screenshot({ path: test.info().outputPath("linked.png") });
+  await button(`Unlink ${name}`).click();
+  await expect(button(`Unlink ${name}`)).toHaveCount(0);
+  await button(`Unlink ${other}`).click();
+  await expect(dialog).toContainText("No links yet");
+  await button("← Back to Assets").click();
+  await expect(dialog).toContainText("No images linked");
+  await button("Whole journey (1)").click();
+  await dialog.screenshot({ path: test.info().outputPath("gallery.png") });
+  await button("Lava layers").click();
+  await select.selectOption({ label: name });
+  await button("Link").click();
+  await expect(button(`Unlink ${name}`)).toBeVisible();
+  await button("Close dialog").click();
+  await page.getByRole("button", { name: "Menu" }).click();
+  await menu(page).getByText("Share…").click();
+  const share = page.getByRole("dialog", { name: `Share “${name}”` });
+  await share.getByRole("button", { name: "Turn on the public link" }).click();
+  const address = await share.getByLabel("The public link").inputValue();
+  await page.keyboard.press("Escape");
+  const visitor = await browser.newPage();
+  await visitor.goto(address);
+  const openPublic = visitor.getByRole("button", { name: "Show Assets" });
+  await openPublic.click();
+  await expect(visitor.getByRole("dialog")).toContainText("No images linked");
+  await visitor.keyboard.press("Escape");
+  await show.click();
+  await button("Lava layers").click();
+  await button("Make public").click();
+  await expect(button("Make personal")).toBeVisible();
+  await openPublic.click();
+  await visitor.getByRole("button", { name: "Lava layers" }).click();
+  await expect
+    .poll(() =>
+      visitor
+        .getByRole("img", { name: "Lava layers" })
+        .evaluate((img) => (img as HTMLImageElement).naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  await expect(
+    visitor.getByRole("button", { name: "Delete image…" }),
+  ).toHaveCount(0);
+  await visitor.close();
+  await button("Make personal").click();
+  await expect(button("Make public")).toBeVisible();
+  await button("Delete image…").click();
+  await expect(dialog.getByRole("alert")).toContainText(name);
+  await button("Delete permanently").click();
+  await expect(dialog).toContainText("Whole journey (0)");
+});
+
+for (const format of ["webp", "png"]) {
+  test(`Asset upload preserves transparency and limits dimensions with ${format}`, async ({
+    page,
+  }) => {
+    await startJourney(page, `Ash ${unique()}`);
+    const png = await page.evaluate((fallback) => {
+      if (fallback) {
+        const encode = Object.getOwnPropertyDescriptor(
+          HTMLCanvasElement.prototype,
+          "toBlob",
+        )!.value as HTMLCanvasElement["toBlob"];
+        HTMLCanvasElement.prototype.toBlob = function (
+          callback,
+          type,
+          quality,
+        ) {
+          encode.call(
+            this,
+            callback,
+            type === "image/webp" ? "image/unsupported" : type,
+            quality,
+          );
+        };
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = 2048;
+      canvas.height = 128;
+      canvas.getContext("2d")!.fillRect(1024, 0, 1024, 128);
+      return canvas.toDataURL().split(",")[1];
+    }, format === "png");
+    await page.getByRole("button", { name: "Show Assets" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Add an image" }).click();
+    await dialog.locator('input[type="file"]').setInputFiles({
+      name: "Ash.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(png, "base64"),
+    });
+    const saved = page.waitForResponse(
+      (r) => r.request().method() === "POST" && r.url().endsWith("/assets"),
+    );
+    await dialog.getByRole("button", { name: "Save as Asset" }).click();
+    expect(await (await saved).json()).toMatchObject({
+      title: "Ash",
+      mediaType: `image/${format}`,
+      width: 1536,
+      height: 96,
+    });
+    const alpha = await dialog
+      .locator("img.asset-preview")
+      .evaluate(async (el: HTMLImageElement) => {
+        await el.decode();
+        const ctx = document.createElement("canvas").getContext("2d")!;
+        ctx.drawImage(el, 0, 0, 100, 10);
+        return [
+          ctx.getImageData(10, 5, 1, 1).data[3],
+          ctx.getImageData(90, 5, 1, 1).data[3],
+        ];
+      });
+    expect(alpha).toEqual([0, 255]);
+  });
+}

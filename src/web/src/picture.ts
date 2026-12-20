@@ -11,10 +11,13 @@ export interface ChosenPicture {
 }
 
 /**
- * Makes a picture the reader chose small enough to send: no side longer than {@link LONGEST_SIDE}, as a JPEG. Its
+ * Makes a picture the reader chose small enough to send: no side longer than {@link LONGEST_SIDE}, in the browser. Its
  * metadata, such as where a photo was taken, is left behind, as only its pixels are drawn.
  */
-export async function choosePicture(file: File): Promise<ChosenPicture> {
+async function resizedImage(
+  file: File,
+  format: "image/jpeg" | "image/webp",
+): Promise<Blob> {
   if (!file.type.startsWith("image/"))
     throw new ConceptError("That isn't a picture. Choose a photo or an image.");
   let bitmap: ImageBitmap;
@@ -33,18 +36,35 @@ export async function choosePicture(file: File): Promise<ChosenPicture> {
   canvas.width = Math.max(1, Math.round(bitmap.width * scale));
   canvas.height = Math.max(1, Math.round(bitmap.height * scale));
   const context = canvas.getContext("2d")!;
-  // A transparent picture shows on white, as JPEG has no transparency.
-  context.fillStyle = "#fff";
-  context.fillRect(0, 0, canvas.width, canvas.height);
+  if (format === "image/jpeg") {
+    // A transparent picture shows on white, as JPEG has no transparency.
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+  }
   context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
-  const blob = await new Promise<Blob | null>((done) =>
-    canvas.toBlob(done, "image/jpeg", 0.85),
-  );
+  const encode = (type: string) =>
+    new Promise<Blob | null>((done) => canvas.toBlob(done, type, 0.85));
+  // Unsupported canvas formats normally produce PNG. Retry explicitly if encoding returned null.
+  const blob =
+    (await encode(format)) ??
+    (format === "image/webp" ? await encode("image/png") : null);
   if (!blob)
     throw new ConceptError(
       "That picture can't be read here. Try a JPEG or PNG.",
     );
+  return blob;
+}
+
+export async function assetImage(file: File): Promise<File> {
+  const blob = await resizedImage(file, "image/webp");
+  const extension = blob.type === "image/webp" ? "webp" : "png";
+  const stem = file.name.replace(/\.[^.]+$/, "") || "image";
+  return new File([blob], `${stem}.${extension}`, { type: blob.type });
+}
+
+export async function choosePicture(file: File): Promise<ChosenPicture> {
+  const blob = await resizedImage(file, "image/jpeg");
   return {
     upload: { mediaType: "image/jpeg", data: await base64Of(blob) },
     preview: URL.createObjectURL(blob),
