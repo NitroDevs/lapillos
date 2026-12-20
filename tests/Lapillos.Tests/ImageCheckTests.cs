@@ -36,6 +36,8 @@ public sealed class ImageCheckTests
         { "a PNG of 100 million pixels", Wide(10_000, 10_000) },
         { "a PNG of no pixels", Wide(0, 1) },
         { "a PNG too large", Images.PngOf(AssetLimits.MaxBytes + 1) },
+        { "a GIF whose frame is 20000 pixels wide", WideFrame() },
+        { "a WebP whose image is wider than its canvas allows", WideInside() },
     };
 
     [Theory]
@@ -71,6 +73,24 @@ public sealed class ImageCheckTests
         // RIFF, then WEBP and the extended header's 18 bytes alone.
         byte[] bytes = [.. Images.WebPExtended[..30]];
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(4), (uint)bytes.Length - 8);
+        return bytes;
+    }
+
+    private static byte[] WideFrame()
+    {
+        // The screen stays 2 by 1; the image descriptor after the colour table says 20000 wide.
+        byte[] bytes = [.. Images.Gif];
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(25 + 5), 20_000);
+        return bytes;
+    }
+
+    private static byte[] WideInside()
+    {
+        // The canvas stays 2 by 1; the lossy image inside says 16383 by 16383, past the pixels allowed.
+        byte[] bytes = [.. Images.WebPExtended];
+        int vp8 = bytes.AsSpan().IndexOf("VP8 "u8);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(vp8 + 8 + 6), 0x3FFF);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(vp8 + 8 + 8), 0x3FFF);
         return bytes;
     }
 

@@ -135,11 +135,13 @@ public static class ImageCheck
         }
 
         var found = Png(bytes) ?? Jpeg(bytes) ?? Gif(bytes) ?? WebP(bytes);
-        return found is { Width: > 0 and <= AssetLimits.MaxSide, Height: > 0 and <= AssetLimits.MaxSide } image
-            && (long)image.Width * image.Height <= AssetLimits.MaxPixels
-            ? image
-            : null;
+        return found is { } image && Sensible(image.Width, image.Height) ? image : null;
     }
+
+    /// <summary>Whether an image, or a frame in one, is of a size any browser can draw.</summary>
+    private static bool Sensible(int width, int height) =>
+        width is > 0 and <= AssetLimits.MaxSide && height is > 0 and <= AssetLimits.MaxSide
+        && (long)width * height <= AssetLimits.MaxPixels;
 
     private static ReadOnlySpan<byte> PngStart => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
@@ -288,7 +290,13 @@ public static class ImageCheck
                     at = SubBlocks(bytes, at + 2, out _);
                     break;
                 case 0x2C when at + 11 <= bytes.Length:
-                    // An image: its descriptor, its own colour table if any, its code size, then its data's sub-blocks.
+                    // An image: its descriptor, its own colour table if any, its code size, then its data's sub-blocks. Each
+                    // frame is held to the same size as the whole.
+                    if (!Sensible(BinaryPrimitives.ReadUInt16LittleEndian(bytes[(at + 5)..]), BinaryPrimitives.ReadUInt16LittleEndian(bytes[(at + 7)..])))
+                    {
+                        return null;
+                    }
+
                     at += 10 + ColourTable(bytes[at + 9]);
                     if (at >= bytes.Length || bytes[at] is < 1 or > 11)
                     {
@@ -381,9 +389,24 @@ public static class ImageCheck
                     return Lossy(chunk, content) ?? Lossless(chunk, content);
                 }
             }
-            else if (Lossy(chunk, content) is not null || Lossless(chunk, content) is not null
-                || (chunk.SequenceEqual("ANMF"u8) && size > 16))
+            else if ((Lossy(chunk, content) ?? Lossless(chunk, content)) is { } image)
             {
+                // The image inside is held to the same size as the canvas.
+                if (!Sensible(image.Width, image.Height))
+                {
+                    return null;
+                }
+
+                frames = true;
+            }
+            else if (chunk.SequenceEqual("ANMF"u8) && size > 16)
+            {
+                // A frame: where it is, then its width and height, less one, in 24 bits each.
+                if (!Sensible((content[6] | (content[7] << 8) | (content[8] << 16)) + 1, (content[9] | (content[10] << 8) | (content[11] << 16)) + 1))
+                {
+                    return null;
+                }
+
                 frames = true;
             }
 
