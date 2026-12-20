@@ -16,7 +16,39 @@ public enum AssetChange
     InUse,
     /// <summary>Only the journey's owner, or whoever supplied the Asset, may delete it.</summary>
     NotYours,
+    /// <summary>The Asset was copied from a personal Section, which is still personal or has gone, so it stays personal.</summary>
+    PersonalSource,
 }
+
+/// <summary>What became of a request to keep an Inline Diagram as an Asset.</summary>
+public enum ExtractionChange
+{
+    /// <summary>A new Asset was kept.</summary>
+    Created,
+    /// <summary>This occurrence was kept before: the Asset found is the one it became.</summary>
+    Existing,
+    /// <summary>No such Section in the journey, current or of an earlier Version.</summary>
+    SectionNotFound,
+    /// <summary>
+    /// The Section has no completed Mermaid fence starting there, or that fence's text isn't the text the reader saw: the
+    /// Section changed, or the request points somewhere else.
+    /// </summary>
+    Stale,
+    /// <summary>The Diagram isn't one the server's preview draws.</summary>
+    NotSupported,
+    /// <summary>The journey, or the server, keeps as many Assets as it may.</summary>
+    Full,
+}
+
+/// <param name="Asset">The Asset kept, new or found, with the Concepts it supports.</param>
+public record ExtractionResult(ExtractionChange Change, JourneyAsset? Asset = null);
+
+/// <summary>Which Inline Diagram to keep: one occurrence in one stored Section.</summary>
+/// <param name="SectionId">The Section's id, as the journey's view gives it.</param>
+/// <param name="At">Where its opening fence starts in the Section's text (<see cref="MermaidFence.At"/>).</param>
+/// <param name="Text">The Diagram's text as the reader or agent saw it, to be sure it is still the one there.</param>
+/// <param name="Title">What to call it. When left out, it is named for its kind and its Concept.</param>
+public record DiagramOccurrence(int SectionId, int At, string Text, string? Title = null);
 
 /// <param name="Asset">The Asset as it is now, with the Concepts it supports, or as it was before it was deleted.</param>
 /// <param name="Uses">For <see cref="AssetChange.InUse"/>: the Concepts it supports.</param>
@@ -53,12 +85,7 @@ public partial class JourneyWriter
                 return new(AssetChange.ConceptNotFound);
             }
 
-            var kept = await db.Assets.Where(a => a.JourneyId == journeyId).GroupBy(_ => 1)
-                .Select(g => new { Count = g.Count(), Bytes = g.Sum(a => a.Size) }).SingleOrDefaultAsync(ct);
-            // What the files take on the disk, if more than the rows say, such as when a deleted Asset's file couldn't go.
-            long all = Math.Max(await db.Assets.SumAsync(a => a.Size, ct), store.UsedBytes());
-            if ((kept?.Count ?? 0) >= AssetLimits.MaxPerJourney || (kept?.Bytes ?? 0) + added.Bytes.Length > AssetLimits.MaxJourneyBytes
-                || all + added.Bytes.Length > store.TotalBytes)
+            if (!await RoomForAsync(db, journeyId, added.Bytes.Length, ct))
             {
                 return new(AssetChange.Full);
             }
@@ -102,6 +129,106 @@ public partial class JourneyWriter
         }
     }
 
+    /// <summary>
+    /// Keeps an Inline Diagram from a stored Section as a Diagram Asset of the journey, linked with the Section's Concept
+    /// (ADR 0024). The Section is read here, not taken from the request, and stays as it was: no Version is made and no model
+    /// is asked. Keeping the same occurrence again finds the Asset it became, while that Asset is kept and the Section is too;
+    /// an identical fence elsewhere is another occurrence. The caller checks that the Person may change the journey.
+    /// </summary>
+    public async Task<ExtractionResult> ExtractDiagramAsync(
+        Guid journeyId, Guid personId, string? reader, DiagramOccurrence wanted, string? agent = null, CancellationToken ct = default)
+    {
+        await changing.WaitAsync(ct);
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            if (await db.Journeys.SingleOrDefaultAsync(j => j.Id == journeyId, ct) is not { } journey)
+            {
+                return new(ExtractionChange.SectionNotFound);
+            }
+
+            var concept = await db.Journeys.Where(j => j.Id == journeyId).SelectMany(j => j.Concepts)
+                .Where(c => c.Sections.Any(s => s.Id == wanted.SectionId) || c.EarlierSections.Any(s => s.Id == wanted.SectionId))
+                .SingleOrDefaultAsync(ct);
+            if (concept is null)
+            {
+                return new(ExtractionChange.SectionNotFound);
+            }
+
+            var section = await db.Set<Section>().SingleAsync(s => s.Id == wanted.SectionId, ct);
+            if (MermaidFences.Find(section.Text).SingleOrDefault(f => f.At == wanted.At) is not { } fence
+                || !string.Equals(fence.Text, wanted.Text, StringComparison.Ordinal))
+            {
+                return new(ExtractionChange.Stale);
+            }
+
+            if (!Diagrams.Supported(fence.Text.ReplaceLineEndings("\n")))
+            {
+                return new(ExtractionChange.NotSupported);
+            }
+
+            string hash = AssetStore.Hash(System.Text.Encoding.UTF8.GetBytes(fence.Text));
+            var kept = await db.Assets.Where(a => a.JourneyId == journeyId && a.Kind == AssetKind.Diagram
+                    && a.FromSectionId == section.Id && a.Derivation!.At == fence.At && a.Sha256 == hash)
+                .Select(a => a.Id).FirstOrDefaultAsync(ct);
+            if (kept != Guid.Empty)
+            {
+                return new(ExtractionChange.Existing, await FindAssetAsync(db, journeyId, kept));
+            }
+
+            var now = clock.GetUtcNow().UtcDateTime;
+            int size = System.Text.Encoding.UTF8.GetByteCount(fence.Text);
+            if (!await RoomForAsync(db, journeyId, size, ct))
+            {
+                return new(ExtractionChange.Full);
+            }
+
+            var asset = new JourneyAsset
+            {
+                JourneyId = journeyId,
+                Kind = AssetKind.Diagram,
+                Origin = AssetOrigin.Extraction,
+                Title = wanted.Title ?? DiagramTitles.Of(fence.Text, concept.Name),
+                MediaType = DiagramTitles.MediaType,
+                Size = size,
+                Sha256 = hash,
+                Text = fence.Text,
+                // Copied material isn't published by being copied: it starts personal, as supplied material does.
+                Visibility = Visibility.Personal,
+                PersonId = personId,
+                Reader = reader,
+                AgentName = agent,
+                AddedAt = now,
+                FromSection = section,
+                FromConcept = concept,
+                Derivation = new(
+                    concept.Name, fence.At, section.Version, section.Model, section.Provider, section.Agent?.Name, section.WrittenAt,
+                    section.Visibility == Visibility.Personal),
+                Associations = [new Association { Concept = concept, CreatedAt = now }],
+            };
+            db.Assets.Add(asset);
+            journey.Changed(now);
+            await db.SaveChangesAsync(ct);
+            return new(ExtractionChange.Created, asset);
+        }
+        finally
+        {
+            changing.Release();
+        }
+    }
+
+    /// <summary>Whether the journey, and the server, have room for another Asset of this many bytes.</summary>
+    private async Task<bool> RoomForAsync(LapillosDb db, Guid journeyId, long bytes, CancellationToken ct)
+    {
+        var kept = await db.Assets.Where(a => a.JourneyId == journeyId).GroupBy(_ => 1)
+            .Select(g => new { Count = g.Count(), Bytes = g.Sum(a => a.Size) }).SingleOrDefaultAsync(ct);
+        // What the files take on the disk, if more than the rows say, such as when a deleted Asset's file couldn't go.
+        long all = Math.Max(await db.Assets.SumAsync(a => a.Size, ct), assets?.UsedBytes() ?? 0);
+        return (kept?.Count ?? 0) < AssetLimits.MaxPerJourney && (kept?.Bytes ?? 0) + bytes <= AssetLimits.MaxJourneyBytes
+            && all + bytes <= (assets?.TotalBytes ?? (AssetSettings.DefaultTotalMegabytes * 1024L * 1024));
+    }
+
     /// <summary>Links the Asset with a Concept of its journey. Linking it again changes nothing.</summary>
     public Task<AssetResult> LinkAssetAsync(Guid journeyId, Guid assetId, int conceptId) =>
         ChangeAssetAsync(journeyId, assetId, async (db, asset, now) =>
@@ -136,11 +263,26 @@ public partial class JourneyWriter
         });
 
     /// <summary>Marks the Asset public, so that a public link may show it, or personal again. The caller checks it is the owner.</summary>
+    /// <remarks>
+    /// One copied from a personal Section is made public only while that Section is kept and public: copying it published
+    /// nothing, and a Section that has gone can't be asked.
+    /// </remarks>
     public Task<AssetResult> SetAssetVisibilityAsync(Guid journeyId, Guid assetId, Visibility visibility) =>
-        ChangeAssetAsync(journeyId, assetId, (_, asset, _) =>
+        ChangeAssetAsync(journeyId, assetId, async (db, asset, _) =>
         {
+            if (visibility == Visibility.Public && asset.Derivation is { Personal: true })
+            {
+                var from = asset.FromSectionId is { } sectionId
+                    ? await db.Set<Section>().Where(s => s.Id == sectionId).Select(s => (Visibility?)s.Visibility).SingleOrDefaultAsync()
+                    : null;
+                if (from != Visibility.Public)
+                {
+                    return AssetChange.PersonalSource;
+                }
+            }
+
             asset.Visibility = visibility;
-            return Task.FromResult(AssetChange.Done);
+            return AssetChange.Done;
         });
 
     /// <summary>
@@ -177,7 +319,11 @@ public partial class JourneyWriter
             await db.SaveChangesAsync();
             try
             {
-                assets?.Delete(journeyId, assetId);
+                // A Diagram is its text, in its row: it has no file.
+                if (asset.Text is null)
+                {
+                    assets?.Delete(journeyId, assetId);
+                }
             }
             catch (IOException e)
             {

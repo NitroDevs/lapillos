@@ -353,6 +353,71 @@ An Asset, as each answers it:
 }
 ```
 
+### Diagram Assets
+
+A reader can keep an [Inline Diagram](#inline-diagrams) from a Section as a Diagram Asset, which then lives on whatever
+happens to the Section ([ADR 0024](adr/0024-diagrams-and-journey-assets.md), issue 56). Saving it is Extraction: the
+Section, its Versions and the map stay exactly as they were, and no AI is asked.
+
+- **Which Diagram.** The web app names one occurrence: the Section's `id`, where its opening fence starts in the
+  Section's text (`at`, counted in UTF-16 code units, as the Markdown parser's `position.start.offset` gives it) and the
+  Diagram's text as it read it. The server reads the stored Section itself, finds its completed Mermaid fences by the same
+  rules as `src/web/src/mermaidFence.ts`, and keeps the one starting at `at` only if its text is the one sent. Anything
+  else, such as a Section changed since it was read, is refused with nothing kept. Only a Diagram the server's preview
+  draws is kept, so that it can always be shown.
+- **Once for each occurrence.** Asking again for the same occurrence answers `200` with the Asset it became, so a retry
+  never keeps two. Two identical fences at different places are two occurrences. Once its Asset is deleted, the
+  occurrence can be kept again.
+- **What it is.** Its Mermaid text, `text`, is the Diagram: the web app draws it through `POST /api/diagrams`,
+  as for an Inline Diagram, and its `file` is that text, as `text/vnd.mermaid`. It is linked with the Section's Concept,
+  and can be linked with others, unlinked and deleted like any Asset, and counts toward the same limits.
+- **Where it came from.** `derivation` says the Concept and Section it was found in, while they are kept, the Concept's
+  name, where it was, which Version, and the model, provider or agent that wrote that Section: who wrote it, apart from
+  `reader`, who kept it. Writing the Concept afresh, bringing back an earlier Version or deleting the branch leaves it.
+- **Personal.** Like any Asset, it starts personal. One copied from a personal Section can be made public only while
+  that Section is public, and never once that Section has gone: `409` `assetPersonalSource`.
+- **Exports** carry it with its `text` and `derivation` and no `data`, and an import takes it only if the server's
+  preview would draw it, linked again with the imported Concept and Section it came from.
+
+| Request | What it does |
+| --- | --- |
+| `POST /api/journeys/{id}/assets/diagrams` | `{ "sectionId": 41, "at": 128, "text": "flowchart LR\nA --> B", "title": "…" }`, `title` optional. `201` with a new Diagram Asset, `200` with the one this occurrence became before. `400` `diagramRequestInvalid` (no `sectionId`, `at` or `text`, or `text` over 4,000 characters), `assetTitleInvalid` or `diagramNotSupported`, `404` `sectionNotFound`, `409` `diagramStale` or `assetsFull`, plus the usual `readOnly` and `423` `locked`. Needs a journey the Person may add to. |
+
+Untitled, it is named for its kind and Concept, such as "Flowchart from Lava". A Diagram Asset, as each request about
+Assets answers it:
+
+```json
+{
+  "id": "0193f6c2-…",
+  "kind": "Diagram",
+  "origin": "Extraction",
+  "title": "Flowchart from Lava",
+  "mediaType": "text/vnd.mermaid",
+  "width": 0,
+  "height": 0,
+  "size": 34,
+  "visibility": "personal",
+  "addedAt": "2026-12-20T16:00:00Z",
+  "reader": "Ada",
+  "agent": null,
+  "concepts": [{ "id": "c1", "name": "Lava" }],
+  "url": "/api/journeys/…/assets/0193f6c2-…/file",
+  "text": "flowchart LR\nA[Lava] --> B[Pumice]",
+  "derivation": {
+    "conceptId": "c1",
+    "conceptName": "Lava",
+    "sectionId": 41,
+    "at": 128,
+    "version": 1,
+    "model": "claude-…",
+    "provider": "Anthropic",
+    "agent": null,
+    "writtenAt": "2026-12-20T15:00:00Z",
+    "personal": false
+  }
+}
+```
+
 ## Deleting a Concept
 
 The owner of a journey can delete one Concept from it for good. Everything that grows from it goes too: its Related

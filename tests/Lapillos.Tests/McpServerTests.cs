@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -472,6 +473,31 @@ public sealed class McpServerTests : IAsyncDisposable
         var unlinked = Json(await writer.CallToolAsync("unlink_asset", Args(new { journeyId = id, assetId, conceptId = root })));
         Assert.Equal([obsidian], unlinked.GetProperty("concepts").EnumerateArray().Select(c => c.GetProperty("id").GetString()));
         Assert.Equal((404, "conceptNotFound"), Refusal(await writer.CallToolAsync("unlink_asset", Args(new { journeyId = id, assetId, conceptId = "c9999" }))));
+    }
+
+    [Fact]
+    public async Task An_agent_reads_a_Diagram_Asset_as_its_Mermaid_text()
+    {
+        var app = await StartAsync();
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        int section = (await GetJsonAsync(app.Client, $"/api/journeys/{id}/concepts/{root}/sections"))[0].GetProperty("id").GetInt32();
+        const string diagram = "flowchart LR\nA --> B";
+        using (var scope = app.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<LapillosDb>().Set<Section>().Where(s => s.Id == section)
+                .ExecuteUpdateAsync(u => u.SetProperty(s => s.Text, $"```mermaid\n{diagram}\n```"));
+        }
+
+        var saved = await app.Client.PostAsJsonAsync($"/api/journeys/{id}/assets/diagrams", new { sectionId = section, at = 0, text = diagram });
+        Assert.Equal(HttpStatusCode.Created, saved.StatusCode);
+        string assetId = (await saved.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+        var writer = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+
+        var read = await writer.CallToolAsync("get_asset", Args(new { journeyId = id, assetId }));
+
+        var described = Json(read);
+        Assert.Equal(("Diagram", diagram), (described.GetProperty("kind").GetString(), described.GetProperty("text").GetString()));
+        Assert.Single(read.Content);
     }
 
     // Setting up.

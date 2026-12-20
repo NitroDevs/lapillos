@@ -1,0 +1,476 @@
+namespace Lapillos;
+
+/// <summary>
+/// A completed Mermaid fence in a Section's Markdown: where its opening fence starts in the text, and its diagram's text, as
+/// the web app's <c>completedMermaid</c> (src/web/src/mermaidFence.ts) gives it.
+/// </summary>
+/// <param name="At">
+/// Where its opening fence's first backtick or tilde is in the Section's text, counted in UTF-16 code units, as the web app's
+/// Markdown parser counts it. Two identical fences are told apart by it.
+/// </param>
+/// <param name="Text">
+/// Its lines without the indentation, quote markers or list indentation of the blocks it is in, joined by the line endings
+/// they had.
+/// </param>
+public sealed record MermaidFence(int At, string Text);
+
+/// <summary>
+/// Finds the completed Mermaid fences in Markdown, following CommonMark's rules for block quotes, list items and fenced code
+/// as far as a fence depends on them: a fence counts only when its info string's first word is <c>mermaid</c> and a closing
+/// fence ends it inside the same blocks. One that its blocks, or the text, end first is not completed, and stays source.
+/// Raw HTML, which Sections never show, is read as text.
+/// </summary>
+public static class MermaidFences
+{
+    private enum Kind
+    {
+        Quote,
+        Item,
+    }
+
+    /// <param name="Indent">For a list item, the columns its content is indented by.</param>
+    private sealed record Container(Kind Kind, int Indent);
+
+    private sealed class Fence(char marker, int length, int indent, int at, bool mermaid)
+    {
+        public char Marker { get; } = marker;
+        public int Length { get; } = length;
+        public int Indent { get; } = indent;
+        public int At { get; } = at;
+        public bool Mermaid { get; } = mermaid;
+        public List<(string Text, string Ending)> Content { get; } = [];
+    }
+
+    /// <summary>One line of the text, from <see cref="Start"/>, without its ending, and where reading it has got to.</summary>
+    private sealed class Line(string text, int start)
+    {
+        public string Text { get; } = text;
+        public int Start { get; } = start;
+        public int Position { get; set; }
+        public int Column { get; set; }
+
+        public bool Blank => Text.AsSpan(Position).IsWhiteSpace();
+
+        public char Next => Position < Text.Length ? Text[Position] : '\0';
+
+        /// <summary>The columns of spaces and tabs from where reading has got to, a tab reaching the next multiple of 4.</summary>
+        public int Indent
+        {
+            get
+            {
+                int column = Column;
+                for (int i = Position; i < Text.Length && Text[i] is ' ' or '\t'; i++)
+                {
+                    column = Text[i] == '\t' ? column + 4 - (column % 4) : column + 1;
+                }
+
+                return column - Column + Overshoot;
+            }
+        }
+
+        /// <summary>
+        /// The columns of a tab read past further than <see cref="SkipColumns"/> was asked to go, which count as spaces before
+        /// the rest of the line.
+        /// </summary>
+        public int Overshoot { get; private set; }
+
+        /// <summary>The rest of the line, from where reading has got to, a partly read tab's columns as spaces.</summary>
+        public string Rest => new string(' ', Overshoot) + Text[Position..];
+
+        /// <summary>Reads past up to <paramref name="columns"/> columns of spaces and tabs. A tab is read whole.</summary>
+        public void SkipColumns(int columns)
+        {
+            // Columns left of a tab read before come first.
+            int taken = Math.Min(Overshoot, columns);
+            Overshoot -= taken;
+            if (Overshoot > 0)
+            {
+                return;
+            }
+
+            int until = Column + columns - taken;
+            while (Column < until && Position < Text.Length && Text[Position] is ' ' or '\t')
+            {
+                Column = Text[Position] == '\t' ? Column + 4 - (Column % 4) : Column + 1;
+                Position++;
+            }
+
+            Overshoot = Math.Max(0, Column - until);
+        }
+
+        public void Skip(int characters)
+        {
+            Overshoot = 0;
+            Position += characters;
+            Column += characters;
+        }
+    }
+
+    /// <summary>The completed Mermaid fences in the text, in order.</summary>
+    public static IReadOnlyList<MermaidFence> Find(string markdown)
+    {
+        var found = new List<MermaidFence>();
+        var open = new List<Container>();
+        Fence? fence = null;
+        bool paragraph = false, indentedCode = false;
+
+        foreach (var (text, start, ending) in Lines(markdown))
+        {
+            var line = new Line(text, start);
+            int matched = Match(line, open);
+            bool all = matched == open.Count;
+
+            if (fence is not null)
+            {
+                if (all)
+                {
+                    if (Closes(line, fence))
+                    {
+                        string diagram = Join(fence.Content);
+                        // As the web app counts a fence's lines by its text, one holding only an empty line isn't completed.
+                        if (fence.Mermaid && !(diagram.Length == 0 && fence.Content.Count > 0))
+                        {
+                            found.Add(new(fence.At, diagram));
+                        }
+
+                        fence = null;
+                    }
+                    else
+                    {
+                        line.SkipColumns(fence.Indent);
+                        fence.Content.Add((line.Rest, ending));
+                    }
+
+                    continue;
+                }
+
+                // Its blocks ended before it did: it was never completed.
+                fence = null;
+            }
+
+            if (indentedCode && all && (line.Blank || line.Indent >= 4))
+            {
+                continue;
+            }
+
+            indentedCode = false;
+            bool started = false;
+            while (true)
+            {
+                int indent = line.Indent;
+                if (indent >= 4)
+                {
+                    if (paragraph)
+                    {
+                        // A paragraph's continuation, lazily if its blocks weren't all matched.
+                        break;
+                    }
+
+                    if (!line.Blank)
+                    {
+                        Close(open, ref matched, ref paragraph);
+                        indentedCode = true;
+                    }
+
+                    break;
+                }
+
+                line.SkipColumns(indent);
+                if (line.Next == '>')
+                {
+                    Close(open, ref matched, ref paragraph);
+                    line.Skip(1);
+                    if (line.Next is ' ' or '\t')
+                    {
+                        line.SkipColumns(1);
+                    }
+
+                    open.Add(new(Kind.Quote, 0));
+                    matched = open.Count;
+                    paragraph = false;
+                    started = true;
+                    continue;
+                }
+
+                if (ThematicBreak(line))
+                {
+                    Close(open, ref matched, ref paragraph);
+                    paragraph = false;
+                    break;
+                }
+
+                // A list breaks into a paragraph only under its rules, but an item of a list already open simply follows it.
+                bool interrupts = paragraph && !started && (all || open[matched].Kind != Kind.Item);
+                if (ListMarker(line, interrupts) is { } width)
+                {
+                    Close(open, ref matched, ref paragraph);
+                    line.Skip(width);
+                    int after = line.Blank ? 1 : line.Indent;
+                    int content = after is >= 1 and <= 4 ? after : 1;
+                    // Its content's lines are indented as far as its text starts, from where its own blocks' markers end.
+                    open.Add(new(Kind.Item, indent + width + content));
+                    line.SkipColumns(content);
+                    matched = open.Count;
+                    paragraph = false;
+                    started = true;
+                    continue;
+                }
+
+                if (Opens(line, indent) is { } opened)
+                {
+                    Close(open, ref matched, ref paragraph);
+                    paragraph = false;
+                    fence = opened;
+                    break;
+                }
+
+                if (line.Blank)
+                {
+                    if (all || started)
+                    {
+                        paragraph = false;
+                    }
+                    else
+                    {
+                        // A blank line ends the blocks it didn't match, such as a quote.
+                        Close(open, ref matched, ref paragraph);
+                        paragraph = false;
+                    }
+
+                    break;
+                }
+
+                if (!(paragraph && !all && !started))
+                {
+                    // Not a lazy continuation of a paragraph: blocks this line didn't match end.
+                    Close(open, ref matched, ref paragraph);
+                }
+
+                paragraph = !Heading(line);
+                break;
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>Reads the markers of the blocks the line continues, and says how many it does.</summary>
+    private static int Match(Line line, List<Container> open)
+    {
+        int matched = 0;
+        foreach (var container in open)
+        {
+            if (container.Kind == Kind.Quote)
+            {
+                int indent = line.Indent;
+                if (indent > 3)
+                {
+                    break;
+                }
+
+                int position = line.Position, column = line.Column;
+                line.SkipColumns(indent);
+                if (line.Next != '>')
+                {
+                    line.Position = position;
+                    line.Column = column;
+                    break;
+                }
+
+                line.Skip(1);
+                if (line.Next is ' ' or '\t')
+                {
+                    line.SkipColumns(1);
+                }
+            }
+            else if (line.Blank)
+            {
+                line.Position = line.Text.Length;
+            }
+            else if (line.Indent >= container.Indent)
+            {
+                line.SkipColumns(container.Indent);
+            }
+            else
+            {
+                break;
+            }
+
+            matched++;
+        }
+
+        return matched;
+    }
+
+    /// <summary>Ends the blocks a line didn't match, once something else starts.</summary>
+    private static void Close(List<Container> open, ref int matched, ref bool paragraph)
+    {
+        if (matched < open.Count)
+        {
+            open.RemoveRange(matched, open.Count - matched);
+            paragraph = false;
+        }
+    }
+
+    /// <summary>A fenced code block's opening fence, read with its info string, or nothing.</summary>
+    private static Fence? Opens(Line line, int indent)
+    {
+        char marker = line.Next;
+        if (marker is not ('`' or '~'))
+        {
+            return null;
+        }
+
+        int length = 0;
+        while (line.Position + length < line.Text.Length && line.Text[line.Position + length] == marker)
+        {
+            length++;
+        }
+
+        if (length < 3)
+        {
+            return null;
+        }
+
+        string info = line.Text[(line.Position + length)..].Trim(' ', '\t');
+        if (marker == '`' && info.Contains('`', StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        string language = info.Split([' ', '\t'], 2)[0];
+        return new(marker, length, indent, line.Start + line.Position, language == "mermaid");
+    }
+
+    /// <summary>Whether the line is a closing fence for the open one: indented less than 4, as long or longer, then nothing.</summary>
+    private static bool Closes(Line line, Fence fence)
+    {
+        int indent = line.Indent;
+        if (indent > 3)
+        {
+            return false;
+        }
+
+        var rest = line.Text.AsSpan(line.Position).TrimStart([' ', '\t']);
+        int length = 0;
+        while (length < rest.Length && rest[length] == fence.Marker)
+        {
+            length++;
+        }
+
+        return length >= fence.Length && rest[length..].IsWhiteSpace();
+    }
+
+    /// <summary>
+    /// A list item's marker, a bullet or a number of up to nine digits then a dot or bracket, followed by a space, a tab or the
+    /// line's end, as its width; or nothing. One that would break into a paragraph must have text, and a number must be 1.
+    /// </summary>
+    private static int? ListMarker(Line line, bool inParagraph)
+    {
+        var rest = line.Text.AsSpan(line.Position);
+        int width;
+        bool first = true;
+        if (rest.Length > 0 && rest[0] is '-' or '+' or '*')
+        {
+            width = 1;
+        }
+        else
+        {
+            int digits = 0;
+            while (digits < rest.Length && digits < 10 && char.IsAsciiDigit(rest[digits]))
+            {
+                digits++;
+            }
+
+            if (digits is 0 or > 9 || digits >= rest.Length || rest[digits] is not ('.' or ')'))
+            {
+                return null;
+            }
+
+            first = int.Parse(rest[..digits], System.Globalization.CultureInfo.InvariantCulture) == 1;
+            width = digits + 1;
+        }
+
+        if (width < rest.Length && rest[width] is not (' ' or '\t'))
+        {
+            return null;
+        }
+
+        if (inParagraph && (rest[width..].IsWhiteSpace() || !first))
+        {
+            return null;
+        }
+
+        return width;
+    }
+
+    /// <summary>Three or more of one of <c>-</c>, <c>*</c> and <c>_</c>, with nothing else but spaces and tabs.</summary>
+    private static bool ThematicBreak(Line line)
+    {
+        var rest = line.Text.AsSpan(line.Position);
+        if (rest.Length == 0 || rest[0] is not ('-' or '*' or '_'))
+        {
+            return false;
+        }
+
+        char marker = rest[0];
+        int count = 0;
+        foreach (char c in rest)
+        {
+            if (c == marker)
+            {
+                count++;
+            }
+            else if (c is not (' ' or '\t'))
+            {
+                return false;
+            }
+        }
+
+        return count >= 3;
+    }
+
+    /// <summary>An ATX heading, which is a block of its own and no paragraph.</summary>
+    private static bool Heading(Line line)
+    {
+        var rest = line.Text.AsSpan(line.Position);
+        int hashes = 0;
+        while (hashes < rest.Length && rest[hashes] == '#')
+        {
+            hashes++;
+        }
+
+        return hashes is >= 1 and <= 6 && (hashes == rest.Length || rest[hashes] is ' ' or '\t');
+    }
+
+    /// <summary>The lines, each with where it starts and the line ending after it: CR LF, LF, a lone CR, or none at the end.</summary>
+    private static IEnumerable<(string Text, int Start, string Ending)> Lines(string markdown)
+    {
+        int start = 0;
+        while (markdown.AsSpan(start).IndexOfAny('\r', '\n') is var found and >= 0)
+        {
+            int end = start + found;
+            string ending = markdown[end] == '\r' && end + 1 < markdown.Length && markdown[end + 1] == '\n' ? "\r\n" : markdown[end].ToString();
+            yield return (markdown[start..end], start, ending);
+            start = end + ending.Length;
+        }
+
+        yield return (markdown[start..], start, "");
+    }
+
+    /// <summary>The fence's lines joined by their own endings, the last one's left off, as the web app reads them.</summary>
+    private static string Join(List<(string Text, string Ending)> lines)
+    {
+        var text = new System.Text.StringBuilder();
+        for (int i = 0; i < lines.Count; i++)
+        {
+            text.Append(lines[i].Text);
+            if (i < lines.Count - 1)
+            {
+                text.Append(lines[i].Ending);
+            }
+        }
+
+        return text.ToString();
+    }
+}

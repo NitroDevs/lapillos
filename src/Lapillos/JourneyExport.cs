@@ -36,7 +36,8 @@ public record JourneyExport(
     /// journey's and Section's Sources by id, and gives every Passage the same fields whatever its Source. Version 10 adds
     /// the item of an explorable Source a Concept is tied to. Version 26 adds Loose topics and Bridges. Version 27 adds
     /// Section ids, the agent that wrote a Section, the Agent Origin, and the visibility of Sections and Passages. Version
-    /// 30 adds Assets, with their files and the Concepts each supports.
+    /// 30 adds Assets, with their files and the Concepts each supports. Version 31 adds Diagram Assets, with their text and
+    /// where they were found.
     /// </summary>
     public const int OldestReadable = 5;
 
@@ -112,12 +113,29 @@ public record JourneyExport(
     /// <param name="Visibility"><c>personal</c> keeps it off a public link, and out of an export without personal text.</param>
     /// <param name="Reader">Who supplied it, when one was named.</param>
     /// <param name="Agent">The agent's token that supplied it, when an agent did.</param>
+    /// <param name="Text">A Diagram's Mermaid text, which is the Diagram: it has no <paramref name="Data"/>. Not before version 31.</param>
+    /// <param name="Derivation">Where an extracted Asset was found and who wrote it. Not before version 31.</param>
     public record AssetPart(
         string Id, AssetKind Kind, AssetOrigin Origin, string Title, string MediaType, int Width, int Height, DateTime AddedAt,
         IReadOnlyList<string> ConceptIds, string? Data,
         [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility Visibility,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reader = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Agent = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Agent = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Text = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DerivationPart? Derivation = null);
+
+    /// <summary>Where an extracted Asset was found, and who wrote the Section it was copied from. Not before version 31.</summary>
+    /// <param name="ConceptId">The Concept it was found in, while that Concept was on the map.</param>
+    /// <param name="ConceptName">That Concept's name when the Asset was copied.</param>
+    /// <param name="SectionId">The Section it was found in, as that Section's <c>id</c> in the file, while it was kept.</param>
+    /// <param name="At">Where its fence started in that Section's text.</param>
+    /// <param name="Version">Which Version of the Concept's text that Section belonged to.</param>
+    /// <param name="Model">The AI model that wrote that Section.</param>
+    /// <param name="Agent">The agent's token that wrote that Section, when one did.</param>
+    /// <param name="Personal">Whether that Section was personal when the Asset was copied.</param>
+    public record DerivationPart(
+        string? ConceptId, string ConceptName, int? SectionId, int At, int Version, string Model, string? Provider, string? Agent,
+        DateTime WrittenAt, bool Personal);
 
     /// <param name="Model">The AI model that wrote it.</param>
     /// <param name="Wikipedia">What Wikipedia gave it.</param>
@@ -246,7 +264,8 @@ public record JourneyExport(
                 if (personal || asset.Visibility == Visibility.Public)
                 {
                     journey.Assets.Add(asset);
-                    files[asset.Id] = await assets.ReadAsync(journeyId, asset.Id, ct);
+                    // A Diagram is its text, which goes in the file with it: it has no file of its own.
+                    files[asset.Id] = asset.Text is null ? await assets.ReadAsync(journeyId, asset.Id, ct) : null;
                 }
             }
         }
@@ -309,7 +328,12 @@ public record JourneyExport(
                     $"a{a.Id:N}", a.Kind, a.Origin, a.Title, a.MediaType, a.Width, a.Height, a.AddedAt,
                     [.. a.Associations.OrderBy(x => x.Id).Select(x => View.Id(x.Concept))],
                     assetFiles![a.Id] is { } bytes ? Convert.ToBase64String(bytes) : null,
-                    a.Visibility, forRepository ? null : a.Reader, a.AgentName))]);
+                    a.Visibility, forRepository ? null : a.Reader, a.AgentName, a.Text,
+                    a.Derivation is { } from
+                        ? new DerivationPart(
+                            a.FromConceptId is { } concept ? View.Id(concept) : null, from.ConceptName, a.FromSectionId, from.At,
+                            from.Version, from.Model, from.Provider, from.Agent, from.WrittenAt, from.Personal)
+                        : null))]);
     }
 
     /// <summary>
