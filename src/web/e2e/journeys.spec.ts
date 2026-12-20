@@ -1018,3 +1018,25 @@ test("the map's keyboard shortcuts are listed, and typing a question doesn't set
   await page.getByRole("button", { name: "Keyboard shortcuts" }).click();
   await expect(shortcuts).toBeVisible();
 });
+
+test("returning to a journey restores map focus until you open a Concept", async ({
+  page,
+}) => {
+  const root = `Volcano ${unique()}`;
+  await startJourney(page, root);
+  await page.getByRole("button", { name: "Whole map", exact: true }).click();
+  const topic = page.locator("button.topic", { hasText: "Obsidian" });
+  await topic.focus();
+  await expect(topic).toBeFocused();
+  await page.reload();
+  await expect(topic).toBeFocused();
+  await expect(card(page)).toHaveCount(0);
+  const box = (await topic.boundingBox())!;
+  expect(
+    Math.abs(box.x + box.width / 2 - page.viewportSize()!.width / 2),
+  ).toBeLessThan(10);
+  await page.keyboard.press("Enter");
+  await expectReading(page, "Obsidian");
+  await page.reload();
+  await expectReading(page, "Obsidian");
+});
