@@ -128,6 +128,8 @@ public sealed class DiagramAssetTests : IAsyncDisposable
             Assert.Equal((HttpStatusCode.BadRequest, "diagramRequestInvalid"), (incomplete.StatusCode, await CodeAsync(incomplete)));
         }
 
+        var tooLong = await ExtractAsync(app.Client, id, section, fences[0].At, new string('A', AssetLimits.MaxDiagramText + 1));
+        Assert.Equal((HttpStatusCode.BadRequest, "diagramRequestInvalid"), (tooLong.StatusCode, await CodeAsync(tooLong)));
         var titled = await ExtractAsync(app.Client, id, section, fences[0].At, Flowchart, "See https://example.com");
         Assert.Equal((HttpStatusCode.BadRequest, "assetTitleInvalid"), (titled.StatusCode, await CodeAsync(titled)));
         var nowhere = await ExtractAsync(app.Client, id, 999_999, 0, Flowchart);
@@ -305,6 +307,103 @@ public sealed class DiagramAssetTests : IAsyncDisposable
         Assert.Equal("Flowchart", shown.GetProperty("title").GetString());
     }
 
+    [Fact]
+    public async Task A_journey_with_as_many_Assets_as_it_may_keep_refuses_another_but_still_finds_those_kept()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        int section = await WriteAsync(app, id, root, Text);
+        var fences = MermaidFences.Find(Text);
+        string kept = (await (await ExtractAsync(app.Client, id, section, fences[0].At, Flowchart)).Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("id").GetString()!;
+        await AddDiagramsAsync(app, id, AssetLimits.MaxPerJourney - 1);
+
+        var full = await ExtractAsync(app.Client, id, section, fences[1].At, Flowchart);
+        Assert.Equal((HttpStatusCode.Conflict, "assetsFull"), (full.StatusCode, await CodeAsync(full)));
+        // The occurrence already kept is still found, as often as it is asked for.
+        for (int i = 0; i < 2; i++)
+        {
+            var again = await ExtractAsync(app.Client, id, section, fences[0].At, Flowchart);
+            Assert.Equal((HttpStatusCode.OK, kept), (again.StatusCode, (await again.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()));
+        }
+
+        Assert.Equal(AssetLimits.MaxPerJourney, (await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets")).GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Diagrams_text_and_files_left_behind_count_toward_the_servers_room()
+    {
+        var app = await StartWithAdminAsync("--Assets:TotalMegabytes", "1");
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        int section = await WriteAsync(app, id, root, Text);
+        var fences = MermaidFences.Find(Text);
+        Assert.Equal(HttpStatusCode.Created, (await ExtractAsync(app.Client, id, section, fences[0].At, Flowchart)).StatusCode);
+        int size = Encoding.UTF8.GetByteCount(Flowchart);
+        // A file left behind fills the disk to one byte short of room for both Diagrams; only the kept Diagram's text,
+        // which isn't on the disk, leaves no room for the second.
+        var store = app.Services.GetRequiredService<AssetStore>();
+        string left = Path.Combine(store.Folder, Guid.NewGuid().ToString("N"), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.GetDirectoryName(left)!);
+        await File.WriteAllBytesAsync(left, new byte[store.TotalBytes - (2 * size) + 1]);
+
+        var full = await ExtractAsync(app.Client, id, section, fences[1].At, Flowchart);
+        Assert.Equal((HttpStatusCode.Conflict, "assetsFull"), (full.StatusCode, await CodeAsync(full)));
+        Assert.Equal(HttpStatusCode.OK, (await ExtractAsync(app.Client, id, section, fences[0].At, Flowchart)).StatusCode);
+        Assert.Single((await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets")).EnumerateArray());
+
+        // With one byte more room, it is kept.
+        await File.WriteAllBytesAsync(left, new byte[store.TotalBytes - (2 * size)]);
+        Assert.Equal(HttpStatusCode.Created, (await ExtractAsync(app.Client, id, section, fences[1].At, Flowchart)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_Diagram_whose_personal_Section_is_gone_stays_personal()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        await ExploreAsync(app.Client, id, root);
+        string obsidian = await IdOfAsync(app.Client, id, "Obsidian");
+        int section = await WriteAsync(app, id, obsidian, Text);
+        await SetVisibilityAsync(app.Client, id, section, "personal");
+        string assetId = (await (await ExtractAsync(app.Client, id, section, MermaidFences.Find(Text)[0].At, Flowchart)).Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("id").GetString()!;
+        await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets/{assetId}/concepts/{root}", method: HttpMethod.Put);
+        Assert.Equal(HttpStatusCode.OK, (await app.Client.DeleteAsync($"/api/journeys/{id}/concepts/{obsidian}")).StatusCode);
+
+        var refused = await app.Client.PutAsJsonAsync($"/api/journeys/{id}/assets/{assetId}/visibility", new { visibility = "public" });
+
+        Assert.Equal((HttpStatusCode.Conflict, "assetPersonalSource"), (refused.StatusCode, await CodeAsync(refused)));
+        Assert.Equal("personal", (await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets/{assetId}")).GetProperty("visibility").GetString());
+    }
+
+    [Fact]
+    public async Task Where_an_imported_Diagram_was_found_is_held_to_the_rules_for_a_Sections_writer()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        int section = await WriteAsync(app, id, root, Text);
+        await ExtractAsync(app.Client, id, section, MermaidFences.Find(Text)[0].At, Flowchart);
+        byte[] file = await app.Client.GetByteArrayAsync($"/api/journeys/{id}/export");
+
+        foreach (var (field, value) in new[] { ("model", "scripted\nmore"), ("model", "https://example.com"), ("provider", "a\u0007b"), ("model", new string('m', 101)) })
+        {
+            var tampered = System.Text.Json.Nodes.JsonNode.Parse(file)!;
+            tampered["assets"]![0]!["derivation"]![field] = value;
+            var refused = await app.Client.PostAsync("/api/journeys/import", new ByteArrayContent(Encoding.UTF8.GetBytes(tampered.ToJsonString())));
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        }
+
+        // An agent's name is tidied as an Asset's is, and the Version is the imported Section's.
+        var tidied = System.Text.Json.Nodes.JsonNode.Parse(file)!;
+        tidied["assets"]![0]!["derivation"]!["agent"] = "Field\u0007 notes";
+        tidied["assets"]![0]!["derivation"]!["version"] = 7;
+        var imported = await app.Client.PostAsync("/api/journeys/import", new ByteArrayContent(Encoding.UTF8.GetBytes(tidied.ToJsonString())));
+        Assert.Equal(HttpStatusCode.OK, imported.StatusCode);
+        string copy = (await imported.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+        var from = (await GetJsonAsync(app.Client, $"/api/journeys/{copy}/assets"))[0].GetProperty("derivation");
+        Assert.Equal(("Field notes", 1), (from.GetProperty("agent").GetString(), from.GetProperty("version").GetInt32()));
+    }
+
     /// <summary>Gives the Concept a Section with this text, as if the model had written it, and says its id.</summary>
     private static async Task<int> WriteAsync(RunningApp app, string id, string conceptId, string text)
     {
@@ -325,6 +424,34 @@ public sealed class DiagramAssetTests : IAsyncDisposable
         using var scope = app.Services.CreateScope();
         await scope.ServiceProvider.GetRequiredService<LapillosDb>().Set<Section>().Where(s => s.Id == section)
             .ExecuteUpdateAsync(u => u.SetProperty(s => s.Text, text));
+    }
+
+    /// <summary>Keeps this many more Diagrams in the journey, each with its own text.</summary>
+    private static async Task AddDiagramsAsync(RunningApp app, string id, int count)
+    {
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+        var journey = Guid.Parse(id);
+        var person = await db.Assets.Where(a => a.JourneyId == journey).Select(a => a.PersonId).FirstAsync();
+        for (int i = 0; i < count; i++)
+        {
+            string text = $"flowchart LR\nA --> N{i}";
+            db.Assets.Add(new JourneyAsset
+            {
+                JourneyId = journey,
+                Kind = AssetKind.Diagram,
+                Origin = AssetOrigin.Extraction,
+                Title = $"Flowchart {i}",
+                MediaType = DiagramTitles.MediaType,
+                Size = Encoding.UTF8.GetByteCount(text),
+                Sha256 = AssetStore.Hash(Encoding.UTF8.GetBytes(text)),
+                Text = text,
+                PersonId = person,
+                AddedAt = DateTime.UtcNow,
+            });
+        }
+
+        await db.SaveChangesAsync();
     }
 
     private static async Task<int> ModelCallsAsync(RunningApp app)
@@ -355,11 +482,11 @@ public sealed class DiagramAssetTests : IAsyncDisposable
         (await GetJsonAsync(client, $"/api/journeys/{id}")).GetProperty("concepts").EnumerateArray()
             .First(c => c.GetProperty("name").GetString() == name).GetProperty("id").GetString()!;
 
-    private async Task<RunningApp> StartWithAdminAsync()
+    private async Task<RunningApp> StartWithAdminAsync(params string[] settings)
     {
         var app = await RunningApp.StartAsync(
             s => s.AddSingleton<ILoggerProvider>(logs),
-            "--SignIn:Mode", "Links", "--SignIn:PublicUrl", "http://127.0.0.1");
+            ["--SignIn:Mode", "Links", "--SignIn:PublicUrl", "http://127.0.0.1", .. settings]);
         apps.Add(app);
         string token = logs.Newest("SetupLink")!.Split('#')[1];
         await GetJsonAsync(app.Client, "/api/invites/accept", new { token, name = "Ada", email = "ada@example.com" });

@@ -193,6 +193,8 @@ public static partial class MermaidFences
                 continue;
             }
 
+            // The web app's parser lets a list break into indented code only as it would into a paragraph.
+            bool afterCode = indentedCode;
             indentedCode = false;
             bool started = false;
             while (true)
@@ -249,7 +251,7 @@ public static partial class MermaidFences
                 }
 
                 // A list breaks into a paragraph only under its rules, but an item of a list already open simply follows it.
-                bool interrupts = paragraph && !started && (all || open[matched].Kind != Kind.Item);
+                bool interrupts = (paragraph || afterCode) && !started && (all || open[matched].Kind != Kind.Item);
                 if (room && ListMarker(line, interrupts) is { } width)
                 {
                     Close(open, ref matched, ref paragraph);
@@ -349,7 +351,8 @@ public static partial class MermaidFences
                     break;
                 }
 
-                line.Position = line.Text.Length;
+                // Only its indentation is its own: spaces beyond it belong to what it holds, such as a fence's line.
+                line.SkipColumns(container.Indent);
             }
             else if (line.Indent >= container.Indent)
             {
@@ -599,7 +602,7 @@ public static partial class MermaidFences
 
     /// <summary>A whole opening or closing tag, other than the raw ones, alone on its line.</summary>
     [GeneratedRegex(
-        """^(?:<(?!(?:script|pre|style|textarea)\b)[A-Za-z][A-Za-z0-9-]*(?:[ \t]+[A-Za-z_:][A-Za-z0-9_.:-]*(?:[ \t]*=[ \t]*(?:[^ \t"'=<>`]+|'[^']*'|"[^"]*"))?)*[ \t]*/?>|</[A-Za-z][A-Za-z0-9-]*[ \t]*>)[ \t]*$""",
+        """^(?:<(?!(?:script|pre|style|textarea)(?:[ \t/>]|$))[A-Za-z][A-Za-z0-9-]*(?:[ \t]+[A-Za-z_:][A-Za-z0-9_.:-]*(?:[ \t]*=[ \t]*(?:[^ \t"'=<>`]+|'[^']*'|"[^"]*"))?)*[ \t]*/?>|</[A-Za-z][A-Za-z0-9-]*[ \t]*>)[ \t]*$""",
         RegexOptions.IgnoreCase)]
     private static partial Regex CompleteTag();
 

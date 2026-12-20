@@ -15,6 +15,8 @@ public sealed class MermaidFencesTests
     [InlineData("~~~~mermaid\nflowchart LR\nA --> B\n~~~~", Flowchart)]
     [InlineData("```mermaid\r\nflowchart LR\r\nA --> B\r\n```\r\n", "flowchart LR\r\nA --> B")]
     [InlineData("```mermaid\rflowchart LR\rA --> B\r```", "flowchart LR\rA --> B")]
+    // A blank line inside a list item's fence keeps what is past the item's indent.
+    [InlineData("- ~~~mermaid\n  flowchart LR\n      \n  A --> B\n  ~~~", "flowchart LR\n    \nA --> B")]
     public void A_closed_Mermaid_fence_gives_its_diagram_text(string markdown, string diagram) =>
         Assert.Equal([diagram], Diagrams(markdown));
 
@@ -50,6 +52,8 @@ public sealed class MermaidFencesTests
     [InlineData("```Mermaid\nflowchart LR\n```")]
     // An escaped ampersand starts no character reference.
     [InlineData("```m\\&#101;rmaid\nflowchart LR\n```")]
+    // A list can't start at any number straight after indented code.
+    [InlineData("    code\n2. ~~~mermaid\n   flowchart LR\n   A --> B\n   ~~~")]
     public void Other_code_is_not_a_diagram(string markdown) => Assert.Empty(Diagrams(markdown));
 
     [Theory]
@@ -68,6 +72,11 @@ public sealed class MermaidFencesTests
     [InlineData("-\n\n  ~~~mermaid\n  flowchart LR\n  A --> B\n  ~~~")]
     // A tab partly read by a list item is put back when the line turns out not to be its quote's.
     [InlineData("- > text\n\t~~~mermaid\n\tflowchart LR\n\tA --> B\n\t~~~")]
+    // Tag names that only begin like script or pre open a type 7 HTML block, which can't interrupt a paragraph and ends at a blank line.
+    [InlineData("<pre-custom>\n\n~~~mermaid\nflowchart LR\nA --> B\n~~~")]
+    [InlineData("<script-box>\n\n~~~mermaid\nflowchart LR\nA --> B\n~~~")]
+    // A list of another type still starts a new list, so the fence is the new item's.
+    [InlineData("- a\n2. ~~~mermaid\n   flowchart LR\n   A --> B\n   ~~~")]
     public void Blocks_around_a_fence_and_its_info_string_are_read_as_CommonMark_reads_them(string markdown) =>
         Assert.Equal([Flowchart], Diagrams(markdown));
 

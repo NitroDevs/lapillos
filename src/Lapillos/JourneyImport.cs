@@ -447,14 +447,17 @@ public static partial class JourneyImport
         if (part.Derivation is { } from)
         {
             string problem = $"Where the Diagram Asset \"{title}\" was found isn't said as Lapillos says it.";
-            Require(from.At >= 0 && from.Version >= 1 && from.Model is { Length: > 0 and <= 200 } && (from.Provider?.Length ?? 0) <= 100
-                && (from.Agent?.Length ?? 0) <= AgentTokenLimits.MaxName, problem);
+            Require(from.At >= 0 && from.Version >= 1, problem);
             string conceptName = Line(from.ConceptName ?? "", MapLimits.StartName, "The name of the Concept a Diagram was found in", required: true);
+            // Who wrote what it was found in, held to the rules for a Section's writer.
+            string model = Line(from.Model ?? "", 100, $"The model that wrote what the Diagram Asset \"{title}\" was found in", required: true);
+            string? provider = from.Provider is null ? null : Line(from.Provider, 100, $"The provider that wrote what the Diagram Asset \"{title}\" was found in", required: true);
             fromConcept = from.ConceptId is { } conceptId ? Find(concepts, conceptId, $"The Asset \"{title}\"") : null;
             // A Section left out of the file, such as a personal one, leaves the Diagram where it is, without it.
             fromSection = from.SectionId is { } sectionId && sections.TryGetValue(sectionId, out var found) && found is not null
                 && fromConcept?.Sections.Contains(found) == true ? found : null;
-            derivation = new(conceptName, from.At, from.Version, from.Model, from.Provider, from.Agent, Utc(from.WrittenAt), from.Personal);
+            // A Section comes in as its Concept's current text, Version 1, whatever its Version was where it was exported.
+            derivation = new(conceptName, from.At, fromSection?.Version ?? from.Version, model, provider, AgentOf(from.Agent), Utc(from.WrittenAt), from.Personal);
         }
 
         var added = Utc(part.AddedAt);
