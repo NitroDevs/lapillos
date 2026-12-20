@@ -74,6 +74,11 @@ test("a topic is bridged to the map, and goes back to Build a bridge when the Br
   await expect(end).toBeVisible();
   await expect(page.locator(".stone[data-bridge]")).toHaveCount(before);
 
+  // Wait for the replacement Bridge to finish growing and focus its last stone.
+  await expect(end.locator("button.topic")).toBeFocused();
+  // Restore the map at the Bridge before deleting the bookmarked stone.
+  await page.reload();
+  await expect(end.locator("button.topic")).toBeFocused();
   // Removing it takes its stones away and puts the topic back in the list, leaving the map showing.
   await bar.getByRole("button", { name: "Remove bridge" }).click();
   await expect(page.locator(".stone[data-bridge]")).toHaveCount(0);

@@ -327,6 +327,10 @@ function JourneyMap({
     return previous.current;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shape, openId, activeId, focusedParent, card, isReplaying]);
+  // The bookmarked stone may disappear later when a branch or Bridge is removed.
+  const [initialViewport] = useState(() =>
+    viewportOn(stones.get(mapStart ?? startId)!),
+  );
   /** What the map shows: all of the journey, or what there was of it at one step of a Replay. */
   const shown = replay.asItWas ?? journey;
   const shownStones = useMemo(
@@ -1232,7 +1236,7 @@ function JourneyMap({
           nodes={nodes}
           nodeTypes={nodeTypes}
           forceColorMode="light"
-          defaultViewport={viewportOn(stones.get(mapStart ?? startId)!)}
+          defaultViewport={initialViewport}
           minZoom={MIN_ZOOM}
           maxZoom={1.6}
           nodesDraggable={false}
