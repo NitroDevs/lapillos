@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Text.RegularExpressions;
 
 namespace Lapillos;
@@ -219,7 +220,8 @@ public static partial class MermaidFences
                 }
 
                 line.SkipColumns(indent);
-                bool room = open.Count < MaxDepth;
+                // The blocks this line didn't match are closed before another opens, so only those it matched count.
+                bool room = matched < MaxDepth;
                 if (room && line.Next == '>')
                 {
                     Close(open, ref matched, ref paragraph);
@@ -627,7 +629,7 @@ public static partial class MermaidFences
                 at += 2;
             }
             else if (text[at] == '&' && CharacterReference().Match(text, at) is { Success: true } reference
-                && System.Net.WebUtility.HtmlDecode(reference.Value) is var decoded && decoded != reference.Value)
+                && ReferenceOf(reference.Value) is { } decoded)
             {
                 read.Append(decoded);
                 at += reference.Length;
@@ -641,6 +643,39 @@ public static partial class MermaidFences
 
         return read.ToString();
     }
+
+    /// <summary>What a character reference stands for, or nothing when it is no reference HTML knows.</summary>
+    private static string? ReferenceOf(string reference)
+    {
+        if (Spaces.TryGetValue(reference, out string? space))
+        {
+            return space;
+        }
+
+        string decoded = System.Net.WebUtility.HtmlDecode(reference);
+        return decoded == reference ? null : decoded;
+    }
+
+    /// <summary>
+    /// The HTML5 character references for whitespace that <see cref="System.Net.WebUtility.HtmlDecode(string)"/>, which knows
+    /// only HTML 4's, leaves as they are. Whitespace ends an info string's language, so these decide whether it is mermaid;
+    /// other HTML5 references only ever make a word that isn't.
+    /// </summary>
+    private static readonly FrozenDictionary<string, string> Spaces = new Dictionary<string, string>
+    {
+        ["&Tab;"] = "\t",
+        ["&NewLine;"] = "\n",
+        ["&NonBreakingSpace;"] = "\u00a0",
+        ["&emsp13;"] = "\u2004",
+        ["&emsp14;"] = "\u2005",
+        ["&numsp;"] = "\u2007",
+        ["&puncsp;"] = "\u2008",
+        ["&ThinSpace;"] = "\u2009",
+        ["&hairsp;"] = "\u200a",
+        ["&VeryThinSpace;"] = "\u200a",
+        ["&MediumSpace;"] = "\u205f",
+        ["&ThickSpace;"] = "\u205f\u200a",
+    }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>A named, decimal or hexadecimal character reference.</summary>
     [GeneratedRegex("\\G&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});")]

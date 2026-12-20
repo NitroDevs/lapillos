@@ -50,7 +50,9 @@ public static class AssetEndpoints
 
         // Keeps an Inline Diagram from a stored Section as a Diagram Asset: 201 with a new one, 200 with the one this
         // occurrence became before. The Section stays as it is.
-        journeys.MapPost("{id:guid}/assets/diagrams", ExtractAsync).RequireJourney(JourneyAccess.Edit);
+        journeys.MapPost("{id:guid}/assets/diagrams", ExtractAsync)
+            .RequireJourney(JourneyAccess.Edit)
+            .WithMetadata(new RequestSizeLimitAttribute(AssetLimits.MaxDiagramRequestBytes));
 
         journeys.MapPut("{id:guid}/assets/{assetId:guid}/concepts/{conceptId}", async (
             Guid id, Guid assetId, string conceptId, JourneyWriter writer) =>

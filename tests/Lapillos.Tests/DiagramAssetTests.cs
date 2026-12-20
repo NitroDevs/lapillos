@@ -130,6 +130,11 @@ public sealed class DiagramAssetTests : IAsyncDisposable
 
         var tooLong = await ExtractAsync(app.Client, id, section, fences[0].At, new string('A', AssetLimits.MaxDiagramText + 1));
         Assert.Equal((HttpStatusCode.BadRequest, "diagramRequestInvalid"), (tooLong.StatusCode, await CodeAsync(tooLong)));
+        // The request itself is held to a size: room for the longest text with every character escaped, and no more.
+        var escaped = await ExtractAsync(app.Client, id, section, fences[0].At, new string('<', AssetLimits.MaxDiagramText));
+        Assert.Equal((HttpStatusCode.Conflict, "diagramStale"), (escaped.StatusCode, await CodeAsync(escaped)));
+        var huge = await ExtractAsync(app.Client, id, section, fences[0].At, new string('A', AssetLimits.MaxDiagramRequestBytes));
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, huge.StatusCode);
         var titled = await ExtractAsync(app.Client, id, section, fences[0].At, Flowchart, "See https://example.com");
         Assert.Equal((HttpStatusCode.BadRequest, "assetTitleInvalid"), (titled.StatusCode, await CodeAsync(titled)));
         var nowhere = await ExtractAsync(app.Client, id, 999_999, 0, Flowchart);

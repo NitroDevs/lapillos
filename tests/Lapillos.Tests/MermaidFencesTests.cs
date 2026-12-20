@@ -52,6 +52,8 @@ public sealed class MermaidFencesTests
     [InlineData("```Mermaid\nflowchart LR\n```")]
     // An escaped ampersand starts no character reference.
     [InlineData("```m\\&#101;rmaid\nflowchart LR\n```")]
+    // Whitespace from a reference before the language leaves it empty.
+    [InlineData("```&Tab;mermaid\nflowchart LR\nA --> B\n```")]
     // A list can't start at any number straight after indented code.
     [InlineData("    code\n2. ~~~mermaid\n   flowchart LR\n   A --> B\n   ~~~")]
     public void Other_code_is_not_a_diagram(string markdown) => Assert.Empty(Diagrams(markdown));
@@ -64,6 +66,10 @@ public sealed class MermaidFencesTests
     // The info string's character references are read.
     [InlineData("```m&#101;rmaid\nflowchart LR\nA --> B\n```")]
     [InlineData("```mermaid\u00a0\nflowchart LR\nA --> B\n```")]
+    // HTML5's references for whitespace end the language as the whitespace itself would.
+    [InlineData("```mermaid&Tab;extra\nflowchart LR\nA --> B\n```")]
+    [InlineData("```mermaid&ThickSpace;\nflowchart LR\nA --> B\n```")]
+    [InlineData("```mermaid&NewLine;\nflowchart LR\nA --> B\n```")]
     // A blank line of four spaces is still blank, so the list after it may start at any number.
     [InlineData("Text\n    \n2. ```mermaid\n   flowchart LR\n   A --> B\n   ```")]
     // A heading ends the list above it, which no lazy line continues.
@@ -89,6 +95,8 @@ public sealed class MermaidFencesTests
     {
         string deep = string.Concat(Enumerable.Repeat("> ", MermaidFences.MaxDepth + 1)) + "```mermaid\nflowchart LR\n```";
         Assert.Empty(Diagrams(deep));
+        // Blocks a line doesn't match are closed, so they don't count toward the limit for the blocks it opens.
+        Assert.Equal([Flowchart], Diagrams(string.Concat(Enumerable.Repeat("- ", MermaidFences.MaxDepth)) + "x\n> ~~~mermaid\n> flowchart LR\n> A --> B\n> ~~~"));
 
         // Thirty thousand items inside one another, then a hundred thousand blank lines.
         string huge = string.Concat(Enumerable.Repeat("- ", 30_000)) + "x" + new string('\n', 100_000) + "```mermaid\nflowchart LR\nA --> B\n```";

@@ -133,6 +133,11 @@ public static class AssetLimits
     /// (<see cref="Diagrams.Supported"/>).
     /// </summary>
     public const int MaxDiagramText = 4000;
+    /// <summary>
+    /// The most a request to keep a Diagram may be, in bytes: room for the longest text and title even with every character
+    /// escaped in JSON, as the preview's own requests are held to.
+    /// </summary>
+    public const int MaxDiagramRequestBytes = 32 * 1024;
     /// <summary>The widest or tallest image taken.</summary>
     public const int MaxSide = 16_384;
     /// <summary>The most pixels an image may have, so that no browser is asked to draw an enormous one.</summary>
