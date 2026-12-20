@@ -329,8 +329,10 @@ public class Spending(IServiceScopeFactory scopes, ModelPrices prices, TimeProvi
             await TotalAsync(forNone, ct));
         return new(
             spending,
+            // From the Person's own journeys to their calls, by the index on JourneyId, not through everyone's calls.
             await ByJourneyAsync(
-                db.ModelCalls.AsNoTracking().Where(c => db.Journeys.Any(j => j.Id == c.JourneyId && j.OwnerId == personId)), ct),
+                db.Journeys.Where(j => j.OwnerId == personId)
+                    .Join(db.ModelCalls.AsNoTracking(), j => (Guid?)j.Id, c => c.JourneyId, (_, c) => c), ct),
             await ByJourneyAsync(theirs, ct));
     }
 

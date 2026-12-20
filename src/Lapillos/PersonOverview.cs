@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
 
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace Lapillos;
@@ -83,6 +84,31 @@ public record PersonOverview(
     public static async Task<PersonOverview> FindAsync(
         LapillosDb db, Guid personId, TimeZoneInfo zone, DateTime now, CancellationToken ct = default)
     {
+        // Every query reads one snapshot, so a call recorded meanwhile can't count in one part and not another. A deferred
+        // transaction only reads, and keeps no writer waiting.
+        await db.Database.OpenConnectionAsync(ct);
+        try
+        {
+            await using var snapshot = ((SqliteConnection)db.Database.GetDbConnection()).BeginTransaction(deferred: true);
+            await db.Database.UseTransactionAsync(snapshot, ct);
+            try
+            {
+                return await ReadAsync(db, personId, zone, now, ct);
+            }
+            finally
+            {
+                await db.Database.UseTransactionAsync(null, CancellationToken.None);
+            }
+        }
+        finally
+        {
+            await db.Database.CloseConnectionAsync();
+        }
+    }
+
+    private static async Task<PersonOverview> ReadAsync(
+        LapillosDb db, Guid personId, TimeZoneInfo zone, DateTime now, CancellationToken ct)
+    {
         var own = await db.Journeys.AsNoTracking().Where(j => j.OwnerId == personId)
             .OrderByDescending(j => j.StartedAt).ThenBy(j => j.Id)
             .Select(j => new
@@ -115,10 +141,16 @@ public record PersonOverview(
         var owners = await JourneyAccessRules.NamesAsync(db, shared.Select(s => s.OwnerId), ct);
 
         var costs = await Lapillos.Spending.ForPersonOverviewAsync(db, personId, now, zone, ct);
-        var visits = await db.Journeys.AsNoTracking().ReadableBy(personId).SelectMany(j => j.Visits)
-            .Where(v => v.PersonId == personId).Select(v => v.At).ToListAsync(ct);
-        var days = visits.GroupBy(at => JourneyOverview.DayOf(at, zone)).Select(g => new JourneyOverview.DayPart(g.Key, g.Count())).ToList();
-        string firstDay = JourneyOverview.DayOf(now.AddDays(1 - DaysShown), zone);
+        // Counted a day at a time as they come, as a library can hold many thousands of Visits.
+        var visitsByDay = new Dictionary<string, int>(StringComparer.Ordinal);
+        await foreach (var at in db.Journeys.AsNoTracking().ReadableBy(personId).SelectMany(j => j.Visits)
+            .Where(v => v.PersonId == personId).Select(v => v.At).AsAsyncEnumerable().WithCancellation(ct))
+        {
+            string day = JourneyOverview.DayOf(at, zone);
+            visitsByDay[day] = visitsByDay.GetValueOrDefault(day) + 1;
+        }
+
+        var (firstDay, today) = DaysBefore(now, zone);
 
         List<JourneyPart> journeys = [.. own.Select(j => new JourneyPart(
             j.Id, j.Name, j.Subject, j.StartedAt, j.Began.Way, j.Sources, j.ArchivedAt, j.Sharing, j.Explored, j.OnMap,
@@ -135,8 +167,22 @@ public record PersonOverview(
             journeys,
             theirs,
             costs.Spending,
-            [.. days.Where(d => string.CompareOrdinal(d.Day, firstDay) >= 0).OrderBy(d => d.Day, StringComparer.Ordinal)],
-            new(journeys.Count, journeys.Count(j => j.ArchivedAt is not null), journeys.Sum(j => j.Explored), theirs.Count, days.Count));
+            [.. visitsByDay
+                .Where(d => string.CompareOrdinal(d.Key, firstDay) >= 0 && string.CompareOrdinal(d.Key, today) <= 0)
+                .OrderBy(d => d.Key, StringComparer.Ordinal)
+                .Select(d => new JourneyOverview.DayPart(d.Key, d.Value))],
+            new(journeys.Count, journeys.Count(j => j.ArchivedAt is not null), journeys.Sum(j => j.Explored), theirs.Count, visitsByDay.Count));
+    }
+
+    /// <summary>
+    /// The first and last of the past <see cref="DaysShown"/> days, today the last, as yyyy-MM-dd, counted on the calendar in
+    /// the time zone.
+    /// </summary>
+    public static (string First, string Today) DaysBefore(DateTime now, TimeZoneInfo zone)
+    {
+        var today = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(now, DateTimeKind.Utc), zone).Date;
+        return (today.AddDays(1 - DaysShown).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
     }
 
     /// <summary>The past <see cref="MonthsShown"/> months in the time zone, as yyyy-MM, this one last.</summary>

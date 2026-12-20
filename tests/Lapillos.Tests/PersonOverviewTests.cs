@@ -53,6 +53,8 @@ public sealed class PersonOverviewTests : IDisposable
         var coffee = KnowledgeJourney.Start("Coffee", Other, Start.AddDays(-1), [], "Robin");
         coffee.AddSection(coffee.Root, "Roasted beans.", "fake", Start);
         coffee.Open(coffee.Root, People.Owner, Start.AddDays(1).AddHours(5));
+        // A Visit dated after now, as an imported file can hold, is no day of the past year.
+        coffee.Open(coffee.Root, People.Owner, Now.AddDays(3));
         coffee.Share(Sharing.Read, Start);
         var tea = KnowledgeJourney.Start("Tea", Other, Start.AddDays(-2), [], "Robin");
         tea.Open(tea.Root, People.Owner, Start.AddDays(2));
@@ -100,7 +102,7 @@ public sealed class PersonOverviewTests : IDisposable
         // Of Robin's journeys, only Coffee: Tea is private now, and Juice was never Sam's to read or ask in.
         var shared = Assert.Single(overview.Shared);
         Assert.Equal((coffee.Id, "Coffee", new OwnerView(Other, "Robin")), (shared.Id, shared.Name, shared.Owner));
-        Assert.Equal(Start.AddDays(1).AddHours(5), shared.LastReadAt);
+        Assert.Equal(Now.AddDays(3), shared.LastReadAt);
         Assert.Equal((0.05m, 1), (shared.YourCost.Cost, shared.YourCost.Calls));
 
         var spending = overview.Spending;
@@ -122,7 +124,7 @@ public sealed class PersonOverviewTests : IDisposable
 
         // Reading on journeys Sam may still read: June 2025 counts in the totals but is before the year shown, and Tea not at all.
         Assert.Equal([new("2026-12-12", 1), new("2026-12-13", 1)], overview.ReadDays);
-        Assert.Equal(new PersonOverview.TotalsPart(2, 1, 1, 1, 3), overview.Totals);
+        Assert.Equal(new PersonOverview.TotalsPart(2, 1, 1, 1, 4), overview.Totals);
 
         // Robin sees their own, none of Sam's.
         var robins = await PersonOverview.FindAsync(reading, Other, TimeZoneInfo.Utc, Now);
@@ -141,6 +143,17 @@ public sealed class PersonOverviewTests : IDisposable
         Assert.Equal("2026-12", PersonOverview.MonthsBefore(newYear, newYork)[^1]);
         Assert.Equal("2026-01", PersonOverview.MonthsBefore(newYear, newYork)[0]);
         Assert.Equal("2027-01", PersonOverview.MonthsBefore(newYear, TimeZoneInfo.Utc)[^1]);
+    }
+
+    [Fact]
+    public void The_days_shown_are_counted_on_the_calendar_in_the_time_zone()
+    {
+        var newYork = JourneyOverview.ZoneOf("America/New_York")!;
+
+        // Half past eleven on 9 March 2027 in New York, in standard time, when a year back was daylight saving time: the
+        // same moment a year earlier is already 10 March there, yet the year shown still starts then.
+        Assert.Equal(("2026-03-10", "2027-03-09"), PersonOverview.DaysBefore(new(2027, 3, 10, 4, 30, 0, DateTimeKind.Utc), newYork));
+        Assert.Equal(("2026-03-11", "2027-03-10"), PersonOverview.DaysBefore(new(2027, 3, 10, 5, 30, 0, DateTimeKind.Utc), newYork));
     }
 
     [Fact]
