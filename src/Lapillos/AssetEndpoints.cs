@@ -87,8 +87,8 @@ public static class AssetEndpoints
             string token, Guid assetId, HttpContext http, LapillosDb db, AssetStore store, CancellationToken ct) =>
             await PublicAsync(db, token, ct) is not { } shown
                 ? PublicLinks.Unknown()
-                : shown.FirstOrDefault(s => s.Asset.Id == assetId) is { } found
-                    ? File(http, store, found.Asset, "public, no-cache")
+                : shown.Select(s => s.Asset).FirstOrDefault(a => a.Id == assetId) is { } found
+                    ? File(http, store, found, "private, no-cache")
                     : Results.NotFound());
     }
 

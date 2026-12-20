@@ -424,6 +424,55 @@ public sealed class McpServerTests : IAsyncDisposable
         Assert.Equal("Agent", Json(await mcp.CallToolAsync("add_concept", Args(add))).GetProperty("concept").GetProperty("origin").GetString());
     }
 
+    // Assets.
+
+    [Fact]
+    public async Task An_agent_adds_an_image_links_it_and_reads_it_and_a_token_without_personal_text_never_sees_it()
+    {
+        var app = await StartAsync();
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        string obsidian = (await GetJsonAsync(app.Client, $"/api/journeys/{id}")).GetProperty("concepts").EnumerateArray()
+            .First(c => c.GetProperty("name").GetString() == "Obsidian").GetProperty("id").GetString()!;
+        var writer = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+        var plain = await ConnectAsync(app, await TokenAsync(app.Client, "read"));
+
+        var added = Json(await writer.CallToolAsync("add_image", Args(new
+        {
+            journeyId = id,
+            title = "Lava at night",
+            data = Convert.ToBase64String(Images.Png),
+            conceptIds = new[] { root },
+        })));
+        string assetId = added.GetProperty("id").GetString()!;
+        Assert.Equal(("personal", "Claude Code"), (added.GetProperty("visibility").GetString(), added.GetProperty("agent").GetString()));
+        var linked = Json(await writer.CallToolAsync("link_asset", Args(new { journeyId = id, assetId, conceptId = obsidian })));
+        Assert.Equal([root, obsidian], linked.GetProperty("concepts").EnumerateArray().Select(c => c.GetProperty("id").GetString()));
+
+        var read = await writer.CallToolAsync("get_asset", Args(new { journeyId = id, assetId }));
+        Assert.Equal(2, read.Content.Count);
+        var image = Assert.IsType<ImageContentBlock>(read.Content[1]);
+        Assert.Equal("image/png", image.MimeType);
+        Assert.Equal(Images.Png, image.DecodedData.ToArray());
+        Assert.Single(Json(await writer.CallToolAsync("list_assets", Args(new { journeyId = id, conceptId = obsidian }))).EnumerateArray());
+        // The app sees what the agent added.
+        Assert.Single((await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets")).EnumerateArray());
+
+        Assert.Empty(Json(await plain.CallToolAsync("list_assets", Args(new { journeyId = id }))).EnumerateArray());
+        Assert.Equal((404, "notFound"), Refusal(await plain.CallToolAsync("get_asset", Args(new { journeyId = id, assetId }))));
+        Assert.Equal((403, "writeRefused"), Refusal(await plain.CallToolAsync("add_image", Args(new { journeyId = id, title = "Lava", data = Convert.ToBase64String(Images.Png) }))));
+
+        Assert.Equal((400, "notAnImage"), Refusal(await writer.CallToolAsync("add_image", Args(new
+        {
+            journeyId = id,
+            title = "Not one",
+            data = Convert.ToBase64String("<svg xmlns=\"http://www.w3.org/2000/svg\"/>"u8.ToArray()),
+        }))));
+        Assert.Equal((404, "conceptNotFound"), Refusal(await writer.CallToolAsync("link_asset", Args(new { journeyId = id, assetId, conceptId = "c9999" }))));
+
+        var unlinked = Json(await writer.CallToolAsync("unlink_asset", Args(new { journeyId = id, assetId, conceptId = root })));
+        Assert.Equal([obsidian], unlinked.GetProperty("concepts").EnumerateArray().Select(c => c.GetProperty("id").GetString()));
+    }
+
     // Setting up.
 
     private sealed record PersonalSetup(RunningApp App, string Id, string Root, McpClient Plain, McpClient Personal);
