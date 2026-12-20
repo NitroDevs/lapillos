@@ -30,6 +30,7 @@ test("with no sign-in, the owner names themself under You", async ({
   await expect(menu(page).getByRole("button")).toHaveText([
     "AI models",
     "Costs",
+    "Database backup",
     "You",
   ]);
 
