@@ -7,6 +7,8 @@ import {
   deleteJourney,
   fetchJourney,
   importJourney,
+  journeyAssets,
+  onLockedOut,
   LostTouchError,
   onDatabaseHeld,
   onSignInExpired,
@@ -267,4 +269,22 @@ test("a request refused because the server holds its database tells the app, so 
   // Any other 409 means what it did.
   answerWith("", 409);
   await assert.rejects(ask, LostTouchError);
+});
+
+test("a refused Asset write reports the lock once and keeps the server message", async () => {
+  let heard = 0;
+  const stop = onLockedOut(() => heard++);
+  try {
+    answerWith(
+      JSON.stringify({ code: "locked", message: "Ada holds the lock." }),
+      423,
+    );
+    await assert.rejects(
+      journeyAssets("j1").associate("a1", "c1", true),
+      /Ada holds the lock/,
+    );
+    assert.equal(heard, 1);
+  } finally {
+    stop();
+  }
 });
