@@ -54,6 +54,30 @@ If the logs say an old copy couldn't be deleted, the token can't delete. The cop
 token Object Read & Write again, or let R2 delete them: in the bucket's Settings, under Object Lifecycle Rules, add a
 rule for the prefix `lapillos/` that deletes objects after 14 days.
 
+## Downloading a backup from the app
+
+An admin can download a backup at any time, such as before an upgrade, from **Database backup** in the Menu, with no
+access to the computer Lapillos runs on and no storage set up. It is made as the copies in the bucket are: written with
+`VACUUM INTO` while the server goes on writing, checked by SQLite, and compressed with gzip. It is named for the
+database, the data version and when it was made, in UTC, such as `lapillos-v29-20261220-041502Z.db.gz`, and it is put
+back the same way as a copy from the bucket, below. The copies in the bucket go on as they were, on their own schedule.
+
+A backup holds every Person, with their names and email addresses, and every journey, private ones too. Keep it
+somewhere only you can open. The server logs the id of the admin who downloaded each one.
+
+The server makes it in its folder for temporary files, which needs free space about the size of the database for a
+moment, and deletes it once it has been sent, or the download is cancelled or fails. Neither the backup nor a refusal is
+kept by the browser. A backup that can't be made, such as with the disk full, says so in the app, and the logs say why. One
+that SQLite can't read back whole isn't downloaded: the database itself may then be damaged, so keep the newest backup
+you have before you upgrade.
+
+While the server waits for a database it can't use, there is nothing to back up here: its page offers that database to
+download instead, as in [Database versions](database-versions.md).
+
+| Request | What it does |
+| --- | --- |
+| `GET /api/admin/database/backup` | The backup, as `application/gzip`. Admins only: `403` with `adminOnly` for a reader. `500` with `backupFailed`, or `backupFailedCheck` for a copy SQLite couldn't read back, with a message to show |
+
 ## Putting a copy back
 
 When the server starts, it puts back a copy left in the database's folder as `restore.db.gz` or `restore.db`, before it
@@ -62,7 +86,7 @@ copy is put back. A copy made by a version of Lapillos that stored journeys diff
 server leaves it as it is and waits for you to delete it or rename it, as in [Database versions](database-versions.md).
 No copies are made while it waits.
 
-1. Download the copy you want from the bucket, in the dashboard.
+1. Download the copy you want from the bucket, in the dashboard, or use a backup downloaded from the app.
 2. On Fly, put it on the disk and restart:
 
    ```powershell
@@ -78,3 +102,16 @@ No copies are made while it waits.
    ```
 
 3. The logs say `Put back the database from restore.db`. If they say it couldn't be put back, the database is as it was.
+
+`restore.db.gz` is put back by the container's start, on Fly and with Docker. Lapillos started another way, such as with
+Aspire or `dotnet run`, doesn't look for it. Stop the server, then decompress the copy into a file of its own and check
+it, so that a damaged copy never touches the database:
+
+```bash
+gunzip --stdout lapillos-v29-20261220-041502Z.db.gz > data/restored.db
+sqlite3 data/restored.db "PRAGMA integrity_check"
+```
+
+Only if `gunzip` finished without an error and the check says `ok`, move the database and its `-wal` and `-shm` files
+aside, such as to `data/lapillos.db.before-restore`, rename `restored.db` to the database's name, and start the server
+again.
