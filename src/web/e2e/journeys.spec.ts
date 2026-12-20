@@ -458,7 +458,7 @@ test("highlighted words become a topic, and Escape lets go of them", async ({
     "Explore “AI provider” as its own topic",
   );
   await page.screenshot({ path: test.info().outputPath("highlight.png") });
-  await offer.click({ modifiers: ["Control"] });
+  await offer.click({ modifiers: ["ControlOrMeta"] });
   await expect(
     page.locator("button.pebble", { hasText: "AI provider" }),
   ).toContainText("Ready to read");
@@ -523,7 +523,7 @@ test("a replay shows how the map grew, and any stone in it can be opened", async
   // One in the background, one to read, and back again.
   await page
     .getByRole("button", { name: /^Pumice/ })
-    .click({ modifiers: ["Control"] });
+    .click({ modifiers: ["ControlOrMeta"] });
   await expect(pebble("Pumice")).toContainText("Ready to read");
   await page
     .getByRole("button", { name: /^Obsidian/ })

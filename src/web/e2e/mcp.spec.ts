@@ -365,6 +365,13 @@ test("an MCP Diagram survives restore and export, expands on mobile and leaves u
   await expect(
     page.getByRole("img", { name: "Flowchart" }).last(),
   ).toHaveAccessibleDescription(/Client\[React client\]/);
+  await expand.focus();
+  await page.keyboard.press("Enter");
+  const viewer = page.getByRole("dialog", { name: "Flowchart" });
+  await expect(viewer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(viewer).toBeHidden();
+  await expect(expand).toBeFocused();
   // The diagrams' controls are not part of the text, so words after them are highlighted where they were chosen.
   await page
     .locator(".text > section")
@@ -379,15 +386,17 @@ test("an MCP Diagram survives restore and export, expands on mobile and leaves u
       getSelection()!.removeAllRanges();
       getSelection()!.addRange(range);
     });
-  await page.getByRole("button", { name: "For later" }).click();
+  // Ctrl-click explores them for later, leaving this Concept open.
+  await page
+    .getByRole("button", { name: "Explore “Later prose” as its own topic" })
+    .click({ modifiers: ["ControlOrMeta"] });
   await expect(page.locator(".text mark")).toHaveText("Later prose");
-  await expand.focus();
-  await page.keyboard.press("Enter");
-  const viewer = page.getByRole("dialog", { name: "Flowchart" });
-  await expect(viewer).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(viewer).toBeHidden();
-  await expect(expand).toBeFocused();
+  // The Section is drawn again with its new Highlight, and its diagrams with it.
+  await expect(
+    page.locator("button.pebble", { hasText: "Later prose" }),
+  ).toContainText("Ready to read");
+  await expect(page.getByRole("img", { name: "Flowchart" })).toHaveCount(1);
+  await expect(expands).toHaveCount(2);
   const concept = `${base}/concepts/${journey.rootId}`;
   const versions = await (await request.get(`${concept}/versions`)).json();
   const refresh = await request.post(`${concept}/refresh`);
@@ -404,6 +413,7 @@ test("an MCP Diagram survives restore and export, expands on mobile and leaves u
   expect(imported.ok()).toBeTruthy();
   await page.setViewportSize({ width: 375, height: 720 });
   await page.goto(`/journeys/${(await imported.json()).id}`);
+  await expect(expands).toHaveCount(2);
   await expand.click();
   await expect(viewer).toBeVisible();
   await viewer.getByRole("button", { name: "Close" }).click();
