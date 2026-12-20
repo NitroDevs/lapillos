@@ -299,20 +299,26 @@ In the web app, below the picture of a Concept's first text:
 ## Assets
 
 An Asset is material kept with a journey that can support any number of its Concepts ([ADR
-0024](adr/0024-diagrams-and-journey-assets.md)). An Asset can be a [Diagram](#diagram-assets) or an image supplied by a reader or an agent
+0024](adr/0024-diagrams-and-journey-assets.md)). An Asset can be a [Diagram](#diagram-assets) or an image or PDF supplied by a reader or an agent
 through the [MCP server](mcp-server.md). Images can be JPEG, PNG, GIF or WebP up to 5 MB. Unlike a Section's picture, which
 stays on Wikimedia, its file is kept on the server, beside the database, as in
 [Where the journeys are kept](hosting-at-home.md#where-the-journeys-are-kept), and is never sent to the AI.
 
-Choose **Show Assets** on a Concept card to see its images and Diagrams. **Whole journey** also shows Assets linked to other
-Concepts and those with no links left. Choose an image to see its title, who supplied it when known and which
+Choose **Show Assets** on a Concept card to see its images, PDFs and Diagrams. **Whole journey** also shows Assets linked to other
+Concepts and those with no links left. Choose an Asset to see its title, who supplied it when known and which
 Concepts it supports. Open the image itself to see it at full size.
 
-Choose **Add an image** to link one to the current Concept. The browser saves a still WebP
-(or PNG if WebP encoding is unavailable), keeping transparency and removing photo metadata. It resizes the
-longest side to at most 1,536 pixels. Animations lose their motion. Give the image a title or use its file name. **Save as Asset** keeps it personal.
+Choose **Add an image or PDF** to link a file to the current Concept. **Save as Asset** keeps it personal.
 
-To reuse it, choose another Concept and **Link**. **Unlink** removes just that Association. **Delete image…**
+A PDF up to 5 MB stays in its original form. Choose **Open PDF in a new tab** to read it. Before making it public,
+check the whole file, including annotations and metadata. Uploading a PDF leaves the Concept text unchanged and
+does not send the document to AI or build a Bridge.
+
+For images, the browser saves a still WebP
+(or PNG if WebP encoding is unavailable), keeping transparency and removing photo metadata. It resizes the
+longest side to at most 1,536 pixels. Animations lose their motion. Give the image a title or use its file name.
+
+To reuse it, choose another Concept and **Link**. **Unlink** removes just that Association. **Delete image…** or **Delete PDF…**
 lists the affected Concepts before permanent deletion. The owner can choose **Make public** or **Make personal**.
 On a public link, **Show Assets** shows only public Assets associated with Concepts visible there.
 
@@ -321,7 +327,7 @@ On a public link, **Show Assets** shows only public Assets associated with Conce
   SVG included, or a damaged image, or one wider or taller than 16,384 pixels. A journey keeps at most 50 Assets and
   12 MB of them, so that its export can still be imported, and the server at most `Assets:TotalMegabytes` (200) of all
   of them, counted from the files in its folder too, so that one left behind still counts. Its title is what the reader typed, or the file's name.
-- **Personal at first.** Supplying an image is no permission to publish it, so every Asset starts personal: a public
+- **Personal at first.** Supplying a file is no permission to publish it, so every Asset starts personal: a public
   link, an export without personal text and an agent whose token doesn't include personal text leave it out. Only the
   journey's owner can make one public, and a public link then shows it beside the Concepts that link shows, with no
   reader's name.
