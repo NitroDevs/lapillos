@@ -3,12 +3,14 @@ import {
   createContext,
   useContext,
   useEffect,
+  useId,
   useRef,
   useState,
   type ComponentProps,
 } from "react";
 import type { ExtraProps } from "react-markdown";
 import { diagramPreview } from "./ai";
+import { completedMermaid } from "./mermaidFence";
 
 export const CompletedSection = createContext("");
 
@@ -17,17 +19,12 @@ export function SectionCode({
   children,
   ...props
 }: ComponentProps<"pre"> & ExtraProps) {
-  const text = useContext(CompletedSection);
-  const block = text.slice(
-    node?.position?.start.offset,
-    node?.position?.end.offset,
-  );
-  const match =
-    /^(`{3,}|~{3,})mermaid[ \t]*\r?\n([\s\S]*?)\r?\n *\1[ \t]*$/.exec(block);
+  const markdown = useContext(CompletedSection);
+  const text = node && markdown ? completedMermaid(markdown, node) : null;
   const source = <pre {...props}>{children}</pre>;
-  if (!match) return source;
+  if (text === null) return source;
   return (
-    <Diagram key={block} text={match[2]}>
+    <Diagram key={text} text={text}>
       {source}
     </Diagram>
   );
@@ -42,6 +39,7 @@ function Diagram({
 }) {
   const [image, setImage] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
+  const sourceId = useId();
   useEffect(() => {
     const controller = new AbortController();
     let url = "";
@@ -60,11 +58,15 @@ function Diagram({
     };
   }, [text]);
   if (!image) return children;
-  const label = text.startsWith("timeline")
+  // The server ignores blank lines and indentation, so the first line may not be the type.
+  const type = text.trimStart();
+  const label = type.startsWith("timeline")
     ? "Timeline"
-    : text.startsWith("sequenceDiagram")
+    : type.startsWith("sequenceDiagram")
       ? "Sequence diagram"
       : "Flowchart";
+  // Both views describe the diagram by its source, which holds every label and relationship.
+  const picture = <img src={image} alt={label} aria-describedby={sourceId} />;
   return (
     <figure className="inline-diagram nodrag nopan nowheel">
       <button
@@ -72,14 +74,15 @@ function Diagram({
         aria-label="Expand diagram"
         onClick={() => dialog.current?.showModal()}
       >
-        <img src={image} alt={label} />
+        {picture}
         <span>
           <strong>{label}</strong> Expand ↗
         </span>
       </button>
+      {/* Highlights count only the text of the Markdown, so the controls' own words are left out of selections. */}
       <details>
         <summary>Diagram source</summary>
-        {children}
+        <div id={sourceId}>{children}</div>
       </details>
       <dialog
         ref={dialog}
@@ -91,7 +94,7 @@ function Diagram({
           <CloseButton label="Close" onClose={() => dialog.current?.close()} />
         </header>
         <div tabIndex={0} role="region" aria-label="Scrollable diagram">
-          <img src={image} alt={label} />
+          {picture}
         </div>
       </dialog>
     </figure>

@@ -310,6 +310,15 @@ test("an MCP Diagram survives restore and export, expands on mobile and leaves u
     "flowchart LR",
     "Client[React client] --> Server[Journey API]",
     "```",
+    "",
+    "Later prose about lahars.",
+    "",
+    // CommonMark allows a space before the info string and a longer closing fence.
+    "~~~~ mermaid",
+    "",
+    "  sequenceDiagram",
+    "Reader->>App: Explore the café",
+    "~~~~~",
     "```js",
     "const port = 5180;",
     "```",
@@ -343,11 +352,35 @@ test("an MCP Diagram survives restore and export, expands on mobile and leaves u
   await request.delete(`/api/me/agent-tokens/${id}`);
   const base = `/api/journeys/${journey.id}`;
   await page.goto(`/journeys/${journey.id}`);
-  const expand = page.getByRole("button", { name: "Expand diagram" });
-  await expect(expand).toHaveCount(1);
+  const expands = page.getByRole("button", { name: "Expand diagram" });
+  await expect(expands).toHaveCount(2);
+  const expand = expands.first();
   await expect(page.locator("code.language-js")).toContainText("5180");
   await expect(page.locator("pre:visible")).toHaveCount(3);
   await expect(page.locator(".text sup").first()).toBeVisible();
+  // A blank or indented first line still names the diagram, and its source describes both views.
+  await expect(
+    page.getByRole("img", { name: "Sequence diagram" }).first(),
+  ).toHaveAccessibleDescription(/Reader->>App: Explore the café/);
+  await expect(
+    page.getByRole("img", { name: "Flowchart" }).last(),
+  ).toHaveAccessibleDescription(/Client\[React client\]/);
+  // The diagrams' controls are not part of the text, so words after them are highlighted where they were chosen.
+  await page
+    .locator(".text > section")
+    .first()
+    .evaluate((section) => {
+      const paragraph = [...section.querySelectorAll("p")].find((p) =>
+        p.textContent.startsWith("Later prose"),
+      )!;
+      const range = document.createRange();
+      range.setStart(paragraph.firstChild!, 0);
+      range.setEnd(paragraph.firstChild!, "Later prose".length);
+      getSelection()!.removeAllRanges();
+      getSelection()!.addRange(range);
+    });
+  await page.getByRole("button", { name: "For later" }).click();
+  await expect(page.locator(".text mark")).toHaveText("Later prose");
   await expand.focus();
   await page.keyboard.press("Enter");
   const viewer = page.getByRole("dialog", { name: "Flowchart" });

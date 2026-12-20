@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
@@ -11,6 +12,7 @@ namespace Lapillos;
 public static partial class Diagrams
 {
     private static readonly SemaphoreSlim Workers = new(2);
+    private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
     public record Request(string Text);
 
     // Only simple edges, messages and dated events. No configuration, URLs, markup or styling.
@@ -87,7 +89,17 @@ public static partial class Diagrams
             CreateNoWindow = true,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
+            // Labels may be in any script, whatever the console's code page.
+            StandardInputEncoding = Utf8,
+            StandardOutputEncoding = Utf8,
         };
+        // The renderer is someone else's code and needs none of the server's settings, so it is given none of its
+        // keys and tokens: only what the runtime needs to start.
+        foreach (string name in start.Environment.Keys.Where(name => !Inherited(name)).ToList())
+        {
+            start.Environment.Remove(name);
+        }
+
         if (Path.GetFileNameWithoutExtension(host).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
         {
             start.ArgumentList.Add(typeof(Diagrams).Assembly.Location);
@@ -114,9 +126,15 @@ public static partial class Diagrams
         }
     }
 
+    private static bool Inherited(string name) =>
+        name.StartsWith("DOTNET_", StringComparison.OrdinalIgnoreCase)
+        || name.ToUpperInvariant() is "PATH" or "HOME" or "USERPROFILE" or "TMPDIR" or "TMP" or "TEMP"
+            or "LANG" or "LC_ALL" or "SYSTEMROOT" or "WINDIR";
+
     public static async Task<int> RunWorkerAsync()
     {
-        string source = await Console.In.ReadToEndAsync();
+        using var input = new StreamReader(Console.OpenStandardInput(), Utf8);
+        string source = await input.ReadToEndAsync();
         if (!Supported(source))
         {
             return 1;
@@ -149,7 +167,8 @@ public static partial class Diagrams
             }
 
             ApplyPalette(root);
-            await Console.Out.WriteAsync(root.ToString(SaveOptions.DisableFormatting));
+            await using var output = new StreamWriter(Console.OpenStandardOutput(), Utf8);
+            await output.WriteAsync(root.ToString(SaveOptions.DisableFormatting));
             return 0;
         }
         catch (MermaidParseException)
