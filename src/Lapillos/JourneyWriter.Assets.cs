@@ -198,7 +198,7 @@ public partial class JourneyWriter
             string hash = AssetStore.Hash(System.Text.Encoding.UTF8.GetBytes(fence.Text));
             var kept = await db.Assets.Where(a => a.JourneyId == journeyId && a.Kind == AssetKind.Diagram
                     && a.FromSectionId == section.Id && a.Derivation!.At == fence.At && a.Sha256 == hash)
-                .Select(a => a.Id).FirstOrDefaultAsync(ct);
+                .OrderBy(a => a.AddedAt).ThenBy(a => a.Id).Select(a => a.Id).FirstOrDefaultAsync(ct);
             if (kept != Guid.Empty)
             {
                 return new(ExtractionChange.Existing, await FindAssetAsync(db, journeyId, kept));

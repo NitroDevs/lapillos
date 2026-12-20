@@ -645,7 +645,9 @@ public sealed class McpServerTests : IAsyncDisposable
         object all = new { journeyId = id, conceptId = root };
 
         var listed = Json(await mcp.CallToolAsync("list_diagrams", Args(all))).EnumerateArray().ToList();
-        Assert.Equal(["", oversized], listed.Select(d => d.GetProperty("text").GetString()));
+        // Text longer than a Diagram may be as it stands, which can't be kept, isn't sent.
+        Assert.Equal("", listed[0].GetProperty("text").GetString());
+        Assert.False(listed[1].TryGetProperty("text", out _));
         Assert.All(listed, d => Assert.False(d.GetProperty("supported").GetBoolean() || d.TryGetProperty("kind", out _)));
 
         var whole = Json(await mcp.CallToolAsync("extract_diagrams", Args(all)));

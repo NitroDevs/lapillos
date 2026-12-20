@@ -14,11 +14,12 @@ namespace Lapillos;
 /// <param name="At">Where its opening fence starts in the Section's text, in UTF-16 code units.</param>
 /// <param name="Kind">What kind of Diagram it is, as the app labels it, such as Flowchart. Left out for one the app doesn't draw.</param>
 /// <param name="Supported">Whether the app draws it, which keeping it as an Asset needs.</param>
-/// <param name="Text">Its Mermaid text, without its fences.</param>
+/// <param name="Text">Its Mermaid text, without its fences. Left out when it is longer than a Diagram may be, as it can't be kept.</param>
 /// <param name="AssetId">The Asset it was kept as, when it was and this token may read that Asset.</param>
 public record InlineDiagramView(
     string ConceptId, int SectionId, int At,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Kind, bool Supported, string Text,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Kind, bool Supported,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Text,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? AssetId);
 
 /// <summary>Which Inline Diagram an agent wants kept, as <c>list_diagrams</c> gives it.</summary>
@@ -200,7 +201,8 @@ public static partial class AgentAssetTools
         var kept = await db.Assets.AsNoTracking()
             .Where(a => a.JourneyId == journeyId && a.Kind == AssetKind.Diagram && a.FromSectionId != null && sections.Contains(a.FromSectionId.Value))
             .Where(a => me.IncludesPersonal || a.Visibility == Visibility.Public)
-            .OrderBy(a => a.AddedAt)
+            // The oldest, as the writer finds it, should an import have brought two of the same occurrence.
+            .OrderBy(a => a.AddedAt).ThenBy(a => a.Id)
             .Select(a => new { Section = a.FromSectionId!.Value, a.Derivation!.At, a.Sha256, a.Id })
             .ToListAsync(ct);
         var byOccurrence = new Dictionary<(int, int, string), Guid>();
@@ -222,7 +224,8 @@ public static partial class AgentAssetTools
     {
         bool drawn = Supported(d.Fence.Text);
         return new(
-            conceptId, d.SectionId, d.Fence.At, drawn ? DiagramTitles.KindOf(d.Fence.Text) : null, drawn, d.Fence.Text,
+            conceptId, d.SectionId, d.Fence.At, drawn ? DiagramTitles.KindOf(d.Fence.Text) : null, drawn,
+            d.Fence.Text.Length <= AssetLimits.MaxDiagramText ? d.Fence.Text : null,
             kept.TryGetValue((d.SectionId, d.Fence.At, Hash(d.Fence.Text)), out var asset) ? asset : null);
     }
 

@@ -224,7 +224,7 @@ was found and who wrote that Section. One from a personal Section stays personal
 - **Finding them.** `list_diagrams` gives a Concept's completed Mermaid fences in order, from its current Sections, 100 at
   most from `skip`: ask again with `skip` to read on.
   `supported` says whether the app draws one, within 4,000 characters as it stands; only those are kept, and only they
-  have a `kind`, such as Flowchart. `assetId` is there once one is kept, if the token may
+  have a `kind`, such as Flowchart. A fence longer than 4,000 characters is listed without its `text`. `assetId` is there once one is kept, if the token may
   read that Asset. A token without personal text doesn't see a personal Section's Diagrams.
 - **Keeping them.** `extract_diagrams` takes either `diagrams`, at most 50 of `{ sectionId, at, text, title }` as
   `list_diagrams` gives them, with `title` optional, or `conceptId`, for the first 50 Diagrams in that Concept's current
@@ -239,8 +239,10 @@ was found and who wrote that Section. One from a personal Section stays personal
 - **Asking again.** Keeping the same Diagram again answers `alreadySaved` with the same Asset, so an agent that lost an
   answer just asks again. A Diagram with the same text elsewhere, even in the same Section, is another one.
 - **Across a journey.** Read the map with `get_journey`, then call `list_diagrams` for each Concept with text, choose,
-  and keep the chosen with `extract_diagrams`. To keep everything, call `extract_diagrams` with each `conceptId`, and stop
-  at the first `full`. `list_assets` then gives what the journey holds.
+  and keep the chosen with `extract_diagrams`. To keep everything, call `extract_diagrams` with each `conceptId`. Where it
+  answers `more`, read the rest with `list_diagrams` and `skip`, and name them in `diagrams`. A `full` Diagram leaves the
+  others to try: a smaller one may fit, and one kept before is still `alreadySaved`. `list_assets` then gives what the
+  journey holds.
 
 ## The journey schema
 
