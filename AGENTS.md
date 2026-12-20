@@ -82,10 +82,10 @@ dashboard. See [Getting started](docs/getting-started.md) for the rest.
 
 ## Agent skills
 
-### Issue tracker
+### Issues and pull requests
 
-Issues live in GitHub Issues for NitroDevs/lapillos, using the `gh` CLI. See
-`docs/agents/issue-tracker.md`.
+Use the `gh` CLI for NitroDevs/lapillos. Follow [issue and PR coordination](docs/agents/issue-tracker.md)
+for handoffs and for replying to and resolving Copilot review threads.
 
 ### Domain docs
 
