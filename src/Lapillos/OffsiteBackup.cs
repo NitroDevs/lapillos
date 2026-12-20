@@ -1,8 +1,5 @@
 using System.Globalization;
-using System.IO.Compression;
 using System.Text.RegularExpressions;
-
-using Microsoft.Data.Sqlite;
 
 namespace Lapillos;
 
@@ -87,11 +84,11 @@ public class BackupSettings
 
 /// <summary>
 /// Makes a copy of the database once each <see cref="BackupSettings.Every"/>, puts it in the bucket, and deletes all
-/// but the newest <see cref="BackupSettings.Keep"/>. The copy is made with SQLite's <c>VACUUM INTO</c>, which writes the
-/// database as it stood at one moment while the server goes on writing, and is compressed with gzip.
+/// but the newest <see cref="BackupSettings.Keep"/>. The copy is made by <see cref="DatabaseCopy"/>, as the backup an admin
+/// downloads is.
 /// </summary>
 public sealed partial class OffsiteBackup(
-    BackupSettings settings, StorageBucket bucket, DatabaseFile database, DatabaseGate gate, TimeProvider time,
+    BackupSettings settings, StorageBucket bucket, DatabaseCopy copy, DatabaseGate gate, TimeProvider time,
     ILogger<OffsiteBackup> log)
     : BackgroundService
 {
@@ -165,17 +162,8 @@ public sealed partial class OffsiteBackup(
         var folder = Directory.CreateTempSubdirectory("lapillos-backup-");
         try
         {
-            string snapshot = Path.Combine(folder.FullName, "lapillos.db");
-            await SnapshotAsync(snapshot, ct);
-            await CheckAsync(snapshot, ct);
-
-            string compressed = snapshot + ".gz";
-            await using (var source = File.OpenRead(snapshot))
-            await using (var target = File.Create(compressed))
-            await using (var gzip = new GZipStream(target, CompressionLevel.SmallestSize))
-            {
-                await source.CopyToAsync(gzip, ct);
-            }
+            string compressed = Path.Combine(folder.FullName, "lapillos.db.gz");
+            await copy.MakeAsync(compressed, ct);
 
             string key = settings.Prefix + $"lapillos-{time.GetUtcNow():yyyyMMdd-HHmmss}Z.db.gz";
             await bucket.PutAsync(key, compressed, "application/gzip", ct);
@@ -185,51 +173,6 @@ public sealed partial class OffsiteBackup(
         finally
         {
             folder.Delete(recursive: true);
-        }
-    }
-
-    /// <summary>
-    /// Writes the database as it stands into <paramref name="snapshot"/>. Not while a database the server couldn't use is
-    /// being deleted or renamed.
-    /// </summary>
-    private async Task SnapshotAsync(string snapshot, CancellationToken ct)
-    {
-        await gate.FileLock.WaitAsync(ct);
-        try
-        {
-            await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-            {
-                DataSource = database.Path,
-                Mode = SqliteOpenMode.ReadOnly,
-                Pooling = false,
-            }.ToString());
-            await connection.OpenAsync(ct);
-            await using var vacuum = connection.CreateCommand();
-            vacuum.CommandText = "VACUUM INTO $path";
-            vacuum.Parameters.AddWithValue("$path", snapshot);
-            await vacuum.ExecuteNonQueryAsync(ct);
-        }
-        finally
-        {
-            gate.FileLock.Release();
-        }
-    }
-
-    /// <summary>A copy that SQLite doesn't read back whole is not put in the bucket.</summary>
-    private static async Task CheckAsync(string snapshot, CancellationToken ct)
-    {
-        await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-        {
-            DataSource = snapshot,
-            Mode = SqliteOpenMode.ReadOnly,
-            Pooling = false,
-        }.ToString());
-        await connection.OpenAsync(ct);
-        await using var check = connection.CreateCommand();
-        check.CommandText = "PRAGMA quick_check";
-        if (await check.ExecuteScalarAsync(ct) is not "ok")
-        {
-            throw new InvalidOperationException("The copy of the database failed SQLite's check.");
         }
     }
 
