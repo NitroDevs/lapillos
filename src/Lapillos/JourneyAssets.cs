@@ -660,6 +660,9 @@ public static class AssetCodes
 
     /// <summary>409: a Diagram copied from a personal Section stays personal until that Section is public.</summary>
     public const string PersonalSource = "assetPersonalSource";
+
+    /// <summary>400: the setting to keep Diagrams as they are written doesn't say <c>enabled</c>, true or false.</summary>
+    public const string ExtractionSettingInvalid = "extractionSettingInvalid";
 }
 
 /// <summary>A Concept an Asset supports.</summary>

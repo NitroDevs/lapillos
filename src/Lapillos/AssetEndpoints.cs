@@ -17,6 +17,27 @@ public static class AssetEndpoints
 
     public static void MapAssets(this IEndpointRouteBuilder app)
     {
+        // Whether the reader's own new writing keeps its Inline Diagrams as Assets as it is written (issue 58). Off until
+        // they turn it on. Each Person sets only their own.
+        app.MapGet("/api/me/automatic-diagram-extraction", async (CurrentPerson me, LapillosDb db, CancellationToken ct) =>
+            Results.Json(new AutomaticExtractionView(
+                await db.People.Where(p => p.Id == me.Id).Select(p => p.AutomaticDiagramExtraction).FirstOrDefaultAsync(ct)),
+                JourneyEndpoints.Json));
+
+        app.MapPut("/api/me/automatic-diagram-extraction", async (
+            AutomaticExtractionRequest? request, CurrentPerson me, LapillosDb db, CancellationToken ct) =>
+        {
+            if (request is not { Enabled: { } enabled })
+            {
+                return SignIn.Problem(StatusCodes.Status400BadRequest, AssetCodes.ExtractionSettingInvalid, "Say enabled: true or false.");
+            }
+
+            var person = await db.People.SingleAsync(p => p.Id == me.Id, ct);
+            person.AutomaticDiagramExtraction = enabled;
+            await db.SaveChangesAsync(ct);
+            return Results.Json(new AutomaticExtractionView(enabled), JourneyEndpoints.Json);
+        });
+
         var journeys = app.MapGroup("/api/journeys");
 
         // Every Asset of the journey, oldest first, or only those that support one Concept (concept=c12).
@@ -211,6 +232,12 @@ public static class AssetEndpoints
             _ => SignIn.Problem(StatusCodes.Status404NotFound, AssetCodes.SectionNotFound, "There is no such Section in this journey."),
         };
     }
+
+    /// <summary>Whether the reader's new writing keeps its Inline Diagrams as Assets as it is written.</summary>
+    public record AutomaticExtractionView(bool Enabled);
+
+    /// <param name="Enabled">Required: true or false.</param>
+    public record AutomaticExtractionRequest(bool? Enabled);
 
     /// <summary>Which Inline Diagram to keep as an Asset.</summary>
     /// <param name="SectionId">The Section's id, as the journey's view gives it.</param>
