@@ -244,8 +244,28 @@ function JourneyMap({
   );
   /** The Concept last opened. It is either being read, or marks the reader's place on the whole map. */
   const [activeId, setActiveId] = useState(startId);
-  const [isOpen, setIsOpen] = useState(true);
-  const [cursorId, setCursorId] = useState(startId);
+  // Only the closed map needs a browser bookmark. The server already keeps the last Concept read.
+  const mapKey = isPublic ? null : `lapillos.map.${saved.readerId}.${saved.id}`;
+  const [mapStart] = useState(() => {
+    if (!mapKey || startAt) return null;
+    try {
+      const id = localStorage.getItem(mapKey);
+      return saved.concepts.some((c) => c.id === id) ? id : null;
+    } catch {
+      return null;
+    }
+  });
+  const [isOpen, setIsOpen] = useState(mapStart === null);
+  const [cursorId, setCursorId] = useState(mapStart ?? startId);
+  useEffect(() => {
+    if (!mapKey) return;
+    try {
+      if (isOpen) localStorage.removeItem(mapKey);
+      else localStorage.setItem(mapKey, cursorId);
+    } catch {
+      // Storage can be disabled. Reading and navigating still work.
+    }
+  }, [mapKey, isOpen, cursorId]);
   const { hoverId, setHover, forgetHover } = useHover();
   const [pointedLinkId, setPointedLink] = useState<string | null>(null);
   /** True once the reader lets go of the focus on the whole map, to see all of it evenly. */
@@ -283,12 +303,19 @@ function JourneyMap({
   const shape = Object.values(concepts)
     .map((c) => `${c.id}${c.status === "Unexplored" ? "?" : ""}`)
     .join();
+  // Another device may have moved the reading position away from this bookmarked topic.
+  const focusedParent =
+    !isOpen && concepts[cursorId]?.status === "Unexplored"
+      ? concepts[cursorId].parentId
+      : null;
   const stones = useMemo(() => {
     // A Replay has every stone in its final place from the start, so that the map fills in and nothing moves aside.
     const unfolded = new Set(
       isReplaying
         ? []
-        : [activeId, concepts[activeId].parentId].filter((id) => id !== null),
+        : [activeId, concepts[activeId].parentId, focusedParent].filter(
+            (id) => id !== null,
+          ),
     );
     previous.current = layOut(journey, {
       openId,
@@ -299,7 +326,11 @@ function JourneyMap({
     });
     return previous.current;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shape, openId, activeId, card, isReplaying]);
+  }, [shape, openId, activeId, focusedParent, card, isReplaying]);
+  // The bookmarked stone may disappear later when a branch or Bridge is removed.
+  const [initialViewport] = useState(() =>
+    viewportOn(stones.get(mapStart ?? startId)!),
+  );
   /** What the map shows: all of the journey, or what there was of it at one step of a Replay. */
   const shown = replay.asItWas ?? journey;
   const shownStones = useMemo(
@@ -371,10 +402,14 @@ function JourneyMap({
 
   // The map gives way to the Chat panel, or Build a bridge, so that the open card stays in sight beside it.
   const besidePanel = chatting || building;
+  const hadPanel = useRef(false);
   useLayoutEffect(() => {
     aside = besidePanel && !isSmall() ? CHAT_WIDTH : 0;
     setCard(cardSize());
-    moveCamera(latest.current.isOpen ? "card" : "map");
+    if (besidePanel !== hadPanel.current) {
+      hadPanel.current = besidePanel;
+      moveCamera(latest.current.isOpen ? "card" : "map");
+    }
     return () => {
       aside = 0;
     };
@@ -423,11 +458,13 @@ function JourneyMap({
   // ---- Moving between Concepts --------------------------------------------------------------------
 
   useEffect(() => {
+    if (mapStart !== null) return;
     explore(startId);
     markOpened(startId);
-  }, [explore, markOpened, startId]);
+  }, [explore, markOpened, startId, mapStart]);
 
-  const needsText = active.status === "Reading" && active.sections === null;
+  const needsText =
+    isOpen && active.status === "Reading" && active.sections === null;
   useEffect(() => {
     if (needsText) void loadText(activeId);
   }, [needsText, activeId, loadText]);
@@ -452,7 +489,7 @@ function JourneyMap({
     show(target);
   };
   const back = () => {
-    if (!isOpen) return show(activeId);
+    if (!isOpen) return open(activeId);
     if (trail.length < 2) return;
     setTrail(trail.slice(0, -1));
     markOpened(trail.at(-2)!);
@@ -970,14 +1007,14 @@ function JourneyMap({
     let wait = 0;
     let tries = 0;
     const focusWhenDrawn = () => {
-      const stone = document.querySelector(`[data-stone="${activeId}"]`);
-      if (stone?.closest(".card") && ++tries < 30)
+      const stone = document.querySelector(`[data-stone="${cursorId}"]`);
+      if ((!stone || stone.closest(".card")) && ++tries < 30)
         wait = window.setTimeout(focusWhenDrawn, 20);
-      else focusStone(activeId);
+      else focusStone(cursorId);
     };
     focusWhenDrawn();
     return () => clearTimeout(wait);
-  }, [isOpen, activeId, isReplaying]);
+  }, [isOpen, cursorId, isReplaying]);
 
   // ---- Rendering ----------------------------------------------------------------------------------
 
@@ -1199,7 +1236,7 @@ function JourneyMap({
           nodes={nodes}
           nodeTypes={nodeTypes}
           forceColorMode="light"
-          defaultViewport={viewportOn(stones.get(startId)!)}
+          defaultViewport={initialViewport}
           minZoom={MIN_ZOOM}
           maxZoom={1.6}
           nodesDraggable={false}
