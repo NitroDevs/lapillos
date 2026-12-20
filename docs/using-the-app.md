@@ -398,6 +398,11 @@ Assets you already saved. You can always use **Save as Asset** on an editable jo
 - **Once for each occurrence.** Asking again for the same occurrence answers `200` with the Asset it became, so a retry
   never keeps two. Two identical fences at different places are two occurrences. Once its Asset is deleted, the
   occurrence can be kept again.
+- **Across Versions.** When an agent writes one Section again, the Concept's other Sections are carried, unchanged, into
+  the new Version under new ids. Each records the Section it was carried from, so a Diagram kept from one copy is the
+  Asset found from every copy, by Save as Asset, `list_diagrams` and `extract_diagrams` alike, while `derivation` still
+  says where it was first found. Text written afresh is new, and so are its Diagrams. Sections carried before version 33
+  are found by their Concept, place, text, model and time of writing.
 - **What it is.** Its Mermaid text, `text`, is the Diagram: the web app draws it through `POST /api/diagrams`,
   as for an Inline Diagram, and its `file` is that text, as `text/vnd.mermaid`. It is linked with the Section's Concept,
   and can be linked with others, unlinked and deleted like any Asset, and counts toward the same limits.
