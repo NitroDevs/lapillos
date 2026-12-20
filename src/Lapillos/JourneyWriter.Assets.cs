@@ -433,10 +433,12 @@ public partial class JourneyWriter
         {
             if (visibility == Visibility.Public && asset.Derivation is { Personal: true })
             {
-                var from = asset.FromSectionId is { } sectionId
-                    ? await db.Set<Section>().Where(s => s.Id == sectionId).Select(s => (Visibility?)s.Visibility).SingleOrDefaultAsync()
-                    : null;
-                if (from != Visibility.Public)
+                // The Section it was copied from, or any copy of it carried unchanged into a later Version, made public: the
+                // same text, which the reader has published.
+                var copies = asset.FromSectionId is not { } sectionId ? []
+                    : asset.FromConceptId is { } conceptId ? (await SectionCopies.OfConceptAsync(db, conceptId)).With(sectionId)
+                    : [sectionId];
+                if (!await db.Set<Section>().AnyAsync(s => copies.Contains(s.Id) && s.Visibility == Visibility.Public))
                 {
                     return AssetChange.PersonalSource;
                 }

@@ -270,7 +270,38 @@ public record JourneyExport(
             }
         }
 
-        return Of(journey, now, personalText, personId, forRepository, files);
+        return Of(journey, now, personalText, personId, forRepository, files, await CarriedToAsync(db, journey, ct));
+    }
+
+    /// <summary>
+    /// For each Diagram kept from a Section of an earlier Version, which no file carries, the current Section carried from
+    /// it unchanged, if there is one: the file names that copy as where it was found, so that an import binds it again and
+    /// keeping that Diagram there finds it rather than making another.
+    /// </summary>
+    private static async Task<Dictionary<Guid, int>> CarriedToAsync(LapillosDb db, KnowledgeJourney journey, CancellationToken ct)
+    {
+        var current = journey.Concepts.SelectMany(c => c.Sections).Select(s => s.Id).ToHashSet();
+        var carried = new Dictionary<Guid, int>();
+        var copies = new Dictionary<int, SectionCopies>();
+        foreach (var asset in journey.Assets)
+        {
+            if (asset is not { FromSectionId: { } from, FromConceptId: { } concept } || current.Contains(from))
+            {
+                continue;
+            }
+
+            if (!copies.TryGetValue(concept, out var ofConcept))
+            {
+                copies[concept] = ofConcept = await SectionCopies.OfConceptAsync(db, concept, ct);
+            }
+
+            if (ofConcept.With(from).Where(current.Contains).Order().FirstOrDefault() is var copy and > 0)
+            {
+                carried[asset.Id] = copy;
+            }
+        }
+
+        return carried;
     }
 
     /// <param name="personId">Whose Visits and place go in the file: the owner's when left out.</param>
@@ -278,9 +309,12 @@ public record JourneyExport(
     /// The journey's Assets that go in the file, by Asset, with their files, or null for one whose file is missing. Those not
     /// here stay out.
     /// </param>
+    /// <param name="carriedTo">
+    /// For a Diagram kept from a Section of an earlier Version, the current Section carried from it, named in its place.
+    /// </param>
     public static JourneyExport Of(
         KnowledgeJourney journey, DateTime now, bool personalText = true, Guid? personId = null, bool forRepository = false,
-        IReadOnlyDictionary<Guid, byte[]?>? assetFiles = null)
+        IReadOnlyDictionary<Guid, byte[]?>? assetFiles = null, IReadOnlyDictionary<Guid, int>? carriedTo = null)
     {
         personalText &= !forRepository;
         var whose = personId ?? journey.OwnerId;
@@ -331,7 +365,8 @@ public record JourneyExport(
                     a.Visibility, forRepository ? null : a.Reader, a.AgentName, a.Text,
                     a.Derivation is { } from
                         ? new DerivationPart(
-                            a.FromConceptId is { } concept ? View.Id(concept) : null, from.ConceptName, a.FromSectionId, from.At,
+                            a.FromConceptId is { } concept ? View.Id(concept) : null, from.ConceptName,
+                            carriedTo?.TryGetValue(a.Id, out int copy) == true ? copy : a.FromSectionId, from.At,
                             from.Version, from.Model, from.Provider, from.Agent, from.WrittenAt, from.Personal)
                         : null))]);
     }
