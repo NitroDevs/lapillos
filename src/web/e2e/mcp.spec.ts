@@ -593,3 +593,57 @@ test("a reader can save, revisit and unlink a Diagram without changing the Secti
   await close.click();
   await expect(save).toHaveCount(2);
 });
+
+test("You saves the writer’s diagram preference and keeps the previous value on refusal", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 740 });
+  let enabled = false;
+  let offline = true;
+  let refuse = false;
+  const writes: boolean[] = [];
+  await page.route("**/api/me/automatic-diagram-extraction", async (route) => {
+    const request = route.request();
+    if (offline) return route.abort();
+    if (request.method() === "PUT") {
+      const next = request.postDataJSON().enabled;
+      writes.push(next);
+      if (refuse)
+        return route.fulfill({
+          status: 400,
+          json: { message: "Could not save preference." },
+        });
+      enabled = next;
+    }
+    await route.fulfill({ json: { enabled } });
+  });
+  const you = await openYou(page);
+  const setting = you.getByRole("checkbox", {
+    name: "Automatically save diagrams as Assets",
+  });
+  await expect(you.getByRole("alert")).toContainText("reach");
+  offline = false;
+  await you.getByRole("button", { name: "Try again" }).click();
+  await expect(setting).toBeVisible();
+  await expect(setting).not.toBeChecked();
+  expect(writes).toEqual([]);
+  await setting.click();
+  await expect(setting).toBeChecked();
+  await you.screenshot({
+    path: test.info().outputPath("diagram-preference.png"),
+  });
+  await page.keyboard.press("Escape");
+  await openYou(page);
+  await expect(setting).toBeChecked();
+  refuse = true;
+  await setting.click();
+  await expect(you.getByRole("alert")).toContainText(
+    "Could not save preference.",
+  );
+  await expect(setting).toBeChecked();
+  refuse = false;
+  await setting.click();
+  await expect(setting).not.toBeChecked();
+  await expect(you.getByRole("alert")).toHaveCount(0);
+  expect(writes).toEqual([true, false, false]);
+});
