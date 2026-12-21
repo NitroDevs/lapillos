@@ -195,7 +195,7 @@ public static class PdfCheck
             }
 
             Compressed(reader, trailer, found);
-            return trailer;
+            return reader.Keyword("endobj"u8) ? trailer : throw new FormatException();
         }
 
         /// <summary>A plain table: subsections of fixed-width entries, then the word trailer and its dictionary.</summary>
@@ -309,8 +309,10 @@ public static class PdfCheck
             if (entry.Offset > 0)
             {
                 var reader = new Reader(bytes, (int)entry.Offset);
+                // The whole object, to its end: a dictionary standing alone, as a catalogue and a page tree do.
                 return reader.Integer() == reference.Number && reader.Integer() == reference.Generation && reader.Keyword("obj"u8)
-                    ? reader.Value(0) as Dictionary<string, object>
+                    && reader.Value(0) is Dictionary<string, object> found && reader.Keyword("endobj"u8)
+                    ? found
                     : null;
             }
 
@@ -333,7 +335,13 @@ public static class PdfCheck
             }
 
             Count(count);
-            byte[] data = Decode(dictionary, stream.Stream(length), MaxDecoded);
+            byte[] raw = stream.Stream(length);
+            if (!stream.Keyword("endobj"u8))
+            {
+                return null;
+            }
+
+            byte[] data = Decode(dictionary, raw, MaxDecoded);
             var header = new Reader(data, 0);
             long number = -1, offset = -1;
             for (long i = 0; i <= entry.Index; i++)

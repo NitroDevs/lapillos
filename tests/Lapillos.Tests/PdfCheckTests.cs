@@ -56,6 +56,7 @@ public sealed class PdfCheckTests
         "no root", "a section that is its own Prev", "a version PDF never had", "nested without end", "an unknown filter",
         "a stream cut short", "a page tree that isn't there", "a freed catalogue", "a beside section that isn't there",
         "a root in a stream that isn't the catalogue", "an index past the size", "a stream that unpacks to far more",
+        "a catalogue with no end", "a section stream with no end",
     ];
 
     [Theory]
@@ -82,10 +83,20 @@ public sealed class PdfCheckTests
             "a root in a stream that isn't the catalogue" => Pdfs.Compressed(inStream: true, root: 3),
             "an index past the size" => Pdfs.Compressed(index: "[0 9999]"),
             "a stream that unpacks to far more" => Pdfs.Compressed(bomb: true),
+            "a catalogue with no end" => Without(Pdfs.Plain(), "endobj\n2 0 obj", "%ndobj\n2 0 obj"),
+            "a section stream with no end" => Without(Pdfs.Compressed(), "endstream\nendobj\nstartxref", "endstream\n%ndobj\nstartxref"),
             _ => throw new ArgumentOutOfRangeException(nameof(how)),
         };
 
         Assert.Equal(PdfProblem.Malformed, PdfCheck.Read(pdf)!.Problem);
+    }
+
+    /// <summary>The PDF with one run of text replaced by another as long, so that every offset holds.</summary>
+    private static byte[] Without(byte[] pdf, string text, string instead)
+    {
+        string whole = Encoding.Latin1.GetString(pdf);
+        Assert.Contains(text, whole, StringComparison.Ordinal);
+        return Encoding.Latin1.GetBytes(whole.Replace(text, instead, StringComparison.Ordinal));
     }
 
     [Fact]
