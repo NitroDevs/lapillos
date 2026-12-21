@@ -11,9 +11,10 @@ the newest copy in the bucket, so restarting the server doesn't make one each ti
 minute after the server starts. A copy that fails is tried again an hour later. The logs (`fly logs`, or
 `docker compose logs` at home) say each copy made and each failure, with the storage's reason, such as `AccessDenied`.
 
-A copy holds the database alone. The files of journeys' [Assets](using-the-app.md#assets), the images readers and
-agents supply, are in a folder beside it, and aren't copied: on Fly, only the volume's own daily snapshots, kept 5 days,
-hold them. Putting them in the bucket too is still to come.
+A copy holds the database alone. The files of journeys' [Assets](using-the-app.md#assets), the images and PDFs readers
+and agents supply, are in a folder beside it, `lapillos-assets`, and aren't copied: on Fly, only the volume's own daily
+snapshots, kept 5 days, hold them, as in [Putting everything back from a Fly snapshot](#putting-everything-back-from-a-fly-snapshot).
+Putting them in the bucket too is still to come.
 
 A copy holds every journey and the email address or name of each reader on them. R2 keeps it encrypted on its disks.
 Anyone with the bucket's key can read it.
@@ -120,3 +121,68 @@ sqlite3 data/restored.db "PRAGMA integrity_check"
 Only if `gunzip` finished without an error and the check says `ok`, move the database and its `-wal` and `-shm` files
 aside, such as to `data/lapillos.db.before-restore`, rename `restored.db` to the database's name, and start the server
 again.
+
+## Putting everything back from a Fly snapshot
+
+A snapshot of the Fly volume holds the database and the Asset files together, as they stood at one moment, so putting
+one back keeps them matched. Fly takes one a day and keeps it 5 days unless set otherwise. Anything written after the
+snapshot is lost. Take one of your own before a deploy, and before you put an older one back.
+
+```powershell
+fly volumes list                              # the volume's id, vol_..., its region and its size
+fly volumes snapshots create <volume id>      # a snapshot of what is there now
+fly volumes snapshots list <volume id>        # its snapshots, vs_..., newest first
+```
+
+A snapshot holds data, not the app's version. Note the release you are on before you deploy: `fly releases --image`
+lists each one's image. To undo a deploy, go back to the release before it first, then put the snapshot back:
+
+1. Deploy the earlier release, with `fly deploy --ha=false --image <its image>`, or from its tag with
+   `fly deploy --ha=false` as in [Deploying](deploying.md), so that there is still one machine. If the deploy upgraded the database, the earlier release finds a newer one and waits
+   without changing it, as in [Database versions](database-versions.md). Choose nothing on the page it shows: the
+   snapshot replaces that database next.
+2. Put the snapshot taken before the deploy back, as below. The copy of the machine keeps the earlier release's image,
+   so the database is never started by the newer build, which would upgrade it again and leave it newer than the
+   earlier release can read.
+
+To put one back:
+
+1. Make a volume from the snapshot, in the old volume's region and at least its size, as `fly volumes list` shows them:
+
+   ```powershell
+   fly volumes create lapillos_data --snapshot-id <snapshot id> --region <region> -s <size in GB>
+   ```
+
+2. Stop the machine, since only one machine may use the database. Start a copy of it on the new volume, in the same
+   region, then remove the old machine at once, so that nothing starts it again and writes to the old volume:
+
+   ```powershell
+   fly machine list
+   fly machine stop <machine id>
+   fly machine clone <machine id> --region <region> --attach-volume <new volume id>:/data
+   fly machine destroy <machine id>
+   ```
+
+   The old volume stays, with nothing attached. Take a snapshot of it now (`fly volumes snapshots create <old volume id>`):
+   it holds everything up to the moment the machine stopped, and is the way back if the restore isn't right.
+3. Check the logs (`fly logs`). The server should start on the database, upgrading it if it came from an older version,
+   as in [Database versions](database-versions.md). The database in a snapshot was taken while the server was writing,
+   so SQLite finishes or drops the last write as it would after a power cut. If the logs say `Made a new database`, the
+   snapshot has no database in it, as when it was taken in the moment an upgrade puts the upgraded database in place:
+   the restore has failed. Keep both volumes and try the snapshot before it. Otherwise open a journey with an image or a
+   PDF and check that it shows.
+4. Once it looks right, remove the old volume with `fly volumes destroy <old volume id>`, which can't be undone. Until
+   then two volumes are named `lapillos_data`, and the machine uses the one it was cloned with.
+
+Don't put a copy of the database from the bucket, or a downloaded backup, back over Asset files from another time. An
+Asset whose file isn't there still shows in its journey, its file answers `404`, and an export from the app leaves its
+file out, so an import of that export leaves the Asset out with no warning. Files with no Asset take room until they are
+deleted by hand.
+
+At home, stop the container and put the whole data folder back into an empty volume or folder, the database with its
+`-wal` and `-shm` files and the `lapillos-assets` folder together. Keep the current one aside rather than copying over
+it: a `-wal` file left from it would be read as part of the database put back.
+
+Checked on 2026-12-21 by copying a running server's folder mid-write and starting another server on the copy: the
+database was whole and every Asset's file was read. The Fly commands themselves are from Fly's docs and haven't been run
+against this app yet.
