@@ -500,7 +500,15 @@ public static partial class JourneyImport
             if (store is not null && kept is not null && (kept.Visibility == Visibility.Public || (personal && kept.OwnerId == personId))
                 && kept.Kind == asset.Kind && kept.Sha256 == reference.Sha256)
             {
-                bytes = await store.ReadAsync(reference.JourneyId, reference.AssetId, ct);
+                try
+                {
+                    bytes = await store.ReadAsync(reference.JourneyId, reference.AssetId, ct);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    // A file the server can't read is one this import can't take, and is said so with the rest.
+                    bytes = null;
+                }
             }
 
             // Its size too, which the journey's and the server's room are counted by.

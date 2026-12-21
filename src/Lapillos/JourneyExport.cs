@@ -281,7 +281,7 @@ public record JourneyExport(
             bool personal = personalText && !forRepository;
             foreach (var asset in await AssetEndpoints.ListAsync(db, journeyId, null, ct))
             {
-                if ((personal || asset.Visibility == Visibility.Public) && (!forRepository || asset.Kind == AssetKind.Diagram))
+                if ((personal || asset.Visibility == Visibility.Public) && (!(forRepository && assetReferences) || asset.Kind == AssetKind.Diagram))
                 {
                     journey.Assets.Add(asset);
                     // A Diagram is its text, which goes in the file with it: it has no file of its own. A reference names

@@ -595,6 +595,10 @@ public sealed class McpServerTests : IAsyncDisposable
         Assert.Equal(
             Text(await owner.CallToolAsync("export_journey", Args(new { journeyId = id, forRepository = true }))),
             Text(await owner.CallToolAsync("export_journey", Args(new { journeyId = id, forRepository = true }))));
+        // The app's own download for a repository is as it was: its public PDF goes with the Diagram, carrying its file.
+        var download = await GetJsonAsync(app.Client, $"/api/journeys/{id}/export?for=repository");
+        var carried = download.GetProperty("assets").EnumerateArray().Single(a => a.GetProperty("title").GetString() == "Field notes");
+        Assert.Equal((Convert.ToBase64String(pdf), false), (carried.GetProperty("data").GetString(), carried.TryGetProperty("reference", out _)));
     }
 
     [Fact]
@@ -657,6 +661,14 @@ public sealed class McpServerTests : IAsyncDisposable
         string mine = Json(await stranger.CallToolAsync("import_journey", Args(new { journey = JsonSerializer.Deserialize<JsonElement>(supplied.ToJsonString()) })))
             .GetProperty("id").GetString()!;
         Assert.Equal(2, (await GetJsonAsync(bea, $"/api/journeys/{mine}/assets")).GetArrayLength());
+
+        // A file the server can't read is said so with the rest, not answered with an error of its own.
+        string kept = app.Services.GetRequiredService<AssetStore>().PathOf(Guid.Parse(id), Guid.Parse(document));
+        File.Delete(kept);
+        Directory.CreateDirectory(kept);
+        var unread = await owner.CallToolAsync("import_journey", Args(new { journey = JsonSerializer.Deserialize<JsonElement>(file) }));
+        Assert.Equal((400, "journeyInvalid"), Refusal(unread));
+        Assert.Equal(["$.assets[0]"], JsonSerializer.Deserialize<JsonElement>(Text(unread)).GetProperty("problems").EnumerateArray().Select(p => p.GetProperty("path").GetString()));
     }
 
     [Fact]
