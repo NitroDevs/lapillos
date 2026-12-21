@@ -121,7 +121,7 @@ Reading, with any token:
 | `get_journey` | `journeyId` | The map: Concepts, Connections, Cross-links, Bridges (with `toId` and `why` for one between two Concepts) and the lock, without text |
 | `read_concept` | `journeyId`, `conceptId`, `version` | A Concept's text, current or an earlier Version, with Section ids, writers and visibility |
 | `reading_now` | `journeyId`, `since` | Where the Person reads: their place and their Visits since a time, the last day by default |
-| `export_journey` | `journeyId`, `forRepository` | The whole journey as a file. `forRepository` gives the file to commit as `name.lapillos.json` |
+| `export_journey` | `journeyId`, `forRepository` | The whole journey as a file, with its Assets as [below](#assets-in-an-agents-export). `forRepository` gives the file to commit as `name.lapillos.json`. A file larger than an import takes (20 MB) is refused with `413` `exportTooLarge`, never cut short |
 | `get_schema` | | The journey JSON Schema, also at [journey.schema.json](journey.schema.json) |
 | `list_assets` | `journeyId`, `conceptId` | The journey's [Assets](using-the-app.md#assets), each with the Concepts it supports, or only those that support one Concept |
 | `get_asset` | `journeyId`, `assetId` | One Asset as JSON, then its file: an image as an image content block, a PDF as an embedded resource whose blob is the file in base64, `mimeType` `application/pdf`. A Diagram Asset is its Mermaid `text`, in the JSON, with nothing after it |
@@ -132,7 +132,7 @@ Writing, with a write token while `Mcp:Write` is on. A read token doesn't list t
 
 | Tool | Arguments | What it does |
 | --- | --- | --- |
-| `import_journey` | `journey` | Makes a new journey from a whole file, as Import does |
+| `import_journey` | `journey` | Makes a new journey from a whole file, as Import does, reading each file named by reference as [below](#assets-in-an-agents-export) |
 | `start_journey` | `name`, `sources`, `goal` | Starts a journey with one unexplored Concept |
 | `add_concept` | `journeyId`, `parentId`, `name`, `why`, `anchor` | Adds a Concept, marked as an agent's. Refused with 409 `alreadyOnMap`, and the existing id, if the name is on the map |
 | `add_section` | `journeyId`, `conceptId`, `section` | Adds a Section, marked as written by the token's agent. The Section and each Passage it cites must give `visibility` |
@@ -155,7 +155,27 @@ agent's.
 
 An Asset is personal until the journey's owner makes it public, so `list_assets` and `get_asset` show it, and
 `link_asset` and `unlink_asset` change it, only through a token that includes personal text. Deleting an Asset is the
-app's. `export_journey` leaves Assets out, as their files would fill an agent's context: read them with these tools.
+app's.
+
+### Assets in an agent's export
+
+`export_journey` carries the Assets the export may hold, each with the Concepts it supports (issue 86):
+
+- **Diagrams** whole: their Mermaid `text` and where each was found, as the app's export carries them.
+- **Images and PDFs** by reference, not their bytes, which would fill an agent's context: `data` is null, and
+  `reference` gives `journeyId`, `assetId`, `size`, `sha256` and `retrieve`, the tool that gives the bytes
+  (`get_asset`).
+- **Personal Assets** only for the journey's owner, through a token that includes personal text, as with personal text.
+  Anyone else, and a token without it, gets only public Assets.
+- **`forRepository`** keeps public Diagrams alone, in a stable order, with no reader's name: no image or PDF, file or
+  reference, and nothing personal.
+
+`import_journey`, and Import in the app, take each image or PDF from `data` when the file carries it. Otherwise they read
+it from the journey and Asset its reference names, and only there: that journey must be one the Person may read, a
+personal Asset must be theirs, as that journey's owner (through a token with personal text, for an agent), and its bytes
+must still be those the reference gives, checked as any supplied file is. Nothing else is fetched. When any file can't be
+read, nothing is imported, and the answer names each one (`$.assets[n]`) and says to export from the app, whose file
+carries every file, or to give each its bytes in `data`.
 
 Searching the Sources the app holds, with any token while `Mcp:Sources` is on. Without it they aren't listed, and
 calling one is refused with 403 `sourcesRefused`:

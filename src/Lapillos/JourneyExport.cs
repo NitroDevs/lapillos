@@ -37,7 +37,8 @@ public record JourneyExport(
     /// the item of an explorable Source a Concept is tied to. Version 26 adds Loose topics and Bridges. Version 27 adds
     /// Section ids, the agent that wrote a Section, the Agent Origin, and the visibility of Sections and Passages. Version
     /// 30 adds Assets, with their files and the Concepts each supports. Version 31 adds Diagram Assets, with their text and
-    /// where they were found. Version 34 adds Document Assets, PDFs, with their files.
+    /// where they were found. Version 34 adds Document Assets, PDFs, with their files, and lets an
+    /// image or PDF be named by a reference to where its file is, as an agent's export does.
     /// </summary>
     public const int OldestReadable = 5;
 
@@ -122,7 +123,19 @@ public record JourneyExport(
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reader = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Agent = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Text = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DerivationPart? Derivation = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DerivationPart? Derivation = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ReferencePart? Reference = null);
+
+    /// <summary>
+    /// Where an image's or PDF's file is, in a file that names it rather than carrying it, as an agent's export does: the
+    /// journey and Asset it is kept as, which <c>get_asset</c> gives, and what its bytes must be. An import reads it from
+    /// there only for a Person who may read it, or takes it from <c>data</c> when the file carries that too. Not before
+    /// version 34.
+    /// </summary>
+    /// <param name="Size">Its size in bytes.</param>
+    /// <param name="Sha256">The SHA-256 of its bytes, in lower-case hex: an import takes only those bytes.</param>
+    /// <param name="Retrieve">The MCP tool that gives its bytes.</param>
+    public record ReferencePart(Guid JourneyId, Guid AssetId, long Size, string Sha256, string Retrieve = "get_asset");
 
     /// <summary>Where an extracted Asset was found, and who wrote the Section it was copied from. Not before version 31.</summary>
     /// <param name="ConceptId">The Concept it was found in, while that Concept was on the map.</param>
@@ -231,12 +244,19 @@ public record JourneyExport(
     /// ids, and dated when the journey last changed, so that exporting it again unchanged gives the same file.
     /// </param>
     /// <param name="assets">
-    /// Where the files of its Assets are kept. Without it, the file has no Assets. An Asset whose file is missing goes in
-    /// with no data, so that the file says so.
+    /// Where the files of its Assets are kept. Without it, and without <paramref name="assetReferences"/>, the file has no
+    /// Assets. An Asset whose file is missing goes in with no data, so that the file says so.
     /// </param>
+    /// <param name="assetReferences">
+    /// True for an agent's export: each image and PDF goes in as a reference to where its file is, not its bytes, and each
+    /// Diagram whole.
+    /// </param>
+    /// <remarks>
+    /// A file for a repository carries only public Diagrams, never an image's or PDF's file or a reference to one.
+    /// </remarks>
     public static async Task<JourneyExport?> FindAsync(
         LapillosDb db, Guid journeyId, Guid personId, DateTime now, CancellationToken ct = default, bool personalText = true,
-        bool forRepository = false, AssetStore? assets = null)
+        bool forRepository = false, AssetStore? assets = null, bool assetReferences = false)
     {
         var journey = await db.Journeys.ReadableBy(personId)
             .Include(j => j.Concepts.OrderBy(c => c.Id))
@@ -256,21 +276,22 @@ public record JourneyExport(
         }
 
         var files = new Dictionary<Guid, byte[]?>();
-        if (assets is not null)
+        if (assets is not null || assetReferences)
         {
             bool personal = personalText && !forRepository;
             foreach (var asset in await AssetEndpoints.ListAsync(db, journeyId, null, ct))
             {
-                if (personal || asset.Visibility == Visibility.Public)
+                if ((personal || asset.Visibility == Visibility.Public) && (!(forRepository && assetReferences) || asset.Kind == AssetKind.Diagram))
                 {
                     journey.Assets.Add(asset);
-                    // A Diagram is its text, which goes in the file with it: it has no file of its own.
-                    files[asset.Id] = asset.Text is null ? await assets.ReadAsync(journeyId, asset.Id, ct) : null;
+                    // A Diagram is its text, which goes in the file with it: it has no file of its own. A reference names
+                    // where the file is instead of carrying it.
+                    files[asset.Id] = asset.Text is null && !assetReferences ? await assets!.ReadAsync(journeyId, asset.Id, ct) : null;
                 }
             }
         }
 
-        return Of(journey, now, personalText, personId, forRepository, files, await CarriedToAsync(db, journey, ct));
+        return Of(journey, now, personalText, personId, forRepository, files, await CarriedToAsync(db, journey, ct), assetReferences);
     }
 
     /// <summary>
@@ -312,9 +333,11 @@ public record JourneyExport(
     /// <param name="carriedTo">
     /// For a Diagram kept from a Section of an earlier Version, the current Section carried from it, named in its place.
     /// </param>
+    /// <param name="assetReferences">Whether each image and PDF goes in as a reference to its file rather than its bytes.</param>
     public static JourneyExport Of(
         KnowledgeJourney journey, DateTime now, bool personalText = true, Guid? personId = null, bool forRepository = false,
-        IReadOnlyDictionary<Guid, byte[]?>? assetFiles = null, IReadOnlyDictionary<Guid, int>? carriedTo = null)
+        IReadOnlyDictionary<Guid, byte[]?>? assetFiles = null, IReadOnlyDictionary<Guid, int>? carriedTo = null,
+        bool assetReferences = false)
     {
         personalText &= !forRepository;
         var whose = personId ?? journey.OwnerId;
@@ -368,7 +391,8 @@ public record JourneyExport(
                             a.FromConceptId is { } concept ? View.Id(concept) : null, from.ConceptName,
                             carriedTo?.TryGetValue(a.Id, out int copy) == true ? copy : a.FromSectionId, from.At,
                             from.Version, from.Model, from.Provider, from.Agent, from.WrittenAt, from.Personal)
-                        : null))]);
+                        : null,
+                    assetReferences && a.Text is null ? new ReferencePart(journey.Id, a.Id, a.Size, a.Sha256) : null))]);
     }
 
     /// <summary>

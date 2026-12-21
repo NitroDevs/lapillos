@@ -1019,6 +1019,43 @@
               "personal"
             ],
             "default": null
+          },
+          "reference": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "journeyId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "assetId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "size": {
+                "type": [
+                  "string",
+                  "integer"
+                ],
+                "pattern": "^-?(?:0|[1-9]\\d*)$"
+              },
+              "sha256": {
+                "type": "string"
+              },
+              "retrieve": {
+                "type": "string",
+                "default": "get_asset"
+              }
+            },
+            "required": [
+              "journeyId",
+              "assetId",
+              "size",
+              "sha256"
+            ],
+            "default": null
           }
         },
         "required": [

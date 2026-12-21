@@ -341,8 +341,10 @@ On a public link, **Show Assets** shows only public Assets associated with Conce
   request says how many, as the reader was told: otherwise it is refused, with the Concepts it supports.
 - **Exports** carry each Asset the export may hold, with its file in base64 and the Concepts it supports, and an import
   takes each again only if it is an image or PDF the server would take itself, of the kind the file says. An Asset whose file is missing from the server,
-  as after putting back the database alone, goes in with `data` null, and an import leaves it out. The MCP server's `export_journey` leaves them
-  out: agents read them with `list_assets` and `get_asset`.
+  as after putting back the database alone, goes in with `data` null, and an import leaves it out. The MCP server's `export_journey` names
+  each image and PDF by a `reference` instead of carrying its file, as
+  [Assets in an agent's export](mcp-server.md#assets-in-an-agents-export) describes, and an import reads that file only
+  where the Person may read it.
 
 | Request | What it does |
 | --- | --- |
