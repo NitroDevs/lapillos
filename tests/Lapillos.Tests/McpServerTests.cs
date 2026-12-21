@@ -643,6 +643,10 @@ public sealed class McpServerTests : IAsyncDisposable
         // Bytes other than the reference says are refused; bytes given in data are taken, wherever the reference points.
         string other = file.Replace(AssetStore.Hash(pdf), new string('0', 64), StringComparison.Ordinal);
         Assert.Equal((400, "journeyInvalid"), Refusal(await owner.CallToolAsync("import_journey", Args(new { journey = JsonSerializer.Deserialize<JsonElement>(other) }))));
+        // So is a size other than the file's, which the journey's and the server's room are counted by.
+        var smaller = JsonSerializer.Deserialize<JsonNode>(file)!;
+        smaller["assets"]![0]!["reference"]!["size"] = 1;
+        Assert.Equal((400, "journeyInvalid"), Refusal(await owner.CallToolAsync("import_journey", Args(new { journey = JsonSerializer.Deserialize<JsonElement>(smaller.ToJsonString()) }))));
         var supplied = JsonSerializer.Deserialize<JsonNode>(file)!;
         foreach (var asset in supplied["assets"]!.AsArray())
         {

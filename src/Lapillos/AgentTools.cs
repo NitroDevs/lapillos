@@ -244,7 +244,8 @@ public static class AgentTools
         [Description("The journey file, as get_schema describes it.")] JsonElement journey, CancellationToken ct = default)
     {
         var (http, me) = Caller(accessor);
-        byte[] file = JsonSerializer.SerializeToUtf8Bytes(journey);
+        // As it was sent, so that an export within the limit isn't pushed past it by escaping its text again.
+        byte[] file = System.Text.Encoding.UTF8.GetBytes(journey.GetRawText());
         if (file.Length > JourneyImport.MaxBytes)
         {
             return Refused(StatusCodes.Status413PayloadTooLarge, "tooLarge",

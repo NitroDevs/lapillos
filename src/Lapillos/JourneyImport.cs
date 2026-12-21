@@ -503,7 +503,10 @@ public static partial class JourneyImport
                 bytes = await store.ReadAsync(reference.JourneyId, reference.AssetId, ct);
             }
 
-            var file = bytes is not null && AssetStore.Hash(bytes) == reference.Sha256 ? AssetFile.Read(bytes, out _) : null;
+            // Its size too, which the journey's and the server's room are counted by.
+            var file = bytes is not null && bytes.LongLength == reference.Size && AssetStore.Hash(bytes) == reference.Sha256
+                ? AssetFile.Read(bytes, out _)
+                : null;
             if (file is null || file.Kind != asset.Kind)
             {
                 problems.Add(new(path, $"The {what} of the Asset \"{asset.Title}\" isn't in the file, and can't be read here from the journey it names: " +
