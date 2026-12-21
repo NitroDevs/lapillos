@@ -37,7 +37,7 @@ public record JourneyExport(
     /// the item of an explorable Source a Concept is tied to. Version 26 adds Loose topics and Bridges. Version 27 adds
     /// Section ids, the agent that wrote a Section, the Agent Origin, and the visibility of Sections and Passages. Version
     /// 30 adds Assets, with their files and the Concepts each supports. Version 31 adds Diagram Assets, with their text and
-    /// where they were found. Version 34 adds Document Assets, PDFs, with their files. Version 35 lets an
+    /// where they were found. Version 34 adds Document Assets, PDFs, with their files, and lets an
     /// image or PDF be named by a reference to where its file is, as an agent's export does.
     /// </summary>
     public const int OldestReadable = 5;
@@ -130,7 +130,7 @@ public record JourneyExport(
     /// Where an image's or PDF's file is, in a file that names it rather than carrying it, as an agent's export does: the
     /// journey and Asset it is kept as, which <c>get_asset</c> gives, and what its bytes must be. An import reads it from
     /// there only for a Person who may read it, or takes it from <c>data</c> when the file carries that too. Not before
-    /// version 35.
+    /// version 34.
     /// </summary>
     /// <param name="Size">Its size in bytes.</param>
     /// <param name="Sha256">The SHA-256 of its bytes, in lower-case hex: an import takes only those bytes.</param>
