@@ -29,7 +29,7 @@ public sealed class McpServerTests : IAsyncDisposable
 
     private static readonly string[] WriteTools =
         ["import_journey", "start_journey", "add_concept", "add_section", "add_cross_link", "revise_section", "revise_concept", "set_visibility",
-        "add_image", "link_asset", "unlink_asset", "extract_diagrams"];
+        "add_image", "add_document", "link_asset", "unlink_asset", "extract_diagrams"];
 
     private readonly LogRecorder logs = new();
     private readonly List<RunningApp> apps = [];
@@ -473,6 +473,72 @@ public sealed class McpServerTests : IAsyncDisposable
         var unlinked = Json(await writer.CallToolAsync("unlink_asset", Args(new { journeyId = id, assetId, conceptId = root })));
         Assert.Equal([obsidian], unlinked.GetProperty("concepts").EnumerateArray().Select(c => c.GetProperty("id").GetString()));
         Assert.Equal((404, "conceptNotFound"), Refusal(await writer.CallToolAsync("unlink_asset", Args(new { journeyId = id, assetId, conceptId = "c9999" }))));
+    }
+
+    [Fact]
+    public async Task An_agent_supplies_a_PDF_and_reads_it_back_whole_and_one_without_personal_text_never_sees_it()
+    {
+        var app = await StartAsync();
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        var writer = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+        var plain = await ConnectAsync(app, await TokenAsync(app.Client, "read"));
+        byte[] pdf = Pdfs.Compressed();
+
+        var added = Json(await writer.CallToolAsync("add_document", Args(new
+        {
+            journeyId = id,
+            title = "Field notes",
+            data = Convert.ToBase64String(pdf),
+            conceptIds = new[] { root },
+        })));
+        string assetId = added.GetProperty("id").GetString()!;
+        Assert.Equal(("Document", "application/pdf", pdf.Length, "personal", "Claude Code"), (
+            added.GetProperty("kind").GetString(), added.GetProperty("mediaType").GetString(), added.GetProperty("size").GetInt64(),
+            added.GetProperty("visibility").GetString(), added.GetProperty("agent").GetString()));
+
+        var read = await writer.CallToolAsync("get_asset", Args(new { journeyId = id, assetId }));
+        var resource = Assert.IsType<EmbeddedResourceBlock>(read.Content[1]);
+        var blob = Assert.IsType<BlobResourceContents>(resource.Resource);
+        Assert.Equal(("application/pdf", $"lapillos://journeys/{id}/assets/{assetId}"), (blob.MimeType, blob.Uri));
+        Assert.True(Uri.TryCreate(blob.Uri, UriKind.Absolute, out _));
+        Assert.Equal(pdf, blob.DecodedData.ToArray());
+        Assert.Equal(pdf, await app.Client.GetByteArrayAsync($"/api/journeys/{id}/assets/{assetId}/file"));
+
+        Assert.Equal((404, "notFound"), Refusal(await plain.CallToolAsync("get_asset", Args(new { journeyId = id, assetId }))));
+        Assert.Equal((403, "writeRefused"), Refusal(await plain.CallToolAsync("add_document", Args(new { journeyId = id, title = "Notes", data = Convert.ToBase64String(pdf) }))));
+        Assert.Equal((400, "documentInvalid"), Refusal(await writer.CallToolAsync("add_document", Args(new
+        {
+            journeyId = id,
+            title = "Cut",
+            data = Convert.ToBase64String(pdf[..100]),
+        }))));
+        Assert.Equal((400, "documentInvalid"), Refusal(await writer.CallToolAsync("add_document", Args(new
+        {
+            journeyId = id,
+            title = "An image",
+            data = Convert.ToBase64String(Images.Png),
+        }))));
+        Assert.Equal((400, "documentEncrypted"), Refusal(await writer.CallToolAsync("add_document", Args(new
+        {
+            journeyId = id,
+            title = "Locked",
+            data = Convert.ToBase64String(Pdfs.Plain(trailer: "/Encrypt 9 0 R")),
+        }))));
+        // Base64 of one byte more than the most is as long as that of the most, and is still too large.
+        Assert.Equal((413, "assetTooLarge"), Refusal(await writer.CallToolAsync("add_document", Args(new
+        {
+            journeyId = id,
+            title = "Too large",
+            data = Convert.ToBase64String(Pdfs.OfSize(AssetLimits.MaxBytes + 1)),
+        }))));
+        // add_image takes only images, as it did.
+        Assert.Equal((400, "notAnImage"), Refusal(await writer.CallToolAsync("add_image", Args(new
+        {
+            journeyId = id,
+            title = "A PDF",
+            data = Convert.ToBase64String(pdf),
+        }))));
+        Assert.Single((await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets")).EnumerateArray());
     }
 
     [Fact]

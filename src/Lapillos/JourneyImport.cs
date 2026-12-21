@@ -371,8 +371,9 @@ public static partial class JourneyImport
     }
 
     /// <summary>
-    /// An Asset from the file, taken only if its file is an image the server would take itself: its kind, size and
-    /// dimensions are read from its bytes again, whatever the file says. It is its importer's, as what they supplied is.
+    /// An Asset from the file, taken only if its file is an image or PDF the server would take itself: its kind, size and
+    /// dimensions are read from its bytes again, whatever the file says, and an image is never taken as a Document or the
+    /// other way round. It is its importer's, as what they supplied is.
     /// </summary>
     private static JourneyAsset AssetFrom(
         JourneyExport.AssetPart part, KnowledgeJourney journey, Dictionary<string, Concept> concepts, Dictionary<int, Section?> sections,
@@ -380,20 +381,24 @@ public static partial class JourneyImport
     {
         Require(part.Id.Length is > 0 and <= 50 && ids.Add(part.Id), "An Asset has no id of its own in the file.");
         string title = Line(part.Title ?? "", AssetLimits.Title, "An Asset's title", required: true);
-        Require(part.Kind is AssetKind.Image or AssetKind.Diagram && Enum.IsDefined(part.Origin) && Enum.IsDefined(part.Visibility),
+        Require(part.Kind is AssetKind.Image or AssetKind.Document or AssetKind.Diagram && Enum.IsDefined(part.Origin) && Enum.IsDefined(part.Visibility),
             $"The Asset \"{title}\" is of a kind, origin or visibility Lapillos doesn't know.");
         if (part.Kind == AssetKind.Diagram)
         {
             return DiagramFrom(part, title, journey, concepts, sections);
         }
 
+        string what = part.Kind == AssetKind.Document ? "PDF" : "image";
         Require((part.Data?.Length ?? 0) is > 0 and <= (AssetLimits.MaxBytes + 2) / 3 * 4,
-            $"The Asset \"{title}\" has no image, or one larger than {AssetLimits.MaxBytes / 1024 / 1024} MB.");
+            $"The Asset \"{title}\" has no {what}, or one larger than {AssetLimits.MaxBytes / 1024 / 1024} MB.");
         byte[] bytes = new byte[part.Data!.Length * 3 / 4];
-        Require(Convert.TryFromBase64String(part.Data, bytes, out int written), $"The image of the Asset \"{title}\" isn't base64.");
+        Require(Convert.TryFromBase64String(part.Data, bytes, out int written), $"The {what} of the Asset \"{title}\" isn't base64.");
         bytes = bytes[..written];
-        var image = ImageCheck.Read(bytes);
-        Require(image is not null, $"The image of the Asset \"{title}\" isn't a JPEG, PNG, GIF or WebP image Lapillos can keep.");
+        var file = AssetFile.Read(bytes, out var problem);
+        Require(problem != PdfProblem.Encrypted, $"The PDF of the Asset \"{title}\" is encrypted, and Lapillos keeps none.");
+        Require(file is not null && file.Kind == part.Kind, part.Kind == AssetKind.Document
+            ? $"The PDF of the Asset \"{title}\" isn't a whole PDF Lapillos can keep."
+            : $"The image of the Asset \"{title}\" isn't a JPEG, PNG, GIF or WebP image Lapillos can keep.");
         var linked = new HashSet<Concept>();
         foreach (string? conceptId in part.ConceptIds ?? [])
         {
@@ -408,9 +413,9 @@ public static partial class JourneyImport
             Kind = part.Kind,
             Origin = part.Origin,
             Title = title,
-            MediaType = image!.MediaType,
-            Width = image.Width,
-            Height = image.Height,
+            MediaType = file!.MediaType,
+            Width = file.Width,
+            Height = file.Height,
             Size = bytes.Length,
             Sha256 = AssetStore.Hash(bytes),
             Visibility = part.Visibility,

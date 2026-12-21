@@ -7,7 +7,8 @@ using ModelContextProtocol.Server;
 namespace Lapillos;
 
 /// <summary>
-/// The tools agents use for a journey's Assets (ADR 0024): reading them, supplying an image and linking it with Concepts.
+/// The tools agents use for a journey's Assets (ADR 0024): reading them, supplying an image or a PDF and linking it with
+/// Concepts.
 /// An Asset is personal until the journey's owner makes it public in the app, and an agent reads a personal one only through
 /// a token that includes personal text. Deleting one, and making it public, are the app's.
 /// </summary>
@@ -19,11 +20,11 @@ public static partial class AgentAssetTools
     private const string ConceptIdIs = "A Concept's id, such as c12.";
 
     /// <summary>The tools here that change a journey.</summary>
-    public static readonly IReadOnlySet<string> WriteTools = new HashSet<string>(StringComparer.Ordinal) { "add_image", "link_asset", "unlink_asset", "extract_diagrams" };
+    public static readonly IReadOnlySet<string> WriteTools = new HashSet<string>(StringComparer.Ordinal) { "add_image", "add_document", "link_asset", "unlink_asset", "extract_diagrams" };
 
     [McpServerTool(Name = "list_assets", ReadOnly = true, Idempotent = true)]
     [Description(
-        "The journey's Assets, such as images a reader or agent supplied, each with the Concepts it supports, oldest first. " +
+        "The journey's Assets, such as images and PDFs a reader or agent supplied, each with the Concepts it supports, oldest first. " +
         "Personal ones only through a token that includes personal text.")]
     public static async Task<CallToolResult> ListAssets(
         IHttpContextAccessor accessor,
@@ -44,7 +45,9 @@ public static partial class AgentAssetTools
     }
 
     [McpServerTool(Name = "get_asset", ReadOnly = true, Idempotent = true)]
-    [Description("One Asset: what it is and the Concepts it supports, then the image itself. A Diagram's Mermaid text is in what it is, as text.")]
+    [Description(
+        "One Asset: what it is and the Concepts it supports, then its file: an image as an image, a PDF as an embedded " +
+        "resource of type application/pdf, in base64. A Diagram's Mermaid text is in what it is, as text.")]
     public static async Task<CallToolResult> GetAsset(
         IHttpContextAccessor accessor, AssetStore store,
         [Description(Journey)] Guid journeyId,
@@ -77,7 +80,11 @@ public static partial class AgentAssetTools
             return AgentTools.NotFound();
         }
 
-        return new() { Content = [described, ImageContentBlock.FromBytes(bytes, asset.MediaType)] };
+        // A PDF goes as the file it is, never read or drawn here.
+        ContentBlock file = asset.Kind == AssetKind.Document
+            ? new EmbeddedResourceBlock { Resource = BlobResourceContents.FromBytes(bytes, AssetUri(journeyId, asset.Id), asset.MediaType) }
+            : ImageContentBlock.FromBytes(bytes, asset.MediaType);
+        return new() { Content = [described, file] };
     }
 
     [McpServerTool(Name = "add_image", Destructive = false)]
@@ -112,7 +119,15 @@ public static partial class AgentAssetTools
         }
 
         byte[] bytes = new byte[data.Length * 3 / 4];
-        if (!Convert.TryFromBase64String(data, bytes, out int written) || ImageCheck.Read(bytes.AsSpan(0, written)) is not { } image)
+        bool base64 = Convert.TryFromBase64String(data, bytes, out int written);
+        // Base64 of one byte more than the most may be as long as that of the most.
+        if (base64 && written > AssetLimits.MaxBytes)
+        {
+            return AgentTools.Refused(StatusCodes.Status413PayloadTooLarge, AssetCodes.TooLarge,
+                $"The image is larger than {AssetLimits.MaxBytes / 1024 / 1024} MB.");
+        }
+
+        if (!base64 || ImageCheck.Read(bytes.AsSpan(0, written)) is not { } image)
         {
             return AgentTools.Refused(StatusCodes.Status400BadRequest, AssetCodes.NotAnImage,
                 "This isn't a JPEG, PNG, GIF or WebP image in base64 that Lapillos can keep.");
@@ -125,7 +140,73 @@ public static partial class AgentAssetTools
         }
 
         var result = await writer.AddAssetAsync(
-            journeyId, me.Person.Id, new(bytes[..written], image, line, concepts, Visibility.Personal, me.Person.ReaderName, me.Name), ct);
+            journeyId, me.Person.Id, new(bytes[..written], AssetFile.Of(image), line, concepts, Visibility.Personal, me.Person.ReaderName, me.Name), ct);
+        return Answered(journeyId, result);
+    }
+
+    [McpServerTool(Name = "add_document", Destructive = false)]
+    [Description(
+        "Keeps a PDF with the journey as a Document Asset, supplied by this agent, linked with the Concepts given. At most " +
+        "5 MB, checked by its bytes: one that is damaged or encrypted isn't kept. Lapillos keeps the file as it is and " +
+        "reads nothing from it. It starts personal: only the journey's owner can make it public, in the app.")]
+    public static async Task<CallToolResult> AddDocument(
+        IHttpContextAccessor accessor, JourneyWriter writer,
+        [Description(Journey)] Guid journeyId,
+        [Description("What it is: one line of at most 120 characters.")] string title,
+        [Description("The PDF's bytes, in base64.")] string data,
+        [Description("The Concepts it supports, such as [\"c12\"]. None when left out.")] string[]? conceptIds = null,
+        CancellationToken ct = default)
+    {
+        var (http, me) = AgentTools.Caller(accessor);
+        if (await AgentTools.CheckAsync(http, me, journeyId, JourneyAccess.Edit, ct) is { } refused)
+        {
+            return refused;
+        }
+
+        if (string.IsNullOrWhiteSpace(title) || AssetTitles.From(title, null) is not { } line)
+        {
+            return AgentTools.Refused(StatusCodes.Status400BadRequest, AssetCodes.TitleInvalid,
+                $"The title is one line of 1 to {AssetLimits.Title} characters, with no web address.");
+        }
+
+        if (data is not { Length: > 0 } || data.Length > (AssetLimits.MaxBytes + 2) / 3 * 4)
+        {
+            return AgentTools.Refused(StatusCodes.Status413PayloadTooLarge, AssetCodes.TooLarge,
+                $"The PDF is empty or larger than {AssetLimits.MaxBytes / 1024 / 1024} MB.");
+        }
+
+        byte[] bytes = new byte[data.Length * 3 / 4];
+        bool base64 = Convert.TryFromBase64String(data, bytes, out int written);
+        // Base64 of one byte more than the most may be as long as that of the most.
+        if (base64 && written > AssetLimits.MaxBytes)
+        {
+            return AgentTools.Refused(StatusCodes.Status413PayloadTooLarge, AssetCodes.TooLarge,
+                $"The PDF is larger than {AssetLimits.MaxBytes / 1024 / 1024} MB.");
+        }
+
+        if (!base64 || PdfCheck.Read(bytes.AsSpan(0, written)) is not { } pdf)
+        {
+            return AgentTools.Refused(StatusCodes.Status400BadRequest, AssetCodes.DocumentInvalid,
+                "This isn't a PDF in base64: its bytes don't begin as one.");
+        }
+
+        if (pdf.Problem is { } problem)
+        {
+            return problem == PdfProblem.Encrypted
+                ? AgentTools.Refused(StatusCodes.Status400BadRequest, AssetCodes.DocumentEncrypted,
+                    "This PDF is encrypted or protected by a password, so it isn't kept.")
+                : AgentTools.Refused(StatusCodes.Status400BadRequest, AssetCodes.DocumentInvalid,
+                    "This PDF is damaged or cut short: Lapillos can't follow it to its pages, so it isn't kept.");
+        }
+
+        var concepts = (conceptIds ?? []).Select(JourneyEndpoints.IdOf).ToList();
+        if (concepts.Contains(0))
+        {
+            return ConceptNotFound();
+        }
+
+        var result = await writer.AddAssetAsync(
+            journeyId, me.Person.Id, new(bytes[..written], AssetFile.Pdf, line, concepts, Visibility.Personal, me.Person.ReaderName, me.Name), ct);
         return Answered(journeyId, result);
     }
 
@@ -173,6 +254,12 @@ public static partial class AgentAssetTools
             ? Answered(journeyId, await writer.UnlinkAssetAsync(journeyId, assetId, JourneyEndpoints.IdOf(conceptId)))
             : AgentTools.NotFound();
     }
+
+    /// <summary>
+    /// The absolute URI an embedded resource needs, naming the Asset by its journey and id. Its <c>url</c>, in what it is,
+    /// stays the app's own path.
+    /// </summary>
+    internal static string AssetUri(Guid journeyId, Guid assetId) => $"lapillos://journeys/{journeyId}/assets/{assetId}";
 
     /// <summary>A personal Asset is read, and changed, only through a token that includes personal text.</summary>
     private static bool Shows(AgentCaller me, JourneyAsset asset) => me.IncludesPersonal || asset.Visibility == Visibility.Public;

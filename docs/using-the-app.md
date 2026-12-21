@@ -340,7 +340,7 @@ On a public link, **Show Assets** shows only public Assets associated with Conce
 - **Deleting one** is for the journey's owner, or whoever supplied it. One that supports Concepts goes only when the
   request says how many, as the reader was told: otherwise it is refused, with the Concepts it supports.
 - **Exports** carry each Asset the export may hold, with its file in base64 and the Concepts it supports, and an import
-  takes each again only if it is an image the server would take itself. An Asset whose file is missing from the server,
+  takes each again only if it is an image or PDF the server would take itself, of the kind the file says. An Asset whose file is missing from the server,
   as after putting back the database alone, goes in with `data` null, and an import leaves it out. The MCP server's `export_journey` leaves them
   out: agents read them with `list_assets` and `get_asset`.
 
@@ -348,8 +348,8 @@ On a public link, **Show Assets** shows only public Assets associated with Conce
 | --- | --- |
 | `GET /api/journeys/{id}/assets` | The journey's Assets, oldest first, each as below. `?concept=c12` gives only those that support that Concept. For anyone who may read the journey. |
 | `GET /api/journeys/{id}/assets/{assetId}` | One Asset, with the Concepts it supports: what to tell the reader before it is deleted. |
-| `GET /api/journeys/{id}/assets/{assetId}/file` | Its file, as its own `mediaType`, with `X-Content-Type-Options: nosniff`, a sandboxing content security policy and an `ETag` of its hash, so a browser that has it is answered `304`. |
-| `POST /api/journeys/{id}/assets` | Supplies an image, as `multipart/form-data`: `file`, and optionally `title` and any number of `concept` (such as `c12`). `201` with the Asset. `400` `notAnImage`, `assetTitleInvalid` or `assetFileMissing`, `413` `assetTooLarge`, `404` `conceptNotFound`, `409` `assetsFull`. Needs a journey the Person may add to. |
+| `GET /api/journeys/{id}/assets/{assetId}/file` | Its file, as its own `mediaType`, inline and named by its id with its kind's extension (such as `….pdf`), with `X-Content-Type-Options: nosniff`, a sandboxing content security policy and an `ETag` of its hash, so a browser that has it is answered `304`. |
+| `POST /api/journeys/{id}/assets` | Supplies an image or a PDF, as `multipart/form-data`: `file`, and optionally `title` and any number of `concept` (such as `c12`). `201` with the Asset. `400` `notAnImage` (neither), `documentInvalid` (a damaged PDF), `documentEncrypted`, `assetTitleInvalid` or `assetFileMissing`, `413` `assetTooLarge`, `404` `conceptNotFound`, `409` `assetsFull`. Needs a journey the Person may add to. |
 | `PUT /api/journeys/{id}/assets/{assetId}/concepts/{conceptId}` | Links it with the Concept, and answers with the Asset. Linking again changes nothing. `404` `conceptNotFound`. |
 | `DELETE /api/journeys/{id}/assets/{assetId}/concepts/{conceptId}` | Unlinks it, and answers with the Asset. Unlinking again changes nothing. `404` `conceptNotFound` for a Concept not in the journey. |
 | `PUT /api/journeys/{id}/assets/{assetId}/visibility` | `{ "visibility": "public" }` or `"personal"`. Owner only. |
@@ -377,6 +377,17 @@ An Asset, as each answers it:
   "url": "/api/journeys/…/assets/0193f6c2-…/file"
 }
 ```
+
+### Document Assets
+
+A reader or an agent can keep a PDF with a journey as a Document Asset (issue 92), up to 5 MB, within the same 50
+Assets and 12 MB a journey keeps. The server takes it for what its bytes are, whatever its name or type says: it
+follows the PDF from its end through its cross-reference sections to its catalogue, and refuses one that is damaged or
+cut short (`documentInvalid`) or encrypted (`documentEncrypted`). It keeps the file exactly as supplied, beside images,
+and never draws it, reads its text or sends it to the AI. Like any Asset it starts personal, links with any number of
+Concepts, shows on a public link only once the owner makes it public, and goes in and out of exports as its own bytes.
+It is answered with `kind` `Document`, `mediaType` `application/pdf`, `width` and `height` 0, and its `size` in bytes,
+and its file is sent as a PDF, inline. The app's way to add one is issue 59.
 
 ### Diagram Assets
 

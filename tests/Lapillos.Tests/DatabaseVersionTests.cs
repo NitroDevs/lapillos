@@ -55,6 +55,8 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         [31] = "15378D894E6B76D6CE51E23B0FC571F0ED22C08265389702A17121C6565AA0EB",
         [32] = "41EA3803A3E53FBDAA146AD6CFB854D257C26F35C0FA00EAE2018691750FC044",
         [33] = "580C7D22BBB3A2430630B6AD99229ACE966823D9DD712D01EC9EF198096155BD",
+        // No table changed: the file may hold Document Assets.
+        [34] = "580C7D22BBB3A2430630B6AD99229ACE966823D9DD712D01EC9EF198096155BD",
     };
 
     private readonly string folder = Directory.CreateTempSubdirectory("lapillos-version-").FullName;

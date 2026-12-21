@@ -37,7 +37,7 @@ public record JourneyExport(
     /// the item of an explorable Source a Concept is tied to. Version 26 adds Loose topics and Bridges. Version 27 adds
     /// Section ids, the agent that wrote a Section, the Agent Origin, and the visibility of Sections and Passages. Version
     /// 30 adds Assets, with their files and the Concepts each supports. Version 31 adds Diagram Assets, with their text and
-    /// where they were found.
+    /// where they were found. Version 34 adds Document Assets, PDFs, with their files.
     /// </summary>
     public const int OldestReadable = 5;
 
