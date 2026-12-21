@@ -240,8 +240,8 @@ test("journey Assets on a phone survive unlinking, respect visibility and confir
   const dialog = page.locator("dialog.journey-assets");
   const button = (label: string) =>
     dialog.getByRole("button", { name: label, exact: true });
-  await button("Add an image").click();
-  await expect(dialog).toContainText("Images start personal");
+  await button("Add an image or PDF").click();
+  await expect(dialog).toContainText("Both start personal");
   const file = dialog.locator('input[type="file"]');
   await file.setInputFiles({
     name: "bad.png",
@@ -346,7 +346,7 @@ for (const format of ["webp", "png"]) {
     }, format === "png");
     await page.getByRole("button", { name: "Show Assets" }).click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByRole("button", { name: "Add an image" }).click();
+    await dialog.getByRole("button", { name: "Add an image or PDF" }).click();
     await dialog.locator('input[type="file"]').setInputFiles({
       name: "Ash.png",
       mimeType: "image/png",
@@ -376,3 +376,56 @@ for (const format of ["webp", "png"]) {
     expect(alpha).toEqual([0, 255]);
   });
 }
+
+test("a PDF keeps its bytes and opens separately from the Concept", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 760 });
+  const name = `Research ${unique()}`;
+  await startJourney(page, name);
+  await page.getByRole("button", { name: "Show Assets" }).click();
+  const dialog = page.locator("dialog.journey-assets");
+  await dialog.getByRole("button", { name: "Add an image or PDF" }).click();
+  const file = dialog.locator('input[type="file"]');
+  const save = dialog.getByRole("button", { name: "Save as Asset" });
+  const pdf = { name: "Study.pdf", mimeType: "application/pdf" };
+  await file.setInputFiles({
+    ...pdf,
+    buffer: Buffer.alloc(5 * 1024 * 1024 + 1),
+  });
+  await save.click();
+  await expect(dialog.getByRole("alert")).toContainText("5 MB");
+  // Stub the Document response until #92 lands. Include binary bytes to detect transcoding.
+  const buffer = Buffer.from("%PDF-1.7\n%\xff\x80\n%%EOF", "latin1");
+  await file.setInputFiles({ ...pdf, buffer });
+  await page.route("**/journeys/*/assets", async (route) => {
+    const request = route.request();
+    const body = request.postDataBuffer()!;
+    expect(body.includes(buffer)).toBe(true);
+    const form = await new Response(new Uint8Array(body), {
+      headers: { "content-type": request.headers()["content-type"] },
+    }).formData();
+    expect(form.get("concept")).toBeTruthy();
+    await route.fulfill({
+      json: {
+        kind: "Document",
+        id: "paper",
+        title: "Study",
+        visibility: "personal",
+        url: "/paper.pdf",
+        concepts: [{ id: form.get("concept"), name }],
+      },
+    });
+  });
+  await save.click();
+  const link = dialog.getByRole("link", { name: "Open PDF in a new tab" });
+  await expect(link).toHaveAttribute("href", "/paper.pdf");
+  await expect(link).toHaveAttribute("target", "_blank");
+  await expect(dialog).toContainText("including metadata");
+  await expect(
+    dialog.getByRole("button", { name: "Delete PDF…" }),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "← Back to Assets" }).click();
+  await dialog.getByRole("button", { name: "PDF Study" }).click();
+  await expect(link).toBeVisible();
+});

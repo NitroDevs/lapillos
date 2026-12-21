@@ -5254,7 +5254,7 @@ i.key-line.tree-cross {
   padding: 0.75rem;
   width: 100%;
 }
-.asset-grid .diagram-tile {
+.asset-grid .asset-tile {
   display: grid;
   place-items: center;
   aspect-ratio: 4/3;

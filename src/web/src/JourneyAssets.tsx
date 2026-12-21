@@ -125,7 +125,7 @@ export function JourneyAssets({
     >
       <header className="dialog-heading">
         <h2 id="asset-heading">
-          {item?.title ?? (adding ? "Add an image" : "Assets")}
+          {item?.title ?? (adding ? "Add an image or PDF" : "Assets")}
         </h2>
         <CloseButton
           onClose={() => {
@@ -153,7 +153,13 @@ export function JourneyAssets({
               const title = form.get("title");
               if (!(file instanceof File)) return;
               void change(async () => {
+                const pdf =
+                  file.type === "application/pdf" ||
+                  (!file.type && /\.pdf$/i.test(file.name));
+                if (pdf && file.size > 5 * 1024 * 1024)
+                  throw new ConceptError("Choose a PDF no larger than 5 MB.");
                 if (
+                  !pdf &&
                   ![
                     "image/jpeg",
                     "image/png",
@@ -162,10 +168,10 @@ export function JourneyAssets({
                   ].includes(file.type)
                 )
                   throw new ConceptError(
-                    "Choose a JPEG, PNG, GIF or WebP image.",
+                    "Choose a PDF or a JPEG, PNG, GIF or WebP image.",
                   );
                 return api.add(
-                  await assetImage(file),
+                  pdf ? file : await assetImage(file),
                   typeof title === "string" ? title : "",
                   concept.id,
                 );
@@ -173,21 +179,22 @@ export function JourneyAssets({
             }}
           >
             <p>
-              Link an image to <strong>{concept.name}</strong>. Images start
-              personal and stay off public links.
+              Link an image or PDF to <strong>{concept.name}</strong>. Both
+              start personal and stay off public links.
             </p>
             <label>
-              Image
+              Image or PDF
               <input
                 name="file"
                 type="file"
-                accept="image/jpeg,image/png,image/gif,image/webp"
+                accept="image/jpeg,image/png,image/gif,image/webp,application/pdf,.pdf"
                 required
               />
             </label>
             <small>
-              Saved as a still image without photo metadata. Large images are
-              resized.
+              Images are saved as stills without photo metadata and resized if
+              large. PDFs up to 5 MB keep the original file, including metadata.
+              Uploading a PDF won’t send it to AI.
             </small>
             <label>
               Title (optional)
@@ -207,6 +214,19 @@ export function JourneyAssets({
                 text={item.text}
                 isPublic={!!publicToken}
               />
+            ) : item.kind === "Document" ? (
+              <p>
+                <a href={item.url} target="_blank" rel="noreferrer">
+                  Open PDF in a new tab
+                </a>
+                {isOwner && canEdit && item.visibility === "personal" && (
+                  <small>
+                    {" "}
+                    Making this PDF public shares the entire original file,
+                    including metadata.
+                  </small>
+                )}
+              </p>
             ) : missing ? (
               <p role="alert">This image is unavailable.</p>
             ) : (
@@ -329,7 +349,9 @@ export function JourneyAssets({
                     >
                       {item.kind === "Diagram"
                         ? "Delete diagram…"
-                        : "Delete image…"}
+                        : item.kind === "Document"
+                          ? "Delete PDF…"
+                          : "Delete image…"}
                     </button>
                   </div>
                 )}
@@ -356,8 +378,10 @@ export function JourneyAssets({
               <div className="asset-grid">
                 {shown.map((a) => (
                   <button key={a.id} onClick={() => show(a.id)}>
-                    {a.kind === "Diagram" ? (
-                      <span className="diagram-tile">Diagram</span>
+                    {a.kind !== "Image" ? (
+                      <span className="asset-tile">
+                        {a.kind === "Document" ? "PDF" : "Diagram"}
+                      </span>
                     ) : (
                       <img loading="lazy" alt="" src={a.url} />
                     )}
@@ -373,7 +397,7 @@ export function JourneyAssets({
                   setAdding(true);
                 }}
               >
-                Add an image
+                Add an image or PDF
               </button>
             )}
           </>
