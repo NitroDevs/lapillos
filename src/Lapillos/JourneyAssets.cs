@@ -16,7 +16,7 @@ public enum AssetOrigin
 
 /// <summary>
 /// Material kept with a Knowledge Journey (ADR 0024), which can support any number of its Concepts through Associations.
-/// For now, an image a reader or an agent supplied. Unlike a Section's picture (<see cref="Asset"/>), which is a public file
+/// An image or a PDF a reader or an agent supplied, or a Diagram copied from a Section. Unlike a Section's picture (<see cref="Asset"/>), which is a public file
 /// kept only as an address, the file itself is kept, on the server's disk (<see cref="AssetStore"/>), and goes with the
 /// journey: removing an Association or a branch leaves it, and deleting the journey deletes it.
 /// </summary>
@@ -117,7 +117,10 @@ public class Association
 /// <summary>How much an Asset and a journey's Assets may be.</summary>
 public static class AssetLimits
 {
-    /// <summary>The most one image may be, as a Picture: the web app makes them smaller before sending.</summary>
+    /// <summary>
+    /// The most one image or PDF may be: as a Picture, which the web app makes smaller before sending, and so that a
+    /// journey's export stays portable.
+    /// </summary>
     public const int MaxBytes = PictureConcepts.MaxBytes;
     /// <summary>
     /// The most a journey's Assets may be together, so that its export, which carries them in base64, can still be
@@ -179,6 +182,38 @@ public static class AssetSettings
 
 /// <summary>An image whose bytes were found to be one of the kinds taken.</summary>
 public sealed record CheckedImage(string MediaType, int Width, int Height);
+
+/// <summary>A supplied file whose bytes were found to be one Lapillos keeps: an image, or a PDF as a Document.</summary>
+/// <param name="Width">An image's width; 0 for a Document.</param>
+/// <param name="Height">An image's height; 0 for a Document.</param>
+public sealed record AssetFile(AssetKind Kind, string MediaType, int Width, int Height)
+{
+    public static AssetFile Of(CheckedImage image) => new(AssetKind.Image, image.MediaType, image.Width, image.Height);
+
+    /// <summary>A PDF, which has no size on a screen.</summary>
+    public static AssetFile Pdf { get; } = new(AssetKind.Document, PdfCheck.MediaType, 0, 0);
+
+    /// <summary>
+    /// What supplied bytes are, by the bytes alone, as an upload, an agent and an import all check them: a PDF when they
+    /// begin as one and it can be followed whole, otherwise an image. Nothing, with why, when they are neither.
+    /// </summary>
+    public static AssetFile? Read(ReadOnlySpan<byte> bytes, out PdfProblem? problem)
+    {
+        problem = null;
+        if (bytes.Length is 0 or > AssetLimits.MaxBytes)
+        {
+            return null;
+        }
+
+        if (PdfCheck.Read(bytes) is { } pdf)
+        {
+            problem = pdf.Problem;
+            return problem is null ? Pdf : null;
+        }
+
+        return ImageCheck.Read(bytes) is { } image ? Of(image) : null;
+    }
+}
 
 /// <summary>
 /// Whether bytes are a real image of a kind every browser shows and nothing in it runs: JPEG, PNG, GIF or WebP, taken for
@@ -616,8 +651,17 @@ public sealed class AssetStore(string folder, long totalBytes = AssetSettings.De
 /// <summary>Why a request about a journey's Assets was refused, as the api and the MCP server answer it.</summary>
 public static class AssetCodes
 {
-    /// <summary>400: the file isn't a JPEG, PNG, GIF or WebP image, or is damaged, too wide or too tall.</summary>
+    /// <summary>
+    /// 400: the file isn't a JPEG, PNG, GIF or WebP image, or a PDF where one is taken, or is damaged, too wide or too
+    /// tall.
+    /// </summary>
     public const string NotAnImage = "notAnImage";
+
+    /// <summary>400: the file begins as a PDF, but its structure can't be followed to its catalogue: damaged or cut short.</summary>
+    public const string DocumentInvalid = "documentInvalid";
+
+    /// <summary>400: the PDF is encrypted, so nobody could open it without its password. Lapillos keeps none.</summary>
+    public const string DocumentEncrypted = "documentEncrypted";
 
     /// <summary>413: the file is larger than <see cref="AssetLimits.MaxBytes"/>.</summary>
     public const string TooLarge = "assetTooLarge";
@@ -714,7 +758,7 @@ public record DerivationView(
 public static class AssetTitles
 {
     /// <summary>The title as one line, or nothing when it is too long, holds a web address or is empty.</summary>
-    public static string? From(string? typed, string? fileName)
+    public static string? From(string? typed, string? fileName, string unnamed = "Image")
     {
         if (!string.IsNullOrWhiteSpace(typed))
         {
@@ -735,7 +779,7 @@ public static class AssetTitles
             named = MapLimits.Line(cut[..Math.Min(cut.Length, AssetLimits.Title)], AssetLimits.Title);
         }
 
-        return named is { Length: > 0 } ? named : "Image";
+        return named is { Length: > 0 } ? named : unnamed;
     }
 }
 

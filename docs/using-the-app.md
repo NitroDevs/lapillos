@@ -301,20 +301,26 @@ In the web app, below the picture of a Concept's first text:
 ## Assets
 
 An Asset is material kept with a journey that can support any number of its Concepts ([ADR
-0024](adr/0024-diagrams-and-journey-assets.md)). An Asset can be a [Diagram](#diagram-assets) or an image supplied by a reader or an agent
+0024](adr/0024-diagrams-and-journey-assets.md)). An Asset can be a [Diagram](#diagram-assets) or an image or PDF supplied by a reader or an agent
 through the [MCP server](mcp-server.md). Images can be JPEG, PNG, GIF or WebP up to 5 MB. Unlike a Section's picture, which
 stays on Wikimedia, its file is kept on the server, beside the database, as in
 [Where the journeys are kept](hosting-at-home.md#where-the-journeys-are-kept), and is never sent to the AI.
 
-Choose **Show Assets** on a Concept card to see its images and Diagrams. **Whole journey** also shows Assets linked to other
-Concepts and those with no links left. Choose an image to see its title, who supplied it when known and which
+Choose **Show Assets** on a Concept card to see its images, PDFs and Diagrams. **Whole journey** also shows Assets linked to other
+Concepts and those with no links left. Choose an Asset to see its title, who supplied it when known and which
 Concepts it supports. Open the image itself to see it at full size.
 
-Choose **Add an image** to link one to the current Concept. The browser saves a still WebP
-(or PNG if WebP encoding is unavailable), keeping transparency and removing photo metadata. It resizes the
-longest side to at most 1,536 pixels. Animations lose their motion. Give the image a title or use its file name. **Save as Asset** keeps it personal.
+Choose **Add an image or PDF** to link a file to the current Concept. **Save as Asset** keeps it personal.
 
-To reuse it, choose another Concept and **Link**. **Unlink** removes just that Association. **Delete image…**
+A PDF up to 5 MB stays in its original form. Choose **Open PDF in a new tab** to read it. Before making it public,
+check the whole file, including annotations and metadata. Uploading a PDF leaves the Concept text unchanged and
+does not send the document to AI or build a Bridge.
+
+For images, the browser saves a still WebP
+(or PNG if WebP encoding is unavailable), keeping transparency and removing photo metadata. It resizes the
+longest side to at most 1,536 pixels. Animations lose their motion. Give the image a title or use its file name.
+
+To reuse it, choose another Concept and **Link**. **Unlink** removes just that Association. **Delete image…** or **Delete PDF…**
 lists the affected Concepts before permanent deletion. The owner can choose **Make public** or **Make personal**.
 On a public link, **Show Assets** shows only public Assets associated with Concepts visible there.
 
@@ -323,7 +329,7 @@ On a public link, **Show Assets** shows only public Assets associated with Conce
   SVG included, or a damaged image, or one wider or taller than 16,384 pixels. A journey keeps at most 50 Assets and
   12 MB of them, so that its export can still be imported, and the server at most `Assets:TotalMegabytes` (200) of all
   of them, counted from the files in its folder too, so that one left behind still counts. Its title is what the reader typed, or the file's name.
-- **Personal at first.** Supplying an image is no permission to publish it, so every Asset starts personal: a public
+- **Personal at first.** Supplying a file is no permission to publish it, so every Asset starts personal: a public
   link, an export without personal text and an agent whose token doesn't include personal text leave it out. Only the
   journey's owner can make one public, and a public link then shows it beside the Concepts that link shows, with no
   reader's name.
@@ -334,7 +340,7 @@ On a public link, **Show Assets** shows only public Assets associated with Conce
 - **Deleting one** is for the journey's owner, or whoever supplied it. One that supports Concepts goes only when the
   request says how many, as the reader was told: otherwise it is refused, with the Concepts it supports.
 - **Exports** carry each Asset the export may hold, with its file in base64 and the Concepts it supports, and an import
-  takes each again only if it is an image the server would take itself. An Asset whose file is missing from the server,
+  takes each again only if it is an image or PDF the server would take itself, of the kind the file says. An Asset whose file is missing from the server,
   as after putting back the database alone, goes in with `data` null, and an import leaves it out. The MCP server's `export_journey` leaves them
   out: agents read them with `list_assets` and `get_asset`.
 
@@ -342,8 +348,8 @@ On a public link, **Show Assets** shows only public Assets associated with Conce
 | --- | --- |
 | `GET /api/journeys/{id}/assets` | The journey's Assets, oldest first, each as below. `?concept=c12` gives only those that support that Concept. For anyone who may read the journey. |
 | `GET /api/journeys/{id}/assets/{assetId}` | One Asset, with the Concepts it supports: what to tell the reader before it is deleted. |
-| `GET /api/journeys/{id}/assets/{assetId}/file` | Its file, as its own `mediaType`, with `X-Content-Type-Options: nosniff`, a sandboxing content security policy and an `ETag` of its hash, so a browser that has it is answered `304`. |
-| `POST /api/journeys/{id}/assets` | Supplies an image, as `multipart/form-data`: `file`, and optionally `title` and any number of `concept` (such as `c12`). `201` with the Asset. `400` `notAnImage`, `assetTitleInvalid` or `assetFileMissing`, `413` `assetTooLarge`, `404` `conceptNotFound`, `409` `assetsFull`. Needs a journey the Person may add to. |
+| `GET /api/journeys/{id}/assets/{assetId}/file` | Its file, as its own `mediaType`, inline and named by its id with its kind's extension (such as `….pdf`), with `X-Content-Type-Options: nosniff`, a sandboxing content security policy and an `ETag` of its hash, so a browser that has it is answered `304`. |
+| `POST /api/journeys/{id}/assets` | Supplies an image or a PDF, as `multipart/form-data`: `file`, and optionally `title` and any number of `concept` (such as `c12`). `201` with the Asset. `400` `notAnImage` (neither), `documentInvalid` (a damaged PDF), `documentEncrypted`, `assetTitleInvalid` or `assetFileMissing`, `413` `assetTooLarge`, `404` `conceptNotFound`, `409` `assetsFull`. Needs a journey the Person may add to. |
 | `PUT /api/journeys/{id}/assets/{assetId}/concepts/{conceptId}` | Links it with the Concept, and answers with the Asset. Linking again changes nothing. `404` `conceptNotFound`. |
 | `DELETE /api/journeys/{id}/assets/{assetId}/concepts/{conceptId}` | Unlinks it, and answers with the Asset. Unlinking again changes nothing. `404` `conceptNotFound` for a Concept not in the journey. |
 | `PUT /api/journeys/{id}/assets/{assetId}/visibility` | `{ "visibility": "public" }` or `"personal"`. Owner only. |
@@ -371,6 +377,17 @@ An Asset, as each answers it:
   "url": "/api/journeys/…/assets/0193f6c2-…/file"
 }
 ```
+
+### Document Assets
+
+A reader or an agent can keep a PDF with a journey as a Document Asset (issue 92), up to 5 MB, within the same 50
+Assets and 12 MB a journey keeps. The server takes it for what its bytes are, whatever its name or type says: it
+follows the PDF from its end through its cross-reference sections to its catalogue, and refuses one that is damaged or
+cut short (`documentInvalid`) or encrypted (`documentEncrypted`). It keeps the file exactly as supplied, beside images,
+and never draws it, reads its text or sends it to the AI. Like any Asset it starts personal, links with any number of
+Concepts, shows on a public link only once the owner makes it public, and goes in and out of exports as its own bytes.
+It is answered with `kind` `Document`, `mediaType` `application/pdf`, `width` and `height` 0, and its `size` in bytes,
+and its file is sent as a PDF, inline. The app's way to add one is issue 59.
 
 ### Diagram Assets
 

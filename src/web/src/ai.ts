@@ -2183,7 +2183,7 @@ export interface DiagramOccurrence {
   text: string;
 }
 export interface JourneyAsset {
-  kind: "Image" | "Diagram";
+  kind: "Image" | "Diagram" | "Document";
   text?: string;
   derivation?: {
     conceptName: string;
@@ -2227,7 +2227,7 @@ export function journeyAssets(journeyId: string, publicToken?: string) {
     throw new ConceptError(
       problem?.message ??
         (response.status === 413
-          ? "Choose an image smaller than 5 MB."
+          ? "Choose a file no larger than 5 MB."
           : "Couldn’t access this Asset. Reopen Assets to try again."),
     );
   }

@@ -1,11 +1,11 @@
 # Database versions
 
 The database and the journey files Lapillos exports carry one version number, which goes up whenever what is stored
-changes. This build reads and writes version **33**. The number goes on from the journey file's own versions, 5 to 7, so
+changes. This build reads and writes version **34**. The number goes on from the journey file's own versions, 5 to 7, so
 a file exported before keeps meaning what it did.
 
 - **The database** carries it in SQLite's header, as `PRAGMA user_version`. A new database is stamped with it.
-- **A journey file** carries it as `"version"`. An import reads files of version 5 to 33, and refuses others, saying
+- **A journey file** carries it as `"version"`. An import reads files of version 5 to 34, and refuses others, saying
   which versions this build reads.
 
 Version 29 lets a Bridge end on a Concept ([ADR 0020](adr/0020-bridges-between-two-concepts.md)). Version 30 keeps
@@ -16,7 +16,9 @@ their Mermaid text and where each was found, in the database and the journey fil
 ([Diagram Assets](using-the-app.md#diagram-assets)). Version 32 keeps each Person's choice to keep their Diagrams as
 Assets as they write ([Keeping Diagrams as you write](using-the-app.md#keeping-diagrams-as-you-write)), in the database
 only. Version 33 keeps which Section each was carried from, unchanged, into a new Version, so that a Diagram kept
-from it is found from each copy ([Diagram Assets](using-the-app.md#diagram-assets)), in the database only. A version 28
+from it is found from each copy ([Diagram Assets](using-the-app.md#diagram-assets)), in the database only. Version 34
+keeps PDFs as Document Assets ([Document Assets](using-the-app.md#document-assets)), in the journey file only: the
+database keeps them in the rows and folder images are kept in, so its tables are as they were. A version 28
 database, the one first deployed, is upgraded to it,
 as in [Upgrades](#upgrades).
 
@@ -26,8 +28,8 @@ When the server starts, it reads the version from the database file's header, wi
 
 | The file | What the server does |
 | --- | --- |
-| Missing or empty | Makes a new database, of version 33 |
-| Version 33 with matching migrations | Uses it |
+| Missing or empty | Makes a new database, of version 34 |
+| Version 34 with matching migrations | Uses it |
 | An older version this build can upgrade with matching migrations | Upgrades a copy, then puts it in place and keeps the one before beside it, as in [Upgrades](#upgrades) |
 | No version (made before versions), older with no upgrade, newer, or not a database | Leaves it exactly as it is, and waits for you to choose |
 | One whose upgrade failed | Leaves it exactly as it is, and waits for you to choose, as in [Upgrades](#upgrades) |
