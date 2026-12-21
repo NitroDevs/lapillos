@@ -139,7 +139,8 @@ lists each one's image. To undo a deploy, go back to the release before it first
 
 1. Deploy the earlier release, with `fly deploy --image` and that release's image, or from its tag as in
    [Deploying](deploying.md). If the deploy upgraded the database, the earlier release finds a newer one and waits
-   without changing it, as in [Database versions](database-versions.md).
+   without changing it, as in [Database versions](database-versions.md). Choose nothing on the page it shows: the
+   snapshot replaces that database next.
 2. Put the snapshot taken before the deploy back, as below. The copy of the machine keeps the earlier release's image,
    so the database is never started by the newer build, which would upgrade it again and leave it newer than the
    earlier release can read.
