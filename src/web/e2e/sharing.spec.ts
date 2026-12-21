@@ -379,6 +379,7 @@ for (const format of ["webp", "png"]) {
 
 test("a PDF keeps its bytes and opens separately from the Concept", async ({
   page,
+  browser,
 }) => {
   await page.setViewportSize({ width: 375, height: 760 });
   const name = `Research ${unique()}`;
@@ -395,31 +396,16 @@ test("a PDF keeps its bytes and opens separately from the Concept", async ({
   });
   await save.click();
   await expect(dialog.getByRole("alert")).toContainText("5 MB");
-  // Stub the Document response until #92 lands. Include binary bytes to detect transcoding.
-  const buffer = Buffer.from("%PDF-1.7\n%\xff\x80\n%%EOF", "latin1");
+  await file.setInputFiles({ ...pdf, buffer: Buffer.from("%PDF-1.7") });
+  await save.click();
+  await expect(dialog.getByRole("alert")).toContainText("damaged");
+  const paper = await page.context().newPage();
+  await paper.setContent("<h1>Volcanic rock</h1>");
+  const buffer = await paper.pdf();
+  await paper.close();
   await file.setInputFiles({ ...pdf, buffer });
-  await page.route("**/journeys/*/assets", async (route) => {
-    const request = route.request();
-    const body = request.postDataBuffer()!;
-    expect(body.includes(buffer)).toBe(true);
-    const form = await new Response(new Uint8Array(body), {
-      headers: { "content-type": request.headers()["content-type"] },
-    }).formData();
-    expect(form.get("concept")).toBeTruthy();
-    await route.fulfill({
-      json: {
-        kind: "Document",
-        id: "paper",
-        title: "Study",
-        visibility: "personal",
-        url: "/paper.pdf",
-        concepts: [{ id: form.get("concept"), name }],
-      },
-    });
-  });
   await save.click();
   const link = dialog.getByRole("link", { name: "Open PDF in a new tab" });
-  await expect(link).toHaveAttribute("href", "/paper.pdf");
   await expect(link).toHaveAttribute("target", "_blank");
   await expect(dialog).toContainText("including metadata");
   await expect(
@@ -428,4 +414,70 @@ test("a PDF keeps its bytes and opens separately from the Concept", async ({
   await dialog.getByRole("button", { name: "← Back to Assets" }).click();
   await dialog.getByRole("button", { name: "PDF Study" }).click();
   await expect(link).toBeVisible();
+  const select = dialog.getByLabel("Link to another Concept");
+  const other = await select.locator("option").nth(1).innerText();
+  await select.selectOption({ label: other });
+  await dialog.getByRole("button", { name: "Link", exact: true }).click();
+  await expect(
+    dialog.getByRole("button", { name: `Unlink ${other}` }),
+  ).toBeVisible();
+
+  const api = page.request;
+  const base = `/api${new URL(page.url()).pathname}`;
+  const { link: address } = await (await api.put(`${base}/public`)).json();
+  const visitor = await browser.newPage();
+  await visitor.goto(address);
+  const show = visitor.getByRole("button", { name: "Show Assets" });
+  await show.click();
+  await expect(visitor.getByRole("dialog")).toContainText("No Assets linked");
+  await visitor.keyboard.press("Escape");
+  const redacted = await (
+    await api.get(`${base}/export?personalText=false`)
+  ).json();
+  expect(redacted.assets).toEqual([]);
+  const exported = await (await api.get(`${base}/export`)).json();
+  expect(exported.assets).toHaveLength(1);
+  expect(exported.assets[0].data).toBe(buffer.toString("base64"));
+
+  await dialog.getByRole("button", { name: "Make public" }).click();
+  await expect(
+    dialog.getByRole("button", { name: "Make personal" }),
+  ).toBeVisible();
+  await show.click();
+  await visitor.getByRole("button", { name: "PDF Study" }).click();
+  const publicUrl = await visitor
+    .getByRole("link", { name: "Open PDF in a new tab" })
+    .getAttribute("href");
+  const response = await visitor.request.get(publicUrl!);
+  expect(response.headers()["content-type"]).toContain("application/pdf");
+  expect((await response.body()).equals(buffer)).toBe(true);
+  await dialog.getByRole("button", { name: "Make personal" }).click();
+  await expect(
+    dialog.getByRole("button", { name: "Make public" }),
+  ).toBeVisible();
+  expect((await visitor.request.get(publicUrl!)).status()).toBe(404);
+  await visitor.close();
+
+  await dialog.getByRole("button", { name: "Delete PDF…" }).click();
+  await expect(dialog.getByRole("alert")).toContainText(other);
+  await dialog.getByRole("button", { name: "Delete permanently" }).click();
+  await expect(dialog).toContainText("Whole journey (0)");
+
+  // A portable export must restore both links and the file after the original is gone.
+  const imported = await api.post("/api/journeys/import", { data: exported });
+  expect(imported.ok()).toBe(true);
+  const { id } = await imported.json();
+  const restored = await (await api.get(`/api/journeys/${id}/assets`)).json();
+  expect(restored).toHaveLength(1);
+  expect(restored[0]).toMatchObject({
+    kind: "Document",
+    visibility: "personal",
+    title: "Study",
+  });
+  expect(
+    restored[0].concepts.map((c: { name: string }) => c.name).toSorted(),
+  ).toEqual([name, other].toSorted());
+  expect((await (await api.get(restored[0].url)).body()).equals(buffer)).toBe(
+    true,
+  );
 });

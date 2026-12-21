@@ -598,7 +598,6 @@ test("You saves the writer’s diagram preference and keeps the previous value o
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 740 });
-  let enabled = false;
   let offline = true;
   let refuse = false;
   const writes: boolean[] = [];
@@ -613,37 +612,151 @@ test("You saves the writer’s diagram preference and keeps the previous value o
           status: 400,
           json: { message: "Could not save preference." },
         });
-      enabled = next;
     }
-    await route.fulfill({ json: { enabled } });
+    return route.continue();
   });
-  const you = await openYou(page);
-  const setting = you.getByRole("checkbox", {
-    name: "Automatically save diagrams as Assets",
-  });
-  await expect(you.getByRole("alert")).toContainText("reach");
-  offline = false;
-  await you.getByRole("button", { name: "Try again" }).click();
-  await expect(setting).toBeVisible();
-  await expect(setting).not.toBeChecked();
-  expect(writes).toEqual([]);
-  await setting.click();
-  await expect(setting).toBeChecked();
-  await you.screenshot({
-    path: test.info().outputPath("diagram-preference.png"),
-  });
-  await page.keyboard.press("Escape");
-  await openYou(page);
-  await expect(setting).toBeChecked();
-  refuse = true;
-  await setting.click();
-  await expect(you.getByRole("alert")).toContainText(
-    "Could not save preference.",
-  );
-  await expect(setting).toBeChecked();
-  refuse = false;
-  await setting.click();
-  await expect(setting).not.toBeChecked();
-  await expect(you.getByRole("alert")).toHaveCount(0);
-  expect(writes).toEqual([true, false, false]);
+  try {
+    const you = await openYou(page);
+    const setting = you.getByRole("checkbox", {
+      name: "Automatically save diagrams as Assets",
+    });
+    await expect(you.getByRole("alert")).toContainText("reach");
+    offline = false;
+    await you.getByRole("button", { name: "Try again" }).click();
+    await expect(setting).toBeVisible();
+    await expect(setting).not.toBeChecked();
+    expect(writes).toEqual([]);
+    await setting.click();
+    await expect(setting).toBeChecked();
+    await you.screenshot({
+      path: test.info().outputPath("diagram-preference.png"),
+    });
+    await page.keyboard.press("Escape");
+    await openYou(page);
+    await expect(setting).toBeChecked();
+    refuse = true;
+    await setting.click();
+    await expect(you.getByRole("alert")).toContainText(
+      "Could not save preference.",
+    );
+    await expect(setting).toBeChecked();
+    refuse = false;
+    await setting.click();
+    await expect(setting).not.toBeChecked();
+    await expect(you.getByRole("alert")).toHaveCount(0);
+    expect(writes).toEqual([true, false, false]);
+  } finally {
+    await page.request.put("/api/me/automatic-diagram-extraction", {
+      data: { enabled: false },
+    });
+  }
+});
+
+test("automatic extraction follows the writer for new MCP Sections only", async ({
+  page,
+  request,
+}) => {
+  const preference = "/api/me/automatic-diagram-extraction";
+  const { enabled } = await (await request.get(preference)).json();
+  const tokens: string[] = [];
+  async function issue(includesPersonal: boolean) {
+    const response = await request.post("/api/me/agent-tokens", {
+      data: {
+        name: `Writer ${unique()}`,
+        access: "write",
+        days: 1,
+        includesPersonal,
+      },
+    });
+    expect(response.ok()).toBe(true);
+    const { token, id } = await response.json();
+    tokens.push(id);
+    return token;
+  }
+  try {
+    const writer = await issue(true);
+    const limited = await issue(false);
+    const journey = await callTool(request, writer, "start_journey", {
+      name: `Granite ${unique()}`,
+      sources: ["wikipedia"],
+    });
+    const journeyId = journey.id;
+    const list = (token: string) =>
+      callTool(request, token, "list_assets", { journeyId });
+    const write = async (label: string) => {
+      const text = [
+        "```mermaid",
+        "flowchart LR",
+        `A[Magma] --> B[${label}]`,
+        "```",
+      ].join("\n");
+      await callTool(request, writer, "add_section", {
+        journeyId,
+        conceptId: journey.rootId,
+        section: {
+          text,
+          model: "Diagram model",
+          visibility: "personal",
+          passages: [],
+        },
+      });
+    };
+    const you = await openYou(page);
+    const toggle = you.getByRole("checkbox", {
+      name: "Automatically save diagrams as Assets",
+    });
+    await expect(toggle).not.toBeChecked();
+    await write("Before");
+    await toggle.click();
+    await expect(toggle).toBeChecked();
+    await openYou(page);
+    await expect(toggle).toBeChecked();
+    expect(await list(writer)).toEqual([]);
+    await write("During");
+    const saved = await list(writer);
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({
+      kind: "Diagram",
+      visibility: "personal",
+      text: expect.stringContaining("B[During]"),
+      concepts: [{ id: journey.rootId }],
+    });
+    expect(await list(limited)).toEqual([]);
+    await toggle.click();
+    await expect(toggle).not.toBeChecked();
+    await write("After");
+    expect(await list(writer)).toEqual(saved);
+    const exported = await (
+      await request.get(`/api/journeys/${journeyId}/export`)
+    ).json();
+    const imported = await request.post("/api/journeys/import", {
+      data: exported,
+    });
+    expect(imported.ok()).toBe(true);
+    const copy = await imported.json();
+    const restored = await (
+      await request.get(`/api/journeys/${copy.id}/assets`)
+    ).json();
+    expect(restored).toHaveLength(1);
+    expect(restored[0]).toMatchObject({
+      kind: "Diagram",
+      visibility: "personal",
+      text: saved[0].text,
+      concepts: [{ id: copy.rootId }],
+      derivation: { model: "Diagram model" },
+    });
+    const sections = await (
+      await request.get(
+        `/api/journeys/${journeyId}/concepts/${journey.rootId}/sections`,
+      )
+    ).json();
+    expect(sections.map((s: { text: string }) => s.text)).toEqual(
+      ["Before", "During", "After"].map((label) =>
+        expect.stringContaining(`B[${label}]`),
+      ),
+    );
+  } finally {
+    await request.put(preference, { data: { enabled } });
+    for (const id of tokens) await request.delete(`/api/me/agent-tokens/${id}`);
+  }
 });
