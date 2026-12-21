@@ -131,7 +131,7 @@ public static class PdfCheck
     }
 
     /// <summary>What a cross-reference section says of an object: free, at an offset, or kept in an object stream.</summary>
-    private readonly record struct Entry(bool Free, long Offset, long Stream, long Index);
+    private readonly record struct Entry(bool Free, long Offset, long Stream, long Index, long Generation = 0);
 
     /// <summary>
     /// A PDF being followed: the objects its sections place, newest first, and the budgets that keep a small file from
@@ -154,7 +154,13 @@ public static class PdfCheck
             if (trailer.ContainsKey("XRefStm"))
             {
                 var stream = new Dictionary<long, Entry>();
-                ReadSection(trailer["XRefStm"] is long beside ? beside : throw new FormatException(), stream, compressedOnly: true);
+                var beside = ReadSection(trailer["XRefStm"] is long offset ? offset : throw new FormatException(), stream, compressedOnly: true);
+                // Encryption said in either trailer counts.
+                if (beside.TryGetValue("Encrypt", out object? encrypt))
+                {
+                    trailer.TryAdd("Encrypt", encrypt);
+                }
+
                 foreach (var (number, entry) in found)
                 {
                     stream.TryAdd(number, entry);
@@ -218,7 +224,7 @@ public static class PdfCheck
                     // Ten digits of offset, five of generation, then n or f: 18 bytes and an end of line of one or two.
                     long offset = reader.Digits(10);
                     reader.Expect((byte)' ');
-                    reader.Digits(5);
+                    long generation = reader.Digits(5);
                     reader.Expect((byte)' ');
                     byte kind = reader.Take();
                     if (kind is not ((byte)'n' or (byte)'f'))
@@ -227,7 +233,7 @@ public static class PdfCheck
                     }
 
                     reader.EndOfEntry();
-                    found.TryAdd(number, kind == 'f' ? new(true, 0, 0, 0) : new(false, InFile(offset), 0, 0));
+                    found.TryAdd(number, kind == 'f' ? new(true, 0, 0, 0) : new(false, InFile(offset), 0, 0, generation));
                 }
             }
         }
@@ -279,7 +285,7 @@ public static class PdfCheck
                     found.TryAdd(number, kind switch
                     {
                         0 => new(true, 0, 0, 0),
-                        1 => new(false, InFile(second), 0, 0),
+                        1 => new(false, InFile(second), 0, 0, third),
                         2 => new(false, 0, second, third),
                         _ => throw new FormatException(),
                     });
@@ -308,6 +314,11 @@ public static class PdfCheck
 
             if (entry.Offset > 0)
             {
+                if (entry.Generation != reference.Generation)
+                {
+                    return null;
+                }
+
                 var reader = new Reader(bytes, (int)entry.Offset);
                 // The whole object, to its end: a dictionary standing alone, as a catalogue and a page tree do.
                 return reader.Integer() == reference.Number && reader.Integer() == reference.Generation && reader.Keyword("obj"u8)
@@ -366,7 +377,8 @@ public static class PdfCheck
                 return direct;
             }
 
-            if (value is not Ref reference || !objects.TryGetValue(reference.Number, out var entry) || entry.Free || entry.Offset == 0)
+            if (value is not Ref reference || !objects.TryGetValue(reference.Number, out var entry) || entry.Free || entry.Offset == 0
+                || entry.Generation != reference.Generation)
             {
                 return null;
             }
@@ -404,13 +416,17 @@ public static class PdfCheck
             if (Only(dictionary.GetValueOrDefault("DecodeParms")) is Dictionary<string, object> parms
                 && parms.GetValueOrDefault("Predictor") is long predictor and > 1)
             {
+                // A row is Columns samples of Colors components, each BitsPerComponent bits; a pixel's bytes are what
+                // the Sub, Average and Paeth predictors step back by.
                 long columns = parms.GetValueOrDefault("Columns") as long? ?? 1;
-                if (predictor < 10 || columns is < 1 or > 64)
+                long colors = parms.GetValueOrDefault("Colors") as long? ?? 1;
+                long bits = parms.GetValueOrDefault("BitsPerComponent") as long? ?? 8;
+                if (predictor < 10 || columns is < 1 or > 4096 || colors is < 1 or > 32 || bits is not (1 or 2 or 4 or 8 or 16))
                 {
                     throw new FormatException();
                 }
 
-                data = Unpredict(data, (int)columns);
+                data = Unpredict(data, (int)(((colors * bits * columns) + 7) / 8), (int)Math.Max(1, ((colors * bits) + 7) / 8));
             }
 
             return data;
@@ -454,7 +470,7 @@ public static class PdfCheck
         }
 
         /// <summary>Undoes the PNG predictors, each row led by a byte that says which.</summary>
-        private static byte[] Unpredict(byte[] data, int row)
+        private static byte[] Unpredict(byte[] data, int row, int pixel)
         {
             int stride = row + 1;
             if (data.Length % stride != 0)
@@ -471,7 +487,7 @@ public static class PdfCheck
                 for (int i = 0; i < row; i++)
                 {
                     int raw = data[(r * stride) + 1 + i];
-                    int left = i > 0 ? current[i - 1] : 0, up = previous[i], upLeft = i > 0 ? previous[i - 1] : 0;
+                    int left = i >= pixel ? current[i - pixel] : 0, up = previous[i], upLeft = i >= pixel ? previous[i - pixel] : 0;
                     current[i] = (byte)(type switch
                     {
                         0 => raw,

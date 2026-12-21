@@ -28,6 +28,8 @@ public sealed class PdfCheckTests
         Assert.Equal(new CheckedPdf(null), PdfCheck.Read(Pdfs.Compressed(inStream: true, indirectLength: true)));
         Assert.Equal(new CheckedPdf(null), PdfCheck.Read(Pdfs.Plain(trailer: "/Encrypt null")));
         Assert.Equal(new CheckedPdf(null), PdfCheck.Read(Pdfs.Hybrid(streamExtra: "/Filter null /DecodeParms null")));
+        // Rows given as two samples of two components each: four bytes, as /W [1 2 1] needs.
+        Assert.Equal(new CheckedPdf(null), PdfCheck.Read(Pdfs.Compressed(predictor: "/Predictor 12 /Colors 2 /Columns 2")));
         // As two writers make them: ReportLab, and qpdf with compressed objects.
         Assert.Equal(new CheckedPdf(null), PdfCheck.Read(Pdfs.ReportLab));
         Assert.Equal(new CheckedPdf(null), PdfCheck.Read(Pdfs.Qpdf));
@@ -50,6 +52,7 @@ public sealed class PdfCheckTests
         Assert.Equal(PdfProblem.Encrypted, PdfCheck.Read(Pdfs.Plain(trailer: "/Encrypt 9 0 R /ID [<00> <00>]"))!.Problem);
         Assert.Equal(PdfProblem.Encrypted, PdfCheck.Read(Pdfs.Updated(firstTrailer: "/Encrypt 9 0 R"))!.Problem);
         Assert.Equal(PdfProblem.Encrypted, PdfCheck.Read(Pdfs.Compressed(trailer: "/Encrypt 9 0 R"))!.Problem);
+        Assert.Equal(PdfProblem.Encrypted, PdfCheck.Read(Pdfs.Hybrid(streamExtra: "/Encrypt 9 0 R"))!.Problem);
         Assert.Null(AssetFile.Read(Pdfs.Plain(trailer: "/Encrypt 9 0 R"), out var problem));
         Assert.Equal(PdfProblem.Encrypted, problem);
     }
@@ -60,7 +63,7 @@ public sealed class PdfCheckTests
         "no root", "a section that is its own Prev", "a version PDF never had", "nested without end", "an unknown filter",
         "a stream cut short", "a page tree that isn't there", "a freed catalogue", "a beside section that isn't there",
         "a root in a stream that isn't the catalogue", "an index past the size", "a stream that unpacks to far more",
-        "a catalogue with no end", "a section stream with no end",
+        "a catalogue with no end", "a section stream with no end", "a catalogue of another generation",
     ];
 
     [Theory]
@@ -87,6 +90,7 @@ public sealed class PdfCheckTests
             "a root in a stream that isn't the catalogue" => Pdfs.Compressed(inStream: true, root: 3),
             "an index past the size" => Pdfs.Compressed(index: "[0 9999]"),
             "a stream that unpacks to far more" => Pdfs.Compressed(bomb: true),
+            "a catalogue of another generation" => Pdfs.Plain(catalogueGeneration: 1),
             "a catalogue with no end" => Without(Pdfs.Plain(), "endobj\n2 0 obj", "%ndobj\n2 0 obj"),
             "a section stream with no end" => Without(Pdfs.Compressed(), "endstream\nendobj\nstartxref", "endstream\n%ndobj\nstartxref"),
             _ => throw new ArgumentOutOfRangeException(nameof(how)),
@@ -145,7 +149,8 @@ internal static class Pdfs
     /// <summary>A PDF with a plain cross-reference table, in Latin-1 as a PDF's syntax is.</summary>
     public static byte[] Plain(
         string version = "1.7", string trailer = "", string lineEnd = "\n", int? root = 1, int startxrefShift = 0,
-        int entryShift = 0, bool selfPrev = false, int padding = 0, string catalogue = Catalogue, string? size = null)
+        int entryShift = 0, bool selfPrev = false, int padding = 0, string catalogue = Catalogue, string? size = null,
+        int catalogueGeneration = 0)
     {
         var text = new StringBuilder($"%PDF-{version}{lineEnd}%\u00e2\u00e3\u00cf\u00d3{lineEnd}");
         var offsets = new List<int>();
@@ -162,9 +167,10 @@ internal static class Pdfs
 
         int xref = text.Length;
         text.Append(CultureInfo.InvariantCulture, $"xref{lineEnd}0 {Objects.Length + 1}{lineEnd}0000000000 65535 f{Entry(lineEnd)}");
-        foreach (int offset in offsets)
+        foreach (var (offset, i) in offsets.Select((o, i) => (o, i)))
         {
-            text.Append(CultureInfo.InvariantCulture, $"{offset + entryShift:D10} 00000 n{Entry(lineEnd)}");
+            int generation = i == 0 ? catalogueGeneration : 0;
+            text.Append(CultureInfo.InvariantCulture, $"{offset + entryShift:D10} {generation:D5} n{Entry(lineEnd)}");
         }
 
         string rootEntry = root is { } r ? $"/Root {r} 0 R" : "";
@@ -202,7 +208,8 @@ internal static class Pdfs
     /// </summary>
     public static byte[] Compressed(
         string trailer = "", string filter = "/FlateDecode", int lengthShift = 0, bool parmsArray = false, string? index = null,
-        bool inStream = false, int root = 1, bool bomb = false, bool indirectLength = false)
+        bool inStream = false, int root = 1, bool bomb = false, bool indirectLength = false,
+        string predictor = "/Predictor 12 /Columns 4")
     {
         var text = new StringBuilder("%PDF-1.5\n%\u00e2\u00e3\u00cf\u00d3\n");
         var rows = new List<(int Kind, int Field, int Index)> { (0, 0, 255) };
@@ -269,7 +276,7 @@ internal static class Pdfs
 
         // A bomb unpacks to far more than the rows it should hold.
         byte[] data = Zlib(bomb ? new byte[8 * 1024 * 1024] : [.. predicted]);
-        string parms = parmsArray ? "[<< /Predictor 12 /Columns 4 >>]" : "<< /Predictor 12 /Columns 4 >>";
+        string parms = parmsArray ? $"[<< {predictor} >>]" : $"<< {predictor} >>";
         bytes.AddRange(Encoding.Latin1.GetBytes(
             $"5 0 obj\n<< /Type /XRef /Size {rows.Count} /Index {index ?? $"[0 {rows.Count}]"} /W [1 2 1] /Root {root} 0 R /Filter {filter} " +
             $"/DecodeParms {parms} /Length {data.Length + lengthShift} {trailer} >>\nstream\n"));
