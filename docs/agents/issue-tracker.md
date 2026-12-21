@@ -26,6 +26,24 @@ Work passes between them through these labels:
 
 An issue closes when its work is merged and pushed, with a comment naming the commit.
 
+## Copilot review on pull requests
+
+The agent handling the PR replies to each Copilot comment in its own thread and manages resolution.
+Write for the people reviewing the PR. Copilot does not read replies.
+
+Check the finding against the code and, for UI behavior, try the interaction where practical. Weigh how
+often the problem occurs, its impact, how easily a reader can recover and the complexity of the fix.
+For races, check whether another guard actually helps when storage operations are not transactional.
+
+- **Fix.** After each push addressing a comment, reply with the commit, what changed and how you verified it.
+  Resolve the thread once the fix is complete.
+- **Decline.** Explain why the finding does not apply or why the trade-off favors the current behavior, then resolve.
+- **Defer.** Explain why the work can wait and link a follow-up issue when further work is warranted, then resolve.
+- **Decision needed.** Describe the choice and its consequences. Leave the thread open until the maintainer decides.
+
+Read each reply back from GitHub. Check its full text, the parent comment and the resolution state of the thread.
+A successful API response or a higher reply count alone cannot confirm what reviewers see.
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
