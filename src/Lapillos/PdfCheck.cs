@@ -32,8 +32,11 @@ public static class PdfCheck
     /// <summary>How deep arrays and dictionaries may nest in what is read.</summary>
     private const int MaxDepth = 32;
 
-    /// <summary>The most a compressed cross-reference section may unpack to.</summary>
-    private const int MaxXrefStream = 16 * 1024 * 1024;
+    /// <summary>The most all the streams read to follow one PDF may unpack to, together.</summary>
+    private const long MaxDecoded = 16 * 1024 * 1024;
+
+    /// <summary>The most cross-reference entries and object-stream objects read for one PDF, together.</summary>
+    private const long MaxEntries = 600_000;
 
     /// <summary>Whether the bytes begin as a PDF does, so that they are checked as one rather than as an image.</summary>
     public static bool Claims(ReadOnlySpan<byte> bytes) => bytes.StartsWith("%PDF-"u8);
@@ -93,52 +96,33 @@ public static class PdfCheck
             return PdfProblem.Malformed;
         }
 
-        // Each section, newest first: the objects it says where to find, and its trailer.
-        var objects = new Dictionary<long, long>();
+        // Each section, newest first: where its objects are, the newest saying of each standing, and its trailer.
+        var file = new Structure(bytes, startxref);
         Dictionary<string, object>? newest = null;
         var seen = new HashSet<long>();
         long? next = first;
-        bool hybrid = false;
         while (next is { } at)
         {
-            if (!seen.Add(at) || seen.Count > MaxSections || at < 8 || at >= startxref)
+            if (!seen.Add(at) || seen.Count > MaxSections)
             {
                 return PdfProblem.Malformed;
             }
 
-            var trailer = Section(bytes, (int)at, objects);
+            var trailer = file.Section(at);
             if (trailer.ContainsKey("Encrypt"))
             {
                 return PdfProblem.Encrypted;
             }
 
             newest ??= trailer;
-            hybrid |= trailer.ContainsKey("XRefStm");
             next = trailer.TryGetValue("Prev", out object? prev) ? prev is long p ? p : throw new FormatException() : null;
         }
 
-        if (newest is null || !newest.TryGetValue("Root", out object? root) || root is not Ref catalogue
-            || newest.GetValueOrDefault("Size") is not long size || size < 1)
-        {
-            return PdfProblem.Malformed;
-        }
-
-        if (!objects.TryGetValue(catalogue.Number, out long offset))
-        {
-            // A hybrid file lists some objects only in a compressed section beside its table.
-            return hybrid ? null : PdfProblem.Malformed;
-        }
-
-        if (offset < 0)
-        {
-            // Kept inside a compressed object stream, which isn't unpacked here.
-            return null;
-        }
-
-        var found = new Reader(bytes, (int)offset);
-        if (found.Integer() != catalogue.Number || found.Integer() != catalogue.Generation || !found.Keyword("obj"u8)
-            || found.Value(0) is not Dictionary<string, object> dictionary
-            || dictionary.GetValueOrDefault("Type") is not Name { Text: "Catalog" } || !dictionary.ContainsKey("Pages"))
+        if (newest is null || newest.GetValueOrDefault("Root") is not Ref root
+            || newest.GetValueOrDefault("Size") is not long size || size < 1
+            || file.Resolve(root) is not { } catalogue || catalogue.GetValueOrDefault("Type") is not Name { Text: "Catalog" }
+            || catalogue.GetValueOrDefault("Pages") is not Ref pages
+            || file.Resolve(pages) is not { } tree || tree.GetValueOrDefault("Type") is not Name { Text: "Pages" })
         {
             return PdfProblem.Malformed;
         }
@@ -146,233 +130,338 @@ public static class PdfCheck
         return null;
     }
 
-    /// <summary>Reads the cross-reference section at an offset into the objects not yet found, and gives its trailer.</summary>
-    private static Dictionary<string, object> Section(byte[] bytes, int at, Dictionary<long, long> objects)
-    {
-        var reader = new Reader(bytes, at);
-        if (reader.Keyword("xref"u8))
-        {
-            return Table(reader, objects);
-        }
-
-        // A compressed section: an object whose dictionary is the trailer, and whose stream lists the objects.
-        reader = new Reader(bytes, at);
-        reader.Integer();
-        reader.Integer();
-        if (!reader.Keyword("obj"u8) || reader.Value(0) is not Dictionary<string, object> trailer
-            || trailer.GetValueOrDefault("Type") is not Name { Text: "XRef" })
-        {
-            throw new FormatException();
-        }
-
-        Compressed(bytes, reader, trailer, objects);
-        return trailer;
-    }
-
-    /// <summary>A plain table: subsections of fixed-width entries, then the word trailer and its dictionary.</summary>
-    private static Dictionary<string, object> Table(Reader reader, Dictionary<long, long> objects)
-    {
-        int entries = 0;
-        while (true)
-        {
-            reader.Skip();
-            if (reader.Keyword("trailer"u8))
-            {
-                return entries > 0 && reader.Value(0) is Dictionary<string, object> trailer ? trailer : throw new FormatException();
-            }
-
-            long start = reader.Integer(), count = reader.Integer();
-            if (start < 0 || count < 0 || count > AssetLimits.MaxBytes / 18)
-            {
-                throw new FormatException();
-            }
-
-            reader.Line();
-            for (long number = start; number < start + count; number++)
-            {
-                // Ten digits of offset, five of generation, then n or f: 18 bytes and an end of line of one or two.
-                long offset = reader.Digits(10);
-                reader.Expect((byte)' ');
-                reader.Digits(5);
-                reader.Expect((byte)' ');
-                byte kind = reader.Take();
-                if (kind is not ((byte)'n' or (byte)'f'))
-                {
-                    throw new FormatException();
-                }
-
-                reader.EndOfEntry();
-                entries++;
-                if (kind == 'n' && number > 0)
-                {
-                    if (offset < 8 || offset >= reader.Length)
-                    {
-                        throw new FormatException();
-                    }
-
-                    objects.TryAdd(number, offset);
-                }
-            }
-        }
-    }
+    /// <summary>What a cross-reference section says of an object: free, at an offset, or kept in an object stream.</summary>
+    private readonly record struct Entry(bool Free, long Offset, long Stream, long Index);
 
     /// <summary>
-    /// A compressed section's stream: rows of fields as wide as <c>/W</c> says, for the objects <c>/Index</c> names,
-    /// unpacked from Flate, through a PNG predictor if <c>/DecodeParms</c> gives one.
+    /// A PDF being followed: the objects its sections place, newest first, and the budgets that keep a small file from
+    /// asking for much work or memory, shared by every section and stream read.
     /// </summary>
-    private static void Compressed(byte[] bytes, Reader reader, Dictionary<string, object> trailer, Dictionary<long, long> objects)
+    private sealed class Structure(byte[] bytes, int startxref)
     {
-        if (trailer.GetValueOrDefault("W") is not List<object> { Count: 3 } w || w.Any(f => f is not long)
-            || trailer.GetValueOrDefault("Size") is not long size || size is < 1 or > AssetLimits.MaxBytes
-            || trailer.GetValueOrDefault("Length") is not long length)
+        private readonly Dictionary<long, Entry> objects = [];
+        private long entries;
+        private long decoded;
+
+        /// <summary>
+        /// Reads the cross-reference section at an offset, with the compressed one a hybrid file adds beside its table,
+        /// whose entries come first. A newer section's entries, free ones too, stand over an older one's.
+        /// </summary>
+        public Dictionary<string, object> Section(long at)
         {
-            throw new FormatException();
+            var found = new Dictionary<long, Entry>();
+            var trailer = ReadSection(at, found);
+            if (trailer.ContainsKey("XRefStm"))
+            {
+                var stream = new Dictionary<long, Entry>();
+                ReadSection(trailer["XRefStm"] is long beside ? beside : throw new FormatException(), stream, compressedOnly: true);
+                foreach (var (number, entry) in found)
+                {
+                    stream.TryAdd(number, entry);
+                }
+
+                found = stream;
+            }
+
+            foreach (var (number, entry) in found)
+            {
+                objects.TryAdd(number, entry);
+            }
+
+            return trailer;
         }
 
-        int[] widths = [.. w.Select(f => (int)(long)f)];
-        if (widths.Any(f => f is < 0 or > 8) || widths[1] == 0)
+        private Dictionary<string, object> ReadSection(long at, Dictionary<long, Entry> found, bool compressedOnly = false)
         {
-            throw new FormatException();
-        }
-
-        var index = trailer.GetValueOrDefault("Index") is List<object> pairs ? pairs.Select(p => (long)p).ToList() : [0, size];
-        if (index.Count % 2 != 0 || index.Any(n => n < 0) || index.Chunk(2).Sum(p => p[1]) * widths.Sum() > MaxXrefStream)
-        {
-            throw new FormatException();
-        }
-
-        byte[] data = reader.Stream(length);
-        object? filter = trailer.GetValueOrDefault("Filter");
-        bool flate = filter is Name { Text: "FlateDecode" } || (filter is List<object> { Count: 1 } one && one[0] is Name { Text: "FlateDecode" });
-        if (filter is not null && !flate)
-        {
-            throw new FormatException();
-        }
-
-        if (flate)
-        {
-            data = Inflate(data);
-        }
-
-        int row = widths.Sum();
-        if (trailer.GetValueOrDefault("DecodeParms") is Dictionary<string, object> parms
-            && parms.GetValueOrDefault("Predictor") is long predictor and > 1)
-        {
-            long columns = parms.GetValueOrDefault("Columns") as long? ?? 1;
-            if (predictor < 10 || columns != row)
+            if (at < 8 || at >= startxref)
             {
                 throw new FormatException();
             }
 
-            data = Unpredict(data, row);
-        }
-
-        long rows = index.Chunk(2).Sum(p => p[1]);
-        if (data.Length < rows * row)
-        {
-            throw new FormatException();
-        }
-
-        int at = 0;
-        foreach (long[] pair in index.Chunk(2))
-        {
-            for (long number = pair[0]; number < pair[0] + pair[1]; number++)
+            var reader = new Reader(bytes, (int)at);
+            if (!compressedOnly && reader.Keyword("xref"u8))
             {
-                long kind = widths[0] == 0 ? 1 : Field(data, ref at, widths[0]);
-                long second = Field(data, ref at, widths[1]);
-                Field(data, ref at, widths[2]);
-                if (kind == 1 && number > 0)
+                return Table(reader, found);
+            }
+
+            // A compressed section: an object whose dictionary is the trailer, and whose stream lists the objects.
+            reader = new Reader(bytes, (int)at);
+            reader.Integer();
+            reader.Integer();
+            if (!reader.Keyword("obj"u8) || reader.Value(0) is not Dictionary<string, object> trailer
+                || trailer.GetValueOrDefault("Type") is not Name { Text: "XRef" })
+            {
+                throw new FormatException();
+            }
+
+            Compressed(reader, trailer, found);
+            return trailer;
+        }
+
+        /// <summary>A plain table: subsections of fixed-width entries, then the word trailer and its dictionary.</summary>
+        private Dictionary<string, object> Table(Reader reader, Dictionary<long, Entry> found)
+        {
+            while (true)
+            {
+                reader.Skip();
+                if (reader.Keyword("trailer"u8))
                 {
-                    if (second < 8 || second >= bytes.Length)
+                    // An update may list no object at all, and lean wholly on the sections before it.
+                    return reader.Value(0) as Dictionary<string, object> ?? throw new FormatException();
+                }
+
+                long start = reader.Integer(), count = reader.Integer();
+                Count(count);
+                reader.Line();
+                for (long number = start; number < start + count; number++)
+                {
+                    // Ten digits of offset, five of generation, then n or f: 18 bytes and an end of line of one or two.
+                    long offset = reader.Digits(10);
+                    reader.Expect((byte)' ');
+                    reader.Digits(5);
+                    reader.Expect((byte)' ');
+                    byte kind = reader.Take();
+                    if (kind is not ((byte)'n' or (byte)'f'))
                     {
                         throw new FormatException();
                     }
 
-                    objects.TryAdd(number, second);
+                    reader.EndOfEntry();
+                    found.TryAdd(number, kind == 'f' ? new(true, 0, 0, 0) : new(false, InFile(offset), 0, 0));
                 }
-                else if (kind == 2)
+            }
+        }
+
+        /// <summary>
+        /// A compressed section's stream: rows of fields as wide as <c>/W</c> says, for the objects <c>/Index</c> names,
+        /// all below <c>/Size</c>.
+        /// </summary>
+        private void Compressed(Reader reader, Dictionary<string, object> trailer, Dictionary<long, Entry> found)
+        {
+            if (trailer.GetValueOrDefault("W") is not List<object> { Count: 3 } w || w.Any(f => f is not long)
+                || trailer.GetValueOrDefault("Size") is not long size || size < 1
+                || trailer.GetValueOrDefault("Length") is not long length)
+            {
+                throw new FormatException();
+            }
+
+            int[] widths = [.. w.Select(f => (long)f is >= 0 and <= 8 ? (int)(long)f : throw new FormatException())];
+            if (widths[1] == 0)
+            {
+                throw new FormatException();
+            }
+
+            var index = trailer.GetValueOrDefault("Index") is List<object> pairs
+                ? pairs.Select(p => p is long n and >= 0 ? n : throw new FormatException()).ToList()
+                : [0, size];
+            if (index.Count % 2 != 0 || index.Chunk(2).Any(p => p[0] + p[1] > size))
+            {
+                throw new FormatException();
+            }
+
+            long rows = index.Chunk(2).Sum(p => p[1]);
+            Count(rows);
+            int row = widths.Sum();
+            byte[] data = Decode(trailer, reader.Stream(length), (rows * row) + rows);
+            if (data.Length < rows * row)
+            {
+                throw new FormatException();
+            }
+
+            int at = 0;
+            foreach (long[] pair in index.Chunk(2))
+            {
+                for (long number = pair[0]; number < pair[0] + pair[1]; number++)
                 {
-                    objects.TryAdd(number, -1);
+                    long kind = widths[0] == 0 ? 1 : Field(data, ref at, widths[0]);
+                    long second = Field(data, ref at, widths[1]);
+                    long third = Field(data, ref at, widths[2]);
+                    found.TryAdd(number, kind switch
+                    {
+                        0 => new(true, 0, 0, 0),
+                        1 => new(false, InFile(second), 0, 0),
+                        2 => new(false, 0, second, third),
+                        _ => throw new FormatException(),
+                    });
                 }
-                else if (kind is not (0 or 1))
+            }
+
+            static long Field(byte[] data, ref int at, int width)
+            {
+                long value = 0;
+                for (int i = 0; i < width; i++)
+                {
+                    value = (value << 8) | data[at++];
+                }
+
+                return value;
+            }
+        }
+
+        /// <summary>The dictionary an indirect reference points to, wherever its section placed it, or nothing.</summary>
+        public Dictionary<string, object>? Resolve(Ref reference)
+        {
+            if (!objects.TryGetValue(reference.Number, out var entry) || entry.Free)
+            {
+                return null;
+            }
+
+            if (entry.Offset > 0)
+            {
+                var reader = new Reader(bytes, (int)entry.Offset);
+                return reader.Integer() == reference.Number && reader.Integer() == reference.Generation && reader.Keyword("obj"u8)
+                    ? reader.Value(0) as Dictionary<string, object>
+                    : null;
+            }
+
+            // Kept in an object stream, itself an object in the file: its header pairs each object's number with
+            // where it starts after /First.
+            if (reference.Generation != 0 || !objects.TryGetValue(entry.Stream, out var holder) || holder.Free || holder.Offset == 0)
+            {
+                return null;
+            }
+
+            var stream = new Reader(bytes, (int)holder.Offset);
+            if (stream.Integer() != entry.Stream || stream.Integer() < 0 || !stream.Keyword("obj"u8)
+                || stream.Value(0) is not Dictionary<string, object> dictionary
+                || dictionary.GetValueOrDefault("Type") is not Name { Text: "ObjStm" }
+                || dictionary.GetValueOrDefault("N") is not long count || count < 1 || entry.Index >= count
+                || dictionary.GetValueOrDefault("First") is not long first || first < 0
+                || dictionary.GetValueOrDefault("Length") is not long length)
+            {
+                return null;
+            }
+
+            Count(count);
+            byte[] data = Decode(dictionary, stream.Stream(length), MaxDecoded);
+            var header = new Reader(data, 0);
+            long number = -1, offset = -1;
+            for (long i = 0; i <= entry.Index; i++)
+            {
+                number = header.Integer();
+                offset = header.Integer();
+            }
+
+            return number == reference.Number && first + offset < data.Length
+                ? new Reader(data, (int)(first + offset)).Value(0) as Dictionary<string, object>
+                : null;
+        }
+
+        /// <summary>
+        /// A stream's data as its dictionary says to unpack it: as it is, or from Flate, then through a PNG predictor if
+        /// <c>/DecodeParms</c> gives one. No more than <paramref name="most"/> bytes, and what is left of the file's budget.
+        /// </summary>
+        private byte[] Decode(Dictionary<string, object> dictionary, byte[] data, long most)
+        {
+            object? filter = Only(dictionary.GetValueOrDefault("Filter"));
+            if (filter is not null and not Name { Text: "FlateDecode" })
+            {
+                throw new FormatException();
+            }
+
+            long allowed = Math.Min(most, MaxDecoded - decoded);
+            if (filter is not null)
+            {
+                data = Inflate(data, allowed);
+            }
+            else if (data.Length > allowed)
+            {
+                throw new InvalidDataException();
+            }
+
+            decoded += data.Length;
+            if (Only(dictionary.GetValueOrDefault("DecodeParms")) is Dictionary<string, object> parms
+                && parms.GetValueOrDefault("Predictor") is long predictor and > 1)
+            {
+                long columns = parms.GetValueOrDefault("Columns") as long? ?? 1;
+                if (predictor < 10 || columns is < 1 or > 64)
                 {
                     throw new FormatException();
                 }
+
+                data = Unpredict(data, (int)columns);
+            }
+
+            return data;
+
+            // A filter or its parameters, alone or as an array of one.
+            static object? Only(object? value) => value is List<object> list
+                ? list.Count == 1 ? list[0] : list.Count == 0 ? null : throw new FormatException()
+                : value;
+        }
+
+        /// <summary>Counts entries read against what the whole file may ask for.</summary>
+        private void Count(long more)
+        {
+            if (more < 0 || (entries += more) > MaxEntries)
+            {
+                throw new InvalidDataException();
             }
         }
 
-        static long Field(byte[] data, ref int at, int width)
-        {
-            long value = 0;
-            for (int i = 0; i < width; i++)
-            {
-                value = (value << 8) | data[at++];
-            }
+        private long InFile(long offset) => offset is >= 8 && offset < startxref ? offset : throw new FormatException();
 
-            return value;
-        }
-    }
-
-    private static byte[] Inflate(byte[] data)
-    {
-        using var unpacked = new MemoryStream();
-        using (var zlib = new ZLibStream(new MemoryStream(data), CompressionMode.Decompress))
+        private static byte[] Inflate(byte[] data, long most)
         {
-            byte[] buffer = new byte[81920];
-            int read;
-            while ((read = zlib.Read(buffer)) > 0)
+            using var unpacked = new MemoryStream();
+            using (var zlib = new ZLibStream(new MemoryStream(data), CompressionMode.Decompress))
             {
-                if (unpacked.Length + read > MaxXrefStream)
+                byte[] buffer = new byte[81920];
+                int read;
+                while ((read = zlib.Read(buffer)) > 0)
                 {
-                    throw new InvalidDataException();
+                    if (unpacked.Length + read > most)
+                    {
+                        throw new InvalidDataException();
+                    }
+
+                    unpacked.Write(buffer, 0, read);
+                }
+            }
+
+            return unpacked.ToArray();
+        }
+
+        /// <summary>Undoes the PNG predictors, each row led by a byte that says which.</summary>
+        private static byte[] Unpredict(byte[] data, int row)
+        {
+            int stride = row + 1;
+            if (data.Length % stride != 0)
+            {
+                throw new FormatException();
+            }
+
+            byte[] output = new byte[data.Length / stride * row];
+            byte[] previous = new byte[row];
+            for (int r = 0; r < data.Length / stride; r++)
+            {
+                byte type = data[r * stride];
+                var current = output.AsSpan(r * row, row);
+                for (int i = 0; i < row; i++)
+                {
+                    int raw = data[(r * stride) + 1 + i];
+                    int left = i > 0 ? current[i - 1] : 0, up = previous[i], upLeft = i > 0 ? previous[i - 1] : 0;
+                    current[i] = (byte)(type switch
+                    {
+                        0 => raw,
+                        1 => raw + left,
+                        2 => raw + up,
+                        3 => raw + ((left + up) / 2),
+                        4 => raw + Paeth(left, up, upLeft),
+                        _ => throw new FormatException(),
+                    });
                 }
 
-                unpacked.Write(buffer, 0, read);
+                current.CopyTo(previous);
             }
-        }
 
-        return unpacked.ToArray();
-    }
+            return output;
 
-    /// <summary>Undoes the PNG predictors, each row led by a byte that says which.</summary>
-    private static byte[] Unpredict(byte[] data, int row)
-    {
-        int stride = row + 1;
-        if (data.Length % stride != 0)
-        {
-            throw new FormatException();
-        }
-
-        byte[] output = new byte[data.Length / stride * row];
-        byte[] previous = new byte[row];
-        for (int r = 0; r < data.Length / stride; r++)
-        {
-            byte type = data[r * stride];
-            var current = output.AsSpan(r * row, row);
-            for (int i = 0; i < row; i++)
+            static int Paeth(int a, int b, int c)
             {
-                int raw = data[(r * stride) + 1 + i];
-                int left = i > 0 ? current[i - 1] : 0, up = previous[i], upLeft = i > 0 ? previous[i - 1] : 0;
-                current[i] = (byte)(type switch
-                {
-                    0 => raw,
-                    1 => raw + left,
-                    2 => raw + up,
-                    3 => raw + ((left + up) / 2),
-                    4 => raw + Paeth(left, up, upLeft),
-                    _ => throw new FormatException(),
-                });
+                int p = a + b - c, pa = Math.Abs(p - a), pb = Math.Abs(p - b), pc = Math.Abs(p - c);
+                return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
             }
-
-            current.CopyTo(previous);
-        }
-
-        return output;
-
-        static int Paeth(int a, int b, int c)
-        {
-            int p = a + b - c, pa = Math.Abs(p - a), pb = Math.Abs(p - b), pc = Math.Abs(p - c);
-            return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
         }
     }
 
@@ -391,8 +480,6 @@ public static class PdfCheck
     private sealed class Reader(byte[] bytes, int at)
     {
         public int At { get; private set; } = at;
-
-        public int Length => bytes.Length;
 
         /// <summary>Skips white space only.</summary>
         public void SkipSpace()
@@ -665,12 +752,18 @@ public static class PdfCheck
             }
 
             var text = bytes.AsSpan(start, At - start);
-            if (text.Contains((byte)'.') || text[0] is (byte)'+' or (byte)'-')
+            if (text.Contains((byte)'.'))
             {
                 return double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
             }
 
-            long number = long.Parse(text, NumberStyles.None, CultureInfo.InvariantCulture);
+            // A whole number may carry a sign, such as /Size +4; only one without may begin a reference.
+            long number = long.Parse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+            if (text[0] is (byte)'+' or (byte)'-')
+            {
+                return number;
+            }
+
             int after = At;
             Skip();
             if (At < bytes.Length && Digit(bytes[At]))

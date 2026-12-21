@@ -119,7 +119,15 @@ public static partial class AgentAssetTools
         }
 
         byte[] bytes = new byte[data.Length * 3 / 4];
-        if (!Convert.TryFromBase64String(data, bytes, out int written) || ImageCheck.Read(bytes.AsSpan(0, written)) is not { } image)
+        bool base64 = Convert.TryFromBase64String(data, bytes, out int written);
+        // Base64 of one byte more than the most may be as long as that of the most.
+        if (base64 && written > AssetLimits.MaxBytes)
+        {
+            return AgentTools.Refused(StatusCodes.Status413PayloadTooLarge, AssetCodes.TooLarge,
+                $"The image is larger than {AssetLimits.MaxBytes / 1024 / 1024} MB.");
+        }
+
+        if (!base64 || ImageCheck.Read(bytes.AsSpan(0, written)) is not { } image)
         {
             return AgentTools.Refused(StatusCodes.Status400BadRequest, AssetCodes.NotAnImage,
                 "This isn't a JPEG, PNG, GIF or WebP image in base64 that Lapillos can keep.");
@@ -168,7 +176,15 @@ public static partial class AgentAssetTools
         }
 
         byte[] bytes = new byte[data.Length * 3 / 4];
-        if (!Convert.TryFromBase64String(data, bytes, out int written) || PdfCheck.Read(bytes.AsSpan(0, written)) is not { } pdf)
+        bool base64 = Convert.TryFromBase64String(data, bytes, out int written);
+        // Base64 of one byte more than the most may be as long as that of the most.
+        if (base64 && written > AssetLimits.MaxBytes)
+        {
+            return AgentTools.Refused(StatusCodes.Status413PayloadTooLarge, AssetCodes.TooLarge,
+                $"The PDF is larger than {AssetLimits.MaxBytes / 1024 / 1024} MB.");
+        }
+
+        if (!base64 || PdfCheck.Read(bytes.AsSpan(0, written)) is not { } pdf)
         {
             return AgentTools.Refused(StatusCodes.Status400BadRequest, AssetCodes.DocumentInvalid,
                 "This isn't a PDF in base64: its bytes don't begin as one.");

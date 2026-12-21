@@ -523,6 +523,13 @@ public sealed class McpServerTests : IAsyncDisposable
             title = "Locked",
             data = Convert.ToBase64String(Pdfs.Plain(trailer: "/Encrypt 9 0 R")),
         }))));
+        // Base64 of one byte more than the most is as long as that of the most, and is still too large.
+        Assert.Equal((413, "assetTooLarge"), Refusal(await writer.CallToolAsync("add_document", Args(new
+        {
+            journeyId = id,
+            title = "Too large",
+            data = Convert.ToBase64String(Pdfs.OfSize(AssetLimits.MaxBytes + 1)),
+        }))));
         // add_image takes only images, as it did.
         Assert.Equal((400, "notAnImage"), Refusal(await writer.CallToolAsync("add_image", Args(new
         {
