@@ -543,6 +543,41 @@ public sealed class McpServerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task An_agents_export_comes_whole_up_to_what_an_import_takes_and_is_refused_past_it()
+    {
+        var app = await StartAsync();
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        var reader = await ConnectAsync(app, await TokenAsync(app.Client, "read", includesPersonal: true));
+        int section = (await GetJsonAsync(app.Client, $"/api/journeys/{id}/concepts/{root}/sections"))[0].GetProperty("id").GetInt32();
+        string text = Text(await reader.CallToolAsync("export_journey", Args(new { journeyId = id })));
+        string first = JsonSerializer.Deserialize<JsonElement>(text).GetProperty("concepts")[0].GetProperty("sections")[0].GetProperty("text").GetString()!;
+        long room = JourneyImport.MaxBytes - System.Text.Encoding.UTF8.GetByteCount(text);
+
+        // A Section grown by plain letters grows the file by as many bytes: just under the limit, then just past it. The
+        // margin is for the time of export, whose length can change by a few digits.
+        async Task<CallToolResult> ExportWithAsync(long more)
+        {
+            using (var scope = app.Services.CreateScope())
+            {
+                string grown = first + new string('a', (int)more);
+                await scope.ServiceProvider.GetRequiredService<LapillosDb>().Set<Section>().Where(s => s.Id == section)
+                    .ExecuteUpdateAsync(u => u.SetProperty(s => s.Text, grown));
+            }
+
+            return await reader.CallToolAsync("export_journey", Args(new { journeyId = id }));
+        }
+
+        var whole = await ExportWithAsync(room - 64);
+        Assert.False(whole.IsError == true);
+        Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(Text(whole)), JourneyImport.MaxBytes - 128, JourneyImport.MaxBytes);
+        Assert.Equal(id, JsonSerializer.Deserialize<JsonElement>(Text(whole)).GetProperty("journey").GetProperty("id").GetString());
+
+        var refused = await ExportWithAsync(room + 64);
+        Assert.Equal((413, "exportTooLarge"), Refusal(refused));
+        Assert.False(JsonSerializer.Deserialize<JsonElement>(Text(refused)).TryGetProperty("journey", out _));
+    }
+
+    [Fact]
     public async Task An_agents_export_names_images_and_PDFs_by_reference_and_carries_Diagrams_by_whom_it_may()
     {
         var app = await StartSignedInAsync();
@@ -641,6 +676,13 @@ public sealed class McpServerTests : IAsyncDisposable
         await ShareAsync(app.Client, id, "read");
         var one = JsonSerializer.Deserialize<JsonElement>(Text(await stranger.CallToolAsync("import_journey", Args(new { journey = JsonSerializer.Deserialize<JsonElement>(file) }))));
         Assert.Equal(["$.assets[1]"], one.GetProperty("problems").EnumerateArray().Select(p => p.GetProperty("path").GetString()));
+        // So does their import through the app, which saves nothing when a file can't be read.
+        int before = (await GetJsonAsync(bea, "/api/journeys")).GetProperty("journeys").GetArrayLength();
+        var byReader = await bea.PostAsync("/api/journeys/import", new StringContent(file));
+        Assert.Equal(HttpStatusCode.BadRequest, byReader.StatusCode);
+        var readerWhy = await byReader.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(["$.assets[1]"], readerWhy.GetProperty("problems").EnumerateArray().Select(p => p.GetProperty("path").GetString()));
+        Assert.Equal(before, (await GetJsonAsync(bea, "/api/journeys")).GetProperty("journeys").GetArrayLength());
         var withoutPersonal = await ConnectAsync(app, await TokenAsync(app.Client, "write"));
         Assert.Equal((400, "journeyInvalid"), Refusal(await withoutPersonal.CallToolAsync("import_journey", Args(new { journey = JsonSerializer.Deserialize<JsonElement>(file) }))));
 
