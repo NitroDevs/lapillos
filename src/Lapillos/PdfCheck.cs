@@ -35,6 +35,12 @@ public static class PdfCheck
     /// <summary>The most all the streams read to follow one PDF may unpack to, together.</summary>
     private const long MaxDecoded = 16 * 1024 * 1024;
 
+    /// <summary>
+    /// The most values, such as numbers, names and arrays, read for one PDF, together: far more than its trailers,
+    /// catalogue and page tree hold.
+    /// </summary>
+    private const int MaxValues = 100_000;
+
     /// <summary>The most cross-reference entries and object-stream objects read for one PDF, together.</summary>
     private const long MaxEntries = 600_000;
 
@@ -88,7 +94,7 @@ public static class PdfCheck
         }
 
         startxref += Math.Max(0, end - 1024);
-        var reader = new Reader(bytes, startxref + "startxref".Length);
+        var reader = new Reader(bytes, startxref + "startxref".Length, new Budget());
         long first = reader.Integer();
         reader.SkipSpace();
         if (reader.At != end - 5 || first < 8 || first >= startxref)
@@ -140,6 +146,7 @@ public static class PdfCheck
     private sealed class Structure(byte[] bytes, int startxref)
     {
         private readonly Dictionary<long, Entry> objects = [];
+        private readonly Budget values = new();
         private long entries;
         private long decoded;
 
@@ -184,14 +191,14 @@ public static class PdfCheck
                 throw new FormatException();
             }
 
-            var reader = new Reader(bytes, (int)at);
+            var reader = new Reader(bytes, (int)at, values);
             if (!compressedOnly && reader.Keyword("xref"u8))
             {
                 return Table(reader, found);
             }
 
             // A compressed section: an object whose dictionary is the trailer, and whose stream lists the objects.
-            reader = new Reader(bytes, (int)at);
+            reader = new Reader(bytes, (int)at, values);
             reader.Integer();
             reader.Integer();
             if (!reader.Keyword("obj"u8) || reader.Value(0) is not Dictionary<string, object> trailer
@@ -319,7 +326,7 @@ public static class PdfCheck
                     return null;
                 }
 
-                var reader = new Reader(bytes, (int)entry.Offset);
+                var reader = new Reader(bytes, (int)entry.Offset, values);
                 // The whole object, to its end: a dictionary standing alone, as a catalogue and a page tree do.
                 return reader.Integer() == reference.Number && reader.Integer() == reference.Generation && reader.Keyword("obj"u8)
                     && reader.Value(0) is Dictionary<string, object> found && reader.Keyword("endobj"u8)
@@ -334,7 +341,7 @@ public static class PdfCheck
                 return null;
             }
 
-            var stream = new Reader(bytes, (int)holder.Offset);
+            var stream = new Reader(bytes, (int)holder.Offset, values);
             if (stream.Integer() != entry.Stream || stream.Integer() < 0 || !stream.Keyword("obj"u8)
                 || stream.Value(0) is not Dictionary<string, object> dictionary
                 || dictionary.GetValueOrDefault("Type") is not Name { Text: "ObjStm" }
@@ -353,7 +360,7 @@ public static class PdfCheck
             }
 
             byte[] data = Decode(dictionary, raw, MaxDecoded);
-            var header = new Reader(data, 0);
+            var header = new Reader(data, 0, values);
             long number = -1, offset = -1;
             for (long i = 0; i <= entry.Index; i++)
             {
@@ -362,7 +369,7 @@ public static class PdfCheck
             }
 
             return number == reference.Number && first + offset < data.Length
-                ? new Reader(data, (int)(first + offset)).Value(0) as Dictionary<string, object>
+                ? new Reader(data, (int)(first + offset), values).Value(0) as Dictionary<string, object>
                 : null;
         }
 
@@ -383,7 +390,7 @@ public static class PdfCheck
                 return null;
             }
 
-            var reader = new Reader(bytes, (int)entry.Offset);
+            var reader = new Reader(bytes, (int)entry.Offset, values);
             return reader.Integer() == reference.Number && reader.Integer() == reference.Generation && reader.Keyword("obj"u8)
                 && reader.Value(0) is long length && reader.Keyword("endobj"u8)
                 ? length
@@ -524,7 +531,13 @@ public static class PdfCheck
     private sealed record Ref(long Number, long Generation);
 
     /// <summary>Reads PDF's objects from a place in its bytes: as much of its syntax as its structure needs.</summary>
-    private sealed class Reader(byte[] bytes, int at)
+    /// <summary>How many more values every <see cref="Reader"/> of one PDF may read, together.</summary>
+    private sealed class Budget
+    {
+        public int Left { get; set; } = MaxValues;
+    }
+
+    private sealed class Reader(byte[] bytes, int at, Budget values)
     {
         public int At { get; private set; } = at;
 
@@ -685,6 +698,12 @@ public static class PdfCheck
             if (depth > MaxDepth)
             {
                 throw new FormatException();
+            }
+
+            // Counted before anything is made, so that a long array or dictionary costs no more than the budget allows.
+            if (--values.Left < 0)
+            {
+                throw new InvalidDataException();
             }
 
             Skip();

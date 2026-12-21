@@ -64,6 +64,7 @@ public sealed class PdfCheckTests
         "a stream cut short", "a page tree that isn't there", "a freed catalogue", "a beside section that isn't there",
         "a root in a stream that isn't the catalogue", "an index past the size", "a stream that unpacks to far more",
         "a catalogue with no end", "a section stream with no end", "a catalogue of another generation",
+        "a catalogue of very many values",
     ];
 
     [Theory]
@@ -91,6 +92,8 @@ public sealed class PdfCheckTests
             "an index past the size" => Pdfs.Compressed(index: "[0 9999]"),
             "a stream that unpacks to far more" => Pdfs.Compressed(bomb: true),
             "a catalogue of another generation" => Pdfs.Plain(catalogueGeneration: 1),
+            "a catalogue of very many values" => Pdfs.Plain(
+                catalogue: $"<< /Type /Catalog /Pages 2 0 R /Extra [{string.Join(' ', Enumerable.Repeat('0', 200_000))}] >>"),
             "a catalogue with no end" => Without(Pdfs.Plain(), "endobj\n2 0 obj", "%ndobj\n2 0 obj"),
             "a section stream with no end" => Without(Pdfs.Compressed(), "endstream\nendobj\nstartxref", "endstream\n%ndobj\nstartxref"),
             _ => throw new ArgumentOutOfRangeException(nameof(how)),
