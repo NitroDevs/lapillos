@@ -18,7 +18,9 @@ Assets as they write ([Keeping Diagrams as you write](using-the-app.md#keeping-d
 only. Version 33 keeps which Section each was carried from, unchanged, into a new Version, so that a Diagram kept
 from it is found from each copy ([Diagram Assets](using-the-app.md#diagram-assets)), in the database only. Version 34
 keeps PDFs as Document Assets ([Document Assets](using-the-app.md#document-assets)), in the journey file only: the
-database keeps them in the rows and folder images are kept in, so its tables are as they were. A version 28
+database keeps them in the rows and folder images are kept in, so its tables are as they were. A version 34 file
+may also name an image or PDF by a reference to where its file is, as an agent's export does
+([Assets in an agent's export](mcp-server.md#assets-in-an-agents-export)). A version 28
 database, the one first deployed, is upgraded to it,
 as in [Upgrades](#upgrades).
 

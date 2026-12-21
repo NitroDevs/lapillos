@@ -365,6 +365,7 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             asset.HasOne<Person>().WithMany().HasForeignKey(a => a.PersonId).OnDelete(DeleteBehavior.Restrict);
             asset.HasMany(a => a.Associations).WithOne().HasForeignKey(a => a.AssetId).OnDelete(DeleteBehavior.Cascade);
             asset.Ignore(a => a.Content);
+            asset.Ignore(a => a.Referenced);
             asset.Property(a => a.Text).HasMaxLength(AssetLimits.MaxDiagramText);
             // An extracted Asset stays when the Section or the Concept it was copied from goes, and says what they were.
             asset.HasOne(a => a.FromSection).WithMany().HasForeignKey(a => a.FromSectionId).OnDelete(DeleteBehavior.SetNull);
