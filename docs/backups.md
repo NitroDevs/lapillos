@@ -134,10 +134,15 @@ fly volumes snapshots create <volume id>      # a snapshot of what is there now
 fly volumes snapshots list <volume id>        # its snapshots, vs_..., newest first
 ```
 
-A snapshot holds data, not the app's version. To undo a deploy, put the snapshot taken before it back, then deploy the
-tag of the release before it (`fly deploy --image` with that release's image, or from its tag as in
-[Deploying](deploying.md)). Started on its old data, the newer build would only upgrade it again. Note the release you
-are on before you deploy: `fly releases --image` lists each one's image.
+A snapshot holds data, not the app's version. Note the release you are on before you deploy: `fly releases --image`
+lists each one's image. To undo a deploy, go back to the release before it first, then put the snapshot back:
+
+1. Deploy the earlier release, with `fly deploy --image` and that release's image, or from its tag as in
+   [Deploying](deploying.md). If the deploy upgraded the database, the earlier release finds a newer one and waits
+   without changing it, as in [Database versions](database-versions.md).
+2. Put the snapshot taken before the deploy back, as below. The copy of the machine keeps the earlier release's image,
+   so the database is never started by the newer build, which would upgrade it again and leave it newer than the
+   earlier release can read.
 
 To put one back:
 
