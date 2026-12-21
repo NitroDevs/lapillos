@@ -1085,3 +1085,86 @@ test("a map bookmark survives reading elsewhere and Back resumes that reading", 
   await expectReading(page, root);
   await expect.poll(() => visits).toEqual([rootId]);
 });
+
+test.describe("Source pictures in the built app", () => {
+  test.use({ baseURL: "http://localhost:5180" });
+  test.beforeEach(async ({ request }) => {
+    const response = await request.get("/");
+    test.skip(
+      !response.headers()["content-type"]?.startsWith("text/html"),
+      "The web app is not built.",
+    );
+  });
+  for (const width of [1280, 375]) {
+    test(`Source pictures reserve space at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 812 });
+      const root = `Tephra ${unique()}`;
+      const violations: string[] = [];
+      page.on("console", (message) => {
+        if (/content security policy/i.test(message.text()))
+          violations.push(message.text());
+      });
+      const host = "https://upload.wikimedia.org/**";
+      await page.route(host, (route) =>
+        route.fulfill({ contentType: "image/png", body: PIXEL }),
+      );
+      await startJourney(page, root, { useWikipedia: true });
+      const figure = card(page).locator("figure.picture");
+      await expect(figure).toBeVisible();
+      await page.unroute(host);
+      for (const [w, h] of [
+        [300, 900],
+        [900, 300],
+        [600, 600],
+      ]) {
+        await page.route(
+          "**/concepts/*/sections",
+          async (route) => {
+            const response = await route.fetch();
+            const sections = await response.json();
+            Object.assign(sections[0].asset, { width: w, height: h });
+            await route.fulfill({ response, json: sections });
+          },
+          { times: 1 },
+        );
+        let release!: () => void;
+        const delayed = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        await page.route(
+          host,
+          async (route) => {
+            await delayed;
+            await route.fulfill({
+              contentType: "image/svg+xml",
+              body: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="#b3cbbf"/><circle cx="50%" cy="50%" r="110" fill="#507961"/></svg>`,
+            });
+          },
+          { times: 1 },
+        );
+        const response = await page.reload({ waitUntil: "domcontentloaded" });
+        expect(response?.headers()["content-security-policy"]).toMatch(
+          /img-src [^;]*upload\.wikimedia\.org/,
+        );
+        const img = figure.locator("img");
+        await expect(img).toHaveAttribute("width", String(w));
+        await page.evaluate(() => document.fonts.ready.then(() => true));
+        await expect(page.locator("[data-leaving]")).toHaveCount(0);
+        const before = await figure.boundingBox();
+        release();
+        await img.evaluate((el: HTMLImageElement) => el.decode());
+        expect(violations).toEqual([]);
+        expect(await figure.boundingBox()).toEqual(before);
+        const box = (await img.boundingBox())!;
+        expect(box.height).toBeLessThanOrEqual(width === 375 ? 184 : 240);
+        expect(box.width / box.height).toBeCloseTo(w / h, 1);
+        await expect(figure).toHaveText(
+          "Image by The scripted author, CC BY-SA 4.0",
+        );
+        await card(page).screenshot({
+          path: test.info().outputPath(`picture-${width}-${w}.png`),
+        });
+      }
+    });
+  }
+});
