@@ -191,8 +191,10 @@ A database it can't upgrade at all, one older than 28, is left as it is too, and
 rename it. To keep a renamed database, or one set aside by an upgrade, take it off with `fly ssh sftp shell` and
 `get`.
 
-Fly keeps a daily snapshot of the disk for 5 days, which is not a backup kept anywhere else. To keep copies off Fly
-too, see [Copies of the database](backups.md).
+Fly keeps a daily snapshot of the disk for 5 days, which is not a backup kept anywhere else. It holds the database and
+the Asset files together; [Putting everything back from a Fly snapshot](backups.md#putting-everything-back-from-a-fly-snapshot)
+says how to use one, and to take one before you deploy. To keep copies off Fly too, see
+[Copies of the database](backups.md).
 
 Not yet tested: the whole path through the tunnel and Access, the server's check of a real Access token, and whether
 512 MB is enough with `cloudflared` beside the server. Behind Cloudflare's proxy, long streamed replies through both

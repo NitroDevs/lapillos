@@ -11,9 +11,10 @@ the newest copy in the bucket, so restarting the server doesn't make one each ti
 minute after the server starts. A copy that fails is tried again an hour later. The logs (`fly logs`, or
 `docker compose logs` at home) say each copy made and each failure, with the storage's reason, such as `AccessDenied`.
 
-A copy holds the database alone. The files of journeys' [Assets](using-the-app.md#assets), the images readers and
-agents supply, are in a folder beside it, and aren't copied: on Fly, only the volume's own daily snapshots, kept 5 days,
-hold them. Putting them in the bucket too is still to come.
+A copy holds the database alone. The files of journeys' [Assets](using-the-app.md#assets), the images and PDFs readers
+and agents supply, are in a folder beside it, `lapillos-assets`, and aren't copied: on Fly, only the volume's own daily
+snapshots, kept 5 days, hold them, as in [Putting everything back from a Fly snapshot](#putting-everything-back-from-a-fly-snapshot).
+Putting them in the bucket too is still to come.
 
 A copy holds every journey and the email address or name of each reader on them. R2 keeps it encrypted on its disks.
 Anyone with the bucket's key can read it.
@@ -120,3 +121,52 @@ sqlite3 data/restored.db "PRAGMA integrity_check"
 Only if `gunzip` finished without an error and the check says `ok`, move the database and its `-wal` and `-shm` files
 aside, such as to `data/lapillos.db.before-restore`, rename `restored.db` to the database's name, and start the server
 again.
+
+## Putting everything back from a Fly snapshot
+
+A snapshot of the Fly volume holds the database and the Asset files together, as they stood at one moment, so putting
+one back keeps them matched. Fly takes one a day and keeps it 5 days unless set otherwise. Anything written after the
+snapshot is lost, so take one of your own first: it keeps what you are about to replace, and one taken just before a
+deploy is the way back from it.
+
+```powershell
+fly volumes list                              # the volume's id, vol_...
+fly volumes snapshots create <volume id>      # a snapshot of what is there now
+fly volumes snapshots list <volume id>        # its snapshots, vs_..., newest first
+```
+
+To put one back:
+
+1. Make a volume from the snapshot, in the app's region and at least the size of the one it came from:
+
+   ```powershell
+   fly volumes create lapillos_data --snapshot-id <snapshot id> --region iad -s 1
+   ```
+
+2. Stop the machine, since only one machine may use the database, and start a copy of it on the new volume:
+
+   ```powershell
+   fly machine list
+   fly machine stop <machine id>
+   fly machine clone <machine id> --region iad --attach-volume <new volume id>:/data
+   ```
+
+3. The logs (`fly logs`) say the server started on the database. The database in a snapshot was taken while the server
+   was writing, so SQLite finishes or drops the last write as it would after a power cut. A database from an older
+   version is upgraded as usual, as in [Database versions](database-versions.md). Open a journey with an image or a PDF
+   and check that it shows.
+4. Once it looks right, remove the old machine with `fly machine destroy <machine id>`. Keep the old volume until you are
+   sure, then remove it with `fly volumes destroy <old volume id>`, which can't be undone. Until then two volumes are
+   named `lapillos_data`, and the machine uses the one it was cloned with.
+
+Don't put a copy of the database from the bucket, or a downloaded backup, back over Asset files from another time. An
+Asset whose file isn't there still shows in its journey, its file answers `404`, and an export from the app leaves its
+file out, so an import of that export leaves the Asset out with no warning. Files with no Asset take room until they are
+deleted by hand.
+
+At home, stop the container and copy the whole data folder, the database with its `-wal` and `-shm` files and the
+`lapillos-assets` folder, back together.
+
+Checked on 2026-12-21 by copying a running server's folder mid-write and starting another server on the copy: the
+database was whole and every Asset's file was read. The Fly commands themselves are from Fly's docs and haven't been run
+against this app yet.

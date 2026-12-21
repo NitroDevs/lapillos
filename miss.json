@@ -1,0 +1,450 @@
+{
+  "format": "lapillos-journey",
+  "version": 34,
+  "exportedAt": "2026-12-21T03:30:46.6013304Z",
+  "journey": {
+    "id": "01a29692-e2c4-73b5-a8a4-a5ab0c858c75",
+    "name": "Volcanoes",
+    "startedAt": "2026-12-21T03:08:42.1626578Z",
+    "updatedAt": "2026-12-21T03:30:11.2370456Z",
+    "subject": "EarthAndSpace",
+    "useWikipedia": true,
+    "lastReadConceptId": "c17",
+    "useZotero": false,
+    "sources": [
+      "wikipedia"
+    ],
+    "goal": null
+  },
+  "concepts": [
+    {
+      "id": "c16",
+      "name": "Volcanoes",
+      "why": "",
+      "parentId": null,
+      "origin": "Start",
+      "side": 1,
+      "tone": 0,
+      "status": "Reading",
+      "summary": "A scripted summary of Volcanoes.",
+      "suggestedAt": "2026-12-21T03:08:42.1626578Z",
+      "exploredAt": "2026-12-21T03:08:43.3341209Z",
+      "openedAt": null,
+      "sections": [
+        {
+          "position": 0,
+          "text": "Volcanoes is explained here by the scripted model, which writes the same few sentences for every Concept so\nthat the app can be tried without an AI provider.\n\nNothing in this text is true. The Related Topics below come from a fixed list of words about volcanoes.\n\nThis sentence stands in for one drawn from Wikipedia.[1] This one cites a passage that was never given.\n\n```mermaid\nflowchart LR\n  Magma --> Lava\n  Lava --> Rock\n```\n",
+          "model": "scripted",
+          "writtenAt": "2026-12-21T03:08:43.3341209Z",
+          "wikipedia": "Cited",
+          "topicId": "c25",
+          "highlights": [],
+          "passages": [
+            {
+              "number": 1,
+              "source": "wikipedia",
+              "title": "Volcanoes",
+              "heading": null,
+              "text": "A scripted passage that introduces Volcanoes. It stands in for Wikipedia's introduction.",
+              "retrievedAt": "2026-12-21T03:08:42.7386681Z",
+              "locator": "1",
+              "itemKey": null,
+              "byline": null,
+              "handle": null,
+              "presentation": "Prose",
+              "link": "https://en.wikipedia.org/w/index.php?oldid=1",
+              "textKeptBack": false,
+              "articleUrl": "https://en.wikipedia.org/wiki/Volcanoes",
+              "revisionUrl": "https://en.wikipedia.org/w/index.php?oldid=1",
+              "licence": "CC BY-SA 4.0",
+              "visibility": "public"
+            }
+          ],
+          "asset": {
+            "article": "Volcanoes",
+            "url": "https://upload.wikimedia.org/Scripted.png",
+            "width": 960,
+            "height": 640,
+            "author": "The scripted author",
+            "licence": "CC BY-SA 4.0",
+            "pageUrl": "https://en.wikipedia.org/wiki/File%3AScripted.png",
+            "source": "wikipedia",
+            "kind": "Image",
+            "mediaType": null
+          },
+          "zotero": "Off",
+          "provider": "Scripted",
+          "sources": [
+            {
+              "sourceId": "wikipedia",
+              "use": "Cited"
+            }
+          ],
+          "media": [
+            {
+              "article": "Volcanoes",
+              "url": "https://upload.wikimedia.org/Scripted.ogg",
+              "width": 0,
+              "height": 0,
+              "author": "The scripted recordist",
+              "licence": "CC BY-SA 4.0",
+              "pageUrl": "https://en.wikipedia.org/wiki/File%3AScripted.ogg",
+              "source": "wikipedia",
+              "kind": "Audio",
+              "mediaType": "audio/ogg"
+            }
+          ],
+          "id": 5,
+          "visibility": "public"
+        },
+        {
+          "position": 1,
+          "text": "### Why do some volcanoes explode?\n\nThe scripted model answers every question with this sentence, whatever was asked.\n\nThis sentence stands in for one drawn from Wikipedia.[1] This one cites a passage that was never given.",
+          "model": "scripted",
+          "writtenAt": "2026-12-21T03:08:51.8999855Z",
+          "wikipedia": "Cited",
+          "topicId": null,
+          "highlights": [],
+          "passages": [
+            {
+              "number": 1,
+              "source": "wikipedia",
+              "title": "Volcanoes",
+              "heading": null,
+              "text": "A scripted passage that introduces Volcanoes. It stands in for Wikipedia's introduction.",
+              "retrievedAt": "2026-12-21T03:08:51.6596711Z",
+              "locator": "1",
+              "itemKey": null,
+              "byline": null,
+              "handle": null,
+              "presentation": "Prose",
+              "link": "https://en.wikipedia.org/w/index.php?oldid=1",
+              "textKeptBack": false,
+              "articleUrl": "https://en.wikipedia.org/wiki/Volcanoes",
+              "revisionUrl": "https://en.wikipedia.org/w/index.php?oldid=1",
+              "licence": "CC BY-SA 4.0",
+              "visibility": "public"
+            }
+          ],
+          "asset": null,
+          "zotero": "Off",
+          "provider": "Scripted",
+          "sources": [
+            {
+              "sourceId": "wikipedia",
+              "use": "Cited"
+            }
+          ],
+          "media": null,
+          "id": 6,
+          "visibility": "public"
+        }
+      ],
+      "reader": null,
+      "anchor": null,
+      "otherNames": [
+        "Volcanoesite"
+      ]
+    },
+    {
+      "id": "c17",
+      "name": "Obsidian",
+      "why": "From the scripted model's list",
+      "parentId": "c16",
+      "origin": "Suggested",
+      "side": 1,
+      "tone": 1,
+      "status": "Reading",
+      "summary": "A scripted summary of Obsidian.",
+      "suggestedAt": "2026-12-21T03:08:43.5251137Z",
+      "exploredAt": "2026-12-21T03:08:51.6235543Z",
+      "openedAt": "2026-12-21T03:08:51.99177Z",
+      "sections": [
+        {
+          "position": 0,
+          "text": "Obsidian is explained here by the scripted model, which writes the same few sentences for every Concept so\nthat the app can be tried without an AI provider.\n\nNothing in this text is true. The Related Topics below come from a fixed list of words about volcanoes.\n\nThis sentence stands in for one drawn from Wikipedia.[1] This one cites a passage that was never given.",
+          "model": "scripted",
+          "writtenAt": "2026-12-21T03:08:51.6235543Z",
+          "wikipedia": "Cited",
+          "topicId": null,
+          "highlights": [],
+          "passages": [
+            {
+              "number": 1,
+              "source": "wikipedia",
+              "title": "Obsidian",
+              "heading": null,
+              "text": "A scripted passage that introduces Obsidian. It stands in for Wikipedia's introduction.",
+              "retrievedAt": "2026-12-21T03:08:51.1015Z",
+              "locator": "1",
+              "itemKey": null,
+              "byline": null,
+              "handle": null,
+              "presentation": "Prose",
+              "link": "https://en.wikipedia.org/w/index.php?oldid=1",
+              "textKeptBack": false,
+              "articleUrl": "https://en.wikipedia.org/wiki/Obsidian",
+              "revisionUrl": "https://en.wikipedia.org/w/index.php?oldid=1",
+              "licence": "CC BY-SA 4.0",
+              "visibility": "public"
+            }
+          ],
+          "asset": {
+            "article": "Obsidian",
+            "url": "https://upload.wikimedia.org/Scripted.png",
+            "width": 960,
+            "height": 640,
+            "author": "The scripted author",
+            "licence": "CC BY-SA 4.0",
+            "pageUrl": "https://en.wikipedia.org/wiki/File%3AScripted.png",
+            "source": "wikipedia",
+            "kind": "Image",
+            "mediaType": null
+          },
+          "zotero": "Off",
+          "provider": "Scripted",
+          "sources": [
+            {
+              "sourceId": "wikipedia",
+              "use": "Cited"
+            }
+          ],
+          "media": [
+            {
+              "article": "Obsidian",
+              "url": "https://upload.wikimedia.org/Scripted.ogg",
+              "width": 0,
+              "height": 0,
+              "author": "The scripted recordist",
+              "licence": "CC BY-SA 4.0",
+              "pageUrl": "https://en.wikipedia.org/wiki/File%3AScripted.ogg",
+              "source": "wikipedia",
+              "kind": "Audio",
+              "mediaType": "audio/ogg"
+            }
+          ],
+          "id": 7,
+          "visibility": "public"
+        }
+      ],
+      "reader": null,
+      "anchor": null,
+      "otherNames": [
+        "Obsidianite"
+      ]
+    },
+    {
+      "id": "c18",
+      "name": "Pumice",
+      "why": "From the scripted model's list",
+      "parentId": "c16",
+      "origin": "Suggested",
+      "side": -1,
+      "tone": 2,
+      "status": "Unexplored",
+      "summary": "",
+      "suggestedAt": "2026-12-21T03:08:43.5251137Z",
+      "exploredAt": null,
+      "openedAt": null,
+      "sections": [],
+      "reader": null,
+      "anchor": null,
+      "otherNames": null
+    },
+    {
+      "id": "c19",
+      "name": "Tephra",
+      "why": "From the scripted model's list",
+      "parentId": "c16",
+      "origin": "Suggested",
+      "side": 1,
+      "tone": 3,
+      "status": "Unexplored",
+      "summary": "",
+      "suggestedAt": "2026-12-21T03:08:43.5251137Z",
+      "exploredAt": null,
+      "openedAt": null,
+      "sections": [],
+      "reader": null,
+      "anchor": null,
+      "otherNames": null
+    },
+    {
+      "id": "c20",
+      "name": "Scoria",
+      "why": "From the scripted model's list",
+      "parentId": "c16",
+      "origin": "Suggested",
+      "side": -1,
+      "tone": 4,
+      "status": "Unexplored",
+      "summary": "",
+      "suggestedAt": "2026-12-21T03:08:43.5251137Z",
+      "exploredAt": null,
+      "openedAt": null,
+      "sections": [],
+      "reader": null,
+      "anchor": null,
+      "otherNames": null
+    },
+    {
+      "id": "c21",
+      "name": "Pumice",
+      "why": "From the scripted model's list",
+      "parentId": "c17",
+      "origin": "Suggested",
+      "side": 1,
+      "tone": 1,
+      "status": "Unexplored",
+      "summary": "",
+      "suggestedAt": "2026-12-21T03:08:51.6380608Z",
+      "exploredAt": null,
+      "openedAt": null,
+      "sections": [],
+      "reader": null,
+      "anchor": null,
+      "otherNames": null
+    },
+    {
+      "id": "c22",
+      "name": "Tephra",
+      "why": "From the scripted model's list",
+      "parentId": "c17",
+      "origin": "Suggested",
+      "side": 1,
+      "tone": 1,
+      "status": "Unexplored",
+      "summary": "",
+      "suggestedAt": "2026-12-21T03:08:51.6380608Z",
+      "exploredAt": null,
+      "openedAt": null,
+      "sections": [],
+      "reader": null,
+      "anchor": null,
+      "otherNames": null
+    },
+    {
+      "id": "c23",
+      "name": "Scoria",
+      "why": "From the scripted model's list",
+      "parentId": "c17",
+      "origin": "Suggested",
+      "side": 1,
+      "tone": 1,
+      "status": "Unexplored",
+      "summary": "",
+      "suggestedAt": "2026-12-21T03:08:51.6380608Z",
+      "exploredAt": null,
+      "openedAt": null,
+      "sections": [],
+      "reader": null,
+      "anchor": null,
+      "otherNames": null
+    },
+    {
+      "id": "c24",
+      "name": "Caldera",
+      "why": "From the scripted model's list",
+      "parentId": "c17",
+      "origin": "Suggested",
+      "side": 1,
+      "tone": 1,
+      "status": "Unexplored",
+      "summary": "",
+      "suggestedAt": "2026-12-21T03:08:51.6380608Z",
+      "exploredAt": null,
+      "openedAt": null,
+      "sections": [],
+      "reader": null,
+      "anchor": null,
+      "otherNames": null
+    },
+    {
+      "id": "c25",
+      "name": "Ignimbrite",
+      "why": "Named by the scripted model",
+      "parentId": "c16",
+      "origin": "Section",
+      "side": 1,
+      "tone": 5,
+      "status": "Unexplored",
+      "summary": "",
+      "suggestedAt": "2026-12-21T03:08:51.9650748Z",
+      "exploredAt": null,
+      "openedAt": null,
+      "sections": [],
+      "reader": null,
+      "anchor": null,
+      "otherNames": null
+    }
+  ],
+  "crossLinks": [],
+  "visits": [
+    {
+      "conceptId": "c17",
+      "at": "2026-12-21T03:08:51.99177Z"
+    }
+  ],
+  "looseTopics": [],
+  "bridges": [],
+  "assets": [
+    {
+      "id": "a01a29693df207dc599eb88a3ff3103c9",
+      "kind": "Diagram",
+      "origin": "Extraction",
+      "title": "Flowchart from Volcanoes",
+      "mediaType": "text/vnd.mermaid",
+      "width": 0,
+      "height": 0,
+      "addedAt": "2026-12-21T03:10:03.0094787Z",
+      "conceptIds": [
+        "c16"
+      ],
+      "data": null,
+      "visibility": "personal",
+      "text": "flowchart LR\n  Magma --> Lava\n  Lava --> Rock",
+      "derivation": {
+        "conceptId": "c16",
+        "conceptName": "Volcanoes",
+        "sectionId": 5,
+        "at": 369,
+        "version": 1,
+        "model": "scripted",
+        "provider": "Scripted",
+        "agent": null,
+        "writtenAt": "2026-12-21T03:08:43.3341209Z",
+        "personal": false
+      }
+    },
+    {
+      "id": "a01a29693f8177092bcd61f58e9721be1",
+      "kind": "Image",
+      "origin": "Upload",
+      "title": "Lava flow",
+      "mediaType": "image/png",
+      "width": 64,
+      "height": 48,
+      "addedAt": "2026-12-21T03:10:09.4319386Z",
+      "conceptIds": [
+        "c16"
+      ],
+      "data": "iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAZElEQVR4nO3PUQkAIBTAwJfFLMY3lCH8OITBAtzm7PV1wwUNaEEDWtCAFjSgBQ1oQQNa0IAWNKAFDWhBA1rQgBY0oAUNaEEDWtCAFjSgBQ1oQQNa0IAWNKAFDWhBA1rQgBY8dgGSgVjTxtRyEAAAAABJRU5ErkJggg==",
+      "visibility": "personal"
+    },
+    {
+      "id": "a01a296a64ea579189170ca486a53ba3f",
+      "kind": "Document",
+      "origin": "Upload",
+      "title": "After snapshot test",
+      "mediaType": "application/pdf",
+      "width": 0,
+      "height": 0,
+      "addedAt": "2026-12-21T03:30:11.2370456Z",
+      "conceptIds": [
+        "c16"
+      ],
+      "data": null,
+      "visibility": "personal"
+    }
+  ]
+}
