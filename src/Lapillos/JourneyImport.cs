@@ -2,6 +2,8 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
+using Microsoft.EntityFrameworkCore;
+
 namespace Lapillos;
 
 /// <summary>Why a file can't be imported, said so that the reader knows what to do.</summary>
@@ -66,7 +68,8 @@ public static partial class JourneyImport
     /// the same Access and other-site checks as the rest of the api.
     /// </summary>
     public static async Task<IResult> HandleAsync(
-        HttpRequest request, JourneyWriter writer, SourceRegistry sources, SourceAccess access, CurrentPerson me, CancellationToken ct)
+        HttpRequest request, JourneyWriter writer, SourceRegistry sources, SourceAccess access, CurrentPerson me, LapillosDb db,
+        AssetStore store, CancellationToken ct)
     {
         if (request.ContentLength > MaxBytes)
         {
@@ -94,6 +97,8 @@ public static partial class JourneyImport
             var (journey, lastRead) = Build(
                 Read(file), me.Id, DateTime.UtcNow, [.. sources.All.Select(s => s.Manifest.Id).Where(grant.MayUse)],
                 (id, key) => sources.Find(id) is ISettingsLinkedSource linked && linked.MayLinkTo(key));
+            // In the app a Person reads their own journeys' personal Assets.
+            await ReadReferencedAsync(journey, db, store, me.Id, personal: true, ct);
             await writer.ImportAsync(journey, lastRead);
             return Results.Json(View.Of(journey, me, new OwnerView(me.Id, me.Name)), JourneyEndpoints.Json);
         }
@@ -348,13 +353,13 @@ public static partial class JourneyImport
             Collect(problems, $"$.assets[{index}]", () =>
             {
                 Require(part is not null, "An Asset in the file is empty.");
-                if (part!.Data is null && part.Kind != AssetKind.Diagram)
+                if (part!.Data is null && part.Reference is null && part.Kind != AssetKind.Diagram)
                 {
                     // Its file was missing where it was exported, as the file says: nothing to keep.
                     return;
                 }
 
-                var asset = AssetFrom(part, journey, concepts, sections, assetIds);
+                var asset = AssetFrom(part, journey, concepts, sections, assetIds, $"$.assets[{index}]");
                 assetBytes += asset.Size;
                 Require(assetBytes <= AssetLimits.MaxJourneyBytes,
                     $"A journey's Assets are at most {AssetLimits.MaxJourneyBytes / 1024 / 1024} MB together.");
@@ -377,7 +382,7 @@ public static partial class JourneyImport
     /// </summary>
     private static JourneyAsset AssetFrom(
         JourneyExport.AssetPart part, KnowledgeJourney journey, Dictionary<string, Concept> concepts, Dictionary<int, Section?> sections,
-        HashSet<string> ids)
+        HashSet<string> ids, string path)
     {
         Require(part.Id.Length is > 0 and <= 50 && ids.Add(part.Id), "An Asset has no id of its own in the file.");
         string title = Line(part.Title ?? "", AssetLimits.Title, "An Asset's title", required: true);
@@ -389,6 +394,11 @@ public static partial class JourneyImport
         }
 
         string what = part.Kind == AssetKind.Document ? "PDF" : "image";
+        if (part.Data is null && part.Reference is { } reference)
+        {
+            return ReferencedFrom(part, reference, title, what, journey, concepts, path);
+        }
+
         Require((part.Data?.Length ?? 0) is > 0 and <= (AssetLimits.MaxBytes + 2) / 3 * 4,
             $"The Asset \"{title}\" has no {what}, or one larger than {AssetLimits.MaxBytes / 1024 / 1024} MB.");
         byte[] bytes = new byte[part.Data!.Length * 3 / 4];
@@ -426,6 +436,96 @@ public static partial class JourneyImport
             Associations = [.. linked.Select(c => new Association { Concept = c, CreatedAt = added })],
             Content = bytes,
         };
+    }
+
+    /// <summary>
+    /// An image or PDF the file names by where its file is rather than carrying it. Its bytes are read from there, and
+    /// checked as any supplied file is, only once the journey is built, by <see cref="ReadReferencedAsync"/>.
+    /// </summary>
+    private static JourneyAsset ReferencedFrom(
+        JourneyExport.AssetPart part, JourneyExport.ReferencePart reference, string title, string what, KnowledgeJourney journey,
+        Dictionary<string, Concept> concepts, string path)
+    {
+        Require(reference.JourneyId != Guid.Empty && reference.AssetId != Guid.Empty
+            && reference.Size is > 0 and <= AssetLimits.MaxBytes
+            && reference.Sha256 is { Length: 64 } hash && hash.All(c => c is (>= '0' and <= '9') or (>= 'a' and <= 'f')),
+            $"The {what} of the Asset \"{title}\" is named by a reference Lapillos can't follow, or one larger than {AssetLimits.MaxBytes / 1024 / 1024} MB.");
+        var linked = new HashSet<Concept>();
+        foreach (string? conceptId in part.ConceptIds ?? [])
+        {
+            Require(conceptId is not null, $"The Asset \"{title}\" supports a Concept with no id.");
+            Require(linked.Add(Find(concepts, conceptId!, $"The Asset \"{title}\"")), $"The Asset \"{title}\" supports a Concept twice.");
+        }
+
+        var added = Utc(part.AddedAt);
+        return new JourneyAsset
+        {
+            JourneyId = journey.Id,
+            Kind = part.Kind,
+            Origin = part.Origin,
+            Title = title,
+            Size = reference.Size,
+            Sha256 = reference.Sha256,
+            Visibility = part.Visibility,
+            PersonId = journey.OwnerId,
+            Reader = ReaderOf(part.Reader),
+            AgentName = AgentOf(part.Agent),
+            AddedAt = added,
+            Associations = [.. linked.Select(c => new Association { Concept = c, CreatedAt = added })],
+            Referenced = (reference, path),
+        };
+    }
+
+    /// <summary>
+    /// Reads the file of each image and PDF the journey's file named by a reference, from the journey and Asset it names,
+    /// for a Person who may read them there: that journey must be one they may read, a personal Asset must be theirs, as its
+    /// journey's owner, with <paramref name="personal"/>, and its bytes must be the ones the reference says, and a file the
+    /// server would take.
+    /// Nothing is fetched from anywhere else. Every file that can't be read is named, with what to do instead.
+    /// </summary>
+    /// <param name="personal">Whether personal Assets may be read here at all: through the app, or a token that includes personal text.</param>
+    public static async Task ReadReferencedAsync(
+        KnowledgeJourney journey, LapillosDb db, AssetStore? store, Guid personId, bool personal, CancellationToken ct = default)
+    {
+        var problems = new List<ProblemAt>();
+        foreach (var asset in journey.Assets.Where(a => a.Referenced is not null))
+        {
+            var (reference, path) = asset.Referenced!.Value;
+            string what = asset.Kind == AssetKind.Document ? "PDF" : "image";
+            byte[]? bytes = null;
+            var kept = await db.Journeys.ReadableBy(personId).Where(j => j.Id == reference.JourneyId)
+                .SelectMany(j => j.Assets, (j, a) => new { j.OwnerId, a.Id, a.Visibility, a.Sha256, a.Kind })
+                .Where(a => a.Id == reference.AssetId).SingleOrDefaultAsync(ct);
+            // A personal one only for that journey's owner, as an export gives personal Assets only to its owner.
+            if (store is not null && kept is not null && (kept.Visibility == Visibility.Public || (personal && kept.OwnerId == personId))
+                && kept.Kind == asset.Kind && kept.Sha256 == reference.Sha256)
+            {
+                bytes = await store.ReadAsync(reference.JourneyId, reference.AssetId, ct);
+            }
+
+            var file = bytes is not null && AssetStore.Hash(bytes) == reference.Sha256 ? AssetFile.Read(bytes, out _) : null;
+            if (file is null || file.Kind != asset.Kind)
+            {
+                problems.Add(new(path, $"The {what} of the Asset \"{asset.Title}\" isn't in the file, and can't be read here from the journey it names: " +
+                    "that journey or Asset isn't one you may read, has changed, or is gone."));
+                continue;
+            }
+
+            asset.Content = bytes;
+            asset.MediaType = file.MediaType;
+            asset.Width = file.Width;
+            asset.Height = file.Height;
+            asset.Referenced = null;
+        }
+
+        if (problems.Count > 0)
+        {
+            string count = problems.Count == 1 ? "1 Asset's file" : $"{problems.Count} Assets' files";
+            throw new ImportException(
+                $"{count} aren't in this file and can't be read here, so nothing was imported. Export the journey from the app, " +
+                "whose file carries each file, or give each of those Assets its file, in base64, as data.", problems[0].Path)
+            { Problems = problems };
+        }
     }
 
     /// <summary>

@@ -29,9 +29,9 @@ public class JourneyAsset
     /// <summary>What it shows, in a line: given when it was supplied, or its file's name.</summary>
     public string Title { get; set; } = "";
     /// <summary>What its bytes are, as the server found them, never as the browser or agent said.</summary>
-    public string MediaType { get; init; } = "";
-    public int Width { get; init; }
-    public int Height { get; init; }
+    public string MediaType { get; set; } = "";
+    public int Width { get; set; }
+    public int Height { get; set; }
     /// <summary>Its size in bytes.</summary>
     public long Size { get; init; }
     /// <summary>The SHA-256 of its bytes, in lower-case hex, to tell copies apart and tag answers.</summary>
@@ -84,6 +84,12 @@ public class JourneyAsset
 
     /// <summary>Its bytes while it is being imported with a journey, before they are written to the disk. Never stored.</summary>
     internal byte[]? Content { get; set; }
+
+    /// <summary>
+    /// Where its file is to be read from, while it is being imported from a file that names it rather than carrying it,
+    /// and where in that file it was. Never stored.
+    /// </summary>
+    internal (JourneyExport.ReferencePart Reference, string Path)? Referenced { get; set; }
 }
 
 /// <summary>

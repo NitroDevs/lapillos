@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/NitroDevs/lapillos/main/docs/journey.schema.json",
-  "title": "Lapillos journey, version 34",
-  "description": "A Knowledge Journey exported from Lapillos, or written for it. Files of version 5 to 34 are read.",
+  "title": "Lapillos journey, version 35",
+  "description": "A Knowledge Journey exported from Lapillos, or written for it. Files of version 5 to 35 are read.",
   "type": "object",
   "properties": {
     "format": {
@@ -1017,6 +1017,43 @@
               "agent",
               "writtenAt",
               "personal"
+            ],
+            "default": null
+          },
+          "reference": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "journeyId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "assetId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "size": {
+                "type": [
+                  "string",
+                  "integer"
+                ],
+                "pattern": "^-?(?:0|[1-9]\\d*)$"
+              },
+              "sha256": {
+                "type": "string"
+              },
+              "retrieve": {
+                "type": "string",
+                "default": "get_asset"
+              }
+            },
+            "required": [
+              "journeyId",
+              "assetId",
+              "size",
+              "sha256"
             ],
             "default": null
           }
