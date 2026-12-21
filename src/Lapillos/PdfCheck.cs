@@ -329,7 +329,7 @@ public static class PdfCheck
                 || dictionary.GetValueOrDefault("Type") is not Name { Text: "ObjStm" }
                 || dictionary.GetValueOrDefault("N") is not long count || count < 1 || entry.Index >= count
                 || dictionary.GetValueOrDefault("First") is not long first || first < 0
-                || dictionary.GetValueOrDefault("Length") is not long length)
+                || LengthOf(dictionary.GetValueOrDefault("Length")) is not { } length)
             {
                 return null;
             }
@@ -352,6 +352,29 @@ public static class PdfCheck
 
             return number == reference.Number && first + offset < data.Length
                 ? new Reader(data, (int)(first + offset)).Value(0) as Dictionary<string, object>
+                : null;
+        }
+
+        /// <summary>
+        /// An object stream's length: a whole number, or a reference to one kept as an object of its own in the file,
+        /// which is followed one step and no further.
+        /// </summary>
+        private long? LengthOf(object? value)
+        {
+            if (value is long direct)
+            {
+                return direct;
+            }
+
+            if (value is not Ref reference || !objects.TryGetValue(reference.Number, out var entry) || entry.Free || entry.Offset == 0)
+            {
+                return null;
+            }
+
+            var reader = new Reader(bytes, (int)entry.Offset);
+            return reader.Integer() == reference.Number && reader.Integer() == reference.Generation && reader.Keyword("obj"u8)
+                && reader.Value(0) is long length && reader.Keyword("endobj"u8)
+                ? length
                 : null;
         }
 
@@ -668,7 +691,12 @@ public static class PdfCheck
                         throw new FormatException();
                     }
 
-                    dictionary[key.Text] = Value(depth + 1);
+                    // An entry whose value is null is as if it weren't there.
+                    object value = Value(depth + 1);
+                    if (!ReferenceEquals(value, Null))
+                    {
+                        dictionary[key.Text] = value;
+                    }
                 }
             }
 

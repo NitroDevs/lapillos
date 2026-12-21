@@ -499,7 +499,8 @@ public sealed class McpServerTests : IAsyncDisposable
         var read = await writer.CallToolAsync("get_asset", Args(new { journeyId = id, assetId }));
         var resource = Assert.IsType<EmbeddedResourceBlock>(read.Content[1]);
         var blob = Assert.IsType<BlobResourceContents>(resource.Resource);
-        Assert.Equal(("application/pdf", $"/api/journeys/{id}/assets/{assetId}/file"), (blob.MimeType, blob.Uri));
+        Assert.Equal(("application/pdf", $"lapillos://journeys/{id}/assets/{assetId}"), (blob.MimeType, blob.Uri));
+        Assert.True(Uri.TryCreate(blob.Uri, UriKind.Absolute, out _));
         Assert.Equal(pdf, blob.DecodedData.ToArray());
         Assert.Equal(pdf, await app.Client.GetByteArrayAsync($"/api/journeys/{id}/assets/{assetId}/file"));
 

@@ -82,7 +82,7 @@ public static partial class AgentAssetTools
 
         // A PDF goes as the file it is, never read or drawn here.
         ContentBlock file = asset.Kind == AssetKind.Document
-            ? new EmbeddedResourceBlock { Resource = BlobResourceContents.FromBytes(bytes, JourneyAssetView.UrlOf(journeyId, asset.Id), asset.MediaType) }
+            ? new EmbeddedResourceBlock { Resource = BlobResourceContents.FromBytes(bytes, AssetUri(journeyId, asset.Id), asset.MediaType) }
             : ImageContentBlock.FromBytes(bytes, asset.MediaType);
         return new() { Content = [described, file] };
     }
@@ -254,6 +254,12 @@ public static partial class AgentAssetTools
             ? Answered(journeyId, await writer.UnlinkAssetAsync(journeyId, assetId, JourneyEndpoints.IdOf(conceptId)))
             : AgentTools.NotFound();
     }
+
+    /// <summary>
+    /// The absolute URI an embedded resource needs, naming the Asset by its journey and id. Its <c>url</c>, in what it is,
+    /// stays the app's own path.
+    /// </summary>
+    internal static string AssetUri(Guid journeyId, Guid assetId) => $"lapillos://journeys/{journeyId}/assets/{assetId}";
 
     /// <summary>A personal Asset is read, and changed, only through a token that includes personal text.</summary>
     private static bool Shows(AgentCaller me, JourneyAsset asset) => me.IncludesPersonal || asset.Visibility == Visibility.Public;

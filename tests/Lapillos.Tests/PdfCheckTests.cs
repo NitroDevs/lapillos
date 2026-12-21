@@ -24,6 +24,10 @@ public sealed class PdfCheckTests
         Assert.Equal(new CheckedPdf(null), PdfCheck.Read(Pdfs.Updated(empty: true)));
         Assert.Equal(new CheckedPdf(null), PdfCheck.Read(Pdfs.Compressed(parmsArray: true)));
         Assert.Equal(new CheckedPdf(null), PdfCheck.Read(Pdfs.Plain(size: "+4")));
+        // An object stream's length given as a reference, and entries whose value is null, as if they weren't there.
+        Assert.Equal(new CheckedPdf(null), PdfCheck.Read(Pdfs.Compressed(inStream: true, indirectLength: true)));
+        Assert.Equal(new CheckedPdf(null), PdfCheck.Read(Pdfs.Plain(trailer: "/Encrypt null")));
+        Assert.Equal(new CheckedPdf(null), PdfCheck.Read(Pdfs.Hybrid(streamExtra: "/Filter null /DecodeParms null")));
         // As two writers make them: ReportLab, and qpdf with compressed objects.
         Assert.Equal(new CheckedPdf(null), PdfCheck.Read(Pdfs.ReportLab));
         Assert.Equal(new CheckedPdf(null), PdfCheck.Read(Pdfs.Qpdf));
@@ -198,11 +202,12 @@ internal static class Pdfs
     /// </summary>
     public static byte[] Compressed(
         string trailer = "", string filter = "/FlateDecode", int lengthShift = 0, bool parmsArray = false, string? index = null,
-        bool inStream = false, int root = 1, bool bomb = false)
+        bool inStream = false, int root = 1, bool bomb = false, bool indirectLength = false)
     {
         var text = new StringBuilder("%PDF-1.5\n%\u00e2\u00e3\u00cf\u00d3\n");
         var rows = new List<(int Kind, int Field, int Index)> { (0, 0, 255) };
         var bytes = new List<byte>();
+        int? lengthAt = null;
         if (inStream)
         {
             // Object 4 holds objects 1 to 3: its header gives each number and where it starts after the header.
@@ -218,10 +223,17 @@ internal static class Pdfs
             byte[] packed = Zlib(Encoding.Latin1.GetBytes(header.ToString() + content));
             rows.Add((1, text.Length, 0));
             bytes.AddRange(Encoding.Latin1.GetBytes(text.ToString()));
+            // Its length may be given as a reference, to object 6, which follows the section's own.
+            string length = indirectLength ? "6 0 R" : packed.Length.ToString(CultureInfo.InvariantCulture);
             bytes.AddRange(Encoding.Latin1.GetBytes(
-                $"4 0 obj\n<< /Type /ObjStm /N 3 /First {header.Length} /Filter /FlateDecode /Length {packed.Length} >>\nstream\n"));
+                $"4 0 obj\n<< /Type /ObjStm /N 3 /First {header.Length} /Filter /FlateDecode /Length {length} >>\nstream\n"));
             bytes.AddRange(packed);
             bytes.AddRange(Encoding.Latin1.GetBytes("\nendstream\nendobj\n"));
+            if (indirectLength)
+            {
+                lengthAt = bytes.Count;
+                bytes.AddRange(Encoding.Latin1.GetBytes($"6 0 obj\n{packed.Length}\nendobj\n"));
+            }
         }
         else
         {
@@ -238,8 +250,13 @@ internal static class Pdfs
         }
 
         int xref = bytes.Count;
-        // The section lists itself, by its own offset.
+        // The section lists itself, by its own offset, then the object that holds a length, if there is one.
         rows.Add((1, xref, 0));
+        if (lengthAt is { } held)
+        {
+            rows.Add((1, held, 0));
+        }
+
         var predicted = new List<byte>();
         byte[] above = new byte[4];
         foreach (var (kind, field, third) in rows)
@@ -254,7 +271,7 @@ internal static class Pdfs
         byte[] data = Zlib(bomb ? new byte[8 * 1024 * 1024] : [.. predicted]);
         string parms = parmsArray ? "[<< /Predictor 12 /Columns 4 >>]" : "<< /Predictor 12 /Columns 4 >>";
         bytes.AddRange(Encoding.Latin1.GetBytes(
-            $"5 0 obj\n<< /Type /XRef /Size 6 /Index {index ?? "[0 6]"} /W [1 2 1] /Root {root} 0 R /Filter {filter} " +
+            $"5 0 obj\n<< /Type /XRef /Size {rows.Count} /Index {index ?? $"[0 {rows.Count}]"} /W [1 2 1] /Root {root} 0 R /Filter {filter} " +
             $"/DecodeParms {parms} /Length {data.Length + lengthShift} {trailer} >>\nstream\n"));
         bytes.AddRange(data);
         bytes.AddRange(Encoding.Latin1.GetBytes($"\nendstream\nendobj\nstartxref\n{xref}\n%%EOF\n"));
@@ -265,7 +282,7 @@ internal static class Pdfs
     /// A hybrid PDF: a plain table that lists the catalogue and the page, and a compressed section beside it, named by
     /// <c>/XRefStm</c>, that alone lists the page tree.
     /// </summary>
-    public static byte[] Hybrid(int xrefStmShift = 0)
+    public static byte[] Hybrid(int xrefStmShift = 0, string streamExtra = "")
     {
         var text = new StringBuilder("%PDF-1.5\n%\u00e2\u00e3\u00cf\u00d3\n");
         var offsets = new List<int>();
@@ -277,7 +294,7 @@ internal static class Pdfs
 
         int stream = text.Length;
         string row = Encoding.Latin1.GetString([1, (byte)(offsets[1] >> 8), (byte)offsets[1], 0]);
-        text.Append(CultureInfo.InvariantCulture, $"4 0 obj\n<< /Type /XRef /Size 5 /Index [2 1] /W [1 2 1] /Length 4 >>\nstream\n{row}\nendstream\nendobj\n");
+        text.Append(CultureInfo.InvariantCulture, $"4 0 obj\n<< /Type /XRef /Size 5 /Index [2 1] /W [1 2 1] /Length 4 {streamExtra} >>\nstream\n{row}\nendstream\nendobj\n");
         int xref = text.Length;
         text.Append(CultureInfo.InvariantCulture,
             $"xref\n0 2\n0000000000 65535 f \n{offsets[0]:D10} 00000 n \n3 1\n{offsets[2]:D10} 00000 n \n" +
