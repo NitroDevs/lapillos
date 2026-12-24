@@ -237,13 +237,15 @@ public sealed class McpServerTests : IAsyncDisposable
         var (id, root) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
         const string key = "library/12345";
         Assert.True(SourceCatalog.IsPersonal("plex", key));
-        using (var scope = app.Services.CreateScope())
+        async Task AnchorAsync(string concept)
         {
-            int number = int.Parse(root[1..], System.Globalization.CultureInfo.InvariantCulture);
+            using var scope = app.Services.CreateScope();
+            int number = int.Parse(concept[1..], System.Globalization.CultureInfo.InvariantCulture);
             await scope.ServiceProvider.GetRequiredService<LapillosDb>().Set<Concept>().Where(c => c.Id == number)
                 .ExecuteUpdateAsync(u => u.SetProperty(c => c.AnchorSourceId, "plex").SetProperty(c => c.AnchorKey, key));
         }
 
+        await AnchorAsync(root);
         var plain = await ConnectAsync(app, await TokenAsync(app.Client, "read"));
         var personal = await ConnectAsync(app, await TokenAsync(app.Client, "read", includesPersonal: true));
         foreach (string tool in (string[])["get_journey", "export_journey"])
@@ -251,6 +253,15 @@ public sealed class McpServerTests : IAsyncDisposable
             Assert.DoesNotContain(key, Text(await plain.CallToolAsync(tool, Args(new { journeyId = id }))), StringComparison.Ordinal);
             Assert.Contains(key, Text(await personal.CallToolAsync(tool, Args(new { journeyId = id }))), StringComparison.Ordinal);
         }
+
+        // Nor does the answer to a change, though the agent added the Concept.
+        var writer = await ConnectAsync(app, await TokenAsync(app.Client, "write"));
+        string added = Json(await writer.CallToolAsync("add_concept", Args(new { journeyId = id, parentId = root, name = "Basalt", why = "It cools" })))
+            .GetProperty("conceptId").GetString()!;
+        await AnchorAsync(added);
+        string revised = Text(await writer.CallToolAsync("revise_concept", Args(new { journeyId = id, conceptId = added, why = "It cools fast" })));
+        Assert.Contains("It cools fast", revised, StringComparison.Ordinal);
+        Assert.DoesNotContain(key, revised, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -279,12 +290,70 @@ public sealed class McpServerTests : IAsyncDisposable
 
         Assert.Equal((429, "largeCallLimit"), Refusal(await mcp.CallToolAsync("get_asset", Args(new { journeyId = id, assetId }))));
         Assert.Equal((429, "largeCallLimit"), Refusal(await mcp.CallToolAsync("export_journey", Args(new { journeyId = id }))));
+        Assert.Equal((429, "largeCallLimit"), Refusal(await mcp.CallToolAsync("import_journey", Args(new { journey = new { } }))));
         await Assert.ThrowsAsync<HttpRequestException>(async () =>
             await mcp.CallToolAsync("add_document", Args(new { journeyId = id, title = "Cooling", data })));
         Json(await mcp.CallToolAsync("get_journey", Args(new { journeyId = id })));
 
         held.ForEach(h => h.End());
         Assert.False((await mcp.CallToolAsync("get_asset", Args(new { journeyId = id, assetId }))).IsError == true);
+    }
+
+    [Fact]
+    public async Task Only_so_many_calls_with_whole_files_wait_and_a_turn_comes_back_when_a_call_is_given_up()
+    {
+        var turns = new LargeCalls();
+        var held = Enumerable.Range(0, LargeCalls.AtOnce).Select(_ => new HeldTurn()).ToList();
+        Assert.All(held, h => Assert.True(turns.EnterAsync(h.Http, default).IsCompletedSuccessfully));
+        using var leaving = new CancellationTokenSource();
+        var first = new HeldTurn();
+        var waiting = turns.EnterAsync(first.Http, default);
+        var others = Enumerable.Range(1, LargeCalls.MostWaiting - 1).Select(_ => turns.EnterAsync(new HeldTurn().Http, leaving.Token)).ToList();
+
+        Assert.False(await turns.EnterAsync(new HeldTurn().Http, default));
+
+        await leaving.CancelAsync();
+        foreach (var other in others)
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => other);
+        }
+
+        Assert.False(waiting.IsCompleted);
+        held[0].End();
+        Assert.True(await waiting);
+        held[1].End();
+        Assert.True(await turns.EnterAsync(new HeldTurn().Http, default));
+    }
+
+    [Fact]
+    public async Task A_large_request_that_stops_coming_gives_its_turn_back()
+    {
+        var app = await StartAsync();
+        var (id, _) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        string token = await TokenAsync(app.Client, "write", includesPersonal: true);
+        var mcp = await ConnectAsync(app, token);
+        app.Services.GetRequiredService<LargeCalls>().Grace = TimeSpan.FromSeconds(2);
+        var stuck = new List<System.Net.Sockets.TcpClient>();
+        try
+        {
+            for (int i = 0; i < LargeCalls.AtOnce; i++)
+            {
+                var client = new System.Net.Sockets.TcpClient();
+                stuck.Add(client);
+                await client.ConnectAsync(app.Client.BaseAddress!.Host, app.Client.BaseAddress.Port);
+                await client.GetStream().WriteAsync(System.Text.Encoding.ASCII.GetBytes(
+                    $"POST /mcp HTTP/1.1\r\nHost: {app.Client.BaseAddress.Authority}\r\nAuthorization: Bearer {token}\r\n" +
+                    "Content-Type: application/json\r\nAccept: application/json, text/event-stream\r\n" +
+                    $"Content-Length: {2 * LargeCalls.LargeRequest}\r\n\r\n{{"));
+            }
+
+            // Waits for the turns the two took, well within the 30 seconds it may.
+            Assert.False((await mcp.CallToolAsync("export_journey", Args(new { journeyId = id }))).IsError == true);
+        }
+        finally
+        {
+            stuck.ForEach(c => c.Dispose());
+        }
     }
 
     [Fact]
@@ -329,6 +398,8 @@ public sealed class McpServerTests : IAsyncDisposable
 
         Assert.Equal((400, "journeyInvalid"),
             Refusal(await mcp.CallToolAsync("add_concept", Args(new { journeyId = id, parentId = root, name = (string?)null, why = "It cools" }))));
+        Assert.Equal((400, "journeyInvalid"),
+            Refusal(await mcp.CallToolAsync("add_cross_link", Args(new { journeyId = id, fromId = root, toId = root, label = (string?)null }))));
         Assert.Equal(404,
             Refusal(await mcp.CallToolAsync("add_concept", Args(new { journeyId = id, parentId = (string?)null, name = "Basalt", why = "It cools" }))).Status);
     }

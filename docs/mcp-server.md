@@ -111,9 +111,10 @@ Answers come as one-event server-sent event streams, as the MCP SDK writes them,
 
 A call that sends or answers a file holds it in memory several times over, as bytes, base64 and JSON. So that a few at
 once don't use up a small server's memory, two are under way at a time, for all tokens together: requests longer than
-256 KB, and `get_asset` and `export_journey` whatever their length. Others wait their turn, up to 30 seconds, and are then
-refused with 429 `largeCallLimit`: the request itself, or for those two tools the call, with `retryAfter` 10. An agent
-does best to send and ask for files one at a time.
+256 KB, and `get_asset`, `export_journey` and `import_journey` whatever their length. Up to 16 others wait their turn, for
+up to 30 seconds, and the rest are refused with 429 `largeCallLimit`: the request itself, or for those tools the call,
+with `retryAfter` 10. A call that has its turn is ended when it sends, or reads its answer, at less than 64 KB a second.
+An agent does best to send and ask for files one at a time.
 
 ## Tools
 

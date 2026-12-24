@@ -338,7 +338,7 @@ public static class AgentTools
             return Invalid(e);
         }
 
-        return Written(await writer.AddConceptByAgentAsync(
+        return Written(me, await writer.AddConceptByAgentAsync(
             journeyId, me.Person.Id, JourneyEndpoints.IdOf(parentId), name.Trim(), why.Trim(), me.Person.ReaderName, checkedAnchor));
     }
 
@@ -370,7 +370,7 @@ public static class AgentTools
             return Invalid(e);
         }
 
-        return Written(await writer.AddSectionByAgentAsync(journeyId, me.Person.Id, JourneyEndpoints.IdOf(conceptId), checkedSection, me.Writer));
+        return Written(me, await writer.AddSectionByAgentAsync(journeyId, me.Person.Id, JourneyEndpoints.IdOf(conceptId), checkedSection, me.Writer));
     }
 
     [McpServerTool(Name = "add_cross_link", Destructive = false)]
@@ -393,7 +393,7 @@ public static class AgentTools
 
         return Lines(("label", label, MapLimits.Label, true)) is { } invalid
             ? invalid
-            : Written(await writer.AddCrossLinkByAgentAsync(
+            : Written(me, await writer.AddCrossLinkByAgentAsync(
                 journeyId, me.Person.Id, JourneyEndpoints.IdOf(fromId), JourneyEndpoints.IdOf(toId), label.Trim()));
     }
 
@@ -424,7 +424,7 @@ public static class AgentTools
             return Invalid(e);
         }
 
-        return Written(await writer.ReviseSectionByAgentAsync(journeyId, me.Person.Id, sectionId, checkedSection, me.Writer));
+        return Written(me, await writer.ReviseSectionByAgentAsync(journeyId, me.Person.Id, sectionId, checkedSection, me.Writer));
     }
 
     [McpServerTool(Name = "revise_concept", Destructive = false)]
@@ -444,10 +444,10 @@ public static class AgentTools
             return refused;
         }
 
-        return Lines(("name", name, MapLimits.Name, true), ("why", why, MapLimits.Why, false), ("summary", summary, MapLimits.Summary, false))
+        return Lines(("name", name, MapLimits.Name, name is not null), ("why", why, MapLimits.Why, false), ("summary", summary, MapLimits.Summary, false))
             is { } invalid
             ? invalid
-            : Written(await writer.ReviseConceptByAgentAsync(
+            : Written(me, await writer.ReviseConceptByAgentAsync(
                 journeyId, me.Person.Id, JourneyEndpoints.IdOf(conceptId), name?.Trim(), why?.Trim(), summary?.Trim()));
     }
 
@@ -506,11 +506,13 @@ public static class AgentTools
     internal static CallToolResult Answer<T>(T value, JsonSerializerOptions options) =>
         new() { Content = [new TextContentBlock { Text = JsonSerializer.Serialize(value, options) }] };
 
-    private static CallToolResult Written(AgentResult result) => result switch
+    private static CallToolResult Written(AgentCaller me, AgentResult result) => result switch
     {
         { Change: AgentChange.Done } => Answer(new AgentWriteView(
             result.Concept is { } c ? View.Id(c) : null,
-            result.Section is null && result.Concept is { } concept ? View.Of(concept) : null,
+            result.Section is null && result.Concept is { } concept
+                ? me.IncludesPersonal ? View.Of(concept) : WithoutPersonalItem(View.Of(concept))
+                : null,
             result.Section is { } s ? View.Of(s) : null,
             result.Link is { } l ? View.Of(l) : null,
             result.Section?.Version), JourneyEndpoints.Json),
@@ -529,8 +531,9 @@ public static class AgentTools
     private static CallToolResult? Lines(params (string Name, string? Value, int Max, bool Required)[] lines)
     {
         var problems = lines
-            .Where(l => l.Value is not null
-                && (!MapLimits.Fits(l.Value.Trim(), l.Max) || (l.Required && l.Value.Trim().Length == 0)))
+            .Where(l => l.Value is null
+                ? l.Required
+                : !MapLimits.Fits(l.Value.Trim(), l.Max) || (l.Required && l.Value.Trim().Length == 0))
             .Select(l => new ProblemAt($"$.{l.Name}", $"The {l.Name} is one line of 1 to {l.Max} characters, with no web address."))
             .ToList();
         return problems.Count == 0 ? null : Refused(StatusCodes.Status400BadRequest, "journeyInvalid", problems[0].Message, problems);

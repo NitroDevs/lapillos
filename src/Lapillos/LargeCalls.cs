@@ -1,3 +1,6 @@
+using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.AspNetCore.Server.Kestrel.Core.Features;
+
 namespace Lapillos;
 
 /// <summary>
@@ -13,15 +16,29 @@ public sealed class LargeCalls
     /// <summary>A request to <c>/mcp</c> with a longer body is a large one.</summary>
     public const long LargeRequest = 256 * 1024;
 
-    /// <summary>The tools whose answer may be a whole file, whatever the length of the request.</summary>
-    public static readonly IReadOnlySet<string> Tools = new HashSet<string>(["get_asset", "export_journey"], StringComparer.Ordinal);
+    /// <summary>How many wait for their turn at once: any more are refused at once, as each holds what it has sent.</summary>
+    public const int MostWaiting = 16;
+
+    /// <summary>The tools that may read or answer whole files, whatever the length of the request.</summary>
+    public static readonly IReadOnlySet<string> Tools =
+        new HashSet<string>(["get_asset", "export_journey", "import_journey"], StringComparer.Ordinal);
+
+    /// <summary>
+    /// The slowest a request may be sent, or its answer read, while it has its turn: 64 KB a second. Kestrel ends a slower
+    /// one, and others get the turn.
+    /// </summary>
+    private const double SlowestBytesPerSecond = 64 * 1024;
 
     /// <summary>How long a call waits for its turn.</summary>
     public TimeSpan Patience { get; set; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>How long a call with its turn may be slower than that before it is ended.</summary>
+    public TimeSpan Grace { get; set; } = TimeSpan.FromSeconds(10);
+
     private static readonly object Key = new();
 
     private readonly SemaphoreSlim turns = new(AtOnce, AtOnce);
+    private int waiting;
 
     /// <summary>
     /// Whether the request's body is a long one. A client may send it in chunks without saying, as the MCP SDK's does: then
@@ -52,13 +69,28 @@ public sealed class LargeCalls
             return true;
         }
 
-        if (!await turns.WaitAsync(Patience, ct))
+        try
         {
-            return false;
+            if (Interlocked.Increment(ref waiting) > MostWaiting || !await turns.WaitAsync(Patience, ct))
+            {
+                return false;
+            }
+        }
+        finally
+        {
+            Interlocked.Decrement(ref waiting);
         }
 
         http.Items[Key] = true;
         http.Response.RegisterForDispose(new Turn(turns));
+        // HTTP/2 has no rate of its own for a request. The proxies in front of the server speak HTTP/1.1 to it.
+        if (HttpProtocol.IsHttp11(http.Request.Protocol))
+        {
+            var slowest = new MinDataRate(SlowestBytesPerSecond, Grace);
+            http.Features.Get<IHttpMinRequestBodyDataRateFeature>()?.MinDataRate = slowest;
+            http.Features.Get<IHttpMinResponseDataRateFeature>()?.MinDataRate = slowest;
+        }
+
         return true;
     }
 
