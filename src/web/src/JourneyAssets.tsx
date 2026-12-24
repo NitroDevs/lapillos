@@ -119,6 +119,8 @@ export function JourneyAssets({
       className="models journey-assets"
       aria-labelledby="asset-heading"
       onCancel={(e) => {
+        // Closing the file picker with nothing chosen sends a cancel event up here from its field.
+        if (e.target !== e.currentTarget) return;
         e.preventDefault();
         if (!busy) onClose();
       }}
