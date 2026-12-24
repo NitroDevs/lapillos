@@ -843,6 +843,46 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_database_whose_version_is_still_beside_it_is_read_as_that_version()
+    {
+        await MakeAndStopAsync();
+        Change(Database, $"PRAGMA user_version = {DataVersion.Current - 1}");
+        string left = Path.Combine(folder, "left.db");
+        await using (var connection = new SqliteConnection($"Data Source={Database};Pooling=false"))
+        {
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = $"PRAGMA wal_autocheckpoint = 0; PRAGMA user_version = {DataVersion.Current}";
+            await command.ExecuteNonQueryAsync();
+            File.Copy(Database, left);
+            File.Copy(Database + "-wal", left + "-wal");
+        }
+
+        File.Move(left, Database, overwrite: true);
+        File.Move(left + "-wal", Database + "-wal", overwrite: true);
+
+        var app = await StartAsync();
+
+        Assert.Equal("ready", (await StatusAsync(app)).GetProperty("state").GetString());
+    }
+
+    [Fact]
+    public async Task An_upgrade_fails_when_another_connection_keeps_it_from_being_written_whole()
+    {
+        await MakeAndStopAsync();
+        await using var reader = new SqliteConnection($"Data Source={Database};Pooling=false");
+        await reader.OpenAsync();
+        await using var command = reader.CreateCommand();
+        command.CommandText = "BEGIN; SELECT count(*) FROM Journeys";
+        await command.ExecuteScalarAsync();
+        Change(Database, "PRAGMA wal_autocheckpoint = 0; CREATE TABLE Extra (Text TEXT)");
+
+        // With no step to run, it only moves everything into the database's own file.
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => DatabaseUpgrades.BuiltIn.RunAsync(Database, DataVersion.Current, _ => { }, default));
+    }
+
+    [Fact]
     public async Task A_database_put_back_from_a_backup_writes_ahead_again()
     {
         await MakeAndStopAsync();

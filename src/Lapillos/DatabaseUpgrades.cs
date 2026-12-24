@@ -176,7 +176,13 @@ public sealed class DatabaseUpgrades
 
         // Everything into the database's own file, from which the next start reads the version. A disk too full for it fails
         // the upgrade here, while the database before is still in place.
-        await RunAsync(connection, null, "PRAGMA wal_checkpoint(TRUNCATE)", ct);
+        await using var checkpoint = connection.CreateCommand();
+        checkpoint.CommandText = "PRAGMA wal_checkpoint(TRUNCATE)";
+        // SQLite answers 1 rather than failing when another connection kept it from finishing.
+        if (Convert.ToInt64(await checkpoint.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) != 0)
+        {
+            throw new InvalidOperationException("Another program has the upgraded database open, so it couldn't be written whole.");
+        }
     }
 
     private static async Task CheckForeignKeysAsync(SqliteConnection connection, SqliteTransaction transaction, int version, CancellationToken ct)

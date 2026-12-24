@@ -322,8 +322,8 @@ public sealed class DatabaseGate(
     /// <summary>
     /// Reads the version of the database in the file from SQLite's header, without opening it: opening it, even only to
     /// read, can leave SQLite's <c>-wal</c> and <c>-shm</c> files beside it. The version is set only when a database is
-    /// made or upgraded, each time on a copy that is moved into place whole, so the header in the file is always up to
-    /// date with it.
+    /// made or upgraded, each time on a copy that is moved into place whole, so the header in the file is up to date with
+    /// it, but for what a <c>-wal</c> file still holds (<see cref="WithChanges"/>).
     /// </summary>
     public static DatabaseFound Inspect(string path)
     {
@@ -353,6 +353,18 @@ public sealed class DatabaseGate(
         // and the user version at 60, both big-endian.
         uint schemaCookie = BinaryPrimitives.ReadUInt32BigEndian(header.AsSpan(40));
         int version = BinaryPrimitives.ReadInt32BigEndian(header.AsSpan(60));
+        if (HasChanges(path))
+        {
+            try
+            {
+                (schemaCookie, version) = WithChanges(path, Versions);
+            }
+            catch (SqliteException)
+            {
+                // The header is what can be read. What is wrong shows when the migrations are looked at.
+            }
+        }
+
         if (version == 0 && schemaCookie == 0)
         {
             return new(true, 0, null);
@@ -426,25 +438,27 @@ public sealed class DatabaseGate(
     /// <summary>
     /// The ids EF Core recorded, read from the file as it is, as <see cref="Inspect"/> reads the version: as immutable,
     /// so that SQLite makes no <c>-shm</c> or <c>-wal</c> file beside a database it holds. The history is written when a
-    /// database is made or upgraded, each time on a copy closed before it is moved into place, so it is in the file.
+    /// database is made or upgraded, each time on a copy closed before it is moved into place, so it is in the file, but for
+    /// what a <c>-wal</c> file still holds.
     /// </summary>
-    /// <remarks>
-    /// A server that stopped without closing its database leaves a <c>-wal</c> file, whose pages SQLite may have been moving
-    /// into the database: the file alone can then look damaged where the two together are whole. So they are read together,
-    /// for which SQLite needs a <c>-shm</c> file: one that wasn't there is deleted again.
-    /// </remarks>
-    private static string[] RecordedMigrations(string path)
-    {
-        var ahead = new FileInfo(path + "-wal");
-        if (ahead is not { Exists: true, Length: > 0 })
-        {
-            return RecordedMigrations(path, immutable: true);
-        }
+    private static string[] RecordedMigrations(string path) =>
+        HasChanges(path) ? WithChanges(path, RecordedMigrations) : Read(path, immutable: true, RecordedMigrations);
 
+    /// <summary>Whether SQLite's <c>-wal</c> file beside the database holds anything.</summary>
+    private static bool HasChanges(string path) => new FileInfo(path + "-wal") is { Exists: true, Length: > 0 };
+
+    /// <summary>
+    /// Reads the database together with its <c>-wal</c> file. A server that stopped without closing its database leaves one,
+    /// whose pages SQLite may have been moving into the database: the file alone can then look damaged, or of an earlier
+    /// version, where the two together are whole. SQLite needs a <c>-shm</c> file for it: one that wasn't there is deleted
+    /// again.
+    /// </summary>
+    private static T WithChanges<T>(string path, Func<SqliteConnection, T> read)
+    {
         bool shared = File.Exists(path + "-shm");
         try
         {
-            return RecordedMigrations(path, immutable: false);
+            return Read(path, immutable: false, read);
         }
         finally
         {
@@ -455,12 +469,26 @@ public sealed class DatabaseGate(
         }
     }
 
-    private static string[] RecordedMigrations(string path, bool immutable)
+    private static T Read<T>(string path, bool immutable, Func<SqliteConnection, T> read)
     {
         string uri = new Uri(Path.GetFullPath(path)).AbsoluteUri + (immutable ? "?immutable=1" : "");
         using var connection = new SqliteConnection(
             new SqliteConnectionStringBuilder { DataSource = uri, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
         connection.Open();
+        return read(connection);
+    }
+
+    private static (uint SchemaCookie, int Version) Versions(SqliteConnection connection)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT schema_version, user_version FROM pragma_schema_version, pragma_user_version";
+        using var reader = command.ExecuteReader();
+        reader.Read();
+        return ((uint)reader.GetInt64(0), reader.GetInt32(1));
+    }
+
+    private static string[] RecordedMigrations(SqliteConnection connection)
+    {
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = '__EFMigrationsHistory'";
         if (Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
