@@ -1233,6 +1233,17 @@ public sealed class McpServerTests : IAsyncDisposable
             Assert.DoesNotContain(CitedSetup.Said, await setup.ReadAsync(version), StringComparison.Ordinal);
         }
 
+        // Nor does bringing back the copy marked public publish what the other's mark kept.
+        await StoreAsync(first, Visibility.Public, Visibility.Public);
+        await StoreAsync(copy, Visibility.Personal, Visibility.Personal);
+        await setup.RestoreAsync(1);
+        string shown = await setup.App.Client.GetStringAsync(setup.Shown);
+        Assert.DoesNotContain(CitedSetup.Said, shown, StringComparison.Ordinal);
+        await setup.MarkAsync(await setup.CurrentAsync(), "public");
+        shown = await setup.App.Client.GetStringAsync(setup.Shown);
+        Assert.Contains(CitedSetup.Said, shown, StringComparison.Ordinal);
+        Assert.Equal("", JsonSerializer.Deserialize<JsonElement>(shown)[0].GetProperty("passages")[0].GetProperty("text").GetString());
+
         async Task StoreAsync(int section, Visibility visibility, Visibility passage)
         {
             using var scope = setup.App.Services.CreateScope();

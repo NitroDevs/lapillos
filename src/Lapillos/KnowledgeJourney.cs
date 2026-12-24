@@ -536,9 +536,9 @@ public partial class KnowledgeJourney
 
     /// <summary>
     /// Brings back an earlier Version of a Concept's text, and keeps the text it had as an earlier Version in its turn.
-    /// Bringing text back publishes nothing: a Section comes back personal where the one it takes the place of is, and so
-    /// does a Passage the text it replaces keeps personal, with every copy of that Section. Needs the Concept's earlier
-    /// Sections loaded, and all the Passages.
+    /// Bringing text back publishes nothing: a Section comes back personal where it counts as personal now
+    /// (<see cref="SectionMarks"/>) or the one it takes the place of is, and so does a Passage the text it replaces keeps
+    /// personal, with every copy of that Section. Needs the Concept's earlier Sections loaded, and all the Passages.
     /// </summary>
     /// <returns>False when the Concept has no such Version.</returns>
     public bool Restore(Concept concept, int version, DateTime now)
@@ -556,13 +556,20 @@ public partial class KnowledgeJourney
 
         var replaced = concept.Sections.ToList();
         var personal = replaced.Where(s => s.Visibility == Visibility.Personal).Select(s => s.Position).ToHashSet();
+        var marks = SectionMarks.Of(concept);
         SetAside(concept);
         var copies = SectionCopies.Of([.. concept.EarlierSections.Select(s => (s.Id, s.CarriedFromId))]);
         foreach (var section in chosen)
         {
+            bool hidden = personal.Contains(section.Position) || marks.IsPersonal(section.Id);
             foreach (var copy in concept.EarlierSections.Concat(concept.Sections).Where(s => copies.Of(s.Id) == copies.Of(section.Id)))
             {
-                copy.Visibility = personal.Contains(section.Position) ? Visibility.Personal : copy.Visibility;
+                copy.Visibility = hidden ? Visibility.Personal : copy.Visibility;
+                foreach (var passage in copy.Passages.Where(p => marks.IsPersonal(section.Id, p.Number)))
+                {
+                    passage.Visibility = Visibility.Personal;
+                }
+
                 KeepPersonal(replaced, copy.Passages);
             }
 
@@ -1087,8 +1094,12 @@ public class Passage(int number, string title, string? heading, string text, str
     /// </summary>
     public Visibility Visibility { get; set; }
 
-    /// <summary>Whether another Passage is the same text of the same item, wherever it is cited.</summary>
-    public bool IsSame(Passage other) => SourceId == other.SourceId && ItemKey == other.ItemKey && Text == other.Text;
+    /// <summary>
+    /// Whether another Passage is the same text of the same item, wherever it is cited. A Source that gives its items no
+    /// key, as Wikipedia, knows them by title.
+    /// </summary>
+    public bool IsSame(Passage other) =>
+        SourceId == other.SourceId && ItemKey == other.ItemKey && Text == other.Text && (ItemKey is not null || Title == other.Title);
 
     /// <summary>The same Passage under another number, for when two Sources' Passages are given to the model together.</summary>
     public Passage Numbered(int number) => new(number, Title, Heading, Text, Locator, RetrievedAt)

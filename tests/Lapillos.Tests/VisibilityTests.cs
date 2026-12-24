@@ -168,6 +168,21 @@ public sealed class VisibilityTests : IAsyncDisposable
     }
 
     [Fact]
+    public void Passages_are_the_same_when_their_text_is_and_they_are_of_one_item()
+    {
+        static Passage Of(string source, string title, string? key = null, string text = "It cools.") =>
+            new(1, title, null, text, null, DateTime.UnixEpoch) { SourceId = source, ItemKey = key };
+
+        Assert.True(Of("wikipedia", "Lava").IsSame(Of("wikipedia", "Lava")));
+        // Wikipedia's Passages have no key, so their article's title says which item it is.
+        Assert.False(Of("wikipedia", "Lava").IsSame(Of("wikipedia", "Basalt")));
+        Assert.False(Of("wikipedia", "Lava").IsSame(Of("wikipedia", "Lava", text: "It flows.")));
+        // An item with a key is that item whatever it is called now.
+        Assert.True(Of("zotero", "Lava", "K1").IsSame(Of("zotero", "Lava, second edition", "K1")));
+        Assert.False(Of("zotero", "Lava", "K1").IsSame(Of("zotero", "Lava", "K2")));
+    }
+
+    [Fact]
     public void An_import_keeps_visibility_and_the_agent_but_not_who_the_agent_wrote_for()
     {
         var journey = KnowledgeJourney.Start("Lava", People.Owner, DateTime.UtcNow);
