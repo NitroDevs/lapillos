@@ -64,9 +64,7 @@ public class JourneyAsset
     public Section? FromSection { get; set; }
 
     /// <summary>The id of <see cref="FromSection"/>, while it is kept.</summary>
-#pragma warning disable S1144 // EF Core sets it.
-    public int? FromSectionId { get; private set; }
-#pragma warning restore S1144
+    public int? FromSectionId { get; init; }
 
     /// <summary>The Concept whose Section it was copied from, while it is still on the map.</summary>
     public Concept? FromConcept { get; set; }

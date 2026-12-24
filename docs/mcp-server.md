@@ -255,8 +255,11 @@ was found and who wrote that Section. One from a personal Section stays personal
 - **What it answers.** `{ saved, alreadySaved, diagrams, more }`, with one entry for each Diagram, in the order asked: its
   `sectionId`, `at` and `status`, with its `asset` when it was kept now or before. `status` is `saved`, `alreadySaved`
   (kept before: the Asset is the one it became), `stale` (the Section has no such Diagram there now: list again),
-  `notSupported`, `sectionNotFound` or `full` (the journey keeps 50 Assets at most). With `conceptId`, a Diagram whose Section stopped being current, as when the Concept was
-  written again meanwhile, is `stale`.
+  `notSupported`, `sectionNotFound`, `full` (the journey keeps 50 Assets at most) or `locked` (another Person locked the
+  journey just after the request was let in, so nothing new was kept: ask again once it is unlocked). With `conceptId`, a
+  Diagram whose Section stopped being current, as when the Concept was written again meanwhile, is `stale`.
+- **All at once.** The new Diagrams of one request are saved together, so if saving fails, none was kept and asking again
+  is safe.
 - **Asking again.** Keeping the same Diagram again answers `alreadySaved` with the same Asset, so an agent that lost an
   answer just asks again. A Diagram with the same text elsewhere, even in the same Section, is another one.
 - **Across a journey.** Read the map with `get_journey`, then call `list_diagrams` for each Concept with text, choose,

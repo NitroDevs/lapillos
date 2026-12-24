@@ -1,9 +1,11 @@
+using System.Data.Common;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -930,6 +932,147 @@ public sealed class McpServerTests : IAsyncDisposable
             diagrams = new[] { new { sectionId = written, at = 0, text = Flowchart } },
         })));
         Assert.Equal("saved", named.GetProperty("diagrams")[0].GetProperty("status").GetString());
+    }
+
+    /// <summary>A Section's text with this many different Inline Diagrams.</summary>
+    private static string ManyDiagrams(int count) =>
+        string.Join("\n\n", Enumerable.Range(1, count).Select(i => $"```mermaid\nflowchart LR\nA{i} --> B{i}\n```"));
+
+    [Fact]
+    public async Task Keeping_many_Diagrams_reads_no_more_than_keeping_a_few_and_lists_them_in_the_order_of_the_text()
+    {
+        var counted = new Reads();
+        // Nor does any query join several collections into one, which multiplies what it reads.
+        var app = await RunningApp.StartAsync(
+            s => s.ConfigureDbContext<LapillosDb>(o => o.AddInterceptors(counted)
+                .ConfigureWarnings(w => w.Throw(RelationalEventId.MultipleCollectionIncludeWarning))),
+            "--Mcp:Enabled", "true", "--Mcp:Write", "true");
+        apps.Add(app);
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+        var reads = new List<int>();
+        foreach (int count in new[] { 2, AssetLimits.MaxPerJourney })
+        {
+            var (id, root) = await StartAndExploreAsync(app.Client, $"Lava {count}", useZotero: false);
+            await WriteSectionAsync(app, id, root, ManyDiagrams(count));
+            foreach (string status in new[] { "saved", "alreadySaved" })
+            {
+                counted.Since();
+                var kept = Json(await mcp.CallToolAsync("extract_diagrams", Args(new { journeyId = id, conceptId = root })));
+                reads.Add(counted.Since());
+                Assert.Equal(Enumerable.Repeat(status, count), kept.GetProperty("diagrams").EnumerateArray().Select(d => d.GetProperty("status").GetString()));
+            }
+
+            var listed = await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets");
+            Assert.Equal(
+                Enumerable.Range(1, count).Select(i => $"flowchart LR\nA{i} --> B{i}"),
+                listed.EnumerateArray().Select(a => a.GetProperty("text").GetString()));
+        }
+
+        Assert.Equal(reads[..2], reads[2..]);
+    }
+
+    [Fact]
+    public async Task One_request_answers_each_Diagram_in_the_order_asked_and_keeps_one_named_twice_once()
+    {
+        var app = await StartAsync();
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        int section = await WriteSectionAsync(app, id, root, WithDiagrams);
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+        var at = MermaidFences.Find(WithDiagrams).Select(f => f.At).ToList();
+        object timeline = new { sectionId = section, at = at[2], text = Timeline, title = "Eruptions" };
+
+        var kept = Json(await mcp.CallToolAsync("extract_diagrams", Args(new
+        {
+            journeyId = id,
+            diagrams = new object[]
+            {
+                timeline,
+                new { sectionId = section, at = at[1], text = Undrawn },
+                new { sectionId = section, at = at[0], text = Timeline },
+                timeline,
+                new { sectionId = 99999, at = 0, text = Flowchart },
+                new { sectionId = section, at = at[0], text = Flowchart },
+            },
+        })));
+
+        var diagrams = kept.GetProperty("diagrams").EnumerateArray().ToList();
+        Assert.Equal(
+            ["saved", "notSupported", "stale", "alreadySaved", "sectionNotFound", "saved"], diagrams.Select(d => d.GetProperty("status").GetString()));
+        Assert.Equal((2, 1), (kept.GetProperty("saved").GetInt32(), kept.GetProperty("alreadySaved").GetInt32()));
+        Assert.Equal(diagrams[0].GetProperty("asset").GetProperty("id").GetString(), diagrams[3].GetProperty("asset").GetProperty("id").GetString());
+        Assert.Equal(
+            ["Eruptions", diagrams[5].GetProperty("asset").GetProperty("title").GetString()],
+            (await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets")).EnumerateArray().Select(a => a.GetProperty("title").GetString()));
+    }
+
+    [Fact]
+    public async Task A_lock_taken_once_a_request_is_let_in_keeps_nothing_new_and_still_finds_what_was_kept()
+    {
+        var app = await StartSignedInAsync();
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        int section = await WriteSectionAsync(app, id, root, WithDiagrams);
+        var bea = await AddPersonAsync(app, "Bea", "bea@example.com");
+        await ShareAsync(app.Client, id, "edit");
+        var ada = (await GetJsonAsync(app.Client, "/api/me")).GetProperty("id").GetGuid();
+        var at = MermaidFences.Find(WithDiagrams).Select(f => f.At).ToList();
+        DiagramOccurrence first = new(section, at[0], Flowchart), last = new(section, at[2], Timeline);
+        using var scope = app.Services.CreateScope();
+        var writer = scope.ServiceProvider.GetRequiredService<JourneyWriter>();
+        async Task<IEnumerable<ExtractionChange>> KeepAsync(bool heedLock, params DiagramOccurrence[] wanted) =>
+            (await writer.ExtractDiagramsAsync(Guid.Parse(id), ada, "Ada", wanted, null, heedLock)).Select(r => r.Change);
+        Assert.Equal([ExtractionChange.Created], await KeepAsync(true, first));
+
+        // Asked of the writer directly, as the request's own check would refuse it before it came here.
+        Assert.Equal(HttpStatusCode.OK, (await bea.PutAsync($"/api/journeys/{id}/lock", null)).StatusCode);
+        Assert.Equal([ExtractionChange.Existing, ExtractionChange.Locked], await KeepAsync(true, first, last));
+        Assert.Equal(1, (await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets")).GetArrayLength());
+
+        // The Person's own lock stops nothing, and neither does another's stop writing that was under way.
+        Assert.Equal(HttpStatusCode.NoContent, (await bea.DeleteAsync($"/api/journeys/{id}/lock")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await app.Client.PutAsync($"/api/journeys/{id}/lock", null)).StatusCode);
+        Assert.Equal([ExtractionChange.Created], await KeepAsync(true, last));
+        int more = await WriteSectionAsync(app, id, root, $"More.\n\n{WithDiagrams}");
+        Assert.Equal(HttpStatusCode.NoContent, (await app.Client.DeleteAsync($"/api/journeys/{id}/lock")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await bea.PutAsync($"/api/journeys/{id}/lock", null)).StatusCode);
+        Assert.Equal([ExtractionChange.Created], await KeepAsync(false, new DiagramOccurrence(more, at[0] + "More.\n\n".Length, Flowchart)));
+    }
+
+    [Fact]
+    public async Task A_request_for_more_Diagrams_than_there_is_room_for_keeps_the_first_that_fit()
+    {
+        var app = await StartAsync();
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        await WriteSectionAsync(app, id, root, ManyDiagrams(5));
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+        for (int i = 0; i < AssetLimits.MaxPerJourney - 3; i++)
+        {
+            Json(await mcp.CallToolAsync("add_image", Args(new { journeyId = id, title = $"Lava {i}", data = Convert.ToBase64String(Images.Png) })));
+        }
+
+        var kept = Json(await mcp.CallToolAsync("extract_diagrams", Args(new { journeyId = id, conceptId = root })));
+
+        Assert.Equal(["saved", "saved", "saved", "full", "full"], kept.GetProperty("diagrams").EnumerateArray().Select(d => d.GetProperty("status").GetString()));
+        Assert.Equal(AssetLimits.MaxPerJourney, (await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets")).GetArrayLength());
+    }
+
+    /// <summary>Counts what the server reads from its database, which grows with a batch when each item is looked up alone.</summary>
+    private sealed class Reads : DbCommandInterceptor
+    {
+        private int count;
+
+        /// <summary>How many since this was last asked.</summary>
+        public int Since() => Interlocked.Exchange(ref count, 0);
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.StartsWith("SELECT", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref count);
+            }
+
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
     }
 
     [Fact]

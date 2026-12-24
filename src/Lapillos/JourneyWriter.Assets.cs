@@ -89,6 +89,8 @@ public enum ExtractionChange
     NotSupported,
     /// <summary>The journey, or the server, keeps as many Assets as it may.</summary>
     Full,
+    /// <summary>Another Person locked the journey after the request was let in, so nothing new is kept.</summary>
+    Locked,
 }
 
 /// <param name="Asset">The Asset kept, new or found, with the Concepts it supports.</param>
@@ -137,7 +139,7 @@ public partial class JourneyWriter
                 return new(AssetChange.ConceptNotFound);
             }
 
-            if (!await RoomForAsync(db, journeyId, added.Bytes.Length, ct))
+            if (!(await RoomAsync(db, journeyId, ct)).Take(added.Bytes.Length))
             {
                 return new(AssetChange.Full);
             }
@@ -183,204 +185,42 @@ public partial class JourneyWriter
     }
 
     /// <summary>
-    /// Keeps an Inline Diagram from a stored Section as a Diagram Asset of the journey, linked with the Section's Concept
-    /// (ADR 0024). The Section is read here, not taken from the request, and stays as it was: no Version is made and no model
-    /// is asked. Keeping the same occurrence again finds the Asset it became, while that Asset is kept and the Section is too;
-    /// an identical fence elsewhere is another occurrence. The caller checks that the Person may change the journey.
-    /// </summary>
-    public async Task<ExtractionResult> ExtractDiagramAsync(
-        Guid journeyId, Guid personId, string? reader, DiagramOccurrence wanted, string? agent = null, CancellationToken ct = default)
-    {
-        // The Section's text is read and searched before the lock is taken, so that a long one holds up no other change, and
-        // read again under it, so that what is kept is what is there.
-        string scanned;
-        MermaidFence? fence;
-        await using (var reading = scopes.CreateAsyncScope())
-        {
-            if (await SectionTextAsync(reading.ServiceProvider.GetRequiredService<LapillosDb>(), journeyId, wanted.SectionId, ct) is not { } text)
-            {
-                return new(ExtractionChange.SectionNotFound);
-            }
-
-            scanned = text;
-            fence = MermaidFences.Find(text, ct).FirstOrDefault(f => f.At == wanted.At);
-        }
-
-        if (fence is null || !string.Equals(fence.Text, wanted.Text, StringComparison.Ordinal))
-        {
-            return new(ExtractionChange.Stale);
-        }
-
-        if (!Keepable(fence.Text))
-        {
-            return new(ExtractionChange.NotSupported);
-        }
-
-        await changing.WaitAsync(ct);
-        try
-        {
-            await using var scope = scopes.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
-            if (await db.Journeys.SingleOrDefaultAsync(j => j.Id == journeyId, ct) is not { } journey)
-            {
-                return new(ExtractionChange.SectionNotFound);
-            }
-
-            var concept = await db.Journeys.Where(j => j.Id == journeyId).SelectMany(j => j.Concepts)
-                .Where(c => c.Sections.Any(s => s.Id == wanted.SectionId) || c.EarlierSections.Any(s => s.Id == wanted.SectionId))
-                .SingleOrDefaultAsync(ct);
-            if (concept is null)
-            {
-                return new(ExtractionChange.SectionNotFound);
-            }
-
-            // Text read as current may have become an earlier Version's since, as when the Concept was written again.
-            if (wanted.CurrentOnly && !await db.Set<Concept>().Where(c => c.Id == concept.Id).SelectMany(c => c.Sections).AnyAsync(s => s.Id == wanted.SectionId, ct))
-            {
-                return new(ExtractionChange.Stale);
-            }
-
-            var section = await db.Set<Section>().SingleAsync(s => s.Id == wanted.SectionId, ct);
-            if (!string.Equals(section.Text, scanned, StringComparison.Ordinal))
-            {
-                return new(ExtractionChange.Stale);
-            }
-
-            string hash = AssetStore.Hash(System.Text.Encoding.UTF8.GetBytes(fence.Text));
-            // The same Section carried unchanged into other Versions holds the same occurrence (issue 91).
-            var copies = (await SectionCopies.OfConceptAsync(db, concept.Id, ct)).With(section.Id);
-            var kept = await db.Assets.Where(a => a.JourneyId == journeyId && a.Kind == AssetKind.Diagram
-                    && a.FromSectionId != null && copies.Contains(a.FromSectionId.Value) && a.Derivation!.At == fence.At && a.Sha256 == hash)
-                .OrderBy(a => a.AddedAt).ThenBy(a => a.Id).Select(a => a.Id).FirstOrDefaultAsync(ct);
-            if (kept != Guid.Empty)
-            {
-                return new(ExtractionChange.Existing, await FindAssetAsync(db, journeyId, kept));
-            }
-
-            var now = clock.GetUtcNow().UtcDateTime;
-            int size = System.Text.Encoding.UTF8.GetByteCount(fence.Text);
-            if (!await RoomForAsync(db, journeyId, size, ct))
-            {
-                return new(ExtractionChange.Full);
-            }
-
-            var asset = new JourneyAsset
-            {
-                JourneyId = journeyId,
-                Kind = AssetKind.Diagram,
-                Origin = AssetOrigin.Extraction,
-                Title = wanted.Title ?? DiagramTitles.Of(fence.Text, concept.Name),
-                MediaType = DiagramTitles.MediaType,
-                Size = size,
-                Sha256 = hash,
-                Text = fence.Text,
-                // Copied material isn't published by being copied: it starts personal, as supplied material does.
-                Visibility = Visibility.Personal,
-                PersonId = personId,
-                Reader = reader,
-                AgentName = agent,
-                AddedAt = now,
-                FromSection = section,
-                FromConcept = concept,
-                Derivation = new(
-                    concept.Name, fence.At, section.Version, section.Model, section.Provider, section.Agent?.Name, section.WrittenAt,
-                    section.Visibility == Visibility.Personal),
-                Associations = [new Association { Concept = concept, CreatedAt = now }],
-            };
-            db.Assets.Add(asset);
-            journey.Changed(now);
-            await db.SaveChangesAsync(ct);
-            return new(ExtractionChange.Created, asset);
-        }
-        finally
-        {
-            changing.Release();
-        }
-    }
-
-    /// <summary>
     /// Whether an Inline Diagram can be kept as an Asset: the app draws it, and it is within the limit as it stands, before its
     /// line endings are read, as an import checks it.
     /// </summary>
     public static bool Keepable(string text) =>
         text.Length <= AssetLimits.MaxDiagramText && Diagrams.Supported(text.ReplaceLineEndings("\n"));
 
-    /// <summary>
-    /// After new writing is saved, keeps each Inline Diagram that can be kept in these Sections as a Diagram Asset, when the
-    /// Person who wrote them, or whose agent did, has turned on <see cref="Person.AutomaticDiagramExtraction"/> (issue 58).
-    /// It is the same operation as Save as Asset, with no Model Call and no new Version. A Section that other writing has
-    /// since carried into an earlier Version is still kept from, as it was new writing when it was written. The writing stays as it is whatever happens here: a failure, or a journey that keeps as many
-    /// Assets as it may, is logged and stops it, and each Diagram can still be kept by hand.
-    /// </summary>
-    /// <param name="personId">Who wrote the Sections, or whose agent did: their own choice applies, never the owner's.</param>
-    /// <param name="agent">The agent's token that wrote them, when one did.</param>
-    internal async Task KeepWrittenDiagramsAsync(Guid journeyId, Guid personId, IReadOnlyList<int> sectionIds, string? agent = null)
-    {
-        if (sectionIds.Count == 0)
-        {
-            return;
-        }
-
-        try
-        {
-            string? reader;
-            Dictionary<int, string> texts;
-            await using (var scope = scopes.CreateAsyncScope())
-            {
-                var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
-                var person = await db.People.AsNoTracking().Where(p => p.Id == personId)
-                    .Select(p => new { p.AutomaticDiagramExtraction, p.Name }).FirstOrDefaultAsync();
-                if (person is not { AutomaticDiagramExtraction: true })
-                {
-                    return;
-                }
-
-                reader = Readers.Tidy(person.Name);
-                texts = await db.Set<Section>().AsNoTracking().Where(s => sectionIds.Contains(s.Id))
-                    .ToDictionaryAsync(s => s.Id, s => s.Text);
-            }
-
-            foreach (int sectionId in sectionIds)
-            {
-                if (!texts.TryGetValue(sectionId, out string? text))
-                {
-                    continue;
-                }
-
-                foreach (var fence in MermaidFences.Find(text).Where(f => Keepable(f.Text)))
-                {
-                    var result = await ExtractDiagramAsync(journeyId, personId, reader, new(sectionId, fence.At, fence.Text), agent);
-                    if (result.Change == ExtractionChange.Full)
-                    {
-                        log.LogInformation("The journey {Journey} keeps as many Assets as it may, so new Diagrams weren't kept automatically", journeyId);
-                        return;
-                    }
-                }
-            }
-        }
-        catch (Exception e)
-        {
-            // What was written is saved already, and stays.
-            log.LogWarning(e, "Diagrams in new writing in the journey {Journey} couldn't be kept automatically", journeyId);
-        }
-    }
-
-    /// <summary>The text of a Section of the journey, current or of an earlier Version, or nothing when it has no such Section.</summary>
-    private static async Task<string?> SectionTextAsync(LapillosDb db, Guid journeyId, int sectionId, CancellationToken ct)
-    {
-        var concepts = db.Journeys.Where(j => j.Id == journeyId).SelectMany(j => j.Concepts);
-        return await concepts.SelectMany(c => c.Sections).Where(s => s.Id == sectionId).Select(s => s.Text).FirstOrDefaultAsync(ct)
-            ?? await concepts.SelectMany(c => c.EarlierSections).Where(s => s.Id == sectionId).Select(s => s.Text).FirstOrDefaultAsync(ct);
-    }
-
-    /// <summary>Whether the journey, and the server, have room for another Asset of this many bytes.</summary>
-    private async Task<bool> RoomForAsync(LapillosDb db, Guid journeyId, long bytes, CancellationToken ct)
+    /// <summary>What room the journey, and the server, have for more Assets.</summary>
+    private async Task<AssetRoom> RoomAsync(LapillosDb db, Guid journeyId, CancellationToken ct)
     {
         var kept = await db.Assets.Where(a => a.JourneyId == journeyId).GroupBy(_ => 1)
             .Select(g => new { Count = g.Count(), Bytes = g.Sum(a => a.Size) }).SingleOrDefaultAsync(ct);
         long all = await KeptAssetBytesAsync(db, assets, ct);
-        return (kept?.Count ?? 0) < AssetLimits.MaxPerJourney && (kept?.Bytes ?? 0) + bytes <= AssetLimits.MaxJourneyBytes
-            && all + bytes <= (assets?.TotalBytes ?? (AssetSettings.DefaultTotalMegabytes * 1024L * 1024));
+        return new(
+            AssetLimits.MaxPerJourney - (kept?.Count ?? 0), AssetLimits.MaxJourneyBytes - (kept?.Bytes ?? 0),
+            (assets?.TotalBytes ?? (AssetSettings.DefaultTotalMegabytes * 1024L * 1024)) - all);
+    }
+
+    /// <summary>
+    /// The room left for Assets, worked out once and shared by every Asset of one change. It is good only under the
+    /// writer's lock it was worked out under, as another change may use the same room.
+    /// </summary>
+    private sealed class AssetRoom(int count, long journeyBytes, long serverBytes)
+    {
+        /// <summary>Takes room for another Asset of this many bytes, or nothing when there isn't enough.</summary>
+        public bool Take(long bytes)
+        {
+            if (count < 1 || bytes > journeyBytes || bytes > serverBytes)
+            {
+                return false;
+            }
+
+            count--;
+            journeyBytes -= bytes;
+            serverBytes -= bytes;
+            return true;
+        }
     }
 
     /// <summary>
