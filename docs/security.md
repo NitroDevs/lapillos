@@ -28,10 +28,31 @@ accepts once. A session can add a passkey only in its first 10 minutes, so that 
 See [Sign-in and sharing](sign-in-and-sharing.md#passkeys).
 
 Public links are the one way in without signing in: `GET` only, under `/api/public`, for the journey whose 256-bit
-token is in the address, with personal Sources' text left out, no names, and no call to the AI. They have their own
-limit per client, are never kept by shared caches (browsers ask again each load, by ETag) or indexed, and send no `Referer` on. With Access on, the server lets through
-only those paths and the web app's own files without a token. See
-[Sign-in and sharing](sign-in-and-sharing.md#public-links).
+token is in the address, with personal text left out, no names, and no call to the AI. They have their own limit per
+client, and another for Assets' files, are never kept by shared caches (browsers ask again each load, by ETag) or
+indexed, and send no `Referer` on. With Access on, the server lets through only those paths and the web app's own files
+without a token. See [Sign-in and sharing](sign-in-and-sharing.md#public-links).
+
+The limits per client tell visitors apart only through a Cloudflare Tunnel or on the server's own port. Behind Fly's proxy
+every request comes from the proxy's address, so everyone shares each limit.
+
+## Personal and public text
+
+A Section, a Passage or an Asset marked personal, and every Passage from a personal Source, stays out of a public link, an
+export without personal text and what an agent reads through a token that doesn't include it. Only the journey's owner
+decides what a public link shows, in the app or through their own agent.
+
+- **The mark follows the text.** A Section carried unchanged into another Version has one mark in all of them, and
+  bringing back an earlier Version publishes nothing that was personal.
+- **Assets start personal**, whoever supplies them. A Diagram copied from a personal Section can be made public only while
+  that Section is in its Concept's current text and public. After that the two have marks of their own: hiding the
+  Section again doesn't hide the Diagram.
+- **What a mark can't do.** The AI's text may say in other words what a personal Passage said. The app says so where a
+  public link is turned on.
+- **People who may read a shared journey** see its personal text in the app, as it is shared with them. The mark is for a
+  public link, exports and agents.
+
+A Person's overview counts only what is their own, and is given to nobody else.
 
 ## Text from outside
 
@@ -47,6 +68,35 @@ What reaches the map is kept short: a topic name is one line of at most 60 chara
 for the one a journey starts with), a reason at most 80, a summary at most 160 and a Cross-link's label at most 60.
 The model's names that break these are left out, and an imported journey that breaks them is refused, saying which.
 
+## Files from outside
+
+Readers and agents can keep images and PDFs with a journey, as [Assets](using-the-app.md#assets), and an imported journey
+can carry them. The server treats each as something a stranger made:
+
+- **By its bytes.** It takes JPEG, PNG, GIF, WebP and PDF for what their bytes say they are, whatever the name or type
+  says, and refuses anything else, SVG and HTML included. An image is measured, never drawn, and is at most 16,384 pixels
+  a side and 50 million in all.
+- **A PDF is followed, not run.** The server reads its cross-reference tables as far as its catalogue, to refuse one
+  that is damaged or encrypted. The numbers and entries it follows, and what it unpacks, are held to limits, so that a
+  small file can't cost much time or memory. It isn't checked for viruses or for scripts of its own.
+- **Limits.** 5 MB a file, 50 Assets and 12 MB a journey, and `Assets:TotalMegabytes` (200) for the server.
+- **Kept apart.** Files are stored under ids the server makes, in a folder beside the database, never under a name
+  someone gave.
+- **Sent so that it can't act as the app.** A file goes out with the type its bytes had, `X-Content-Type-Options: nosniff`
+  and a content security policy of `default-src 'none'; sandbox`, to those who may read the journey, or on its public
+  link once it is public.
+
+An imported journey is at most 20 MB, is checked whole before anything is saved, and gets ids of its own. A file it only
+names by reference is read only where the Person who imports it may read it.
+
+## Diagrams
+
+The server draws a Diagram only when its text is a simple flowchart, sequence diagram or timeline of at most 4,000
+characters, with no configuration, address, markup or styling. The renderer is another project's code, so it runs in a
+process of its own, without the server's keys and settings, for at most 5 seconds and in 64 MB of memory, two at a time.
+What it draws is used only if it holds nothing but plain shapes and text, and the web app shows it as an image, in which
+no script runs.
+
 ## Agents
 
 `/mcp` is off unless `Mcp:Enabled` is on. Each call needs an agent token, which the server keeps only as a hash, and is
@@ -54,9 +104,12 @@ its Person's, with their rules: 404 for journeys they can't read, 403 on one sha
 lock. It refuses plain HTTP unless the app is local or `SignIn:AllowHttp` is on, a request with an `Origin` other than
 the app's, so that a page can't use a token it found, and more than `Mcp:PerToken:PerMinute` calls a minute. Writing
 needs a write token and `Mcp:Write`. What agents read leaves personal text out unless the token was made to include it,
-and what they write is checked as an import is. With `Mcp:Sources`, agents also search the Sources the app holds, as
-their Person may in the app: personal ones only with a token that includes personal text, never with a Source's key,
-token, path or address, and within each Source's agent searches a minute. See [Lapillos as an MCP server](mcp-server.md).
+and what they write is checked as an import is. An agent can change only what an agent wrote for the same Person, and
+can make public what is personal only for the journey's owner, through a token that includes personal text. Calls that
+send or ask for a whole file take turns, two at a time for all tokens, as each holds the file several times over in
+memory. With `Mcp:Sources`, agents also search the Sources the app holds, as their Person may in the app: personal ones
+only with a token that includes personal text, never with a Source's key, token, path or address, and within each
+Source's agent searches a minute. See [Lapillos as an MCP server](mcp-server.md).
 
 ## Content security policy
 
@@ -133,6 +186,13 @@ out who does. Asking is limited per address, per client and per day for the whol
 someone's inbox or use up the sending account. The client is `CF-Connecting-IP` only when the request reached the
 server from this computer, as `cloudflared`'s do in the container, so nobody else can set it to dodge the limit. The
 SMTP password is a secret, kept as the keys are.
+
+## Copies of the database
+
+An admin can download a copy of the whole database, and the server can send one to your own storage each day, as in
+[Copies of the database](backups.md). A copy holds every Person's name and email address, every journey, private ones
+too, and the addresses of the public links that are on. Agent tokens are in it only as hashes. Anyone who has a copy can
+read all of that, so keep it as carefully as the server. The log says which admin downloaded one.
 
 ## Deleting the database
 
