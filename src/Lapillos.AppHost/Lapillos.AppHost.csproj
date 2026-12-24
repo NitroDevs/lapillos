@@ -9,6 +9,8 @@
     <PackageReference Include="Aspire.Hosting.AppHost" />
     <PackageReference Include="Aspire.Hosting.Dotnet" />
     <PackageReference Include="Aspire.Hosting.JavaScript" />
+    <!-- Not used here: raises the version Aspire asks for. See Directory.Packages.props. -->
+    <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 
 </Project>

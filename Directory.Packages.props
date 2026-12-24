@@ -38,6 +38,9 @@
     <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.1" />
     <PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.1" />
     <PackageVersion Include="Aspire.Hosting.JavaScript" Version="17.0.1" />
+    <!-- Aspire asks for YamlDotNet 18.1.0, which has a known vulnerability, so the AppHost asks for the fixed version
+         instead. Remove once Aspire asks for a fixed one. -->
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 
   <!-- The tests. -->
