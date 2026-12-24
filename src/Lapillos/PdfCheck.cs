@@ -598,7 +598,8 @@ public static class PdfCheck
         /// <summary>Checks that a run of objects has only numbers an object may have.</summary>
         private static void Numbered(long start, long count)
         {
-            if (start is < 0 or > MaxObject || count < 0 || start + count - 1 > MaxObject)
+            // Compared without adding, as a file can give a count that a sum would wrap round.
+            if (start is < 0 or > MaxObject || count < 0 || count > MaxObject - start + 1)
             {
                 throw new FormatException();
             }

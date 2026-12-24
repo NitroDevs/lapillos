@@ -66,6 +66,7 @@ public sealed class PdfCheckTests
         "a root in a stream that isn't the catalogue", "an index past the size", "a stream that unpacks to far more",
         "a catalogue with no end", "a section stream with no end", "a catalogue of another generation",
         "a catalogue of very many values", "a table's object past the highest number", "a stream's object past the highest number",
+        "a stream's count that no sum can hold",
         "a stream packed with a dictionary of its own",
     ];
 
@@ -100,7 +101,8 @@ public sealed class PdfCheckTests
             "a section stream with no end" => Without(Pdfs.Compressed(), "endstream\nendobj\nstartxref", "endstream\n%ndobj\nstartxref"),
             "a table's object past the highest number" => Without(Pdfs.Plain(padding: 20), "trailer\n<<",
                 "8388608 1\n0000000016 00000 n \ntrailer\n<<", sameLength: false),
-            "a stream's object past the highest number" => Pdfs.Compressed(index: "[0 4 8388608 1]", size: 9_000_000),
+            "a stream's object past the highest number" => Pdfs.Compressed(index: "[0 5 8388608 1]", size: 9_000_000),
+            "a stream's count that no sum can hold" => Pdfs.Compressed(index: "[2 9223372036854775807]", size: int.MaxValue),
             "a stream packed with a dictionary of its own" => PresetDictionary(),
             _ => throw new ArgumentOutOfRangeException(nameof(how)),
         };
@@ -119,11 +121,16 @@ public sealed class PdfCheckTests
     public void A_PDF_that_lists_very_many_objects_is_checked_in_little_memory()
     {
         // One byte for each object, all at offset 16, which pack to almost nothing.
-        byte[] pdf = Pdfs.Listing(290_000);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        Assert.Equal(PdfProblem.Malformed, PdfCheck.Read(pdf)!.Problem);
-        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 20 * 1024 * 1024);
-        Assert.Equal(PdfProblem.Malformed, PdfCheck.Read(Pdfs.Listing(310_000))!.Problem);
+        Assert.InRange(MemoryToCheck(Pdfs.Listing(290_000)), 0, 20 * 1024 * 1024);
+        // One that lists more than is taken is refused before any of them is read.
+        Assert.InRange(MemoryToCheck(Pdfs.Listing(310_000)), 0, 100 * 1024);
+
+        static long MemoryToCheck(byte[] pdf)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            Assert.Equal(PdfProblem.Malformed, PdfCheck.Read(pdf)!.Problem);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
     }
 
     // The page tree (issue 99).
