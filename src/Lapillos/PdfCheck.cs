@@ -42,7 +42,13 @@ public static class PdfCheck
     private const int MaxValues = 100_000;
 
     /// <summary>The most cross-reference entries and object-stream objects read for one PDF, together.</summary>
-    private const long MaxEntries = 600_000;
+    private const long MaxEntries = 300_000;
+
+    /// <summary>
+    /// The highest number an object may have, as PDF's own limits say. Numbers this small also spread evenly in the
+    /// tables they are looked up in, whichever ones a file chooses.
+    /// </summary>
+    private const long MaxObject = 8_388_607;
 
     /// <summary>Whether the bytes begin as a PDF does, so that they are checked as one rather than as an image.</summary>
     public static bool Claims(ReadOnlySpan<byte> bytes) => bytes.StartsWith("%PDF-"u8);
@@ -59,8 +65,9 @@ public static class PdfCheck
         {
             return new(Problem(bytes.ToArray()));
         }
+        // An IOException is zlib's, for a stream it can't unpack: nothing else here reads or writes.
         catch (Exception e) when (e is FormatException or InvalidDataException or OverflowException or ArgumentException
-            or IndexOutOfRangeException or InvalidCastException)
+            or IndexOutOfRangeException or InvalidCastException or IOException)
         {
             return new(PdfProblem.Malformed);
         }
@@ -137,7 +144,14 @@ public static class PdfCheck
     }
 
     /// <summary>What a cross-reference section says of an object: free, at an offset, or kept in an object stream.</summary>
-    private readonly record struct Entry(bool Free, long Offset, long Stream, long Index, long Generation = 0);
+    /// <remarks>Kept small, as a small file can list very many: offsets and objects are held to what fits.</remarks>
+    private readonly record struct Entry(int Offset, int Stream = 0, int Index = 0, int Generation = 0)
+    {
+        public static Entry None { get; } = new(0);
+
+        /// <summary>Neither at an offset nor in a stream.</summary>
+        public bool Free => Offset == 0 && Stream == 0;
+    }
 
     /// <summary>
     /// A PDF being followed: the objects its sections place, newest first, and the budgets that keep a small file from
@@ -145,7 +159,7 @@ public static class PdfCheck
     /// </summary>
     private sealed class Structure(byte[] bytes, int startxref)
     {
-        private readonly Dictionary<long, Entry> objects = [];
+        private readonly Dictionary<int, Entry> objects = [];
         private readonly Budget values = new();
         private long entries;
         private long decoded;
@@ -156,27 +170,20 @@ public static class PdfCheck
         /// </summary>
         public Dictionary<string, object> Section(long at)
         {
-            var found = new Dictionary<long, Entry>();
-            var trailer = ReadSection(at, found);
+            // A plain table's entries wait until the section beside it has been read. A compressed one's go straight in.
+            var table = new Dictionary<int, Entry>();
+            var trailer = ReadSection(at, table);
             if (trailer.ContainsKey("XRefStm"))
             {
-                var stream = new Dictionary<long, Entry>();
-                var beside = ReadSection(trailer["XRefStm"] is long offset ? offset : throw new FormatException(), stream, compressedOnly: true);
+                var beside = ReadSection(trailer["XRefStm"] is long offset ? offset : throw new FormatException(), null);
                 // Encryption said in either trailer counts.
                 if (beside.TryGetValue("Encrypt", out object? encrypt))
                 {
                     trailer.TryAdd("Encrypt", encrypt);
                 }
-
-                foreach (var (number, entry) in found)
-                {
-                    stream.TryAdd(number, entry);
-                }
-
-                found = stream;
             }
 
-            foreach (var (number, entry) in found)
+            foreach (var (number, entry) in table)
             {
                 objects.TryAdd(number, entry);
             }
@@ -184,7 +191,8 @@ public static class PdfCheck
             return trailer;
         }
 
-        private Dictionary<string, object> ReadSection(long at, Dictionary<long, Entry> found, bool compressedOnly = false)
+        /// <param name="table">Where a plain table's entries go, or nothing when only a compressed section will do.</param>
+        private Dictionary<string, object> ReadSection(long at, Dictionary<int, Entry>? table)
         {
             if (at < 8 || at >= startxref)
             {
@@ -192,9 +200,9 @@ public static class PdfCheck
             }
 
             var reader = new Reader(bytes, (int)at, values);
-            if (!compressedOnly && reader.Keyword("xref"u8))
+            if (table is not null && reader.Keyword("xref"u8))
             {
-                return Table(reader, found);
+                return Table(reader, table);
             }
 
             // A compressed section: an object whose dictionary is the trailer, and whose stream lists the objects.
@@ -207,12 +215,12 @@ public static class PdfCheck
                 throw new FormatException();
             }
 
-            Compressed(reader, trailer, found);
+            Compressed(reader, trailer);
             return reader.Keyword("endobj"u8) ? trailer : throw new FormatException();
         }
 
         /// <summary>A plain table: subsections of fixed-width entries, then the word trailer and its dictionary.</summary>
-        private Dictionary<string, object> Table(Reader reader, Dictionary<long, Entry> found)
+        private Dictionary<string, object> Table(Reader reader, Dictionary<int, Entry> found)
         {
             while (true)
             {
@@ -225,8 +233,9 @@ public static class PdfCheck
 
                 long start = reader.Integer(), count = reader.Integer();
                 Count(count);
+                Numbered(start, count);
                 reader.Line();
-                for (long number = start; number < start + count; number++)
+                for (int number = (int)start; number < start + count; number++)
                 {
                     // Ten digits of offset, five of generation, then n or f: 18 bytes and an end of line of one or two.
                     long offset = reader.Digits(10);
@@ -240,7 +249,7 @@ public static class PdfCheck
                     }
 
                     reader.EndOfEntry();
-                    found.TryAdd(number, kind == 'f' ? new(true, 0, 0, 0) : new(false, InFile(offset), 0, 0, generation));
+                    found.TryAdd(number, kind == 'f' ? Entry.None : new(InFile(offset), Generation: (int)generation));
                 }
             }
         }
@@ -249,7 +258,7 @@ public static class PdfCheck
         /// A compressed section's stream: rows of fields as wide as <c>/W</c> says, for the objects <c>/Index</c> names,
         /// all below <c>/Size</c>.
         /// </summary>
-        private void Compressed(Reader reader, Dictionary<string, object> trailer, Dictionary<long, Entry> found)
+        private void Compressed(Reader reader, Dictionary<string, object> trailer)
         {
             if (trailer.GetValueOrDefault("W") is not List<object> { Count: 3 } w || w.Any(f => f is not long)
                 || trailer.GetValueOrDefault("Size") is not long size || size < 1
@@ -272,6 +281,11 @@ public static class PdfCheck
                 throw new FormatException();
             }
 
+            foreach (long[] pair in index.Chunk(2))
+            {
+                Numbered(pair[0], pair[1]);
+            }
+
             long rows = index.Chunk(2).Sum(p => p[1]);
             Count(rows);
             int row = widths.Sum();
@@ -281,19 +295,20 @@ public static class PdfCheck
                 throw new FormatException();
             }
 
+            objects.EnsureCapacity(objects.Count + (int)rows);
             int at = 0;
             foreach (long[] pair in index.Chunk(2))
             {
-                for (long number = pair[0]; number < pair[0] + pair[1]; number++)
+                for (int number = (int)pair[0]; number < pair[0] + pair[1]; number++)
                 {
                     long kind = widths[0] == 0 ? 1 : Field(data, ref at, widths[0]);
                     long second = Field(data, ref at, widths[1]);
                     long third = Field(data, ref at, widths[2]);
-                    found.TryAdd(number, kind switch
+                    objects.TryAdd(number, kind switch
                     {
-                        0 => new(true, 0, 0, 0),
-                        1 => new(false, InFile(second), 0, 0, third),
-                        2 => new(false, 0, second, third),
+                        0 => Entry.None,
+                        1 => new(InFile(second), Generation: Small(third)),
+                        2 => new(0, Small(second), Small(third)),
                         _ => throw new FormatException(),
                     });
                 }
@@ -314,7 +329,7 @@ public static class PdfCheck
         /// <summary>The dictionary an indirect reference points to, wherever its section placed it, or nothing.</summary>
         public Dictionary<string, object>? Resolve(Ref reference)
         {
-            if (!objects.TryGetValue(reference.Number, out var entry) || entry.Free)
+            if (!Find(reference.Number, out var entry) || entry.Free)
             {
                 return null;
             }
@@ -326,7 +341,7 @@ public static class PdfCheck
                     return null;
                 }
 
-                var reader = new Reader(bytes, (int)entry.Offset, values);
+                var reader = new Reader(bytes, entry.Offset, values);
                 // The whole object, to its end: a dictionary standing alone, as a catalogue and a page tree do.
                 return reader.Integer() == reference.Number && reader.Integer() == reference.Generation && reader.Keyword("obj"u8)
                     && reader.Value(0) is Dictionary<string, object> found && reader.Keyword("endobj"u8)
@@ -336,12 +351,12 @@ public static class PdfCheck
 
             // Kept in an object stream, itself an object in the file: its header pairs each object's number with
             // where it starts after /First.
-            if (reference.Generation != 0 || !objects.TryGetValue(entry.Stream, out var holder) || holder.Free || holder.Offset == 0)
+            if (reference.Generation != 0 || !Find(entry.Stream, out var holder) || holder.Offset == 0)
             {
                 return null;
             }
 
-            var stream = new Reader(bytes, (int)holder.Offset, values);
+            var stream = new Reader(bytes, holder.Offset, values);
             if (stream.Integer() != entry.Stream || stream.Integer() < 0 || !stream.Keyword("obj"u8)
                 || stream.Value(0) is not Dictionary<string, object> dictionary
                 || dictionary.GetValueOrDefault("Type") is not Name { Text: "ObjStm" }
@@ -384,13 +399,13 @@ public static class PdfCheck
                 return direct;
             }
 
-            if (value is not Ref reference || !objects.TryGetValue(reference.Number, out var entry) || entry.Free || entry.Offset == 0
+            if (value is not Ref reference || !Find(reference.Number, out var entry) || entry.Offset == 0
                 || entry.Generation != reference.Generation)
             {
                 return null;
             }
 
-            var reader = new Reader(bytes, (int)entry.Offset, values);
+            var reader = new Reader(bytes, entry.Offset, values);
             return reader.Integer() == reference.Number && reader.Integer() == reference.Generation && reader.Keyword("obj"u8)
                 && reader.Value(0) is long length && reader.Keyword("endobj"u8)
                 ? length
@@ -453,7 +468,26 @@ public static class PdfCheck
             }
         }
 
-        private long InFile(long offset) => offset is >= 8 && offset < startxref ? offset : throw new FormatException();
+        /// <summary>Checks that a run of objects has only numbers an object may have.</summary>
+        private static void Numbered(long start, long count)
+        {
+            // Compared without adding, as a file can give a count that a sum would wrap round.
+            if (start is < 0 or > MaxObject || count < 0 || count > MaxObject - start + 1)
+            {
+                throw new FormatException();
+            }
+        }
+
+        private bool Find(long number, out Entry entry)
+        {
+            entry = Entry.None;
+            return number is >= 0 and <= MaxObject && objects.TryGetValue((int)number, out entry);
+        }
+
+        /// <summary>A generation, a stream's number or a place in it: no larger than an object's number may be.</summary>
+        private static int Small(long value) => value is >= 0 and <= MaxObject ? (int)value : throw new FormatException();
+
+        private int InFile(long offset) => offset is >= 8 && offset < startxref ? (int)offset : throw new FormatException();
 
         private static byte[] Inflate(byte[] data, long most)
         {
