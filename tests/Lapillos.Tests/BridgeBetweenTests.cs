@@ -338,6 +338,39 @@ public sealed class BridgeBetweenTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
     }
 
+    [Theory]
+    [InlineData("?personalText=false", false)]
+    [InlineData("?personalText=false", true)]
+    [InlineData("?for=repository", false)]
+    [InlineData("?for=repository", true)]
+    public async Task A_file_without_personal_text_has_a_Bridge_end_only_on_a_Concept_it_has_text_of(string query, bool some)
+    {
+        var app = await StartWithAdminAsync();
+        var (id, obsidian, pumice) = await TwoExploredAsync(app.Client);
+        await BridgeAsync(app.Client, id, new { from = obsidian, to = pumice, why = "through the rocks" });
+        using (var scope = app.Services.CreateScope())
+        {
+            int number = int.Parse(pumice[1..], System.Globalization.CultureInfo.InvariantCulture);
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            var concept = await db.Set<Concept>().Include(c => c.Sections).SingleAsync(c => c.Id == number);
+            var first = concept.Sections[0];
+            if (some)
+            {
+                concept.Sections.Add(new Section(concept.Sections.Count, first.Text, first.Model, first.WrittenAt) { Visibility = Visibility.Public });
+            }
+
+            first.Visibility = Visibility.Personal;
+            await db.SaveChangesAsync();
+        }
+
+        string file = await app.Client.GetStringAsync($"/api/journeys/{id}/export{query}");
+
+        var bridge = Assert.Single(JsonSerializer.Deserialize<JsonElement>(file).GetProperty("bridges").EnumerateArray());
+        Assert.Equal(some ? pumice : null, bridge.TryGetProperty("toId", out var to) ? to.GetString() : null);
+        var copy = await ImportAsync(app.Client, file);
+        Assert.True(copy.IsSuccessStatusCode, await copy.Content.ReadAsStringAsync());
+    }
+
     [Fact]
     public async Task A_public_link_shows_a_Bridge_between_two_Concepts_once_it_is_cemented()
     {
