@@ -26,18 +26,18 @@ export function completedMermaid(markdown: string, pre: Node): string | null {
   const { start, end } = pre.position ?? {};
   if (start?.offset === undefined || end?.offset === undefined) return null;
   const block = lines(markdown.slice(start.offset, end.offset));
-  const opener = /^(`{3,}|~{3,})/.exec(block[0])?.[1];
-  // The block starts at its opening fence, but later lines keep a list's or quote's indentation and markers.
-  const closer = /(`{3,}|~{3,})[ \t]*$/.exec(block.at(-1)!)?.[1];
   // The parser adds a line break to the end of a code element's text.
   const text = textOf(code).replace(/\n$/, "");
   const content = text === "" ? 0 : lines(text).length;
   // An unclosed fence runs to the end of its container, and its last line belongs to its text.
+  if (block.length !== content + 2) return null;
+  const opener = /^(`{3,}|~{3,})/.exec(block[0])?.[1];
+  // The block starts at its opening fence, but later lines keep a list's or quote's indentation and markers.
+  const closer = /(`{3,}|~{3,})[ \t]*$/.exec(block.at(-1)!)?.[1];
   const closed =
     opener !== undefined &&
     closer !== undefined &&
     closer[0] === opener[0] &&
-    closer.length >= opener.length &&
-    block.length === content + 2;
+    closer.length >= opener.length;
   return closed ? text : null;
 }
