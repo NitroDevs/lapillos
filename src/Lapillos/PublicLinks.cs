@@ -123,9 +123,9 @@ public static class PublicLinks
         }));
     }
 
-    /// <summary>Whether this is the address of an Asset's file, <c>/api/public/{token}/assets/{id}/file</c>.</summary>
+    /// <summary>Whether this is the address of an Asset's file, <c>/api/public/{token}/assets/{id}/file</c>, which routing also takes with a slash after it.</summary>
     private static bool IsFile(PathString path) =>
-        path.StartsWithSegments(Api, out var rest) && rest.Value!.Split('/') is ["", _, var assets, _, var file]
+        path.StartsWithSegments(Api, out var rest) && rest.Value!.TrimEnd('/').Split('/') is ["", _, var assets, _, var file]
         && assets.Equals("assets", StringComparison.OrdinalIgnoreCase) && file.Equals("file", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
