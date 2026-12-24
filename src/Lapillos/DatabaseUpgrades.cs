@@ -173,6 +173,28 @@ public sealed class DatabaseUpgrades
             await RunAsync(connection, transaction, "PRAGMA user_version = " + (version + 1).ToString(CultureInfo.InvariantCulture), ct);
             await transaction.CommitAsync(ct);
         }
+
+        // Everything into the database's own file, from which the next start reads the version. A disk too full for it fails
+        // the upgrade here, while the database before is still in place.
+        await using var checkpoint = connection.CreateCommand();
+        checkpoint.CommandText = "PRAGMA wal_checkpoint(TRUNCATE)";
+        long kept;
+        try
+        {
+            kept = Convert.ToInt64(await checkpoint.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
+        }
+        catch (SqliteException e)
+        {
+            // No step is at fault, so that nobody looks for what is wrong in the last one.
+            throw new InvalidOperationException($"Every step worked, but the upgraded database couldn't be written whole: {e.Message}", e);
+        }
+
+        // SQLite answers 1 rather than failing when another connection kept it from finishing.
+        if (kept != 0)
+        {
+            throw new InvalidOperationException(
+                "Every step worked, but the upgraded database couldn't be written whole, as another program has it open.");
+        }
     }
 
     private static async Task CheckForeignKeysAsync(SqliteConnection connection, SqliteTransaction transaction, int version, CancellationToken ct)
