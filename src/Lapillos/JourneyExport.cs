@@ -341,6 +341,10 @@ public record JourneyExport(
     {
         personalText &= !forRepository;
         var whose = personId ?? journey.OwnerId;
+        // A Concept whose whole text stays out is one the reader of the file has yet to explore, and no Bridge ends on it.
+        var untold = personalText
+            ? []
+            : journey.Concepts.Where(c => c.ExploredAt is not null && c.Sections.TrueForAll(s => s.Visibility == Visibility.Personal)).ToHashSet();
         return new(
             FormatName, CurrentVersion, forRepository ? journey.UpdatedAt : now,
             new(journey.Id, journey.Root.Name, journey.StartedAt, journey.UpdatedAt, journey.Subject, journey.UseWikipedia,
@@ -348,8 +352,8 @@ public record JourneyExport(
                 journey.Goal),
             [.. journey.Concepts.Select(c => new ConceptPart(
                 View.Id(c), c.Name, c.Why, c.Parent is null ? null : View.Id(c.Parent), c.Origin, c.Side, c.Tone,
-                c.ExploredAt is null ? ExplorationStatus.Unexplored : ExplorationStatus.Reading, c.Summary,
-                c.SuggestedAt, c.ExploredAt, c.OpenedAt,
+                c.ExploredAt is null || untold.Contains(c) ? ExplorationStatus.Unexplored : ExplorationStatus.Reading, c.Summary,
+                c.SuggestedAt, untold.Contains(c) ? null : c.ExploredAt, c.OpenedAt,
                 [.. c.Sections.Where(s => personalText || s.Visibility == Visibility.Public)
                     .OrderBy(s => s.Position)
                     .Select((s, position) => new SectionPart(
@@ -378,7 +382,7 @@ public record JourneyExport(
             [.. journey.Bridges.OrderBy(b => b.CreatedAt).ThenBy(b => b.Id)
                 .Select(b => new BridgePart(
                     $"b{b.Id:N}", View.Id(b.From), b.Reach, forRepository ? null : b.Reader, b.CreatedAt,
-                    b.To is { } to ? View.Id(to) : null, b.Why))],
+                    b.To is { } to && !untold.Contains(to) ? View.Id(to) : null, b.Why))],
             [.. journey.Assets.OrderBy(a => a.AddedAt).ThenBy(a => a.Id)
                 .Where(a => (personalText || a.Visibility == Visibility.Public) && assetFiles?.ContainsKey(a.Id) == true)
                 .Select(a => new AssetPart(
