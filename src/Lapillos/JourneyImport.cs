@@ -146,8 +146,15 @@ public static partial class JourneyImport
             {
                 throw new ImportException(NotAnExport);
             }
+
+            // No list in an export holds null, which the shape below can't say.
+            if (version is >= JourneyExport.OldestReadable and <= JourneyExport.CurrentVersion && NullIn(top) is { } path)
+            {
+                throw new ImportException($"{Damaged} The problem is at ${path}.", $"${path}");
+            }
         }
-        catch (JsonException)
+        // Invalid text, such as half of a character, is only found when it is read.
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
             throw new ImportException(NotAnExport);
         }
@@ -176,6 +183,17 @@ public static partial class JourneyImport
                 : new ImportException(Damaged);
         }
     }
+
+    /// <summary>Where a list in the file holds null, or nothing when none does.</summary>
+    private static string? NullIn(JsonElement element) => element.ValueKind switch
+    {
+        JsonValueKind.Object => element.EnumerateObject()
+            .Select(p => NullIn(p.Value) is { } within ? $".{p.Name}{within}" : null).FirstOrDefault(p => p is not null),
+        JsonValueKind.Array => element.EnumerateArray()
+            .Select((e, i) => e.ValueKind == JsonValueKind.Null ? $"[{i}]" : NullIn(e) is { } within ? $"[{i}]{within}" : null)
+            .FirstOrDefault(p => p is not null),
+        _ => null,
+    };
 
     /// <summary>
     /// A new journey with everything in the export, not yet saved, and where its reader's reading last stopped. The
@@ -860,11 +878,14 @@ public static partial class JourneyImport
 
     /// <summary>
     /// The agent the file says wrote a Section, as the file's claim. Who it wrote for stays a name: the Person it names
-    /// is someone on the server it came from.
+    /// is someone on the server it came from. Its name is kept as a token's is when it is made, so that every export of an
+    /// agent's writing can be imported.
     /// </summary>
     private static AgentWriter? AgentOf(AgentWriter? agent, string about) => agent is null
         ? null
-        : new(Line(agent.Name ?? "", AgentTokenLimits.MaxName, $"The agent that wrote {about}", required: true), null, ReaderOf(agent.Reader));
+        : AgentOf(agent.Name) is { } name
+            ? new(name, null, ReaderOf(agent.Reader))
+            : throw new ImportException($"The agent that wrote {about} is empty.");
 
     /// <summary>
     /// Only an image of Wikimedia's, as the server itself would have found it. Its file page's address is built again

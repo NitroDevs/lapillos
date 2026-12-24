@@ -90,24 +90,32 @@ public partial class JourneyWriter(
 
             db.Add(journey);
             await db.SaveChangesAsync();
+            // Every save would otherwise look through everything saved so far for changes, with everyone else's changes
+            // waiting: only what each step adds is looked for, until all the Concepts and Sections are in.
+            db.ChangeTracker.AutoDetectChangesEnabled = false;
             foreach (var concept in concepts)
             {
                 // A Bridge comes after the Concept it starts from, and before its first stone.
                 if (concept.BridgeId is { } bridgeId && saving.Remove(bridgeId, out var bridge))
                 {
                     journey.Bridges.Add(bridge);
+                    db.Entry(journey).DetectChanges();
                     await db.SaveChangesAsync();
                 }
 
                 journey.Concepts.Add(concept);
+                db.Entry(journey).DetectChanges();
                 await db.SaveChangesAsync();
             }
             // A Section can lead to any Concept, so they all come after the Concepts.
             foreach (var concept in concepts)
             {
                 concept.Sections.AddRange(sections[concept]);
+                db.Entry(concept).DetectChanges();
                 await db.SaveChangesAsync();
             }
+
+            db.ChangeTracker.AutoDetectChangesEnabled = true;
             foreach (var (bridge, to) in ends)
             {
                 bridge.To = to;

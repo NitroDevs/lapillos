@@ -167,6 +167,38 @@ public sealed class VisibilityTests : IAsyncDisposable
         Assert.Equal(answer.GetProperty("problems")[0].GetProperty("message").GetString(), answer.GetProperty("message").GetString());
     }
 
+    [Theory]
+    [InlineData("?personalText=false")]
+    [InlineData("?for=repository")]
+    public async Task An_export_that_leaves_out_all_of_a_Concepts_text_has_it_unexplored_and_imports(string query)
+    {
+        var app = await StartAsync();
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava");
+        foreach (var section in await SectionsAsync(app.Client, $"/api/journeys/{id}/concepts/{root}/sections"))
+        {
+            await VisibilityAsync(app.Client, $"/api/journeys/{id}/sections/{section.GetProperty("id").GetInt32()}/visibility", "personal");
+        }
+
+        var (_, bytes, file) = await ExportAsync(app.Client, $"/api/journeys/{id}/export{query}");
+
+        var concept = file.GetProperty("concepts")[0];
+        Assert.Equal(("Unexplored", JsonValueKind.Null, 0),
+            (concept.GetProperty("status").GetString(), concept.GetProperty("exploredAt").ValueKind, concept.GetProperty("sections").GetArrayLength()));
+        Assert.Equal(HttpStatusCode.OK, (await app.Client.PostAsync("/api/journeys/import", new ByteArrayContent(bytes))).StatusCode);
+    }
+
+    [Fact]
+    public void An_import_keeps_an_agents_name_as_its_token_was_named()
+    {
+        var journey = KnowledgeJourney.Start("Lava", People.Owner, DateTime.UtcNow);
+        journey.AddSection(journey.Root, "Lava is molten rock.", "claude-opus", DateTime.UtcNow, agent: new AgentWriter("claude.ai/code", null, null));
+
+        var (imported, _) = JourneyImport.Build(
+            JourneyImport.Read(JourneyExport.Of(journey, DateTime.UtcNow).ToJson()), People.Owner, DateTime.UtcNow, [WikipediaSource.Id]);
+
+        Assert.Equal("claude.ai/code", Assert.Single(imported.Root.Sections).Agent!.Name);
+    }
+
     [Fact]
     public void An_import_keeps_visibility_and_the_agent_but_not_who_the_agent_wrote_for()
     {
