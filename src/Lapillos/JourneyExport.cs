@@ -369,7 +369,7 @@ public record JourneyExport(
                     s.Agent is { } agent && forRepository ? agent with { ReaderId = null, Reader = null } : s.Agent,
                     s.Visibility))],
                 forRepository ? null : c.Reader,
-                c.Anchor,
+                personalText || c.Anchor is not { } item || !SourceCatalog.IsPersonal(item.SourceId, item.ItemKey) ? c.Anchor : null,
                 c.OtherNames.Count == 0 ? null : c.OtherNames,
                 c.BridgeId is { } bridgeId ? $"b{bridgeId:N}" : null,
                 c.HopLabel,

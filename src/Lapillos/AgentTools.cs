@@ -64,27 +64,24 @@ public static class AgentTools
     }
 
     [McpServerTool(Name = "search", ReadOnly = true, Idempotent = true)]
-    [Description("Finds Concepts by words in their names, summaries and text, across the journeys the Person may read.")]
+    [Description(
+        "Finds Concepts by words in their names, summaries and text, across the journeys the Person may read. A Concept with " +
+        "a personal Section is found by its text only through a token that includes personal text.")]
     public static async Task<CallToolResult> Search(
         IHttpContextAccessor accessor,
-        [Description("The words to look for.")] string query,
+        [Description("The words to look for: at most 500 characters.")] string query,
         [Description("Only journeys of this Subject.")] Subject? subject = null,
         CancellationToken ct = default)
     {
         var (http, me) = Caller(accessor);
-        var db = Db(http);
-        var results = await ConceptSearch.FindAsync(db, me.Person.Id, query, subject, null, ct);
-        if (!me.IncludesPersonal && results.Count > 0)
+        if (query is { Length: > ConceptSearch.MaxText })
         {
-            // An excerpt may come from a Section marked personal, which this token doesn't read.
-            var ids = results.Select(r => JourneyEndpoints.IdOf(r.ConceptId)).ToList();
-            var personal = (await db.Journeys.SelectMany(j => j.Concepts)
-                .Where(c => ids.Contains(c.Id) && c.Sections.Any(s => s.Visibility == Visibility.Personal))
-                .Select(c => c.Id).ToListAsync(ct)).ToHashSet();
-            results = [.. results.Select(r => personal.Contains(JourneyEndpoints.IdOf(r.ConceptId)) ? r with { Excerpt = "" } : r)];
+            string problem = $"The query is at most {ConceptSearch.MaxText} characters.";
+            return Refused(StatusCodes.Status400BadRequest, "queryInvalid", problem, [new("$.query", problem)]);
         }
 
-        return Answer(results, JourneyEndpoints.Json);
+        return Answer(await ConceptSearch.FindAsync(
+            Db(http), me.Person.Id, query, subject, null, ct, withPersonalText: me.IncludesPersonal), JourneyEndpoints.Json);
     }
 
     [McpServerTool(Name = "get_journey", ReadOnly = true, Idempotent = true)]
@@ -111,8 +108,12 @@ public static class AgentTools
         {
             Lock = await JourneyLocks.ViewAsync(db, JourneyLocks.Of(journey, time.GetUtcNow().UtcDateTime), ct),
         };
-        return Answer(view, JourneyEndpoints.Json);
+        return Answer(me.IncludesPersonal ? view : view with { Concepts = [.. view.Concepts.Select(WithoutPersonalItem)] }, JourneyEndpoints.Json);
     }
+
+    /// <summary>A Concept without the item of a personal Source it was started from, as a public link shows it.</summary>
+    private static ConceptView WithoutPersonalItem(ConceptView c) =>
+        c.Anchor is { } anchor && SourceCatalog.IsPersonal(anchor.SourceId, anchor.ItemKey) ? c with { Anchor = null } : c;
 
     [McpServerTool(Name = "read_concept", ReadOnly = true, Idempotent = true)]
     [Description(
@@ -320,6 +321,8 @@ public static class AgentTools
             return refused;
         }
 
+        // A call can give null for either.
+        (name, why) = ($"{name}", $"{why}");
         if (Lines(("name", name, MapLimits.Name, true), ("why", why, MapLimits.Why, false)) is { } invalid)
         {
             return invalid;
@@ -441,11 +444,11 @@ public static class AgentTools
             return refused;
         }
 
-        return Lines(("name", name, MapLimits.Name, true), ("why", why, MapLimits.Why, false), ("summary", summary, MapLimits.Summary, false))
+        return Lines(("name", name, MapLimits.Name, name is not null), ("why", why, MapLimits.Why, false), ("summary", summary, MapLimits.Summary, false))
             is { } invalid
             ? invalid
             : Written(await writer.ReviseConceptByAgentAsync(
-                journeyId, me.Person.Id, JourneyEndpoints.IdOf(conceptId), name?.Trim(), why?.Trim(), summary?.Trim()));
+                journeyId, me.Person.Id, JourneyEndpoints.IdOf(conceptId), name?.Trim(), why?.Trim(), summary?.Trim()), me.IncludesPersonal);
     }
 
     [McpServerTool(Name = "set_visibility", Destructive = false, Idempotent = true)]
@@ -503,11 +506,14 @@ public static class AgentTools
     internal static CallToolResult Answer<T>(T value, JsonSerializerOptions options) =>
         new() { Content = [new TextContentBlock { Text = JsonSerializer.Serialize(value, options) }] };
 
-    private static CallToolResult Written(AgentResult result) => result switch
+    /// <param name="withPersonalItem">Whether the item of a personal Source the Concept was started from is in the answer.</param>
+    private static CallToolResult Written(AgentResult result, bool withPersonalItem = true) => result switch
     {
         { Change: AgentChange.Done } => Answer(new AgentWriteView(
             result.Concept is { } c ? View.Id(c) : null,
-            result.Section is null && result.Concept is { } concept ? View.Of(concept) : null,
+            result.Section is null && result.Concept is { } concept
+                ? withPersonalItem ? View.Of(concept) : WithoutPersonalItem(View.Of(concept))
+                : null,
             result.Section is { } s ? View.Of(s) : null,
             result.Link is { } l ? View.Of(l) : null,
             result.Section?.Version), JourneyEndpoints.Json),
@@ -526,8 +532,9 @@ public static class AgentTools
     private static CallToolResult? Lines(params (string Name, string? Value, int Max, bool Required)[] lines)
     {
         var problems = lines
-            .Where(l => (l.Value is null && l.Required && l.Name != "name") || (l.Value is not null
-                && (!MapLimits.Fits(l.Value.Trim(), l.Max) || (l.Required && l.Value.Trim().Length == 0))))
+            .Where(l => l.Value is null
+                ? l.Required
+                : !MapLimits.Fits(l.Value.Trim(), l.Max) || (l.Required && l.Value.Trim().Length == 0))
             .Select(l => new ProblemAt($"$.{l.Name}", $"The {l.Name} is one line of 1 to {l.Max} characters, with no web address."))
             .ToList();
         return problems.Count == 0 ? null : Refused(StatusCodes.Status400BadRequest, "journeyInvalid", problems[0].Message, problems);

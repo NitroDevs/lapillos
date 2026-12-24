@@ -59,6 +59,7 @@ public static class McpServer
         services.AddSingleton(provider => new AgentSourceLimits(
             provider.GetRequiredService<IConfiguration>(), provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton(provider => new AgentPassageRefs(provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<LargeCalls>();
         services.AddSingleton(provider => PartitionedRateLimiter.Create<Guid, Guid>(token =>
             RateLimitPartition.GetSlidingWindowLimiter(token, _ => new SlidingWindowRateLimiterOptions
             {
@@ -101,10 +102,19 @@ public static class McpServer
                         : AgentSourceTools.Names.Contains(context.Params?.Name ?? "") && !MaySearch(context.Services)
                         ? AgentTools.Refused(StatusCodes.Status403Forbidden, "sourcesRefused",
                             "The server doesn't let agents search its Sources yet (Mcp:Sources).")
+                        : LargeCalls.Tools.Contains(context.Params?.Name ?? "") && !await TurnAsync(context.Services, ct)
+                        ? AgentTools.Refused(StatusCodes.Status429TooManyRequests, AgentTokenCodes.LargeCallLimit, LargeCallLimit, retryAfter: 10)
                         : await next(context, ct));
             });
         return services;
     }
+
+    private const string LargeCallLimit = "Other calls with whole files are under way. Try again in a few seconds, one file at a time.";
+
+    private static async Task<bool> TurnAsync(IServiceProvider? services, CancellationToken ct) =>
+        services?.GetService<LargeCalls>() is not { } large
+        || services.GetService<IHttpContextAccessor>()?.HttpContext is not { } http
+        || await large.EnterAsync(http, ct);
 
     private static bool MaySearch(IServiceProvider? services) => services?.GetService<McpSettings>()?.Sources == true;
 
@@ -130,8 +140,9 @@ public static class McpServer
     /// <summary>
     /// In front of <c>/mcp</c>: 404 while it is off, 409 while the database is held, 403 <c>httpsNeeded</c> over plain HTTP
     /// that the settings don't allow, 403 <c>originRefused</c> from a page at another address, 401 <c>tokenInvalid</c>
-    /// without a working token, and 429 <c>tokenLimit</c> past a token's calls a minute. Otherwise the request is the
-    /// token's Person's.
+    /// without a working token, 429 <c>tokenLimit</c> past a token's calls a minute, and 429 <c>largeCallLimit</c> when a
+    /// large request has waited too long for its turn (<see cref="LargeCalls"/>). Otherwise the request is the token's
+    /// Person's.
     /// </summary>
     public static void UseMcpServer(this WebApplication app)
     {
@@ -140,6 +151,7 @@ public static class McpServer
         var gate = app.Services.GetRequiredService<DatabaseGate>();
         var time = app.Services.GetRequiredService<TimeProvider>();
         var limiter = app.Services.GetRequiredService<PartitionedRateLimiter<Guid>>();
+        var large = app.Services.GetRequiredService<LargeCalls>();
         app.Use(async (http, next) =>
         {
             if (!http.Request.Path.StartsWithSegments(Path))
@@ -203,6 +215,14 @@ public static class McpServer
                 return;
             }
 
+            if (HttpMethods.IsPost(http.Request.Method) && await large.IsLargeAsync(http.Request, http.RequestAborted)
+                && !await large.EnterAsync(http, http.RequestAborted))
+            {
+                http.Response.Headers.RetryAfter = "10";
+                await RefuseAsync(http, StatusCodes.Status429TooManyRequests, AgentTokenCodes.LargeCallLimit, LargeCallLimit);
+                return;
+            }
+
             // When it was last used, to the minute, so that most calls write nothing.
             if (found.Token.LastUsedAt is not { } last || now - last >= TimeSpan.FromMinutes(1))
             {
@@ -213,6 +233,7 @@ public static class McpServer
             var person = CurrentPerson.Of(found.Person);
             CurrentPerson.Set(http, person);
             AgentCaller.Set(http, new(found.Token.Id, found.Token.Name, found.Token.Access, found.Token.IncludesPersonal, person));
+            AnswerFile.Use(http);
             await next(http);
         });
     }

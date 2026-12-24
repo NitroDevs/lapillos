@@ -63,6 +63,13 @@ public partial class JourneyWriter
                 return;
             }
 
+            // The first Section makes the Concept explored, and the map can't hold two explored Concepts of one name.
+            if (concept.Status == ExplorationStatus.Unexplored && journey.FindOnMap(concept.Name) is { } existing)
+            {
+                result = new(AgentChange.AlreadyThere, Existing: existing);
+                return;
+            }
+
             journey.AddSection(
                 concept, section.Text, section.Model, DateTime.UtcNow, section.Sources, section.Passages, null, section.Provider,
                 null, agent, section.Visibility);
