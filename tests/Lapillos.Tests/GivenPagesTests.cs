@@ -117,6 +117,10 @@ public sealed class GivenPagesTests : IAsyncDisposable
     }
 
     [Fact]
+    public void An_underscore_at_the_end_of_an_address_is_part_of_it() =>
+        Assert.Equal(["https://example.com/doc?sig=abc_"], GivenPages.AddressesIn("Read https://example.com/doc?sig=abc_, please."));
+
+    [Fact]
     public async Task A_long_page_gives_its_start_and_the_parts_about_what_was_asked_in_order()
     {
         string filler = string.Concat(Enumerable.Repeat("Weather and traffic were ordinary that day. ", 40));
@@ -178,7 +182,7 @@ public sealed class GivenPagesTests : IAsyncDisposable
         await SayAsync(app.Client, concept, $"What does {Article} say?");
 
         Assert.Contains($"could not be read: {Article}", prompts.Last(), StringComparison.Ordinal);
-        await RefusedAsync(app.Client, concept, Article, HttpStatusCode.UnprocessableEntity, "pageUnreadable");
+        await RefusedAsync(app.Client, concept, Article, HttpStatusCode.UnprocessableEntity, "pagesOff");
         Assert.False(app.Services.GetRequiredService<GivenPages>().IsOn);
     }
 
@@ -231,6 +235,8 @@ public sealed class GivenPagesTests : IAsyncDisposable
 
         var reply = await SayAsync(app.Client, concept, $"What does {Article} say?");
 
+        // It is to be drawn on for what the reader asks, whatever the Concept is.
+        Assert.Contains("even where that is not about the Concept", prompts.Last(), StringComparison.Ordinal);
         var passage = reply.GetProperty("passages")[0];
         Assert.Equal((GivenPages.Id, Article), (passage.GetProperty("sourceId").GetString(), passage.GetProperty("link").GetString()));
         // Asked again without the address, it is read again.

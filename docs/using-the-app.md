@@ -551,7 +551,7 @@ public link; a passage the text cites shows there as any Source's does, with its
 
 | Request | What it does |
 | --- | --- |
-| `POST /api/journeys/{id}/concepts/{conceptId}/pages` with `{url}` | Reads the page, then adds it. `201` with `id`, `url`, `title`, `reader` and `addedAt`, `200` with the one there already. `400` `pageAddressInvalid`, `404` for a Concept that isn't there or explored, `409` `pagesFull`, `422` `pageUnreadable`. Needs edit access, and counts against the writing limit |
+| `POST /api/journeys/{id}/concepts/{conceptId}/pages` with `{url}` | Reads the page, then adds it. `201` with `id`, `url`, `title`, `reader` and `addedAt`, `200` with the one there already. `400` `pageAddressInvalid`, `404` for a Concept that isn't there or explored, `409` `pagesFull`, `422` `pageUnreadable`, or `pagesOff` where the server doesn't read them. Needs edit access, and counts against the writing limit |
 | `DELETE .../pages/{pageId}` | Takes it away. `204`, or `404`. Needs edit access |
 
 A Concept in `GET /api/journeys/{id}` has its `pages`, or `null`.

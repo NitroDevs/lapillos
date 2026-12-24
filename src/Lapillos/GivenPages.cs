@@ -49,8 +49,9 @@ public sealed partial class GivenPages(IWebPages? pages, ILogger<GivenPages> log
 
     public static SourceManifest Manifest { get; } = new(
         Id, "Pages you gave", "web pages the reader gave", [], [Presentation.Prose], [], [],
-        new(DataKind.Public, ToModel.Text, SourceHosting.Anywhere), null, TimeSpan.FromSeconds(12), Concurrency: 4)
+        new(DataKind.Public, ToModel.Text, SourceHosting.Anywhere), null, TimeSpan.FromSeconds(12), Concurrency: 3 * MaxRead)
     {
+        CitingNote = "The reader chose the web pages they gave: draw on them, and cite them, for what the reader asks, even where that is not about the Concept.",
         Link = p => p.ItemKey,
         LinksCheckedWhenStored = true,
         PromptLabel = p => $"{p.Byline}: \"{p.Title}\"{(p.Heading is null ? "" : $", section \"{p.Heading}\"")}",
@@ -197,7 +198,7 @@ public sealed partial class GivenPages(IWebPages? pages, ILogger<GivenPages> log
     /// <summary>An address in a sentence, without the punctuation after it, or a bracket it doesn't open itself.</summary>
     private static string Trimmed(string address)
     {
-        while (address.Length > 0 && (".,;:!?'\"*_".Contains(address[^1]) || (address[^1] == ')' && address.Count(c => c == ')') > address.Count(c => c == '('))))
+        while (address.Length > 0 && (".,;:!?'\"*".Contains(address[^1]) || (address[^1] == ')' && address.Count(c => c == ')') > address.Count(c => c == '('))))
         {
             address = address[..^1];
         }
@@ -317,6 +318,11 @@ public static class LinkedPageEndpoints
             if (Settled(concept, address) is { } settled)
             {
                 return settled;
+            }
+
+            if (!given.IsOn)
+            {
+                return SignIn.Problem(StatusCodes.Status422UnprocessableEntity, "pagesOff", "This server doesn't read web pages that readers give.");
             }
 
             if (await given.TitleAsync(address, ct) is not { } title)

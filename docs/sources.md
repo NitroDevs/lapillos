@@ -536,7 +536,7 @@ Anyone who may chat can name any address, so the server keeps to the public web:
 - It looks the name up itself and connects only to public addresses, so no name or redirect leads to this computer, its
   network or the host's own services. It follows at most two redirects, each checked the same way, and uses no proxy or
   cookies.
-- Only HTML, at most 2 MB, within 12 seconds. Scripts never run, so a page that builds its text in the browser gives
+- Only HTML, at most 2 MB, within 12 seconds, and 12 pages at a time. Scripts never run, so a page that builds its text in the browser gives
   none. Neither do PDFs, nor pages that need a sign-in or refuse automated readers.
 - The page's words are given to the model as untrusted passages, never as instructions, and the model has no tool. Logs
   name a page's host, never its whole address.
