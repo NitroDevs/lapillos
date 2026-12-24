@@ -4261,6 +4261,43 @@ figure.picture img {
   margin: 4px 0 0;
   padding-left: 1.6em;
 }
+.pages-given,
+.linked-pages ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.pages-given {
+  font: 400 14px / 1.45 var(--sans);
+}
+.pages-given li,
+.linked-pages li {
+  overflow-wrap: anywhere;
+}
+.pages-given span,
+.linked-pages :is(span, small) {
+  color: var(--ink-soft);
+}
+.linked-pages {
+  margin: 16px 0;
+  font: 400 14px / 1.45 var(--sans);
+}
+.linked-pages h2 {
+  margin: 0;
+  font: 600 14px var(--sans);
+}
+.linked-pages li {
+  margin: 4px 0;
+}
+.linked-pages a {
+  color: var(--link);
+}
+.linked-pages li button {
+  margin-left: 8px;
+}
+:is(.pages-given, .linked-pages) [role="alert"] {
+  color: #9b2c1f;
+}
 .chat-explore {
   display: block;
   max-width: 100%;

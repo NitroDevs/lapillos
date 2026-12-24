@@ -96,7 +96,9 @@ public static partial class JourneyImport
             var grant = access.For(me);
             var (journey, lastRead) = Build(
                 Read(file), me.Id, DateTime.UtcNow, [.. sources.All.Select(s => s.Manifest.Id).Where(grant.MayUse)],
-                (id, key) => sources.Find(id) is ISettingsLinkedSource linked && linked.MayLinkTo(key));
+                (id, key) => id == GivenPages.Id
+                    ? GivenPages.AddressOf(key) == key
+                    : sources.Find(id) is ISettingsLinkedSource linked && linked.MayLinkTo(key));
             // In the app a Person reads their own journeys' personal Assets.
             await ReadReferencedAsync(journey, db, store, me.Id, personal: true, ct);
             await writer.ImportAsync(journey, lastRead);
@@ -690,8 +692,22 @@ public static partial class JourneyImport
             AnchorKey = part.Anchor?.ItemKey,
             OtherNames = OtherNamesOf(part.OtherNames, name),
         };
+        concept.Pages.AddRange(PagesOf(part, name));
         concepts[part.Id] = concept;
         journey.Concepts.Add(concept);
+    }
+
+    private static IEnumerable<LinkedPage> PagesOf(JourneyExport.ConceptPart part, string name)
+    {
+        var pages = part.Pages ?? [];
+        Require(pages.Count <= LinkedPage.Most, $"The Concept \"{name}\" has more than {LinkedPage.Most} pages.");
+        Require(pages.Count == 0 || part.Status == ExplorationStatus.Reading, $"The Concept \"{name}\" has pages, and isn't explored.");
+        Require(pages.All(p => p?.Url is { } url && GivenPages.AddressOf(url) == url) && pages.DistinctBy(p => p.Url).Count() == pages.Count,
+            $"The Concept \"{name}\" has a page whose address Lapillos can't use, or has it twice.");
+        return pages.Select(p => new LinkedPage(p.Url, Line(p.Title, Short, $"The title of a page of \"{name}\"", required: true), Utc(p.AddedAt))
+        {
+            Reader = ReaderOf(p.Reader),
+        });
     }
 
     private static Dictionary<string, LooseTopic> LooseTopicsFrom(IReadOnlyList<JourneyExport.LooseTopicPart>? parts, KnowledgeJourney journey)

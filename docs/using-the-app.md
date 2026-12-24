@@ -540,6 +540,22 @@ In the web app:
   the branch leads nowhere, and `openId` opens.
 - **On `conceptBusy`**, it says part of the branch is being written, and to try again once it's done.
 
+## Pages added to a topic
+
+A Concept can keep up to 10 web pages, for what the journey's Sources don't cover. Its card lists them under **Pages
+added**. Questions, Tell me more, Write afresh and Chats there read up to four of them, the newest first, beside the journey's
+Sources, or without any, and cite them like any Source. Adding or removing a page changes no text and asks no AI. What
+was written from a page keeps its citations when the page is removed. Only a page's address and title are kept, so each
+use reads it as it is then. The list travels in the journey file, unless personal text is left out, and never shows on a
+public link; a passage the text cites shows there as any Source's does, with its address.
+
+| Request | What it does |
+| --- | --- |
+| `POST /api/journeys/{id}/concepts/{conceptId}/pages` with `{url}` | Reads the page, then adds it. `201` with `id`, `url`, `title`, `reader` and `addedAt`, `200` with the one there already. `400` `pageAddressInvalid`, `404` for a Concept that isn't there or explored, `409` `pagesFull`, `422` `pageUnreadable`. Needs edit access, and counts against the writing limit |
+| `DELETE .../pages/{pageId}` | Takes it away. `204`, or `404`. Needs edit access |
+
+A Concept in `GET /api/journeys/{id}` has its `pages`, or `null`.
+
 ## Chatting about a Concept
 
 ![The Coffee card beside the Chat panel, with a question about dark roasts and caffeine and its reply](screenshots/chat.png)
@@ -576,6 +592,10 @@ may chat, including on a journey shared only to read; a public link can't.
   about, and **Open it** shows it there. Only that Diagram leaves the Chat: its record says it came from a Chat about the
   Concept, which model wrote it and when, and nothing else that was said. It adds no Section or Version, asks no AI, starts
   personal, and stays when the Chat is cleared. Saving the same one again finds the Asset it became.
+- **A page you give:** paste a link, and the server reads that page before the reply, which cites it, whether or not the
+  Chat draws on Sources. Later replies read it again, so you can go on asking. **Add to topic** below the reply, with edit
+  access, keeps the page with the Concept: see [Pages added to a topic](#pages-added-to-a-topic). A page that can't be
+  read is said to be so. See [Pages readers give](sources.md#pages-readers-give) for which can.
 - **A topic for a Bridge from a reply:** with edit access, words of at most 60 characters selected in a reply can be
   kept as they are in Build a bridge, as a Loose topic, to find a way to later. No AI is asked, so the words are its
   name. See [Loose topics and Bridges](#loose-topics-and-bridges).

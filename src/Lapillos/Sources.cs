@@ -262,6 +262,7 @@ public static partial class SourceCatalog
         [
             WikipediaSource.Manifest, ZoteroSource.Manifest, KenticoDocsSource.Manifest, GitRepositorySource.Manifest,
             TrustedWebsitesSource.Manifest, TrustedMcpServersSource.Manifest, PlexSource.Manifest,
+            GivenPages.Manifest,
         ];
 
     public static SourceManifest? Find(string? id) => All.FirstOrDefault(m => m.Id == id);
@@ -416,6 +417,12 @@ public static class SourceEndpoints
                 s.GetRequiredService<PlexLibrary>(), s.GetRequiredService<IPlex>(), s.GetRequiredService<ILogger<PlexSource>>()));
         }
 
+        // Pages readers give are read unless switched off, as nothing is read until someone gives one.
+        services.AddSingleton(s => new GivenPages(
+            config.GetValue<bool>("Sources:Pages:Scripted") ? new ScriptedGivenPages()
+                : config.GetValue("Sources:Pages:Enabled", true) ? new WebPages(config["Wikipedia:Contact"]!, PublicWeb.Handler())
+                : null,
+            s.GetRequiredService<ILogger<GivenPages>>()));
         services.AddSingleton(s => new SourceRegistry(s.GetServices<ISource>()));
         services.AddSingleton(new SourceAccess(config));
         return services;

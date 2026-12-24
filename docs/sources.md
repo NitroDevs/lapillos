@@ -523,3 +523,23 @@ Set `Sources:Plex:Url` and `Sources:Plex:Token`, and start the server. Then:
 3. Start a journey from an artist, through `/api/sources/plex/items?parent=section/{key}`, and see that it is written
    from the artist and their albums, and that some related topics are tied to other artists in the library.
 4. Export the journey with your own Sources' text left out, and see the Plex passages without their text.
+
+## Pages readers give
+
+A reader can paste a link in a Chat, or [add a page to a topic](using-the-app.md#pages-added-to-a-topic), for the server to
+read. It isn't a Source a journey chooses: nothing is searched, and only pages someone gave are read. Their passages have
+the Source id `pages`.
+
+Anyone who may chat can name any address, so the server keeps to the public web:
+
+- Only https, on a public name with the usual port, with no user name or password. An `http` link is tried over https.
+- It looks the name up itself and connects only to public addresses, so no name or redirect leads to this computer, its
+  network or the host's own services. It follows at most two redirects, each checked the same way, and uses no proxy or
+  cookies.
+- Only HTML, at most 2 MB, within 12 seconds. Scripts never run, so a page that builds its text in the browser gives
+  none. Neither do PDFs, nor pages that need a sign-in or refuse automated readers.
+- The page's words are given to the model as untrusted passages, never as instructions, and the model has no tool. Logs
+  name a page's host, never its whole address.
+
+`Sources:Pages:Enabled` set to `false` turns it off. `Sources:Pages:Scripted` set to `true` gives made-up pages, without
+going online, for tests.

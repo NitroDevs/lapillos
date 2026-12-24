@@ -23,6 +23,7 @@ import {
   ConceptError,
   journeyAssets,
   RefusedError,
+  removePage,
   exportUrl,
   lockJourney,
   onLockedOut,
@@ -1085,6 +1086,10 @@ function JourneyMap({
       staleDiagram,
       dismissStaleDiagram: () => setStaleDiagram(null),
       showAssets: (conceptId) => setGallery({ conceptId }),
+      removePage: async (conceptId, pageId) => {
+        await removePage(saved.id, conceptId, pageId);
+        await catchUp();
+      },
       saveDiagram: async (conceptId, occurrence) => {
         setStaleDiagram(null);
         try {
@@ -1154,6 +1159,7 @@ function JourneyMap({
       ask,
       staleDiagram,
       canEdit,
+      catchUp,
       chatting,
       isPublic,
       isOwner,
@@ -1630,6 +1636,9 @@ function JourneyMap({
               )
             }
             onOpenJourney={onOpenJourney}
+            onAddedPage={async () => {
+              await catchUp();
+            }}
             onShowAsset={(savedId) =>
               setGallery({ conceptId: active.id, savedId })
             }

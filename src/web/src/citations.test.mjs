@@ -5,6 +5,7 @@ import {
   citedArticles,
   closestPart,
   numberOffsets,
+  pageLink,
   readableUrl,
   remarkCitations,
   safeLink,
@@ -133,6 +134,17 @@ test("only links to English Wikipedia are shown", () => {
   );
   assert.equal(safeLink("https://github.com.example.com/o/r"), null);
   assert.equal(safeLink("javascript:alert(1)"), null);
+});
+
+test("a page a reader gave may be on any site, but only over https and with nothing hidden in its address", () => {
+  const page = "https://www.scriptype.com/2022/12/27/detective-retires/";
+  assert.equal(pageLink(page), page);
+  assert.equal(pageLink("http://example.com/"), null);
+  assert.equal(pageLink("https://example.com@evil.test/"), null);
+  assert.equal(pageLink("https://example.com:8443/"), null);
+  assert.equal(pageLink("https://localhost/"), null);
+  assert.equal(pageLink("javascript:alert(1)"), null);
+  assert.equal(pageLink(null), null);
 });
 
 const passage = (title, number = 1) => ({

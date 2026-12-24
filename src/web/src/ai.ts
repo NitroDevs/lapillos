@@ -97,6 +97,17 @@ export interface ConceptView {
   hopLabel?: string | null;
   /** The Loose topic it was, at the end of a Bridge. */
   looseTopicId?: string | null;
+  /** Web pages readers added to it, which whatever is written here draws on. Never on a public link. */
+  pages?: LinkedPage[] | null;
+}
+
+/** A web page a reader added to a Concept. */
+export interface LinkedPage {
+  id: number;
+  url: string;
+  title: string;
+  reader?: string | null;
+  addedAt: string;
 }
 
 /** Joins two Concepts that are not parent and child. Reads as "from label to". */
@@ -2058,6 +2069,31 @@ export const keepChatDiagram = async (
       json: { entry, ...diagram },
     })
   ).json();
+
+/** Adds a web page to a Concept, once the server can read it, or finds the one there. */
+export const addPage = async (
+  journeyId: string,
+  conceptId: string,
+  url: string,
+): Promise<LinkedPage> =>
+  (
+    await answer(`/api/journeys/${journeyId}/concepts/${conceptId}/pages`, {
+      method: "POST",
+      json: { url },
+    })
+  ).json();
+
+/** Takes a page away from a Concept. What was written from it stays. */
+export const removePage = async (
+  journeyId: string,
+  conceptId: string,
+  pageId: number,
+) => {
+  await answer(
+    `/api/journeys/${journeyId}/concepts/${conceptId}/pages/${pageId}`,
+    { method: "DELETE" },
+  );
+};
 
 /** Deletes the reader's own Chat at a Concept, for good. */
 export const clearChat = async (journeyId: string, conceptId: string) => {

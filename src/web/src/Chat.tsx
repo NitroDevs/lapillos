@@ -3,6 +3,7 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
   addChatTopic,
+  addPage,
   addLooseTopic,
   chatAbout,
   clearChat,
@@ -21,7 +22,7 @@ import {
   type LooseTopicView,
   type PassageView,
 } from "./ai";
-import { remarkCitations, safeLink } from "./citations";
+import { linkOf, remarkCitations, sourceIdOf } from "./citations";
 import { CompletedReply, ReplyCode } from "./Diagram";
 import type { Concept } from "./journey";
 
@@ -39,6 +40,8 @@ interface ChatPanelProps {
   onStartedJourney: (link: JourneyLinkView) => void;
   /** Opens another journey at one of its Concepts. */
   onOpenJourney: (journeyId: string, conceptId: string) => void;
+  /** Told once a page a reply drew on is added to the Concept, to show it there. */
+  onAddedPage: () => Promise<void>;
   /** Opens an Asset kept from a reply, among the Concept's Assets. */
   onShowAsset: (assetId: string) => void;
   /** Told once words from a reply are kept as a Loose topic, to put it in Build a bridge. */
@@ -86,6 +89,7 @@ export function ChatPanel({
   onAdded,
   onStartedJourney,
   onOpenJourney,
+  onAddedPage,
   onShowAsset,
   onKeptLoose,
   onBridgeLoose,
@@ -355,7 +359,7 @@ export function ChatPanel({
             Ask about {concept.name}, go deeper, or wander off somewhere else.
             Nothing said here joins its text.
             {canAdd
-              ? " Select words in a reply to explore them as a Concept of their own, keep them to bridge to later, or start a journey from them. Ask for a diagram, and save the one you like as an Asset."
+              ? " Select words in a reply to explore them as a Concept of their own, keep them to bridge to later, or start a journey from them. Ask for a diagram, and save the one you like as an Asset. Paste a link to have the page read, and add it to the topic."
               : " Select words in a reply to start a journey of your own from them."}
           </p>
         ) : null}
@@ -380,6 +384,16 @@ export function ChatPanel({
               show: onShowAsset,
             }}
           >
+            {canAdd && (
+              <PagesGiven
+                passages={m.passages ?? []}
+                concept={concept}
+                add={async (url) => {
+                  await addPage(journeyId, concept.id, url);
+                  await onAddedPage();
+                }}
+              />
+            )}
             {picked?.entry === m.id && (
               <div className="chat-picked">
                 {canAdd && (
@@ -672,6 +686,62 @@ function Said({
   );
 }
 
+/** The pages a reply drew on, each to add to the Concept, so that what is written there later draws on it too. */
+function PagesGiven({
+  passages,
+  concept,
+  add,
+}: {
+  passages: PassageView[];
+  concept: Concept;
+  add: (url: string) => Promise<void>;
+}) {
+  const [adding, setAdding] = useState<string | null>(null);
+  const [problem, setProblem] = useState("");
+  const given = new Map(
+    passages
+      .filter((p) => sourceIdOf(p) === "pages")
+      .flatMap((p) => {
+        const link = linkOf(p);
+        return link ? [[link, p.title] as const] : [];
+      }),
+  );
+  if (!given.size) return null;
+  return (
+    <ul className="pages-given">
+      {[...given].map(([url, title]) => (
+        <li key={url}>
+          <cite>{title}</cite>{" "}
+          {concept.pages?.some((p) => p.url === url) ? (
+            <span role="status">Added to {concept.name}</span>
+          ) : (
+            <button
+              className="link"
+              disabled={adding !== null}
+              onClick={() => {
+                setAdding(url);
+                setProblem("");
+                void add(url)
+                  .catch((e: unknown) =>
+                    setProblem(
+                      e instanceof ConceptError
+                        ? e.message
+                        : "That page couldn't be added.",
+                    ),
+                  )
+                  .finally(() => setAdding(null));
+              }}
+            >
+              Add to topic
+            </button>
+          )}
+        </li>
+      ))}
+      {problem && <li role="alert">{problem}</li>}
+    </ul>
+  );
+}
+
 /** What a reply drew on, by the numbers in its text. */
 function Cited({ passages }: { passages: PassageView[] }) {
   return (
@@ -682,7 +752,7 @@ function Cited({ passages }: { passages: PassageView[] }) {
       </summary>
       <ol>
         {passages.map((p) => {
-          const link = safeLink(p.revisionUrl) ?? safeLink(p.articleUrl);
+          const link = linkOf(p);
           return (
             <li key={p.number} value={p.number}>
               <cite>{p.title}</cite>

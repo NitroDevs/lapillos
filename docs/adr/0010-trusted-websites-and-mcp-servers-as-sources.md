@@ -23,6 +23,15 @@ the server reads them before the model writes, gives the model numbered passages
 - **Their text is public.** Both are for text anyone using the app may read: exported, shown on public links, open to
   every reader. A server holding the reader's own text is left for later.
 
+## Pages readers give (24 December 2026)
+
+A reader may know of a page no Source would find, such as a local paper's article on a minor figure. They can now give its
+address in a Chat, or add it to a Concept. No admin's list covers those, so the guard is where the server connects: only
+public addresses, checked at the moment of connecting and again for each redirect. The model still has no tool: the server
+finds the addresses in what the reader said, reads the pages, and hands over numbered Passages. So the model can't add a
+page itself when asked; a button below its reply does. Only a page's address is kept with a Concept, not a copy of its
+text, as it is someone else's. An agent's Passages still link only to the admin's sites.
+
 ## Considered
 
 - **The search inside the writing call** (OpenAI's `web_search` in the same request): one call, but the model holds a
