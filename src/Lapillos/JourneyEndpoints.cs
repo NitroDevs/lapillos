@@ -700,5 +700,5 @@ public static class JourneyEndpoints
     }
 
     /// <summary>0, which no Concept has, when it is not an id.</summary>
-    internal static int IdOf(string id) => id.StartsWith('c') && int.TryParse(id.AsSpan(1), out int number) ? number : 0;
+    internal static int IdOf(string? id) => id?.StartsWith('c') is true && int.TryParse(id.AsSpan(1), out int number) ? number : 0;
 }

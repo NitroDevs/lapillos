@@ -694,7 +694,8 @@ public partial class KnowledgeJourney
     /// <summary>The Concept on the map by this name, of any status, for an agent that would add another.</summary>
     public Concept? Named(string name) => Concepts.FirstOrDefault(c => c.NameKey == Concept.KeyOf(name));
 
-    private Concept? FindOnMap(string name) =>
+    /// <summary>The Concept already explored or skipped by this name.</summary>
+    public Concept? FindOnMap(string name) =>
         Concepts.FirstOrDefault(c => c.Status != ExplorationStatus.Unexplored && c.NameKey == Concept.KeyOf(name));
 
     /// <summary>Names from the root down to the parent.</summary>

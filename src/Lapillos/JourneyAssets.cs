@@ -622,9 +622,10 @@ public sealed class AssetStore(string folder, long totalBytes = AssetSettings.De
             return null;
         }
 
-        using var copy = new MemoryStream();
-        await file.CopyToAsync(copy, ct);
-        return copy.ToArray();
+        // Files never change once written, so one array of its length holds it.
+        byte[] bytes = new byte[file.Length];
+        await file.ReadExactlyAsync(bytes, ct);
+        return bytes;
     }
 
     public void Delete(Guid journeyId, Guid assetId)

@@ -3,6 +3,8 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -201,6 +203,134 @@ public sealed class McpServerTests : IAsyncDisposable
         Assert.Contains(
             JsonSerializer.Deserialize<JsonElement>(personal).EnumerateArray(),
             r => r.GetProperty("conceptId").GetString() == setup.Root && r.GetProperty("excerpt").GetString()!.Length > 0);
+    }
+
+    [Fact]
+    public async Task Search_finds_a_Concept_with_a_personal_Section_by_its_text_only_with_a_token_that_includes_it()
+    {
+        var setup = await PersonalAsync();
+        async Task<int> FoundAsync(McpClient by, string query) =>
+            Json(await by.CallToolAsync("search", Args(new { query }))).EnumerateArray()
+                .Count(r => r.GetProperty("conceptId").GetString() == setup.Root);
+
+        Assert.Equal(1, await FoundAsync(setup.Personal, Secret));
+        Assert.Equal(0, await FoundAsync(setup.Plain, Secret));
+        Assert.Equal(1, await FoundAsync(setup.Plain, "Lava"));
+    }
+
+    [Fact]
+    public async Task A_search_is_at_most_500_characters()
+    {
+        var app = await StartAsync();
+        await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "read"));
+
+        Assert.False((await mcp.CallToolAsync("search", Args(new { query = new string('a', ConceptSearch.MaxText) }))).IsError == true);
+        Assert.Equal((400, "queryInvalid"),
+            Refusal(await mcp.CallToolAsync("search", Args(new { query = new string('a', ConceptSearch.MaxText + 1) }))));
+    }
+
+    [Fact]
+    public async Task The_item_of_a_personal_Source_a_Concept_was_started_from_is_given_only_to_a_token_that_includes_personal_text()
+    {
+        var app = await StartAsync();
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        const string key = "library/12345";
+        Assert.True(SourceCatalog.IsPersonal("plex", key));
+        using (var scope = app.Services.CreateScope())
+        {
+            int number = int.Parse(root[1..], System.Globalization.CultureInfo.InvariantCulture);
+            await scope.ServiceProvider.GetRequiredService<LapillosDb>().Set<Concept>().Where(c => c.Id == number)
+                .ExecuteUpdateAsync(u => u.SetProperty(c => c.AnchorSourceId, "plex").SetProperty(c => c.AnchorKey, key));
+        }
+
+        var plain = await ConnectAsync(app, await TokenAsync(app.Client, "read"));
+        var personal = await ConnectAsync(app, await TokenAsync(app.Client, "read", includesPersonal: true));
+        foreach (string tool in (string[])["get_journey", "export_journey"])
+        {
+            Assert.DoesNotContain(key, Text(await plain.CallToolAsync(tool, Args(new { journeyId = id }))), StringComparison.Ordinal);
+            Assert.Contains(key, Text(await personal.CallToolAsync(tool, Args(new { journeyId = id }))), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task Calls_with_whole_files_take_turns_and_are_refused_when_none_comes()
+    {
+        var app = await StartAsync();
+        var (id, _) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+        string data = Convert.ToBase64String(Pdfs.OfSize((int)LargeCalls.LargeRequest));
+        string assetId = Json(await mcp.CallToolAsync("add_document", Args(new { journeyId = id, title = "Cooling", data }))).GetProperty("id").GetString()!;
+
+        // More at once than have a turn: each waits for its own.
+        var all = await Task.WhenAll(Enumerable.Range(0, 3 * LargeCalls.AtOnce).Select(
+            async _ => await mcp.CallToolAsync("get_asset", Args(new { journeyId = id, assetId }))));
+        Assert.All(all, r => Assert.False(r.IsError == true));
+
+        var turns = app.Services.GetRequiredService<LargeCalls>();
+        turns.Patience = TimeSpan.FromMilliseconds(50);
+        var held = Enumerable.Range(0, LargeCalls.AtOnce).Select(_ => new HeldTurn()).ToList();
+        foreach (var one in held)
+        {
+            Assert.True(await turns.EnterAsync(one.Http, default));
+            // A request that has its turn needs no other.
+            Assert.True(await turns.EnterAsync(one.Http, default));
+        }
+
+        Assert.Equal((429, "largeCallLimit"), Refusal(await mcp.CallToolAsync("get_asset", Args(new { journeyId = id, assetId }))));
+        Assert.Equal((429, "largeCallLimit"), Refusal(await mcp.CallToolAsync("export_journey", Args(new { journeyId = id }))));
+        await Assert.ThrowsAsync<HttpRequestException>(async () =>
+            await mcp.CallToolAsync("add_document", Args(new { journeyId = id, title = "Cooling", data })));
+        Json(await mcp.CallToolAsync("get_journey", Args(new { journeyId = id })));
+
+        held.ForEach(h => h.End());
+        Assert.False((await mcp.CallToolAsync("get_asset", Args(new { journeyId = id, assetId }))).IsError == true);
+    }
+
+    [Fact]
+    public async Task A_first_Section_isnt_added_to_a_topic_the_map_has_explored_elsewhere()
+    {
+        var app = await StartAsync();
+        var (id, _) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "write"));
+        var concepts = (await GetJsonAsync(app.Client, $"/api/journeys/{id}")).GetProperty("concepts").EnumerateArray()
+            .Where(c => c.GetProperty("status").GetString() == "Unexplored").Select(c => c.GetProperty("id").GetString()!).Take(2).ToList();
+        using (var scope = app.Services.CreateScope())
+        {
+            // The app may offer one topic under two Concepts, until one is explored.
+            var ids = concepts.ConvertAll(c => int.Parse(c[1..], System.Globalization.CultureInfo.InvariantCulture));
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            foreach (var concept in await db.Set<Concept>().Where(c => ids.Contains(c.Id)).ToListAsync())
+            {
+                concept.Revise("Basalt", null, null);
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        async Task<CallToolResult> AddAsync(string conceptId) => await mcp.CallToolAsync("add_section", Args(new
+        {
+            journeyId = id,
+            conceptId,
+            section = new { text = "It cools.", model = "claude-opus", visibility = "public" },
+        }));
+
+        Json(await AddAsync(concepts[0]));
+        Assert.Equal((409, "alreadyOnMap"), Refusal(await AddAsync(concepts[1])));
+        Json(await AddAsync(concepts[0]));
+    }
+
+    [Fact]
+    public async Task A_call_with_null_for_what_it_must_give_is_refused_with_what_is_wrong()
+    {
+        var app = await StartAsync();
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "write"));
+
+        Assert.Equal((400, "journeyInvalid"),
+            Refusal(await mcp.CallToolAsync("add_concept", Args(new { journeyId = id, parentId = root, name = (string?)null, why = "It cools" }))));
+        Assert.Equal(404,
+            Refusal(await mcp.CallToolAsync("add_concept", Args(new { journeyId = id, parentId = (string?)null, name = "Basalt", why = "It cools" }))).Status);
     }
 
     [Fact]
@@ -1078,6 +1208,26 @@ public sealed class McpServerTests : IAsyncDisposable
     }
 
     // Setting up.
+
+    /// <summary>A request that has its turn, until it ends.</summary>
+    private sealed class HeldTurn : HttpResponseFeature
+    {
+        private readonly List<(Func<object, Task> Callback, object State)> completed = [];
+
+        public HeldTurn()
+        {
+            var features = new FeatureCollection();
+            features.Set<IHttpRequestFeature>(new HttpRequestFeature());
+            features.Set<IHttpResponseFeature>(this);
+            Http = new DefaultHttpContext(features);
+        }
+
+        public HttpContext Http { get; }
+
+        public override void OnCompleted(Func<object, Task> callback, object state) => completed.Add((callback, state));
+
+        public void End() => completed.ForEach(c => c.Callback(c.State).GetAwaiter().GetResult());
+    }
 
     private sealed record PersonalSetup(RunningApp App, string Id, string Root, McpClient Plain, McpClient Personal);
 

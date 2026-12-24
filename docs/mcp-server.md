@@ -39,7 +39,8 @@ leaves personal text out, as a public link does:
 - a Passage marked personal, or from a personal Source such as Zotero, keeps its title and reference, with its text
   empty and `textKeptBack` true;
 - a Section marked personal isn't there at all;
-- a search result from a Concept with a personal Section has an empty excerpt;
+- a search finds a Concept with a personal Section only by its name, other names and summary, with an empty excerpt;
+- a Concept started from an item of a personal Source doesn't say which;
 - an export has no personal text. With the option, only the journey's owner gets personal text in an export.
 
 While `Mcp:Sources` is on, Agent tokens in the Menu says that agents can also search the Sources this app holds, and
@@ -102,8 +103,17 @@ Before the MCP server reads a request, `/mcp` refuses:
 | 403 | `originRefused` | It has an `Origin` other than the app's own, so a web page can't call it with a token it found |
 | 401 | `tokenInvalid` | No token, or one that is unknown, revoked, out of date or of a removed Person. With `WWW-Authenticate: Bearer` |
 | 429 | `tokenLimit` | The token has made `Mcp:PerToken:PerMinute` calls in the last minute. With `Retry-After: 60` |
+| 429 | `largeCallLimit` | The request is longer than 256 KB, and has waited 30 seconds for its turn, as [below](#calls-with-whole-files). With `Retry-After: 10` |
 
 Answers come as one-event server-sent event streams, as the MCP SDK writes them, not as plain JSON.
+
+### Calls with whole files
+
+A call that sends or answers a file holds it in memory several times over, as bytes, base64 and JSON. So that a few at
+once don't use up a small server's memory, two are under way at a time, for all tokens together: requests longer than
+256 KB, and `get_asset` and `export_journey` whatever their length. Others wait their turn, up to 30 seconds, and are then
+refused with 429 `largeCallLimit`: the request itself, or for those two tools the call, with `retryAfter` 10. An agent
+does best to send and ask for files one at a time.
 
 ## Tools
 
@@ -117,7 +127,7 @@ Reading, with any token:
 | Tool | Arguments | What it gives |
 | --- | --- | --- |
 | `list_journeys` | `whose` (`mine` or `shared`), `subject`, `archived`, `skip`, `take` | The Library, latest first |
-| `search` | `query`, `subject` | Concepts across the journeys the Person may read |
+| `search` | `query`, `subject` | Concepts across the journeys the Person may read. A `query` longer than 500 characters is refused with 400 `queryInvalid` |
 | `get_journey` | `journeyId` | The map: Concepts, Connections, Cross-links, Bridges (with `toId` and `why` for one between two Concepts) and the lock, without text |
 | `read_concept` | `journeyId`, `conceptId`, `version` | A Concept's text, current or an earlier Version, with Section ids, writers and visibility |
 | `reading_now` | `journeyId`, `since` | Where the Person reads: their place and their Visits since a time, the last day by default |
@@ -135,7 +145,7 @@ Writing, with a write token while `Mcp:Write` is on. A read token doesn't list t
 | `import_journey` | `journey` | Makes a new journey from a whole file, as Import does, reading each file named by reference as [below](#assets-in-an-agents-export) |
 | `start_journey` | `name`, `sources`, `goal` | Starts a journey with one unexplored Concept |
 | `add_concept` | `journeyId`, `parentId`, `name`, `why`, `anchor` | Adds a Concept, marked as an agent's. Refused with 409 `alreadyOnMap`, and the existing id, if the name is on the map |
-| `add_section` | `journeyId`, `conceptId`, `section` | Adds a Section, marked as written by the token's agent. The Section and each Passage it cites must give `visibility` |
+| `add_section` | `journeyId`, `conceptId`, `section` | Adds a Section, marked as written by the token's agent. The Section and each Passage it cites must give `visibility`. The first Section of a Concept is refused with 409 `alreadyOnMap`, and the other's id, if another Concept of its name is explored |
 | `add_cross_link` | `journeyId`, `fromId`, `toId`, `label` | Joins two Concepts. Refused with 409 `alreadyJoined` if they are |
 | `revise_section` | `journeyId`, `sectionId`, `section` | Writes one of the agent's own Sections again, as a new Version. Highlights stay with the earlier Version |
 | `revise_concept` | `journeyId`, `conceptId`, `name`, `why`, `summary` | Changes a Concept the agent added |
@@ -280,6 +290,6 @@ LAPILLOS_WRITE_SCHEMA=1 dotnet test --filter JourneySchemaTests
 
 ## Not yet
 
-- The limits on calls at once and calls an hour, as for writing in the app.
+- The limits on writing calls at once and calls an hour, as for writing in the app.
 - OAuth sign-in for agents, in place of tokens.
 - Writing that runs the app's model, such as Explore, from an agent: likely never, as in ADR 0019.

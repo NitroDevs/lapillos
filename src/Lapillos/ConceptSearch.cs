@@ -26,14 +26,22 @@ public static class ConceptSearch
     public const char MatchEnd = '\u0003';
     private const int Limit = 30;
 
+    /// <summary>The most characters looked for, as in a search of the Sources: SQLite's work grows faster than the words do.</summary>
+    public const int MaxText = AgentSourceTools.MaxQuery;
+
+    /// <summary>The columns that say what a Concept is, rather than its text.</summary>
+    private const string AboutColumns = "{Name OtherNames Summary}";
+
     /// <summary>
     /// Turns what someone typed into an FTS5 query. Every word is quoted, so that words such as C++, AND or NEAR are
-    /// only words, and the last one also matches the start of a word, so that results come while typing.
+    /// only words, and the last one also matches the start of a word, so that results come while typing. Only the first
+    /// <see cref="MaxText"/> characters count.
     /// </summary>
     /// <returns>Null when there is nothing to look for.</returns>
     public static string? QueryOf(string? text)
     {
-        var words = (text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+        string looked = text ?? "";
+        var words = looked[..Math.Min(looked.Length, MaxText)].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
             .Select(w => $"\"{w.Replace("\"", "\"\"")}\"")
             .ToList();
         if (words.Count == 0)
@@ -46,20 +54,28 @@ public static class ConceptSearch
     }
 
     /// <summary>The best matches first. A match in a name counts most, then in another name, the summary, then the text.</summary>
+    /// <param name="withPersonalText">
+    /// Whether text marked personal may be looked through. Without it, a Concept with a Section marked personal is found only
+    /// by its name, other names and summary, with no excerpt.
+    /// </param>
     public static async Task<List<SearchResult>> FindAsync(
-        LapillosDb db, Guid personId, string? text, Subject? subject = null, JourneyAge? age = null, CancellationToken ct = default)
+        LapillosDb db, Guid personId, string? text, Subject? subject = null, JourneyAge? age = null, CancellationToken ct = default,
+        bool withPersonalText = true)
     {
         if (QueryOf(text) is not { } query)
         {
             return [];
         }
 
+        string about = $"{AboutColumns} : ({query})", personal = nameof(Visibility.Personal);
         string subjectName = subject?.ToString() ?? "";
         string privately = nameof(Sharing.Private);
         var (from, to) = JourneyLibrary.SpanOf(age, DateTime.UtcNow);
         var hits = await db.Database.SqlQuery<Hit>($"""
             SELECT ConceptSearch.rowid AS ConceptId,
-                   snippet(ConceptSearch, 3, char(2), char(3), '…', 24) AS Excerpt,
+                   CASE WHEN {withPersonalText} OR NOT EXISTS (
+                       SELECT 1 FROM Sections WHERE Sections.ConceptId = Concepts.Id AND Sections.Visibility = {personal})
+                   THEN snippet(ConceptSearch, 3, char(2), char(3), '…', 24) ELSE '' END AS Excerpt,
                    highlight(ConceptSearch, 1, char(2), char(3)) AS OtherNames
             FROM ConceptSearch
             JOIN Concepts ON Concepts.Id = ConceptSearch.rowid
@@ -67,6 +83,9 @@ public static class ConceptSearch
             WHERE ConceptSearch MATCH {query} AND (Journeys.OwnerId = {personId} OR Journeys.Sharing <> {privately})
               AND ({subjectName} = '' OR Journeys.Subject = {subjectName})
               AND Journeys.UpdatedAt >= {from} AND Journeys.UpdatedAt < {to}
+              AND ({withPersonalText} OR NOT EXISTS (
+                       SELECT 1 FROM Sections WHERE Sections.ConceptId = Concepts.Id AND Sections.Visibility = {personal})
+                   OR ConceptSearch.rowid IN (SELECT rowid FROM ConceptSearch WHERE ConceptSearch MATCH {about}))
             ORDER BY bm25(ConceptSearch, 10.0, 8.0, 5.0, 1.0)
             LIMIT {Limit}
             """).ToListAsync(ct);
