@@ -127,16 +127,14 @@ public partial class JourneyWriter
                 return;
             }
 
-            if (section.Visibility == Visibility.Public && old.Visibility == Visibility.Personal
-                && rights.MayNotPublish(journey) is { } refused)
+            await LoadPassagesAsync(db, concept.Sections);
+            bool publishes = (section.Visibility == Visibility.Public && old.Visibility == Visibility.Personal)
+                || section.Passages.Exists(p => p.Visibility == Visibility.Public
+                    && old.Passages.Exists(q => q.Visibility == Visibility.Personal && q.IsSame(p)));
+            if (publishes && rights.MayNotPublish(journey) is { } refused)
             {
                 result = new(refused == VisibilityChange.OwnerOnly ? AgentChange.OwnerOnly : AgentChange.PersonalText);
                 return;
-            }
-
-            foreach (var s in concept.Sections)
-            {
-                await db.Entry(s).Collection(x => x.Passages).LoadAsync();
             }
 
             var now = DateTime.UtcNow;
@@ -197,8 +195,15 @@ public partial class JourneyWriter
             .FirstOrDefaultAsync();
     }
 
+    /// <summary>Loads the Passages of Sections already loaded, for a change that keeps their marks.</summary>
+    private static Task LoadPassagesAsync(LapillosDb db, IEnumerable<Section> sections)
+    {
+        var ids = sections.Select(s => s.Id).ToList();
+        return db.Set<Section>().Where(s => ids.Contains(s.Id)).Include(s => s.Passages).LoadAsync();
+    }
+
     /// <summary>As the other <c>ChangeAsync</c>, for a change that reads more from the database first.</summary>
-    private async Task ChangeAsync(
+    private async Task<bool> ChangeAsync(
         Guid journeyId, Guid personId, int conceptId, Func<LapillosDb, KnowledgeJourney, Concept, Task> change)
     {
         await changing.WaitAsync();
@@ -209,7 +214,7 @@ public partial class JourneyWriter
             var journey = await LoadAsync(db, journeyId, personId, conceptId, JourneyAccess.Edit);
             if (journey?.Concepts.Find(c => c.Id == conceptId) is not { } concept)
             {
-                return;
+                return false;
             }
 
             await using var transaction = await db.Database.BeginTransactionAsync();
@@ -217,6 +222,7 @@ public partial class JourneyWriter
             await db.SaveChangesAsync();
             await db.IndexAsync(concept);
             await transaction.CommitAsync();
+            return true;
         }
         finally
         {

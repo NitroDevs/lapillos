@@ -151,12 +151,13 @@ public static class AgentTools
 
         if (!me.IncludesPersonal && shown != concept.Version)
         {
-            // The same text as a Section that is personal now, carried unchanged into the current Version, is as personal.
-            var copies = await SectionCopies.OfConceptAsync(db, id, ct);
-            var personal = (await db.Journeys.Where(j => j.Id == journeyId).SelectMany(j => j.Concepts).Where(c => c.Id == id)
-                .SelectMany(c => c.Sections).Where(s => s.Visibility == Visibility.Personal).Select(s => s.Id).ToListAsync(ct))
-                .ConvertAll(copies.Of);
-            sections.RemoveAll(s => personal.Contains(copies.Of(s.Id)));
+            // The same text is as personal in an earlier Version as in the current one.
+            var marks = await SectionMarks.OfConceptAsync(db, id, ct);
+            sections.RemoveAll(s => marks.IsPersonal(s.Id));
+            foreach (var (s, p) in sections.SelectMany(s => s.Passages.Select(p => (s, p))))
+            {
+                p.Visibility = p.Visibility == Visibility.Personal || marks.IsPersonal(s.Id, p.Number) ? Visibility.Personal : Visibility.Public;
+            }
         }
 
         var grant = access.For(me.Person);

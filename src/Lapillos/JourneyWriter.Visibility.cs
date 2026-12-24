@@ -106,7 +106,12 @@ public partial class JourneyWriter
                 foreach (var copy in await db.Set<Section>().Where(s => copies.Contains(s.Id) && s.Id != sectionId)
                     .Include(s => s.Passages).ToListAsync())
                 {
-                    change(journey, copy);
+                    // One marked apart before copies were marked together may be refused where this one wasn't. Nothing is
+                    // saved then.
+                    if (change(journey, copy) is not VisibilityChange.Done and var refused)
+                    {
+                        return refused;
+                    }
                 }
             }
 

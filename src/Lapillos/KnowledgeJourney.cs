@@ -507,6 +507,12 @@ public partial class KnowledgeJourney
 
         int version = concept.Sections.Concat(concept.EarlierSections).Max(s => s.Version) + 1;
         var earlier = concept.Sections.OrderBy(s => s.Position).ToList();
+        // Written again by the app, a Passage it cites once more stays personal if it was. An agent says it of each itself.
+        foreach (var part in rewritten.Where(r => r.Agent is null))
+        {
+            KeepPersonal(earlier, part.Cited);
+        }
+
         SetAside(concept);
         foreach (var (part, position) in rewritten.Select((r, i) => (r, i)))
         {
@@ -530,8 +536,9 @@ public partial class KnowledgeJourney
 
     /// <summary>
     /// Brings back an earlier Version of a Concept's text, and keeps the text it had as an earlier Version in its turn.
-    /// A Section comes back personal where the one it takes the place of is: bringing text back publishes nothing.
-    /// Needs the Concept's earlier Sections loaded.
+    /// Bringing text back publishes nothing: a Section comes back personal where the one it takes the place of is, and so
+    /// does a Passage the text it replaces keeps personal, with every copy of that Section. Needs the Concept's earlier
+    /// Sections loaded, and all the Passages.
     /// </summary>
     /// <returns>False when the Concept has no such Version.</returns>
     public bool Restore(Concept concept, int version, DateTime now)
@@ -547,13 +554,16 @@ public partial class KnowledgeJourney
             return false;
         }
 
-        var personal = concept.Sections.Where(s => s.Visibility == Visibility.Personal).Select(s => s.Position).ToHashSet();
+        var replaced = concept.Sections.ToList();
+        var personal = replaced.Where(s => s.Visibility == Visibility.Personal).Select(s => s.Position).ToHashSet();
         SetAside(concept);
+        var copies = SectionCopies.Of([.. concept.EarlierSections.Select(s => (s.Id, s.CarriedFromId))]);
         foreach (var section in chosen)
         {
-            if (personal.Contains(section.Position))
+            foreach (var copy in concept.EarlierSections.Concat(concept.Sections).Where(s => copies.Of(s.Id) == copies.Of(section.Id)))
             {
-                section.Visibility = Visibility.Personal;
+                copy.Visibility = personal.Contains(section.Position) ? Visibility.Personal : copy.Visibility;
+                KeepPersonal(replaced, copy.Passages);
             }
 
             concept.EarlierSections.Remove(section);
@@ -561,6 +571,16 @@ public partial class KnowledgeJourney
         }
         UpdatedAt = now;
         return true;
+    }
+
+    /// <summary>Marks personal each of these Passages that one of the Sections holds as personal.</summary>
+    private static void KeepPersonal(IReadOnlyList<Section> sections, IEnumerable<Passage> passages)
+    {
+        var personal = sections.SelectMany(s => s.Passages).Where(p => p.Visibility == Visibility.Personal).ToList();
+        foreach (var passage in passages.Where(p => personal.Exists(q => q.IsSame(p))))
+        {
+            passage.Visibility = Visibility.Personal;
+        }
     }
 
     private static void SetAside(Concept concept)
@@ -1066,6 +1086,9 @@ public class Passage(int number, string title, string? heading, string text, str
     /// Source is held back whatever this says.
     /// </summary>
     public Visibility Visibility { get; set; }
+
+    /// <summary>Whether another Passage is the same text of the same item, wherever it is cited.</summary>
+    public bool IsSame(Passage other) => SourceId == other.SourceId && ItemKey == other.ItemKey && Text == other.Text;
 
     /// <summary>The same Passage under another number, for when two Sources' Passages are given to the model together.</summary>
     public Passage Numbered(int number) => new(number, Title, Heading, Text, Locator, RetrievedAt)

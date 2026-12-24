@@ -817,8 +817,9 @@ public partial class JourneyWriter(
             int version = 0;
             var refreshedAt = DateTime.UtcNow;
             List<Section> fresh = [];
-            if (await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
+            if (await ChangeAsync(journeyId, personId, conceptId, async (db, journey, concept) =>
             {
+                await LoadPassagesAsync(db, concept.Sections);
                 version = journey.Refresh(concept, rewritten, refreshedAt);
                 fresh = version > 0 ? [.. concept.Sections.OrderBy(s => s.Position)] : [];
             }))
@@ -851,8 +852,9 @@ public partial class JourneyWriter(
     public async Task<Restored> RestoreAsync(Guid journeyId, Guid personId, int conceptId, int version)
     {
         var result = Restored.NotFound;
-        await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
+        await ChangeAsync(journeyId, personId, conceptId, async (db, journey, concept) =>
         {
+            await LoadPassagesAsync(db, [.. concept.Sections, .. concept.EarlierSections]);
             if (_writing.ContainsKey(concept.Id))
             {
                 result = Restored.Busy;

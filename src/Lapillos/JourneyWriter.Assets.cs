@@ -36,6 +36,12 @@ public sealed class SectionCopies
         var sections = await db.Set<Section>().AsNoTracking()
             .Where(s => EF.Property<int?>(s, "ConceptId") == conceptId || EF.Property<int?>(s, "EarlierConceptId") == conceptId)
             .Select(s => new { s.Id, s.CarriedFromId }).ToListAsync(ct);
+        return Of([.. sections.Select(s => (s.Id, s.CarriedFromId))]);
+    }
+
+    /// <summary>These Sections, each by its id and the one it was carried from, grouped.</summary>
+    public static SectionCopies Of(IReadOnlyCollection<(int Id, int? CarriedFromId)> sections)
+    {
         var parent = sections.ToDictionary(s => s.Id, s => s.Id);
         int Find(int id)
         {
@@ -48,12 +54,12 @@ public sealed class SectionCopies
             return id;
         }
 
-        foreach (var s in sections)
+        foreach (var (id, carriedFromId) in sections)
         {
             // One carried from a Section the Concept no longer has stands alone.
-            if (s.CarriedFromId is { } from && parent.ContainsKey(from))
+            if (carriedFromId is { } from && parent.ContainsKey(from))
             {
-                parent[Find(s.Id)] = Find(from);
+                parent[Find(id)] = Find(from);
             }
         }
 
@@ -69,6 +75,44 @@ public sealed class SectionCopies
         int of = Of(sectionId);
         return [.. root.Where(r => r.Value == of).Select(r => r.Key).Append(sectionId).Distinct()];
     }
+}
+
+/// <summary>
+/// What of a Concept's text counts as personal, in whichever Version it is read. Copies of one Section are marked
+/// together, but may have been marked apart in a database from before that: the copy in the current text then says it for
+/// all of them or, where only earlier Versions have the Section, a mark on any copy counts.
+/// </summary>
+public sealed class SectionMarks
+{
+    private readonly SectionCopies copies;
+    private readonly ILookup<int, (Visibility Visibility, List<int> Passages)> asked;
+
+    private SectionMarks(SectionCopies copies, ILookup<int, (Visibility, List<int>)> asked) => (this.copies, this.asked) = (copies, asked);
+
+    public static async Task<SectionMarks> OfConceptAsync(LapillosDb db, int conceptId, CancellationToken ct = default)
+    {
+        var sections = await db.Set<Section>().AsNoTracking()
+            .Where(s => EF.Property<int?>(s, "ConceptId") == conceptId || EF.Property<int?>(s, "EarlierConceptId") == conceptId)
+            .Select(s => new
+            {
+                s.Id,
+                s.CarriedFromId,
+                s.Visibility,
+                Now = EF.Property<int?>(s, "ConceptId") != null,
+                Passages = s.Passages.Where(p => p.Visibility == Visibility.Personal).Select(p => p.Number).ToList(),
+            }).ToListAsync(ct);
+        var copies = SectionCopies.Of([.. sections.Select(s => (s.Id, s.CarriedFromId))]);
+        return new(copies, sections.GroupBy(s => copies.Of(s.Id))
+            .SelectMany(g => g.Any(s => s.Now) ? g.Where(s => s.Now) : g)
+            .ToLookup(s => copies.Of(s.Id), s => (s.Visibility, s.Passages)));
+    }
+
+    /// <summary>Whether the Section counts as personal. One the Concept doesn't have does.</summary>
+    public bool IsPersonal(int sectionId) =>
+        asked[copies.Of(sectionId)] is var kept && (!kept.Any() || kept.Any(s => s.Visibility == Visibility.Personal));
+
+    /// <summary>Whether the Section's Passage of that number is marked personal.</summary>
+    public bool IsPersonal(int sectionId, int passage) => asked[copies.Of(sectionId)].Any(s => s.Passages.Contains(passage));
 }
 
 /// <summary>What became of a request to keep an Inline Diagram as an Asset.</summary>
@@ -427,26 +471,17 @@ public partial class JourneyWriter
     /// <summary>Marks the Asset public, so that a public link may show it, or personal again. The caller checks it is the owner.</summary>
     /// <remarks>
     /// One copied from a personal Section is made public only while that Section is kept and public: copying it published
-    /// nothing, and a Section that has gone can't be asked. The Section is the copy of it in the Concept's text now or, when
-    /// only earlier Versions have it, every copy of it.
+    /// nothing, and a Section that has gone can't be asked. <see cref="SectionMarks"/> says it for the copies of the Section
+    /// carried between Versions.
     /// </remarks>
     public Task<AssetResult> SetAssetVisibilityAsync(Guid journeyId, Guid assetId, Visibility visibility) =>
         ChangeAssetAsync(journeyId, assetId, async (db, asset, _) =>
         {
-            if (visibility == Visibility.Public && asset.Derivation is { Personal: true })
+            if (visibility == Visibility.Public && asset.Derivation is { Personal: true }
+                && (asset is not { FromSectionId: { } sectionId, FromConceptId: { } conceptId }
+                    || (await SectionMarks.OfConceptAsync(db, conceptId)).IsPersonal(sectionId)))
             {
-                // The Section it was copied from, or any copy of it carried unchanged into a later Version, made public: the
-                // same text, which the reader has published.
-                var copies = asset.FromSectionId is not { } sectionId ? []
-                    : asset.FromConceptId is { } conceptId ? (await SectionCopies.OfConceptAsync(db, conceptId)).With(sectionId)
-                    : [sectionId];
-                var kept = await db.Set<Section>().Where(s => copies.Contains(s.Id))
-                    .Select(s => new { s.Visibility, Now = EF.Property<int?>(s, "ConceptId") != null }).ToListAsync();
-                var asked = kept.Exists(s => s.Now) ? kept.Where(s => s.Now).ToList() : kept;
-                if (asked.Count == 0 || asked.Exists(s => s.Visibility != Visibility.Public))
-                {
-                    return AssetChange.PersonalSource;
-                }
+                return AssetChange.PersonalSource;
             }
 
             asset.Visibility = visibility;
