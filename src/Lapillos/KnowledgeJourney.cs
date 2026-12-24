@@ -530,6 +530,7 @@ public partial class KnowledgeJourney
 
     /// <summary>
     /// Brings back an earlier Version of a Concept's text, and keeps the text it had as an earlier Version in its turn.
+    /// A Section comes back personal where the one it takes the place of is: bringing text back publishes nothing.
     /// Needs the Concept's earlier Sections loaded.
     /// </summary>
     /// <returns>False when the Concept has no such Version.</returns>
@@ -546,9 +547,15 @@ public partial class KnowledgeJourney
             return false;
         }
 
+        var personal = concept.Sections.Where(s => s.Visibility == Visibility.Personal).Select(s => s.Position).ToHashSet();
         SetAside(concept);
         foreach (var section in chosen)
         {
+            if (personal.Contains(section.Position))
+            {
+                section.Visibility = Visibility.Personal;
+            }
+
             concept.EarlierSections.Remove(section);
             concept.Sections.Add(section);
         }

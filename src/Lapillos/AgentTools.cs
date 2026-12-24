@@ -149,6 +149,16 @@ public static class AgentTools
             return NotFound();
         }
 
+        if (!me.IncludesPersonal && shown != concept.Version)
+        {
+            // The same text as a Section that is personal now, carried unchanged into the current Version, is as personal.
+            var copies = await SectionCopies.OfConceptAsync(db, id, ct);
+            var personal = (await db.Journeys.Where(j => j.Id == journeyId).SelectMany(j => j.Concepts).Where(c => c.Id == id)
+                .SelectMany(c => c.Sections).Where(s => s.Visibility == Visibility.Personal).Select(s => s.Id).ToListAsync(ct))
+                .ConvertAll(copies.Of);
+            sections.RemoveAll(s => personal.Contains(copies.Of(s.Id)));
+        }
+
         var grant = access.For(me.Person);
         return Answer(
             new ConceptTextView(conceptId, concept.Name, shown, [.. sections.Where(s => Shows(me, s)).Select(s => Read(me, grant, s))]),
@@ -397,7 +407,8 @@ public static class AgentTools
     [McpServerTool(Name = "revise_section", Destructive = false)]
     [Description(
         "Writes one of this agent's own Sections again. The Concept's text becomes a new Version, and the text it had is " +
-        "kept as an earlier one. Only a Section an agent wrote for this Person, in the current text, can be.")]
+        "kept as an earlier one. Only a Section an agent wrote for this Person, in the current text, can be. A personal one " +
+        "is made public only for the journey's owner, through a token that includes personal text.")]
     public static async Task<CallToolResult> ReviseSection(
         IHttpContextAccessor accessor, JourneyWriter writer, SourceRegistry sources, AgentPassageRefs refs,
         [Description(Journey)] Guid journeyId,
@@ -421,7 +432,8 @@ public static class AgentTools
             return Invalid(e);
         }
 
-        return Written(await writer.ReviseSectionByAgentAsync(journeyId, me.Person.Id, sectionId, checkedSection, me.Writer));
+        return Written(await writer.ReviseSectionByAgentAsync(
+            journeyId, new(me.Person.Id, me.IncludesPersonal), sectionId, checkedSection, me.Writer));
     }
 
     [McpServerTool(Name = "revise_concept", Destructive = false)]
@@ -450,8 +462,9 @@ public static class AgentTools
 
     [McpServerTool(Name = "set_visibility", Destructive = false, Idempotent = true)]
     [Description(
-        "Marks one of this agent's own Sections, or one Passage it cites, public or personal. A Passage of a personal " +
-        "Source can't be made public.")]
+        "Marks one of this agent's own Sections, or one Passage it cites, public or personal. Making a personal one public " +
+        "is for the journey's owner, through a token that includes personal text. A Passage of a personal Source can't be " +
+        "made public.")]
     public static async Task<CallToolResult> SetVisibility(
         IHttpContextAccessor accessor, JourneyWriter writer,
         [Description(Journey)] Guid journeyId,
@@ -471,14 +484,17 @@ public static class AgentTools
             return Refused(StatusCodes.Status400BadRequest, JourneyAccessCodes.VisibilityInvalid, "Give public or personal.");
         }
 
+        var rights = new AgentRights(me.Person.Id, me.IncludesPersonal);
         var result = passage is { } number
-            ? await writer.SetPassageVisibilityAsync(journeyId, sectionId, number, to, me.Person.Id)
-            : await writer.SetSectionVisibilityAsync(journeyId, sectionId, to, me.Person.Id);
+            ? await writer.SetPassageVisibilityAsync(journeyId, sectionId, number, to, rights)
+            : await writer.SetSectionVisibilityAsync(journeyId, sectionId, to, rights);
         return result switch
         {
             VisibilityChange.Done => Answer(new { sectionId, passage, visibility = to.ToString().ToLowerInvariant() }, JourneyEndpoints.Json),
             VisibilityChange.PersonalSource => Refused(StatusCodes.Status409Conflict, JourneyAccessCodes.PersonalSource,
                 "This Passage comes from a personal Source, so it can't be made public."),
+            VisibilityChange.PersonalText => PersonalText(),
+            VisibilityChange.OwnerOnly => OwnerOnly(),
             _ => NotFound(),
         };
     }
@@ -496,6 +512,12 @@ public static class AgentTools
 
     internal static CallToolResult NotFound() =>
         Refused(StatusCodes.Status404NotFound, "notFound", "There is no such journey, Concept or Section that this token may use.");
+
+    private static CallToolResult PersonalText() => Refused(StatusCodes.Status403Forbidden, AgentAssetTools.PersonalTextNeeded,
+        "This is personal. Making it public needs a token that includes personal text.");
+
+    private static CallToolResult OwnerOnly() => Refused(StatusCodes.Status403Forbidden, JourneyAccessCodes.OwnerOnly,
+        "This is personal. Only the journey's owner may make it public.");
 
     private static CallToolResult Invalid(ImportException e) =>
         Refused(StatusCodes.Status400BadRequest, "journeyInvalid", e.Message, e.Problems);
@@ -517,6 +539,8 @@ public static class AgentTools
             $"The map already has \"{existing.Name}\", as {View.Id(existing)}."),
         { Change: AgentChange.AlreadyThere } => Refused(StatusCodes.Status409Conflict, "alreadyJoined",
             "These Concepts are already joined, by a Connection or a Cross-link, or are one."),
+        { Change: AgentChange.PersonalText } => PersonalText(),
+        { Change: AgentChange.OwnerOnly } => OwnerOnly(),
         { Change: AgentChange.Full } => Refused(StatusCodes.Status409Conflict, "tooManySections",
             $"This Concept has {JourneyWriter.MostSections} Sections, as many as one may."),
         _ => NotFound(),

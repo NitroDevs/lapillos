@@ -14,6 +14,10 @@ public enum AgentChange
     AlreadyThere,
     /// <summary>The Concept has as many Sections as one may.</summary>
     Full,
+    /// <summary>It would make public what is personal, and the token doesn't include personal text.</summary>
+    PersonalText,
+    /// <summary>It would make public what is personal, and only the journey's owner may.</summary>
+    OwnerOnly,
 }
 
 /// <param name="Concept">The Concept that was added or changed, saved, when it was.</param>
@@ -96,12 +100,14 @@ public partial class JourneyWriter
 
     /// <summary>
     /// Writes one of the agent's own Sections of a Concept's text now again, as a new Version of that text, which keeps
-    /// the text it had as an earlier one. Only a Section it wrote for this Person can be.
+    /// the text it had as an earlier one. Only a Section it wrote for this Person can be. A personal one becomes public
+    /// this way only where <see cref="SetSectionVisibilityAsync"/> would let the agent make it so.
     /// </summary>
     /// <param name="section">Checked by <see cref="JourneyImport.AgentSection"/>, and not yet saved.</param>
     public async Task<AgentResult> ReviseSectionByAgentAsync(
-        Guid journeyId, Guid personId, int sectionId, Section section, AgentWriter agent)
+        Guid journeyId, AgentRights rights, int sectionId, Section section, AgentWriter agent)
     {
+        var personId = rights.PersonId;
         if (await ConceptOfSectionAsync(journeyId, sectionId) is not { } conceptId)
         {
             return new(AgentChange.NotFound);
@@ -118,6 +124,13 @@ public partial class JourneyWriter
             if (_writing.ContainsKey(concept.Id))
             {
                 result = new(AgentChange.Busy);
+                return;
+            }
+
+            if (section.Visibility == Visibility.Public && old.Visibility == Visibility.Personal
+                && rights.MayNotPublish(journey) is { } refused)
+            {
+                result = new(refused == VisibilityChange.OwnerOnly ? AgentChange.OwnerOnly : AgentChange.PersonalText);
                 return;
             }
 

@@ -427,7 +427,8 @@ public partial class JourneyWriter
     /// <summary>Marks the Asset public, so that a public link may show it, or personal again. The caller checks it is the owner.</summary>
     /// <remarks>
     /// One copied from a personal Section is made public only while that Section is kept and public: copying it published
-    /// nothing, and a Section that has gone can't be asked.
+    /// nothing, and a Section that has gone can't be asked. The Section is the copy of it in the Concept's text now or, when
+    /// only earlier Versions have it, every copy of it.
     /// </remarks>
     public Task<AssetResult> SetAssetVisibilityAsync(Guid journeyId, Guid assetId, Visibility visibility) =>
         ChangeAssetAsync(journeyId, assetId, async (db, asset, _) =>
@@ -439,7 +440,10 @@ public partial class JourneyWriter
                 var copies = asset.FromSectionId is not { } sectionId ? []
                     : asset.FromConceptId is { } conceptId ? (await SectionCopies.OfConceptAsync(db, conceptId)).With(sectionId)
                     : [sectionId];
-                if (!await db.Set<Section>().AnyAsync(s => copies.Contains(s.Id) && s.Visibility == Visibility.Public))
+                var kept = await db.Set<Section>().Where(s => copies.Contains(s.Id))
+                    .Select(s => new { s.Visibility, Now = EF.Property<int?>(s, "ConceptId") != null }).ToListAsync();
+                var asked = kept.Exists(s => s.Now) ? kept.Where(s => s.Now).ToList() : kept;
+                if (asked.Count == 0 || asked.Exists(s => s.Visibility != Visibility.Public))
                 {
                     return AssetChange.PersonalSource;
                 }
