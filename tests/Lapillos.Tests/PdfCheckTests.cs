@@ -64,7 +64,9 @@ public sealed class PdfCheckTests
         "a stream cut short", "a page tree that isn't there", "a freed catalogue", "a beside section that isn't there",
         "a root in a stream that isn't the catalogue", "an index past the size", "a stream that unpacks to far more",
         "a catalogue with no end", "a section stream with no end", "a catalogue of another generation",
-        "a catalogue of very many values",
+        "a catalogue of very many values", "a table's object past the highest number", "a stream's object past the highest number",
+        "a stream's count that no sum can hold",
+        "a stream packed with a dictionary of its own",
     ];
 
     [Theory]
@@ -96,15 +98,53 @@ public sealed class PdfCheckTests
                 catalogue: $"<< /Type /Catalog /Pages 2 0 R /Extra [{string.Join(' ', Enumerable.Repeat('0', 200_000))}] >>"),
             "a catalogue with no end" => Without(Pdfs.Plain(), "endobj\n2 0 obj", "%ndobj\n2 0 obj"),
             "a section stream with no end" => Without(Pdfs.Compressed(), "endstream\nendobj\nstartxref", "endstream\n%ndobj\nstartxref"),
+            "a table's object past the highest number" => Without(Pdfs.Plain(padding: 20), "trailer\n<<",
+                "8388608 1\n0000000016 00000 n \ntrailer\n<<", sameLength: false),
+            "a stream's object past the highest number" => Pdfs.Compressed(index: "[0 5 8388608 1]", size: 9_000_000),
+            "a stream's count that no sum can hold" => Pdfs.Compressed(index: "[2 9223372036854775807]", size: int.MaxValue),
+            "a stream packed with a dictionary of its own" => PresetDictionary(),
             _ => throw new ArgumentOutOfRangeException(nameof(how)),
         };
 
         Assert.Equal(PdfProblem.Malformed, PdfCheck.Read(pdf)!.Problem);
     }
 
-    /// <summary>The PDF with one run of text replaced by another as long, so that every offset holds.</summary>
-    private static byte[] Without(byte[] pdf, string text, string instead)
+    [Fact]
+    public void The_highest_number_an_object_may_have_is_taken()
     {
+        byte[] pdf = Without(Pdfs.Plain(), "trailer\n<<", "8388607 1\n0000000016 00000 n \ntrailer\n<<", sameLength: false);
+        Assert.Equal(new CheckedPdf(null), PdfCheck.Read(pdf));
+    }
+
+    [Fact]
+    public void A_PDF_that_lists_very_many_objects_is_checked_in_little_memory()
+    {
+        // One byte for each object, all at offset 16, which pack to almost nothing.
+        Assert.InRange(MemoryToCheck(Pdfs.Listing(290_000)), 0, 20 * 1024 * 1024);
+        // One that lists more than is taken is refused before any of them is read.
+        Assert.InRange(MemoryToCheck(Pdfs.Listing(310_000)), 0, 100 * 1024);
+
+        static long MemoryToCheck(byte[] pdf)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            Assert.Equal(PdfProblem.Malformed, PdfCheck.Read(pdf)!.Problem);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
+    /// <summary>The compressed PDF with its section's zlib header asking for a dictionary, which PDF has no way to give.</summary>
+    private static byte[] PresetDictionary()
+    {
+        byte[] pdf = Pdfs.Compressed();
+        int data = Encoding.Latin1.GetString(pdf).IndexOf("stream\n", StringComparison.Ordinal) + "stream\n".Length;
+        (pdf[data], pdf[data + 1]) = (0x78, 0x20);
+        return pdf;
+    }
+
+    /// <summary>The PDF with one run of text replaced by another, as long unless said, so that every offset before it holds.</summary>
+    private static byte[] Without(byte[] pdf, string text, string instead, bool sameLength = true)
+    {
+        Assert.True(!sameLength || text.Length == instead.Length);
         string whole = Encoding.Latin1.GetString(pdf);
         Assert.Contains(text, whole, StringComparison.Ordinal);
         return Encoding.Latin1.GetBytes(whole.Replace(text, instead, StringComparison.Ordinal));
@@ -212,7 +252,7 @@ internal static class Pdfs
     public static byte[] Compressed(
         string trailer = "", string filter = "/FlateDecode", int lengthShift = 0, bool parmsArray = false, string? index = null,
         bool inStream = false, int root = 1, bool bomb = false, bool indirectLength = false,
-        string predictor = "/Predictor 12 /Columns 4")
+        string predictor = "/Predictor 12 /Columns 4", int? size = null)
     {
         var text = new StringBuilder("%PDF-1.5\n%\u00e2\u00e3\u00cf\u00d3\n");
         var rows = new List<(int Kind, int Field, int Index)> { (0, 0, 255) };
@@ -281,7 +321,7 @@ internal static class Pdfs
         byte[] data = Zlib(bomb ? new byte[8 * 1024 * 1024] : [.. predicted]);
         string parms = parmsArray ? $"[<< {predictor} >>]" : $"<< {predictor} >>";
         bytes.AddRange(Encoding.Latin1.GetBytes(
-            $"5 0 obj\n<< /Type /XRef /Size {rows.Count} /Index {index ?? $"[0 {rows.Count}]"} /W [1 2 1] /Root {root} 0 R /Filter {filter} " +
+            $"5 0 obj\n<< /Type /XRef /Size {size ?? rows.Count} /Index {index ?? $"[0 {rows.Count}]"} /W [1 2 1] /Root {root} 0 R /Filter {filter} " +
             $"/DecodeParms {parms} /Length {data.Length + lengthShift} {trailer} >>\nstream\n"));
         bytes.AddRange(data);
         bytes.AddRange(Encoding.Latin1.GetBytes($"\nendstream\nendobj\nstartxref\n{xref}\n%%EOF\n"));
@@ -310,6 +350,22 @@ internal static class Pdfs
             $"xref\n0 2\n0000000000 65535 f \n{offsets[0]:D10} 00000 n \n3 1\n{offsets[2]:D10} 00000 n \n" +
             $"trailer\n<< /Size 5 /Root 1 0 R /XRefStm {stream + xrefStmShift} >>\nstartxref\n{xref}\n%%EOF\n");
         return Encoding.Latin1.GetBytes(text.ToString());
+    }
+
+    /// <summary>A PDF that is only a compressed section, which lists this many objects in a byte each.</summary>
+    public static byte[] Listing(int objects)
+    {
+        const string Head = "%PDF-1.5\n";
+        byte[] rows = new byte[objects];
+        Array.Fill(rows, (byte)16);
+        byte[] data = Zlib(rows);
+        return
+        [
+            .. Encoding.Latin1.GetBytes(string.Create(CultureInfo.InvariantCulture,
+                $"{Head}1 0 obj\n<< /Type /XRef /Size {objects} /W [0 1 0] /Root 1 0 R /Filter /FlateDecode /Length {data.Length} >>\nstream\n")),
+            .. data,
+            .. Encoding.Latin1.GetBytes(string.Create(CultureInfo.InvariantCulture, $"\nendstream\nendobj\nstartxref\n{Head.Length}\n%%EOF\n")),
+        ];
     }
 
     /// <summary>A whole PDF of exactly this many bytes, its room taken by a comment.</summary>
