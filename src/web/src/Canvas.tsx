@@ -73,7 +73,7 @@ import {
   type Concept,
   type CrossLink,
 } from "./journey";
-import { boundsOf, layOut, type Stone } from "./layout";
+import { boundsOf, GHOST, layOut, type Stone } from "./layout";
 import { Costs } from "./Costs";
 import { Shortcuts } from "./Shortcuts";
 import { Models, type RanOut } from "./Models";
@@ -107,16 +107,38 @@ const SMALL_MAP_ZOOM = 0.5;
 /** How much more room the Replay's controls take than the toolbar they stand in for. */
 const REPLAY_ROOM = 56;
 
+/** A map narrower than this has no room for a full card with whole stones on both sides of it. */
+const NARROW_MAP = 1240;
+/** The narrowest card that still reads well. */
+const NARROWEST_CARD = 460;
+
+/** The card, and how far from it the stones beside it stay. */
 const cardSize = () => {
   const { top, bottom } = margins();
   const room = innerHeight - top - bottom;
   return isSmall()
-    ? { small: true, w: Math.min(700, innerWidth - 16), h: room }
+    ? {
+        small: true,
+        narrow: false,
+        gap: 54,
+        w: Math.min(700, innerWidth - 16),
+        h: room,
+      }
     : {
         small: false,
-        w: Math.min(mapWidth() - 32, mapWidth() < 1400 ? 620 : 700),
+        ...cardWidth(),
         h: Math.round(Math.max(380, Math.min(800, room))),
       };
+};
+/** On a narrow map the card gives up width, and the stones beside it come closer, so that they stay in sight. */
+const cardWidth = () => {
+  const room = mapWidth();
+  if (room >= NARROW_MAP)
+    return { narrow: false, gap: 54, w: room < 1400 ? 620 : 700 };
+  const gap = 24;
+  const beside = room - 2 * (gap + GHOST.w);
+  const w = Math.max(NARROWEST_CARD, Math.min(620, beside));
+  return { narrow: w < 560, gap, w: Math.min(room - 32, w) };
 };
 const viewportOn = (s: { x: number; y: number }, zoom = 1, below = 0) => {
   const { top, bottom } = margins();
@@ -1224,6 +1246,7 @@ function JourneyMap({
         data-reading={isOpen || undefined}
         data-chatting={besidePanel || undefined}
         data-small={card.small || undefined}
+        data-narrow={card.narrow || undefined}
         style={
           {
             "--zoom": zoom,
