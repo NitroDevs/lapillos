@@ -31,11 +31,20 @@ public sealed class SectionCopies
     private SectionCopies(Dictionary<int, int> root) => this.root = root;
 
     /// <summary>The Concept's Sections, current and of earlier Versions, grouped by the Section each was carried from.</summary>
-    public static async Task<SectionCopies> OfConceptAsync(LapillosDb db, int conceptId, CancellationToken ct = default)
+    public static Task<SectionCopies> OfConceptAsync(LapillosDb db, int conceptId, CancellationToken ct = default) =>
+        OfConceptsAsync(db, [conceptId], ct);
+
+    /// <summary>The Sections of several Concepts, read together, each grouped among its own Concept's.</summary>
+    public static async Task<SectionCopies> OfConceptsAsync(LapillosDb db, IReadOnlyCollection<int> conceptIds, CancellationToken ct = default)
     {
+        // Two queries' worth in one, so that each side uses its own index.
         var sections = await db.Set<Section>().AsNoTracking()
-            .Where(s => EF.Property<int?>(s, "ConceptId") == conceptId || EF.Property<int?>(s, "EarlierConceptId") == conceptId)
-            .Select(s => new { s.Id, s.CarriedFromId }).ToListAsync(ct);
+            .Where(s => conceptIds.Contains(EF.Property<int?>(s, "ConceptId")!.Value))
+            .Select(s => new { s.Id, s.CarriedFromId, ConceptId = EF.Property<int?>(s, "ConceptId") })
+            .Concat(db.Set<Section>().Where(s => conceptIds.Contains(EF.Property<int?>(s, "EarlierConceptId")!.Value))
+                .Select(s => new { s.Id, s.CarriedFromId, ConceptId = EF.Property<int?>(s, "EarlierConceptId") }))
+            .ToListAsync(ct);
+        var conceptOf = sections.ToDictionary(s => s.Id, s => s.ConceptId);
         var parent = sections.ToDictionary(s => s.Id, s => s.Id);
         int Find(int id)
         {
@@ -51,7 +60,7 @@ public sealed class SectionCopies
         foreach (var s in sections)
         {
             // One carried from a Section the Concept no longer has stands alone.
-            if (s.CarriedFromId is { } from && parent.ContainsKey(from))
+            if (s.CarriedFromId is { } from && conceptOf.TryGetValue(from, out int? concept) && concept == s.ConceptId)
             {
                 parent[Find(s.Id)] = Find(from);
             }

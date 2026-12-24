@@ -113,16 +113,11 @@ public partial class JourneyWriter
         ExtractionResult[] results, CancellationToken ct)
     {
         // The same Section carried unchanged into other Versions holds the same occurrence (issue 91).
-        var copies = new Dictionary<int, SectionCopies>();
-        foreach (int conceptId in found.Select(f => sections[f.Wanted.SectionId].ConceptId).Distinct())
-        {
-            copies[conceptId] = await SectionCopies.OfConceptAsync(db, conceptId, ct);
-        }
+        var conceptIds = found.Select(f => sections[f.Wanted.SectionId].ConceptId).Distinct().ToList();
+        var copies = await SectionCopies.OfConceptsAsync(db, conceptIds, ct);
+        (int Section, int At, string Hash) Occurrence(FoundOccurrence f) => (copies.Of(f.Wanted.SectionId), f.Fence.At, f.Hash);
 
-        (int Section, int At, string Hash) Occurrence(FoundOccurrence f) =>
-            (copies[sections[f.Wanted.SectionId].ConceptId].Of(f.Wanted.SectionId), f.Fence.At, f.Hash);
-
-        var kept = await KeptAsync(db, by.JourneyId, [.. found.Select(f => f.Wanted.SectionId).Distinct()], id => copies[sections[id].ConceptId], ct);
+        var kept = await KeptAsync(db, by.JourneyId, [.. found.Select(f => f.Wanted.SectionId).Distinct()], copies, ct);
         if (found.Exists(f => !kept.ContainsKey(Occurrence(f))))
         {
             var room = await RoomAsync(db, by.JourneyId, ct);
@@ -130,7 +125,6 @@ public partial class JourneyWriter
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var now = clock.GetUtcNow().UtcDateTime;
             bool locked = by.HeedLock && await JourneyLocks.FindAsync(db, by.JourneyId, now, ct) is { } held && held.ById != by.PersonId;
-            var conceptIds = copies.Keys.ToList();
             var concepts = locked ? [] : await db.Set<Concept>().Where(c => conceptIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct);
             int added = 0;
             foreach (var f in found)
@@ -181,20 +175,9 @@ public partial class JourneyWriter
     /// groups its copies), where the fence starts and its text's hash.
     /// </summary>
     private static async Task<Dictionary<(int Section, int At, string Hash), Guid>> KeptAsync(
-        LapillosDb db, Guid journeyId, IReadOnlyList<int> sectionIds, Func<int, SectionCopies> copiesOf, CancellationToken ct)
+        LapillosDb db, Guid journeyId, IReadOnlyList<int> sectionIds, SectionCopies copies, CancellationToken ct)
     {
-        // Each copy, with the one Section that stands for them all.
-        var stands = new Dictionary<int, int>();
-        foreach (int id in sectionIds)
-        {
-            var copies = copiesOf(id);
-            foreach (int copy in copies.With(id))
-            {
-                stands[copy] = copies.Of(id);
-            }
-        }
-
-        var from = stands.Keys.ToList();
+        var from = sectionIds.SelectMany(copies.With).Distinct().ToList();
         var kept = await db.Assets.Where(a => a.JourneyId == journeyId && a.Kind == AssetKind.Diagram
                 && a.FromSectionId != null && from.Contains(a.FromSectionId.Value))
             // The oldest, should an import have brought two of the same occurrence.
@@ -203,7 +186,7 @@ public partial class JourneyWriter
         var byOccurrence = new Dictionary<(int, int, string), Guid>();
         foreach (var a in kept)
         {
-            byOccurrence.TryAdd((stands[a.Section], a.At, a.Sha256), a.Id);
+            byOccurrence.TryAdd((copies.Of(a.Section), a.At, a.Sha256), a.Id);
         }
 
         return byOccurrence;
