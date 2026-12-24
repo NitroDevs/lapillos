@@ -822,6 +822,8 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
             await into.WriteAsync(first);
         }
 
+        // As left by a server that stopped at once, where SQLite would write it again.
+        await File.WriteAllBytesAsync(Database + "-shm", new byte[32768]);
         string before = Fingerprint();
         var app = await StartAsync();
 
@@ -867,6 +869,25 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_database_all_of_which_is_beside_it_isnt_taken_for_an_empty_one_when_that_cant_be_read()
+    {
+        // An empty database: its first page, with no tables and no version.
+        Change(Database, "PRAGMA journal_mode = WAL");
+        await File.WriteAllBytesAsync(Database + "-wal", new byte[64]);
+        Assert.Equal(new DatabaseFound(true, 0, null), DatabaseGate.Inspect(Database));
+
+        // Its only table is beside it, and another program keeps the database to itself.
+        File.Delete(Database + "-wal");
+        await using var other = new SqliteConnection($"Data Source={Database};Pooling=false");
+        await other.OpenAsync();
+        await using var command = other.CreateCommand();
+        command.CommandText = "PRAGMA locking_mode = EXCLUSIVE; BEGIN IMMEDIATE; CREATE TABLE Extra (Text TEXT); COMMIT";
+        await command.ExecuteNonQueryAsync();
+
+        Assert.Equal((false, DatabaseProblem.Unreadable), (DatabaseGate.Inspect(Database).Empty, DatabaseGate.Inspect(Database).Problem));
+    }
+
+    [Fact]
     public async Task An_upgrade_fails_when_another_connection_keeps_it_from_being_written_whole()
     {
         await MakeAndStopAsync();
@@ -878,8 +899,9 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         Change(Database, "PRAGMA wal_autocheckpoint = 0; CREATE TABLE Extra (Text TEXT)");
 
         // With no step to run, it only moves everything into the database's own file.
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(
             () => DatabaseUpgrades.BuiltIn.RunAsync(Database, DataVersion.Current, _ => { }, default));
+        Assert.StartsWith("Every step worked", failure.Message);
     }
 
     [Fact]

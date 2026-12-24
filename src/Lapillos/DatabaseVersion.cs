@@ -8,6 +8,8 @@ using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
+using SQLitePCL;
+
 namespace Lapillos;
 
 /// <summary>
@@ -359,9 +361,14 @@ public sealed class DatabaseGate(
             {
                 (schemaCookie, version) = WithChanges(path, Versions);
             }
-            catch (SqliteException)
+            catch (SqliteException) when (version != 0 || schemaCookie != 0)
             {
                 // The header is what can be read. What is wrong shows when the migrations are looked at.
+            }
+            catch (SqliteException)
+            {
+                // All it holds may be beside it, so it isn't taken for an empty one.
+                return new(false, null, DatabaseProblem.Unreadable);
             }
         }
 
@@ -450,22 +457,34 @@ public sealed class DatabaseGate(
     /// <summary>
     /// Reads the database together with its <c>-wal</c> file. A server that stopped without closing its database leaves one,
     /// whose pages SQLite may have been moving into the database: the file alone can then look damaged, or of an earlier
-    /// version, where the two together are whole. SQLite needs a <c>-shm</c> file for it: one that wasn't there is deleted
-    /// again.
+    /// version, where the two together are whole.
     /// </summary>
+    /// <remarks>
+    /// SQLite usually shares an index of the <c>-wal</c> file with other programs in a <c>-shm</c> file, which it makes or
+    /// writes again. With the database to itself, it keeps the index in memory and touches no file, as long as it doesn't
+    /// move the changes into the database when it closes. Where another program has the database open, its <c>-shm</c> file
+    /// is there and is shared.
+    /// </remarks>
     private static T WithChanges<T>(string path, Func<SqliteConnection, T> read)
     {
-        bool shared = File.Exists(path + "-shm");
         try
         {
-            return Read(path, immutable: false, read);
-        }
-        finally
-        {
-            if (!shared)
+            using var connection = new SqliteConnection(
+                new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadWrite, Pooling = false, DefaultTimeout = 1 }.ToString());
+            connection.Open();
+            SqliteException.ThrowExceptionForRC(
+                raw.sqlite3_db_config(connection.Handle, raw.SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, 1, out _), connection.Handle);
+            using (var alone = connection.CreateCommand())
             {
-                File.Delete(path + "-shm");
+                alone.CommandText = "PRAGMA locking_mode = EXCLUSIVE";
+                alone.ExecuteNonQuery();
             }
+
+            return read(connection);
+        }
+        catch (SqliteException e) when (e.SqliteErrorCode is raw.SQLITE_BUSY)
+        {
+            return Read(path, immutable: false, read);
         }
     }
 

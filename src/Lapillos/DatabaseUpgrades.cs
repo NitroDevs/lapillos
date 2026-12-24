@@ -178,10 +178,22 @@ public sealed class DatabaseUpgrades
         // the upgrade here, while the database before is still in place.
         await using var checkpoint = connection.CreateCommand();
         checkpoint.CommandText = "PRAGMA wal_checkpoint(TRUNCATE)";
-        // SQLite answers 1 rather than failing when another connection kept it from finishing.
-        if (Convert.ToInt64(await checkpoint.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) != 0)
+        long kept;
+        try
         {
-            throw new InvalidOperationException("Another program has the upgraded database open, so it couldn't be written whole.");
+            kept = Convert.ToInt64(await checkpoint.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
+        }
+        catch (SqliteException e)
+        {
+            // No step is at fault, so that nobody looks for what is wrong in the last one.
+            throw new InvalidOperationException($"Every step worked, but the upgraded database couldn't be written whole: {e.Message}", e);
+        }
+
+        // SQLite answers 1 rather than failing when another connection kept it from finishing.
+        if (kept != 0)
+        {
+            throw new InvalidOperationException(
+                "Every step worked, but the upgraded database couldn't be written whole, as another program has it open.");
         }
     }
 
