@@ -361,6 +361,13 @@ public sealed class DatabaseGate(
             {
                 (schemaCookie, version) = WithChanges(path, Versions);
             }
+            catch (SqliteException e) when (e.SqliteErrorCode is raw.SQLITE_BUSY)
+            {
+                // What it holds can't be known, so nothing is decided about it: the server doesn't start, and tries again when
+                // it is started again.
+                throw new InvalidOperationException(
+                    $"Another program has the database {Path.GetFileName(path)} to itself, so it can't be read. Stop it, then start Lapillos again.", e);
+            }
             catch (SqliteException) when (version != 0 || schemaCookie != 0)
             {
                 // The header is what can be read. What is wrong shows when the migrations are looked at.
@@ -492,7 +499,7 @@ public sealed class DatabaseGate(
     {
         string uri = new Uri(Path.GetFullPath(path)).AbsoluteUri + (immutable ? "?immutable=1" : "");
         using var connection = new SqliteConnection(
-            new SqliteConnectionStringBuilder { DataSource = uri, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
+            new SqliteConnectionStringBuilder { DataSource = uri, Mode = SqliteOpenMode.ReadOnly, Pooling = false, DefaultTimeout = 1 }.ToString());
         connection.Open();
         return read(connection);
     }

@@ -869,7 +869,7 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_database_all_of_which_is_beside_it_isnt_taken_for_an_empty_one_when_that_cant_be_read()
+    public async Task Nothing_is_decided_about_a_database_while_another_program_keeps_what_is_beside_it_from_being_read()
     {
         // An empty database: its first page, with no tables and no version.
         Change(Database, "PRAGMA journal_mode = WAL");
@@ -884,7 +884,9 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         command.CommandText = "PRAGMA locking_mode = EXCLUSIVE; BEGIN IMMEDIATE; CREATE TABLE Extra (Text TEXT); COMMIT";
         await command.ExecuteNonQueryAsync();
 
-        Assert.Equal((false, DatabaseProblem.Unreadable), (DatabaseGate.Inspect(Database).Empty, DatabaseGate.Inspect(Database).Problem));
+        // Its header alone is that of an empty database.
+        var refused = Assert.Throws<InvalidOperationException>(() => DatabaseGate.Inspect(Database));
+        Assert.StartsWith("Another program has the database", refused.Message);
     }
 
     [Fact]
