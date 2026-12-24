@@ -33,7 +33,8 @@ public record AgentDiagramChoice(int? SectionId, int? At, string? Text, string? 
 /// <param name="Status">
 /// <c>saved</c> (kept now), <c>alreadySaved</c> (kept before: the Asset is the one it became), <c>stale</c> (the Section has
 /// no such Diagram there now, or for a Concept's, is no longer current), <c>notSupported</c> (the app doesn't draw it),
-/// <c>sectionNotFound</c> or <c>full</c> (the journey keeps as many Assets as it may).
+/// <c>sectionNotFound</c>, <c>full</c> (the journey keeps as many Assets as it may) or <c>locked</c> (another Person locked
+/// the journey meanwhile, so nothing new was kept).
 /// </param>
 /// <param name="Asset">The Asset, when it was saved now or before.</param>
 public record ExtractedDiagramView(
@@ -145,22 +146,12 @@ public static partial class AgentAssetTools
                 "Give diagrams, the Diagrams to keep, or conceptId, to keep its first 50 Diagrams: one of them.");
         }
 
-        // Both ways name 50 Diagrams at most, so the writer reads 50 Sections at most. A Concept's Diagrams that the app doesn't
-        // draw are answered without reading them again.
-        var results = new List<ExtractedDiagramView>(wanted.Count);
-        foreach (var occurrence in wanted)
-        {
-            if (conceptId is not null && !Supported(occurrence.Text))
-            {
-                results.Add(new(occurrence.SectionId, occurrence.At, "notSupported", null));
-                continue;
-            }
-
-            var result = await writer.ExtractDiagramAsync(journeyId, me.Person.Id, me.Person.ReaderName, occurrence, me.Name, ct);
-            results.Add(new(
-                occurrence.SectionId, occurrence.At, StatusOf(result.Change),
-                result.Asset is { } asset ? JourneyAssetView.Of(asset, JourneyAssetView.UrlOf(journeyId, asset.Id)) : null));
-        }
+        // Both ways name 50 Diagrams at most, so the writer reads 50 Sections at most, and keeps what is new in one change. A
+        // lock another Person has taken since the check above stops it.
+        var kept = await writer.ExtractDiagramsAsync(journeyId, me.Person.Id, me.Person.ReaderName, wanted, me.Name, heedLock: true, ct);
+        var results = wanted.Zip(kept, (occurrence, result) => new ExtractedDiagramView(
+            occurrence.SectionId, occurrence.At, StatusOf(result.Change),
+            result.Asset is { } asset ? JourneyAssetView.Of(asset, JourneyAssetView.UrlOf(journeyId, asset.Id)) : null)).ToList();
 
         return AgentTools.Answer(
             new DiagramExtractionView(results.Count(r => r.Status == "saved"), results.Count(r => r.Status == "alreadySaved"), results, more),
@@ -284,6 +275,7 @@ public static partial class AgentAssetTools
         ExtractionChange.Stale => "stale",
         ExtractionChange.NotSupported => "notSupported",
         ExtractionChange.Full => "full",
+        ExtractionChange.Locked => "locked",
         _ => "sectionNotFound",
     };
 }

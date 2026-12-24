@@ -90,24 +90,32 @@ public partial class JourneyWriter(
 
             db.Add(journey);
             await db.SaveChangesAsync();
+            // Every save would otherwise look through everything saved so far for changes, with everyone else's changes
+            // waiting: only what each step adds is looked for, until all the Concepts and Sections are in.
+            db.ChangeTracker.AutoDetectChangesEnabled = false;
             foreach (var concept in concepts)
             {
                 // A Bridge comes after the Concept it starts from, and before its first stone.
                 if (concept.BridgeId is { } bridgeId && saving.Remove(bridgeId, out var bridge))
                 {
                     journey.Bridges.Add(bridge);
+                    db.Entry(journey).DetectChanges();
                     await db.SaveChangesAsync();
                 }
 
                 journey.Concepts.Add(concept);
+                db.Entry(journey).DetectChanges();
                 await db.SaveChangesAsync();
             }
             // A Section can lead to any Concept, so they all come after the Concepts.
             foreach (var concept in concepts)
             {
                 concept.Sections.AddRange(sections[concept]);
+                db.Entry(concept).DetectChanges();
                 await db.SaveChangesAsync();
             }
+
+            db.ChangeTracker.AutoDetectChangesEnabled = true;
             foreach (var (bridge, to) in ends)
             {
                 bridge.To = to;
@@ -817,8 +825,9 @@ public partial class JourneyWriter(
             int version = 0;
             var refreshedAt = DateTime.UtcNow;
             List<Section> fresh = [];
-            if (await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
+            if (await ChangeAsync(journeyId, personId, conceptId, async (db, journey, concept) =>
             {
+                await LoadPassagesAsync(db, concept.Sections);
                 version = journey.Refresh(concept, rewritten, refreshedAt);
                 fresh = version > 0 ? [.. concept.Sections.OrderBy(s => s.Position)] : [];
             }))
@@ -851,8 +860,9 @@ public partial class JourneyWriter(
     public async Task<Restored> RestoreAsync(Guid journeyId, Guid personId, int conceptId, int version)
     {
         var result = Restored.NotFound;
-        await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
+        await ChangeAsync(journeyId, personId, conceptId, async (db, journey, concept) =>
         {
+            await LoadPassagesAsync(db, [.. concept.Sections, .. concept.EarlierSections]);
             if (_writing.ContainsKey(concept.Id))
             {
                 result = Restored.Busy;

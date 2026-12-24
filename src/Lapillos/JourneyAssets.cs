@@ -64,9 +64,7 @@ public class JourneyAsset
     public Section? FromSection { get; set; }
 
     /// <summary>The id of <see cref="FromSection"/>, while it is kept.</summary>
-#pragma warning disable S1144 // EF Core sets it.
-    public int? FromSectionId { get; private set; }
-#pragma warning restore S1144
+    public int? FromSectionId { get; init; }
 
     /// <summary>The Concept whose Section it was copied from, while it is still on the map.</summary>
     public Concept? FromConcept { get; set; }
@@ -622,9 +620,10 @@ public sealed class AssetStore(string folder, long totalBytes = AssetSettings.De
             return null;
         }
 
-        using var copy = new MemoryStream();
-        await file.CopyToAsync(copy, ct);
-        return copy.ToArray();
+        // Files never change once written, so one array of its length holds it.
+        byte[] bytes = new byte[file.Length];
+        await file.ReadExactlyAsync(bytes, ct);
+        return bytes;
     }
 
     public void Delete(Guid journeyId, Guid assetId)
@@ -663,7 +662,7 @@ public static class AssetCodes
     /// </summary>
     public const string NotAnImage = "notAnImage";
 
-    /// <summary>400: the file begins as a PDF, but its structure can't be followed to its catalogue: damaged or cut short.</summary>
+    /// <summary>400: the file begins as a PDF, but its structure can't be followed to its catalogue and every page: damaged or cut short.</summary>
     public const string DocumentInvalid = "documentInvalid";
 
     /// <summary>400: the PDF is encrypted, so nobody could open it without its password. Lapillos keeps none.</summary>

@@ -72,6 +72,8 @@ public sealed class MermaidFencesTests
     [InlineData("```mermaid&NewLine;\nflowchart LR\nA --> B\n```")]
     // A blank line of four spaces is still blank, so the list after it may start at any number.
     [InlineData("Text\n    \n2. ```mermaid\n   flowchart LR\n   A --> B\n   ```")]
+    // A list after a quote may start at any number, as it breaks into no paragraph of its own container.
+    [InlineData("> A quote.\n2. ```mermaid\n   flowchart LR\n   A --> B\n   ```")]
     // A heading ends the list above it, which no lazy line continues.
     [InlineData("- a\n# H\n~~~mermaid\nflowchart LR\nA --> B\n~~~")]
     // A list item that began empty ends at a blank line.

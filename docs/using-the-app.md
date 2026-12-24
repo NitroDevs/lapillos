@@ -384,8 +384,10 @@ An Asset, as each answers it:
 
 A reader or an agent can keep a PDF with a journey as a Document Asset (issue 92), up to 5 MB, within the same 50
 Assets and 12 MB a journey keeps. The server takes it for what its bytes are, whatever its name or type says: it
-follows the PDF from its end through its cross-reference sections to its catalogue, and refuses one that is damaged or
-cut short (`documentInvalid`) or encrypted (`documentEncrypted`). It keeps the file exactly as supplied, beside images,
+follows the PDF from its end through its cross-reference sections to its catalogue and every page its page tree lists,
+and refuses one that is damaged, cut short or missing a page (`documentInvalid`) or encrypted (`documentEncrypted`). A page
+is checked only to be there: what is on it isn't read. A 5 MB PDF of thousands of pages is within the check's limits, which
+stop a file made to take the server long. It keeps the file exactly as supplied, beside images,
 and never draws it, reads its text or sends it to the AI. Like any Asset it starts personal, links with any number of
 Concepts, shows on a public link only once the owner makes it public, and goes in and out of exports as its own bytes.
 It is answered with `kind` `Document`, `mediaType` `application/pdf`, `width` and `height` 0, and its `size` in bytes,
@@ -933,7 +935,10 @@ each Section ends with **Hide section from public links** or **Show section on p
 repository exports and agents without access to personal text. A Passage's note ends with
 **Keep it personal** or **Make it public**: a public link keeps a personal Passage's title, not its text. A Passage from
 your own library is personal whatever it is marked, and its note says so. An agent marks each Section and Passage it
-writes; one it marks personal stays so until you make it public.
+writes; one it marks personal stays so until you, or your own agent with access to personal text, make it public.
+
+The same text in an earlier Version is as personal as it is now, and an earlier Version brought back keeps personal
+each Section that takes the place of a personal one.
 
 An open journey keeps up with an agent writing to it. While the tab is in view, the page asks the server every 8 seconds
 whether the journey changed, and is answered 304 with nothing more while it hasn't. When it has, new topics appear on the

@@ -64,27 +64,24 @@ public static class AgentTools
     }
 
     [McpServerTool(Name = "search", ReadOnly = true, Idempotent = true)]
-    [Description("Finds Concepts by words in their names, summaries and text, across the journeys the Person may read.")]
+    [Description(
+        "Finds Concepts by words in their names, summaries and text, across the journeys the Person may read. A Concept with " +
+        "a personal Section is found by its text only through a token that includes personal text.")]
     public static async Task<CallToolResult> Search(
         IHttpContextAccessor accessor,
-        [Description("The words to look for.")] string query,
+        [Description("The words to look for: at most 500 characters.")] string query,
         [Description("Only journeys of this Subject.")] Subject? subject = null,
         CancellationToken ct = default)
     {
         var (http, me) = Caller(accessor);
-        var db = Db(http);
-        var results = await ConceptSearch.FindAsync(db, me.Person.Id, query, subject, null, ct);
-        if (!me.IncludesPersonal && results.Count > 0)
+        if (query is { Length: > ConceptSearch.MaxText })
         {
-            // An excerpt may come from a Section marked personal, which this token doesn't read.
-            var ids = results.Select(r => JourneyEndpoints.IdOf(r.ConceptId)).ToList();
-            var personal = (await db.Journeys.SelectMany(j => j.Concepts)
-                .Where(c => ids.Contains(c.Id) && c.Sections.Any(s => s.Visibility == Visibility.Personal))
-                .Select(c => c.Id).ToListAsync(ct)).ToHashSet();
-            results = [.. results.Select(r => personal.Contains(JourneyEndpoints.IdOf(r.ConceptId)) ? r with { Excerpt = "" } : r)];
+            string problem = $"The query is at most {ConceptSearch.MaxText} characters.";
+            return Refused(StatusCodes.Status400BadRequest, "queryInvalid", problem, [new("$.query", problem)]);
         }
 
-        return Answer(results, JourneyEndpoints.Json);
+        return Answer(await ConceptSearch.FindAsync(
+            Db(http), me.Person.Id, query, subject, null, ct, withPersonalText: me.IncludesPersonal), JourneyEndpoints.Json);
     }
 
     [McpServerTool(Name = "get_journey", ReadOnly = true, Idempotent = true)]
@@ -111,8 +108,12 @@ public static class AgentTools
         {
             Lock = await JourneyLocks.ViewAsync(db, JourneyLocks.Of(journey, time.GetUtcNow().UtcDateTime), ct),
         };
-        return Answer(view, JourneyEndpoints.Json);
+        return Answer(me.IncludesPersonal ? view : view with { Concepts = [.. view.Concepts.Select(WithoutPersonalItem)] }, JourneyEndpoints.Json);
     }
+
+    /// <summary>A Concept without the item of a personal Source it was started from, as a public link shows it.</summary>
+    private static ConceptView WithoutPersonalItem(ConceptView c) =>
+        c.Anchor is { } anchor && SourceCatalog.IsPersonal(anchor.SourceId, anchor.ItemKey) ? c with { Anchor = null } : c;
 
     [McpServerTool(Name = "read_concept", ReadOnly = true, Idempotent = true)]
     [Description(
@@ -147,6 +148,17 @@ public static class AgentTools
         if (version is not null && sections.Count == 0)
         {
             return NotFound();
+        }
+
+        if (!me.IncludesPersonal && shown != concept.Version)
+        {
+            // The same text is as personal in an earlier Version as in the current one.
+            var marks = await SectionMarks.OfConceptAsync(db, id, ct);
+            sections.RemoveAll(s => marks.IsPersonal(s.Id));
+            foreach (var (s, p) in sections.SelectMany(s => s.Passages.Select(p => (s, p))))
+            {
+                p.Visibility = p.Visibility == Visibility.Personal || marks.IsPersonal(s.Id, p.Number) ? Visibility.Personal : Visibility.Public;
+            }
         }
 
         var grant = access.For(me.Person);
@@ -320,6 +332,8 @@ public static class AgentTools
             return refused;
         }
 
+        // A call can give null for either.
+        (name, why) = ($"{name}", $"{why}");
         if (Lines(("name", name, MapLimits.Name, true), ("why", why, MapLimits.Why, false)) is { } invalid)
         {
             return invalid;
@@ -397,7 +411,8 @@ public static class AgentTools
     [McpServerTool(Name = "revise_section", Destructive = false)]
     [Description(
         "Writes one of this agent's own Sections again. The Concept's text becomes a new Version, and the text it had is " +
-        "kept as an earlier one. Only a Section an agent wrote for this Person, in the current text, can be.")]
+        "kept as an earlier one. Only a Section an agent wrote for this Person, in the current text, can be. A personal one " +
+        "is made public only for the journey's owner, through a token that includes personal text.")]
     public static async Task<CallToolResult> ReviseSection(
         IHttpContextAccessor accessor, JourneyWriter writer, SourceRegistry sources, AgentPassageRefs refs,
         [Description(Journey)] Guid journeyId,
@@ -421,7 +436,8 @@ public static class AgentTools
             return Invalid(e);
         }
 
-        return Written(await writer.ReviseSectionByAgentAsync(journeyId, me.Person.Id, sectionId, checkedSection, me.Writer));
+        return Written(await writer.ReviseSectionByAgentAsync(
+            journeyId, new(me.Person.Id, me.IncludesPersonal), sectionId, checkedSection, me.Writer));
     }
 
     [McpServerTool(Name = "revise_concept", Destructive = false)]
@@ -441,17 +457,18 @@ public static class AgentTools
             return refused;
         }
 
-        return Lines(("name", name, MapLimits.Name, true), ("why", why, MapLimits.Why, false), ("summary", summary, MapLimits.Summary, false))
+        return Lines(("name", name, MapLimits.Name, name is not null), ("why", why, MapLimits.Why, false), ("summary", summary, MapLimits.Summary, false))
             is { } invalid
             ? invalid
             : Written(await writer.ReviseConceptByAgentAsync(
-                journeyId, me.Person.Id, JourneyEndpoints.IdOf(conceptId), name?.Trim(), why?.Trim(), summary?.Trim()));
+                journeyId, me.Person.Id, JourneyEndpoints.IdOf(conceptId), name?.Trim(), why?.Trim(), summary?.Trim()), me.IncludesPersonal);
     }
 
     [McpServerTool(Name = "set_visibility", Destructive = false, Idempotent = true)]
     [Description(
-        "Marks one of this agent's own Sections, or one Passage it cites, public or personal. A Passage of a personal " +
-        "Source can't be made public.")]
+        "Marks one of this agent's own Sections, or one Passage it cites, public or personal. Making a personal one public " +
+        "is for the journey's owner, through a token that includes personal text. A Passage of a personal Source can't be " +
+        "made public.")]
     public static async Task<CallToolResult> SetVisibility(
         IHttpContextAccessor accessor, JourneyWriter writer,
         [Description(Journey)] Guid journeyId,
@@ -471,14 +488,17 @@ public static class AgentTools
             return Refused(StatusCodes.Status400BadRequest, JourneyAccessCodes.VisibilityInvalid, "Give public or personal.");
         }
 
+        var rights = new AgentRights(me.Person.Id, me.IncludesPersonal);
         var result = passage is { } number
-            ? await writer.SetPassageVisibilityAsync(journeyId, sectionId, number, to, me.Person.Id)
-            : await writer.SetSectionVisibilityAsync(journeyId, sectionId, to, me.Person.Id);
+            ? await writer.SetPassageVisibilityAsync(journeyId, sectionId, number, to, rights)
+            : await writer.SetSectionVisibilityAsync(journeyId, sectionId, to, rights);
         return result switch
         {
             VisibilityChange.Done => Answer(new { sectionId, passage, visibility = to.ToString().ToLowerInvariant() }, JourneyEndpoints.Json),
             VisibilityChange.PersonalSource => Refused(StatusCodes.Status409Conflict, JourneyAccessCodes.PersonalSource,
                 "This Passage comes from a personal Source, so it can't be made public."),
+            VisibilityChange.PersonalText => PersonalText(),
+            VisibilityChange.OwnerOnly => OwnerOnly(),
             _ => NotFound(),
         };
     }
@@ -497,17 +517,26 @@ public static class AgentTools
     internal static CallToolResult NotFound() =>
         Refused(StatusCodes.Status404NotFound, "notFound", "There is no such journey, Concept or Section that this token may use.");
 
+    private static CallToolResult PersonalText() => Refused(StatusCodes.Status403Forbidden, AgentAssetTools.PersonalTextNeeded,
+        "This is personal. Making it public needs a token that includes personal text.");
+
+    private static CallToolResult OwnerOnly() => Refused(StatusCodes.Status403Forbidden, JourneyAccessCodes.OwnerOnly,
+        "This is personal. Only the journey's owner may make it public.");
+
     private static CallToolResult Invalid(ImportException e) =>
         Refused(StatusCodes.Status400BadRequest, "journeyInvalid", e.Message, e.Problems);
 
     internal static CallToolResult Answer<T>(T value, JsonSerializerOptions options) =>
         new() { Content = [new TextContentBlock { Text = JsonSerializer.Serialize(value, options) }] };
 
-    private static CallToolResult Written(AgentResult result) => result switch
+    /// <param name="withPersonalItem">Whether the item of a personal Source the Concept was started from is in the answer.</param>
+    private static CallToolResult Written(AgentResult result, bool withPersonalItem = true) => result switch
     {
         { Change: AgentChange.Done } => Answer(new AgentWriteView(
             result.Concept is { } c ? View.Id(c) : null,
-            result.Section is null && result.Concept is { } concept ? View.Of(concept) : null,
+            result.Section is null && result.Concept is { } concept
+                ? withPersonalItem ? View.Of(concept) : WithoutPersonalItem(View.Of(concept))
+                : null,
             result.Section is { } s ? View.Of(s) : null,
             result.Link is { } l ? View.Of(l) : null,
             result.Section?.Version), JourneyEndpoints.Json),
@@ -517,6 +546,8 @@ public static class AgentTools
             $"The map already has \"{existing.Name}\", as {View.Id(existing)}."),
         { Change: AgentChange.AlreadyThere } => Refused(StatusCodes.Status409Conflict, "alreadyJoined",
             "These Concepts are already joined, by a Connection or a Cross-link, or are one."),
+        { Change: AgentChange.PersonalText } => PersonalText(),
+        { Change: AgentChange.OwnerOnly } => OwnerOnly(),
         { Change: AgentChange.Full } => Refused(StatusCodes.Status409Conflict, "tooManySections",
             $"This Concept has {JourneyWriter.MostSections} Sections, as many as one may."),
         _ => NotFound(),
@@ -526,8 +557,9 @@ public static class AgentTools
     private static CallToolResult? Lines(params (string Name, string? Value, int Max, bool Required)[] lines)
     {
         var problems = lines
-            .Where(l => (l.Value is null && l.Required && l.Name != "name") || (l.Value is not null
-                && (!MapLimits.Fits(l.Value.Trim(), l.Max) || (l.Required && l.Value.Trim().Length == 0))))
+            .Where(l => l.Value is null
+                ? l.Required
+                : !MapLimits.Fits(l.Value.Trim(), l.Max) || (l.Required && l.Value.Trim().Length == 0))
             .Select(l => new ProblemAt($"$.{l.Name}", $"The {l.Name} is one line of 1 to {l.Max} characters, with no web address."))
             .ToList();
         return problems.Count == 0 ? null : Refused(StatusCodes.Status400BadRequest, "journeyInvalid", problems[0].Message, problems);

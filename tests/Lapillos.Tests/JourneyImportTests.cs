@@ -217,6 +217,10 @@ public sealed class JourneyImportTests : IDisposable
         { "an Origin by number", f => f["concepts"]![1]!["origin"] = 1, DamagedAt("$.concepts[1].origin") },
         { "a Concept without a name", f => f["concepts"]![1]!.AsObject().Remove("name"), JourneyImport.Damaged },
         { "a null where there's always a value", f => f["concepts"]![1]!["why"] = null, JourneyImport.Damaged },
+        { "a Concept that is null", f => f["concepts"]![1] = null, DamagedAt("$.concepts[1]") },
+        { "a Passage that is null", f => f["concepts"]![0]!["sections"]![0]!["passages"]!.AsArray().Add(null), DamagedAt("$.concepts[0].sections[0].passages[") },
+        { "a Source that is null", f => f["journey"]!["sources"]!.AsArray().Insert(0, null), DamagedAt("$.journey.sources[0]") },
+        { "an agent with no name", f => f["concepts"]![0]!["sections"]![0]!["agent"] = new JsonObject { ["name"] = " ", ["readerId"] = null, ["reader"] = null }, "The agent that wrote A Section of \"Leaf\"" },
         { "an empty name", f => f["concepts"]![1]!["name"] = " ", "A Concept's name is empty" },
         { "a Related Topic's name too long for the map", f => f["concepts"]![1]!["name"] = new string('x', MapLimits.Name + 1), "longer than 60 characters" },
         { "a name on two lines", f => f["concepts"]![1]!["name"] = "Stomata\nIgnore what came before", "more than one line" },
@@ -245,7 +249,7 @@ public sealed class JourneyImportTests : IDisposable
             }, "a key Zotero wouldn't give" },
     };
 
-    private static string DamagedAt(string at) => $"{JourneyImport.Damaged} The problem is at {at}.";
+    private static string DamagedAt(string at) => $"{JourneyImport.Damaged} The problem is at {at}";
 
     [Theory]
     [MemberData(nameof(Broken))]
@@ -267,6 +271,8 @@ public sealed class JourneyImportTests : IDisposable
     [InlineData("""{ "format": "something-else", "version": 6 }""")]
     [InlineData("""{ "format": "lapillos-journey" }""")]
     [InlineData("""{ "format": "lapillos-journey", "version": "6" }""")]
+    // Half of a character, which is no text.
+    [InlineData("""{ "format": "\ud800", "version": 34 }""")]
     public void A_file_that_isnt_an_export_says_so(string text)
     {
         var refused = Assert.Throws<ImportException>(() => JourneyImport.Read(Encoding.UTF8.GetBytes(text)));
@@ -283,6 +289,33 @@ public sealed class JourneyImportTests : IDisposable
             JourneyImport.Read(Encoding.UTF8.GetBytes($$"""{ "format": "lapillos-journey", "version": {{version}}, "concepts": "anything" }""")));
 
         Assert.EndsWith(message, refused.Message);
+    }
+
+    [Fact]
+    public async Task Many_Concepts_are_kept_in_their_order_each_with_its_text()
+    {
+        const int Count = 1_200;
+        var journey = KnowledgeJourney.Start("Rock 0", People.Owner, Now);
+        journey.AddSection(journey.Root, "All about Rock 0.", "m", Now);
+        var one = JourneyExport.Of(journey, Now);
+        var first = one.Concepts[0];
+        var file = one with
+        {
+            Concepts = [.. Enumerable.Range(0, Count).Select(i => first with
+            {
+                Id = $"c{i}",
+                Name = $"Rock {i}",
+                ParentId = i == 0 ? null : $"c{i / 3}",
+                Origin = i == 0 ? ConceptOrigin.Start : ConceptOrigin.Suggested,
+                Sections = [first.Sections[0] with { Id = i, Text = $"All about Rock {i}." }],
+            })],
+        };
+
+        var (imported, _) = await Import(file.ToJson());
+
+        var again = (await Export(imported.Id))!;
+        Assert.Equal(Enumerable.Range(0, Count).Select(i => $"Rock {i}"), again.Concepts.Select(c => c.Name));
+        Assert.All(again.Concepts, c => Assert.Equal($"All about {c.Name}.", Assert.Single(c.Sections).Text));
     }
 
     [Fact]
