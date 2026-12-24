@@ -6,8 +6,8 @@ set -uo pipefail
 # A newly mounted disk belongs to root. Hand the database's folder to the user the app runs as.
 data=$(dirname "${Database__Path:-/data/lapillos.db}")
 mkdir -p "$data"
-# A copy of the database left in the folder as restore.db or restore.db.gz is put back first.
-lapillos-restore "${Database__Path:-/data/lapillos.db}" || echo "The copy in restore.db couldn't be put back, so the database is as it was. Delete restore.db or restore.db.gz from $data, or replace it." >&2
+# A backup left in the folder as restore.tar, or a copy of the database as restore.db.gz or restore.db, is put back first.
+lapillos-restore "${Database__Path:-/data/lapillos.db}" || echo "The backup left in $data couldn't be put back, so the database is as it was. Delete restore.tar, restore.db.gz or restore.db from $data, or replace it." >&2
 chown -R app:app "$data"
 
 # Both programs run as the image's unprivileged user, each started directly so that a signal reaches it.

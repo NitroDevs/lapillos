@@ -1,23 +1,96 @@
 #!/usr/bin/env bash
-# Puts a copy of the database back, before the server starts: when restore.db or restore.db.gz is in the database's
-# folder, it replaces the database. The database it replaces is kept beside it as <name>.before-restore, until the next
-# restore. Run by start.sh, as root, while the server is not running.
+# Puts a backup back, before the server starts, when one is in the database's folder:
+#   restore.tar      A backup downloaded from the app: the database and the files of journeys' Assets.
+#   restore.db.gz    A copy of the database alone, such as from the bucket. The Asset files stay as they are.
+#   restore.db       The same, decompressed.
+# What it replaces is kept beside it, as <name>.before-restore, until the next restore. Everything is made ready in
+# restore.making first, and checked, so a backup that is damaged or doesn't fit on the disk changes nothing. Only then is it
+# named restore.ready and moved into place, a step at a time, each of which is done again safely if the last start was cut off.
+# Run by start.sh, as root, while the server is not running.
 # Usage: deploy/restore.sh /data/lapillos.db
 set -euo pipefail
+# Everything here is the server's own user's alone, as the database is.
+umask 077
 
 database=$1
 folder=$(dirname "$database")
+name=$(basename "$database")
+# As the server works it out: Assets:Folder, or a folder named for the database beside it.
+assets=${Assets__Folder:-$folder/${name%.*}-assets}
+assets=${assets%/}
+making=$folder/restore.making
+ready=$folder/restore.ready
 
-if [[ -f "$folder/restore.db.gz" ]]; then
-  gzip --decompress --force "$folder/restore.db.gz"
+if [[ ! -d "$ready" ]]; then
+  # Left by a start that was cut off.
+  rm -rf "$making"
+  from=
+  for backup in restore.tar restore.db.gz restore.db; do
+    if [[ -f "$folder/$backup" ]]; then from=$backup; break; fi
+  done
+  [[ -n "$from" ]] || exit 0
+
+  if [[ "$from" == restore.tar ]] && mountpoint --quiet "$assets"; then
+    echo "$assets is a disk of its own, so it can't be swapped for the one in restore.tar." >&2
+    exit 1
+  fi
+  trap 'rm -rf "$making"' EXIT
+  mkdir "$making"
+  case $from in
+    restore.tar)
+      tar --extract --no-same-owner --file "$folder/restore.tar" --directory "$making"
+      mkdir -p "$making/assets"
+      # A backup with no Asset files has an empty list, which sha256sum would call an error.
+      if [[ -s "$making/assets.sha256" ]]; then
+        (cd "$making/assets" && sha256sum --check --strict --quiet ../assets.sha256) >&2
+      fi
+      gzip --decompress "$making/lapillos.db.gz"
+      ;;
+    restore.db.gz) gzip --decompress --stdout "$folder/restore.db.gz" > "$making/lapillos.db" ;;
+    # A second name for the same file, as there may be no room for two.
+    restore.db) ln "$folder/restore.db" "$making/lapillos.db" 2>/dev/null || cp "$folder/restore.db" "$making/lapillos.db" ;;
+  esac
+  if [[ "$(head --bytes 15 "$making/lapillos.db")" != "SQLite format 3" ]]; then
+    echo "$from doesn't hold a database." >&2
+    exit 1
+  fi
+  echo "$from" > "$making/from"
+
+  chmod -R u=rwX,go= "$making"
+  # On the disk for good before the backup they came from is deleted, below.
+  sync
+
+  # What the restore before this one replaced goes now, so that below nothing is ever deleted.
+  rm -rf "$database.before-restore" "$database.before-restore-wal" "$database.before-restore-shm"
+  if [[ -d "$making/assets" ]]; then rm -rf "$assets.before-restore"; fi
+  mv "$making" "$ready"
+  trap - EXIT
 fi
-[[ -f "$folder/restore.db" ]] || exit 0
 
-# SQLite keeps recent changes beside the database, in -wal and -shm files. They belong to the database being replaced,
-# so they go with it.
-for part in "" -wal -shm; do
-  rm -f "$database.before-restore$part"
-  if [[ -f "$database$part" ]]; then mv "$database$part" "$database.before-restore$part"; fi
-done
-mv "$folder/restore.db" "$database"
-echo "Put back the database from restore.db. The one it replaced is $database.before-restore." >&2
+from=$(< "$ready/from")
+rm -f "$folder/$from"
+
+if [[ -d "$ready/assets" ]]; then
+  # One moved aside already, by a start that was cut off while the new one was being moved in from another disk, means that
+  # what is there now is a part of the new one.
+  if [[ -d "$assets.before-restore" ]]; then rm -rf "$assets"; fi
+  if [[ -d "$assets" ]]; then mv "$assets" "$assets.before-restore"; fi
+  mkdir -p "$(dirname "$assets")"
+  mv "$ready/assets" "$assets"
+fi
+
+if [[ -f "$ready/lapillos.db" ]]; then
+  # SQLite keeps recent changes beside the database, in -wal and -shm files. They belong to the database being replaced,
+  # so they go with it.
+  for part in "" -wal -shm; do
+    if [[ -f "$database$part" ]]; then mv "$database$part" "$database.before-restore$part"; fi
+  done
+  mv "$ready/lapillos.db" "$database"
+fi
+rm -rf "$ready"
+
+if [[ "$from" == restore.tar ]]; then
+  echo "Put back the database and the Asset files from $from. What they replaced is $database.before-restore and $assets.before-restore." >&2
+else
+  echo "Put back the database from $from, and no Asset files. The database it replaced is $database.before-restore." >&2
+fi

@@ -190,12 +190,13 @@ public static class AgentTools
     [McpServerTool(Name = "export_journey", ReadOnly = true, Idempotent = true)]
     [Description(
         "A whole journey as one file, in the shape get_schema gives, with its Assets: each Diagram whole, and each image or " +
-        "PDF as a reference whose bytes get_asset gives, so that the file stays small. Personal Assets only for the " +
+        "PDF as a reference whose bytes get_asset gives, so that the file stays small. One whose file is missing from the " +
+        "server is there by its title, with neither reference nor data, and an import leaves it out. Personal Assets only for the " +
         "journey's owner through a token that includes personal text. forRepository leaves out personal text, who read " +
         "it and every image and PDF, keeping public Diagrams, in a stable order, to commit with code as name.lapillos.json. " +
         "A file larger than an import takes is refused, never cut short.")]
     public static async Task<CallToolResult> ExportJourney(
-        IHttpContextAccessor accessor,
+        IHttpContextAccessor accessor, AssetStore store,
         [Description(Journey)] Guid journeyId,
         [Description("A file to commit with a repository's code.")] bool forRepository = false,
         CancellationToken ct = default)
@@ -211,7 +212,7 @@ public static class AgentTools
 
         // Only the owner has personal text in an export, and only through a token that includes it.
         bool personal = me.IncludesPersonal && found == JourneyAccess.Owner;
-        if (await JourneyExport.FindAsync(db, journeyId, me.Person.Id, DateTime.UtcNow, ct, personal, forRepository, assetReferences: true)
+        if (await JourneyExport.FindAsync(db, journeyId, me.Person.Id, DateTime.UtcNow, ct, personal, forRepository, store, assetReferences: true)
             is not { } export)
         {
             return NotFound();
@@ -238,7 +239,8 @@ public static class AgentTools
     [McpServerTool(Name = "import_journey", Destructive = false)]
     [Description(
         "Makes a new journey of the Person's from a whole journey file, as Import in the app does. Every problem is " +
-        "reported with where it is.")]
+        "reported with where it is. assetsLeftOut in the answer names the images and PDFs whose files were already missing " +
+        "where the journey was exported, which the new journey is without.")]
     public static async Task<CallToolResult> ImportJourney(
         IHttpContextAccessor accessor, JourneyWriter writer, SourceRegistry sources, SourceAccess access, AssetStore store,
         [Description("The journey file, as get_schema describes it.")] JsonElement journey, CancellationToken ct = default)
@@ -255,13 +257,16 @@ public static class AgentTools
         try
         {
             var grant = access.For(me.Person);
+            var export = JourneyImport.Read(file);
             var (made, lastRead) = JourneyImport.Build(
-                JourneyImport.Read(file), me.Person.Id, DateTime.UtcNow, [.. sources.All.Select(s => s.Manifest.Id).Where(grant.MayUse)],
+                export, me.Person.Id, DateTime.UtcNow, [.. sources.All.Select(s => s.Manifest.Id).Where(grant.MayUse)],
                 MayLink(sources), agent: me.Name);
             // An image or PDF named by reference is read where it is kept, as get_asset would give it to this token.
             await JourneyImport.ReadReferencedAsync(made, Db(http), store, me.Person.Id, me.IncludesPersonal, ct);
             await writer.ImportAsync(made, lastRead);
-            return Answer(View.Of(made, me.Person, new OwnerView(me.Person.Id, me.Person.Name)), JourneyEndpoints.Json);
+            return Answer(
+                View.Of(made, me.Person, new OwnerView(me.Person.Id, me.Person.Name)) with { AssetsLeftOut = JourneyImport.LeftOut(export) },
+                JourneyEndpoints.Json);
         }
         catch (ImportException e)
         {

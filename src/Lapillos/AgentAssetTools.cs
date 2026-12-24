@@ -25,9 +25,10 @@ public static partial class AgentAssetTools
     [McpServerTool(Name = "list_assets", ReadOnly = true, Idempotent = true)]
     [Description(
         "The journey's Assets, such as images and PDFs a reader or agent supplied, each with the Concepts it supports, oldest first. " +
-        "Personal ones only through a token that includes personal text.")]
+        "Personal ones only through a token that includes personal text. fileMissing says that an image's or PDF's file isn't " +
+        "on the server any more.")]
     public static async Task<CallToolResult> ListAssets(
-        IHttpContextAccessor accessor,
+        IHttpContextAccessor accessor, AssetStore store,
         [Description(Journey)] Guid journeyId,
         [Description("Only the Assets that support this Concept, such as c12.")] string? conceptId = null,
         CancellationToken ct = default)
@@ -40,7 +41,7 @@ public static partial class AgentAssetTools
 
         var found = await AssetEndpoints.ListAsync(AgentTools.Db(http), journeyId, conceptId is null ? null : JourneyEndpoints.IdOf(conceptId), ct);
         return AgentTools.Answer(
-            found.Where(a => Shows(me, a)).Select(a => JourneyAssetView.Of(a, JourneyAssetView.UrlOf(journeyId, a.Id))).ToList(),
+            found.Where(a => Shows(me, a)).Select(a => JourneyAssetView.Of(a, JourneyAssetView.UrlOf(journeyId, a.Id), store)).ToList(),
             JourneyEndpoints.Json);
     }
 
@@ -67,17 +68,13 @@ public static partial class AgentAssetTools
 
         var described = new TextContentBlock
         {
-            Text = JsonSerializer.Serialize(JourneyAssetView.Of(asset, JourneyAssetView.UrlOf(journeyId, asset.Id)), JourneyEndpoints.Json),
+            Text = JsonSerializer.Serialize(JourneyAssetView.Of(asset, JourneyAssetView.UrlOf(journeyId, asset.Id), store), JourneyEndpoints.Json),
         };
-        // A Diagram is its Mermaid text, which the description holds: there is no file to send.
-        if (asset.Text is not null)
+        // A Diagram is its Mermaid text, which the description holds: there is no file to send. Nor is there one when it is
+        // missing from the server, as the description then says.
+        if (asset.Text is not null || await store.ReadAsync(journeyId, assetId, ct) is not { } bytes)
         {
             return new() { Content = [described] };
-        }
-
-        if (await store.ReadAsync(journeyId, assetId, ct) is not { } bytes)
-        {
-            return AgentTools.NotFound();
         }
 
         // A PDF goes as the file it is, never read or drawn here.

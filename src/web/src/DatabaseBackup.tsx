@@ -6,8 +6,8 @@ const messageOf = (error: unknown) =>
   error instanceof ConceptError ? error.message : "Something went wrong.";
 
 /**
- * A backup of the whole database for an admin to keep, such as before an upgrade, with no access to the computer
- * Lapillos runs on. The copies kept in storage elsewhere, when they are set up, go on as they were.
+ * A backup of the whole database, and its journeys' images and PDFs, for an admin to keep, such as before an upgrade, with
+ * no access to the computer Lapillos runs on. The copies kept in storage elsewhere, when they are set up, go on as they were.
  */
 export function DatabaseBackup({ onClose }: { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -63,8 +63,9 @@ export function DatabaseBackup({ onClose }: { onClose: () => void }) {
         <CloseButton onClose={onClose} />
       </header>
       <p>
-        Download a copy of the whole database as it is now, such as before an
-        upgrade. Lapillos checks the copy before it is downloaded.
+        Download a copy of the whole database as it is now, with the images and
+        PDFs in its journeys, such as before an upgrade. Lapillos checks the
+        copy before it is downloaded.
       </p>
       <p className="models-note">
         It holds every Person and every journey, private ones too, with names
@@ -72,8 +73,8 @@ export function DatabaseBackup({ onClose }: { onClose: () => void }) {
       </p>
       <p className="models-note">
         To put it back where Lapillos runs in its container, such as on Fly,
-        leave it beside the database as <code>restore.db.gz</code> and restart
-        the container. Run another way, "Putting a copy back" in docs/backups.md
+        leave it beside the database as <code>restore.tar</code> and restart the
+        container. Run another way, "Putting a copy back" in docs/backups.md
         says how.
       </p>
       {error && <p role="alert">{error}</p>}

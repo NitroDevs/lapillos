@@ -107,9 +107,9 @@ public record JourneyExport(
     /// </summary>
     /// <param name="ConceptIds">The Concepts it supports, in the order they were linked.</param>
     /// <param name="Data">
-    /// Its file, in base64. An import checks it again, and takes only an image it would take itself. Null when its file was
-    /// missing from the server that exported it, such as after the database alone was put back: an import then leaves the
-    /// Asset out.
+    /// Its file, in base64. An import checks it again, and takes only an image it would take itself. Null, with no
+    /// <paramref name="Reference"/> either, when its file was missing from the server that exported it, such as after the
+    /// database alone was put back: an import then leaves the Asset out, and names it in its answer.
     /// </param>
     /// <param name="Visibility"><c>personal</c> keeps it off a public link, and out of an export without personal text.</param>
     /// <param name="Reader">Who supplied it, when one was named.</param>
@@ -245,7 +245,7 @@ public record JourneyExport(
     /// </param>
     /// <param name="assets">
     /// Where the files of its Assets are kept. Without it, and without <paramref name="assetReferences"/>, the file has no
-    /// Assets. An Asset whose file is missing goes in with no data, so that the file says so.
+    /// Assets. An Asset whose file is missing goes in with no data, and no reference, so that the file says so.
     /// </param>
     /// <param name="assetReferences">
     /// True for an agent's export: each image and PDF goes in as a reference to where its file is, not its bytes, and each
@@ -276,6 +276,7 @@ public record JourneyExport(
         }
 
         var files = new Dictionary<Guid, byte[]?>();
+        var missing = new HashSet<Guid>();
         if (assets is not null || assetReferences)
         {
             bool personal = personalText && !forRepository;
@@ -287,11 +288,15 @@ public record JourneyExport(
                     // A Diagram is its text, which goes in the file with it: it has no file of its own. A reference names
                     // where the file is instead of carrying it.
                     files[asset.Id] = asset.Text is null && !assetReferences ? await assets!.ReadAsync(journeyId, asset.Id, ct) : null;
+                    if (asset.Text is null && assets?.Has(journeyId, asset.Id, asset.Size) == false)
+                    {
+                        missing.Add(asset.Id);
+                    }
                 }
             }
         }
 
-        return Of(journey, now, personalText, personId, forRepository, files, await CarriedToAsync(db, journey, ct), assetReferences);
+        return Of(journey, now, personalText, personId, forRepository, files, await CarriedToAsync(db, journey, ct), assetReferences, missing);
     }
 
     /// <summary>
@@ -334,10 +339,11 @@ public record JourneyExport(
     /// For a Diagram kept from a Section of an earlier Version, the current Section carried from it, named in its place.
     /// </param>
     /// <param name="assetReferences">Whether each image and PDF goes in as a reference to its file rather than its bytes.</param>
+    /// <param name="missing">Those whose file is missing, which get no reference: there is nothing to refer to.</param>
     public static JourneyExport Of(
         KnowledgeJourney journey, DateTime now, bool personalText = true, Guid? personId = null, bool forRepository = false,
         IReadOnlyDictionary<Guid, byte[]?>? assetFiles = null, IReadOnlyDictionary<Guid, int>? carriedTo = null,
-        bool assetReferences = false)
+        bool assetReferences = false, IReadOnlySet<Guid>? missing = null)
     {
         personalText &= !forRepository;
         var whose = personId ?? journey.OwnerId;
@@ -392,7 +398,7 @@ public record JourneyExport(
                             carriedTo?.TryGetValue(a.Id, out int copy) == true ? copy : a.FromSectionId, from.At,
                             from.Version, from.Model, from.Provider, from.Agent, from.WrittenAt, from.Personal)
                         : null,
-                    assetReferences && a.Text is null ? new ReferencePart(journey.Id, a.Id, a.Size, a.Sha256) : null))]);
+                    assetReferences && a.Text is null && missing?.Contains(a.Id) != true ? new ReferencePart(journey.Id, a.Id, a.Size, a.Sha256) : null))]);
     }
 
     /// <summary>

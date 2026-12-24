@@ -39,7 +39,9 @@ src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept
   KenticoDocs         Kentico's documentation as a Source, through its MCP server
   McpTools            A small MCP client that calls only the tools a Source allows
   CloudflareAccess    Checks Access's token on every request, and says when the reader has to sign in again
-  OffsiteBackup       Copies of the database, kept in S3-compatible storage such as R2
+  DatabaseBackup      The copy of the database every backup begins with, and the backup an admin downloads
+  OffsiteBackup       Copies of the database and Asset files, kept in S3-compatible storage such as R2
+  AssetFiles          Which files the database's Assets need, and the check for missing ones when the server starts
   StorageBucket       Just enough of S3's API for those copies, signed with Signature Version 4
 src/Lapillos.AppHost/ Aspire's AppHost: runs the server and the web app together on this machine, with a dashboard
 src/web/              React and React Flow

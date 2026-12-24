@@ -164,7 +164,7 @@ app's.
 - **Diagrams** whole: their Mermaid `text` and where each was found, as the app's export carries them.
 - **Images and PDFs** by reference, not their bytes, which would fill an agent's context: `data` is null, and
   `reference` gives `journeyId`, `assetId`, `size`, `sha256` and `retrieve`, the tool that gives the bytes
-  (`get_asset`).
+  (`get_asset`). One whose file is missing from the server is there by its title, with neither.
 - **Personal Assets** only for the journey's owner, through a token that includes personal text, as with personal text.
   Anyone else, and a token without it, gets only public Assets.
 - **`forRepository`** keeps public Diagrams alone, in a stable order, with no reader's name: no image or PDF, file or
@@ -175,7 +175,8 @@ it from the journey and Asset its reference names, and only there: that journey 
 personal Asset must be theirs, as that journey's owner (through a token with personal text, for an agent), and its bytes
 must still be those the reference gives, checked as any supplied file is. Nothing else is fetched. When any file can't be
 read, nothing is imported, and the answer names each one (`$.assets[n]`) and says to export from the app, whose file
-carries every file, or to give each its bytes in `data`.
+carries every file, or to give each its bytes in `data`. An image or PDF with neither `data` nor `reference`, as its file
+was missing where the journey was exported, is left out, and named in the answer under `assetsLeftOut`.
 
 Searching the Sources the app holds, with any token while `Mcp:Sources` is on. Without it they aren't listed, and
 calling one is refused with 403 `sourcesRefused`:

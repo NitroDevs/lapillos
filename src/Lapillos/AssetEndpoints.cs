@@ -45,17 +45,17 @@ public static class AssetEndpoints
         var journeys = app.MapGroup("/api/journeys");
 
         // Every Asset of the journey, oldest first, or only those that support one Concept (concept=c12).
-        journeys.MapGet("{id:guid}/assets", async (Guid id, LapillosDb db, CancellationToken ct, string? concept = null) =>
+        journeys.MapGet("{id:guid}/assets", async (Guid id, LapillosDb db, AssetStore store, CancellationToken ct, string? concept = null) =>
         {
             int? conceptId = concept is null ? null : JourneyEndpoints.IdOf(concept);
             var found = await ListAsync(db, id, conceptId, ct);
-            return Results.Json(found.Select(a => JourneyAssetView.Of(a, JourneyAssetView.UrlOf(id, a.Id))), JourneyEndpoints.Json);
+            return Results.Json(found.Select(a => JourneyAssetView.Of(a, JourneyAssetView.UrlOf(id, a.Id), store)), JourneyEndpoints.Json);
         }).RequireJourney(JourneyAccess.Read);
 
         // One Asset, with the Concepts it supports: what to tell the reader before it is deleted.
-        journeys.MapGet("{id:guid}/assets/{assetId:guid}", async (Guid id, Guid assetId, LapillosDb db) =>
+        journeys.MapGet("{id:guid}/assets/{assetId:guid}", async (Guid id, Guid assetId, LapillosDb db, AssetStore store) =>
             await JourneyWriter.FindAssetAsync(db, id, assetId) is { } asset
-                ? Results.Json(JourneyAssetView.Of(asset, JourneyAssetView.UrlOf(id, asset.Id)), JourneyEndpoints.Json)
+                ? Results.Json(JourneyAssetView.Of(asset, JourneyAssetView.UrlOf(id, asset.Id), store), JourneyEndpoints.Json)
                 : Results.NotFound())
             .RequireJourney(JourneyAccess.Read);
 
@@ -109,9 +109,9 @@ public static class AssetEndpoints
         var open = app.MapGroup(PublicLinks.Api).OpenToAll();
 
         // The journey's public Assets that support a Concept its public map shows, with only those Concepts.
-        open.MapGet("{token}/assets", async (string token, HttpContext http, LapillosDb db, CancellationToken ct) =>
+        open.MapGet("{token}/assets", async (string token, HttpContext http, LapillosDb db, AssetStore store, CancellationToken ct) =>
             await PublicAsync(db, token, ct) is { } shown
-                ? PublicLinks.Tagged(http, shown.Select(s => PublicView(token, s.Asset, s.Uses)).ToList())
+                ? PublicLinks.Tagged(http, shown.Select(s => PublicView(token, s.Asset, s.Uses, store)).ToList())
                 : PublicLinks.Unknown());
 
         open.MapGet("{token}/assets/{assetId:guid}/file", async (
@@ -131,13 +131,13 @@ public static class AssetEndpoints
     /// A Diagram still named for the Concept it was found in, as it was named for it when nobody gave it a title, is named
     /// only for its kind when that Concept isn't among those the link shows it beside.
     /// </remarks>
-    private static JourneyAssetView PublicView(string token, JourneyAsset asset, IReadOnlyList<AssetUseView> uses)
+    private static JourneyAssetView PublicView(string token, JourneyAsset asset, IReadOnlyList<AssetUseView> uses, AssetStore store)
     {
         string title = asset is { Text: { } text, Derivation: { } from } && asset.Title == DiagramTitles.Of(text, from.ConceptName)
             && (asset.FromConceptId is not { } source || !uses.Any(u => u.Id == View.Id(source)))
             ? DiagramTitles.KindOf(text)
             : asset.Title;
-        return JourneyAssetView.Of(asset, JourneyAssetView.PublicUrlOf(token, asset.Id), uses)
+        return JourneyAssetView.Of(asset, JourneyAssetView.PublicUrlOf(token, asset.Id), store, uses)
             with
         { Title = title, Reader = null, Agent = null, Derivation = null };
     }

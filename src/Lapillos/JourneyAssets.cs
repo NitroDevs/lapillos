@@ -540,7 +540,7 @@ public static class ImageCheck
 /// Where the files of journeys' Assets are kept: a folder on the server's disk, beside the database, with a folder for
 /// each journey that has any, and each file named by its Asset's id, never by what the reader called it. Only the server's
 /// own user may read them. The database says what each is; a file is written before its row is saved, and deleted after
-/// its row is.
+/// its row is. A file never changes once it is written: another file is another Asset, with another id.
 /// </summary>
 /// <param name="totalBytes">The most all journeys' Assets may be together.</param>
 public sealed class AssetStore(string folder, long totalBytes = AssetSettings.DefaultTotalMegabytes * 1024L * 1024)
@@ -551,6 +551,89 @@ public sealed class AssetStore(string folder, long totalBytes = AssetSettings.De
     public long TotalBytes { get; } = totalBytes;
 
     private const UnixFileMode OwnerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+
+    private readonly Lock holding = new();
+    private readonly List<Action> held = [];
+    private int holds;
+
+    /// <summary>
+    /// Until it is disposed, a file that is to be deleted stays, and goes afterwards. A backup copies the database first,
+    /// then the files that copy names: as no file changes, and none goes meanwhile, the two are from the same moment.
+    /// </summary>
+    public IDisposable HoldDeletes()
+    {
+        lock (holding)
+        {
+            holds++;
+        }
+
+        return new Hold(this);
+    }
+
+    private void Release()
+    {
+        lock (holding)
+        {
+            if (--holds > 0)
+            {
+                return;
+            }
+
+            foreach (var delete in held)
+            {
+                try
+                {
+                    delete();
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    // Its row has gone: a file left behind is only wasted space.
+                }
+            }
+
+            held.Clear();
+        }
+    }
+
+    /// <summary>Deletes now, or once nothing holds deletes.</summary>
+    private void WhenFree(Action delete)
+    {
+        lock (holding)
+        {
+            if (holds > 0)
+            {
+                held.Add(delete);
+            }
+            else
+            {
+                delete();
+            }
+        }
+    }
+
+    private sealed class Hold(AssetStore store) : IDisposable
+    {
+        private int released;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref released, 1) == 0)
+            {
+                store.Release();
+            }
+        }
+    }
+
+    /// <summary>Whether the file is there, as long as its Asset says it is. Quick: its bytes aren't read.</summary>
+    public bool Has(Guid journeyId, Guid assetId, long size) =>
+        new FileInfo(PathOf(journeyId, assetId)) is { Exists: true } file && file.Length == size;
+
+    /// <summary>Whether the file is there with the very bytes its Asset was kept with.</summary>
+    public async Task<bool> IsWholeAsync(AssetFileName file, CancellationToken ct)
+    {
+        await using var stream = Open(file.JourneyId, file.AssetId);
+        return stream is not null && Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, ct)) == file.Sha256;
+    }
 
     public string PathOf(Guid journeyId, Guid assetId) =>
         Path.Combine(Folder, journeyId.ToString("N", CultureInfo.InvariantCulture), assetId.ToString("N", CultureInfo.InvariantCulture));
@@ -627,7 +710,9 @@ public sealed class AssetStore(string folder, long totalBytes = AssetSettings.De
         return copy.ToArray();
     }
 
-    public void Delete(Guid journeyId, Guid assetId)
+    public void Delete(Guid journeyId, Guid assetId) => WhenFree(() => DeleteNow(journeyId, assetId));
+
+    private void DeleteNow(Guid journeyId, Guid assetId)
     {
         File.Delete(PathOf(journeyId, assetId));
         string journeyFolder = Path.GetDirectoryName(PathOf(journeyId, assetId))!;
@@ -639,6 +724,12 @@ public sealed class AssetStore(string folder, long totalBytes = AssetSettings.De
 
     /// <summary>Deletes every file of the journeys, once they are gone from the database.</summary>
     public void DeleteJourneys(IEnumerable<Guid> journeyIds)
+    {
+        Guid[] ids = [.. journeyIds];
+        WhenFree(() => DeleteJourneysNow(ids));
+    }
+
+    private void DeleteJourneysNow(Guid[] journeyIds)
     {
         foreach (var id in journeyIds)
         {
@@ -725,12 +816,21 @@ public record AssetUseView(string Id, string Name);
 /// <param name="Concepts">The Concepts it supports, in the order they were linked. On a public link, only those it shows.</param>
 /// <param name="Text">A Diagram's Mermaid text, which is the Diagram. Left out for an image.</param>
 /// <param name="Derivation">Where an extracted Asset was found and who wrote it. Left out for an upload.</param>
+/// <param name="FileMissing">
+/// True when its file isn't on the server, as after a database was put back without its files, so that nothing can show it
+/// and an export has no file for it. Left out otherwise.
+/// </param>
 public record JourneyAssetView(
     Guid Id, AssetKind Kind, AssetOrigin Origin, string Title, string MediaType, int Width, int Height, long Size,
     [property: System.Text.Json.Serialization.JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility Visibility, DateTime AddedAt, string? Reader, string? Agent, IReadOnlyList<AssetUseView> Concepts, string Url,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Text = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DerivationView? Derivation = null)
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DerivationView? Derivation = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool FileMissing = false)
 {
+    /// <summary>With whether its file is missing from the store.</summary>
+    public static JourneyAssetView Of(JourneyAsset asset, string url, AssetStore store, IEnumerable<AssetUseView>? concepts = null) =>
+        Of(asset, url, concepts) with { FileMissing = asset.Text is null && !store.Has(asset.JourneyId, asset.Id, asset.Size) };
+
     public static JourneyAssetView Of(JourneyAsset asset, string url, IEnumerable<AssetUseView>? concepts = null) => new(
         asset.Id, asset.Kind, asset.Origin, asset.Title, asset.MediaType, asset.Width, asset.Height, asset.Size, asset.Visibility,
         asset.AddedAt, asset.Reader, asset.AgentName,

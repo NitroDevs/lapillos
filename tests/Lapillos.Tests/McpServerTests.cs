@@ -634,6 +634,15 @@ public sealed class McpServerTests : IAsyncDisposable
         var download = await GetJsonAsync(app.Client, $"/api/journeys/{id}/export?for=repository");
         var carried = download.GetProperty("assets").EnumerateArray().Single(a => a.GetProperty("title").GetString() == "Field notes");
         Assert.Equal((Convert.ToBase64String(pdf), false), (carried.GetProperty("data").GetString(), carried.TryGetProperty("reference", out _)));
+
+        // An image whose file is missing from the server is named with neither, as there is nothing to refer to.
+        File.Delete(app.Services.GetRequiredService<AssetStore>().PathOf(Guid.Parse(id), Guid.Parse(image)));
+        var without = JsonSerializer.Deserialize<JsonElement>(Text(await owner.CallToolAsync("export_journey", Args(new { journeyId = id }))));
+        var lost = without.GetProperty("assets").EnumerateArray().Single(a => a.GetProperty("title").GetString() == "Night flow");
+        Assert.Equal((JsonValueKind.Null, false), (lost.GetProperty("data").ValueKind, lost.TryGetProperty("reference", out _)));
+        Assert.Contains("\"fileMissing\":true", Text(await owner.CallToolAsync("get_asset", Args(new { journeyId = id, assetId = image }))));
+        var imported = JsonSerializer.Deserialize<JsonElement>(Text(await owner.CallToolAsync("import_journey", Args(new { journey = without }))));
+        Assert.Equal(["Night flow"], imported.GetProperty("assetsLeftOut").EnumerateArray().Select(t => t.GetString()));
     }
 
     [Fact]
