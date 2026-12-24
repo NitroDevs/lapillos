@@ -6,7 +6,8 @@ namespace Lapillos.Tests;
 
 /// <summary>
 /// The check that supplied bytes are a whole, unencrypted PDF (issue 92): followed from its end through its
-/// cross-reference sections, plain, compressed or updated, to its catalogue, without reading its pages.
+/// cross-reference sections, plain, compressed or updated, to its catalogue and every page its page tree lists, without
+/// reading what is on them.
 /// </summary>
 public sealed class PdfCheckTests
 {
@@ -132,6 +133,102 @@ public sealed class PdfCheckTests
         }
     }
 
+    // The page tree (issue 99).
+
+    private const string Page = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>";
+
+    private static string Tree(params int[] kids) =>
+        $"<< /Type /Pages /Count {kids.Length} /Kids [{string.Join(' ', kids.Select(k => $"{k} 0 R"))}] >>";
+
+    public static TheoryData<string> Whole => [.. WholeTrees.Keys];
+
+    public static TheoryData<string> Broken => [.. DamagedTrees.Keys];
+
+    /// <summary>Page trees, as the objects from 2 on, the root of the tree first.</summary>
+    private static readonly Dictionary<string, string[]> WholeTrees = new()
+    {
+        { "one page", [Tree(3), Page] },
+        { "trees inside the tree", [Tree(3, 6), Tree(4, 5), Page, Page, Tree(7), Page] },
+        { "a page listed twice", [Tree(3, 3, 4), Page, Tree(3)] },
+        { "its kids in an object of their own", ["<< /Type /Pages /Count 1 /Kids 3 0 R >>", "[4 0 R]", Page] },
+        { "a tree with no page yet", [Tree(3, 4), Page, Tree()] },
+        { "as deep as a tree may be", Chain(256) },
+    };
+
+    [Theory]
+    [MemberData(nameof(Whole))]
+    public void A_PDF_whose_every_page_is_there_is_taken(string how)
+    {
+        string[] tree = WholeTrees[how];
+        Assert.True(Taken(Pdfs.Of(tree)));
+        Assert.True(Taken(Pdfs.Of(tree, perStream: 100)));
+        Assert.True(Taken(Pdfs.Of(tree, perStream: 1)));
+    }
+
+    private static readonly Dictionary<string, string[]> DamagedTrees = new()
+    {
+        { "a page that isn't there", [Tree(3, 9), Page] },
+        { "a page past the highest number", [Tree(3, 8_388_608), Page] },
+        { "a page missing further down", [Tree(3, 4), Page, Tree(5, 9), Page] },
+        { "a page of another generation", ["<< /Type /Pages /Count 1 /Kids [3 1 R] >>", Page] },
+        { "a page listed again by another generation", ["<< /Type /Pages /Count 2 /Kids [3 0 R 3 1 R] >>", Page] },
+        { "a kid that is neither a page nor a tree", [Tree(3), "<< /Type /Font >>"] },
+        { "a kid that isn't a dictionary", [Tree(3), "[4 0 R]", Page] },
+        { "a kid that isn't a reference", [$"<< /Type /Pages /Count 1 /Kids [{Page}] >>"] },
+        { "a page that is cut short", [Tree(3), "<< /Type /Page /MediaBox [0 0"] },
+        { "a page with a name of very many characters", [Tree(3), $"<< /Type /Page /{new string('n', 5_000)} 1 >>"] },
+        { "a page cut short before an object that would finish it", [Tree(3), "<< /Type /Page", ">>"] },
+        { "no kids", ["<< /Type /Pages /Count 0 >>"] },
+        { "kids that aren't an array", ["<< /Type /Pages /Count 1 /Kids 3 0 R >>", Page] },
+        { "a page as the tree", [Page] },
+        { "a tree inside itself", [Tree(3, 2), Page] },
+        { "two trees inside each other", [Tree(3), Tree(4), Tree(3)] },
+        { "a tree too deep", Chain(257) },
+        { "a page of very many values", [Tree(3), $"<< /Type /Page /Extra [{string.Join(' ', Enumerable.Repeat('0', 200_000))}] >>"] },
+        { "pages of very many values together", [Tree([.. Enumerable.Range(3, 6)]), .. Enumerable.Repeat($"<< /Type /Page /Extra [{string.Join(' ', Enumerable.Repeat('0', 90_000))}] >>", 6)] },
+    };
+
+    [Theory]
+    [MemberData(nameof(Broken))]
+    public void A_PDF_whose_page_tree_cant_be_followed_to_every_page_is_found_out(string how)
+    {
+        string[] tree = DamagedTrees[how];
+        Assert.True(PdfCheck.Read(Pdfs.Of(tree)) is { Problem: PdfProblem.Malformed });
+        Assert.True(PdfCheck.Read(Pdfs.Of(tree, perStream: 100)) is { Problem: PdfProblem.Malformed });
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(100)]
+    public void A_PDF_of_thousands_of_pages_is_taken_and_one_page_missing_from_it_is_found_out(int perStream)
+    {
+        // Pages as a writer makes them, with their resources and links.
+        string page = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 1 0 R /Rotate 0 /Resources << /Font 1 0 R "
+            + "/ProcSet [/PDF /Text /ImageB /ImageC /ImageI] >> /Annots [1 0 R 1 0 R 1 0 R 1 0 R] >>";
+        string[] tree = [Tree([.. Enumerable.Range(3, 6_000)]), .. Enumerable.Repeat(page, 6_000)];
+
+        Assert.True(Taken(Pdfs.Of(tree, perStream)));
+        Assert.Equal(PdfProblem.Malformed, PdfCheck.Read(Pdfs.Of(tree[..^1], perStream))!.Problem);
+    }
+
+    [Fact]
+    public void A_page_tree_that_leads_through_the_same_bytes_over_and_over_is_stopped_early()
+    {
+        // Every page is given the same place in one object stream, a long one.
+        const int Pages = 5_000;
+        string shared = $"<< /Type /Page /Extra ({new string('x', 1024 * 1024)}) >>";
+        byte[] pdf = Pdfs.Of([Tree([.. Enumerable.Range(3, Pages)]), .. Enumerable.Repeat(shared, Pages)], perStream: Pages + 2, share: true);
+        Assert.True(pdf.Length < 200 * 1024);
+
+        Assert.Equal(PdfProblem.Malformed, PdfCheck.Read(pdf)!.Problem);
+        Assert.True(Taken(Pdfs.Of([Tree(3, 4), shared, shared], perStream: 4, share: true)));
+    }
+
+    /// <summary>A page at the bottom of so many trees, each inside the one before.</summary>
+    private static string[] Chain(int trees) => [.. Enumerable.Range(3, trees).Select(next => Tree(next)), Page];
+
+    private static bool Taken(byte[] pdf) => PdfCheck.Read(pdf) is { Problem: null };
+
     /// <summary>The compressed PDF with its section's zlib header asking for a dictionary, which PDF has no way to give.</summary>
     private static byte[] PresetDictionary()
     {
@@ -154,7 +251,8 @@ public sealed class PdfCheckTests
     public void Every_byte_changed_or_cut_leaves_an_answer_and_never_an_exception()
     {
         var random = new Random(92);
-        foreach (byte[] good in new[] { Pdfs.Plain(), Pdfs.Compressed(), Pdfs.Compressed(inStream: true), Pdfs.Hybrid(), Pdfs.Updated(), Pdfs.Qpdf })
+        foreach (byte[] good in new[] { Pdfs.Plain(), Pdfs.Compressed(), Pdfs.Compressed(inStream: true), Pdfs.Hybrid(), Pdfs.Updated(), Pdfs.Qpdf,
+            Pdfs.Of([Tree(3, 6), Tree(4, 5), Page, Page, Tree(7), Page]), Pdfs.Of([Tree(3, 6), Tree(4, 5), Page, Page, Tree(7), Page], perStream: 3) })
         {
             for (int i = 0; i < 500; i++)
             {
@@ -350,6 +448,70 @@ internal static class Pdfs
             $"xref\n0 2\n0000000000 65535 f \n{offsets[0]:D10} 00000 n \n3 1\n{offsets[2]:D10} 00000 n \n" +
             $"trailer\n<< /Size 5 /Root 1 0 R /XRefStm {stream + xrefStmShift} >>\nstartxref\n{xref}\n%%EOF\n");
         return Encoding.Latin1.GetBytes(text.ToString());
+    }
+
+    /// <summary>
+    /// A PDF of a catalogue, object 1, and these objects, from 2 on, the page tree first: each an object of its own beside a
+    /// plain table, or kept in object streams of <paramref name="perStream"/> objects with a compressed section.
+    /// </summary>
+    /// <param name="share">Whether objects given as the very same string have one place in their object stream.</param>
+    public static byte[] Of(IReadOnlyList<string> objects, int perStream = 0, bool share = false)
+    {
+        string[] all = [Catalogue, .. objects];
+        var bytes = new List<byte>(Encoding.Latin1.GetBytes("%PDF-1.5\n"));
+        void Write(string text) => bytes.AddRange(Encoding.Latin1.GetBytes(text));
+        var rows = new List<(int Kind, int Field, int Index)> { (0, 0, 0) };
+        if (perStream == 0)
+        {
+            foreach (string body in all)
+            {
+                rows.Add((1, bytes.Count, 0));
+                Write($"{rows.Count - 1} 0 obj\n{body}\nendobj\n");
+            }
+
+            int table = bytes.Count;
+            Write($"xref\n0 {rows.Count}\n0000000000 65535 f \n");
+            Write(string.Concat(rows.Skip(1).Select(r => string.Create(CultureInfo.InvariantCulture, $"{r.Field:D10} 00000 n \n"))));
+            Write($"trailer\n<< /Size {rows.Count} /Root 1 0 R >>\nstartxref\n{table}\n%%EOF\n");
+            return [.. bytes];
+        }
+
+        var streams = new List<int>();
+        foreach (string[] held in all.Chunk(perStream))
+        {
+            var header = new StringBuilder();
+            var content = new StringBuilder();
+            var places = new Dictionary<object, int>(ReferenceEqualityComparer.Instance);
+            foreach (var (body, i) in held.Select((b, i) => (b, i)))
+            {
+                if (!share || !places.TryGetValue(body, out int place))
+                {
+                    place = places[body] = content.Length;
+                    content.Append(body).Append('\n');
+                }
+
+                header.Append(CultureInfo.InvariantCulture, $"{rows.Count} {place} ");
+                rows.Add((2, all.Length + 1 + streams.Count, i));
+            }
+
+            byte[] packed = Zlib(Encoding.Latin1.GetBytes(header.ToString() + content));
+            streams.Add(bytes.Count);
+            Write($"{all.Length + streams.Count} 0 obj\n<< /Type /ObjStm /N {held.Length} /First {header.Length} /Filter /FlateDecode /Length {packed.Length} >>\nstream\n");
+            bytes.AddRange(packed);
+            Write("\nendstream\nendobj\n");
+        }
+
+        rows.AddRange(streams.Select(at => (1, at, 0)));
+        int section = bytes.Count;
+        rows.Add((1, section, 0));
+        byte[] data = Zlib([.. rows.SelectMany(r => new[]
+        {
+            (byte)r.Kind, (byte)(r.Field >> 16), (byte)(r.Field >> 8), (byte)r.Field, (byte)(r.Index >> 8), (byte)r.Index,
+        })]);
+        Write($"{rows.Count - 1} 0 obj\n<< /Type /XRef /Size {rows.Count} /W [1 3 2] /Root 1 0 R /Filter /FlateDecode /Length {data.Length} >>\nstream\n");
+        bytes.AddRange(data);
+        Write($"\nendstream\nendobj\nstartxref\n{section}\n%%EOF\n");
+        return [.. bytes];
     }
 
     /// <summary>A PDF that is only a compressed section, which lists this many objects in a byte each.</summary>
