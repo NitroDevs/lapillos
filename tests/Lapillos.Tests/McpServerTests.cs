@@ -1474,6 +1474,258 @@ public sealed class McpServerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_Section_marked_personal_is_so_in_every_Version_that_holds_the_same_text()
+    {
+        const string Kept = "Kept to myself";
+        var app = await StartAsync();
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+        var plain = await ConnectAsync(app, await TokenAsync(app.Client, "read"));
+        object other = new { text = "Lava cools into basalt.", model = "claude-opus", visibility = "public" };
+        Json(await mcp.CallToolAsync("add_section", Args(new
+        {
+            journeyId = id,
+            conceptId = root,
+            section = new { text = $"{Kept}.\n\n```mermaid\n{Flowchart}\n```", model = "claude-opus", visibility = "public" },
+        })));
+        int second = Json(await mcp.CallToolAsync("add_section", Args(new { journeyId = id, conceptId = root, section = other })))
+            .GetProperty("section").GetProperty("id").GetInt32();
+        // The other Section written again carries this one, as it is, into Version 2.
+        Json(await mcp.CallToolAsync("revise_section", Args(new { journeyId = id, sectionId = second, section = other })));
+        int current = Json(await mcp.CallToolAsync("list_diagrams", Args(new { journeyId = id, conceptId = root })))[0].GetProperty("sectionId").GetInt32();
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await app.Client.PutAsJsonAsync($"/api/journeys/{id}/sections/{current}/visibility", new { visibility = "personal" })).StatusCode);
+
+        // Neither Version shows it to an agent without personal text, and its Diagram can't be published.
+        foreach (int? version in new int?[] { null, 1 })
+        {
+            Assert.DoesNotContain(Kept, Text(await plain.CallToolAsync("read_concept", Args(new { journeyId = id, conceptId = root, version }))), StringComparison.Ordinal);
+        }
+
+        string diagram = Json(await mcp.CallToolAsync("extract_diagrams", Args(new { journeyId = id, conceptId = root })))
+            .GetProperty("diagrams")[0].GetProperty("asset").GetProperty("id").GetString()!;
+        string visibility = $"/api/journeys/{id}/assets/{diagram}/visibility";
+        Assert.Equal(HttpStatusCode.Conflict, (await app.Client.PutAsJsonAsync(visibility, new { visibility = "public" })).StatusCode);
+
+        // Bringing the earlier Version back publishes nothing.
+        var link = await app.Client.PutAsync($"/api/journeys/{id}/public", null);
+        string token = (await link.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("link").GetString()!.Split('/')[^1];
+        string shown = $"/api/public/{token}/concepts/{root}/sections";
+        Assert.Equal(HttpStatusCode.OK, (await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/versions/1/restore", null)).StatusCode);
+        Assert.DoesNotContain(Kept, await app.Client.GetStringAsync(shown), StringComparison.Ordinal);
+
+        // Made public again, it is so in both.
+        int restored = Json(await mcp.CallToolAsync("list_diagrams", Args(new { journeyId = id, conceptId = root })))[0].GetProperty("sectionId").GetInt32();
+        Json(await mcp.CallToolAsync("set_visibility", Args(new { journeyId = id, sectionId = restored, visibility = "public" })));
+        Assert.Contains(Kept, await app.Client.GetStringAsync(shown), StringComparison.Ordinal);
+        Assert.Contains(Kept, Text(await plain.CallToolAsync("read_concept", Args(new { journeyId = id, conceptId = root, version = 2 }))), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, (await app.Client.PutAsJsonAsync(visibility, new { visibility = "public" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task An_earlier_Version_brought_back_keeps_personal_what_is_personal_now_in_its_place()
+    {
+        var app = await StartAsync();
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        var sections = await GetJsonAsync(app.Client, $"/api/journeys/{id}/concepts/{root}/sections");
+        await (await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/refresh", null)).Content.ReadAsStringAsync();
+        var rewritten = await GetJsonAsync(app.Client, $"/api/journeys/{id}/concepts/{root}/sections");
+        Assert.Equal(sections.GetArrayLength(), rewritten.GetArrayLength());
+        await app.Client.PutAsJsonAsync($"/api/journeys/{id}/sections/{rewritten[0].GetProperty("id").GetInt32()}/visibility", new { visibility = "personal" });
+
+        Assert.Equal(HttpStatusCode.OK, (await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/versions/1/restore", null)).StatusCode);
+
+        var back = await GetJsonAsync(app.Client, $"/api/journeys/{id}/concepts/{root}/sections");
+        Assert.Equal(sections[0].GetProperty("id").GetInt32(), back[0].GetProperty("id").GetInt32());
+        Assert.Equal("personal", back[0].GetProperty("visibility").GetString());
+        Assert.All(back.EnumerateArray().Skip(1), s => Assert.Equal("public", s.GetProperty("visibility").GetString()));
+    }
+
+    /// <summary>Two Sections by an agent, the first citing one Passage, and how to change and read them.</summary>
+    private sealed record CitedSetup(RunningApp App, string Id, string Root, McpClient Full, McpClient Plain, string Shown)
+    {
+        public const string Said = "Lava is molten rock", Cited = "Molten rock from the deep";
+
+        public static object Section(string text = Said, string visibility = "public", string passage = "public") => new
+        {
+            text = $"{text} [1].",
+            model = "claude-opus",
+            visibility,
+            passages = new[] { new { number = 1, source = "wikipedia", title = "Lava", text = Cited, visibility = passage } },
+        };
+
+        public async Task<int> CurrentAsync() =>
+            (await GetJsonAsync(App.Client, $"/api/journeys/{Id}/concepts/{Root}/sections"))[0].GetProperty("id").GetInt32();
+
+        public Task<CallToolResult> ReviseAsync(McpClient agent, int sectionId, object section) =>
+            agent.CallToolAsync("revise_section", Args(new { journeyId = Id, sectionId, section })).AsTask();
+
+        public async Task MarkAsync(int sectionId, string visibility, int? passage = null) =>
+            Assert.Equal(HttpStatusCode.NoContent, (await App.Client.PutAsJsonAsync(
+                $"/api/journeys/{Id}/sections/{sectionId}/{(passage is { } n ? $"passages/{n}/" : "")}visibility", new { visibility })).StatusCode);
+
+        public async Task RestoreAsync(int version) =>
+            Assert.Equal(HttpStatusCode.OK, (await App.Client.PostAsync($"/api/journeys/{Id}/concepts/{Root}/versions/{version}/restore", null)).StatusCode);
+
+        public async Task<string> ReadAsync(int? version = null) =>
+            Text(await Plain.CallToolAsync("read_concept", Args(new { journeyId = Id, conceptId = Root, version })));
+    }
+
+    private async Task<CitedSetup> CitedAsync()
+    {
+        var app = await StartAsync();
+        var started = await PostJsonAsync(app.Client, "/api/journeys", new { concept = "Lava" });
+        string id = started.GetProperty("id").GetString()!, root = started.GetProperty("rootId").GetString()!;
+        var full = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+        foreach (object section in new[] { CitedSetup.Section(), CitedSetup.Section("Basalt is cool lava") })
+        {
+            Json(await full.CallToolAsync("add_section", Args(new { journeyId = id, conceptId = root, section })));
+        }
+
+        var link = await (await app.Client.PutAsync($"/api/journeys/{id}/public", null)).Content.ReadFromJsonAsync<JsonElement>();
+        return new(app, id, root, full, await ConnectAsync(app, await TokenAsync(app.Client, "write")),
+            $"/api/public/{link.GetProperty("link").GetString()!.Split('/')[^1]}/concepts/{root}/sections");
+    }
+
+    private static async Task<int> SecondAsync(CitedSetup setup) =>
+        (await GetJsonAsync(setup.App.Client, $"/api/journeys/{setup.Id}/concepts/{setup.Root}/sections"))[1].GetProperty("id").GetInt32();
+
+    [Fact]
+    public async Task A_mark_that_bringing_back_a_Version_gives_a_Section_holds_in_its_copies()
+    {
+        var setup = await CitedAsync();
+        // Versions 1 and 2 share the first Section. Version 3 has another in its place, marked personal.
+        Json(await setup.ReviseAsync(setup.Full, await SecondAsync(setup), CitedSetup.Section("Basalt, again")));
+        Json(await setup.ReviseAsync(setup.Full, await setup.CurrentAsync(), CitedSetup.Section("Something else", "personal")));
+
+        await setup.RestoreAsync(1);
+        Assert.DoesNotContain(CitedSetup.Said, await setup.App.Client.GetStringAsync(setup.Shown), StringComparison.Ordinal);
+        await setup.RestoreAsync(3);
+
+        foreach (int version in new[] { 1, 2, 3 })
+        {
+            Assert.DoesNotContain(CitedSetup.Said, await setup.ReadAsync(version), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task A_personal_Passage_stays_so_when_its_text_is_written_again_or_brought_back()
+    {
+        var setup = await CitedAsync();
+        Json(await setup.ReviseAsync(setup.Full, await setup.CurrentAsync(), CitedSetup.Section("Lava, said again")));
+        int current = await setup.CurrentAsync();
+        await setup.MarkAsync(await SecondAsync(setup), "personal");
+        await setup.MarkAsync(current, "personal", passage: 1);
+
+        Assert.Equal((403, "personalTextNeeded"), Refusal(await setup.ReviseAsync(setup.Plain, current, CitedSetup.Section("Lava, once more"))));
+        Json(await setup.ReviseAsync(setup.Plain, current, CitedSetup.Section("Lava, once more", passage: "personal")));
+
+        await setup.RestoreAsync(1);
+
+        string shown = await setup.App.Client.GetStringAsync(setup.Shown);
+        Assert.Contains(CitedSetup.Said, shown, StringComparison.Ordinal);
+        Assert.DoesNotContain(CitedSetup.Cited, shown, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Copies_marked_apart_before_they_were_marked_together_stay_personal_to_a_token_without_personal_text()
+    {
+        var setup = await CitedAsync();
+        int first = await setup.CurrentAsync();
+        Json(await setup.ReviseAsync(setup.Full, await SecondAsync(setup), CitedSetup.Section("Basalt, again")));
+        int copy = await setup.CurrentAsync();
+        Assert.NotEqual(first, copy);
+
+        // Only the current copy, and its Passage.
+        await StoreAsync(copy, Visibility.Personal, Visibility.Public);
+        Assert.DoesNotContain(CitedSetup.Said, await setup.ReadAsync(1), StringComparison.Ordinal);
+        await StoreAsync(copy, Visibility.Public, Visibility.Personal);
+        var kept = JsonSerializer.Deserialize<JsonElement>(await setup.ReadAsync(1)).GetProperty("sections")[0];
+        Assert.Contains(CitedSetup.Said, kept.GetProperty("text").GetString(), StringComparison.Ordinal);
+        Assert.Equal(("", true), (kept.GetProperty("passages")[0].GetProperty("text").GetString(), kept.GetProperty("passages")[0].GetProperty("textKeptBack").GetBoolean()));
+
+        // Only an earlier one, with the current text written again: every copy left is of an earlier Version.
+        await StoreAsync(copy, Visibility.Public, Visibility.Public);
+        await StoreAsync(first, Visibility.Personal, Visibility.Personal);
+        Assert.Equal((403, "personalTextNeeded"), Refusal(await setup.Plain.CallToolAsync("set_visibility",
+            Args(new { journeyId = setup.Id, sectionId = copy, visibility = "public" }))));
+        Json(await setup.ReviseAsync(setup.Full, copy, CitedSetup.Section("Something else")));
+        foreach (int version in new[] { 1, 2 })
+        {
+            Assert.DoesNotContain(CitedSetup.Said, await setup.ReadAsync(version), StringComparison.Ordinal);
+        }
+
+        // Nor does bringing back the copy marked public publish what the other's mark kept.
+        await StoreAsync(first, Visibility.Public, Visibility.Public);
+        await StoreAsync(copy, Visibility.Personal, Visibility.Personal);
+        await setup.RestoreAsync(1);
+        string shown = await setup.App.Client.GetStringAsync(setup.Shown);
+        Assert.DoesNotContain(CitedSetup.Said, shown, StringComparison.Ordinal);
+        await setup.MarkAsync(await setup.CurrentAsync(), "public");
+        shown = await setup.App.Client.GetStringAsync(setup.Shown);
+        Assert.Contains(CitedSetup.Said, shown, StringComparison.Ordinal);
+        Assert.Equal("", JsonSerializer.Deserialize<JsonElement>(shown)[0].GetProperty("passages")[0].GetProperty("text").GetString());
+
+        async Task StoreAsync(int section, Visibility visibility, Visibility passage)
+        {
+            using var scope = setup.App.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            var stored = await db.Set<Section>().Include(s => s.Passages).SingleAsync(s => s.Id == section);
+            stored.Visibility = visibility;
+            stored.Passages[0].Visibility = passage;
+            await db.SaveChangesAsync();
+        }
+    }
+
+    [Fact]
+    public async Task An_agent_makes_public_what_is_personal_only_for_the_owner_through_a_token_with_personal_text()
+    {
+        var app = await StartSignedInAsync();
+        var bea = await AddPersonAsync(app, "Bea", "bea@example.com");
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        await ShareAsync(app.Client, id, "edit");
+        var full = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+        var plain = await ConnectAsync(app, await TokenAsync(app.Client, "write"));
+        var beas = await ConnectAsync(app, await TokenAsync(bea, "write", includesPersonal: true));
+        static object Section(string visibility) => new
+        {
+            text = "Lava is molten rock [1].",
+            model = "claude-opus",
+            visibility,
+            passages = new[] { new { number = 1, source = "wikipedia", title = "Lava", text = "Molten rock.", visibility = "personal" } },
+        };
+        async Task<int> AddAsync(McpClient mcp, string visibility) =>
+            Json(await mcp.CallToolAsync("add_section", Args(new { journeyId = id, conceptId = root, section = Section(visibility) })))
+                .GetProperty("section").GetProperty("id").GetInt32();
+        object To(int sectionId, string visibility, int? passage = null) => new { journeyId = id, sectionId, visibility, passage };
+
+        int personal = await AddAsync(full, "personal"), cited = await AddAsync(full, "public");
+        foreach (object change in new[] { To(personal, "public"), To(personal, "public", 1), To(cited, "public", 1) })
+        {
+            Assert.Equal((403, "personalTextNeeded"), Refusal(await plain.CallToolAsync("set_visibility", Args(change))));
+        }
+
+        Assert.Equal((403, "personalTextNeeded"), Refusal(await plain.CallToolAsync("revise_section",
+            Args(new { journeyId = id, sectionId = personal, section = Section("public") }))));
+
+        // Bea's agent wrote it, and the owner took it off the public link.
+        int hers = await AddAsync(beas, "public");
+        await app.Client.PutAsJsonAsync($"/api/journeys/{id}/sections/{hers}/visibility", new { visibility = "personal" });
+        Assert.Equal((403, "ownerOnly"), Refusal(await beas.CallToolAsync("set_visibility", Args(To(hers, "public")))));
+        Assert.Equal((403, "ownerOnly"), Refusal(await beas.CallToolAsync("revise_section",
+            Args(new { journeyId = id, sectionId = hers, section = Section("public") }))));
+
+        // Making something personal, or leaving it so, needs neither.
+        Json(await plain.CallToolAsync("set_visibility", Args(To(cited, "personal"))));
+        Json(await beas.CallToolAsync("revise_section", Args(new { journeyId = id, sectionId = hers, section = Section("personal") })));
+
+        int own = (await GetJsonAsync(app.Client, $"/api/journeys/{id}/concepts/{root}/sections")).EnumerateArray()
+            .First(s => s.GetProperty("visibility").GetString() == "personal").GetProperty("id").GetInt32();
+        Json(await full.CallToolAsync("set_visibility", Args(To(own, "public", 1))));
+        Json(await full.CallToolAsync("set_visibility", Args(To(own, "public"))));
+    }
+
+    [Fact]
     public async Task An_agent_keeps_Diagrams_only_where_its_Person_may_change_the_journey()
     {
         var app = await StartSignedInAsync();

@@ -188,6 +188,8 @@ public sealed class DiagramAssetTests : IAsyncDisposable
         await SetVisibilityAsync(app.Client, id, section, "personal");
         string personal = (await (await ExtractAsync(app.Client, id, section, fences[0].At, Flowchart)).Content.ReadFromJsonAsync<JsonElement>())
             .GetProperty("id").GetString()!;
+        string other = (await (await ExtractAsync(app.Client, id, section, fences[1].At, Flowchart)).Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("id").GetString()!;
         string link = (await GetJsonAsync(app.Client, $"/api/journeys/{id}/public", method: HttpMethod.Put)).GetProperty("link").GetString()!;
         string token = link[(link.LastIndexOf('/') + 1)..];
         var anyone = Anyone(app);
@@ -209,6 +211,12 @@ public sealed class DiagramAssetTests : IAsyncDisposable
         Assert.False(shown.TryGetProperty("derivation", out _));
         Assert.Equal("Flowchart from Lava", shown.GetProperty("title").GetString());
         Assert.Equal(Flowchart, await anyone.GetStringAsync(shown.GetProperty("url").GetString()));
+
+        // Once other text has taken the Section's place, being public in an earlier Version doesn't say it for the other.
+        var refreshed = await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/refresh", null);
+        Assert.Contains("\"type\":\"done\"", await refreshed.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        refused = await app.Client.PutAsJsonAsync($"/api/journeys/{id}/assets/{other}/visibility", new { visibility = "public" });
+        Assert.Equal((HttpStatusCode.Conflict, "assetPersonalSource"), (refused.StatusCode, await CodeAsync(refused)));
     }
 
     [Fact]

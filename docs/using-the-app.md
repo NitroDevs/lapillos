@@ -935,7 +935,10 @@ each Section ends with **Hide section from public links** or **Show section on p
 repository exports and agents without access to personal text. A Passage's note ends with
 **Keep it personal** or **Make it public**: a public link keeps a personal Passage's title, not its text. A Passage from
 your own library is personal whatever it is marked, and its note says so. An agent marks each Section and Passage it
-writes; one it marks personal stays so until you make it public.
+writes; one it marks personal stays so until you, or your own agent with access to personal text, make it public.
+
+The same text in an earlier Version is as personal as it is now, and an earlier Version brought back keeps personal
+each Section that takes the place of a personal one.
 
 An open journey keeps up with an agent writing to it. While the tab is in view, the page asks the server every 8 seconds
 whether the journey changed, and is answered 304 with nothing more while it hasn't. When it has, new topics appear on the

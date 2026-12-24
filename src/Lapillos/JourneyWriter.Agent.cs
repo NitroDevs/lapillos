@@ -14,6 +14,10 @@ public enum AgentChange
     AlreadyThere,
     /// <summary>The Concept has as many Sections as one may.</summary>
     Full,
+    /// <summary>It would make public what is personal, and the token doesn't include personal text.</summary>
+    PersonalText,
+    /// <summary>It would make public what is personal, and only the journey's owner may.</summary>
+    OwnerOnly,
 }
 
 /// <param name="Concept">The Concept that was added or changed, saved, when it was.</param>
@@ -103,12 +107,14 @@ public partial class JourneyWriter
 
     /// <summary>
     /// Writes one of the agent's own Sections of a Concept's text now again, as a new Version of that text, which keeps
-    /// the text it had as an earlier one. Only a Section it wrote for this Person can be.
+    /// the text it had as an earlier one. Only a Section it wrote for this Person can be. A personal one becomes public
+    /// this way only where <see cref="SetSectionVisibilityAsync"/> would let the agent make it so.
     /// </summary>
     /// <param name="section">Checked by <see cref="JourneyImport.AgentSection"/>, and not yet saved.</param>
     public async Task<AgentResult> ReviseSectionByAgentAsync(
-        Guid journeyId, Guid personId, int sectionId, Section section, AgentWriter agent)
+        Guid journeyId, AgentRights rights, int sectionId, Section section, AgentWriter agent)
     {
+        var personId = rights.PersonId;
         if (await ConceptOfSectionAsync(journeyId, sectionId) is not { } conceptId)
         {
             return new(AgentChange.NotFound);
@@ -128,9 +134,14 @@ public partial class JourneyWriter
                 return;
             }
 
-            foreach (var s in concept.Sections)
+            await LoadPassagesAsync(db, concept.Sections);
+            bool publishes = (section.Visibility == Visibility.Public && old.Visibility == Visibility.Personal)
+                || section.Passages.Exists(p => p.Visibility == Visibility.Public
+                    && old.Passages.Exists(q => q.Visibility == Visibility.Personal && q.IsSame(p)));
+            if (publishes && rights.MayNotPublish(journey) is { } refused)
             {
-                await db.Entry(s).Collection(x => x.Passages).LoadAsync();
+                result = new(refused == VisibilityChange.OwnerOnly ? AgentChange.OwnerOnly : AgentChange.PersonalText);
+                return;
             }
 
             var now = DateTime.UtcNow;
@@ -191,8 +202,15 @@ public partial class JourneyWriter
             .FirstOrDefaultAsync();
     }
 
+    /// <summary>Loads the Passages of Sections already loaded, for a change that keeps their marks.</summary>
+    private static Task LoadPassagesAsync(LapillosDb db, IEnumerable<Section> sections)
+    {
+        var ids = sections.Select(s => s.Id).ToList();
+        return db.Set<Section>().Where(s => ids.Contains(s.Id)).Include(s => s.Passages).LoadAsync();
+    }
+
     /// <summary>As the other <c>ChangeAsync</c>, for a change that reads more from the database first.</summary>
-    private async Task ChangeAsync(
+    private async Task<bool> ChangeAsync(
         Guid journeyId, Guid personId, int conceptId, Func<LapillosDb, KnowledgeJourney, Concept, Task> change)
     {
         await changing.WaitAsync();
@@ -203,7 +221,7 @@ public partial class JourneyWriter
             var journey = await LoadAsync(db, journeyId, personId, conceptId, JourneyAccess.Edit);
             if (journey?.Concepts.Find(c => c.Id == conceptId) is not { } concept)
             {
-                return;
+                return false;
             }
 
             await using var transaction = await db.Database.BeginTransactionAsync();
@@ -211,6 +229,7 @@ public partial class JourneyWriter
             await db.SaveChangesAsync();
             await db.IndexAsync(concept);
             await transaction.CommitAsync();
+            return true;
         }
         finally
         {
