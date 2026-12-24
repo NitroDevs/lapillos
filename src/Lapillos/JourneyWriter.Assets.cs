@@ -110,13 +110,26 @@ public sealed class SectionMarks
             .ToLookup(s => copies.Of(s.Id));
     }
 
-    public static async Task<SectionMarks> OfConceptAsync(LapillosDb db, int conceptId, CancellationToken ct = default)
+    public static Task<SectionMarks> OfConceptAsync(LapillosDb db, int conceptId, CancellationToken ct = default) =>
+        OfConceptsAsync(db, [conceptId], ct);
+
+    /// <summary>The same, of several Concepts, read together.</summary>
+    public static async Task<SectionMarks> OfConceptsAsync(LapillosDb db, IReadOnlyCollection<int> conceptIds, CancellationToken ct = default)
     {
         var sections = await db.Set<Section>().AsNoTracking()
-            .Where(s => EF.Property<int?>(s, "ConceptId") == conceptId || EF.Property<int?>(s, "EarlierConceptId") == conceptId)
-            .Select(s => new Marked(s.Id, s.CarriedFromId, s.Visibility, EF.Property<int?>(s, "ConceptId") != null,
-                s.Passages.Where(p => p.Visibility == Visibility.Personal).Select(p => p.Number).ToList())).ToListAsync(ct);
-        return new(sections);
+            .Where(s => conceptIds.Contains(EF.Property<int?>(s, "ConceptId")!.Value)
+                || conceptIds.Contains(EF.Property<int?>(s, "EarlierConceptId")!.Value))
+            .Select(s => new
+            {
+                ConceptId = EF.Property<int?>(s, "ConceptId") ?? EF.Property<int?>(s, "EarlierConceptId"),
+                Marked = new Marked(s.Id, s.CarriedFromId, s.Visibility, EF.Property<int?>(s, "ConceptId") != null,
+                    s.Passages.Where(p => p.Visibility == Visibility.Personal).Select(p => p.Number).ToList()),
+            }).ToListAsync(ct);
+        var conceptOf = sections.ToDictionary(s => s.Marked.Id, s => s.ConceptId);
+        // Only a Section of the same Concept counts as the one it was carried from, as in SectionCopies.
+        return new([.. sections.Select(s =>
+            s.Marked.CarriedFromId is { } from && conceptOf.TryGetValue(from, out int? concept) && concept != s.ConceptId
+                ? s.Marked with { CarriedFromId = null } : s.Marked)]);
     }
 
     /// <summary>The same, of a Concept loaded with its earlier Sections and all the Passages.</summary>

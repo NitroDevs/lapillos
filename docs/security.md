@@ -76,9 +76,10 @@ can carry them. The server treats each as something a stranger made:
 - **By its bytes.** It takes JPEG, PNG, GIF, WebP and PDF for what their bytes say they are, whatever the name or type
   says, and refuses anything else, SVG and HTML included. An image is measured, never drawn, and is at most 16,384 pixels
   a side and 50 million in all.
-- **A PDF is followed, not run.** The server reads its cross-reference tables as far as its catalogue, to refuse one
-  that is damaged or encrypted. The numbers and entries it follows, and what it unpacks, are held to limits, so that a
-  small file can't cost much time or memory. It isn't checked for viruses or for scripts of its own.
+- **A PDF is followed, not run.** The server reads its cross-reference tables, its catalogue and the entry of every page
+  it lists, to refuse one that is encrypted, damaged or missing a page. It never reads or draws what is on a page. The
+  numbers and entries it follows, and what it unpacks, are held to limits, so that a small file can't cost much time or
+  memory. It isn't checked for viruses or for scripts of its own.
 - **Limits.** 5 MB a file, 50 Assets and 12 MB a journey, and `Assets:TotalMegabytes` (200) for the server.
 - **Kept apart.** Files are stored under ids the server makes, in a folder beside the database, never under a name
   someone gave.

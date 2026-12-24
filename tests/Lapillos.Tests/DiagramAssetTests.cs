@@ -228,6 +228,32 @@ public sealed class DiagramAssetTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_Diagram_from_an_earlier_copy_is_as_personal_as_the_Section_is_now()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        int earlier = await WriteAsync(app, id, root, Text);
+        var refreshed = await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/refresh", null);
+        Assert.Contains("\"type\":\"done\"", await refreshed.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        int current = await WriteAsync(app, id, root, Text);
+        // The current text holds a copy of the earlier Section, marked apart from it, as before copies were marked together.
+        using (var scope = app.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<LapillosDb>().Set<Section>().Where(s => s.Id == current)
+                .ExecuteUpdateAsync(u => u.SetProperty(s => s.CarriedFromId, earlier).SetProperty(s => s.Visibility, Visibility.Personal));
+        }
+
+        var kept = await ExtractAsync(app.Client, id, earlier, MermaidFences.Find(Text)[0].At, Flowchart);
+        Assert.Equal(HttpStatusCode.Created, kept.StatusCode);
+        string asset = (await kept.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+        var refused = await app.Client.PutAsJsonAsync($"/api/journeys/{id}/assets/{asset}/visibility", new { visibility = "public" });
+        Assert.Equal((HttpStatusCode.Conflict, "assetPersonalSource"), (refused.StatusCode, await CodeAsync(refused)));
+
+        await SetVisibilityAsync(app.Client, id, current, "public");
+        await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets/{asset}/visibility", new { visibility = "public" }, HttpMethod.Put);
+    }
+
+    [Fact]
     public async Task An_imported_Diagram_from_a_personal_Section_stays_personal_whatever_its_file_says()
     {
         var app = await StartWithAdminAsync();

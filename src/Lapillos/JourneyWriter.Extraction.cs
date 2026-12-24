@@ -125,6 +125,7 @@ public partial class JourneyWriter
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var now = clock.GetUtcNow().UtcDateTime;
             bool locked = by.HeedLock && await JourneyLocks.FindAsync(db, by.JourneyId, now, ct) is { } held && held.ById != by.PersonId;
+            var marks = await SectionMarks.OfConceptsAsync(db, conceptIds, ct);
             var concepts = locked ? [] : await db.Set<Concept>().Where(c => conceptIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct);
             int added = 0;
             foreach (var f in found)
@@ -141,7 +142,9 @@ public partial class JourneyWriter
                     continue;
                 }
 
+                // An earlier copy marked apart from the current one is as personal as that one says.
                 var section = sections[f.Wanted.SectionId];
+                section = section with { Visibility = marks.IsPersonal(section.Id) ? Visibility.Personal : Visibility.Public };
                 // Assets are listed by when they were added, so each is a moment after the one before, in the order asked.
                 var asset = DiagramAsset(by, f, section, concepts[section.ConceptId], now.AddTicks(added++));
                 db.Assets.Add(asset);
