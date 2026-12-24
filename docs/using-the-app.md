@@ -9,6 +9,10 @@ a fenced code block. Choose **Expand diagram** to see it in a scrollable window.
 **Close**. **Diagram source** shows the original text. The text travels with the Section through earlier
 Versions and journey files. This preview neither creates an Asset nor calls the model.
 
+You can ask for one: a Question such as "show this as a diagram" adds a Section with it, and a
+[Chat](#chatting-about-a-concept) draws one without adding anything to the topic until you save it. The writer is told
+which Diagrams Lapillos draws, and otherwise adds one only where order or flow is much clearer seen than read.
+
 Public links show the source. So do unfinished blocks, unsupported syntax and Diagrams the server cannot
 draw within its limits. See [Writing Diagrams](mcp-server.md#writing-diagrams) for examples and limits.
 
@@ -567,6 +571,11 @@ may chat, including on a journey shared only to read; a public link can't.
   above it, is tied to. Its Start is written straight away in the background, so it is ready to read when you open it,
   and costs what exploring a Start costs. The same words started from the same Concept again lead to the journey they
   started. See [Journeys started from a Chat](#journeys-started-from-a-chat).
+- **A Diagram from a reply:** ask for one, and for changes to it, until it is right. Each is drawn in the Chat. With edit
+  access, **Save as Asset** beside one keeps it as a [Diagram Asset](#diagram-assets) linked with the Concept the Chat is
+  about, and **Open it** shows it there. Only that Diagram leaves the Chat: its record says it came from a Chat about the
+  Concept, which model wrote it and when, and nothing else that was said. It adds no Section or Version, asks no AI, starts
+  personal, and stays when the Chat is cleared. Saving the same one again finds the Asset it became.
 - **A topic for a Bridge from a reply:** with edit access, words of at most 60 characters selected in a reply can be
   kept as they are in Build a bridge, as a Loose topic, to find a way to later. No AI is asked, so the words are its
   name. See [Loose topics and Bridges](#loose-topics-and-bridges).
@@ -587,6 +596,7 @@ may chat, including on a journey shared only to read; a public link can't.
 | `PUT .../chat/sources` with `{on}` | Turns drawing on Sources on or off for the Person's own Chat there. `204` |
 | `POST .../chat/topic` with `{entry, words}` | Makes `words`, at most 1,000 characters, selected in the reply `entry`, a topic on the map. `200` with `topic`, the Concept, and `under`, `{id, name}` of the one it went under; `404` for no such reply of the Person's own; `502` with `message` when the AI fails or names nothing new. Needs edit access |
 | `POST .../chat/journey` with `{entry, words}` | Starts a journey of the Person's own from `words`, at most 1,000 characters, selected in the reply `entry`, and writes its Start in the background. `200` with `link`, as in a journey's `journeys` below, and `started`, false when these words had started a journey from here before and it was found again; `404` for no such reply of the Person's own; `502` with `message` when the AI fails. Counts twice against the writing limit, for the name and the Start |
+| `POST .../chat/diagram` with `{entry, at, text, title}` | Keeps the Diagram whose opening fence starts at `at` in the reply `entry` as a Diagram Asset, `title` optional. `201` with a new Asset, its `origin` `Chat`, `200` with the one it became before. `400` `diagramRequestInvalid`, `assetTitleInvalid` or `diagramNotSupported`, `404` `chatReplyNotFound` for no such reply of the Person's own, `409` `diagramStale` or `assetsFull`. Needs edit access |
 | `DELETE .../chat` | Clears the Person's own Chat there, for good. `409` while a reply is being written |
 | `GET /api/journeys/{id}/chats` | `{others}`: how many People other than the owner have said something in a Chat in the journey. Owner only |
 

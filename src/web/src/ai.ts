@@ -2042,6 +2042,23 @@ export const startChatJourney = async (
     })
   ).json();
 
+/**
+ * Keeps a Diagram from a reply in the reader's own Chat as an Asset of the Concept the Chat is about, or finds the one it
+ * became before. Nothing else said goes with it. Needs what adding to the journey needs.
+ */
+export const keepChatDiagram = async (
+  journeyId: string,
+  conceptId: string,
+  entry: string,
+  diagram: { at: number; text: string },
+): Promise<JourneyAsset> =>
+  (
+    await answer(`/api/journeys${chatPath(journeyId, conceptId)}/diagram`, {
+      method: "POST",
+      json: { entry, ...diagram },
+    })
+  ).json();
+
 /** Deletes the reader's own Chat at a Concept, for good. */
 export const clearChat = async (journeyId: string, conceptId: string) => {
   await call(chatPath(journeyId, conceptId), { method: "DELETE" });
@@ -2184,6 +2201,8 @@ export interface DiagramOccurrence {
 }
 export interface JourneyAsset {
   kind: "Image" | "Diagram" | "Document";
+  /** Supplied, copied from a Section, or kept from someone's own Chat. */
+  origin: "Upload" | "Extraction" | "Chat";
   text?: string;
   derivation?: {
     conceptName: string;

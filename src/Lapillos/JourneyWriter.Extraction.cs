@@ -146,7 +146,12 @@ public partial class JourneyWriter
                 var section = sections[f.Wanted.SectionId];
                 section = section with { Visibility = marks.IsPersonal(section.Id) ? Visibility.Personal : Visibility.Public };
                 // Assets are listed by when they were added, so each is a moment after the one before, in the order asked.
-                var asset = DiagramAsset(by, f, section, concepts[section.ConceptId], now.AddTicks(added++));
+                var concept = concepts[section.ConceptId];
+                var from = new AssetDerivation(
+                    concept.Name, f.Fence.At, section.Version, section.Model, section.Provider, section.Agent, section.WrittenAt,
+                    section.Visibility == Visibility.Personal);
+                var asset = DiagramAsset(
+                    by, f.Fence.Text, f.Size, f.Hash, f.Wanted.Title, concept, AssetOrigin.Extraction, from, now.AddTicks(added++), section.Id);
                 db.Assets.Add(asset);
                 kept[Occurrence(f)] = asset.Id;
                 results[f.Index] = new(ExtractionChange.Created, asset);
@@ -193,29 +198,109 @@ public partial class JourneyWriter
         return byOccurrence;
     }
 
-    private static JourneyAsset DiagramAsset(ExtractionFor by, FoundOccurrence f, StoredSection section, Concept concept, DateTime at) => new()
+    /// <summary>
+    /// Keeps a Diagram from a reply in the Person's own Chat at a Concept as a Diagram Asset linked with that Concept, so
+    /// that what led to it stays in the Chat. The reply is read here, not taken from the request, and nothing else of the
+    /// Chat is kept with it. Keeping the same one again finds the Asset it became, and links it with the Concept again if it
+    /// was unlinked. The caller checks that the Person may change the journey.
+    /// </summary>
+    /// <param name="entryId">The reply. One that isn't the Person's, at this Concept, is not found.</param>
+    /// <param name="at">Where the Diagram's opening fence starts in the reply.</param>
+    /// <param name="text">The Diagram's text as the reader saw it.</param>
+    public async Task<ExtractionResult> KeepChatDiagramAsync(
+        Guid journeyId, Guid personId, string? reader, int conceptId, int entryId, int at, string text, string? title,
+        CancellationToken ct = default)
     {
-        JourneyId = by.JourneyId,
-        Kind = AssetKind.Diagram,
-        Origin = AssetOrigin.Extraction,
-        Title = f.Wanted.Title ?? DiagramTitles.Of(f.Fence.Text, concept.Name),
-        MediaType = DiagramTitles.MediaType,
-        Size = f.Size,
-        Sha256 = f.Hash,
-        Text = f.Fence.Text,
-        // Copied material isn't published by being copied: it starts personal, as supplied material does.
-        Visibility = Visibility.Personal,
-        PersonId = by.PersonId,
-        Reader = by.Reader,
-        AgentName = by.Agent,
-        AddedAt = at,
-        FromSectionId = section.Id,
-        FromConcept = concept,
-        Derivation = new(
-            concept.Name, f.Fence.At, section.Version, section.Model, section.Provider, section.Agent, section.WrittenAt,
-            section.Visibility == Visibility.Personal),
-        Associations = [new Association { Concept = concept, CreatedAt = at }],
-    };
+        await changing.WaitAsync(ct);
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            var reply = await db.Chats.AsNoTracking()
+                .Where(c => c.JourneyId == journeyId && c.PersonId == personId && c.ConceptId == conceptId)
+                .SelectMany(c => c.Messages).SingleOrDefaultAsync(m => m.Id == entryId && m.Speaker == ChatSpeaker.Model, ct);
+            var concept = await db.Set<Concept>()
+                .SingleOrDefaultAsync(c => c.Id == conceptId && EF.Property<Guid>(c, "JourneyId") == journeyId, ct);
+            if (reply is null || concept is null)
+            {
+                return new(ExtractionChange.SectionNotFound);
+            }
+
+            if (!MermaidFences.Find(reply.Text, ct).Any(f => f.At == at && string.Equals(f.Text, text, StringComparison.Ordinal)))
+            {
+                return new(ExtractionChange.Stale);
+            }
+
+            if (!Keepable(text))
+            {
+                return new(ExtractionChange.NotSupported);
+            }
+
+            byte[] bytes = System.Text.Encoding.UTF8.GetBytes(text);
+            string hash = AssetStore.Hash(bytes);
+            var now = clock.GetUtcNow().UtcDateTime;
+            // When a reply was written tells it apart from the others in the Chat, without keeping its id.
+            var kept = await db.Assets.Include(a => a.Associations.OrderBy(x => x.Id)).ThenInclude(x => x.Concept)
+                .Where(a => a.JourneyId == journeyId && a.Origin == AssetOrigin.Chat && a.FromConceptId == conceptId
+                    && a.Sha256 == hash && a.Derivation!.At == at && a.Derivation.WrittenAt == reply.At)
+                .OrderBy(a => a.AddedAt).ThenBy(a => a.Id).FirstOrDefaultAsync(ct);
+            var change = kept is null ? ExtractionChange.Created : ExtractionChange.Existing;
+            if (kept is null)
+            {
+                if (!(await RoomAsync(db, journeyId, ct)).Take(bytes.Length))
+                {
+                    return new(ExtractionChange.Full);
+                }
+
+                int version = await db.Set<Section>().Where(s => EF.Property<int?>(s, "ConceptId") == conceptId)
+                    .MaxAsync(s => (int?)s.Version, ct) ?? 1;
+                kept = DiagramAsset(
+                    new(journeyId, personId, reader, Agent: null, HeedLock: false), text, bytes.Length, hash, title, concept, AssetOrigin.Chat,
+                    new(concept.Name, at, version, reply.Model ?? "", reply.Provider, null, reply.At, Personal: false), now);
+                db.Assets.Add(kept);
+            }
+            else if (kept.Associations.Exists(x => x.Concept.Id == conceptId))
+            {
+                return new(change, kept);
+            }
+            else
+            {
+                kept.Associations.Add(new Association { Concept = concept, CreatedAt = now });
+            }
+
+            (await db.Journeys.SingleAsync(j => j.Id == journeyId, ct)).Changed(now);
+            await db.SaveChangesAsync(ct);
+            return new(change, kept);
+        }
+        finally
+        {
+            changing.Release();
+        }
+    }
+
+    private static JourneyAsset DiagramAsset(
+        ExtractionFor by, string text, int size, string hash, string? title, Concept concept, AssetOrigin origin, AssetDerivation from,
+        DateTime at, int? sectionId = null) => new()
+        {
+            JourneyId = by.JourneyId,
+            Kind = AssetKind.Diagram,
+            Origin = origin,
+            Title = title ?? DiagramTitles.Of(text, concept.Name),
+            MediaType = DiagramTitles.MediaType,
+            Size = size,
+            Sha256 = hash,
+            Text = text,
+            // Copied material isn't published by being copied: it starts personal, as supplied material does.
+            Visibility = Visibility.Personal,
+            PersonId = by.PersonId,
+            Reader = by.Reader,
+            AgentName = by.Agent,
+            AddedAt = at,
+            FromSectionId = sectionId,
+            FromConcept = concept,
+            Derivation = from,
+            Associations = [new Association { Concept = concept, CreatedAt = at }],
+        };
 
     /// <summary>
     /// After new writing is saved, keeps each Inline Diagram that can be kept in these Sections as a Diagram Asset, when the

@@ -77,7 +77,9 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
     {
         string concept = ConceptIn(input);
         FailIfOutOfQuota(concept);
-        string text = input.Contains("The reader says:")
+        string text = AsksForDiagram(input) is { } diagram
+            ? diagram
+            : input.Contains("The reader says:")
             ? $"The scripted model chats about {concept} with this reply, whatever was said."
             : input.Contains("is being written afresh")
             ? $"{concept} is written afresh here by the scripted model, as a newer model or new Sources would write it again."
@@ -285,6 +287,23 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
             .Select(m => m.Groups[1].Value.Trim()).Concat(way).Concat(others).Append(to).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return JsonSerializer.Serialize(
             Answer(Topics.Where(t => !taken.Contains(t)).Take(count - 1).Append(to)), JsonSerializerOptions.Web);
+    }
+
+    /// <summary>
+    /// The Diagram the reader asks for in a Chat or a Question, when what they say has the word "diagram" or "timeline" in
+    /// it: only what they say now, as the Chat so far may have asked for one too.
+    /// </summary>
+    private static string? AsksForDiagram(string input)
+    {
+        var asked = Regex.Match(input, @"^\s*The reader (?:says:\s*<message>\s*(.*?)\s*</message>|asks: (.*?)$)",
+            RegexOptions.Multiline | RegexOptions.Singleline, TimeSpan.FromSeconds(1));
+        string said = asked.Groups[1].Value + asked.Groups[2].Value;
+        string? drawn = said.Contains("timeline", StringComparison.OrdinalIgnoreCase)
+            ? "timeline\n79 : Vesuvius\n1883 : Krakatoa"
+            : said.Contains("diagram", StringComparison.OrdinalIgnoreCase)
+            ? "flowchart LR\nA[Magma rises] --> B[Gas escapes]"
+            : null;
+        return drawn is null ? null : $"The scripted model draws this whatever was asked.\n\n```mermaid\n{drawn}\n```";
     }
 
     private static string ConceptIn(string input) => ConceptLine().Match(input) is { Success: true } m

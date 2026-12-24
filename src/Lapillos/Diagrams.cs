@@ -16,6 +16,45 @@ public static partial class Diagrams
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
     public record Request(string Text);
 
+    /// <summary>
+    /// What a model that writes for a reader is told about Diagrams: when to draw one, and only what
+    /// <see cref="Supported"/> takes and the renderer draws, as anything else shows as code.
+    /// </summary>
+    public const string DrawingRules = """
+
+
+        A diagram can go with the prose, in its own fenced code block marked mermaid, on top of any length asked for.
+        Draw one whenever the reader asks for one, and draw it afresh, whole, when they ask for a change to it.
+        Otherwise draw one only where a process, an exchange or a run of dates is much clearer seen than read, which
+        is seldom, and never more than one. Say in prose what it shows. Only these three kinds are drawn, and anything
+        else shows as code:
+
+        ```mermaid
+        flowchart TD
+        A[Magma rises] --> B[Gas escapes]
+        B --> C[Lava flows]
+        ```
+
+        ```mermaid
+        sequenceDiagram
+        Reader->>Library: Asks for a book
+        Library-->>Reader: Lends it
+        ```
+
+        ```mermaid
+        timeline
+        title Eruptions
+        79 : Vesuvius buries Pompeii
+        1883 : Krakatoa erupts
+        ```
+
+        A flowchart starts with flowchart TD or flowchart LR and has one arrow a line, between two boxes: no words on
+        arrows, no other shapes and no chains of arrows. A box is a short id of letters and digits, with its label in
+        square brackets the first time. A timeline has one event a line, as a date, a colon and what happened. Labels
+        hold only letters, digits, spaces, commas and hyphens: no quotes, brackets, colons, citations or markup. Use
+        at most 30 lines, and no comments, subgraphs, sections, notes, links or styling.
+        """;
+
     // Only simple edges, messages and dated events. No configuration, URLs, markup or styling.
     public static bool Supported([NotNullWhen(true)] string? source)
     {

@@ -1,11 +1,11 @@
 # Database versions
 
 The database and the journey files Lapillos exports carry one version number, which goes up whenever what is stored
-changes. This build reads and writes version **34**. The number goes on from the journey file's own versions, 5 to 7, so
+changes. This build reads and writes version **35**. The number goes on from the journey file's own versions, 5 to 7, so
 a file exported before keeps meaning what it did.
 
 - **The database** carries it in SQLite's header, as `PRAGMA user_version`. A new database is stamped with it.
-- **A journey file** carries it as `"version"`. An import reads files of version 5 to 34, and refuses others, saying
+- **A journey file** carries it as `"version"`. An import reads files of version 5 to 35, and refuses others, saying
   which versions this build reads.
 
 Version 29 lets a Bridge end on a Concept ([ADR 0020](adr/0020-bridges-between-two-concepts.md)). Version 30 keeps
@@ -20,7 +20,9 @@ from it is found from each copy ([Diagram Assets](using-the-app.md#diagram-asset
 keeps PDFs as Document Assets ([Document Assets](using-the-app.md#document-assets)), in the journey file only: the
 database keeps them in the rows and folder images are kept in, so its tables are as they were. A version 34 file
 may also name an image or PDF by a reference to where its file is, as an agent's export does
-([Assets in an agent's export](mcp-server.md#assets-in-an-agents-export)). A version 28
+([Assets in an agent's export](mcp-server.md#assets-in-an-agents-export)). Version 35 keeps Diagrams from a Person's
+Chat as Diagram Assets whose origin is Chat ([Chatting about a Concept](using-the-app.md#chatting-about-a-concept)), in
+the database and the journey file, in the tables of 34. A version 28
 database, the one first deployed, is upgraded to it,
 as in [Upgrades](#upgrades).
 
@@ -30,8 +32,8 @@ When the server starts, it reads the version from the database file's header, wi
 
 | The file | What the server does |
 | --- | --- |
-| Missing or empty | Makes a new database, of version 34 |
-| Version 34 with matching migrations | Uses it |
+| Missing or empty | Makes a new database, of version 35 |
+| Version 35 with matching migrations | Uses it |
 | An older version this build can upgrade with matching migrations | Upgrades a copy, then puts it in place and keeps the one before beside it, as in [Upgrades](#upgrades) |
 | No version (made before versions), older with no upgrade, newer, or not a database | Leaves it exactly as it is, and waits for you to choose |
 | One whose upgrade failed | Leaves it exactly as it is, and waits for you to choose, as in [Upgrades](#upgrades) |

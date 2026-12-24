@@ -445,8 +445,16 @@ function SavedDiagram({
       )}
       {from && !isPublic && (
         <p className="asset-credit">
-          From <strong>{from.conceptName}</strong> · Version {from.version} ·{" "}
-          {new Date(from.writtenAt).toLocaleDateString()}
+          {item.origin === "Chat" ? (
+            <>
+              From a Chat about <strong>{from.conceptName}</strong>
+            </>
+          ) : (
+            <>
+              From <strong>{from.conceptName}</strong> · Version {from.version}
+            </>
+          )}{" "}
+          · {new Date(from.writtenAt).toLocaleDateString()}
           <br />
           Written by{" "}
           {[from.agent, from.provider, from.model].filter(Boolean).join(" · ")}
