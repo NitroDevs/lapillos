@@ -106,10 +106,10 @@ the app's, so that a page can't use a token it found, and more than `Mcp:PerToke
 needs a write token and `Mcp:Write`. What agents read leaves personal text out unless the token was made to include it,
 and what they write is checked as an import is. An agent can change only what an agent wrote for the same Person, and
 can make public what is personal only for the journey's owner, through a token that includes personal text. Calls that
-send or ask for a whole file take turns, two at a time for all tokens, as each holds the file several times over in
-memory. With `Mcp:Sources`, agents also search the Sources the app holds, as their Person may in the app: personal ones
-only with a token that includes personal text, never with a Source's key, token, path or address, and within each
-Source's agent searches a minute. See [Lapillos as an MCP server](mcp-server.md).
+send a whole file, or a whole journey either way, take turns, two at a time for all tokens, as each holds it several
+times over in memory. With `Mcp:Sources`, agents also search the Sources the app holds, as their Person may in the app:
+personal ones only with a token that includes personal text, never with a Source's key, token, path or address, and
+within each Source's agent searches a minute. See [Lapillos as an MCP server](mcp-server.md).
 
 ## Content security policy
 
