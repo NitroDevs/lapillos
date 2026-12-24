@@ -117,7 +117,7 @@ public partial class JourneyWriter
         var copies = await SectionCopies.OfConceptsAsync(db, conceptIds, ct);
         (int Section, int At, string Hash) Occurrence(FoundOccurrence f) => (copies.Of(f.Wanted.SectionId), f.Fence.At, f.Hash);
 
-        var kept = await KeptAsync(db, by.JourneyId, [.. found.Select(f => f.Wanted.SectionId).Distinct()], copies, ct);
+        var kept = await KeptAsync(db, by.JourneyId, copies, ct);
         if (found.Exists(f => !kept.ContainsKey(Occurrence(f))))
         {
             var room = await RoomAsync(db, by.JourneyId, ct);
@@ -171,15 +171,13 @@ public partial class JourneyWriter
     }
 
     /// <summary>
-    /// The Diagram Assets kept from these Sections, or from any copy of them, by the Section (as <see cref="SectionCopies"/>
+    /// The Diagram Assets the journey keeps, 50 at most, by the Section each was copied from (as <see cref="SectionCopies"/>
     /// groups its copies), where the fence starts and its text's hash.
     /// </summary>
     private static async Task<Dictionary<(int Section, int At, string Hash), Guid>> KeptAsync(
-        LapillosDb db, Guid journeyId, IReadOnlyList<int> sectionIds, SectionCopies copies, CancellationToken ct)
+        LapillosDb db, Guid journeyId, SectionCopies copies, CancellationToken ct)
     {
-        var from = sectionIds.SelectMany(copies.With).Distinct().ToList();
-        var kept = await db.Assets.Where(a => a.JourneyId == journeyId && a.Kind == AssetKind.Diagram
-                && a.FromSectionId != null && from.Contains(a.FromSectionId.Value))
+        var kept = await db.Assets.Where(a => a.JourneyId == journeyId && a.Kind == AssetKind.Diagram && a.FromSectionId != null)
             // The oldest, should an import have brought two of the same occurrence.
             .OrderBy(a => a.AddedAt).ThenBy(a => a.Id)
             .Select(a => new { a.Id, Section = a.FromSectionId!.Value, a.Derivation!.At, a.Sha256 }).ToListAsync(ct);
