@@ -6,7 +6,7 @@ namespace Lapillos;
 /// <summary>Why bytes that start as a PDF aren't one Lapillos keeps.</summary>
 public enum PdfProblem
 {
-    /// <summary>Its header, cross-reference table or trailer can't be followed to its catalogue.</summary>
+    /// <summary>Its header, cross-reference table or trailer can't be followed to its catalogue and every page.</summary>
     Malformed,
     /// <summary>It is encrypted, so nobody could open it without its password.</summary>
     Encrypted,
@@ -19,8 +19,8 @@ public sealed record CheckedPdf(PdfProblem? Problem);
 /// <summary>
 /// Whether bytes are a whole, unencrypted PDF (issue 92), taken for what its bytes are, not what it is called. Its
 /// structure is followed, as a reader would, from its header and the end of the file through its cross-reference
-/// sections, plain or compressed, to its trailer and the catalogue that trailer names. Nothing on its pages is read or
-/// drawn: the server neither renders PDFs nor takes text from them.
+/// sections, plain or compressed, to its trailer, the catalogue that trailer names and every page its page tree lists
+/// (issue 99). Nothing on its pages is read or drawn: the server neither renders PDFs nor takes text from them.
 /// </summary>
 public static class PdfCheck
 {
@@ -36,10 +36,19 @@ public static class PdfCheck
     private const long MaxDecoded = 16 * 1024 * 1024;
 
     /// <summary>
-    /// The most values, such as numbers, names and arrays, read for one PDF, together: far more than its trailers,
-    /// catalogue and page tree hold.
+    /// The most values, such as numbers, names and arrays, read for one PDF's trailers and catalogue, together, and then for
+    /// each part of its page tree: far more than any of them holds.
     /// </summary>
     private const int MaxValues = 100_000;
+
+    /// <summary>
+    /// The most values read for one PDF's page tree, together. A page takes about 30, so 6,000 plain pages, which is what
+    /// 4 MB holds, take 175,000.
+    /// </summary>
+    private const int MaxPageValues = 500_000;
+
+    /// <summary>How many levels a page tree may have. Writers make two or three, and few more for thousands of pages.</summary>
+    private const int MaxTreeDepth = 256;
 
     /// <summary>The most cross-reference entries and object-stream objects read for one PDF, together.</summary>
     private const long MaxEntries = 300_000;
@@ -49,6 +58,9 @@ public static class PdfCheck
     /// tables they are looked up in, whichever ones a file chooses.
     /// </summary>
     private const long MaxObject = 8_388_607;
+
+    /// <summary>The longest name read, in characters: PDF's own limits say 127, and few writers go past them.</summary>
+    private const int MaxName = 4096;
 
     /// <summary>Whether the bytes begin as a PDF does, so that they are checked as one rather than as an image.</summary>
     public static bool Claims(ReadOnlySpan<byte> bytes) => bytes.StartsWith("%PDF-"u8);
@@ -135,7 +147,7 @@ public static class PdfCheck
             || newest.GetValueOrDefault("Size") is not long size || size < 1
             || file.Resolve(root) is not { } catalogue || catalogue.GetValueOrDefault("Type") is not Name { Text: "Catalog" }
             || catalogue.GetValueOrDefault("Pages") is not Ref pages
-            || file.Resolve(pages) is not { } tree || tree.GetValueOrDefault("Type") is not Name { Text: "Pages" })
+            || !file.HasPages(pages))
         {
             return PdfProblem.Malformed;
         }
@@ -153,6 +165,9 @@ public static class PdfCheck
         public bool Free => Offset == 0 && Stream == 0;
     }
 
+    /// <summary>An object stream's data, unpacked, and each of its objects' number and where in the data it starts.</summary>
+    private sealed record ObjectStream(byte[] Data, (long Number, long At)[] Objects);
+
     /// <summary>
     /// A PDF being followed: the objects its sections place, newest first, and the budgets that keep a small file from
     /// asking for much work or memory, shared by every section and stream read.
@@ -160,9 +175,12 @@ public static class PdfCheck
     private sealed class Structure(byte[] bytes, int startxref)
     {
         private readonly Dictionary<int, Entry> objects = [];
+        private readonly Dictionary<int, ObjectStream> streams = [];
+        private readonly byte[] buffer = new byte[16 * 1024];
         private readonly Budget values = new();
         private long entries;
         private long decoded;
+        private long followed;
 
         /// <summary>
         /// Reads the cross-reference section at an offset, with the compressed one a hybrid file adds beside its table,
@@ -326,41 +344,151 @@ public static class PdfCheck
             }
         }
 
-        /// <summary>The dictionary an indirect reference points to, wherever its section placed it, or nothing.</summary>
-        public Dictionary<string, object>? Resolve(Ref reference)
+        /// <summary>
+        /// Whether a reference leads to a page tree whose every part is there: each of its <c>/Kids</c> a page or another
+        /// such tree, none of them inside itself. A page's own dictionary is read to its end, and nothing it points to.
+        /// </summary>
+        public bool HasPages(Ref root)
         {
-            if (!Find(reference.Number, out var entry) || entry.Free)
+            var seen = new HashSet<int>();
+            // The trees the walk is inside, outermost first, each with its kids and which comes next.
+            var inside = new Stack<(int Number, List<object> Kids, int Next)>();
+            var above = new HashSet<int>();
+            int left = MaxPageValues;
+            if (!Enter(root, root: true))
+            {
+                return false;
+            }
+
+            while (inside.TryPop(out var tree))
+            {
+                if (tree.Next == tree.Kids.Count)
+                {
+                    above.Remove(tree.Number);
+                    continue;
+                }
+
+                inside.Push(tree with { Next = tree.Next + 1 });
+                if (tree.Kids[tree.Next] is not Ref kid || !Enter(kid, root: false))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+
+            bool Enter(Ref reference, bool root)
+            {
+                if (!Placed(reference, out _) || above.Contains((int)reference.Number))
+                {
+                    return false;
+                }
+
+                // Listed again, as a file may repeat a page: it is there, and is read only once.
+                if (!seen.Add((int)reference.Number))
+                {
+                    return true;
+                }
+
+                if (Part(reference) is not Dictionary<string, object> node)
+                {
+                    return false;
+                }
+
+                if (!root && node.GetValueOrDefault("Type") is Name { Text: "Page" })
+                {
+                    return true;
+                }
+
+                object? kids = node.GetValueOrDefault("Kids");
+                if (node.GetValueOrDefault("Type") is not Name { Text: "Pages" } || inside.Count == MaxTreeDepth
+                    || (kids is Ref elsewhere ? Part(elsewhere) : kids) is not List<object> listed)
+                {
+                    return false;
+                }
+
+                above.Add((int)reference.Number);
+                inside.Push(((int)reference.Number, listed, 0));
+                return true;
+            }
+
+            // One object of the tree, held to what one may hold and to what is left for them all.
+            object? Part(Ref reference)
+            {
+                int allowed = values.Left = Math.Min(MaxValues, left);
+                object? found = Object(reference);
+                left -= allowed - values.Left;
+                return found;
+            }
+        }
+
+        /// <summary>The dictionary an indirect reference points to, wherever its section placed it, or nothing.</summary>
+        public Dictionary<string, object>? Resolve(Ref reference) => Object(reference) as Dictionary<string, object>;
+
+        /// <summary>The object an indirect reference points to, wherever its section placed it, or nothing.</summary>
+        private object? Object(Ref reference)
+        {
+            if (!Placed(reference, out var entry))
             {
                 return null;
             }
 
             if (entry.Offset > 0)
             {
-                if (entry.Generation != reference.Generation)
-                {
-                    return null;
-                }
-
-                var reader = new Reader(bytes, entry.Offset, values);
-                // The whole object, to its end: a dictionary standing alone, as a catalogue and a page tree do.
-                return reader.Integer() == reference.Number && reader.Integer() == reference.Generation && reader.Keyword("obj"u8)
-                    && reader.Value(0) is Dictionary<string, object> found && reader.Keyword("endobj"u8)
-                    ? found
-                    : null;
+                return Alone(reference, entry);
             }
 
-            // Kept in an object stream, itself an object in the file: its header pairs each object's number with
-            // where it starts after /First.
-            if (reference.Generation != 0 || !Find(entry.Stream, out var holder) || holder.Offset == 0)
+            // Kept in an object stream, itself an object in the file.
+            if (ObjectsIn(entry.Stream) is not { } stream || entry.Index >= stream.Objects.Length)
+            {
+                return null;
+            }
+
+            var (number, at) = stream.Objects[entry.Index];
+            if (number != reference.Number || at >= stream.Data.Length)
+            {
+                return null;
+            }
+
+            var reader = new Reader(stream.Data, (int)at, values);
+            object found = reader.Value(0);
+            Follow(reader.At - at);
+            return found;
+        }
+
+        /// <summary>An object standing alone in the file, read whole, to its end, or nothing when it isn't there.</summary>
+        private object? Alone(Ref reference, Entry entry)
+        {
+            var reader = new Reader(bytes, entry.Offset, values);
+            object? found = reader.Integer() == reference.Number && reader.Integer() == reference.Generation && reader.Keyword("obj"u8)
+                ? reader.Value(0)
+                : null;
+            bool whole = found is not null && reader.Keyword("endobj"u8);
+            Follow(reader.At - entry.Offset);
+            return whole ? found : null;
+        }
+
+        /// <summary>
+        /// An object stream, unpacked once however many of its objects are read: its header pairs each object's number with
+        /// where it starts after /First.
+        /// </summary>
+        private ObjectStream? ObjectsIn(int number)
+        {
+            if (streams.TryGetValue(number, out var known))
+            {
+                return known;
+            }
+
+            if (!Find(number, out var holder) || holder.Offset == 0)
             {
                 return null;
             }
 
             var stream = new Reader(bytes, holder.Offset, values);
-            if (stream.Integer() != entry.Stream || stream.Integer() < 0 || !stream.Keyword("obj"u8)
+            if (stream.Integer() != number || stream.Integer() < 0 || !stream.Keyword("obj"u8)
                 || stream.Value(0) is not Dictionary<string, object> dictionary
                 || dictionary.GetValueOrDefault("Type") is not Name { Text: "ObjStm" }
-                || dictionary.GetValueOrDefault("N") is not long count || count < 1 || entry.Index >= count
+                || dictionary.GetValueOrDefault("N") is not long count || count < 1
                 || dictionary.GetValueOrDefault("First") is not long first || first < 0
                 || LengthOf(dictionary.GetValueOrDefault("Length")) is not { } length)
             {
@@ -368,6 +496,8 @@ public static class PdfCheck
             }
 
             Count(count);
+            // Counted before its data is copied.
+            Follow(stream.At - holder.Offset + length);
             byte[] raw = stream.Stream(length);
             if (!stream.Keyword("endobj"u8))
             {
@@ -376,16 +506,13 @@ public static class PdfCheck
 
             byte[] data = Decode(dictionary, raw, MaxDecoded);
             var header = new Reader(data, 0, values);
-            long number = -1, offset = -1;
-            for (long i = 0; i <= entry.Index; i++)
+            var held = new (long Number, long At)[count];
+            for (int i = 0; i < held.Length; i++)
             {
-                number = header.Integer();
-                offset = header.Integer();
+                held[i] = (header.Integer(), first + header.Integer());
             }
 
-            return number == reference.Number && first + offset < data.Length
-                ? new Reader(data, (int)(first + offset), values).Value(0) as Dictionary<string, object>
-                : null;
+            return streams[number] = new(data, held);
         }
 
         /// <summary>
@@ -399,17 +526,7 @@ public static class PdfCheck
                 return direct;
             }
 
-            if (value is not Ref reference || !Find(reference.Number, out var entry) || entry.Offset == 0
-                || entry.Generation != reference.Generation)
-            {
-                return null;
-            }
-
-            var reader = new Reader(bytes, entry.Offset, values);
-            return reader.Integer() == reference.Number && reader.Integer() == reference.Generation && reader.Keyword("obj"u8)
-                && reader.Value(0) is long length && reader.Keyword("endobj"u8)
-                ? length
-                : null;
+            return value is Ref reference && Placed(reference, out var entry) && entry.Offset > 0 ? Alone(reference, entry) as long? : null;
         }
 
         /// <summary>
@@ -477,6 +594,22 @@ public static class PdfCheck
             }
         }
 
+        /// <summary>
+        /// Counts the bytes gone through to follow references. A sound file's objects stand apart, so reading each once goes
+        /// through no more than the file and what its streams unpack to: more is a file made to be read over and over.
+        /// </summary>
+        private void Follow(long more)
+        {
+            if ((followed += more) > bytes.Length + MaxDecoded)
+            {
+                throw new InvalidDataException();
+            }
+        }
+
+        /// <summary>Whether the file has the very object a reference names, and where: one in an object stream is of generation 0.</summary>
+        private bool Placed(Ref reference, out Entry entry) =>
+            Find(reference.Number, out entry) && !entry.Free && entry.Generation == reference.Generation;
+
         private bool Find(long number, out Entry entry)
         {
             entry = Entry.None;
@@ -488,12 +621,11 @@ public static class PdfCheck
 
         private int InFile(long offset) => offset is >= 8 && offset < startxref ? (int)offset : throw new FormatException();
 
-        private static byte[] Inflate(byte[] data, long most)
+        private byte[] Inflate(byte[] data, long most)
         {
             using var unpacked = new MemoryStream();
             using (var zlib = new ZLibStream(new MemoryStream(data), CompressionMode.Decompress))
             {
-                byte[] buffer = new byte[81920];
                 int read;
                 while ((read = zlib.Read(buffer)) > 0)
                 {
@@ -791,6 +923,11 @@ public static class PdfCheck
                 var name = new System.Text.StringBuilder();
                 while (At < bytes.Length && !Space(bytes[At]) && !Delimiter(bytes[At]))
                 {
+                    if (name.Length == MaxName)
+                    {
+                        throw new FormatException();
+                    }
+
                     if (bytes[At] == '#' && At + 2 < bytes.Length)
                     {
                         name.Append((char)Convert.ToByte(System.Text.Encoding.ASCII.GetString(bytes, At + 1, 2), 16));

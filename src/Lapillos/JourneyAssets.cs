@@ -663,7 +663,7 @@ public static class AssetCodes
     /// </summary>
     public const string NotAnImage = "notAnImage";
 
-    /// <summary>400: the file begins as a PDF, but its structure can't be followed to its catalogue: damaged or cut short.</summary>
+    /// <summary>400: the file begins as a PDF, but its structure can't be followed to its catalogue and every page: damaged or cut short.</summary>
     public const string DocumentInvalid = "documentInvalid";
 
     /// <summary>400: the PDF is encrypted, so nobody could open it without its password. Lapillos keeps none.</summary>
