@@ -21,6 +21,14 @@ assets=${assets%/}
 making=$folder/restore.making
 ready=$folder/restore.ready
 
+# Swapping the Asset folder would take the database's own folder with it, if one holds the other.
+refuse_shared_folder() {
+  if [[ "$(realpath "$folder")/" == "$(realpath --canonicalize-missing "$assets")"/* ]]; then
+    echo "$assets holds the database's folder, so it can't be swapped for the one in restore.tar." >&2
+    exit 1
+  fi
+}
+
 if [[ ! -d "$ready" ]]; then
   # Left by a start that was cut off.
   rm -rf "$making"
@@ -36,9 +44,12 @@ if [[ ! -d "$ready" ]]; then
   fi
   from=${left[0]}
 
-  if [[ "$from" == restore.tar ]] && mountpoint --quiet "$assets"; then
-    echo "$assets is a disk of its own, so it can't be swapped for the one in restore.tar." >&2
-    exit 1
+  if [[ "$from" == restore.tar ]]; then
+    refuse_shared_folder
+    if mountpoint --quiet "$assets"; then
+      echo "$assets is a disk of its own, so it can't be swapped for the one in restore.tar." >&2
+      exit 1
+    fi
   fi
   trap 'rm -rf "$making"' EXIT
   mkdir "$making"
@@ -87,13 +98,24 @@ fi
 from=$(< "$ready/from")
 rm -f "$folder/$from"
 
+# The new Asset folder is made ready beside the old one first, whole, as Assets:Folder may be on another disk. It is a whole
+# one once restore.ready no longer has it, so that a start that was cut off never takes a part of one for all of it.
+arriving=$assets.restoring
 if [[ -d "$ready/assets" ]]; then
-  # One moved aside already, by a start that was cut off while the new one was being moved in from another disk, means that
-  # what is there now is a part of the new one.
-  if [[ -d "$assets.before-restore" ]]; then rm -rf "$assets"; fi
-  if [[ -d "$assets" ]]; then mv "$assets" "$assets.before-restore"; fi
+  refuse_shared_folder
+  rm -rf "$arriving"
   (umask 022 && mkdir -p "$(dirname "$assets")")
-  mv "$ready/assets" "$assets"
+  if [[ "$(stat --format %d "$ready")" == "$(stat --format %d "$(dirname "$assets")")" ]]; then
+    mv "$ready/assets" "$arriving"
+  else
+    cp --archive "$ready/assets" "$arriving"
+    sync
+    mv "$ready/assets" "$ready/copied"
+  fi
+fi
+if [[ -d "$arriving" ]]; then
+  if [[ -d "$assets" ]]; then mv "$assets" "$assets.before-restore"; fi
+  mv "$arriving" "$assets"
 fi
 
 if [[ -f "$ready/lapillos.db" ]]; then
