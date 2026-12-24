@@ -145,7 +145,8 @@ public static class AssetEndpoints
     private static async Task<IResult> UploadAsync(
         Guid id, HttpRequest request, JourneyWriter writer, CurrentPerson me, CancellationToken ct)
     {
-        if (!request.HasFormContentType)
+        // A form that doesn't say its boundary has no parts to read.
+        if (!request.HasFormContentType || !MediaTypeHeaderValue.TryParse(request.ContentType, out var type) || type.Boundary.Length == 0)
         {
             return FileMissing();
         }
@@ -159,6 +160,11 @@ public static class AssetEndpoints
             || (e is BadHttpRequestException bad && bad.StatusCode == StatusCodes.Status413PayloadTooLarge))
         {
             return TooLarge();
+        }
+        catch (IOException)
+        {
+            // Cut short, before its last boundary.
+            return FileMissing();
         }
 
         if (form.Files is not [{ Name: "file" } file])

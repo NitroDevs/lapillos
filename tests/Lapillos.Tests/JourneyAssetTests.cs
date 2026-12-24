@@ -102,6 +102,15 @@ public sealed class JourneyAssetTests : IAsyncDisposable
         Assert.Equal((HttpStatusCode.NotFound, "conceptNotFound"), (nowhere.StatusCode, await CodeAsync(nowhere)));
         var json = await app.Client.PostAsJsonAsync($"/api/journeys/{id}/assets", new { file = "lava" });
         Assert.Equal((HttpStatusCode.BadRequest, "assetFileMissing"), (json.StatusCode, await CodeAsync(json)));
+        // A form cut short of its last boundary, and one that doesn't say its boundary.
+        foreach (string type in new[] { "multipart/form-data; boundary=b", "multipart/form-data" })
+        {
+            using var form = new StringContent("--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.png\"\r\n\r\nlava");
+            form.Headers.Remove("Content-Type");
+            Assert.True(form.Headers.TryAddWithoutValidation("Content-Type", type));
+            var cutShort = await app.Client.PostAsync($"/api/journeys/{id}/assets", form);
+            Assert.Equal((HttpStatusCode.BadRequest, "assetFileMissing"), (cutShort.StatusCode, await CodeAsync(cutShort)));
+        }
 
         Assert.Empty((await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets")).EnumerateArray());
         Assert.False(Directory.Exists(app.Services.GetRequiredService<AssetStore>().Folder)
