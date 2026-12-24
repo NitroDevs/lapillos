@@ -788,6 +788,84 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.OK, imported.StatusCode);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_database_left_with_changes_beside_it_is_read_with_them(bool another)
+    {
+        await MakeAndStopAsync();
+        // SQLite moves the pages of the -wal file into the database in order: page 1, which says the new size, comes first.
+        // This is the folder as a server that stopped right after it leaves it.
+        string whole = Path.Combine(folder, "whole.db");
+        await using (var connection = new SqliteConnection($"Data Source={Database};Pooling=false"))
+        {
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA wal_autocheckpoint = 0; CREATE TABLE Extra (Text TEXT); " +
+                "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 500) INSERT INTO Extra SELECT printf('%.*c', 400, 'x') FROM n;" +
+                (another ? "INSERT INTO __EFMigrationsHistory VALUES ('20261217000000_OtherBranch', '11.0.1')" : "");
+            await command.ExecuteNonQueryAsync();
+            foreach (string part in new[] { "", "-wal" })
+            {
+                File.Copy(Database + part, whole + part);
+                File.Copy(Database + part, whole + ".left" + part);
+            }
+        }
+
+        Change(whole, "PRAGMA wal_checkpoint(TRUNCATE)");
+        byte[] first = (await File.ReadAllBytesAsync(whole))[..4096];
+        File.Delete(whole);
+        File.Move(whole + ".left", Database, overwrite: true);
+        File.Move(whole + ".left-wal", Database + "-wal", overwrite: true);
+        await using (var into = File.OpenWrite(Database))
+        {
+            await into.WriteAsync(first);
+        }
+
+        string before = Fingerprint();
+        var app = await StartAsync();
+
+        var status = await StatusAsync(app);
+        if (another)
+        {
+            // Held for what its -wal file says, and left as it was, with no file more.
+            Assert.Equal("otherMigrations", status.GetProperty("problem").GetString());
+            Assert.Contains("20261217000000_OtherBranch", status.GetProperty("message").GetString());
+            Assert.Equal(before, Fingerprint());
+        }
+        else
+        {
+            Assert.Equal("ready", status.GetProperty("state").GetString());
+            using var scope = app.Services.CreateScope();
+            Assert.Equal(500, await scope.ServiceProvider.GetRequiredService<LapillosDb>().Database
+                .SqlQuery<int>($"SELECT count(*) AS Value FROM Extra").SingleAsync());
+        }
+    }
+
+    [Fact]
+    public async Task A_database_put_back_from_a_backup_writes_ahead_again()
+    {
+        await MakeAndStopAsync();
+        string copy = Path.Combine(folder, "copy.db");
+        Change(Database, $"VACUUM INTO '{copy}'");
+        File.Move(copy, Database, overwrite: true);
+        Assert.Equal("delete", JournalMode(Database));
+
+        var app = await StartAsync();
+
+        Assert.Equal("ready", (await StatusAsync(app)).GetProperty("state").GetString());
+        Assert.Equal("wal", JournalMode(Database));
+    }
+
+    private static string? JournalMode(string path)
+    {
+        using var connection = new SqliteConnection($"Data Source={path};Pooling=false");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA journal_mode";
+        return (string?)command.ExecuteScalar();
+    }
+
     private Task<RunningApp> StartAsync(params string[] settings) => StartAsync(null, settings);
 
     private async Task<RunningApp> StartAsync(Action<IServiceCollection>? services, params string[] settings)

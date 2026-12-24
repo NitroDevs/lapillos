@@ -168,7 +168,7 @@ public sealed class DatabaseGate(
             }
             else if (found.Version == DataVersion.Current)
             {
-                // In use as it is.
+                // In use as it is, but for how SQLite writes to it, below.
             }
             else if (found.Version is { } version && upgrades.CanUpgrade(version))
             {
@@ -191,10 +191,45 @@ public sealed class DatabaseGate(
             {
                 await ReplaceAsync(found, when == WhenUnsupported.Rename, atStartup: true, ct);
             }
+
+            if (!IsHeld && !WritesAhead(file.Path))
+            {
+                await WriteAheadAsync(ct);
+            }
         }
         finally
         {
             FileLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Whether SQLite writes to the database through a <c>-wal</c> file beside it, so that reading it, for a backup too,
+    /// never holds up saving: bytes 18 and 19 of its header. EF Core sets this on the databases it makes, but a copy made
+    /// for a backup is without it.
+    /// </summary>
+    private static bool WritesAhead(string path)
+    {
+        byte[] header = new byte[20];
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return stream.ReadAtLeast(header, header.Length, throwOnEndOfStream: false) == header.Length && header[18] == 2 && header[19] == 2;
+    }
+
+    /// <summary>Has SQLite write through a <c>-wal</c> file from now on. The database works without, so a failure is only logged.</summary>
+    private async Task WriteAheadAsync(CancellationToken ct)
+    {
+        try
+        {
+            await using var connection = new SqliteConnection(
+                new SqliteConnectionStringBuilder { DataSource = file.Path, Mode = SqliteOpenMode.ReadWrite, Pooling = false }.ToString());
+            await connection.OpenAsync(ct);
+            await using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA journal_mode = WAL";
+            log.LogInformation("The database {File} now uses SQLite's journal mode {Mode}", FileName, await command.ExecuteScalarAsync(ct));
+        }
+        catch (SqliteException e)
+        {
+            log.LogWarning(e, "The database {File} couldn't be set to write ahead, so a long read may hold up saving", FileName);
         }
     }
 
@@ -393,9 +428,36 @@ public sealed class DatabaseGate(
     /// so that SQLite makes no <c>-shm</c> or <c>-wal</c> file beside a database it holds. The history is written when a
     /// database is made or upgraded, each time on a copy closed before it is moved into place, so it is in the file.
     /// </summary>
+    /// <remarks>
+    /// A server that stopped without closing its database leaves a <c>-wal</c> file, whose pages SQLite may have been moving
+    /// into the database: the file alone can then look damaged where the two together are whole. So they are read together,
+    /// for which SQLite needs a <c>-shm</c> file: one that wasn't there is deleted again.
+    /// </remarks>
     private static string[] RecordedMigrations(string path)
     {
-        string uri = new Uri(Path.GetFullPath(path)).AbsoluteUri + "?immutable=1";
+        var ahead = new FileInfo(path + "-wal");
+        if (ahead is not { Exists: true, Length: > 0 })
+        {
+            return RecordedMigrations(path, immutable: true);
+        }
+
+        bool shared = File.Exists(path + "-shm");
+        try
+        {
+            return RecordedMigrations(path, immutable: false);
+        }
+        finally
+        {
+            if (!shared)
+            {
+                File.Delete(path + "-shm");
+            }
+        }
+    }
+
+    private static string[] RecordedMigrations(string path, bool immutable)
+    {
+        string uri = new Uri(Path.GetFullPath(path)).AbsoluteUri + (immutable ? "?immutable=1" : "");
         using var connection = new SqliteConnection(
             new SqliteConnectionStringBuilder { DataSource = uri, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
         connection.Open();

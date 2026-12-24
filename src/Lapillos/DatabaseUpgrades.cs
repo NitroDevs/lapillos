@@ -173,6 +173,10 @@ public sealed class DatabaseUpgrades
             await RunAsync(connection, transaction, "PRAGMA user_version = " + (version + 1).ToString(CultureInfo.InvariantCulture), ct);
             await transaction.CommitAsync(ct);
         }
+
+        // Everything into the database's own file, from which the next start reads the version. A disk too full for it fails
+        // the upgrade here, while the database before is still in place.
+        await RunAsync(connection, null, "PRAGMA wal_checkpoint(TRUNCATE)", ct);
     }
 
     private static async Task CheckForeignKeysAsync(SqliteConnection connection, SqliteTransaction transaction, int version, CancellationToken ct)
