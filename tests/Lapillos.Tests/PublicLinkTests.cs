@@ -283,6 +283,12 @@ public sealed class PublicLinkTests : IAsyncDisposable
 
         Assert.Equal((HttpStatusCode.TooManyRequests, "publicLimit"), (refused.StatusCode, await CodeAsync(refused)));
         Assert.NotNull(refused.Headers.RetryAfter);
+        // Images and other files don't use it up, and have a limit of their own, ten times as high.
+        for (int i = 0; i < 3 * PublicLinkSettings.FilesPerRequest; i++)
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await anyone.GetAsync($"/api/public/{token}/assets/{Guid.NewGuid()}/file")).StatusCode);
+        }
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await anyone.GetAsync($"/api/public/{token}/assets/{Guid.NewGuid()}/file")).StatusCode);
         // The limit is the public api's alone.
         Assert.Equal(HttpStatusCode.OK, (await app.Client.GetAsync($"/api/journeys/{id}")).StatusCode);
     }

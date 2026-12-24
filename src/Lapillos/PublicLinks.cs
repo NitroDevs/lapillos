@@ -14,6 +14,15 @@ public sealed class PublicLinkSettings
     /// <summary>How many requests a minute each client may make to <c>/api/public</c>, which is open to anyone.</summary>
     public int PerMinute { get; init; } = 60;
 
+    /// <summary>
+    /// How many Assets' files a minute each client may ask for beside them: a page of a Concept asks for one file for each
+    /// image it shows, all at once, and a browser that has them asks again to hear that nothing changed.
+    /// </summary>
+    public int FilesPerMinute => FilesPerRequest * PerMinute;
+
+    /// <summary>The files each request to the rest of the api leaves room for.</summary>
+    public const int FilesPerRequest = 10;
+
     private readonly List<string> problems = [];
 
     public static PublicLinkSettings Read(IConfiguration config)
@@ -101,15 +110,23 @@ public static class PublicLinks
     {
         services.AddSingleton(settings);
         return services.AddSingleton(_ => PartitionedRateLimiter.Create<HttpContext, string>(http =>
-            RateLimitPartition.GetSlidingWindowLimiter(EmailServices.ClientOf(http), _ => new SlidingWindowRateLimiterOptions
+        {
+            bool file = IsFile(http.Request.Path);
+            return RateLimitPartition.GetSlidingWindowLimiter((file ? "file " : "") + EmailServices.ClientOf(http), _ => new()
             {
-                PermitLimit = settings.PerMinute,
+                PermitLimit = file ? settings.FilesPerMinute : settings.PerMinute,
                 Window = TimeSpan.FromMinutes(1),
                 SegmentsPerWindow = 6,
                 QueueLimit = 0,
                 AutoReplenishment = true,
-            })));
+            });
+        }));
     }
+
+    /// <summary>Whether this is the address of an Asset's file, <c>/api/public/{token}/assets/{id}/file</c>.</summary>
+    private static bool IsFile(PathString path) =>
+        path.StartsWithSegments(Api, out var rest) && rest.Value!.Split('/') is ["", _, var assets, _, var file]
+        && assets.Equals("assets", StringComparison.OrdinalIgnoreCase) && file.Equals("file", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// The public page and api carry headers of their own: <c>Referrer-Policy: no-referrer</c>, so that neither a click nor
@@ -117,7 +134,8 @@ public static class PublicLinks
     /// that worked, so that a browser asks again each time, with the answer's <c>ETag</c>, and a link turned off stops
     /// working at once; Cloudflare and other shared caches keep nothing. Any other answer is <c>no-store</c>. Each client
     /// may ask the public api
-    /// <see cref="PublicLinkSettings.PerMinute"/> times a minute, and is then answered 429 <c>publicLimit</c>.
+    /// <see cref="PublicLinkSettings.PerMinute"/> times a minute, and for <see cref="PublicLinkSettings.FilesPerMinute"/>
+    /// files beside that, and is then answered 429 <c>publicLimit</c>.
     /// </summary>
     public static void UsePublicLinks(this WebApplication app)
     {

@@ -196,7 +196,8 @@ What the routes do, for the web app:
   does the page at `/p/{token}`. Both also carry a strong `ETag`, a hash of the answer's own bytes, and answer 304 with
   no body when `If-None-Match` names it (or `*`). The journey is read again each time, so nothing is kept on the server,
   and a link turned off is 404 at once, with `Cache-Control: no-store` and no `ETag`. Past `PublicLinks:PerMinute` requests a minute from one client (60 by default), `/api/public`
-  answers 429 `publicLimit` with `Retry-After`. Nothing under `/api/public` reaches the language model, and no other
+  answers 429 `publicLimit` with `Retry-After`. Assets' files, which a page asks for all at once, aren't among those and
+  have a limit of their own, ten times as high. Nothing under `/api/public` reaches the language model, and no other
   method than `GET` answers there.
 
 The web app's side of slice 6, built:
@@ -644,7 +645,10 @@ limit, in slice 4. The 429 says which limit was reached, as `code`: `personLimit
   shared caches, Cloudflare's included, from storing it; [Deploying](deploying.md#public-links-with-access) says to
   add no cache rule for these paths. The `ETag` hashes the answer itself rather than a version kept with the journey,
   so it changes with anything the answer shows, and no change to the journey can forget to bump it. The whole app gets `Referrer-Policy: same-origin`.
-- **Limit.** 60 requests a minute per client to `/api/public`, as it is open to anyone, set by `PublicLinks:PerMinute`.
+- **Limit.** 60 requests a minute per client to `/api/public`, as it is open to anyone, set by `PublicLinks:PerMinute`,
+  and ten times as many for Assets' files, which are counted apart. The server tells visitors apart by address only
+  through a Cloudflare Tunnel or on its own port. Behind Fly's proxy they all come from the proxy's address and share one
+  limit, so `fly.toml` sets a higher one.
 - **Owner removed.** A link stops working while its owner is removed, as the journey is then the owner's alone to keep.
 
 ## The api
@@ -746,7 +750,7 @@ case don't matter. `GET /api/database` stays open, so the web app can explain. I
 | `Email:PerDay` | 100, the emails the whole app sends in 24 hours |
 | `WritingLimit:PerPerson:PerHour`, `WritingLimit:PerPerson:AtOnce` | 120 and 3. The app-wide `WritingLimit:PerHour` and `AtOnce` become 300 and 6 |
 | `Sources:{id}:Everyone` | `true` to let readers use a personal Source |
-| `PublicLinks:PerMinute` | 60, the requests a minute one client may make to `/api/public` |
+| `PublicLinks:PerMinute` | 60, the requests a minute one client may make to `/api/public`, beside ten times as many for Assets' files |
 | `Reader:Name` | Now only the name of None mode's owner, until it is changed in the app |
 
 The server won't start in Links mode without an `https://` `PublicUrl` (or `AllowHttp`), in Access or Links mode

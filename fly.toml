@@ -16,6 +16,8 @@ kill_timeout = 30
 # The image listens only on localhost, for the tunnel. This listens on every address, for Fly's proxy.
 [env]
   ASPNETCORE_URLS = "http://+:8080"
+  # Fly's proxy is the only client the server sees here, so everyone who opens a public link shares this limit.
+  PublicLinks__PerMinute = "300"
 
 # The public port. No HTTP health check: Fly sends it to the machine's own address, which AllowedHosts refuses. The
 # machine never stops for being idle, so that writing in the background isn't cut off.
