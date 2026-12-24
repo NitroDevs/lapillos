@@ -63,6 +63,30 @@ public sealed class ConceptSearchTests : IDisposable
     }
 
     [Fact]
+    public async Task Personal_text_neither_finds_a_Concept_nor_raises_it_where_it_may_not_be_read()
+    {
+        foreach (string text in new[] { "Lava, lava, lava, lava, lava, lava and yet more lava, said a private note on it.", "It cools and it is grey, said a book on rock." })
+        {
+            var writer = Writer(text);
+            var journey = await writer.StartAsync(text.StartsWith("Lava", StringComparison.Ordinal) ? "Basalt lava" : "Cooled lava", People.Owner);
+            await Explore(writer, journey.Id, journey.Root.Id);
+        }
+
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+        async Task<IEnumerable<string>> FindAsync(string words, bool withPersonalText) =>
+            (await ConceptSearch.FindAsync(db, People.Owner, words, withPersonalText: withPersonalText)).Select(r => r.Name);
+        Assert.Equal(["Basalt lava", "Cooled lava"], await FindAsync("lava", false));
+
+        await db.Set<Section>().Where(s => s.Text.Contains("private")).ExecuteUpdateAsync(u => u.SetProperty(s => s.Visibility, Visibility.Personal));
+
+        Assert.Equal(["Basalt lava", "Cooled lava"], await FindAsync("lava", true));
+        Assert.NotEqual("Basalt lava", (await FindAsync("lava", false)).First());
+        Assert.Equal(["Basalt lava"], await FindAsync("private", true));
+        Assert.Empty(await FindAsync("private", false));
+    }
+
+    [Fact]
     public async Task A_Concept_is_found_by_another_name_and_says_which()
     {
         var model = new FakeModel { Chunks = ["Leaves hold chlorophyll."], Json = ConceptGeneratorTests.Connections(otherNames: ["Foliage", "Blade"]) };

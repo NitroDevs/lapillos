@@ -56,7 +56,7 @@ public static class ConceptSearch
     /// <summary>The best matches first. A match in a name counts most, then in another name, the summary, then the text.</summary>
     /// <param name="withPersonalText">
     /// Whether text marked personal may be looked through. Without it, a Concept with a Section marked personal is found only
-    /// by its name, other names and summary, with no excerpt.
+    /// by its name, other names and summary, with no excerpt, and its text doesn't raise it in the order.
     /// </param>
     public static async Task<List<SearchResult>> FindAsync(
         LapillosDb db, Guid personId, string? text, Subject? subject = null, JourneyAge? age = null, CancellationToken ct = default,
@@ -86,7 +86,9 @@ public static class ConceptSearch
               AND ({withPersonalText} OR NOT EXISTS (
                        SELECT 1 FROM Sections WHERE Sections.ConceptId = Concepts.Id AND Sections.Visibility = {personal})
                    OR ConceptSearch.rowid IN (SELECT rowid FROM ConceptSearch WHERE ConceptSearch MATCH {about}))
-            ORDER BY bm25(ConceptSearch, 10.0, 8.0, 5.0, 1.0)
+            ORDER BY CASE WHEN {withPersonalText} OR NOT EXISTS (
+                       SELECT 1 FROM Sections WHERE Sections.ConceptId = Concepts.Id AND Sections.Visibility = {personal})
+                   THEN bm25(ConceptSearch, 10.0, 8.0, 5.0, 1.0) ELSE bm25(ConceptSearch, 10.0, 8.0, 5.0, 0.0) END
             LIMIT {Limit}
             """).ToListAsync(ct);
         if (hits.Count == 0)
