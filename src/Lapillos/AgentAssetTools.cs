@@ -71,8 +71,8 @@ public static partial class AgentAssetTools
             Text = JsonSerializer.Serialize(JourneyAssetView.Of(asset, JourneyAssetView.UrlOf(journeyId, asset.Id), store), JourneyEndpoints.Json),
         };
         // A Diagram is its Mermaid text, which the description holds: there is no file to send. Nor is there one when it is
-        // missing from the server, as the description then says.
-        if (asset.Text is not null || await store.ReadAsync(journeyId, assetId, ct) is not { } bytes)
+        // missing from the server or cut short, as the description then says.
+        if (asset.Text is not null || !store.Has(journeyId, assetId, asset.Size) || await store.ReadAsync(journeyId, assetId, ct) is not { } bytes)
         {
             return new() { Content = [described] };
         }

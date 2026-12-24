@@ -277,8 +277,17 @@ public sealed partial class OffsiteBackup(
         }
 
         var needed = new HashSet<string>(StringComparer.Ordinal);
-        foreach (string list in before.Except(old).Where(c => c.End == ListEnd).Select(c => c.Key))
+        var lists = before.Where(c => c.End == ListEnd).Select(c => c.Key).ToHashSet(StringComparer.Ordinal);
+        foreach (string list in kept.Select(c => c.Key[..^CopyEnd.Length] + ListEnd))
         {
+            // As for a copy made before copies had lists: what it needs isn't known, so nothing goes until the copy does.
+            if (!lists.Contains(list))
+            {
+                log.LogInformation("No Asset files are deleted from {Bucket} while a copy kept there has no list of its files, {List}",
+                    settings.Bucket, list);
+                return;
+            }
+
             byte[] files = await bucket.GetAsync(list, ct)
                 ?? throw new InvalidDataException($"{list} was there, and can't be read now.");
             needed.UnionWith(AssetFiles.HashesIn(files).Select(sha256 => AssetKey(settings, sha256)));

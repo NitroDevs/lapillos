@@ -65,6 +65,7 @@ If the logs say an old copy couldn't be deleted, the token can't delete. The cop
 token Object Read & Write again, or let R2 delete them: in the bucket's Settings, under Object Lifecycle Rules, add a
 rule for the prefix `lapillos/lapillos-` that deletes objects after 14 days. Not `lapillos/`: that would delete Asset files
 the copies still need, 14 days after each was first put. The server would put those it still has again with its next copy.
+A rule can't tell which Asset files are still needed, so only a token that can delete clears those of deleted Assets.
 
 ## Downloading a backup from the app
 
@@ -106,9 +107,10 @@ When the server starts, it puts back what is left in the database's folder, befo
 
 What is replaced is kept beside it, as `lapillos.db.before-restore` and `lapillos-assets.before-restore`, until the next
 time something is put back: delete them once all is well if the disk is small. Everything is unpacked and checked first,
-so a backup that is damaged, or doesn't fit on the disk, changes nothing. A copy made by a version of Lapillos that
-stored journeys differently can't be used by this one: the server leaves it as it is and waits for you to delete it or
-rename it, as in [Database versions](database-versions.md). No copies are made while it waits.
+so a backup that is damaged, or doesn't fit on the disk, changes nothing. Leave only one at a time: more than one is
+refused. A copy made by a version of Lapillos that stored journeys differently can't be used by this one: the server
+leaves it as it is and waits for you to delete it or rename it, as in [Database versions](database-versions.md). No
+copies are made while it waits.
 
 1. Use a backup downloaded from the app, or download the copy you want from the bucket, in the dashboard: only the
    `.db.gz` file, not its list or the files under `assets/`.

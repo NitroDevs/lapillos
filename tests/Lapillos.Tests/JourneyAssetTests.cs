@@ -458,6 +458,11 @@ public sealed class JourneyAssetTests : IAsyncDisposable
         string copy = answer.GetProperty("id").GetString()!;
         Assert.Equal(["Kept"], (await GetJsonAsync(app.Client, $"/api/journeys/{copy}/assets")).EnumerateArray().Select(a => a.GetProperty("title").GetString()));
         Assert.NotEqual(kept, (await GetJsonAsync(app.Client, $"/api/journeys/{copy}/assets"))[0].GetProperty("id").GetString());
+
+        // One cut short, as by a full disk, is as good as missing: its export still imports.
+        await File.WriteAllBytesAsync(app.Services.GetRequiredService<AssetStore>().PathOf(Guid.Parse(id), Guid.Parse(kept)), Images.Png[..20]);
+        var cut = await app.Client.PostAsync("/api/journeys/import", new ByteArrayContent(await app.Client.GetByteArrayAsync($"/api/journeys/{id}/export")));
+        Assert.Equal(["Kept", "Lost"], (await cut.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("assetsLeftOut").EnumerateArray().Select(t => t.GetString()));
     }
 
     [Fact]

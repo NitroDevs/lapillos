@@ -287,11 +287,14 @@ public record JourneyExport(
                     journey.Assets.Add(asset);
                     // A Diagram is its text, which goes in the file with it: it has no file of its own. A reference names
                     // where the file is instead of carrying it.
-                    files[asset.Id] = asset.Text is null && !assetReferences ? await assets!.ReadAsync(journeyId, asset.Id, ct) : null;
                     if (asset.Text is null && assets?.Has(journeyId, asset.Id, asset.Size) == false)
                     {
+                        // One cut short is as good as missing: an import would refuse the whole journey for it.
                         missing.Add(asset.Id);
                     }
+
+                    files[asset.Id] = asset.Text is null && !assetReferences && !missing.Contains(asset.Id)
+                        ? await assets!.ReadAsync(journeyId, asset.Id, ct) : null;
                 }
             }
         }

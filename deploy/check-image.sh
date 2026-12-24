@@ -75,30 +75,30 @@ echo "A copy left as restore.db.gz: put back"
 # and a backup whose file isn't what its list says changes nothing.
 docker exec "$name" bash -c '
   set -euo pipefail
-  mkdir -p /tmp/backup/assets/journey /data/lapillos-assets/before && cd /tmp/backup
+  mkdir -p /tmp/backup/assets/0190a000000070008000000000000001 /data/lapillos-assets/before && cd /tmp/backup
   echo old > /data/lapillos-assets/before/file
-  echo new > assets/journey/file
+  echo new > assets/0190a000000070008000000000000001/0190a000000070008000000000000002
   gzip --stdout /data/lapillos.db > lapillos.db.gz
-  (cd assets && sha256sum journey/file) > assets.sha256
-  tar --create --file /data/restore.tar lapillos.db.gz assets.sha256 assets/journey/file'
+  (cd assets && sha256sum 0190a000000070008000000000000001/0190a000000070008000000000000002) > assets.sha256
+  tar --create --file /data/restore.tar lapillos.db.gz assets.sha256 assets/0190a000000070008000000000000001/0190a000000070008000000000000002'
 docker restart "$name" > /dev/null
 for _ in $(seq 30); do
   [[ "$(status_of /api/journeys 2>/dev/null)" == 200 ]] && break
   sleep 1
 done
 expect 200 /api/journeys
-[[ "$(docker exec "$name" cat /data/lapillos-assets/journey/file)" == new && "$(docker exec "$name" cat /data/lapillos-assets.before-restore/before/file)" == old ]] \
+[[ "$(docker exec "$name" cat /data/lapillos-assets/0190a000000070008000000000000001/0190a000000070008000000000000002)" == new && "$(docker exec "$name" cat /data/lapillos-assets.before-restore/before/file)" == old ]] \
   || { echo "The Asset files weren't swapped for the backup's" >&2; exit 1; }
-[[ "$(docker exec "$name" stat -c %U:%a /data/lapillos-assets/journey/file)" == app:600 ]] || { echo "The restored Asset files aren't the app's alone" >&2; exit 1; }
+[[ "$(docker exec "$name" stat -c %U:%a /data/lapillos-assets/0190a000000070008000000000000001/0190a000000070008000000000000002)" == app:600 ]] || { echo "The restored Asset files aren't the app's alone" >&2; exit 1; }
 if docker exec "$name" bash -c 'ls /data/restore.* 2>/dev/null'; then echo "The backup was left in /data" >&2; exit 1; fi
-docker exec "$name" bash -c 'cd /tmp/backup && echo other > assets/journey/file && tar --create --file /data/restore.tar lapillos.db.gz assets.sha256 assets/journey/file'
+docker exec "$name" bash -c 'cd /tmp/backup && echo other > assets/0190a000000070008000000000000001/0190a000000070008000000000000002 && tar --create --file /data/restore.tar lapillos.db.gz assets.sha256 assets/0190a000000070008000000000000001/0190a000000070008000000000000002'
 docker restart "$name" > /dev/null
 for _ in $(seq 30); do
   [[ "$(status_of /api/journeys 2>/dev/null)" == 200 ]] && break
   sleep 1
 done
 expect 200 /api/journeys
-[[ "$(docker exec "$name" cat /data/lapillos-assets/journey/file)" == new ]] || { echo "A damaged backup was put back" >&2; exit 1; }
+[[ "$(docker exec "$name" cat /data/lapillos-assets/0190a000000070008000000000000001/0190a000000070008000000000000002)" == new ]] || { echo "A damaged backup was put back" >&2; exit 1; }
 logs=$(docker logs "$name" 2>&1)
 grep -q "couldn't be put back" <<< "$logs" || { echo "Nothing says the damaged backup wasn't put back" >&2; exit 1; }
 echo "A backup left as restore.tar: put back, and refused when damaged"

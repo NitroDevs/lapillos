@@ -635,8 +635,14 @@ public sealed class McpServerTests : IAsyncDisposable
         var carried = download.GetProperty("assets").EnumerateArray().Single(a => a.GetProperty("title").GetString() == "Field notes");
         Assert.Equal((Convert.ToBase64String(pdf), false), (carried.GetProperty("data").GetString(), carried.TryGetProperty("reference", out _)));
 
-        // An image whose file is missing from the server is named with neither, as there is nothing to refer to.
-        File.Delete(app.Services.GetRequiredService<AssetStore>().PathOf(Guid.Parse(id), Guid.Parse(image)));
+        // An image whose file is cut short isn't sent.
+        string file = app.Services.GetRequiredService<AssetStore>().PathOf(Guid.Parse(id), Guid.Parse(image));
+        await File.WriteAllBytesAsync(file, [1, 2, 3]);
+        Assert.Contains("\"fileMissing\":true", Assert.IsType<TextContentBlock>(
+            Assert.Single((await owner.CallToolAsync("get_asset", Args(new { journeyId = id, assetId = image }))).Content)).Text);
+
+        // One whose file is missing from the server is named in an export with neither, as there is nothing to refer to.
+        File.Delete(file);
         var without = JsonSerializer.Deserialize<JsonElement>(Text(await owner.CallToolAsync("export_journey", Args(new { journeyId = id }))));
         var lost = without.GetProperty("assets").EnumerateArray().Single(a => a.GetProperty("title").GetString() == "Night flow");
         Assert.Equal((JsonValueKind.Null, false), (lost.GetProperty("data").ValueKind, lost.TryGetProperty("reference", out _)));

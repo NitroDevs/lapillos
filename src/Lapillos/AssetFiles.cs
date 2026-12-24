@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 using Microsoft.Data.Sqlite;
 
@@ -14,7 +15,7 @@ public sealed record AssetFileName(Guid JourneyId, Guid AssetId, long Size, stri
 }
 
 /// <summary>Which files a database's Assets need, and the list of them a backup carries.</summary>
-public static class AssetFiles
+public static partial class AssetFiles
 {
     /// <summary>
     /// The file of every image and PDF the database in <paramref name="database"/> holds a row for. A Diagram is its text, in
@@ -48,19 +49,17 @@ public static class AssetFiles
     public static byte[] List(IEnumerable<AssetFileName> files) =>
         Encoding.UTF8.GetBytes(string.Concat(files.Select(f => $"{f.Sha256}  {f.Path}\n")));
 
-    /// <summary>The SHA-256 of each file in a list <see cref="List"/> wrote.</summary>
-    /// <exception cref="InvalidDataException">It isn't such a list, so what it names isn't known.</exception>
-    public static IEnumerable<string> HashesIn(byte[] list)
-    {
-        foreach (string line in Encoding.UTF8.GetString(list).Split('\n', StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (line.Length < 67 || line.AsSpan(64, 2) is not "  " || line.AsSpan(0, 64).ContainsAnyExcept("0123456789abcdef"))
-            {
-                throw new InvalidDataException("The list of a copy's Asset files couldn't be read.");
-            }
+    [GeneratedRegex(@"\A(?:[0-9a-f]{64}  [0-9a-f]{32}/[0-9a-f]{32}\n)*\z", RegexOptions.NonBacktracking)]
+    private static partial Regex WholeList();
 
-            yield return line[..64];
-        }
+    /// <summary>The SHA-256 of each file in a list <see cref="List"/> wrote.</summary>
+    /// <exception cref="InvalidDataException">It isn't such a list, whole to its last line, so what it names isn't known.</exception>
+    public static IReadOnlyList<string> HashesIn(byte[] list)
+    {
+        string text = Encoding.UTF8.GetString(list);
+        return WholeList().IsMatch(text)
+            ? [.. text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line[..64])]
+            : throw new InvalidDataException("The list of a copy's Asset files isn't whole.");
     }
 }
 

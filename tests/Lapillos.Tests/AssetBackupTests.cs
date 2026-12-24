@@ -202,8 +202,10 @@ public sealed class AssetBackupTests : IAsyncLifetime
         Assert.Equal(2, storage.Copies.Count());
     }
 
-    [Fact]
-    public async Task No_file_is_deleted_from_the_bucket_while_a_copys_list_cant_be_read()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task No_file_is_deleted_from_the_bucket_while_a_copys_list_cant_be_read_or_is_gone(bool gone)
     {
         var app = await StartAsync("data", bucket: true, "--Backup:Keep", "2");
         string journey = await JourneyAsync(app);
@@ -211,7 +213,14 @@ public sealed class AssetBackupTests : IAsyncLifetime
         await Offsite(app).RunAsync(CancellationToken.None);
         await app.Client.DeleteAsync($"/api/journeys/{journey}/assets/{going}");
         string list = storage.Files.Keys.Single(k => k.EndsWith(".files.sha256", StringComparison.Ordinal));
-        storage.Files[list] = "not a list"u8.ToArray();
+        if (gone)
+        {
+            storage.Files.Remove(list);
+        }
+        else
+        {
+            storage.Files[list] = storage.Files[list][..^1];
+        }
 
         clock.Now += TimeSpan.FromDays(1);
         Assert.Equal(TimeSpan.FromDays(1), await Offsite(app).RunAsync(CancellationToken.None));
@@ -333,9 +342,11 @@ public sealed class AssetBackupTests : IAsyncLifetime
         Assert.Equal($"{new string('a', 64)}  0190a000000070008000000000000001/0190a000000070008000000000000002\n", Encoding.UTF8.GetString(list));
         Assert.Equal([file.Sha256], AssetFiles.HashesIn(list));
         Assert.Empty(AssetFiles.HashesIn([]));
-        foreach (string other in new[] { "<html>", new string('A', 64) + "  a/b", new string('a', 64), new string('a', 63) + "  a/bcd" })
+        foreach (string other in new[] { "<html>", new string('A', 64) + "  a/b", new string('a', 64), new string('a', 63) + "  a/bcd",
+            // Cut off in a line's path, or before its end.
+            Encoding.UTF8.GetString(list)[..^1], Encoding.UTF8.GetString(list)[..80] })
         {
-            Assert.Throws<InvalidDataException>(() => AssetFiles.HashesIn(Encoding.UTF8.GetBytes(other)).ToList());
+            Assert.Throws<InvalidDataException>(() => AssetFiles.HashesIn(Encoding.UTF8.GetBytes(other)));
         }
     }
 

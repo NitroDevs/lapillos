@@ -817,7 +817,7 @@ public record AssetUseView(string Id, string Name);
 /// <param name="Text">A Diagram's Mermaid text, which is the Diagram. Left out for an image.</param>
 /// <param name="Derivation">Where an extracted Asset was found and who wrote it. Left out for an upload.</param>
 /// <param name="FileMissing">
-/// True when its file isn't on the server, as after a database was put back without its files, so that nothing can show it
+/// True when its file isn't on the server, or is cut short, as after a database was put back without its files, so that nothing can show it
 /// and an export has no file for it. Left out otherwise.
 /// </param>
 public record JourneyAssetView(

@@ -24,11 +24,17 @@ ready=$folder/restore.ready
 if [[ ! -d "$ready" ]]; then
   # Left by a start that was cut off.
   rm -rf "$making"
-  from=
+  left=()
   for backup in restore.tar restore.db.gz restore.db; do
-    if [[ -f "$folder/$backup" ]]; then from=$backup; break; fi
+    if [[ -f "$folder/$backup" ]]; then left+=("$backup"); fi
   done
-  [[ -n "$from" ]] || exit 0
+  (( ${#left[@]} > 0 )) || exit 0
+  # One left behind would be put back at a later start, over everything written since.
+  if (( ${#left[@]} > 1 )); then
+    echo "There is more than one backup to put back: ${left[*]}. Leave only the one you want." >&2
+    exit 1
+  fi
+  from=${left[0]}
 
   if [[ "$from" == restore.tar ]] && mountpoint --quiet "$assets"; then
     echo "$assets is a disk of its own, so it can't be swapped for the one in restore.tar." >&2
@@ -38,8 +44,19 @@ if [[ ! -d "$ready" ]]; then
   mkdir "$making"
   case $from in
     restore.tar)
+      # Only what the server puts in one, each a plain file: this runs as root, so no link or other path is unpacked.
+      listed=$(tar --list --verbose --file "$folder/restore.tar")
+      if grep --invert-match --quiet --extended-regexp \
+        '^-[^ ]+ +[^ ]+ +[0-9]+ [0-9-]+ [0-9:]+ (lapillos\.db\.gz|assets\.sha256|assets/[0-9a-f]{32}/[0-9a-f]{32})$' <<< "$listed"; then
+        echo "restore.tar holds something a backup from the app doesn't." >&2
+        exit 1
+      fi
       tar --extract --no-same-owner --file "$folder/restore.tar" --directory "$making"
       mkdir -p "$making/assets"
+      if [[ ! -f "$making/assets.sha256" ]]; then
+        echo "restore.tar has no list of its Asset files, so it isn't whole." >&2
+        exit 1
+      fi
       # A backup with no Asset files has an empty list, which sha256sum would call an error.
       if [[ -s "$making/assets.sha256" ]]; then
         (cd "$making/assets" && sha256sum --check --strict --quiet ../assets.sha256) >&2
@@ -75,7 +92,7 @@ if [[ -d "$ready/assets" ]]; then
   # what is there now is a part of the new one.
   if [[ -d "$assets.before-restore" ]]; then rm -rf "$assets"; fi
   if [[ -d "$assets" ]]; then mv "$assets" "$assets.before-restore"; fi
-  mkdir -p "$(dirname "$assets")"
+  (umask 022 && mkdir -p "$(dirname "$assets")")
   mv "$ready/assets" "$assets"
 fi
 
