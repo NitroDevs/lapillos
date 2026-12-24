@@ -4,9 +4,9 @@ using Microsoft.AspNetCore.Server.Kestrel.Core.Features;
 namespace Lapillos;
 
 /// <summary>
-/// Lets only a few of an agent's calls that send or answer a whole file be in memory at once, across all tokens: such a
-/// call holds its file several times over, as bytes, base64 and JSON, on a server that may have 512 MB. Others wait
-/// their turn for a while, and are then refused.
+/// Lets only a few of an agent's calls that send a whole file, or a whole journey either way, be in memory at once, across
+/// all tokens: such a call holds it several times over, as bytes, base64 and JSON, on a server that may have 512 MB. Others
+/// wait their turn for a while, and are then refused. <c>get_asset</c> needs none, as its file is read as it is sent.
 /// </summary>
 public sealed class LargeCalls
 {
@@ -19,9 +19,9 @@ public sealed class LargeCalls
     /// <summary>How many wait for their turn at once: any more are refused at once, as each holds what it has sent.</summary>
     public const int MostWaiting = 16;
 
-    /// <summary>The tools that may read or answer whole files, whatever the length of the request.</summary>
+    /// <summary>The tools that read or answer a whole journey, whatever the length of the request.</summary>
     public static readonly IReadOnlySet<string> Tools =
-        new HashSet<string>(["get_asset", "export_journey", "import_journey"], StringComparer.Ordinal);
+        new HashSet<string>(["export_journey", "import_journey"], StringComparer.Ordinal);
 
     /// <summary>
     /// The slowest a request may be sent, or its answer read, while it has its turn: 64 KB a second. Kestrel ends a slower

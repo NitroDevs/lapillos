@@ -275,7 +275,7 @@ public sealed class McpServerTests : IAsyncDisposable
 
         // More at once than have a turn: each waits for its own.
         var all = await Task.WhenAll(Enumerable.Range(0, 3 * LargeCalls.AtOnce).Select(
-            async _ => await mcp.CallToolAsync("get_asset", Args(new { journeyId = id, assetId }))));
+            async _ => await mcp.CallToolAsync("export_journey", Args(new { journeyId = id }))));
         Assert.All(all, r => Assert.False(r.IsError == true));
 
         var turns = app.Services.GetRequiredService<LargeCalls>();
@@ -288,15 +288,15 @@ public sealed class McpServerTests : IAsyncDisposable
             Assert.True(await turns.EnterAsync(one.Http, default));
         }
 
-        Assert.Equal((429, "largeCallLimit"), Refusal(await mcp.CallToolAsync("get_asset", Args(new { journeyId = id, assetId }))));
         Assert.Equal((429, "largeCallLimit"), Refusal(await mcp.CallToolAsync("export_journey", Args(new { journeyId = id }))));
         Assert.Equal((429, "largeCallLimit"), Refusal(await mcp.CallToolAsync("import_journey", Args(new { journey = new { } }))));
         await Assert.ThrowsAsync<HttpRequestException>(async () =>
             await mcp.CallToolAsync("add_document", Args(new { journeyId = id, title = "Cooling", data })));
-        Json(await mcp.CallToolAsync("get_journey", Args(new { journeyId = id })));
+        // One whose file is read as it is sent needs none.
+        Assert.False((await mcp.CallToolAsync("get_asset", Args(new { journeyId = id, assetId }))).IsError == true);
 
         held.ForEach(h => h.End());
-        Assert.False((await mcp.CallToolAsync("get_asset", Args(new { journeyId = id, assetId }))).IsError == true);
+        Assert.False((await mcp.CallToolAsync("export_journey", Args(new { journeyId = id }))).IsError == true);
     }
 
     [Fact]
