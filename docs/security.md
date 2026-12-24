@@ -94,9 +94,9 @@ names by reference is read only where the Person who imports it may read it.
 
 The server draws a Diagram only when its text is a simple flowchart, sequence diagram or timeline of at most 4,000
 characters, with no configuration, address, markup or styling. The renderer is another project's code, so it runs in a
-process of its own, without the server's keys and settings, for at most 5 seconds and in 64 MB of memory, two at a time.
-What it draws is used only if it holds nothing but plain shapes and text, and the web app shows it as an image, in which
-no script runs.
+process of its own, without the server's keys and settings, for at most 5 seconds, two at a time. Its .NET heap is held to
+64 MB; the process as a whole takes somewhat more. What it draws is used only if it holds nothing but plain shapes and
+text, and the web app shows it as an image, in which no script runs.
 
 ## Agents
 
