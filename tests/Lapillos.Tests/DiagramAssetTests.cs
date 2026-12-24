@@ -133,7 +133,15 @@ public sealed class DiagramAssetTests : IAsyncDisposable
         // The request itself is held to a size: room for the longest text with every character escaped, and no more.
         var escaped = await ExtractAsync(app.Client, id, section, fences[0].At, new string('<', AssetLimits.MaxDiagramText));
         Assert.Equal((HttpStatusCode.Conflict, "diagramStale"), (escaped.StatusCode, await CodeAsync(escaped)));
-        var huge = await ExtractAsync(app.Client, id, section, fences[0].At, new string('A', AssetLimits.MaxDiagramRequestBytes));
+        // Sent once the server says it may be, as it closes the connection on one that is too large while it still comes.
+        using var tooMuch = new HttpRequestMessage(HttpMethod.Post, $"/api/journeys/{id}/assets/diagrams")
+        {
+            Content = new StringContent(
+                JsonSerializer.Serialize(new { sectionId = section, at = fences[0].At, text = new string('A', AssetLimits.MaxDiagramRequestBytes) }),
+                Encoding.UTF8, "application/json"),
+        };
+        tooMuch.Headers.ExpectContinue = true;
+        var huge = await app.Client.SendAsync(tooMuch);
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, huge.StatusCode);
         var titled = await ExtractAsync(app.Client, id, section, fences[0].At, Flowchart, "See https://example.com");
         Assert.Equal((HttpStatusCode.BadRequest, "assetTitleInvalid"), (titled.StatusCode, await CodeAsync(titled)));
