@@ -329,11 +329,28 @@ public sealed record JourneyExport(
         }
 
         var carriedTo = await CarriedToAsync(db, journey, ct);
-        // Opened last, when nothing is left to fail before the export holds them. A Diagram is its text, which goes in the
-        // file with it: it has no file of its own. A reference names where the file is instead of carrying it.
-        var files = journey.Assets.ToDictionary(
-            a => a.Id, a => a.Text is null && !assetReferences ? assets!.Open(journeyId, a.Id) : null);
-        return Of(journey, now, personalText, personId, forRepository, files, carriedTo, assetReferences);
+        var files = new Dictionary<Guid, FileStream?>();
+        try
+        {
+            // A Diagram is its text, which goes in the file with it: it has no file of its own. A reference names where the
+            // file is instead of carrying it.
+            foreach (var asset in journey.Assets)
+            {
+                files[asset.Id] = asset.Text is null && !assetReferences ? assets!.Open(journeyId, asset.Id) : null;
+            }
+
+            return Of(journey, now, personalText, personId, forRepository, files, carriedTo, assetReferences);
+        }
+        catch
+        {
+            // Nobody has the export yet to close them.
+            foreach (var file in files.Values.OfType<FileStream>())
+            {
+                await file.DisposeAsync();
+            }
+
+            throw;
+        }
     }
 
     /// <summary>

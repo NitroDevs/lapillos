@@ -721,6 +721,31 @@ public sealed class McpServerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task An_export_that_cant_open_a_file_closes_those_it_opened()
+    {
+        var app = await StartAsync();
+        var (id, _) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        var writer = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+        var store = app.Services.GetRequiredService<AssetStore>();
+        var paths = new List<string>();
+        foreach (string title in new[] { "First", "Second" })
+        {
+            string asset = Json(await writer.CallToolAsync("add_image", Args(new { journeyId = id, title, data = Convert.ToBase64String(Images.Png) })))
+                .GetProperty("id").GetString()!;
+            paths.Add(store.PathOf(Guid.Parse(id), Guid.Parse(asset)));
+        }
+
+        // A folder where the second file was can't be opened as one.
+        File.Delete(paths[1]);
+        Directory.CreateDirectory(paths[1]);
+
+        Assert.True((await writer.CallToolAsync("export_journey", Args(new { journeyId = id, withFiles = true }))).IsError);
+
+        // Opened by nobody else, or this would be refused.
+        await using var alone = new FileStream(paths[0], FileMode.Open, FileAccess.Read, FileShare.None);
+    }
+
+    [Fact]
     public async Task An_import_reads_referenced_files_only_where_the_Person_may_read_them_and_says_which_it_cant()
     {
         var app = await StartSignedInAsync();
