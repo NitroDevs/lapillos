@@ -5281,6 +5281,10 @@ i.key-line.tree-cross {
 .save-diagram button {
   padding: 0.25rem;
 }
+.save-diagram.saved {
+  clear: right;
+  margin: 0;
+}
 .save-diagram button:hover {
   text-decoration: underline;
 }

@@ -177,14 +177,18 @@ function KeepDiagram({ at, text }: { at: number; text: string }) {
   const [saved, setSaved] = useState<string | null>(null);
   if (!reply?.save) return null;
   const { save, show, conceptName } = reply;
-  if (saved)
-    return (
-      <p className="save-diagram" role="status">
-        Saved to {conceptName}.{" "}
-        <button onClick={() => show(saved)}>Open it</button>
-      </p>
-    );
-  return <SaveButton save={async () => setSaved(await save(at, text))} />;
+  // Saving stays possible, as the Asset may since have been deleted or unlinked. Saving it again finds it if not.
+  return (
+    <>
+      <SaveButton save={async () => setSaved(await save(at, text))} />
+      {saved && (
+        <p className="save-diagram saved" role="status">
+          Saved to {conceptName}.{" "}
+          <button onClick={() => show(saved)}>Open it</button>
+        </p>
+      )}
+    </>
+  );
 }
 
 function SaveButton({ save: keep }: { save: () => Promise<void> }) {

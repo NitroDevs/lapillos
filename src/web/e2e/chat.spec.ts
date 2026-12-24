@@ -118,7 +118,6 @@ test("a Diagram asked for in a Chat is saved to the topic, and nothing else is",
 }) => {
   const name = `Magma ${unique()}`;
   await startJourney(page, name);
-  const text = await card(page).locator(".text").innerText();
   await card(page).getByRole("button", { name: "Chat", exact: true }).click();
   const chat = page.getByRole("complementary", { name: `Chat about ${name}` });
   const box = chat.getByLabel(`Say something about ${name}`);
@@ -147,9 +146,23 @@ test("a Diagram asked for in a Chat is saved to the topic, and nothing else is",
   await expect(assets).toContainText(`From a Chat about ${name}`);
   await expect(assets).not.toContainText("Version");
   await assets.screenshot({ path: test.info().outputPath("asset.png") });
+  // Deleted there, it can be saved again from the Chat, as a new one.
+  await assets.getByRole("button", { name: "Delete diagram…" }).click();
+  await assets
+    .getByRole("button", { name: /^Delete/ })
+    .last()
+    .click();
+  await expect(assets.getByText(`Timeline from ${name}`)).toHaveCount(0);
   await assets.getByRole("button", { name: "Close dialog" }).click();
   await expect(chat).toBeVisible();
-  expect(await card(page).locator(".text").innerText()).toBe(text);
+  const again = page.waitForResponse((r) => r.url().endsWith("/chat/diagram"));
+  await chat.getByRole("button", { name: "Save as Asset" }).last().click();
+  expect((await again).status()).toBe(201);
+  // Nothing of it joins the text.
+  await expect(card(page).getByText(/The scripted model draws/)).toHaveCount(0);
+  await expect(
+    card(page).getByRole("button", { name: "Expand diagram" }),
+  ).toHaveCount(0);
 
   // On a phone the Chat covers the map, and its Diagrams still fit.
   await page.setViewportSize({ width: 375, height: 760 });

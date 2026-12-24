@@ -147,6 +147,19 @@ public sealed class ChatDiagramTests : IAsyncDisposable
         var kept = await KeepAsync(other, id, root, theirs, theirAt, Flowchart);
         Assert.Equal(HttpStatusCode.Created, kept.StatusCode);
         Assert.Equal("Grace", (await kept.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("reader").GetString());
+
+        // The same Diagram in two People's Chats is two Assets, even from replies written at the same moment.
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            int number = int.Parse(theirs[1..], System.Globalization.CultureInfo.InvariantCulture);
+            var written = await db.Set<ChatEntry>().Where(m => m.Id == number).Select(m => m.At).SingleAsync();
+            await db.Set<ChatEntry>().ExecuteUpdateAsync(u => u.SetProperty(m => m.At, written));
+        }
+
+        var mine = await KeepAsync(app.Client, id, root, entry, at, Flowchart);
+        Assert.Equal(HttpStatusCode.Created, mine.StatusCode);
+        Assert.Equal("Ada", (await mine.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("reader").GetString());
     }
 
     [Fact]

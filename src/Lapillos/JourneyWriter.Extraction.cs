@@ -239,9 +239,9 @@ public partial class JourneyWriter
             byte[] bytes = System.Text.Encoding.UTF8.GetBytes(text);
             string hash = AssetStore.Hash(bytes);
             var now = clock.GetUtcNow().UtcDateTime;
-            // When a reply was written tells it apart from the others in the Chat, without keeping its id.
+            // When a reply was written tells it apart from the others in the Person's Chat, without keeping its id.
             var kept = await db.Assets.Include(a => a.Associations.OrderBy(x => x.Id)).ThenInclude(x => x.Concept)
-                .Where(a => a.JourneyId == journeyId && a.Origin == AssetOrigin.Chat && a.FromConceptId == conceptId
+                .Where(a => a.JourneyId == journeyId && a.Origin == AssetOrigin.Chat && a.PersonId == personId && a.FromConceptId == conceptId
                     && a.Sha256 == hash && a.Derivation!.At == at && a.Derivation.WrittenAt == reply.At)
                 .OrderBy(a => a.AddedAt).ThenBy(a => a.Id).FirstOrDefaultAsync(ct);
             var change = kept is null ? ExtractionChange.Created : ExtractionChange.Existing;
