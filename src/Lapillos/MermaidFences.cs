@@ -252,8 +252,9 @@ public static partial class MermaidFences
                     break;
                 }
 
-                // A list breaks into a paragraph only under its rules, but an item of a list already open simply follows it.
-                bool interrupts = (paragraph || afterCode) && !started && (all || open[matched].Kind != Kind.Item);
+                // A list breaks into a paragraph only under its rules. A line outside the quote or item that holds the
+                // paragraph starts its own.
+                bool interrupts = (paragraph || afterCode) && !started && all;
                 if (room && ListMarker(line, interrupts) is { } width)
                 {
                     Close(open, ref matched, ref paragraph);
