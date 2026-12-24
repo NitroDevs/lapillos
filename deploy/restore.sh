@@ -72,6 +72,10 @@ if [[ ! -d "$ready" ]]; then
       if [[ -s "$making/assets.sha256" ]]; then
         (cd "$making/assets" && sha256sum --check --strict --quiet ../assets.sha256) >&2
       fi
+      if ! cmp --silent <(cut --characters 67- "$making/assets.sha256" | sort) <(cd "$making/assets" && find . -type f -printf '%P\n' | sort); then
+        echo "restore.tar holds other Asset files than its list says." >&2
+        exit 1
+      fi
       gzip --decompress "$making/lapillos.db.gz"
       ;;
     restore.db.gz) gzip --decompress --stdout "$folder/restore.db.gz" > "$making/lapillos.db" ;;
@@ -126,7 +130,9 @@ if [[ -f "$ready/lapillos.db" ]]; then
   done
   mv "$ready/lapillos.db" "$database"
 fi
-rm -rf "$ready"
+# No longer something to go on with, before any of it is deleted: what is left of restore.making goes at the next start.
+mv "$ready" "$making"
+rm -rf "$making"
 
 if [[ "$from" == restore.tar ]]; then
   echo "Put back the database and the Asset files from $from. What they replaced is $database.before-restore and $assets.before-restore." >&2
