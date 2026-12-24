@@ -215,7 +215,7 @@ public static class McpServer
                 return;
             }
 
-            if (HttpMethods.IsPost(http.Request.Method) && await LargeCalls.IsLargeAsync(http.Request, http.RequestAborted)
+            if (HttpMethods.IsPost(http.Request.Method) && await large.IsLargeAsync(http.Request, http.RequestAborted)
                 && !await large.EnterAsync(http, http.RequestAborted))
             {
                 http.Response.Headers.RetryAfter = "10";

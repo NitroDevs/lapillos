@@ -76,12 +76,14 @@ public sealed class ConceptSearchTests : IDisposable
         var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
         async Task<IEnumerable<string>> FindAsync(string words, bool withPersonalText) =>
             (await ConceptSearch.FindAsync(db, People.Owner, words, withPersonalText: withPersonalText)).Select(r => r.Name);
-        Assert.Equal(["Basalt lava", "Cooled lava"], await FindAsync("lava", false));
+        Assert.Equal(["Cooled lava", "Basalt lava"], await FindAsync("lava", false));
 
         await db.Set<Section>().Where(s => s.Text.Contains("private")).ExecuteUpdateAsync(u => u.SetProperty(s => s.Visibility, Visibility.Personal));
 
         Assert.Equal(["Basalt lava", "Cooled lava"], await FindAsync("lava", true));
-        Assert.NotEqual("Basalt lava", (await FindAsync("lava", false)).First());
+        Assert.Equal(["Cooled lava", "Basalt lava"], await FindAsync("lava", false));
+        // Public text is still found.
+        Assert.Equal(["Cooled lava"], await FindAsync("grey", false));
         Assert.Equal(["Basalt lava"], await FindAsync("private", true));
         Assert.Empty(await FindAsync("private", false));
     }

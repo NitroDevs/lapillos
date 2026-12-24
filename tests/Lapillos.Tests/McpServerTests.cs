@@ -325,8 +325,10 @@ public sealed class McpServerTests : IAsyncDisposable
         Assert.True(await turns.EnterAsync(new HeldTurn().Http, default));
     }
 
-    [Fact]
-    public async Task A_large_request_that_stops_coming_gives_its_turn_back()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_large_request_that_stops_coming_gives_its_turn_back(bool inChunks)
     {
         var app = await StartAsync();
         var (id, _) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
@@ -344,7 +346,9 @@ public sealed class McpServerTests : IAsyncDisposable
                 await client.GetStream().WriteAsync(System.Text.Encoding.ASCII.GetBytes(
                     $"POST /mcp HTTP/1.1\r\nHost: {app.Client.BaseAddress.Authority}\r\nAuthorization: Bearer {token}\r\n" +
                     "Content-Type: application/json\r\nAccept: application/json, text/event-stream\r\n" +
-                    $"Content-Length: {2 * LargeCalls.LargeRequest}\r\n\r\n{{"));
+                    (inChunks
+                        ? $"Transfer-Encoding: chunked\r\n\r\n{2 * LargeCalls.LargeRequest:x}\r\n{{{new string(' ', (int)LargeCalls.LargeRequest)}"
+                        : $"Content-Length: {2 * LargeCalls.LargeRequest}\r\n\r\n{{")));
             }
 
             // Waits for the turns the two took, well within the 30 seconds it may.

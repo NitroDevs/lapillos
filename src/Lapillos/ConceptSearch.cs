@@ -56,7 +56,8 @@ public static class ConceptSearch
     /// <summary>The best matches first. A match in a name counts most, then in another name, the summary, then the text.</summary>
     /// <param name="withPersonalText">
     /// Whether text marked personal may be looked through. Without it, a Concept with a Section marked personal is found only
-    /// by its name, other names and summary, with no excerpt, and its text doesn't raise it in the order.
+    /// by its name, other names and summary, with no excerpt. The order is then by where the words are, and the latest
+    /// explored first: bm25 counts how often a word is anywhere, personal text included.
     /// </param>
     public static async Task<List<SearchResult>> FindAsync(
         LapillosDb db, Guid personId, string? text, Subject? subject = null, JourneyAge? age = null, CancellationToken ct = default,
@@ -67,7 +68,7 @@ public static class ConceptSearch
             return [];
         }
 
-        string about = $"{AboutColumns} : ({query})", personal = nameof(Visibility.Personal);
+        string name = $"Name : ({query})", about = $"{AboutColumns} : ({query})", personal = nameof(Visibility.Personal);
         string subjectName = subject?.ToString() ?? "";
         string privately = nameof(Sharing.Private);
         var (from, to) = JourneyLibrary.SpanOf(age, DateTime.UtcNow);
@@ -86,9 +87,11 @@ public static class ConceptSearch
               AND ({withPersonalText} OR NOT EXISTS (
                        SELECT 1 FROM Sections WHERE Sections.ConceptId = Concepts.Id AND Sections.Visibility = {personal})
                    OR ConceptSearch.rowid IN (SELECT rowid FROM ConceptSearch WHERE ConceptSearch MATCH {about}))
-            ORDER BY CASE WHEN {withPersonalText} OR NOT EXISTS (
-                       SELECT 1 FROM Sections WHERE Sections.ConceptId = Concepts.Id AND Sections.Visibility = {personal})
-                   THEN bm25(ConceptSearch, 10.0, 8.0, 5.0, 1.0) ELSE bm25(ConceptSearch, 10.0, 8.0, 5.0, 0.0) END
+            ORDER BY CASE WHEN {withPersonalText} THEN bm25(ConceptSearch, 10.0, 8.0, 5.0, 1.0)
+                       WHEN ConceptSearch.rowid IN (SELECT rowid FROM ConceptSearch WHERE ConceptSearch MATCH {name}) THEN 0
+                       WHEN ConceptSearch.rowid IN (SELECT rowid FROM ConceptSearch WHERE ConceptSearch MATCH {about}) THEN 1
+                       ELSE 2 END,
+                     Concepts.ExploredAt DESC
             LIMIT {Limit}
             """).ToListAsync(ct);
         if (hits.Count == 0)

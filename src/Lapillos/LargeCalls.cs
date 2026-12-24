@@ -24,10 +24,10 @@ public sealed class LargeCalls
         new HashSet<string>(["export_journey", "import_journey"], StringComparer.Ordinal);
 
     /// <summary>
-    /// The slowest a request may be sent, or its answer read, while it has its turn: 64 KB a second. Kestrel ends a slower
+    /// The slowest a request may be sent, or its answer read, while it has its turn: 32 KB a second. Kestrel ends a slower
     /// one, and others get the turn.
     /// </summary>
-    private const double SlowestBytesPerSecond = 64 * 1024;
+    private const double SlowestBytesPerSecond = 32 * 1024;
 
     /// <summary>How long a call waits for its turn.</summary>
     public TimeSpan Patience { get; set; } = TimeSpan.FromSeconds(30);
@@ -44,13 +44,15 @@ public sealed class LargeCalls
     /// Whether the request's body is a long one. A client may send it in chunks without saying, as the MCP SDK's does: then
     /// what has come is looked at, up to the length that would make it one, and left to be read.
     /// </summary>
-    public static async Task<bool> IsLargeAsync(HttpRequest request, CancellationToken ct)
+    public async Task<bool> IsLargeAsync(HttpRequest request, CancellationToken ct)
     {
         if (request.ContentLength is { } length)
         {
             return length > LargeRequest;
         }
 
+        // Kestrel goes by the rate it finds at the first read, which is this one.
+        HoldToRate(request.HttpContext);
         var come = await request.BodyReader.ReadAtLeastAsync((int)LargeRequest + 1, ct);
         bool large = come.Buffer.Length > LargeRequest;
         request.BodyReader.AdvanceTo(come.Buffer.Start);
@@ -83,6 +85,12 @@ public sealed class LargeCalls
 
         http.Items[Key] = true;
         http.Response.RegisterForDispose(new Turn(turns));
+        HoldToRate(http);
+        return true;
+    }
+
+    private void HoldToRate(HttpContext http)
+    {
         // HTTP/2 has no rate of its own for a request. The proxies in front of the server speak HTTP/1.1 to it.
         if (HttpProtocol.IsHttp11(http.Request.Protocol))
         {
@@ -90,8 +98,6 @@ public sealed class LargeCalls
             http.Features.Get<IHttpMinRequestBodyDataRateFeature>()?.MinDataRate = slowest;
             http.Features.Get<IHttpMinResponseDataRateFeature>()?.MinDataRate = slowest;
         }
-
-        return true;
     }
 
     private sealed class Turn(SemaphoreSlim turns) : IDisposable

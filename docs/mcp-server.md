@@ -114,7 +114,7 @@ journey. So that a few at once don't use up a small server's memory, two are und
 together: requests longer than 256 KB, and `export_journey` and `import_journey` whatever their length. Up to 16 others
 wait their turn, for up to 30 seconds, and the rest are refused with 429 `largeCallLimit`: the request itself, or for
 those tools the call, with `retryAfter` 10. A call that has its turn is ended when it sends, or reads its answer, at less
-than 64 KB a second. An agent does best to send files one at a time. `get_asset` needs no turn, as the server reads its
+than 32 KB a second. An agent does best to send files one at a time. `get_asset` needs no turn, as the server reads its
 file piece by piece while it sends it.
 
 ## Tools
