@@ -338,7 +338,7 @@ public static class AgentTools
             return Invalid(e);
         }
 
-        return Written(me, await writer.AddConceptByAgentAsync(
+        return Written(await writer.AddConceptByAgentAsync(
             journeyId, me.Person.Id, JourneyEndpoints.IdOf(parentId), name.Trim(), why.Trim(), me.Person.ReaderName, checkedAnchor));
     }
 
@@ -370,7 +370,7 @@ public static class AgentTools
             return Invalid(e);
         }
 
-        return Written(me, await writer.AddSectionByAgentAsync(journeyId, me.Person.Id, JourneyEndpoints.IdOf(conceptId), checkedSection, me.Writer));
+        return Written(await writer.AddSectionByAgentAsync(journeyId, me.Person.Id, JourneyEndpoints.IdOf(conceptId), checkedSection, me.Writer));
     }
 
     [McpServerTool(Name = "add_cross_link", Destructive = false)]
@@ -393,7 +393,7 @@ public static class AgentTools
 
         return Lines(("label", label, MapLimits.Label, true)) is { } invalid
             ? invalid
-            : Written(me, await writer.AddCrossLinkByAgentAsync(
+            : Written(await writer.AddCrossLinkByAgentAsync(
                 journeyId, me.Person.Id, JourneyEndpoints.IdOf(fromId), JourneyEndpoints.IdOf(toId), label.Trim()));
     }
 
@@ -424,7 +424,7 @@ public static class AgentTools
             return Invalid(e);
         }
 
-        return Written(me, await writer.ReviseSectionByAgentAsync(journeyId, me.Person.Id, sectionId, checkedSection, me.Writer));
+        return Written(await writer.ReviseSectionByAgentAsync(journeyId, me.Person.Id, sectionId, checkedSection, me.Writer));
     }
 
     [McpServerTool(Name = "revise_concept", Destructive = false)]
@@ -447,8 +447,8 @@ public static class AgentTools
         return Lines(("name", name, MapLimits.Name, name is not null), ("why", why, MapLimits.Why, false), ("summary", summary, MapLimits.Summary, false))
             is { } invalid
             ? invalid
-            : Written(me, await writer.ReviseConceptByAgentAsync(
-                journeyId, me.Person.Id, JourneyEndpoints.IdOf(conceptId), name?.Trim(), why?.Trim(), summary?.Trim()));
+            : Written(await writer.ReviseConceptByAgentAsync(
+                journeyId, me.Person.Id, JourneyEndpoints.IdOf(conceptId), name?.Trim(), why?.Trim(), summary?.Trim()), me.IncludesPersonal);
     }
 
     [McpServerTool(Name = "set_visibility", Destructive = false, Idempotent = true)]
@@ -506,12 +506,13 @@ public static class AgentTools
     internal static CallToolResult Answer<T>(T value, JsonSerializerOptions options) =>
         new() { Content = [new TextContentBlock { Text = JsonSerializer.Serialize(value, options) }] };
 
-    private static CallToolResult Written(AgentCaller me, AgentResult result) => result switch
+    /// <param name="withPersonalItem">Whether the item of a personal Source the Concept was started from is in the answer.</param>
+    private static CallToolResult Written(AgentResult result, bool withPersonalItem = true) => result switch
     {
         { Change: AgentChange.Done } => Answer(new AgentWriteView(
             result.Concept is { } c ? View.Id(c) : null,
             result.Section is null && result.Concept is { } concept
-                ? me.IncludesPersonal ? View.Of(concept) : WithoutPersonalItem(View.Of(concept))
+                ? withPersonalItem ? View.Of(concept) : WithoutPersonalItem(View.Of(concept))
                 : null,
             result.Section is { } s ? View.Of(s) : null,
             result.Link is { } l ? View.Of(l) : null,
