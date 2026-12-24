@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ContextType } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
@@ -9,6 +9,7 @@ import {
   ConceptError,
   RefusedError,
   fetchChat,
+  keepChatDiagram,
   LONGEST_CHAT_MESSAGE,
   LONGEST_CHAT_WORDS,
   setChatSources,
@@ -21,6 +22,7 @@ import {
   type PassageView,
 } from "./ai";
 import { remarkCitations, safeLink } from "./citations";
+import { CompletedReply, ReplyCode } from "./Diagram";
 import type { Concept } from "./journey";
 
 interface ChatPanelProps {
@@ -37,6 +39,8 @@ interface ChatPanelProps {
   onStartedJourney: (link: JourneyLinkView) => void;
   /** Opens another journey at one of its Concepts. */
   onOpenJourney: (journeyId: string, conceptId: string) => void;
+  /** Opens an Asset kept from a reply, among the Concept's Assets. */
+  onShowAsset: (assetId: string) => void;
   /** Told once words from a reply are kept as a Loose topic, to put it in Build a bridge. */
   onKeptLoose: (loose: LooseTopicView) => void;
   /** Opens Build a bridge on a Loose topic, ready to bridge it. */
@@ -82,6 +86,7 @@ export function ChatPanel({
   onAdded,
   onStartedJourney,
   onOpenJourney,
+  onShowAsset,
   onKeptLoose,
   onBridgeLoose,
   onOpen,
@@ -350,7 +355,7 @@ export function ChatPanel({
             Ask about {concept.name}, go deeper, or wander off somewhere else.
             Nothing said here joins its text.
             {canAdd
-              ? " Select words in a reply to explore them as a Concept of their own, keep them to bridge to later, or start a journey from them."
+              ? " Select words in a reply to explore them as a Concept of their own, keep them to bridge to later, or start a journey from them. Ask for a diagram, and save the one you like as an Asset."
               : " Select words in a reply to start a journey of your own from them."}
           </p>
         ) : null}
@@ -361,6 +366,19 @@ export function ChatPanel({
             speaker={m.speaker}
             text={m.text}
             passages={m.passages}
+            diagrams={{
+              conceptName: concept.name,
+              save: canAdd
+                ? async (at, text) =>
+                    (
+                      await keepChatDiagram(journeyId, concept.id, m.id, {
+                        at,
+                        text,
+                      })
+                    ).id
+                : null,
+              show: onShowAsset,
+            }}
           >
             {picked?.entry === m.id && (
               <div className="chat-picked">
@@ -590,11 +608,15 @@ function MadeNote({
   );
 }
 
+/** Kept apart, so that a drawn Diagram isn't made again each time the Chat changes. */
+const REPLY_PARTS = { pre: ReplyCode };
+
 function Said({
   entry,
   speaker,
   text,
   passages,
+  diagrams,
   arriving = false,
   children,
 }: {
@@ -602,6 +624,11 @@ function Said({
   speaker: ChatEntryView["speaker"];
   text: string;
   passages?: PassageView[] | null;
+  /** What can be done with a whole reply's Diagrams. None are drawn while it arrives. */
+  diagrams?: Omit<
+    NonNullable<ContextType<typeof CompletedReply>>,
+    "markdown" | "entry"
+  >;
   arriving?: boolean;
   children?: React.ReactNode;
 }) {
@@ -619,14 +646,21 @@ function Said({
     >
       {text ? (
         // Links and images never render from what the model wrote.
-        <Markdown
-          remarkPlugins={[remarkGfm, remarkCitations]}
-          disallowedElements={["img", "a"]}
-          unwrapDisallowed
-          skipHtml
+        <CompletedReply.Provider
+          value={
+            entry && diagrams ? { ...diagrams, markdown: text, entry } : null
+          }
         >
-          {text}
-        </Markdown>
+          <Markdown
+            remarkPlugins={[remarkGfm, remarkCitations]}
+            disallowedElements={["img", "a"]}
+            unwrapDisallowed
+            skipHtml
+            components={REPLY_PARTS}
+          >
+            {text}
+          </Markdown>
+        </CompletedReply.Provider>
       ) : (
         <span className="chat-thinking" aria-label="Writing">
           <i /> <i /> <i />

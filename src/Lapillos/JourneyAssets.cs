@@ -12,6 +12,8 @@ public enum AssetOrigin
     Upload,
     /// <summary>Copied from material already in the journey, such as an Inline Diagram in a Section, which stays as it was.</summary>
     Extraction,
+    /// <summary>A Diagram the reader asked for in their own Chat at a Concept, and kept. The Chat itself stays theirs alone.</summary>
+    Chat,
 }
 
 /// <summary>
@@ -93,6 +95,12 @@ public class JourneyAsset
 /// <summary>
 /// Where an extracted Asset was found, and who wrote what it was copied from: authorship, kept apart from who saved it.
 /// </summary>
+/// <remarks>
+/// A Diagram kept from a Chat (<see cref="AssetOrigin.Chat"/>) was in a reply, not a Section: <paramref name="ConceptName"/>
+/// is the Concept the Chat is about, <paramref name="At"/> is where the fence started in the reply,
+/// <paramref name="Version"/> is the Version of the Concept's text then, and the rest is who wrote the reply and when.
+/// Nothing else of the Chat is kept with it.
+/// </remarks>
 /// <param name="ConceptName">The name of the Concept whose Section it was in, when it was copied.</param>
 /// <param name="At">Where its fence started in the Section's text, as <see cref="MermaidFence.At"/>.</param>
 /// <param name="Version">Which Version of the Concept's text the Section belonged to.</param>
@@ -706,6 +714,9 @@ public static class AssetCodes
 
     /// <summary>400: the Diagram isn't one the server's preview draws, so it isn't kept.</summary>
     public const string DiagramNotSupported = "diagramNotSupported";
+
+    /// <summary>404: the Person's own Chat at the Concept has no such reply.</summary>
+    public const string ReplyNotFound = "chatReplyNotFound";
 
     /// <summary>409: a Diagram copied from a personal Section stays personal until that Section is public.</summary>
     public const string PersonalSource = "assetPersonalSource";

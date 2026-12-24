@@ -1630,6 +1630,9 @@ function JourneyMap({
               )
             }
             onOpenJourney={onOpenJourney}
+            onShowAsset={(savedId) =>
+              setGallery({ conceptId: active.id, savedId })
+            }
             onKeptLoose={(loose) =>
               setLooseTopics((all) =>
                 all.some((l) => l.id === loose.id) ? all : [...all, loose],

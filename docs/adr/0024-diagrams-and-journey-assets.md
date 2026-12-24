@@ -29,6 +29,14 @@ The preference starts off. Apply it only after successful writing, including rew
 importing and restoring a Version do not extract existing Diagrams. A failed save leaves the finished Section
 intact and available for manual Extraction.
 
+### Diagrams from a Chat (24 December 2026)
+
+A reader may want to ask for a Diagram and have it changed several times without filling the Concept's text with the
+attempts. A Person's own Chat is where that happens. Saving one of its Diagrams copies it into a Diagram Asset linked with
+the Concept the Chat is about: no Model Call, Section or Version. Its origin is Chat, not Extraction, as it was never in a
+Section. The Chat stays private, so the Asset records only the Concept, the model and when it was written. It starts
+personal, and as no personal Section holds it back, the Owner may publish it.
+
 ## Ownership and history
 
 A Knowledge Journey owns its saved Assets. An Association connects an Asset to a Concept in that journey.

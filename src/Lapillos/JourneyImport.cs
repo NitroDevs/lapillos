@@ -406,6 +406,7 @@ public static partial class JourneyImport
         string title = Line(part.Title ?? "", AssetLimits.Title, "An Asset's title", required: true);
         Require(part.Kind is AssetKind.Image or AssetKind.Document or AssetKind.Diagram && Enum.IsDefined(part.Origin) && Enum.IsDefined(part.Visibility),
             $"The Asset \"{title}\" is of a kind, origin or visibility Lapillos doesn't know.");
+        Require(part.Origin != AssetOrigin.Chat || part.Kind == AssetKind.Diagram, $"The Asset \"{title}\" is said to be from a Chat, which gives only Diagrams.");
         if (part.Kind == AssetKind.Diagram)
         {
             return DiagramFrom(part, title, journey, concepts, sections);
