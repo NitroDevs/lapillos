@@ -389,7 +389,7 @@ public partial class ConceptGenerator(
     {
         var ids = (request.Sources ?? []).Distinct().ToList();
         // Pages the reader gave come first, and are read whatever Sources the journey uses.
-        string[] given = pages is null ? [] : [.. request.Pages ?? []];
+        string[] given = pages is { IsOn: true } ? [.. request.Pages ?? []] : [];
         if (ids.Count == 0 && given.Length == 0)
         {
             return [];
@@ -440,7 +440,7 @@ public partial class ConceptGenerator(
     /// <summary>
     /// Logs, for one Section, what each Source offered and which of it the text cites, so that a Source whose passages are
     /// seldom cited can be told apart from one that seldom finds anything. Each passage is named by its handle or title,
-    /// never by its text. A star marks a cited one.
+    /// never by its text, and a page a reader gave by its host alone. A star marks a cited one.
     /// </summary>
     private void LogOffered(
         ConceptRequest request, IReadOnlyList<(string Id, ISource? Source, SourceFinding Finding)> findings,
@@ -464,7 +464,7 @@ public partial class ConceptGenerator(
         }
 
         static string Named(Passage p) =>
-            p.Handle is { Length: > 0 } handle ? handle : p.Heading is null ? p.Title : $"{p.Title}, {p.Heading}";
+            p.SourceId == GivenPages.Id ? p.Byline ?? "" : p.Handle is { Length: > 0 } handle ? handle : p.Heading is null ? p.Title : $"{p.Title}, {p.Heading}";
     }
 
     /// <summary>

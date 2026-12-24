@@ -74,7 +74,9 @@ export interface CitedArticle {
 const keyOf = (p: PassageView) =>
   isFromZotero(p)
     ? `zotero ${p.citationKey ?? p.reference ?? ""} ${p.title}`
-    : `${sourceIdOf(p)} ${p.reference ?? ""} ${p.title}`;
+    : sourceIdOf(p) === "pages" && p.articleUrl
+      ? `pages ${p.articleUrl}`
+      : `${sourceIdOf(p)} ${p.reference ?? ""} ${p.title}`;
 
 /** Everything a Concept cites, by article, in the order first cited. A Passage two Sections cite is listed once. */
 export function citedArticles(sections: SectionView[]): CitedArticle[] {

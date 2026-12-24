@@ -111,9 +111,15 @@ public static class AgentTools
         return Answer(me.IncludesPersonal ? view : view with { Concepts = [.. view.Concepts.Select(WithoutPersonalItem)] }, JourneyEndpoints.Json);
     }
 
-    /// <summary>A Concept without the item of a personal Source it was started from, as a public link shows it.</summary>
-    private static ConceptView WithoutPersonalItem(ConceptView c) =>
-        c.Anchor is { } anchor && SourceCatalog.IsPersonal(anchor.SourceId, anchor.ItemKey) ? c with { Anchor = null } : c;
+    /// <summary>
+    /// A Concept without the item of a personal Source it was started from, or the pages readers added, as a public link
+    /// shows it.
+    /// </summary>
+    private static ConceptView WithoutPersonalItem(ConceptView c) => c with
+    {
+        Anchor = c.Anchor is { } anchor && SourceCatalog.IsPersonal(anchor.SourceId, anchor.ItemKey) ? null : c.Anchor,
+        Pages = null,
+    };
 
     [McpServerTool(Name = "read_concept", ReadOnly = true, Idempotent = true)]
     [Description(
@@ -269,7 +275,7 @@ public static class AgentTools
             var grant = access.For(me.Person);
             var (made, lastRead) = JourneyImport.Build(
                 JourneyImport.Read(file), me.Person.Id, DateTime.UtcNow, [.. sources.All.Select(s => s.Manifest.Id).Where(grant.MayUse)],
-                MayLink(sources), agent: me.Name);
+                JourneyImport.MayLink(sources), agent: me.Name);
             // An image or PDF named by reference is read where it is kept, as get_asset would give it to this token.
             await JourneyImport.ReadReferencedAsync(made, Db(http), store, me.Person.Id, me.IncludesPersonal, ct);
             await writer.ImportAsync(made, lastRead);

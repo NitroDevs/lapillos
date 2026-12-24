@@ -22,7 +22,7 @@ import {
   type LooseTopicView,
   type PassageView,
 } from "./ai";
-import { linkOf, remarkCitations, sourceIdOf } from "./citations";
+import { linkOf, readableUrl, remarkCitations, sourceIdOf } from "./citations";
 import { CompletedReply, ReplyCode } from "./Diagram";
 import type { Concept } from "./journey";
 
@@ -363,7 +363,7 @@ export function ChatPanel({
               : " Select words in a reply to start a journey of your own from them."}
           </p>
         ) : null}
-        {messages?.map((m) => (
+        {messages?.map((m, i) => (
           <Said
             key={m.id}
             entry={m.id}
@@ -387,6 +387,9 @@ export function ChatPanel({
             {canAdd && (
               <PagesGiven
                 passages={m.passages ?? []}
+                asked={
+                  m.speaker === "model" ? (messages[i - 1]?.pages ?? []) : []
+                }
                 concept={concept}
                 add={async (url) => {
                   await addPage(journeyId, concept.id, url);
@@ -689,10 +692,13 @@ function Said({
 /** The pages a reply drew on, each to add to the Concept, so that what is written there later draws on it too. */
 function PagesGiven({
   passages,
+  asked,
   concept,
   add,
 }: {
   passages: PassageView[];
+  /** The pages in the message replied to: the reply may not have cited them. */
+  asked: string[];
   concept: Concept;
   add: (url: string) => Promise<void>;
 }) {
@@ -706,6 +712,8 @@ function PagesGiven({
         return link ? [[link, p.title] as const] : [];
       }),
   );
+  for (const url of asked)
+    if (!given.has(url)) given.set(url, readableUrl(url));
   if (!given.size) return null;
   return (
     <ul className="pages-given">

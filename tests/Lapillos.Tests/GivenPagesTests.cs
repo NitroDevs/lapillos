@@ -16,6 +16,7 @@ public sealed class GivenPagesTests : IAsyncDisposable
     private const string Article = "https://example.com/news/Munsey";
 
     private readonly LogRecorder logs = new();
+    private readonly System.Collections.Concurrent.ConcurrentQueue<string> prompts = new();
     private readonly List<HttpClient> clients = [];
     private RunningApp? running;
 
@@ -132,9 +133,99 @@ public sealed class GivenPagesTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_page_with_no_part_short_enough_gives_its_start()
+    {
+        string text = string.Concat(Enumerable.Repeat("Munsey was a detective in Bath. ", 90));
+        var found = await PagesOf($"<title>News</title><body><p>{text}</p></body>").FindAsync([Article], "Munsey", null, 1_000, CancellationToken.None);
+
+        var passage = Assert.Single(found.Passages);
+        Assert.InRange(passage.Text.Length, 800, 1_000);
+        Assert.StartsWith("Munsey was a detective", passage.Text, StringComparison.Ordinal);
+        Assert.EndsWith("…", passage.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_page_of_nothing_but_headings_gives_few_Passages_and_their_labels_count()
+    {
+        string title = new('t', 190);
+        string html = $"<title>{title}</title><body>{string.Concat(Enumerable.Range(0, 2_000).Select(n => $"<h2>Part {n}</h2><p>Word {n}</p>"))}</body>";
+
+        Assert.Equal(20, (await PagesOf(html).FindAsync([Article], "Munsey", null, 24_000, CancellationToken.None)).Passages.Count);
+        Assert.InRange((await PagesOf(html).FindAsync([Article], "Munsey", null, 1_000, CancellationToken.None)).Passages.Count, 1, 5);
+    }
+
+    [Fact]
+    public async Task A_page_in_a_character_set_that_isnt_read_is_taken_as_UTF_8()
+    {
+        var site = new Site(_ =>
+        {
+            var content = new ByteArrayContent("<title>Old news</title><body><p>Munsey retired.</p></body>"u8.ToArray());
+            content.Headers.TryAddWithoutValidation("Content-Type", "text/html; charset=utf-7");
+            return new(HttpStatusCode.OK) { Content = content };
+        });
+
+        Assert.Equal("Old news", await new GivenPages(new WebPages("test@example.com", site), NullLogger<GivenPages>.Instance)
+            .TitleAsync(Article, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Turned_off_no_page_is_read_and_the_Sources_keep_their_whole_share()
+    {
+        var app = await StartAsync(null, "--Sources:Pages:Enabled", "false");
+        var (id, root) = await StartJourneyAsync(app.Client);
+        string concept = $"/api/journeys/{id}/concepts/{root}";
+
+        await SayAsync(app.Client, concept, $"What does {Article} say?");
+
+        Assert.Contains($"could not be read: {Article}", prompts.Last(), StringComparison.Ordinal);
+        await RefusedAsync(app.Client, concept, Article, HttpStatusCode.UnprocessableEntity, "pageUnreadable");
+        Assert.False(app.Services.GetRequiredService<GivenPages>().IsOn);
+    }
+
+    [Fact]
+    public async Task Pages_added_at_the_same_time_are_kept_once_and_never_pass_the_most()
+    {
+        var app = await StartAsync(null, "--Sources:Pages:Scripted", "true", "--WritingLimit:AtOnce", "20", "--WritingLimit:PerPerson:AtOnce", "20");
+        var (id, root) = await StartJourneyAsync(app.Client);
+        string pages = $"/api/journeys/{id}/concepts/{root}/pages";
+
+        var same = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => app.Client.PostAsJsonAsync(pages, new { url = Article })));
+        Assert.Equal([200, 200, 200, 201], same.Select(r => (int)r.StatusCode).Order());
+
+        var many = await Task.WhenAll(Enumerable.Range(0, LinkedPage.Most + 2)
+            .Select(n => app.Client.PostAsJsonAsync(pages, new { url = $"https://example.com/{n}" })));
+        Assert.Equal(LinkedPage.Most - 1, many.Count(r => r.StatusCode == HttpStatusCode.Created));
+        Assert.Equal(3, many.Count(r => r.StatusCode == HttpStatusCode.Conflict));
+        Assert.Equal(LinkedPage.Most, (await ConceptAsync(app.Client, id)).GetProperty("pages").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task A_page_named_by_its_host_comes_back_from_a_file()
+    {
+        const string untitled = "https://www.example.com/untitled";
+        var app = await StartAsync(s => s.AddSingleton(PagesOf("<body><p>Munsey retired.</p></body>")));
+        var (id, root) = await StartJourneyAsync(app.Client);
+        string concept = $"/api/journeys/{id}/concepts/{root}";
+        Assert.Equal(HttpStatusCode.Created, (await app.Client.PostAsJsonAsync($"{concept}/pages", new { url = untitled })).StatusCode);
+        await app.Client.PostAsJsonAsync($"{concept}/question", new { question = "Who was Munsey?" });
+
+        byte[] file = await app.Client.GetByteArrayAsync($"/api/journeys/{id}/export");
+        var imported = await app.Client.PostAsync("/api/journeys/import", new ByteArrayContent(file));
+
+        Assert.True(imported.IsSuccessStatusCode, await imported.Content.ReadAsStringAsync());
+        string copy = (await imported.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+        var page = Assert.Single((await ConceptAsync(app.Client, copy)).GetProperty("pages").EnumerateArray());
+        Assert.Equal((untitled, "www.example.com"), (page.GetProperty("url").GetString(), page.GetProperty("title").GetString()));
+
+        string tooLong = System.Text.Encoding.UTF8.GetString(file)
+            .Replace("\"title\": \"www.example.com\"", $"\"title\": \"{new string('t', 201)}\"", StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.BadRequest, (await app.Client.PostAsync("/api/journeys/import", new StringContent(tooLong))).StatusCode);
+    }
+
+    [Fact]
     public async Task A_reply_cites_a_page_pasted_in_the_Chat_and_the_page_can_be_kept_with_the_Concept()
     {
-        var app = await StartAsync();
+        var app = await StartAsync(null, "--Sources:Pages:Scripted", "true", "--Logging:LogLevel:Lapillos", "Information");
         var (id, root) = await StartJourneyAsync(app.Client);
         string concept = $"/api/journeys/{id}/concepts/{root}";
 
@@ -144,6 +235,9 @@ public sealed class GivenPagesTests : IAsyncDisposable
         Assert.Equal((GivenPages.Id, Article), (passage.GetProperty("sourceId").GetString(), passage.GetProperty("link").GetString()));
         // Asked again without the address, it is read again.
         Assert.Equal(Article, (await SayAsync(app.Client, concept, "What else?")).GetProperty("passages")[0].GetProperty("link").GetString());
+        // The message says which pages it gave, so that one the reply doesn't cite can be added too.
+        var said = (await JsonAsync(app.Client, HttpMethod.Get, $"{concept}/chat")).GetProperty("messages")[0];
+        Assert.Equal(Article, Assert.Single(said.GetProperty("pages").EnumerateArray()).GetString());
         // Reading a page adds nothing to the Concept by itself.
         Assert.Equal(JsonValueKind.Null, (await ConceptAsync(app.Client, id)).GetProperty("pages").ValueKind);
 
@@ -159,6 +253,9 @@ public sealed class GivenPagesTests : IAsyncDisposable
             .Content.ReadAsStringAsync(), StringComparison.Ordinal);
         var section = (await JsonAsync(app.Client, HttpMethod.Get, $"{concept}/sections")).EnumerateArray().Last();
         Assert.Equal(Article, section.GetProperty("passages")[0].GetProperty("link").GetString());
+        // The log names its host, and nothing that says what was read.
+        Assert.True(logs.Holds("[1]* example.com"));
+        Assert.False(logs.Holds("Munsey | Scripted site"));
 
         // It goes into a file and comes back, with what was written from it.
         byte[] file = await app.Client.GetByteArrayAsync($"/api/journeys/{id}/export");
@@ -186,6 +283,13 @@ public sealed class GivenPagesTests : IAsyncDisposable
 
         var reply = await SayAsync(app.Client, concept, "What does https://example.com/missing say?");
         Assert.Equal(0, reply.GetProperty("passages").GetArrayLength());
+        Assert.Contains("could not be read: https://example.com/missing", prompts.Last(), StringComparison.Ordinal);
+        // Later it is tried again, and only spoken of where it matters.
+        await SayAsync(app.Client, concept, "What else?");
+        Assert.Contains("given before, could not be read this time: https://example.com/missing", prompts.Last(), StringComparison.Ordinal);
+        // An address that is never read is said to be so too.
+        await SayAsync(app.Client, concept, "And https://localhost:8080/admin?");
+        Assert.Contains("could not be read: https://localhost:8080/admin", prompts.Last(), StringComparison.Ordinal);
 
         await RefusedAsync(app.Client, concept, "https://example.com/missing", HttpStatusCode.UnprocessableEntity, "pageUnreadable");
         await RefusedAsync(app.Client, concept, "https://169.254.169.254/latest", HttpStatusCode.BadRequest, "pageAddressInvalid");
@@ -224,10 +328,23 @@ public sealed class GivenPagesTests : IAsyncDisposable
         Assert.Equal((status, code), (response.StatusCode, (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()));
     }
 
-    private async Task<RunningApp> StartAsync()
+    /// <summary>What reads this HTML at any address.</summary>
+    private static GivenPages PagesOf(string html) => new(
+        new WebPages("test@example.com", new Site(_ => new(HttpStatusCode.OK) { Content = new StringContent(html, System.Text.Encoding.UTF8, "text/html") })),
+        NullLogger<GivenPages>.Instance);
+
+    private Task<RunningApp> StartAsync() => StartAsync(null, "--Sources:Pages:Scripted", "true");
+
+    private async Task<RunningApp> StartAsync(Action<IServiceCollection>? services, params string[] settings)
     {
         running = await RunningApp.StartAsync(
-            s => s.AddSingleton<ILoggerProvider>(logs), "--SignIn:Mode", "Links", "--SignIn:PublicUrl", "http://127.0.0.1", "--Sources:Pages:Scripted", "true");
+            s =>
+            {
+                s.AddSingleton<ILoggerProvider>(logs);
+                s.AddSingleton<ILanguageModel>(new Prompted(new ScriptedLanguageModel(), prompts));
+                services?.Invoke(s);
+            },
+            [.. settings, "--SignIn:Mode", "Links", "--SignIn:PublicUrl", "http://127.0.0.1"]);
         string token = logs.Newest("SetupLink")!.Split('#')[1];
         await JsonAsync(running.Client, HttpMethod.Post, "/api/invites/accept", new { token, name = "Ada", email = "ada@example.com" });
         return running;

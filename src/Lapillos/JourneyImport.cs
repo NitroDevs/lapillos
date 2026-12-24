@@ -96,9 +96,7 @@ public static partial class JourneyImport
             var grant = access.For(me);
             var (journey, lastRead) = Build(
                 Read(file), me.Id, DateTime.UtcNow, [.. sources.All.Select(s => s.Manifest.Id).Where(grant.MayUse)],
-                (id, key) => id == GivenPages.Id
-                    ? GivenPages.AddressOf(key) == key
-                    : sources.Find(id) is ISettingsLinkedSource linked && linked.MayLinkTo(key));
+                MayLink(sources));
             // In the app a Person reads their own journeys' personal Assets.
             await ReadReferencedAsync(journey, db, store, me.Id, personal: true, ct);
             await writer.ImportAsync(journey, lastRead);
@@ -113,6 +111,14 @@ public static partial class JourneyImport
             new ImportProblem($"This file is larger than {MaxBytes / 1024 / 1024} MB, the most a journey can be."),
             JourneyEndpoints.Json, statusCode: StatusCodes.Status413PayloadTooLarge);
     }
+
+    /// <summary>
+    /// Which links a whole journey's Passages keep: those this server's settings allow, and those to a page a reader gave,
+    /// on the public web.
+    /// </summary>
+    internal static Func<string, string?, bool> MayLink(SourceRegistry sources) => (id, key) => id == GivenPages.Id
+        ? key is not null && GivenPages.AddressOf(key) == key
+        : sources.Find(id) is ISettingsLinkedSource linked && linked.MayLinkTo(key);
 
     /// <summary>Reads at most <see cref="MaxBytes"/>, whatever the request said its length was.</summary>
     private static async Task<byte[]> ReadAsync(Stream body, CancellationToken ct)
@@ -704,7 +710,10 @@ public static partial class JourneyImport
         Require(pages.Count == 0 || part.Status == ExplorationStatus.Reading, $"The Concept \"{name}\" has pages, and isn't explored.");
         Require(pages.All(p => p?.Url is { } url && GivenPages.AddressOf(url) == url) && pages.DistinctBy(p => p.Url).Count() == pages.Count,
             $"The Concept \"{name}\" has a page whose address Lapillos can't use, or has it twice.");
-        return pages.Select(p => new LinkedPage(p.Url, Line(p.Title, Short, $"The title of a page of \"{name}\"", required: true), Utc(p.AddedAt))
+        // A page without a title of its own has its host as one, which may look like an address.
+        return pages.Select(p => new LinkedPage(
+            p.Url, p.Title == new Uri(p.Url).Host ? p.Title : Line(p.Title, GivenPages.MaxTitle, $"The title of a page of \"{name}\"", required: true),
+            Utc(p.AddedAt))
         {
             Reader = ReaderOf(p.Reader),
         });

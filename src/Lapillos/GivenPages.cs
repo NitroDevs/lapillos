@@ -40,7 +40,12 @@ public sealed partial class GivenPages(IWebPages? pages, ILogger<GivenPages> log
     public const string Id = "pages";
     /// <summary>The most pages read for one piece of writing.</summary>
     public const int MaxRead = 4;
-    private const int MaxTitle = 200;
+    /// <summary>The longest title one keeps.</summary>
+    public const int MaxTitle = 200;
+    /// <summary>The most Passages from one page, however short its parts are.</summary>
+    private const int MaxPassages = 20;
+    /// <summary>A part cut shorter than this says too little to cite.</summary>
+    private const int LeastExcerpt = 200;
 
     public static SourceManifest Manifest { get; } = new(
         Id, "Pages you gave", "web pages the reader gave", [], [Presentation.Prose], [], [],
@@ -52,6 +57,12 @@ public sealed partial class GivenPages(IWebPages? pages, ILogger<GivenPages> log
     };
 
     private readonly SemaphoreSlim fewAtATime = new(Manifest.Concurrency);
+
+    /// <summary>Whether this server reads such pages at all.</summary>
+    public bool IsOn => pages is not null;
+
+    /// <summary>Held while a page is added, so that two at once can't pass the most a Concept has, or be the same one.</summary>
+    public SemaphoreSlim Adding { get; } = new(1, 1);
 
     /// <summary>
     /// The address of a page on the public web, tidied, or nothing for any other: https (http is asked for over https), a
@@ -72,7 +83,13 @@ public sealed partial class GivenPages(IWebPages? pages, ILogger<GivenPages> log
 
     /// <summary>The addresses of pages in what a reader said, once each, in order.</summary>
     public static IReadOnlyList<string> AddressesIn(string message) =>
-        [.. WebAddress().Matches(message).Select(m => AddressOf(Trimmed(m.Value))).OfType<string>().Distinct(StringComparer.Ordinal)];
+        [.. Written(message).Select(AddressOf).OfType<string>().Distinct(StringComparer.Ordinal)];
+
+    /// <summary>The addresses in what a reader said that are never read, as they wrote them: ones that aren't of the public web.</summary>
+    public static IReadOnlyList<string> RefusedIn(string message) =>
+        [.. Written(message).Where(a => AddressOf(a) is null).Distinct(StringComparer.Ordinal)];
+
+    private static IEnumerable<string> Written(string message) => WebAddress().Matches(message).Select(m => Trimmed(m.Value));
 
     /// <summary>What a reader said, without the addresses in it: what to look for in the pages.</summary>
     public static string WithoutAddresses(string message) => WebAddress().Replace(message, " ").Trim();
@@ -101,17 +118,27 @@ public sealed partial class GivenPages(IWebPages? pages, ILogger<GivenPages> log
         foreach (var page in read)
         {
             int room = maxCharacters / read.Count;
+            // What the model is given with each Passage counts too, as a page may be all headings.
+            int Label(WebPageText.Part p) => page.Title.Length + (p.Heading?.Length ?? 0) + new Uri(page.Address).Host.Length;
             var chosen = new List<(WebPageText.Part Part, int Index)>();
             foreach (var part in page.Parts.Select((p, i) => (Part: p, Index: i))
                 .OrderByDescending(p => p.Index == 0)
                 .ThenByDescending(p => WikipediaClient.WordsOf($"{p.Part.Heading} {p.Part.Text}").Count(wanted.Contains))
                 .ThenBy(p => p.Index))
             {
-                if (part.Part.Text.Length <= room)
+                int length = part.Part.Text.Length + Label(part.Part);
+                if (chosen.Count < MaxPassages && length <= room)
                 {
                     chosen.Add(part);
-                    room -= part.Part.Text.Length;
+                    room -= length;
                 }
+            }
+
+            // Every part is longer than there is room for: the start of the page, cut short.
+            if (chosen.Count == 0 && room - Label(page.Parts[0]) - 1 is >= LeastExcerpt and var most)
+            {
+                string start = page.Parts[0].Text[..most];
+                chosen.Add((page.Parts[0] with { Text = $"{start[..(start.LastIndexOf(' ') is > 0 and var space ? space : most)]}…" }, 0));
             }
 
             int before = passages.Count;
@@ -287,14 +314,9 @@ public static class LinkedPageEndpoints
                 return Results.NotFound();
             }
 
-            if (concept.Pages.Find(p => p.Url == address) is { } known)
+            if (Settled(concept, address) is { } settled)
             {
-                return Results.Json(LinkedPageView.Of(known), JourneyEndpoints.Json);
-            }
-
-            if (concept.Pages.Count >= LinkedPage.Most)
-            {
-                return SignIn.Problem(StatusCodes.Status409Conflict, "pagesFull", $"A topic has at most {LinkedPage.Most} pages. Remove one first.");
+                return settled;
             }
 
             if (await given.TitleAsync(address, ct) is not { } title)
@@ -303,11 +325,31 @@ public static class LinkedPageEndpoints
                     "That page couldn't be read. It may be private, need a sign-in, refuse automated readers, or not be a web page.");
             }
 
-            var page = new LinkedPage(address, title, DateTime.UtcNow) { PersonId = me.Id, Reader = me.ReaderName };
-            concept.Pages.Add(page);
-            (await db.Journeys.SingleAsync(j => j.Id == id, ct)).Changed(page.AddedAt);
-            await db.SaveChangesAsync(ct);
-            return Results.Json(LinkedPageView.Of(page), JourneyEndpoints.Json, statusCode: StatusCodes.Status201Created);
+            // Reading took a while: look again at what the Concept has, one addition at a time.
+            await given.Adding.WaitAsync(ct);
+            try
+            {
+                db.ChangeTracker.Clear();
+                if (await FindAsync(db, id, conceptId, ct) is not { ExploredAt: not null } now)
+                {
+                    return Results.NotFound();
+                }
+
+                if (Settled(now, address) is { } meanwhile)
+                {
+                    return meanwhile;
+                }
+
+                var page = new LinkedPage(address, title, DateTime.UtcNow) { PersonId = me.Id, Reader = me.ReaderName };
+                now.Pages.Add(page);
+                (await db.Journeys.SingleAsync(j => j.Id == id, ct)).Changed(page.AddedAt);
+                await db.SaveChangesAsync(ct);
+                return Results.Json(LinkedPageView.Of(page), JourneyEndpoints.Json, statusCode: StatusCodes.Status201Created);
+            }
+            finally
+            {
+                given.Adding.Release();
+            }
         })
             .RequireJourney(JourneyAccess.Edit).LimitWriting();
 
@@ -324,6 +366,12 @@ public static class LinkedPageEndpoints
         })
             .RequireJourney(JourneyAccess.Edit);
     }
+
+    /// <summary>The answer when there is nothing to add: the Concept has the page, or has as many as it may.</summary>
+    private static IResult? Settled(Concept concept, string address) =>
+        concept.Pages.Find(p => p.Url == address) is { } known ? Results.Json(LinkedPageView.Of(known), JourneyEndpoints.Json)
+        : concept.Pages.Count < LinkedPage.Most ? null
+        : SignIn.Problem(StatusCodes.Status409Conflict, "pagesFull", $"A topic has at most {LinkedPage.Most} pages. Remove one first.");
 
     private static Task<Concept?> FindAsync(LapillosDb db, Guid journeyId, string conceptId, CancellationToken ct)
     {

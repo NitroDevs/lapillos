@@ -173,6 +173,20 @@ test("numbers run on from one Section to the next", () => {
   );
 });
 
+test("two pages with one title are two Sources, each with its own link", () => {
+  const from = (articleUrl, number) => ({
+    ...passage("example.com", number),
+    sourceId: "pages",
+    text: articleUrl,
+    articleUrl,
+  });
+  const [a, b] = ["https://example.com/a", "https://example.com/b"];
+  assert.deepEqual(
+    citedArticles([section("Off", [from(a, 1), from(b, 2)])]).map((x) => x.url),
+    [a, b],
+  );
+});
+
 test("Sources are listed by article, and a Passage cited by two Sections once", () => {
   const from = (title, number, text) => ({
     ...passage(title, number),

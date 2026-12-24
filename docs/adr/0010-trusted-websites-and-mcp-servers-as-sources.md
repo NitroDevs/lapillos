@@ -30,7 +30,9 @@ address in a Chat, or add it to a Concept. No admin's list covers those, so the 
 public addresses, checked at the moment of connecting and again for each redirect. The model still has no tool: the server
 finds the addresses in what the reader said, reads the pages, and hands over numbered Passages. So the model can't add a
 page itself when asked; a button below its reply does. Only a page's address is kept with a Concept, not a copy of its
-text, as it is someone else's. An agent's Passages still link only to the admin's sites.
+text, as it is someone else's. A Section
+an agent writes still links only to the admin's sites. A whole journey file it imports keeps its links to such pages, as
+Import in the app does, so that an export comes back whole.
 
 ## Considered
 

@@ -442,6 +442,8 @@ export interface ChatEntryView {
   model?: string | null;
   /** What a reply written from the journey's Sources cites, by the numbers in its text. Null without Sources. */
   passages?: PassageView[] | null;
+  /** The web pages a reader's message gave, whether or not they could be read. */
+  pages?: string[] | null;
 }
 
 /** A Person's own Chat at a Concept, which nobody else sees. */
