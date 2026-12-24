@@ -15,6 +15,12 @@ public static class AssetEndpoints
     /// <summary>What a form may hold besides its file: its title and the Concepts it is linked with.</summary>
     private const int FormMargin = 64 * 1024;
 
+    /// <summary>
+    /// The number an <see cref="IOException"/> has when code makes one itself, as the form's reader does for a form that ends
+    /// before its last boundary. One from the disk, where a form waits while it is read, has the system's own number.
+    /// </summary>
+    private const int FormCutShort = unchecked((int)0x80131620);
+
     public static void MapAssets(this IEndpointRouteBuilder app)
     {
         // Whether the reader's own new writing keeps its Inline Diagrams as Assets as it is written (issue 58). Off until
@@ -145,7 +151,9 @@ public static class AssetEndpoints
     private static async Task<IResult> UploadAsync(
         Guid id, HttpRequest request, JourneyWriter writer, CurrentPerson me, CancellationToken ct)
     {
-        if (!request.HasFormContentType)
+        // A form that doesn't say its boundary has no parts to read.
+        if (!request.HasFormContentType || !MediaTypeHeaderValue.TryParse(request.ContentType, out var type)
+            || HeaderUtilities.RemoveQuotes(type.Boundary).Length == 0)
         {
             return FileMissing();
         }
@@ -159,6 +167,10 @@ public static class AssetEndpoints
             || (e is BadHttpRequestException bad && bad.StatusCode == StatusCodes.Status413PayloadTooLarge))
         {
             return TooLarge();
+        }
+        catch (IOException e) when (e is not BadHttpRequestException && e.HResult == FormCutShort)
+        {
+            return FileMissing();
         }
 
         if (form.Files is not [{ Name: "file" } file])
