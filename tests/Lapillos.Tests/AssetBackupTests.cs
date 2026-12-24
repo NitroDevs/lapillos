@@ -280,7 +280,9 @@ public sealed class AssetBackupTests : IAsyncLifetime
         await PutBackAloneAsync(storage.Copies.Single().Value, "after");
 
         var restored = await StartAsync("after", bucket: true);
-        for (int i = 0; i < 100 && Directory.GetFiles(Path.Combine(work, "after"), "*", SearchOption.AllDirectories).Length < 3; i++)
+        var store = restored.Services.GetRequiredService<AssetStore>();
+        var named = await AssetFiles.NamedByAsync(Path.Combine(work, "after", "lapillos.db"), CancellationToken.None);
+        for (int i = 0; i < 200 && !named.All(f => store.Has(f.JourneyId, f.AssetId, f.Size)); i++)
         {
             await Task.Delay(50);
         }
