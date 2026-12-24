@@ -170,6 +170,7 @@ public sealed class PdfCheckTests
         { "a kid that isn't a reference", [$"<< /Type /Pages /Count 1 /Kids [{Page}] >>"] },
         { "a page that is cut short", [Tree(3), "<< /Type /Page /MediaBox [0 0"] },
         { "a page with a name of very many characters", [Tree(3), $"<< /Type /Page /{new string('n', 5_000)} 1 >>"] },
+        { "a page cut short before an object that would finish it", [Tree(3), "<< /Type /Page", ">>"] },
         { "no kids", ["<< /Type /Pages /Count 0 >>"] },
         { "kids that aren't an array", ["<< /Type /Pages /Count 1 /Kids 3 0 R >>", Page] },
         { "a page as the tree", [Page] },

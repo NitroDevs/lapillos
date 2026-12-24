@@ -166,7 +166,17 @@ public static class PdfCheck
     }
 
     /// <summary>An object stream's data, unpacked, and each of its objects' number and where in the data it starts.</summary>
-    private sealed record ObjectStream(byte[] Data, (long Number, long At)[] Objects);
+    private sealed record ObjectStream(byte[] Data, (long Number, long At)[] Objects)
+    {
+        private readonly long[] starts = [.. Objects.Select(o => o.At).Distinct().Order()];
+
+        /// <summary>Where the object that starts here ends: where the next one starts, or the end of the data.</summary>
+        public int EndOf(long at)
+        {
+            int next = Array.BinarySearch(starts, at) + 1;
+            return next < starts.Length && starts[next] < Data.Length ? (int)starts[next] : Data.Length;
+        }
+    }
 
     /// <summary>
     /// A PDF being followed: the objects its sections place, newest first, and the budgets that keep a small file from
@@ -450,10 +460,10 @@ public static class PdfCheck
                 return null;
             }
 
-            var reader = new Reader(stream.Data, (int)at, values);
-            object found = reader.Value(0);
-            Follow(reader.At - at);
-            return found;
+            // Only its own bytes, so that one cut short isn't finished by the next.
+            int end = stream.EndOf(at);
+            Follow(end - at);
+            return new Reader(stream.Data[(int)at..end], 0, values).Value(0);
         }
 
         /// <summary>An object standing alone in the file, read whole, to its end, or nothing when it isn't there.</summary>
