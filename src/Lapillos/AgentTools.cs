@@ -190,14 +190,16 @@ public static class AgentTools
     [McpServerTool(Name = "export_journey", ReadOnly = true, Idempotent = true)]
     [Description(
         "A whole journey as one file, in the shape get_schema gives, with its Assets: each Diagram whole, and each image or " +
-        "PDF as a reference whose bytes get_asset gives, so that the file stays small. Personal Assets only for the " +
-        "journey's owner through a token that includes personal text. forRepository leaves out personal text, who read " +
-        "it and every image and PDF, keeping public Diagrams, in a stable order, to commit with code as name.lapillos.json. " +
-        "A file larger than an import takes is refused, never cut short.")]
+        "PDF as a reference whose bytes get_asset gives, which only this server can follow. withFiles puts the bytes in the " +
+        "file instead, as the app's export does, to keep, edit or import anywhere: up to 20 MB, so ask for it only to save " +
+        "it. Personal Assets only for the journey's owner through a token that includes personal text. forRepository gives " +
+        "a file to commit with code as name.lapillos.json: public Assets with their bytes, in a stable order, without " +
+        "personal text or who read it. A file larger than an import takes is refused, never cut short.")]
     public static async Task<CallToolResult> ExportJourney(
-        IHttpContextAccessor accessor,
+        IHttpContextAccessor accessor, AssetStore store,
         [Description(Journey)] Guid journeyId,
-        [Description("A file to commit with a repository's code.")] bool forRepository = false,
+        [Description("A file to commit with a repository's code, which carries the bytes of public images and PDFs.")] bool forRepository = false,
+        [Description("Each image's and PDF's bytes in the file, in base64, instead of a reference.")] bool withFiles = false,
         CancellationToken ct = default)
     {
         var (http, me) = Caller(accessor);
@@ -211,19 +213,21 @@ public static class AgentTools
 
         // Only the owner has personal text in an export, and only through a token that includes it.
         bool personal = me.IncludesPersonal && found == JourneyAccess.Owner;
-        if (await JourneyExport.FindAsync(db, journeyId, me.Person.Id, DateTime.UtcNow, ct, personal, forRepository, assetReferences: true)
-            is not { } export)
+        if (await JourneyExport.FindAsync(
+            db, journeyId, me.Person.Id, DateTime.UtcNow, ct, personal, forRepository, store, assetReferences: !withFiles) is not { } export)
         {
             return NotFound();
         }
 
-        byte[] file = export.ToJson();
+        http.Response.RegisterForDispose(export);
+        await using var size = new CountingStream();
+        await export.WriteAsync(size, ct);
         // Whole or not at all: a file larger than an import takes is refused, never cut short.
-        return file.Length > JourneyImport.MaxBytes
+        return size.Written > JourneyImport.MaxBytes
             ? Refused(StatusCodes.Status413PayloadTooLarge, "exportTooLarge",
                 $"This journey's file would be larger than {JourneyImport.MaxBytes / 1024 / 1024} MB, the most an import takes, " +
-                "so it isn't given. Read it in parts with get_journey and read_concept.")
-            : new CallToolResult { Content = [new TextContentBlock { Text = System.Text.Encoding.UTF8.GetString(file) }] };
+                "so it isn't given. Read it in parts with get_journey, read_concept and get_asset.")
+            : new CallToolResult { Content = [new TextContentBlock { Text = AnswerFile.Of(http, export.WriteAsync) }] };
     }
 
     [McpServerTool(Name = "get_schema", ReadOnly = true, Idempotent = true)]

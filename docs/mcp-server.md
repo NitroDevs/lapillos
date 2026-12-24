@@ -121,7 +121,7 @@ Reading, with any token:
 | `get_journey` | `journeyId` | The map: Concepts, Connections, Cross-links, Bridges (with `toId` and `why` for one between two Concepts) and the lock, without text |
 | `read_concept` | `journeyId`, `conceptId`, `version` | A Concept's text, current or an earlier Version, with Section ids, writers and visibility |
 | `reading_now` | `journeyId`, `since` | Where the Person reads: their place and their Visits since a time, the last day by default |
-| `export_journey` | `journeyId`, `forRepository` | The whole journey as a file, with its Assets as [below](#assets-in-an-agents-export). `forRepository` gives the file to commit as `name.lapillos.json`. A file larger than an import takes (20 MB) is refused with `413` `exportTooLarge`, never cut short |
+| `export_journey` | `journeyId`, `forRepository`, `withFiles` | The whole journey as a file, with its Assets as [below](#assets-in-an-agents-export). `withFiles` puts each image's and PDF's bytes inside. `forRepository` gives the file to commit as `name.lapillos.json`. A file larger than an import takes (20 MB) is refused with `413` `exportTooLarge`, never cut short |
 | `get_schema` | | The journey JSON Schema, also at [journey.schema.json](journey.schema.json) |
 | `list_assets` | `journeyId`, `conceptId` | The journey's [Assets](using-the-app.md#assets), each with the Concepts it supports, or only those that support one Concept |
 | `get_asset` | `journeyId`, `assetId` | One Asset as JSON, then its file: an image as an image content block, a PDF as an embedded resource whose blob is the file in base64, `mimeType` `application/pdf`. A Diagram Asset is its Mermaid `text`, in the JSON, with nothing after it |
@@ -159,23 +159,29 @@ app's.
 
 ### Assets in an agent's export
 
-`export_journey` carries the Assets the export may hold, each with the Concepts it supports (issue 86):
+`export_journey` carries the Assets the export may hold, each with the Concepts it supports. [Who sees, copies, exports
+and imports an Asset](asset-rules.md) has the rules for the app and agents together, with examples.
 
 - **Diagrams** whole: their Mermaid `text` and where each was found, as the app's export carries them.
 - **Images and PDFs** by reference, not their bytes, which would fill an agent's context: `data` is null, and
   `reference` gives `journeyId`, `assetId`, `size`, `sha256` and `retrieve`, the tool that gives the bytes
-  (`get_asset`).
+  (`get_asset`). A reference works only on this server, while the original is there and unchanged.
+- **`withFiles`** puts each image's and PDF's bytes in `data`, in base64, instead of a reference: the same file as the
+  app's **Export journey**. It can be 20 MB, so it is for an agent that saves it to a file rather than reads it.
 - **Personal Assets** only for the journey's owner, through a token that includes personal text, as with personal text.
-  Anyone else, and a token without it, gets only public Assets.
-- **`forRepository`** keeps public Diagrams alone, in a stable order, with no reader's name: no image or PDF, file or
-  reference, and nothing personal.
+  Anyone else, and a token without it, gets only public Assets, with `withFiles` too.
+- **`forRepository`** gives the same file as the app's **Export for a repository**: public Assets alone, each image and
+  PDF with its bytes, in a stable order, with no reader's name and nothing personal.
+
+An answer with files inside is sent piece by piece, so the server never holds the file whole.
 
 `import_journey`, and Import in the app, take each image or PDF from `data` when the file carries it. Otherwise they read
 it from the journey and Asset its reference names, and only there: that journey must be one the Person may read, a
 personal Asset must be theirs, as that journey's owner (through a token with personal text, for an agent), and its bytes
 must still be those the reference gives, checked as any supplied file is. Nothing else is fetched. When any file can't be
-read, nothing is imported, and the answer names each one (`$.assets[n]`) and says to export from the app, whose file
-carries every file, or to give each its bytes in `data`.
+read, nothing is imported, and the answer names each one (`$.assets[n]`) and says to export from the app or with
+`withFiles`, whose file carries every file, or to give each its bytes in `data`. A file with its bytes inside is often too large for an agent to
+send, so import it in the app.
 
 Searching the Sources the app holds, with any token while `Mcp:Sources` is on. Without it they aren't listed, and
 calling one is refused with 403 `sourcesRefused`:

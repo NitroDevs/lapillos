@@ -213,6 +213,7 @@ public static class McpServer
             var person = CurrentPerson.Of(found.Person);
             CurrentPerson.Set(http, person);
             AgentCaller.Set(http, new(found.Token.Id, found.Token.Name, found.Token.Access, found.Token.IncludesPersonal, person));
+            AnswerFile.Use(http);
             await next(http);
         });
     }

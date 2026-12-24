@@ -622,18 +622,102 @@ public sealed class McpServerTests : IAsyncDisposable
         string shared = Text(await reader.CallToolAsync("export_journey", Args(new { journeyId = id })));
         Assert.Equal(2, JsonSerializer.Deserialize<JsonElement>(shared).GetProperty("assets").GetArrayLength());
 
-        // For a repository: public Diagrams alone, with no reader's name and no image or PDF, file or reference.
-        var repository = JsonSerializer.Deserialize<JsonElement>(Text(await owner.CallToolAsync("export_journey", Args(new { journeyId = id, forRepository = true }))));
-        var only = Assert.Single(repository.GetProperty("assets").EnumerateArray());
-        Assert.Equal(("Diagram", false, false), (only.GetProperty("kind").GetString(), only.TryGetProperty("reference", out _), only.TryGetProperty("reader", out _)));
-        // In a stable order: exported again unchanged, it is the same file.
+        // With files, the same file as the app's export, to the byte but for when it was made: each image and PDF inside, and
+        // no reference.
+        string withFiles = Text(await owner.CallToolAsync("export_journey", Args(new { journeyId = id, withFiles = true })));
+        Assert.Equal(Undated(await app.Client.GetStringAsync($"/api/journeys/{id}/export")), Undated(withFiles));
+        var carried = JsonSerializer.Deserialize<JsonElement>(withFiles).GetProperty("assets").EnumerateArray().ToDictionary(a => a.GetProperty("title").GetString()!);
+        Assert.Equal(3, carried.Count);
+        Assert.Equal(pdf, carried["Field notes"].GetProperty("data").GetBytesFromBase64());
+        Assert.False(carried["Field notes"].TryGetProperty("reference", out _));
+        Assert.Equal(Images.Png, carried["Night flow"].GetProperty("data").GetBytesFromBase64());
+
+        // Asking for the files widens nothing: the same Assets as without them, by whom it may.
+        foreach (var asking in new[] { plain, reader })
+        {
+            string theirs = Text(await asking.CallToolAsync("export_journey", Args(new { journeyId = id, withFiles = true })));
+            Assert.Equal(["Field notes", kept.GetProperty("title").GetString()], JsonSerializer.Deserialize<JsonElement>(theirs).GetProperty("assets").EnumerateArray().Select(a => a.GetProperty("title").GetString()));
+            Assert.DoesNotContain(Convert.ToBase64String(Images.Png), theirs, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>An export without when it was made, which is all that differs between two of an unchanged journey.</summary>
+    private static string Undated(string export)
+    {
+        string at = JsonSerializer.Deserialize<JsonElement>(export).GetProperty("exportedAt").GetRawText();
+        return export.Replace($"\"exportedAt\": {at}", "", StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_export_for_a_repository_is_the_same_file_from_the_app_and_an_agent_with_its_public_files_inside()
+    {
+        var app = await StartSignedInAsync();
+        var bea = await AddPersonAsync(app, "Bea", "bea@example.com");
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        await WriteSectionAsync(app, id, root, $"Lava flows.\n\n```mermaid\n{Flowchart}\n```\n");
+        var owner = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+        byte[] pdf = Pdfs.Compressed();
+        Json(await owner.CallToolAsync("add_image", Args(new { journeyId = id, title = "Kept to myself", data = Convert.ToBase64String(Images.Jpeg), conceptIds = new[] { root } })));
+        string image = Json(await owner.CallToolAsync("add_image", Args(new { journeyId = id, title = "Night flow", data = Convert.ToBase64String(Images.Png), conceptIds = new[] { root } })))
+            .GetProperty("id").GetString()!;
+        string document = Json(await owner.CallToolAsync("add_document", Args(new { journeyId = id, title = "Field notes", data = Convert.ToBase64String(pdf), conceptIds = new[] { root } })))
+            .GetProperty("id").GetString()!;
+        string diagram = Json(await owner.CallToolAsync("extract_diagrams", Args(new { journeyId = id, conceptId = root })))
+            .GetProperty("diagrams")[0].GetProperty("asset").GetProperty("id").GetString()!;
+        foreach (string shown in new[] { image, document, diagram })
+        {
+            (await app.Client.PutAsJsonAsync($"/api/journeys/{id}/assets/{shown}/visibility", new { visibility = "public" })).EnsureSuccessStatusCode();
+        }
+
+        string file = Text(await owner.CallToolAsync("export_journey", Args(new { journeyId = id, forRepository = true })));
+
+        var assets = JsonSerializer.Deserialize<JsonElement>(file).GetProperty("assets").EnumerateArray().ToList();
+        Assert.Equal(["Image", "Document", "Diagram"], assets.Select(a => a.GetProperty("kind").GetString()));
+        Assert.Equal([Images.Png, pdf, null], assets.Select(a => a.GetProperty("data").ValueKind == JsonValueKind.Null ? null : a.GetProperty("data").GetBytesFromBase64()));
+        Assert.All(assets, a => Assert.False(a.TryGetProperty("reference", out _) || a.TryGetProperty("reader", out _)));
+        // In a stable order: exported again unchanged, it is the same file, from the app too, and with files or not.
+        Assert.Equal(file, Text(await owner.CallToolAsync("export_journey", Args(new { journeyId = id, forRepository = true, withFiles = true }))));
+        Assert.Equal(file, await app.Client.GetStringAsync($"/api/journeys/{id}/export?for=repository"));
+
+        // Another Lapillos, which has never seen the journey, takes it with every file.
+        var other = await StartAsync();
+        var there = await ConnectAsync(other, await TokenAsync(other.Client, "write"));
+        string copy = Json(await there.CallToolAsync("import_journey", Args(new { journey = JsonSerializer.Deserialize<JsonElement>(file) }))).GetProperty("id").GetString()!;
+        var copied = (await GetJsonAsync(other.Client, $"/api/journeys/{copy}/assets")).EnumerateArray().ToList();
+        Assert.Equal(["Night flow", "Field notes"], copied.Take(2).Select(a => a.GetProperty("title").GetString()));
+        Assert.Equal(Images.Png, await other.Client.GetByteArrayAsync(copied[0].GetProperty("url").GetString()));
+        Assert.Equal(pdf, await other.Client.GetByteArrayAsync(copied[1].GetProperty("url").GetString()));
+
+        // Whoever may read the journey gets the same file, and nobody else any.
+        var reader = await ConnectAsync(app, await TokenAsync(bea, "read", includesPersonal: true));
+        Assert.Equal((404, "notFound"), Refusal(await reader.CallToolAsync("export_journey", Args(new { journeyId = id, forRepository = true }))));
+        await ShareAsync(app.Client, id, "read");
         Assert.Equal(
-            Text(await owner.CallToolAsync("export_journey", Args(new { journeyId = id, forRepository = true }))),
-            Text(await owner.CallToolAsync("export_journey", Args(new { journeyId = id, forRepository = true }))));
-        // The app's own download for a repository is as it was: its public PDF goes with the Diagram, carrying its file.
-        var download = await GetJsonAsync(app.Client, $"/api/journeys/{id}/export?for=repository");
-        var carried = download.GetProperty("assets").EnumerateArray().Single(a => a.GetProperty("title").GetString() == "Field notes");
-        Assert.Equal((Convert.ToBase64String(pdf), false), (carried.GetProperty("data").GetString(), carried.TryGetProperty("reference", out _)));
+            await app.Client.GetStringAsync($"/api/journeys/{id}/export?for=repository"),
+            Text(await reader.CallToolAsync("export_journey", Args(new { journeyId = id, forRepository = true }))));
+    }
+
+    [Fact]
+    public async Task An_export_with_files_restores_what_was_deleted_since_and_carries_the_largest_file_whole()
+    {
+        var app = await StartAsync();
+        var (id, _) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        var writer = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+        byte[] largest = Pdfs.OfSize(AssetLimits.MaxBytes);
+        string document = Json(await writer.CallToolAsync("add_document", Args(new { journeyId = id, title = "Survey", data = Convert.ToBase64String(largest) })))
+            .GetProperty("id").GetString()!;
+        string references = Text(await writer.CallToolAsync("export_journey", Args(new { journeyId = id })));
+        string snapshot = Text(await writer.CallToolAsync("export_journey", Args(new { journeyId = id, withFiles = true })));
+        Assert.True(references.Length < 100_000);
+        (await app.Client.DeleteAsync($"/api/journeys/{id}/assets/{document}")).EnsureSuccessStatusCode();
+
+        Assert.Equal((400, "journeyInvalid"), Refusal(await writer.CallToolAsync("import_journey", Args(new { journey = JsonSerializer.Deserialize<JsonElement>(references) }))));
+        var restored = await app.Client.PostAsync("/api/journeys/import", new StringContent(snapshot));
+
+        restored.EnsureSuccessStatusCode();
+        string copy = (await restored.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+        var asset = Assert.Single((await GetJsonAsync(app.Client, $"/api/journeys/{copy}/assets")).EnumerateArray());
+        Assert.Equal(largest, await app.Client.GetByteArrayAsync(asset.GetProperty("url").GetString()));
     }
 
     [Fact]
