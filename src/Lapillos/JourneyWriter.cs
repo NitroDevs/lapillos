@@ -477,6 +477,7 @@ public partial class JourneyWriter(
         int? before = null;
         int? far = null;
         bool fromDocuments = false;
+        using var starting = new Starting(_writing);
         bool found = await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
         {
             var expected = kind == RequestKind.Explore ? ExplorationStatus.Unexplored : ExplorationStatus.Reading;
@@ -524,7 +525,7 @@ public partial class JourneyWriter(
                     return;
                 }
             }
-            _writing[concept.Id] = kind;
+            starting.Mark(concept.Id, kind);
             request = journey.RequestFor(concept, kind, question, part, highlight, chosen);
             before = BeforeOf(concept, request);
             far = FarOf(journey, concept, request);
@@ -566,6 +567,7 @@ public partial class JourneyWriter(
         else if (request is not null)
         {
             work.Run(() => WriteAsync(journeyId, personId, conceptId, request, section, start, reader, events.Writer));
+            starting.Started();
         }
         else
         {
@@ -763,6 +765,7 @@ public partial class JourneyWriter(
         int? far = null;
         List<EarlierSection> earlier = [];
         (string Name, string Summary) was = default;
+        using var starting = new Starting(_writing);
         bool found = await ChangeAsync(journeyId, personId, conceptId, async (db, journey, concept) =>
         {
             if (concept.Status != ExplorationStatus.Reading || _writing.ContainsKey(concept.Id))
@@ -770,7 +773,7 @@ public partial class JourneyWriter(
                 return;
             }
 
-            _writing[concept.Id] = RequestKind.Refresh;
+            starting.Mark(concept.Id, RequestKind.Refresh);
             basis = journey.RequestFor(concept, RequestKind.Refresh);
             before = BeforeOf(concept, basis);
             far = FarOf(journey, concept, basis);
@@ -807,7 +810,34 @@ public partial class JourneyWriter(
 
         var events = Channel.CreateUnbounded<JourneyEvent>();
         work.Run(() => RewriteAsync(journeyId, personId, conceptId, basis, earlier, was, events.Writer));
+        starting.Started();
         return new(true, events.Reader);
+    }
+
+    /// <summary>
+    /// Marks a Concept as being written while its writing is prepared, and frees it again if that fails before the writing
+    /// starts, as when the disk is full. Otherwise nothing could be asked of it until the server started again.
+    /// </summary>
+    private sealed class Starting(ConcurrentDictionary<int, RequestKind> writing) : IDisposable
+    {
+        private int? _marked;
+
+        public void Mark(int conceptId, RequestKind kind)
+        {
+            writing[conceptId] = kind;
+            _marked = conceptId;
+        }
+
+        /// <summary>Once the writing runs, it frees the Concept itself.</summary>
+        public void Started() => _marked = null;
+
+        public void Dispose()
+        {
+            if (_marked is { } conceptId)
+            {
+                writing.TryRemove(conceptId, out _);
+            }
+        }
     }
 
     /// <summary>A Section as it was when writing it afresh began.</summary>
