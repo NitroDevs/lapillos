@@ -607,6 +607,8 @@ costs, People, invites and copied sign-in links, and the server's settings once 
 starting a journey, can't browse them, and a journey they start can't use them, unless `Sources:{id}:Everyone` is
 `true`. Public Sources (Wikipedia, Kentico's documentation, public GitHub repositories) are everyone's. A reader asking
 at a shared journey that uses a personal Source writes without it: the Section records that Source as `Off` for them.
+A PDF kept with a journey is no such Source: whoever may change the journey may
+[ask a question of it](using-the-app.md#citing-a-pdf), as they may open it.
 
 ## Writing limits
 
@@ -631,7 +633,7 @@ limit, in slice 4. The 429 says which limit was reached, as `code`: `personLimit
   deletes the token, and the address answers 404 from then on; turning it on again makes a new one.
 - **What it shows**: the map of explored Concepts, their current text, Connections and Cross-links, and Wikimedia
   images. A Passage from a personal Source shows its title with no text, as in an export without personal text, and an
-  anchor on a personal item is left out. Concepts show no Reader names, which are People's names or emails. No Versions,
+  anchor on a personal item is left out. One from a PDF the journey keeps doesn't show its title either. Concepts show no Reader names, which are People's names or emails. No Versions,
   Replay, costs or export.
 - **No AI.** The public api has only `GET` routes, and none of them reaches the language model.
 - **Web app.** `/p/{token}` is a page of the web app, which reads the token from the address. In Links mode the web app's

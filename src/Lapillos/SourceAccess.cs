@@ -14,11 +14,13 @@ public sealed record SourceGrant(bool All, IReadOnlySet<string> Everyone)
 
     /// <summary>Whether the Source may be used at all. A Source this build doesn't know is taken to be personal.</summary>
     public bool MayUse(string? sourceId) =>
-        All || (sourceId is not null && (Everyone.Contains(sourceId) || SourceCatalog.Find(sourceId)?.Data.Kind == DataKind.Public));
+        All || (sourceId is not null && (Everyone.Contains(sourceId)
+            || SourceCatalog.Find(sourceId) is { Data.Kind: DataKind.Public } or { HeldByJourney: true }));
 
     /// <summary>Whether an item of the Source, or a Passage with that item key, may be used.</summary>
     public bool MayUseItem(string? sourceId, string? itemKey) =>
-        All || (MayUse(sourceId) && (Everyone.Contains(sourceId!) || !SourceCatalog.IsPersonal(sourceId, itemKey)));
+        All || (MayUse(sourceId) && (Everyone.Contains(sourceId!) || SourceCatalog.Find(sourceId)?.HeldByJourney == true
+            || !SourceCatalog.IsPersonal(sourceId, itemKey)));
 }
 
 /// <summary>Reads <c>Sources:{id}:Everyone</c> for each Source, and gives each Person their <see cref="SourceGrant"/>.</summary>

@@ -31,6 +31,8 @@
     <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
     <PackageVersion Include="ModelContextProtocol.Core" Version="2.4.1" />
     <PackageVersion Include="OpenAI" Version="2.15.0" />
+    <!-- Reads the text of supplied PDFs, in a process of its own (docs/adr/0026). -->
+    <PackageVersion Include="PdfPig" Version="0.1.16" />
   </ItemGroup>
 
   <!-- Aspire's AppHost. -->

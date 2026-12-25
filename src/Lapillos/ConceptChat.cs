@@ -440,6 +440,7 @@ public partial class ConceptChat(
     /// </summary>
     /// <param name="reader">Who chatted, named on the topic if it is new.</param>
     /// <exception cref="LanguageModelException">The AI failed, or named no topic the map can take.</exception>
+    /// <exception cref="PersonalAnswerException">The reply may repeat a personal answer from a PDF, and isn't the owner's.</exception>
     public async Task<ChatTopicView?> AddTopicAsync(
         Guid journeyId, Guid personId, int conceptId, int entryId, string words, string? reader, CancellationToken ct)
     {
@@ -461,7 +462,13 @@ public partial class ConceptChat(
         }
 
         var explored = journey.Concepts.Where(c => c.ExploredAt is not null).ToList();
-        var (named, under) = explored.FirstOrDefault(c => c.NameKey == Concept.KeyOf(words)) is { } known
+        var known = explored.Find(c => c.NameKey == Concept.KeyOf(words));
+        if (known is null && journey.OwnerId != personId && MayRepeatPersonalAnswer(concept, entry))
+        {
+            throw new PersonalAnswerException();
+        }
+
+        var (named, under) = known is not null
             ? (new RelatedTopic(known.Name, ""), concept)
             : await PlaceAsync(journey, concept, explored, entry, words, personId, ct);
         if (string.Equals(named.Name.Trim(), under.Name.Trim(), StringComparison.OrdinalIgnoreCase))
@@ -602,6 +609,14 @@ public partial class ConceptChat(
             await RecordAsync(personId, journey.Id, concept.Id, used, RequestKind.ChatTopic);
         }
     }
+
+    /// <summary>
+    /// Whether a reply was written after an answer from the journey's PDFs that is still personal, in this Version of the
+    /// text or an earlier one, as a Chat is given it. The reply doesn't say what it drew on, so one that didn't repeat it
+    /// counts too.
+    /// </summary>
+    private static bool MayRepeatPersonalAnswer(Concept concept, ChatEntry reply) =>
+        concept.Sections.Concat(concept.EarlierSections).Any(s => s.IsPersonalFromDocuments && s.WrittenAt <= reply.At);
 
     /// <summary>Asks the model what the words name, and where on the map it fits.</summary>
     private async Task<(RelatedTopic Named, Concept Under)> PlaceAsync(
@@ -884,6 +899,10 @@ public static class ChatEndpoints
                     is { } made
                     ? Results.Json(made, JourneyEndpoints.Json)
                     : Results.NotFound();
+            }
+            catch (PersonalAnswerException)
+            {
+                return SignIn.Problem(StatusCodes.Status409Conflict, DocumentCodes.Personal, DocumentCodes.PersonalMessage);
             }
             catch (LanguageModelException e)
             {

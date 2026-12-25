@@ -47,6 +47,11 @@ offered them, can't browse them, and a journey they write from doesn't use them.
 `Sources:git:Everyone`. Public
 Sources are everyone's. See [Sign-in and sharing](sign-in-and-sharing.md#who-may-do-what).
 
+A PDF kept with a journey can be cited too, when a reader chooses it for a question. It belongs to the journey, not to
+the server, so it isn't in this list or on the start page: see [Citing a PDF](using-the-app.md#citing-a-pdf). Its Passages
+have the source id `documents`, the PDF's title, `Heading` "Page 3", `Locator` `p3` and as `ItemKey` the Asset's id, and are
+always personal.
+
 ## Wikipedia
 
 Tick **Use Wikipedia** when starting a journey to have its text written from Wikipedia. It is off by default. Before

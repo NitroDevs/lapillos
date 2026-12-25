@@ -316,7 +316,8 @@ An Asset is material kept with a journey that can support any number of its Conc
 0024](adr/0024-diagrams-and-journey-assets.md)). An Asset can be a [Diagram](#diagram-assets) or an image or PDF supplied by a reader or an agent
 through the [MCP server](mcp-server.md). Images can be JPEG, PNG, GIF or WebP up to 5 MB. Unlike a Section's picture, which
 stays on Wikimedia, its file is kept on the server, beside the database, as in
-[Where the journeys are kept](hosting-at-home.md#where-the-journeys-are-kept), and is never sent to the AI.
+[Where the journeys are kept](hosting-at-home.md#where-the-journeys-are-kept), and is never sent to the AI. The words of a PDF
+are, only when a question is [asked of it](#citing-a-pdf).
 
 Choose **Show Assets** on a Concept card to see its images, PDFs and Diagrams. **Whole journey** also shows Assets linked to other
 Concepts and those with no links left. Choose an Asset to see its title, who supplied it when known and which
@@ -400,12 +401,50 @@ A reader or an agent can keep a PDF with a journey as a Document Asset (issue 92
 Assets and 12 MB a journey keeps. The server takes it for what its bytes are, whatever its name or type says: it
 follows the PDF from its end through its cross-reference sections to its catalogue and every page its page tree lists,
 and refuses one that is damaged, cut short or missing a page (`documentInvalid`) or encrypted (`documentEncrypted`). A page
-is checked only to be there: what is on it isn't read. A 5 MB PDF of thousands of pages is within the check's limits, which
+is checked only to be there: what is on it isn't read then. A 5 MB PDF of thousands of pages is within the check's limits, which
 stop a file made to take the server long. It keeps the file exactly as supplied, beside images,
-and never draws it, reads its text or sends it to the AI. Like any Asset it starts personal, links with any number of
+and never draws it. It reads its text only when a question is asked of it or an agent searches it, as
+[below](#citing-a-pdf). Like any Asset it starts personal, links with any number of
 Concepts, shows on a public link only once the owner makes it public, and goes in and out of exports as its own bytes.
 It is answered with `kind` `Document`, `mediaType` `application/pdf`, `width` and `height` 0, and its `size` in bytes,
-and its file is sent as a PDF, inline. The app's way to add one is issue 59.
+and its file is sent as a PDF, inline.
+
+### Citing a PDF
+
+A question at a Concept can be answered from up to three of the journey's PDFs, chosen for that question (issue 60, [ADR
+0026](adr/0026-cited-answers-from-a-journeys-pdfs.md)). The answer cites them like any Source, each citation with its
+page. The server and agents have this now. The app's way to choose one is to come.
+
+- **Choosing.** Any PDF the journey keeps, whether or not it is linked with the Concept, by anyone who may change the
+  journey. Nothing else is written from a PDF: supplying or linking one still spends nothing.
+- **What the AI is given.** The start of each PDF and the parts that share most words with the question, not the whole
+  file, up to about 24,000 characters, or half of that when the journey also uses Sources. It is told they are parts, and
+  to say when they don't answer.
+- **The page** is counted from the first, as a PDF viewer counts, which may not be the number printed on it.
+- **Personal at first.** The answer starts personal, even when the PDF is public: it is left out of a public link and of
+  an export without personal text until the journey's owner makes it public. Its citations then show there as "A PDF kept
+  with this journey", without the PDF's title, page or words. "Tell me more" and later questions aren't given a personal
+  answer to go on from, unless they are asked of a PDF too. A [Chat](#chatting-about-a-concept), which only you see, is.
+- **Topics.** While an answer from a PDF is personal, only the journey's owner can explore it as its own topic or highlight
+  words in it, as the map shows a name taken from it. The same goes for making a topic from a reply in a Chat at that
+  Concept written after the answer was, as the Chat is told what it says.
+- **Written afresh**, such an answer is written from the PDFs it cites, and is personal again, as its owner has yet to
+  read the new text. Where the PDF has been deleted or can't be read now, it is written without it, and is still personal.
+- **A deleted PDF** leaves the answers that cite it as they are, with the words they cite.
+- **No text to read.** A scan is pictures of pages, perhaps with page numbers put on. The question is refused before anything is written or spent, and
+  the message says why. The PDF stays with the journey, to open and link. Lapillos doesn't read words from pictures.
+- **Limits.** The first 500 pages or a million characters of a PDF are read, one PDF at a time. One that couldn't be read
+  is tried again after 5 minutes.
+
+| Request | What it does |
+| --- | --- |
+| `POST /api/journeys/{id}/concepts/{conceptId}/question` | Takes `documents`, the PDFs' Asset ids, beside `question`. Refused, with `code` and a `message` for the reader, before anything is written: `400` `documentsTooMany`, `404` `documentNotFound`, `422` `documentNoText` or `documentUnreadable`, `503` `documentBusy` |
+| `POST /api/journeys/{id}/concepts/{conceptId}/ownTopic`, `…/highlight` and `…/chat/topic` | Refused with `409` `documentPersonal` and a `message` for anyone but the owner, at a personal answer from a PDF or a Chat told of one |
+| `GET /api/journeys/{id}/assets/{assetId}/text` | Whether a PDF can be cited: `{ citable, pages, pagesRead }`, with `code` and `message` as above when it can't. `pagesRead` is fewer than `pages` for a very long one. The first time takes a second or two. For anyone who may change the journey |
+
+A Passage from a PDF has `sourceId` `documents`, the PDF's title, `heading` such as "Page 3", and its `assetId` and `page`,
+for a link to the file at `#page=3`. Neither is there where its text is kept back. The Asset may have been deleted
+since. The `textComplete` event gives the new Section's `visibility`.
 
 ### Diagram Assets
 

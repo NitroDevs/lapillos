@@ -52,7 +52,8 @@ public record SharingRequest([property: JsonConverter(typeof(CamelCaseEnum<Shari
 
 /// <summary>Whose journeys the library lists: the Person's own, or other People's journeys shared with everyone.</summary>
 public enum Whose { Mine, Shared }
-public record QuestionRequest(string? Question);
+/// <param name="Documents">The PDFs kept with the journey to answer from, by their Assets' ids: at most three.</param>
+public record QuestionRequest(string? Question, IReadOnlyList<Guid>? Documents = null);
 public record OwnTopicRequest(int Section);
 /// <param name="Section">The position of the Section that holds it.</param>
 /// <param name="Start">Where in that Section it starts, as <see cref="Highlight.Start"/> counts.</param>
@@ -147,12 +148,19 @@ public record TopicView(string Id, string Name);
 /// True on a public link for a Passage from the owner's own Sources, such as their Zotero library: its title shows, and its
 /// <paramref name="Text"/> is empty.
 /// </param>
+/// <param name="AssetId">
+/// For a Passage from a PDF kept with the journey, the Asset it is from, which may have been deleted since. Left out of
+/// every other, and where its text is kept back.
+/// </param>
+/// <param name="Page">The page of that PDF it is on, from 1, as a PDF viewer counts them.</param>
 public record PassageView(
     int Number, string Title, string? Heading, string Text, string? ArticleUrl, string? RevisionUrl, string? Licence,
     string Source = "Wikipedia", string? Reference = null, string? CitationKey = null, string SourceId = WikipediaSource.Id,
     Presentation Presentation = Presentation.Prose, string? Link = null, string? Byline = null, string? Handle = null,
     string? Locator = null, bool TextKeptBack = false,
-    [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility Visibility = Visibility.Public);
+    [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility Visibility = Visibility.Public,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? AssetId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Page = null);
 
 /// <summary>What the browser hears while a Concept is being written.</summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
@@ -180,10 +188,12 @@ public record WritingEvent(string Chunk) : JourneyEvent;
 public record PicturedEvent(AssetView Asset) : JourneyEvent;
 /// <summary>The text is whole and saved, with the Passages it cites. Without an Asset, one sent before doesn't fit.</summary>
 /// <param name="Media">Sound, film and documents that go with it. Null when there are none.</param>
+/// <param name="Visibility">Personal for text written from PDFs kept with the journey, until its owner makes it public.</param>
 public record WrittenEvent(
     DateTime WrittenAt, SourceUse Wikipedia, IReadOnlyList<PassageView> Passages, AssetView? Asset,
     SourceUse Zotero = SourceUse.Off, string? Model = null, string? Provider = null, IReadOnlyList<SectionSource>? Sources = null,
-    IReadOnlyList<AssetView>? Media = null)
+    IReadOnlyList<AssetView>? Media = null,
+    [property: JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility Visibility = Visibility.Public)
     : JourneyEvent;
 public record ConnectedEvent(
     string Summary, IReadOnlyList<ConceptView> Concepts, IReadOnlyList<CrossLinkView> CrossLinks) : JourneyEvent;
@@ -311,7 +321,30 @@ public static class View
         return new(
             p.Number, p.Title, p.Heading, p.Text, wikipedia ? WikipediaClient.ArticleUrl(p.Title) : link, wikipedia ? link : null,
             wikipedia ? WikipediaClient.Licence : null, SourceCatalog.LegacyNameOf(p.SourceId), p.Byline, p.Handle, p.SourceId,
-            p.Presentation, link, p.Byline, p.Handle, p.Locator, Visibility: p.Visibility);
+            p.Presentation, link, p.Byline, p.Handle, p.Locator, Visibility: p.Visibility,
+            AssetId: SuppliedDocuments.AssetOf(p), Page: SuppliedDocuments.PageOf(p));
+    }
+
+    /// <summary>
+    /// A Passage whose text is kept back: it says what it is from, except for a PDF kept with the journey, whose title is
+    /// the Asset's own, and is no more shown than a personal Asset is.
+    /// </summary>
+    public static PassageView KeptBack(Passage p)
+    {
+        var view = Of(p) with { Text = "", TextKeptBack = true };
+        return p.SourceId != SuppliedDocuments.Id ? view : view with
+        {
+            Title = SuppliedDocuments.KeptBackTitle,
+            Heading = null,
+            Locator = null,
+            // This server gives a PDF's neither, but an agent or an imported file may.
+            Byline = null,
+            Handle = null,
+            Reference = null,
+            CitationKey = null,
+            AssetId = null,
+            Page = null,
+        };
     }
 }
 
@@ -623,18 +656,25 @@ public static class JourneyEndpoints
 
         journeys.MapPost("{id:guid}/concepts/{conceptId}/question", async (
             Guid id, string conceptId, QuestionRequest request, JourneyWriter writer, HttpResponse response, CancellationToken ct,
-            CurrentPerson me, SourceAccess access) =>
+            CurrentPerson me, SourceAccess access, LapillosDb db, DocumentTexts texts) =>
         {
             string question = OnOneLine(request.Question);
             if (question.Length is 0 or > MaxQuestion)
             {
                 response.StatusCode = StatusCodes.Status400BadRequest;
+                return;
             }
-            else
+
+            // The PDFs chosen are read first, so that one that can't be cited is said so, and nothing is written or spent.
+            var (chosen, refused) = await ChosenAsync(db, texts, id, request.Documents ?? [], ct);
+            if (refused is { } problem)
             {
-                await StreamAsync(await writer.AskAsync(
-                id, me.Id, IdOf(conceptId), RequestKind.Question, question, grant: access.For(me)), response, ct);
+                await SignIn.RefuseAsync(response.HttpContext, problem.Status, problem.Code, problem.Message);
+                return;
             }
+
+            await StreamAsync(await writer.AskAsync(
+                id, me.Id, IdOf(conceptId), RequestKind.Question, question, grant: access.For(me), chosen: chosen), response, ct);
         }).RequireJourney(JourneyAccess.Edit).LimitWriting();
 
         journeys.MapPost("{id:guid}/concepts/{conceptId}/ownTopic", async (
@@ -688,9 +728,51 @@ public static class JourneyEndpoints
             .RequireJourney(JourneyAccess.Edit).LimitWriting();
     }
 
+    /// <summary>
+    /// The text of the PDFs a reader chose among the journey's Assets, once each and in order, or why they can't be cited.
+    /// The caller checks that the Person may change the journey, which lets them open every Asset it keeps.
+    /// </summary>
+    private static async Task<(IReadOnlyList<DocumentText> Chosen, (int Status, string Code, string Message)? Refused)> ChosenAsync(
+        LapillosDb db, DocumentTexts texts, Guid journeyId, IReadOnlyList<Guid> ids, CancellationToken ct)
+    {
+        var wanted = ids.Distinct().ToList();
+        if (wanted.Count > SuppliedDocuments.MostChosen)
+        {
+            return ([], (StatusCodes.Status400BadRequest, DocumentCodes.TooMany,
+                $"Choose at most {SuppliedDocuments.MostChosen} PDFs for one question."));
+        }
+
+        var found = await db.Assets.AsNoTracking()
+            .Where(a => a.JourneyId == journeyId && a.Kind == AssetKind.Document && wanted.Contains(a.Id)).ToDictionaryAsync(a => a.Id, ct);
+        if (found.Count < wanted.Count)
+        {
+            return ([], (StatusCodes.Status404NotFound, DocumentCodes.NotFound, "This journey keeps no such PDF. It may have been deleted."));
+        }
+
+        List<DocumentText> chosen = [];
+        foreach (var asset in wanted.Select(id => found[id]))
+        {
+            var reading = await texts.ReadAsync(asset, ct);
+            if (reading.Problem is { } problem)
+            {
+                return ([], (DocumentCodes.StatusOf(problem), DocumentCodes.Of(problem), DocumentCodes.MessageOf(problem, asset.Title)));
+            }
+
+            chosen.Add(reading.Text!);
+        }
+
+        return (chosen, null);
+    }
+
     /// <summary>Streams one JSON event per line: 404 when nothing was found, and 409 when it can't be answered now.</summary>
     internal static async Task StreamAsync(JourneyWriter.Answer answer, HttpResponse response, CancellationToken ct)
     {
+        if (answer.FromDocuments)
+        {
+            await SignIn.RefuseAsync(response.HttpContext, StatusCodes.Status409Conflict, DocumentCodes.Personal, DocumentCodes.PersonalMessage);
+            return;
+        }
+
         if (answer.Events is null)
         {
             response.StatusCode = answer.Found ? StatusCodes.Status409Conflict : StatusCodes.Status404NotFound;

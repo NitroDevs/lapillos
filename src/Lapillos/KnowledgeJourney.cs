@@ -437,14 +437,21 @@ public partial class KnowledgeJourney
     /// <param name="question">What the reader asks, for <see cref="RequestKind.Question"/>.</param>
     /// <param name="section">The one Section that matters, for <see cref="RequestKind.OwnTopic"/>.</param>
     /// <param name="highlight">What the reader highlighted, for <see cref="RequestKind.Highlight"/>.</param>
+    /// <param name="documents">The PDFs kept with the journey to answer a Question from.</param>
+    /// <remarks>
+    /// Text written from the journey's PDFs is left out while it is personal, unless what is asked for stays personal too, as
+    /// a Chat and another answer from PDFs do: what is written otherwise is public, and could repeat it.
+    /// </remarks>
     public ConceptRequest RequestFor(
-        Concept concept, RequestKind kind, string? question = null, Section? section = null, string? highlight = null) => new(
+        Concept concept, RequestKind kind, string? question = null, Section? section = null, string? highlight = null,
+        IReadOnlyList<DocumentText>? documents = null) => new(
         kind,
         concept.Name,
         [.. PathTo(concept)],
         [.. Concepts.Where(c => c != concept && c.Status != ExplorationStatus.Unexplored).Select(c => c.Name)],
         [.. ChildrenOf(concept).Select(c => c.Name)],
-        section?.Text ?? string.Join("\n\n", concept.Sections.Select(s => s.Text)),
+        section?.Text ?? string.Join("\n\n", concept.Sections
+            .Where(s => kind == RequestKind.Chat || documents is { Count: > 0 } || !s.IsPersonalFromDocuments).Select(s => s.Text)),
         Sources,
         question,
         highlight,
@@ -453,7 +460,8 @@ public partial class KnowledgeJourney
         Goal: Goal,
         Bridge: kind is RequestKind.Explore or RequestKind.Refresh ? NeighboursOf(concept) : null,
         // The newest first, as only so many are read.
-        Pages: concept.Pages.Count == 0 ? null : [.. concept.Pages.OrderByDescending(p => p.AddedAt).Select(p => p.Url)]);
+        Pages: concept.Pages.Count == 0 ? null : [.. concept.Pages.OrderByDescending(p => p.AddedAt).Select(p => p.Url)],
+        Documents: documents);
 
     /// <summary>
     /// The pages one Section of a Concept is written afresh from: the Concept's own, then those added to the topics that
@@ -946,6 +954,12 @@ public class Section(int position, string text, string model, DateTime writtenAt
     /// <summary>Personal keeps it off a public link, with its Passages.</summary>
     public Visibility Visibility { get; set; }
 
+    /// <summary>Whether it was written from PDFs kept with the journey, whether or not its text cites them.</summary>
+    public bool DrawsOnDocuments => Sources.Exists(s => s.SourceId == SuppliedDocuments.Id);
+
+    /// <summary>Whether it was written from the journey's PDFs, and its owner hasn't made it public.</summary>
+    public bool IsPersonalFromDocuments => Visibility == Visibility.Personal && DrawsOnDocuments;
+
     /// <summary>
     /// The Section of the Concept's earlier text that this one is, carried unchanged into a new Version beside one written
     /// again (issue 91), so that what was kept from it, such as a Diagram, is found from this one too. Empty for text
@@ -1137,6 +1151,17 @@ public class Passage(int number, string title, string? heading, string text, str
     {
         SourceId = SourceId,
         ItemKey = ItemKey,
+        Byline = Byline,
+        Handle = Handle,
+        Presentation = Presentation,
+        Visibility = Visibility,
+    };
+
+    /// <summary>The same Passage of an item known by another key, as a journey's own PDF is once imported.</summary>
+    public Passage Keyed(string? itemKey) => new(Number, Title, Heading, Text, Locator, RetrievedAt)
+    {
+        SourceId = SourceId,
+        ItemKey = itemKey,
         Byline = Byline,
         Handle = Handle,
         Presentation = Presentation,

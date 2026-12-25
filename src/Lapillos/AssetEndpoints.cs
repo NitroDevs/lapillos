@@ -73,6 +73,23 @@ public static class AssetEndpoints
                 : Results.NotFound())
             .RequireJourney(JourneyAccess.Read);
 
+        // Whether a PDF has text to cite, for the app to say before a Question is asked of it. Reading it takes the server a
+        // moment the first time, and calls no AI.
+        journeys.MapGet("{id:guid}/assets/{assetId:guid}/text", async (
+            Guid id, Guid assetId, LapillosDb db, DocumentTexts texts, CancellationToken ct) =>
+        {
+            if (await db.Assets.AsNoTracking().SingleOrDefaultAsync(
+                a => a.Id == assetId && a.JourneyId == id && a.Kind == AssetKind.Document, ct) is not { } asset)
+            {
+                return Results.NotFound();
+            }
+
+            var view = DocumentTextView.Of(await texts.ReadAsync(asset, ct), asset.Title);
+            return view.Code == DocumentCodes.Busy
+                ? SignIn.Problem(StatusCodes.Status503ServiceUnavailable, view.Code, view.Message!)
+                : Results.Json(view, JourneyEndpoints.Json);
+        }).RequireJourney(JourneyAccess.Edit);
+
         // Supplies an image or a PDF, as multipart/form-data: file, and optionally title and any number of concept. What it
         // is comes from its bytes, never its name or the type the browser gave. It starts personal.
         journeys.MapPost("{id:guid}/assets", UploadAsync)

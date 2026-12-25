@@ -377,7 +377,7 @@ public static class PublicLinks
         return view with
         {
             Passages = [.. s.Passages.OrderBy(p => p.Number).Select(p => p.KeptBack()
-                ? View.Of(p) with { Text = "", TextKeptBack = true }
+                ? View.KeptBack(p)
                 : View.Of(p))],
             Agent = s.Agent is { } agent ? agent with { ReaderId = null, Reader = null } : null,
             Asset = s.Asset is { } asset && !SourceCatalog.IsPersonal(asset.SourceId, asset.Key) ? view.Asset : null,
