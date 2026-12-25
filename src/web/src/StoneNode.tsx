@@ -905,6 +905,11 @@ function CardFace({
                 ? `${actions.lockedBy} locked it for editing, so it can’t be added to until it is unlocked.`
                 : "Shared with you to read, so it can’t be added to."}
           </p>
+          {actions.canChat && capped && (
+            <p className="capped" role="status">
+              {dailyCapMessage(capped)}
+            </p>
+          )}
           {actions.canChat && <ChatButton disabled={!reading} />}
         </div>
       )}

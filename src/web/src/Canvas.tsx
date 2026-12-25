@@ -289,8 +289,9 @@ function JourneyMap({
   const canEdit = access !== "read" && !lockedByOther;
   // Says before the reader asks for writing whether a Daily cap has been reached. Without an answer, asking still says so.
   useEffect(() => {
-    if (canEdit && !isPublic) fetchMyCosts().catch(console.warn);
-  }, [canEdit, isPublic]);
+    // Someone who may only read can still chat, which counts too.
+    if (!isPublic) fetchMyCosts().catch(console.warn);
+  }, [isPublic]);
   const {
     journey,
     explore,
