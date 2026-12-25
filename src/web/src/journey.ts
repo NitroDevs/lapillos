@@ -181,9 +181,14 @@ export function useJourney(
         const sections = publicToken
           ? await fetchPublicSections(publicToken, id)
           : await fetchSections(ref.current.id, id);
-        if (!listening.has(id)) patch(id, () => ({ sections, ...NO_FAILURE }));
+        // With text on screen, a failure is of something the reader asked for, which reading it again doesn't settle.
+        if (!listening.has(id))
+          patch(id, (c) => ({
+            sections,
+            ...(!c.sections?.length && NO_FAILURE),
+          }));
       } catch (error) {
-        patch(id, () => failureOf(error));
+        patch(id, (c) => (c.sections?.length ? {} : failureOf(error)));
       }
     },
     [listening, patch, publicToken],

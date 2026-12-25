@@ -175,11 +175,11 @@ test("a journey is deleted for good only after confirming", async ({
     click: async () => {
       await page
         .locator(".masthead")
-        .getByRole("button", { name: "Menu" })
+        .getByRole("button", { name: "Journey", exact: true })
         .click();
       await page
         .locator(".masthead")
-        .getByRole("button", { name: "Delete journey" })
+        .getByRole("button", { name: "Delete journey…" })
         .click();
     },
   };
@@ -610,7 +610,10 @@ test("a journey is exported as one JSON file, with its text and the passages it 
   await expectReading(page, "Obsidian");
 
   const downloading = page.waitForEvent("download");
-  await page.locator(".masthead").getByRole("button", { name: "Menu" }).click();
+  await page
+    .locator(".masthead")
+    .getByRole("button", { name: "Journey", exact: true })
+    .click();
   await page
     .locator(".masthead")
     .getByRole("link", { name: "Export journey" })

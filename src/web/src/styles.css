@@ -429,10 +429,9 @@ span.mark.filled {
   margin-left: -12px;
 }
 .page-head {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-2) var(--space-4);
   margin-bottom: var(--space-2);
 }
@@ -446,7 +445,7 @@ span.mark.filled {
   outline: none;
 }
 .page-head p {
-  flex: 1 0 100%;
+  grid-column: 1 / -1;
   max-width: 62ch;
   margin: 0;
   color: var(--ink-soft);
@@ -482,6 +481,9 @@ span.mark.filled {
   margin: 0;
   color: var(--danger);
   font-weight: 600;
+}
+.sheet .what {
+  flex-basis: 130px;
 }
 .sheet .what small {
   display: block;
@@ -578,8 +580,25 @@ span.mark.filled {
   .what {
   color: var(--ink-soft);
 }
+/* A row's choice and its menu, kept together where the row wraps. */
+.row-end {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
 .row-menu {
   position: relative;
+}
+.row-menu > button svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+.row-menu .menu-list {
+  z-index: 4;
+}
+.sheet.overview {
+  width: auto;
 }
 @media (max-width: 899px) {
   .app-page {
@@ -3440,7 +3459,7 @@ figure.picture img {
 .keys {
   position: absolute;
   z-index: 4;
-  right: 100px;
+  right: 185px;
   top: 12px;
   margin: 0;
   font-size: 13px;
@@ -3811,7 +3830,9 @@ figure.picture img {
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
+  width: max-content;
   min-width: 190px;
+  max-width: 280px;
   margin: 0;
   padding: 8px;
   list-style: none;
@@ -5917,7 +5938,7 @@ i.key-line.tree-cross {
   overflow-wrap: anywhere;
 }
 .person-overview .overview-pictures {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
 }
 .person-overview figure:has(.overview-days) {
   grid-column: 1/-1;

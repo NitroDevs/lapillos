@@ -7,9 +7,10 @@ async function openBackup(page: Page) {
   await page.goto("/");
   await page.locator(".masthead").getByRole("button", { name: "Menu" }).click();
   await page
-    .getByRole("button", { name: "Database backup", exact: true })
+    .getByRole("link", { name: "Database backup", exact: true })
     .click();
-  return page.getByRole("dialog", { name: "Database backup" });
+  await expect(page).toHaveURL("/backup");
+  return page.getByRole("main");
 }
 
 test("an admin downloads a backup of the whole database, told it holds private journeys", async ({
@@ -35,7 +36,7 @@ test("an admin downloads a backup of the whole database, told it holds private j
   );
 });
 
-test("a backup that can't be made says why in the dialog", async ({ page }) => {
+test("a backup that can't be made says why on the page", async ({ page }) => {
   const message =
     "Lapillos couldn't make a backup. A backup needs free disk space about the size of the database: check the disk, then try again. The server's log says why.";
   await page.route("**/api/admin/database/backup", (route) =>
@@ -102,8 +103,9 @@ test("a backup not wanted after all is dropped from the server", async ({
   ).toBeVisible();
   await expect.poll(() => dropped).toEqual(["DELETE"]);
 
+  // Leaving the page drops it too.
   await chooseBackup(page);
-  await page.keyboard.press("Escape");
+  await page.goBack();
   await expect.poll(() => dropped).toEqual(["DELETE", "DELETE"]);
 });
 
@@ -157,7 +159,9 @@ test("when the server doesn't say how a restore went, the old page can't be used
   await expect(page).toHaveURL("/");
   await expect(backup.getByText(/Putting the backup back/)).toBeVisible();
   // Some browsers close a dialog on a second Escape without asking.
-  await backup.evaluate((dialog: HTMLDialogElement) => dialog.close());
+  await page
+    .getByRole("dialog")
+    .evaluate((dialog: HTMLDialogElement) => dialog.close());
   await expect(backup.getByText(/Putting the backup back/)).toBeVisible();
   await expect(async () => {
     await page.clock.fastForward(130_000);
@@ -166,9 +170,9 @@ test("when the server doesn't say how a restore went, the old page can't be used
     ).toBeVisible({ timeout: 500 });
   }).toPass();
   await page.keyboard.press("Escape");
-  await expect(backup).toBeVisible();
+  await expect(page.getByRole("dialog")).toBeVisible();
   await expect(
-    backup.getByRole("button", { name: "Close dialog" }),
+    page.getByRole("dialog").getByRole("button", { name: /close/i }),
   ).toHaveCount(0);
 });
 
@@ -186,8 +190,7 @@ test("someone who is no longer an admin is told so, and nothing has changed", as
   await expect(backup.getByRole("alert")).toHaveText(
     "Only an admin can do that.",
   );
-  await backup.getByRole("button", { name: "Close dialog" }).click();
-  await expect(backup).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("a backup is checked, put back, and undone, all in the app", async ({

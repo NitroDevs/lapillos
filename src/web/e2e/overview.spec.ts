@@ -16,7 +16,10 @@ test("a journey's overview shows how it began, its shape, and facts, from the Me
   await page.getByRole("button", { name: "Explore", exact: true }).click();
   await expect(card(page).getByRole("status")).toHaveText("Reading");
 
-  await page.locator(".masthead").getByRole("button", { name: "Menu" }).click();
+  await page
+    .locator(".masthead")
+    .getByRole("button", { name: "Journey", exact: true })
+    .click();
   await page
     .getByRole("button", { name: "Journey overview", exact: true })
     .click();
@@ -45,23 +48,21 @@ test("Overview opens from the Library and Menu using the local time zone", async
   const response = page.waitForResponse((r) =>
     r.url().includes("/api/me/overview?"),
   );
-  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: "Overview", exact: true }).click();
   const result = await response;
   expect(new URL(result.url()).searchParams.get("timeZone")).toBe(
     await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
   );
-  const dialog = page.getByRole("dialog", { name: "Overview" });
-  await expect(
-    dialog.getByRole("img", { name: /^Your spending/ }),
-  ).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(dialog).toHaveCount(0);
+  const main = page.getByRole("main");
+  await expect(main.getByRole("img", { name: /^Your spending/ })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL("/journeys");
   await page.locator(".masthead").getByRole("button", { name: "Menu" }).click();
   await page
     .locator(".masthead")
-    .getByRole("button", { name: "Overview", exact: true })
+    .getByRole("link", { name: "Overview", exact: true })
     .click();
-  await expect(dialog).toContainText("Your requests");
+  await expect(main).toContainText("Your requests");
 });
 
 test("ranks whole journeys separately from your spending", async ({ page }) => {
@@ -123,9 +124,9 @@ test("ranks whole journeys separately from your spending", async ({ page }) => {
   );
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/journeys");
-  await page.getByRole("button", { name: "Overview", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Overview" });
-  const ranking = dialog
+  await page.getByRole("link", { name: "Overview", exact: true }).click();
+  const main = page.getByRole("main");
+  const ranking = main
     .getByRole("table", { name: /Everyone/ })
     .getByRole("row");
   await expect(ranking).toHaveCount(6);
@@ -133,20 +134,18 @@ test("ranks whole journeys separately from your spending", async ({ page }) => {
   await expect(ranking.first()).toContainText("$7.00 · You: $1.00");
   await expect(ranking.last()).toContainText("Other journeys (2)");
   await expect(ranking.last()).toContainText("$3.00");
-  await expect(dialog).toContainText("Everyday life");
-  await expect(dialog).toContainText("No subject yet");
+  await expect(main).toContainText("Everyday life");
+  await expect(main).toContainText("No subject yet");
   await expect(
-    dialog.getByRole("img", { name: /Jan 2026 7 total, 7 imported/ }),
+    main.getByRole("img", { name: /Jan 2026 7 total, 7 imported/ }),
   ).toBeVisible();
-  await expect(dialog).toContainText("Basalt · Ana");
-  await expect(dialog).toContainText("Not read yet");
-  await expect(dialog).toContainText("deleted or inaccessible");
-  await expect(dialog).toContainText("without a journey");
-  await dialog.getByText("Monthly figures").first().click();
+  await expect(main).toContainText("Basalt · Ana");
+  await expect(main).toContainText("Not read yet");
+  await expect(main).toContainText("deleted or inaccessible");
+  await expect(main).toContainText("without a journey");
+  await main.getByText("Monthly figures").first().click();
   await expect(
-    dialog.getByRole("table", { name: "When journeys began" }),
+    main.getByRole("table", { name: "When journeys began" }),
   ).toContainText("7 total, 7 imported");
-  expect(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(
-    true,
-  );
+  expect(await main.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true);
 });

@@ -7,7 +7,7 @@ import { openTopicMenu, turnTo } from "./card";
 // is made here by changing the server's answer about one: the server's own tests check who may do what.
 
 const unique = () => `x${Date.now().toString(36)}`;
-const menu = (page: Page) => page.getByRole("list", { name: "Menu" });
+const menu = (page: Page) => page.getByRole("list", { name: "Journey" });
 const card = (page: Page) => page.locator('article.card[aria-hidden="false"]');
 
 async function startJourney(page: Page, concept: string) {
@@ -41,8 +41,13 @@ test("a shared journey keeps the menu on a phone screen", async ({ page }) => {
   await asAdas(page, "edit");
   await page.reload();
   await expect(page.getByText("Ada’s journey, shared to add to")).toBeVisible();
-  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("button", { name: "Journey", exact: true }).click();
   await expect(menu(page)).toBeInViewport({ ratio: 1 });
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await expect(menu(page)).toBeHidden();
+  await expect(page.getByRole("list", { name: "Menu" })).toBeInViewport({
+    ratio: 1,
+  });
 });
 
 test("a journey shared to read can be read, and nothing more", async ({
@@ -78,9 +83,9 @@ test("a journey shared to read can be read, and nothing more", async ({
     );
   }
 
-  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("button", { name: "Journey", exact: true }).click();
   await expect(menu(page).getByText("Export journey")).toBeVisible();
-  for (const name of ["Share…", "Delete journey"])
+  for (const name of ["Share…", "Delete journey…"])
     await expect(menu(page).getByText(name, { exact: true })).toHaveCount(0);
 });
 
@@ -128,8 +133,8 @@ test("a journey shared to edit can be added to, but not shared or deleted", asyn
   await expect(
     card(page).getByRole("button", { name: "Tell me more" }),
   ).toBeEnabled();
-  await page.getByRole("button", { name: "Menu" }).click();
-  for (const name of ["Share…", "Delete journey"])
+  await page.getByRole("button", { name: "Journey", exact: true }).click();
+  for (const name of ["Share…", "Delete journey…"])
     await expect(menu(page).getByText(name, { exact: true })).toHaveCount(0);
 });
 
@@ -139,7 +144,7 @@ test("the owner shares a journey a step at a time, asked each time", async ({
   const concept = `Diorite ${unique()}`;
   await startJourney(page, concept);
 
-  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("button", { name: "Journey", exact: true }).click();
   await menu(page).getByText("Share…").click();
   const share = page.getByRole("dialog", { name: `Share “${concept}”` });
   await expect(share).toContainText("Only you");
@@ -219,7 +224,7 @@ test("a public link shows the journey to anyone, read only, until it is turned o
   const concept = `Scoria ${unique()}`;
   await startJourney(page, concept);
 
-  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("button", { name: "Journey", exact: true }).click();
   await menu(page).getByText("Share…").click();
   const share = page.getByRole("dialog", { name: `Share “${concept}”` });
   await expect(share).toContainText("Off.");
@@ -240,7 +245,9 @@ test("a public link shows the journey to anyone, read only, until it is turned o
   await expect(
     card(theirs).getByText("Shared by its link, to read."),
   ).toBeVisible();
-  await expect(theirs.getByRole("button", { name: "Menu" })).toHaveCount(0);
+  await expect(
+    theirs.getByRole("button", { name: /^(Menu|Journey)$/ }),
+  ).toHaveCount(0);
   for (const name of ["Tell me more", "More for this Concept"])
     await expect(card(theirs).getByRole("button", { name })).toHaveCount(0);
   await expect(card(theirs).getByText("Yours")).toHaveCount(0);
@@ -355,7 +362,7 @@ test("journey Assets on a phone survive unlinking, respect visibility and confir
     "aria-selected",
     "true",
   );
-  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("button", { name: "Journey", exact: true }).click();
   await menu(page).getByText("Share…").click();
   const share = page.getByRole("dialog", { name: `Share “${name}”` });
   await share.getByRole("button", { name: "Turn on the public link" }).click();
@@ -368,7 +375,7 @@ test("journey Assets on a phone survive unlinking, respect visibility and confir
   await expect(visitor.getByRole("tab", { name: "Read" })).toBeVisible();
   await expect(openPublic).toHaveCount(0);
   // The journey's menu shows them all, whichever Concept has them.
-  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("button", { name: "Journey", exact: true }).click();
   await menu(page).getByText("Assets (1)").click();
   await expect(button("Whole journey (1)")).toHaveAttribute(
     "aria-pressed",
@@ -619,8 +626,8 @@ test("an Asset whose file is missing says so, as do an export and an import with
   await turnTo(card(page), "Read");
 
   // An export says so before the download. It is personal, so an export for a repository has nothing to leave out.
-  await page.getByRole("button", { name: "Menu" }).click();
-  const menu = page.getByRole("list", { name: "Menu" });
+  await page.getByRole("button", { name: "Journey", exact: true }).click();
+  const menu = page.getByRole("list", { name: "Journey" });
   await expect(menu.getByText(/^Without /)).toHaveText(
     "Without 1 file: Field notes, missing from the server",
   );

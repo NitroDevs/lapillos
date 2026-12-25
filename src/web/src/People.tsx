@@ -670,30 +670,32 @@ function PersonRow({
         </strong>
         <small>{facts.join(" · ")}</small>
       </div>
-      <select
-        aria-label={`${person.name}'s role`}
-        value={person.role}
-        disabled={lastAdmin}
-        data-tip={lastAdmin ? LAST_ADMIN : undefined}
-        onChange={(e) => {
-          const role = e.target.value as Role;
-          void act(async () => {
-            await changePerson(person.id, { role });
-            // A reader now: the admin's choices go.
-            if (isMe && role === "reader") location.reload();
-          });
-        }}
-      >
-        <option value="reader">Reader</option>
-        <option value="admin">Admin</option>
-      </select>
-      <Menu
-        label={`More for ${person.name}`}
-        className="row-menu"
-        items={items}
-      >
-        <Dots />
-      </Menu>
+      <div className="row-end">
+        <select
+          aria-label={`${person.name}'s role`}
+          value={person.role}
+          disabled={lastAdmin}
+          data-tip={lastAdmin ? LAST_ADMIN : undefined}
+          onChange={(e) => {
+            const role = e.target.value as Role;
+            void act(async () => {
+              await changePerson(person.id, { role });
+              // A reader now: the admin's choices go.
+              if (isMe && role === "reader") location.reload();
+            });
+          }}
+        >
+          <option value="reader">Reader</option>
+          <option value="admin">Admin</option>
+        </select>
+        <Menu
+          label={`More for ${person.name}`}
+          className="row-menu"
+          items={items}
+        >
+          <Dots />
+        </Menu>
+      </div>
       {open === "passkeys" && (
         <ConfirmHere
           label={`Remove ${person.name}'s passkeys`}
