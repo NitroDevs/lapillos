@@ -2,7 +2,7 @@
 
 A journey can be written from the model alone, or also from any of the Sources the server can read: Wikipedia, your
 Zotero library, Kentico's documentation, public GitHub repositories, websites the server trusts, MCP servers it
-trusts and your Plex library. The start page offers each Source the server can read, and a journey keeps
+trusts, open data about films and TV, and your Plex library. The start page offers each Source the server can read, and a journey keeps
 the choice it started with.
 
 ## How Sources fit together
@@ -400,6 +400,102 @@ Set `Sources:Git:Folders` to your clone of Lapillos, such as `~/code/lapillos`, 
 4. Start a journey on "Source plugins" with Code repositories ticked, and see that its citations show files and lines.
    With your clone at a commit that is on GitHub, the log says it links there, and each citation links to github.com
    at that commit, with its lines unless you changed the file. With a commit not pushed yet, no citation links. Export it with your own Sources' text left out, and see the folder's Passages without their text.
+
+## Films and TV
+
+A journey about cinema or television can draw on open data about films, shows and the people who make them: who directed,
+wrote and starred in a film, its year, genres, movement and awards, a show's seasons and network, and which films a genre,
+a movement or a director is known for. It comes from [Wikidata](https://www.wikidata.org/), with each TV show's summary,
+status and cast from [TVmaze](https://www.tvmaze.com/). It needs no key and costs nothing. It is off until an admin sets
+`Sources:FilmsTv:Enabled` to `true`. Then the start page offers **Films and TV** to everyone.
+
+It gives facts and few words: Wikidata has no plots. Tick **Use Wikipedia** beside it for a film's story and what was
+said of it. See [ADR 0028](adr/0028-films-and-tv-from-open-data.md).
+
+### What a Concept gets
+
+The server looks the Concept up by name on Wikidata, asks once which of the items so named are films or shows and which
+have films or shows tied to them, and reads the ones it picked. Each is a passage drawn as a Record.
+
+- **A film or show**, such as "Chinatown": its own facts. For a show, a second passage from TVmaze with its summary, network, seasons and
+  cast. When two films share a name, both are given, and words in brackets, as in "Solaris (1972 film)", put the one
+  meant first.
+- **A genre, movement, award, person, company or series**, such as "Film noir" or "Agnès Varda": what it is, then up to
+  five of its best-known films and shows. Best known means the ones with the most pages across Wikipedia's languages and its sister sites. For
+  a person, what they directed or created comes before what they had another part in. A film the reader's question or the
+  journey's goal names comes first.
+- **Anything else**, such as "Photosynthesis": nothing, and the last line says that nothing suitable was found.
+
+```text
+Kind: Film
+Year: 1974
+Directed by: Roman Polanski
+Written by: Robert Towne
+Starring: Jack Nicholson, Faye Dunaway, John Huston
+Genres: neo-noir, mystery film
+Country: United States
+```
+
+A genre on Wikidata is what its editors tagged, and widely: a well-known film with a touch of noir can be listed before a
+classic of it. The passages say what Wikidata says, and link to it.
+
+If they have not answered within 5 seconds, the text is written with what had arrived. When Wikidata's query service is
+down, a film or show is still found by its name, and genres and people are not. When TVmaze is down, the facts from
+Wikidata are given without it.
+
+### Setting it up
+
+```powershell
+dotnet user-secrets set "Sources:FilmsTv:Enabled" "true" --id lapillos
+```
+
+In Docker or on Fly, set `Sources__FilmsTv__Enabled=true`.
+
+| Setting | What it is |
+| --- | --- |
+| `Sources:FilmsTv:Enabled` | `true` offers the Source. Off when left out |
+| `Sources:FilmsTv:Tvmaze` | `false` uses Wikidata alone, without TVmaze's summaries. `true` when left out |
+| `Sources:FilmsTv:Scripted` | `true` gives a few made-up films, shows and people instead, without going online, for tests and trying the app |
+
+### Credit, and what is kept
+
+Wikidata's data is [CC0](https://creativecommons.org/publicdomain/zero/1.0/). TVmaze's is
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), which asks for a link back and for the same licence on
+what is shared. So every passage links to the page it was read from: the item on `www.wikidata.org` at the revision that
+was read, or the show on `www.tvmaze.com`. The server builds both links from an id it checked, never from text.
+The Source's `credit` names both licences, and an export says which Source each passage is from. No pictures are read:
+the ones these services have are posters and photos others own.
+
+It is a public Source: anyone who can read the journey sees its passages, and exports always hold them.
+
+### Keeping to their limits
+
+Both are free services that ask apps to go easy, and Lapillos says who it is as it does to Wikipedia:
+`Lapillos/0.1 (+contact)`, with the contact from `Wikipedia:Contact`.
+
+| Service | What it allows (December 2026) | What Lapillos does |
+| --- | --- | --- |
+| Wikimedia's sites, Wikidata's API among them | 200 requests a minute for an app that says who it is, three at once | One at a time to Wikidata's API and at most 100 a minute, beside Wikipedia's one at a time |
+| Wikidata's query service | About 240 queries a minute, each at most 60 seconds | One at a time, at most 60 a minute, each at most 4 seconds |
+| TVmaze | At least 20 requests in 10 seconds | Two at once, at most 15 in 10 seconds |
+
+When a service says it is asked too much, the server asks it nothing for as long as it says, or 5 seconds when it doesn't
+say. Meanwhile the text is written without it. What was read is kept in memory for an hour, and names for a day, so a
+journey that returns to a film asks again for little. No redirect is followed, and an answer over 8 MB is refused.
+
+The query service is the one at `query-next.wikidata.org`, new in November 2026. The one it replaces,
+`query.wikidata.org`, slows down in February 2027 and is switched off on 30 June 2027.
+
+### Checking it against the live services
+
+Set `Sources:FilmsTv:Enabled` to `true`, and start the server. Then:
+
+1. Start a journey on "Film noir" with Films and TV ticked, and see that the text cites films, and that each citation
+   opens the film's item on Wikidata.
+2. Start one on a TV show, such as "Twin Peaks", and see a passage from TVmaze with its summary, that links to the show there.
+3. Start one on a director, such as "Agnès Varda", and see films she directed.
+4. Start one on "Photosynthesis", and see that the last line says nothing suitable was found.
+5. Look in the log for "Read 6 passages from Wikidata and TVmaze in ... ms". Well under 5,000 is as it should be.
 
 ## Plex
 

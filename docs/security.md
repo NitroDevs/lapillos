@@ -131,6 +131,8 @@ Apart from the AI provider, the server fetches only from these, each only when i
 - The trusted websites in `Sources:Websites:Sites`, for pages their search found, following at most two redirects and
   only to those sites, and reading HTML only. Their search is a call to the AI provider, kept to those sites.
 - The trusted MCP servers in `Sources:Mcp:Servers`, each at its one address and only through its one search tool.
+- `www.wikidata.org`, `query-next.wikidata.org` and `api.tvmaze.com`, for films and TV. No redirect is followed: the one
+  TVmaze answers a lookup with is read for the show's number alone. An answer over 8 MB is refused.
 - The Plex server at `Sources:Plex:Url`, usually on the home network, for its identity, its film, show and music
   libraries, its search and the items in them. The token goes in the `X-Plex-Token` header, never in an address, a log
   or a link. No redirect is followed and an answer over 8 MB is refused. Fields on watching, ratings and play counts

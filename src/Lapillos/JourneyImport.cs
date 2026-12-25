@@ -884,6 +884,7 @@ public static partial class JourneyImport
         Require(source != KenticoDocsSource.Id || p.ItemKey is null || KenticoDocsSource.IsPath(p.ItemKey), problem);
         Require(source != GitRepositorySource.Id || GitRepositorySource.IsPassage(p.ItemKey, p.Locator), problem);
         Require(source != PlexSource.Id || p.ItemKey is null || PlexSource.IsPassageKey(p.ItemKey), problem);
+        Require(source != FilmsTvSource.Id || p.ItemKey is null || FilmsTvSource.IsPassageKey(p.ItemKey), problem);
         var visibility = VisibilityOf(p.Visibility, about);
         bool personal = SourceCatalog.IsPersonal(source, p.ItemKey) || visibility == Visibility.Personal;
         string? itemKey = Optional(p.ItemKey, MapLimits.ItemKey, "A Passage's key");

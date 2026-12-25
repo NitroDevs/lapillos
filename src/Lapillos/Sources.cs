@@ -261,8 +261,8 @@ public static partial class SourceCatalog
     public static IReadOnlyList<SourceManifest> All { get; } =
         [
             WikipediaSource.Manifest, ZoteroSource.Manifest, KenticoDocsSource.Manifest, GitRepositorySource.Manifest,
-            TrustedWebsitesSource.Manifest, TrustedMcpServersSource.Manifest, PlexSource.Manifest,
-            GivenPages.Manifest,
+            TrustedWebsitesSource.Manifest, TrustedMcpServersSource.Manifest, FilmsTvSource.Manifest,
+            PlexSource.Manifest, GivenPages.Manifest,
         ];
 
     public static SourceManifest? Find(string? id) => All.FirstOrDefault(m => m.Id == id);
@@ -405,6 +405,19 @@ public static class SourceEndpoints
                     ? new ScriptedMcpServer(server)
                     : new McpTools(server.Url, new HashSet<string> { server.Tool }, s.GetRequiredService<ILoggerFactory>(), token: server.Token),
                 s.GetRequiredService<ILogger<TrustedMcpServersSource>>()));
+        }
+
+        if (FilmsTvSettings.From(config) is { } films)
+        {
+            string contact = config["Wikipedia:Contact"]!;
+            services.AddSingleton<IWikidata>(_ => films.Scripted ? new ScriptedWikidata() : new WikidataClient(contact));
+            if (films.Tvmaze)
+            {
+                services.AddSingleton<ITvmaze>(_ => films.Scripted ? new ScriptedTvmaze() : new TvmazeClient(contact));
+            }
+
+            services.AddSingleton<ISource>(s => new FilmsTvSource(
+                s.GetRequiredService<IWikidata>(), s.GetService<ITvmaze>(), s.GetRequiredService<ILogger<FilmsTvSource>>()));
         }
 
         if (PlexSettings.From(config) is { } plex)
