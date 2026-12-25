@@ -1,5 +1,6 @@
 // The client side of /api. Asking about a Concept answers with one JSON event per line.
 import {
+  askingForDailyCap,
   dailyCapMessage,
   isDailyCap,
   noteDailyCap,
@@ -1094,7 +1095,7 @@ export const removePerson = async (id: string) => {
 function capReached(code: DailyCapCode, retryAfter: string | null) {
   const reached = { code, resetsAt: resetAfter(retryAfter) };
   noteDailyCap(reached);
-  return new ConceptError(dailyCapMessage(reached));
+  return new DailyCapError(dailyCapMessage(reached));
 }
 
 const signInExpired = new EventTarget();
@@ -1172,6 +1173,9 @@ export class OutOfQuotaError extends ConceptError {
     this.provider = provider;
   }
 }
+
+/** Nothing was written, as a Daily cap was reached. */
+export class DailyCapError extends ConceptError {}
 
 /** Where a provider stands, as the server last found it. */
 export type ModelState =
@@ -1340,9 +1344,10 @@ export const discardBackup = async (id: string): Promise<void> => {
 
 /** What the signed-in Person's own requests have cost. */
 export const fetchMyCosts = async (): Promise<MyCostsView> => {
+  const note = askingForDailyCap();
   const costs: MyCostsView = await (await request("/api/me/costs")).json();
   const cap = costs.dailyCap;
-  noteDailyCap(
+  note(
     cap?.reached
       ? { code: cap.reached, resetsAt: new Date(cap.resetsAt) }
       : null,

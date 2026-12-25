@@ -498,6 +498,42 @@ test("a reader who has reached their daily cap is told so before asking, and in 
   await expect(costs).toContainText("$1.02 of $1.00");
 });
 
+test("what is said of a daily cap goes once writing starts again", async ({
+  page,
+}) => {
+  await page.clock.install();
+  let capped = false;
+  await page.route("**/api/journeys/*/concepts/*/tellMeMore", (route) =>
+    capped
+      ? route.fulfill({
+          status: 429,
+          headers: { "Retry-After": "3600" },
+          json: { code: "personDailyCap", message: "After midnight UTC." },
+        })
+      : route.fulfill({ status: 500 }),
+  );
+  await page.goto("/");
+  await page.getByLabel("What are you curious about?").fill("Basalt");
+  await page.getByRole("button", { name: "Explore", exact: true }).click();
+  const card = page.locator('article.card[aria-hidden="false"]');
+  await expect(card.getByRole("status")).toHaveText("Reading");
+  const more = card.getByRole("button", { name: "Tell me more" });
+  await more.click();
+  await expect(card.getByRole("alert")).toBeVisible();
+  await expect(card.getByRole("alert")).not.toContainText("daily cap");
+
+  capped = true;
+  await more.click();
+  await expect(card.getByRole("alert")).toContainText(
+    "You've reached your daily cap for AI writing.",
+  );
+  await page.clock.fastForward("02:00:00");
+  await expect(card.getByRole("alert")).toContainText(
+    "You can write again now.",
+  );
+  await expect(card.getByRole("alert")).not.toContainText("tomorrow");
+});
+
 test("writing turned away says whose limit it reached", async ({ page }) => {
   await page.route("**/api/journeys", (route) =>
     route.request().method() === "POST"
