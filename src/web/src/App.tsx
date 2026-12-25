@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { addressOf, placeIn } from "./address";
+import {
+  addressOf,
+  follow,
+  goTo,
+  isHeld,
+  pageIn,
+  placeIn,
+  staysHere,
+} from "./address";
+import { AppPage } from "./AppPage";
 import {
   ConceptError,
   fetchJourney,
@@ -20,11 +29,8 @@ import { wordsFor } from "./citations";
 import { choosePicture, pictureIn, type ChosenPicture } from "./picture";
 import { StillGround } from "./Ground";
 import { GoalField } from "./JourneyGoal";
-import { follow } from "./address";
 import { Library } from "./Library";
 import { Masthead } from "./Masthead";
-import { Costs } from "./Costs";
-import { Models } from "./Models";
 import { addressOfLibrary, ago, conceptCount, libraryIn } from "./shelf";
 import { prefersReducedMotion } from "./motion";
 import { useIsAdmin } from "./SignIn";
@@ -50,6 +56,8 @@ export function App() {
   const [startAt, setStartAt] = useState<string | null>(null);
   /** What the Library shows, or null on the start page. */
   const [library, setLibrary] = useState(() => libraryIn(location));
+  /** The page of the app's own that shows, or null. */
+  const [page, setPage] = useState(() => pageIn(location));
   /** Where leaving a journey leads: the Library as it was. */
   const libraryAddress = useRef("/journeys");
   if (library) libraryAddress.current = addressOfLibrary(library);
@@ -64,16 +72,22 @@ export function App() {
     setStartAt(at);
     document.title = `${next.concepts.find((c) => c.id === next.rootId)!.name} · Lapillos`;
     setJourney(next);
+    // One may have been opened while the journey was starting.
+    setPage(null);
     setLeaving(true);
     setTimeout(() => setLeaving(false), prefersReducedMotion() ? 0 : 500);
   }, []);
 
-  /** Shows whatever the address says: a journey, or the start page. */
+  /** Shows whatever the address says: a journey, one of the app's pages, the Library or the start page. */
   const followAddress = useCallback(async () => {
     const { journeyId: id, conceptId } = placeIn(location);
     setError(null);
     setJourney(null);
     setOpening(id !== null);
+    const next = pageIn(location);
+    setPage(next);
+    // A page says its own.
+    if (next) return;
     document.title = "Lapillos";
     if (!id) {
       setLibrary(libraryIn(location));
@@ -94,11 +108,16 @@ export function App() {
 
   useEffect(() => {
     void followAddress();
-    window.addEventListener("popstate", followAddress);
-    return () => window.removeEventListener("popstate", followAddress);
+    const onPop = () => {
+      if (!staysHere()) void followAddress();
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
   }, [followAddress]);
 
   const go = (address: string) => {
+    // An import may finish while a backup is being put back.
+    if (isHeld()) return;
     history.pushState(null, "", address);
     void followAddress();
   };
@@ -121,6 +140,8 @@ export function App() {
         goal,
         anchor,
       );
+      // A backup being put back replaces it, and that page has to stay.
+      if (isHeld()) return;
       history.pushState(null, "", addressOf(started.id));
       show(started);
     } catch (e) {
@@ -148,7 +169,6 @@ export function App() {
           saved={journey}
           startAt={startAt}
           onLeave={() => go(libraryAddress.current)}
-          onNew={() => go("/")}
           onDeleted={() => {
             // Replaced, so that Back does not return to a journey that is gone.
             history.replaceState(null, "", libraryAddress.current);
@@ -157,7 +177,14 @@ export function App() {
           onOpenJourney={(id, conceptId) => go(addressOf(id, conceptId))}
         />
       )}
-      {(!journey || leaving) && library && (
+      {page && (
+        <AppPage
+          key={page}
+          page={page}
+          onHome={() => go(libraryAddress.current)}
+        />
+      )}
+      {(!journey || leaving) && !page && library && (
         <Library
           view={library}
           onView={(view) => {
@@ -171,7 +198,7 @@ export function App() {
           error={error}
         />
       )}
-      {(!journey || leaving) && !library && (
+      {(!journey || leaving) && !page && !library && (
         <Start
           onStart={start}
           onOpen={(id) => go(addressOf(id))}
@@ -328,21 +355,18 @@ function Start({
   const [latestError, setLatestError] = useState<string | null>(null);
   /** The model that writes now, to name it. Left unnamed without an answer. */
   const [writer, setWriter] = useState<ModelView | null>(null);
-  const [choosingModel, setChoosingModel] = useState(false);
-  const [showingCosts, setShowingCosts] = useState(false);
+
   /** The explorable Source whose items are open, to start from one. */
   const [browsing, setBrowsing] = useState<string | null>(null);
   const isAdmin = useIsAdmin();
-  const findWriter = () =>
-    getModels().then(
-      (m) => setWriter(m.models.find((x) => x.current) ?? null),
-      () => setWriter(null),
-    );
   useEffect(() => {
     findJourneys({ take: LATEST }).then(setLatest, (e) =>
       setLatestError(messageOf(e)),
     );
-    void findWriter();
+    getModels().then(
+      (m) => setWriter(m.models.find((x) => x.current) ?? null),
+      () => setWriter(null),
+    );
     // Without an answer, no Source is offered, and the journey is written from the model alone.
     getSources().then(
       (s) => {
@@ -370,22 +394,7 @@ function Start({
     <main className="start" data-leaving={leaving || undefined} inert={leaving}>
       <StillGround />
       {/* First, as it is at the top. Leaving, the map's own is already in its place. */}
-      {!leaving && (
-        <Masthead
-          onHome={onLibrary}
-          items={[
-            {
-              label: "AI models",
-              onSelect: () => setChoosingModel(true),
-              adminOnly: true,
-            },
-            {
-              label: "Costs",
-              onSelect: () => setShowingCosts(true),
-            },
-          ]}
-        />
-      )}
+      {!leaving && <Masthead onHome={onLibrary} />}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -455,7 +464,7 @@ function Start({
             aria-label={
               picture ? "Choose another picture" : "Start from a picture"
             }
-            title="Start from a picture: choose one, paste it or drop it here"
+            data-tip="Start from a picture: choose one, paste it or drop it here"
           >
             <PictureIcon />
           </button>
@@ -614,25 +623,16 @@ function Start({
           )}
           . Check anything you plan to rely on.{" "}
           {isAdmin && (
-            <button
-              type="button"
+            <a
               className="link"
-              onClick={() => setChoosingModel(true)}
+              href="/models"
+              onClick={(e) => follow(e, () => goTo("/models"))}
             >
               Change model
-            </button>
+            </a>
           )}
         </small>
       </form>
-      {choosingModel && (
-        <Models
-          onClose={() => {
-            setChoosingModel(false);
-            void findWriter();
-          }}
-        />
-      )}
-      {showingCosts && <Costs onClose={() => setShowingCosts(false)} />}
       {browsing && (
         <StartFromItem
           sourceId={browsing}

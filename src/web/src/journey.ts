@@ -176,14 +176,17 @@ export function useJourney(
   );
 
   const loadText = useCallback(
-    async (id: string) => {
+    /** @param quietly Nobody asked for it, so it neither says that it failed nor settles what did. */
+    async (id: string, quietly = false) => {
       try {
         const sections = publicToken
           ? await fetchPublicSections(publicToken, id)
           : await fetchSections(ref.current.id, id);
-        if (!listening.has(id)) patch(id, () => ({ sections, ...NO_FAILURE }));
+        if (!listening.has(id))
+          patch(id, () => ({ sections, ...(!quietly && NO_FAILURE) }));
       } catch (error) {
-        patch(id, () => failureOf(error));
+        if (quietly) console.warn(error);
+        else patch(id, () => failureOf(error));
       }
     },
     [listening, patch, publicToken],
@@ -197,7 +200,7 @@ export function useJourney(
     update((j) => caughtUp(j, view, listening));
     for (const c of Object.values(ref.current.concepts)) {
       if (before[c.id]?.writing && !c.writing && c.sections?.length)
-        void loadText(c.id);
+        void loadText(c.id, true);
     }
     return view;
   }, [abort, listening, loadText, update]);
@@ -648,7 +651,7 @@ export function useJourney(
         !c.busy &&
         !c.writing
       )
-        void loadText(c.id);
+        void loadText(c.id, true);
   }, [abort, listening, loadText, update]);
   useEffect(() => {
     if (publicToken) return;

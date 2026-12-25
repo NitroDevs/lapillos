@@ -212,7 +212,7 @@ export function HighlightLink({
     <mark
       role="link"
       tabIndex={0}
-      title={`Go to ${name}`}
+      data-tip={`Go to ${name}`}
       // Edge and Chrome start no selection on something a press gives the focus to. The keyboard can still reach it.
       onMouseDown={(e) => {
         const mark = e.currentTarget;

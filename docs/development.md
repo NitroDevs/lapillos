@@ -52,7 +52,8 @@ src/web/              React and React Flow
   src/ai.ts           Client for the endpoints
   src/citations.ts    Citations in the text, what they cite, and the line saying what was used
   src/Sources.tsx     The note a citation opens, and the list of Sources
-  src/Models.tsx      The AI models dialog: which provider writes, switching, and checking again
+  src/AppPage.tsx     The app's own pages, such as Costs and People, with the list of them at the side
+  src/Models.tsx      The AI models page: which provider writes, switching, and checking again
   src/journey.ts      The Knowledge Journey and its changes
   src/layout.ts       Where every Concept goes
   src/history.ts      The steps of a replay, and the journey as it was at each

@@ -177,11 +177,12 @@ public record JourneyCostsView(
 
 /// <summary>What the AI has cost the whole app, deleted journeys and Retries included.</summary>
 /// <param name="ThisMonth">Since the start of this calendar month, in UTC, as providers bill.</param>
-/// <param name="Today">Since midnight, in UTC: what a Daily cap counts.</param>
+/// <param name="Today">Since midnight in <paramref name="TimeZone"/>: what a Daily cap counts.</param>
+/// <param name="TimeZone">The IANA name of the time zone whose midnight today started at.</param>
 /// <param name="People">Each Person's share, for the People who have asked for anything, removed People included.</param>
 /// <param name="DailyCap">What may be spent in a day, or nothing when the server has no Daily cap.</param>
 public record SpendingView(
-    CostView Total, CostView ThisMonth, CostView Today, IReadOnlyList<ModelCostView> Models, IReadOnlyList<PersonCostView> People,
+    CostView Total, CostView ThisMonth, CostView Today, string TimeZone, IReadOnlyList<ModelCostView> Models, IReadOnlyList<PersonCostView> People,
     AppDailyCapView? DailyCap = null);
 
 /// <summary>One Person's share of what the AI has cost the app.</summary>
@@ -189,9 +190,10 @@ public record PersonCostView(Guid Id, string Name, bool Removed, CostView Total,
 
 /// <summary>What one Person's own requests have cost, in all of their journeys.</summary>
 /// <param name="ThisMonth">Since the start of this calendar month, in UTC.</param>
-/// <param name="Today">Since midnight, in UTC: what a Daily cap counts.</param>
+/// <param name="Today">Since midnight in <paramref name="TimeZone"/>: what a Daily cap counts.</param>
+/// <param name="TimeZone">The IANA name of the time zone whose midnight today started at.</param>
 /// <param name="DailyCap">What they may spend in a day, or nothing when the server has no Daily cap.</param>
-public record PersonCostsView(CostView Total, CostView ThisMonth, CostView Today, DailyCapView? DailyCap = null);
+public record PersonCostsView(CostView Total, CostView ThisMonth, CostView Today, string TimeZone, DailyCapView? DailyCap = null);
 
 /// <summary>Records what each call to the AI used and cost, and adds it up.</summary>
 public class Spending(IServiceScopeFactory scopes, ModelPrices prices, TimeProvider time, ILogger<Spending> log)
@@ -342,11 +344,12 @@ public class Spending(IServiceScopeFactory scopes, ModelPrices prices, TimeProvi
     }
 
     /// <summary>What the AI has cost the whole app, in all, this month and today, and each Person's share.</summary>
-    public static async Task<SpendingView> AllAsync(LapillosDb db, DateTime now, CancellationToken ct)
+    /// <param name="zone">Whose midnight today started at.</param>
+    public static async Task<SpendingView> AllAsync(LapillosDb db, DateTime now, TimeZoneInfo zone, CancellationToken ct)
     {
         var month = MonthOf(now);
         var thisMonth = db.ModelCalls.Where(c => c.At >= month);
-        var day = DayOf(now);
+        var day = DailyCap.DayOf(now, zone).Start;
         var today = db.ModelCalls.Where(c => c.At >= day);
         var total = await ByPersonAsync(db.ModelCalls, ct);
         var monthly = await ByPersonAsync(thisMonth, ct);
@@ -357,6 +360,7 @@ public class Spending(IServiceScopeFactory scopes, ModelPrices prices, TimeProvi
             await TotalAsync(db.ModelCalls, ct),
             await TotalAsync(thisMonth, ct),
             await TotalAsync(today, ct),
+            zone.Id,
             await ByModelAsync(db.ModelCalls, ct),
             [.. people
                 .Select(p => new PersonCostView(
@@ -366,13 +370,15 @@ public class Spending(IServiceScopeFactory scopes, ModelPrices prices, TimeProvi
     }
 
     /// <summary>What one Person's own requests have cost, in all, this month and today.</summary>
-    public static async Task<PersonCostsView> ForPersonAsync(LapillosDb db, Guid personId, DateTime now, CancellationToken ct)
+    /// <param name="zone">Whose midnight today started at.</param>
+    public static async Task<PersonCostsView> ForPersonAsync(
+        LapillosDb db, Guid personId, DateTime now, TimeZoneInfo zone, CancellationToken ct)
     {
-        var (month, day) = (MonthOf(now), DayOf(now));
+        var (month, day) = (MonthOf(now), DailyCap.DayOf(now, zone).Start);
         var theirs = db.ModelCalls.Where(c => c.PersonId == personId);
         return new(
             await TotalAsync(theirs, ct), await TotalAsync(theirs.Where(c => c.At >= month), ct),
-            await TotalAsync(theirs.Where(c => c.At >= day), ct));
+            await TotalAsync(theirs.Where(c => c.At >= day), ct), zone.Id);
     }
 
     /// <summary>What each Person's requests have cost this month, for the People who asked for anything.</summary>
@@ -384,9 +390,6 @@ public class Spending(IServiceScopeFactory scopes, ModelPrices prices, TimeProvi
 
     /// <summary>The start of the calendar month, in UTC, as providers bill.</summary>
     private static DateTime MonthOf(DateTime now) => new(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-
-    /// <summary>The start of the day, in UTC, as months are counted.</summary>
-    internal static DateTime DayOf(DateTime now) => new(now.Year, now.Month, now.Day, 0, 0, 0, DateTimeKind.Utc);
 
     private static async Task<Dictionary<Guid, CostView>> ByPersonAsync(IQueryable<ModelCall> calls, CancellationToken ct) =>
         (await calls.Where(c => c.PersonId != null).GroupBy(c => c.PersonId!.Value).Select(g => new

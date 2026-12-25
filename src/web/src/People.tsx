@@ -1,4 +1,3 @@
-import { CloseButton } from "./CloseButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   changePerson,
@@ -20,6 +19,9 @@ import {
   type PersonListed,
   type Role,
 } from "./ai";
+import { ConfirmHere } from "./ConfirmHere";
+import { Dots, Menu, type MenuItem } from "./Menu";
+import { PageHead } from "./PageHead";
 import { ago } from "./shelf";
 import { money, type CostView } from "./spending";
 import { useSignedIn } from "./SignIn";
@@ -79,8 +81,8 @@ function CopyLink({
     }
   };
   return (
-    <div className="people-link">
-      <div className="people-link-row">
+    <div className="notice good">
+      <div className="copy-row">
         <input
           ref={input}
           readOnly
@@ -88,28 +90,28 @@ function CopyLink({
           aria-label="Link"
           onFocus={(e) => e.target.select()}
         />
-        <button type="button" onClick={() => void copy()}>
+        <button
+          type="button"
+          className="button small"
+          onClick={() => void copy()}
+        >
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
-      <p className="models-note">{children}</p>
+      <p>{children}</p>
     </div>
   );
 }
 
 /** The People of this Lapillos, and its invites, for admins. */
-export function People({ onClose }: { onClose: () => void }) {
+export function People() {
   const signedIn = useSignedIn()!;
   const me = signedIn.person;
   const mode = signedIn.status.mode;
-  const dialog = useRef<HTMLDialogElement>(null);
+  const [inviting, setInviting] = useState(false);
   const [people, setPeople] = useState<PersonListed[] | null>(null);
   const [invites, setInvites] = useState<Invite[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -129,38 +131,44 @@ export function People({ onClose }: { onClose: () => void }) {
   const removed = people?.filter((p) => p.removed) ?? [];
 
   return (
-    <dialog
-      ref={dialog}
-      className="models people"
-      aria-labelledby="people-title"
-      onCancel={(e) => {
-        e.preventDefault();
-        onClose();
-      }}
-    >
-      <header className="dialog-heading">
-        <h2 id="people-title">People</h2>
-        <CloseButton onClose={onClose} />
-      </header>
-      <p>
+    <>
+      <PageHead
+        title="People"
+        action={
+          !inviting && (
+            <button
+              className="button primary"
+              onClick={() => setInviting(true)}
+            >
+              Invite someone…
+            </button>
+          )
+        }
+      >
         Who can use this Lapillos. Admins choose its AI models and settings, and
         invite others; readers make and read their own journeys.
-      </p>
-      {error && <p role="alert">{error}</p>}
+      </PageHead>
+      {error && (
+        <p className="notice problem" role="alert">
+          {error}
+        </p>
+      )}
+      {inviting && (
+        <section className="sheet" aria-labelledby="people-invite">
+          <h2 id="people-invite">Invite someone</h2>
+          <NewInvite
+            onMade={() => void load()}
+            onClose={() => setInviting(false)}
+            access={mode === "access"}
+            emailLinks={signedIn.status.emailLinks}
+          />
+        </section>
+      )}
 
-      <section aria-labelledby="people-invite">
-        <h3 id="people-invite">Invite someone</h3>
-        <NewInvite
-          onMade={() => void load()}
-          access={mode === "access"}
-          emailLinks={signedIn.status.emailLinks}
-        />
-      </section>
-
-      <section aria-labelledby="people-list">
-        <h3 id="people-list">Everyone</h3>
+      <section className="sheet" aria-labelledby="people-list">
+        <h2 id="people-list">Everyone</h2>
         {people ? (
-          <ul className="people-list">
+          <ul className="rows">
             {current.map((p) => (
               <PersonRow
                 key={p.id}
@@ -173,24 +181,14 @@ export function People({ onClose }: { onClose: () => void }) {
             ))}
           </ul>
         ) : (
-          !error && <p className="models-loading">Looking…</p>
-        )}
-        {removed.length > 0 && (
-          <details className="people-removed">
-            <summary>Removed ({removed.length})</summary>
-            <ul className="people-list">
-              {removed.map((p) => (
-                <RemovedRow key={p.id} person={p} onChanged={load} />
-              ))}
-            </ul>
-          </details>
+          !error && <p className="hint">Loading…</p>
         )}
       </section>
 
       {invites && invites.length > 0 && (
-        <section aria-labelledby="people-invites">
-          <h3 id="people-invites">Invites</h3>
-          <ul className="people-list">
+        <section className="sheet" aria-labelledby="people-invites">
+          <h2 id="people-invites">Invites</h2>
+          <ul className="rows">
             {invites.map((i) => (
               <InviteRow
                 key={i.id}
@@ -202,7 +200,18 @@ export function People({ onClose }: { onClose: () => void }) {
           </ul>
         </section>
       )}
-    </dialog>
+
+      {removed.length > 0 && (
+        <section className="sheet" aria-labelledby="people-removed">
+          <h2 id="people-removed">Removed</h2>
+          <ul className="rows">
+            {removed.map((p) => (
+              <RemovedRow key={p.id} person={p} onChanged={load} />
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
   );
 }
 
@@ -227,13 +236,12 @@ function RemovedRow({
   onChanged: () => Promise<void>;
 }) {
   const [asking, setAsking] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const count = person.privateJourneys ?? 0;
   return (
     <li>
-      <div className="people-who">
+      <div className="what">
         <strong>{person.name}</strong>
         <small>
           {[
@@ -246,57 +254,41 @@ function RemovedRow({
             .join(" · ")}
         </small>
       </div>
-      {count > 0 && !asking && (
-        <div className="people-buttons">
-          <button className="quiet" onClick={() => setAsking(true)}>
-            Delete their private journeys
-          </button>
-        </div>
+      {count > 0 && (
+        <button
+          className="button danger small"
+          hidden={asking}
+          onClick={() => setAsking(true)}
+        >
+          Delete their private journeys…
+        </button>
       )}
       {asking && (
-        <div
-          className="people-confirm"
-          role="group"
-          aria-label={`Delete ${person.name}'s private journeys`}
+        <ConfirmHere
+          label={`Delete ${person.name}'s private journeys`}
+          action={`Delete ${privateOf(count)}`}
+          busyAction="Deleting…"
+          keep="Keep them"
+          onKeep={() => setAsking(false)}
+          onConfirm={async () => {
+            setProblem(null);
+            try {
+              const deleted = await deletePrivateJourneys(person.id);
+              setNote(`Deleted ${privateOf(deleted)}.`);
+              setAsking(false);
+              await onChanged();
+            } catch (e) {
+              setProblem(messageOf(e));
+            }
+          }}
         >
-          <p>
-            Delete {person.name}’s {privateOf(count)} for good? Nobody else can
-            read them, and this can’t be undone. Journeys they shared stay.
-          </p>
-          <div className="people-buttons">
-            <button
-              className="quiet"
-              disabled={busy}
-              onClick={() => setAsking(false)}
-            >
-              Keep them
-            </button>
-            <button
-              className="danger"
-              disabled={busy}
-              onClick={async () => {
-                setBusy(true);
-                setProblem(null);
-                try {
-                  const deleted = await deletePrivateJourneys(person.id);
-                  setNote(`Deleted ${privateOf(deleted)}.`);
-                  setAsking(false);
-                  await onChanged();
-                } catch (e) {
-                  setProblem(messageOf(e));
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              {busy ? "Deleting…" : `Delete ${privateOf(count)}`}
-            </button>
-          </div>
-        </div>
+          Delete {person.name}’s {privateOf(count)} for good? Nobody else can
+          read them, and this can’t be undone. Journeys they shared stay.
+        </ConfirmHere>
       )}
       {problem && <p role="alert">{problem}</p>}
       {note && (
-        <p className="models-note" role="status">
+        <p className="hint" role="status">
           {note}
         </p>
       )}
@@ -307,10 +299,12 @@ function RemovedRow({
 /** Makes an invite, and shows its link the one time it can be. */
 function NewInvite({
   onMade,
+  onClose,
   access,
   emailLinks,
 }: {
   onMade: () => void;
+  onClose: () => void;
   access: boolean;
   /** Whether the server can email the invite. */
   emailLinks: boolean;
@@ -346,8 +340,6 @@ function NewInvite({
         who: note.trim() || email.trim(),
         to: sending ? email.trim() : null,
       });
-      setNote("");
-      setEmail("");
       onMade();
     } catch (error) {
       setProblem(messageOf(error));
@@ -356,103 +348,106 @@ function NewInvite({
     }
   };
 
-  return (
-    <>
-      <form className="people-new" onSubmit={make}>
-        <fieldset className="people-role">
-          <legend>As</legend>
-          {(["reader", "admin"] as const).map((r) => (
-            <label key={r}>
-              <input
-                type="radio"
-                name="invite-role"
-                checked={role === r}
-                onChange={() => setRole(r)}
-              />
-              {roleName(r)}
-            </label>
-          ))}
-        </fieldset>
-        <label>
-          Note
-          <input
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            maxLength={100}
-            placeholder="Who it's for, such as Mum"
-          />
-        </label>
-        <label>
-          Email address
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            maxLength={254}
-            placeholder="Optional"
-          />
-        </label>
-        <label className="people-days">
-          Works for
-          <span>
-            <input
-              type="number"
-              min={1}
-              max={30}
-              value={days}
-              onChange={(e) => setDays(Number(e.target.value))}
-              aria-label="Days the invite works"
-            />{" "}
-            days
-          </span>
-        </label>
-        {emailLinks && (
-          <label className="people-send">
-            <input
-              type="checkbox"
-              checked={send}
-              disabled={email.trim() === ""}
-              onChange={(e) => {
-                setSend(e.target.checked);
-              }}
-            />
-            Email it to them
-          </label>
-        )}
-        <button className="primary" disabled={making}>
-          {making
-            ? emailLinks && send && email.trim() !== ""
-              ? "Sending…"
-              : "Making…"
-            : emailLinks && send && email.trim() !== ""
-              ? "Email an invite"
-              : "Make an invite link"}
+  if (made)
+    return (
+      <>
+        <Emailed made={made.answer} to={made.to} />
+        <CopyLink link={made.answer.link}>
+          {made.answer.sent ? (
+            "The same link, to send another way if need be."
+          ) : (
+            <>
+              Send this link{made.who && <> to {made.who}</>} however you like.
+            </>
+          )}{" "}
+          It works once, until {until(made.answer.invite.expiresAt)}, and is
+          shown only now.
+        </CopyLink>
+        <button className="button" onClick={onClose}>
+          Done
         </button>
-      </form>
-      <p className="models-note">
+      </>
+    );
+  const emailing = emailLinks && send && email.trim() !== "";
+  return (
+    <form className="page-form" onSubmit={make}>
+      <label className="field">
+        Note
+        <input
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          maxLength={100}
+          placeholder="Who it's for, such as Mum"
+          autoFocus
+        />
+      </label>
+      <label className="field">
+        Email address
+        <input
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          maxLength={254}
+          placeholder="Optional"
+          aria-describedby="invite-email-note"
+        />
+      </label>
+      <p className="hint" id="invite-email-note">
         {access
           ? "With an address, only that address can accept it, once Cloudflare Access lets them in."
           : "An address is where their sign-in links will go."}
       </p>
-      {problem && <p role="alert">{problem}</p>}
-      {made && (
-        <>
-          <Emailed made={made.answer} to={made.to} />
-          <CopyLink link={made.answer.link}>
-            {made.answer.sent ? (
-              "The same link, to send another way if need be."
-            ) : (
-              <>
-                Send this link{made.who && <> to {made.who}</>} however you
-                like.
-              </>
-            )}{" "}
-            It works once, until {until(made.answer.invite.expiresAt)}, and is
-            shown only now.
-          </CopyLink>
-        </>
+      {emailLinks && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={send}
+            disabled={email.trim() === ""}
+            onChange={(e) => setSend(e.target.checked)}
+          />
+          Email it to them
+        </label>
       )}
-    </>
+      <fieldset>
+        <legend>As</legend>
+        {(["reader", "admin"] as const).map((r) => (
+          <label key={r} className="check">
+            <input
+              type="radio"
+              name="invite-role"
+              checked={role === r}
+              onChange={() => setRole(r)}
+            />
+            {roleName(r)}
+          </label>
+        ))}
+      </fieldset>
+      <label className="field short">
+        Works for how many days
+        <input
+          type="number"
+          min={1}
+          max={30}
+          value={days}
+          onChange={(e) => setDays(Number(e.target.value))}
+        />
+      </label>
+      {problem && <p role="alert">{problem}</p>}
+      <div className="row-buttons">
+        <button className="button primary" disabled={making}>
+          {making
+            ? emailing
+              ? "Sending…"
+              : "Making…"
+            : emailing
+              ? "Email an invite"
+              : "Make an invite link"}
+        </button>
+        <button type="button" className="button" onClick={onClose}>
+          Cancel
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -489,55 +484,53 @@ function InviteRow({
 
   return (
     <li data-state={invite.state}>
-      <div className="people-row">
-        <div className="people-who">
-          <strong>{label}</strong>
-          <small>
-            {[
-              roleName(invite.role),
-              invite.note && invite.email,
-              state,
-              invite.createdBy && `from ${invite.createdBy.name}`,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </small>
-        </div>
-        {invite.state === "open" && (
-          <div className="people-buttons">
-            {emailLinks && invite.email && (
-              <button
-                className="quiet"
-                title={`Emails a new link to ${invite.email}, and stops the old one working`}
-                onClick={() =>
-                  void act(async () => {
-                    setMade(await newInviteLink(invite.id, true));
-                  })
-                }
-              >
-                Email again
-              </button>
-            )}
+      <div className="what">
+        <strong>{label}</strong>
+        <small>
+          {[
+            roleName(invite.role),
+            invite.note && invite.email,
+            state,
+            invite.createdBy && `from ${invite.createdBy.name}`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </small>
+      </div>
+      {invite.state === "open" && (
+        <div className="row-buttons">
+          {emailLinks && invite.email && (
             <button
-              className="quiet"
-              title="Makes a new link, and stops the old one working"
+              className="button small"
+              data-tip={`Emails a new link to ${invite.email}, and stops the old one working`}
               onClick={() =>
                 void act(async () => {
-                  setMade(await newInviteLink(invite.id));
+                  setMade(await newInviteLink(invite.id, true));
                 })
               }
             >
-              New link
+              Email again
             </button>
-            <button
-              className="quiet"
-              onClick={() => void act(() => revokeInvite(invite.id))}
-            >
-              Revoke
-            </button>
-          </div>
-        )}
-      </div>
+          )}
+          <button
+            className="button small"
+            data-tip="Makes a new link, and stops the old one working"
+            onClick={() =>
+              void act(async () => {
+                setMade(await newInviteLink(invite.id));
+              })
+            }
+          >
+            New link
+          </button>
+          <button
+            className="button danger small"
+            onClick={() => void act(() => revokeInvite(invite.id))}
+          >
+            Revoke
+          </button>
+        </div>
+      )}
       {problem && <p role="alert">{problem}</p>}
       {made && invite.state === "open" && (
         <>
@@ -576,13 +569,13 @@ function PersonRow({
   onChanged,
 }: PersonRowProps) {
   const { refresh } = useSignedIn()!;
-  const [editing, setEditing] = useState(false);
+  /** What of theirs is being changed, asked about in the row. */
+  const [open, setOpen] = useState<
+    "edit" | "passkeys" | "tokens" | "remove" | null
+  >(null);
   const [name, setName] = useState(person.name);
   const [email, setEmail] = useState(person.email ?? "");
-  const [removing, setRemoving] = useState(false);
-  const [removingPasskeys, setRemovingPasskeys] = useState(false);
   const passkeys = person.passkeys ?? 0;
-  const [revokingTokens, setRevokingTokens] = useState(false);
   const agentTokens = person.agentTokens ?? 0;
   const [link, setLink] = useState<{ link: string; expiresAt: string } | null>(
     null,
@@ -619,21 +612,74 @@ function PersonRow({
     person.costThisMonth.calls > 0 && costThisMonth(person.costThisMonth),
   ].filter(Boolean);
 
+  const yours = isMe ? "your" : "their";
+  const items: MenuItem[] = [
+    { label: "Change name or address", onSelect: () => setOpen("edit") },
+    ...(links && !isMe
+      ? [
+          {
+            label: "Sign-in link",
+            title: "A link that signs them in once, for 24 hours",
+            onSelect: () =>
+              void act(async () => setLink(await copySignInLink(person.id))),
+          },
+        ]
+      : []),
+    ...(links && person.sessions > 0
+      ? [
+          {
+            label: "Sign out everywhere",
+            onSelect: () =>
+              void act(async () => {
+                await signPersonOut(person.id);
+                if (isMe) leaving();
+                else setNote(`${person.name} is signed out everywhere.`);
+              }),
+          },
+        ]
+      : []),
+    ...(passkeys > 0
+      ? [
+          {
+            label: `Remove ${yours} passkeys…`,
+            onSelect: () => setOpen("passkeys"),
+          },
+        ]
+      : []),
+    ...(agentTokens > 0
+      ? [
+          {
+            label: `Revoke ${yours} agent tokens…`,
+            onSelect: () => setOpen("tokens"),
+          },
+        ]
+      : []),
+    {
+      label: "Remove…",
+      danger: true,
+      apart: true,
+      disabled: lastAdmin,
+      note: lastAdmin ? LAST_ADMIN : undefined,
+      onSelect: () => setOpen("remove"),
+    },
+  ];
+  const close = () => setOpen(null);
+
   return (
     <li>
-      <div className="people-row">
-        <div className="people-who">
-          <strong>
-            {person.name}
-            {isMe && " (you)"}
-          </strong>
-          <small>{facts.join(" · ")}</small>
-        </div>
+      <div className="what">
+        <strong>
+          {person.name}
+          {isMe && " (you)"}
+        </strong>
+        <small>{facts.join(" · ")}</small>
+      </div>
+      <div className="row-end">
         <select
           aria-label={`${person.name}'s role`}
           value={person.role}
           disabled={lastAdmin}
-          title={lastAdmin ? LAST_ADMIN : undefined}
+          data-tip={lastAdmin ? LAST_ADMIN : undefined}
           onChange={(e) => {
             const role = e.target.value as Role;
             void act(async () => {
@@ -646,141 +692,80 @@ function PersonRow({
           <option value="reader">Reader</option>
           <option value="admin">Admin</option>
         </select>
+        <Menu
+          label={`More for ${person.name}`}
+          className="row-menu"
+          items={items}
+        >
+          <Dots />
+        </Menu>
       </div>
-      <div className="people-buttons">
-        <button
-          className="quiet"
-          onClick={() => setEditing(!editing)}
-          aria-expanded={editing}
+      {open === "passkeys" && (
+        <ConfirmHere
+          label={`Remove ${person.name}'s passkeys`}
+          action={`Remove ${passkeysOf(passkeys)}`}
+          onKeep={close}
+          onConfirm={() =>
+            act(async () => {
+              const deleted = await removePersonPasskeys(person.id);
+              close();
+              setNote(`Removed ${passkeysOf(deleted)}.`);
+            })
+          }
         >
-          Change name or address
-        </button>
-        {links && !isMe && (
-          <button
-            className="quiet"
-            title="A link that signs them in once, for 24 hours"
-            onClick={() =>
-              void act(async () => setLink(await copySignInLink(person.id)))
-            }
-          >
-            Sign-in link
-          </button>
-        )}
-        {links && person.sessions > 0 && (
-          <button
-            className="quiet"
-            onClick={() =>
-              void act(async () => {
-                await signPersonOut(person.id);
-                if (isMe) leaving();
-                else setNote(`${person.name} is signed out everywhere.`);
-              })
-            }
-          >
-            Sign out everywhere
-          </button>
-        )}
-        {passkeys > 0 && (
-          <button
-            className="quiet"
-            onClick={() => setRemovingPasskeys(true)}
-            aria-expanded={removingPasskeys}
-          >
-            Remove {isMe ? "your" : "their"} passkeys
-          </button>
-        )}
-        {agentTokens > 0 && (
-          <button
-            className="quiet"
-            onClick={() => setRevokingTokens(true)}
-            aria-expanded={revokingTokens}
-          >
-            Revoke {isMe ? "your" : "their"} agent tokens
-          </button>
-        )}
-        <button
-          className="quiet danger"
-          disabled={lastAdmin}
-          title={lastAdmin ? LAST_ADMIN : undefined}
-          onClick={() => setRemoving(true)}
-        >
-          Remove
-        </button>
-      </div>
-      {removingPasskeys && (
-        <div
-          className="people-confirm"
-          role="group"
-          aria-label={`Remove ${person.name}'s passkeys`}
-        >
-          <p>
-            Remove {isMe ? "your" : `${person.name}’s`} {passkeysOf(passkeys)}?{" "}
-            {isMe ? "You" : "They"}’ll sign in by link until{" "}
-            {isMe ? "you add" : "they add"} another. Sessions signed in now
-            stay.
-          </p>
-          <div className="people-buttons">
-            <button
-              className="quiet"
-              onClick={() => setRemovingPasskeys(false)}
-            >
-              Keep
-            </button>
-            <button
-              className="danger"
-              onClick={() =>
-                void act(async () => {
-                  const deleted = await removePersonPasskeys(person.id);
-                  setRemovingPasskeys(false);
-                  setNote(`Removed ${passkeysOf(deleted)}.`);
-                })
-              }
-            >
-              Remove {passkeysOf(passkeys)}
-            </button>
-          </div>
-        </div>
+          Remove {isMe ? "your" : `${person.name}’s`} {passkeysOf(passkeys)}?{" "}
+          {isMe ? "You" : "They"}’ll sign in by link until{" "}
+          {isMe ? "you add" : "they add"} another. Sessions signed in now stay.
+        </ConfirmHere>
       )}
-      {revokingTokens && (
-        <div
-          className="people-confirm"
-          role="group"
-          aria-label={`Revoke ${person.name}'s agent tokens`}
+      {open === "tokens" && (
+        <ConfirmHere
+          label={`Revoke ${person.name}'s agent tokens`}
+          action={`Revoke ${agentTokensOf(agentTokens)}`}
+          onKeep={close}
+          onConfirm={() =>
+            act(async () => {
+              const deleted = await revokePersonAgentTokens(person.id);
+              close();
+              setNote(`Revoked ${agentTokensOf(deleted)}.`);
+            })
+          }
         >
-          <p>
-            Revoke {isMe ? "your" : `${person.name}’s`}{" "}
-            {agentTokensOf(agentTokens)}? The agents using{" "}
-            {agentTokens === 1 ? "it" : "them"} can't read or write here any
-            more, until {isMe ? "you make" : "they make"} new ones.
-          </p>
-          <div className="people-buttons">
-            <button className="quiet" onClick={() => setRevokingTokens(false)}>
-              Keep
-            </button>
-            <button
-              className="danger"
-              onClick={() =>
-                void act(async () => {
-                  const deleted = await revokePersonAgentTokens(person.id);
-                  setRevokingTokens(false);
-                  setNote(`Revoked ${agentTokensOf(deleted)}.`);
-                })
-              }
-            >
-              Revoke {agentTokensOf(agentTokens)}
-            </button>
-          </div>
-        </div>
+          Revoke {isMe ? "your" : `${person.name}’s`}{" "}
+          {agentTokensOf(agentTokens)}? The agents using{" "}
+          {agentTokens === 1 ? "it" : "them"} can't read or write here any more,
+          until {isMe ? "you make" : "they make"} new ones.
+        </ConfirmHere>
+      )}
+      {open === "remove" && (
+        <ConfirmHere
+          label={`Remove ${person.name}`}
+          action="Remove"
+          onKeep={close}
+          onConfirm={() =>
+            act(async () => {
+              await removePerson(person.id);
+              if (isMe) leaving();
+              close();
+            })
+          }
+        >
+          {isMe ? "Remove yourself? " : `Remove ${person.name}? `}
+          {isMe
+            ? "You'll be signed out, and can't sign in again."
+            : "They're signed out, and can't sign in again."}{" "}
+          Their journeys stay.
+        </ConfirmHere>
       )}
       {lastAdmin && (
-        <p className="models-note">
+        <p className="hint">
           {isMe ? "You're" : `${person.name} is`} the only admin. Lapillos needs
           one, so make someone else an admin before changing this.
         </p>
       )}
-      {editing && (
+      {open === "edit" && (
         <form
-          className="people-edit"
+          className="page-form"
           onSubmit={(e) => {
             e.preventDefault();
             void act(async () => {
@@ -791,21 +776,22 @@ function PersonRow({
                     ? email
                     : undefined,
               });
-              setEditing(false);
+              close();
               if (isMe) await refresh();
             });
           }}
         >
-          <label>
+          <label className="field">
             Name
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
               maxLength={100}
               required
+              autoFocus
             />
           </label>
-          <label>
+          <label className="field">
             Email address
             <input
               type="email"
@@ -814,43 +800,20 @@ function PersonRow({
               maxLength={254}
             />
           </label>
-          <button>Save</button>
-        </form>
-      )}
-      {removing && (
-        <div
-          className="people-confirm"
-          role="group"
-          aria-label={`Remove ${person.name}`}
-        >
-          <p>
-            {isMe ? "Remove yourself? " : `Remove ${person.name}? `}
-            {isMe
-              ? "You'll be signed out, and can't sign in again."
-              : "They're signed out, and can't sign in again."}{" "}
-            Their journeys stay.
-          </p>
-          <div className="people-buttons">
-            <button className="quiet" onClick={() => setRemoving(false)}>
-              Keep
-            </button>
-            <button
-              className="danger"
-              onClick={() =>
-                void act(async () => {
-                  await removePerson(person.id);
-                  if (isMe) leaving();
-                  setRemoving(false);
-                })
-              }
-            >
-              Remove
+          <div className="row-buttons">
+            <button className="button primary small">Save</button>
+            <button type="button" className="button small" onClick={close}>
+              Cancel
             </button>
           </div>
-        </div>
+        </form>
       )}
       {problem && <p role="alert">{problem}</p>}
-      {note && <p className="models-note">{note}</p>}
+      {note && (
+        <p className="hint" role="status">
+          {note}
+        </p>
+      )}
       {link && (
         <CopyLink link={link.link}>
           Send this to {person.name}. It signs them in once, until{" "}

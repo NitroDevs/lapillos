@@ -8,6 +8,7 @@ import {
 } from "./ai";
 import { writerLabel } from "./citations";
 import { dailyCapMessage, useDailyCap } from "./dailyCap";
+import { PageHead } from "./PageHead";
 import { useIsAdmin, useSignedIn } from "./SignIn";
 import {
   KIND_LABELS,
@@ -23,53 +24,37 @@ import {
   type SpendingView,
 } from "./spending";
 
-interface Props {
-  onClose: () => void;
-  /** The journey open now, to show what it has cost as well. */
-  journey?: {
-    id: string;
-    name: string;
-    nameOf: (conceptId: string) => string | undefined;
-  } | null;
-}
+const messageOf = (error: unknown) =>
+  error instanceof ConceptError ? error.message : "Something went wrong.";
+
+const ESTIMATES =
+  "Estimates from the prices in the server's settings, for every call to an AI provider. Your provider's bill is what counts.";
 
 /** How many of a journey's dearest Concepts to list. */
 const DEAREST = 8;
 
-/**
- * What the AI has cost: for the journey open now, for what the reader asked for, and, for an admin, for the whole app,
- * model by model and Person by Person. Each figure is an estimate from the server's price list, not a provider's bill.
- */
-export function Costs({ onClose, journey = null }: Props) {
+/** What the open journey has cost, for its owner, over its map. */
+export function JourneyCosts({
+  id,
+  name,
+  nameOf,
+  onClose,
+}: {
+  id: string;
+  name: string;
+  nameOf: (conceptId: string) => string | undefined;
+  onClose: () => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const isAdmin = useIsAdmin();
-  // With no sign-in, everything is the one owner's, so the app's costs are theirs.
-  const signedIn = useSignedIn();
-  const mine = !!signedIn && signedIn.status.mode !== "none";
-  const [spending, setSpending] = useState<SpendingView | null>(null);
-  const [myCosts, setMyCosts] = useState<MyCostsView | null>(null);
-  const [journeyCosts, setJourneyCosts] = useState<JourneyCostsView | null>(
-    null,
-  );
+  const [costs, setCosts] = useState<JourneyCostsView | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const capped = useDailyCap();
-  // With no sign-in, a cap for each Person holds for the one owner too.
-  const myCap = myCosts?.dailyCap?.amount;
-
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
-
-  const journeyId = journey?.id;
   useEffect(() => {
-    const failed = (e: unknown) =>
-      setError(e instanceof ConceptError ? e.message : "Something went wrong.");
-    if (isAdmin) fetchSpending().then(setSpending, failed);
-    fetchMyCosts().then(setMyCosts, failed);
-    if (journeyId) fetchJourneyCosts(journeyId).then(setJourneyCosts, failed);
-  }, [journeyId, isAdmin]);
-
-  const dearest = journeyCosts?.concepts
+    fetchJourneyCosts(id).then(setCosts, (e) => setError(messageOf(e)));
+  }, [id]);
+  const dearest = costs?.concepts
     .filter((c) => c.cost.cost > 0)
     .toSorted((a, b) => b.cost.cost - a.cost.cost)
     .slice(0, DEAREST);
@@ -85,67 +70,102 @@ export function Costs({ onClose, journey = null }: Props) {
       }}
     >
       <header className="dialog-heading">
-        <h2 id="costs-title">What the AI has cost</h2>
+        <h2 id="costs-title">What {name} has cost</h2>
         <CloseButton onClose={onClose} />
       </header>
-      <p>
-        Estimates from the prices in the server's settings, for every call to an
-        AI provider. Your provider's bill is what counts.
-      </p>
+      <p>{ESTIMATES}</p>
       {error && <p role="alert">{error}</p>}
-      {capped && <p role="status">{dailyCapMessage(capped)}</p>}
-
-      {journey && (
-        <section aria-labelledby="costs-journey">
-          <h3 id="costs-journey">This journey: {journey.name}</h3>
-          {journeyCosts ? (
-            <>
-              <Total label="So far" cost={journeyCosts.total} />
-              {dearest && dearest.length > 0 && (
-                <table>
-                  <caption>Its dearest topics</caption>
-                  <tbody>
-                    {dearest.map((c) => (
-                      <tr key={c.conceptId}>
-                        <th scope="row">
-                          {journey.nameOf(c.conceptId) ?? c.conceptId}
-                        </th>
-                        <td>{money(c.cost.cost)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-              <ByKind kinds={journeyCosts.kinds ?? []} />
-              <ByModel models={journeyCosts.models} />
-            </>
-          ) : (
-            !error && <p className="costs-loading">Adding it up…</p>
+      {costs ? (
+        <>
+          <Total label="So far" cost={costs.total} />
+          {dearest && dearest.length > 0 && (
+            <table>
+              <caption>Its dearest topics</caption>
+              <tbody>
+                {dearest.map((c) => (
+                  <tr key={c.conceptId}>
+                    <th scope="row">{nameOf(c.conceptId) ?? c.conceptId}</th>
+                    <td>{money(c.cost.cost)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           )}
-        </section>
+          <ByKind kinds={costs.kinds ?? []} />
+          <ByModel models={costs.models} />
+        </>
+      ) : (
+        !error && <p className="hint">Loading…</p>
+      )}
+    </dialog>
+  );
+}
+
+/**
+ * The page of what the AI has cost: for what the reader asked for, and, for an admin, for the whole app, model by model
+ * and Person by Person. Each figure is an estimate from the server's price list, not a provider's bill.
+ */
+export function CostsPage() {
+  const isAdmin = useIsAdmin();
+  // With no sign-in, everything is the one owner's, so the app's costs are theirs.
+  const signedIn = useSignedIn();
+  const mine = !!signedIn && signedIn.status.mode !== "none";
+  const [spending, setSpending] = useState<SpendingView | null>(null);
+  const [myCosts, setMyCosts] = useState<MyCostsView | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const capped = useDailyCap();
+  // With no sign-in, a cap for each Person holds for the one owner too.
+  const myCap = myCosts?.dailyCap?.amount;
+
+  useEffect(() => {
+    const failed = (e: unknown) => setError(messageOf(e));
+    if (isAdmin) fetchSpending().then(setSpending, failed);
+    fetchMyCosts().then(setMyCosts, failed);
+  }, [isAdmin]);
+
+  return (
+    <>
+      <PageHead title="Costs">{ESTIMATES}</PageHead>
+      {error && (
+        <p className="notice problem" role="alert">
+          {error}
+        </p>
+      )}
+      {capped && (
+        <p className="notice" role="status">
+          {dailyCapMessage(capped)}
+        </p>
       )}
 
       {(mine || myCap != null) && (
-        <section aria-labelledby="costs-mine">
-          <h3 id="costs-mine">What you asked for</h3>
+        <section className="sheet costs" aria-labelledby="costs-mine">
+          <h2 id="costs-mine">What you asked for</h2>
           {myCosts ? (
             <>
-              <Today cost={myCosts.today} cap={myCap} />
+              <Today
+                cost={myCosts.today}
+                timeZone={myCosts.timeZone}
+                cap={myCap}
+              />
               <Total label="This month" cost={myCosts.thisMonth} />
               <Total label="In all" cost={myCosts.total} />
             </>
           ) : (
-            !error && <p className="costs-loading">Adding it up…</p>
+            !error && <p className="hint">Loading…</p>
           )}
         </section>
       )}
 
       {isAdmin && (
-        <section aria-labelledby="costs-all">
-          <h3 id="costs-all">{journey ? "All journeys" : "Every journey"}</h3>
+        <section className="sheet costs" aria-labelledby="costs-all">
+          <h2 id="costs-all">Every journey</h2>
           {spending ? (
             <>
-              <Today cost={spending.today} cap={spending.dailyCap?.amount} />
+              <Today
+                cost={spending.today}
+                timeZone={spending.timeZone}
+                cap={spending.dailyCap?.amount}
+              />
               <Total label="This month" cost={spending.thisMonth} />
               <Total label="In all" cost={spending.total} />
               <ByModel models={spending.models} />
@@ -156,17 +176,26 @@ export function Costs({ onClose, journey = null }: Props) {
               </p>
             </>
           ) : (
-            !error && <p className="costs-loading">Adding it up…</p>
+            !error && <p className="hint">Loading…</p>
           )}
         </section>
       )}
-    </dialog>
+    </>
   );
 }
 
-/** What today has cost, since midnight in UTC, and of how much, where there is a Daily cap. */
-function Today({ cost, cap }: { cost?: CostView; cap?: number | null }) {
-  return cost ? <Total label="Today (UTC)" cost={cost} of={cap} /> : null;
+/** What today has cost, since midnight in the server's time zone, and of how much, where there is a Daily cap. */
+function Today({
+  cost,
+  timeZone = "UTC",
+  cap,
+}: {
+  cost?: CostView;
+  timeZone?: string;
+  cap?: number | null;
+}) {
+  const label = `Today (${timeZone.replaceAll("_", " ")})`;
+  return cost ? <Total label={label} cost={cost} of={cap} /> : null;
 }
 
 export function Total({

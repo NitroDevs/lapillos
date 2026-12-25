@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 const MAP_KEYS: [keys: string[], what: string][] = [
   [["←", "→", "↑", "↓"], "Point to the nearest Concept that way"],
   [["Enter"], "Open the Concept pointed to"],
+  [["Ctrl", "click"], "Explore a topic for later, without leaving this one"],
   [["Esc"], "Step back: to the open Concept, then the whole map"],
   [["Backspace"], "Back to the Concept read before"],
   [["F"], "Show the whole map"],

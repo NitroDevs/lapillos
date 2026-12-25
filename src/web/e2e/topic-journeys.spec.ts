@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { chooseInTopic } from "./card";
 
 // A journey started from a topic, from its card: set up as a new journey is, and linked both ways.
 
@@ -16,11 +17,9 @@ test("a topic starts a journey of its own, with a goal, and more than one", asyn
   await page.getByRole("button", { name: "Explore", exact: true }).click();
   await expect(card(page).getByRole("status")).toHaveText("Reading");
 
-  await card(page)
-    .getByRole("button", { name: "Start a journey from this topic…" })
-    .click();
+  await chooseInTopic(card(page), "Start a journey from here…");
   const dialog = page.getByRole("dialog", {
-    name: "Start a journey from this topic",
+    name: "Start a journey from here",
   });
   // It starts with the topic's name and the first journey's Sources, and the goal is where to type.
   await expect(dialog.getByLabel("Starts with")).toHaveValue(name);
@@ -48,9 +47,7 @@ test("a topic starts a journey of its own, with a goal, and more than one", asyn
   await expect(startedHere).toContainText("Journeys started here");
 
   // A second start makes another journey, and the form says so first.
-  await startedHere
-    .getByRole("button", { name: "Start a journey from this topic…" })
-    .click();
+  await chooseInTopic(card(page), "Start a journey from here…");
   await expect(dialog).toContainText("You started 1 journey from this topic");
   await dialog.getByLabel("Starts with").fill(`${name} in fiction`);
   await dialog.getByRole("button", { name: "Start the journey" }).click();

@@ -13,6 +13,8 @@ export function CloseButton({
       className="close"
       onClick={onClose}
       aria-label={label}
+      data-tip={label}
+      data-key="Esc"
       autoFocus={autoFocus}
     >
       <svg viewBox="0 0 16 16" aria-hidden="true">

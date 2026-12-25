@@ -477,7 +477,10 @@ public static class SignIn
         // What their own requests have cost, in every journey they asked at, and whether a Daily cap stops them writing.
         me.MapGet("costs", async (CurrentPerson me, LapillosDb db, DailyCap cap, TimeProvider time, CancellationToken ct) =>
             Results.Json(
-                await Spending.ForPersonAsync(db, me.Id, time.GetUtcNow().UtcDateTime, ct) with { DailyCap = await cap.ViewAsync(db, me.Id, ct) },
+                await Spending.ForPersonAsync(db, me.Id, time.GetUtcNow().UtcDateTime, cap.TimeZone, ct) with
+                {
+                    DailyCap = await cap.ViewAsync(db, me.Id, ct),
+                },
                 JourneyEndpoints.Json));
 
         // One page about their own journeys, worked out from what is kept: a row for each, their spending and reading
