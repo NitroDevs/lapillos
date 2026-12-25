@@ -108,8 +108,10 @@ Get the new code, then build and start it:
 
 ```bash
 git pull
-docker compose up --detach --build
+RELEASE=$(git describe --tags) docker compose up --detach --build
 ```
+
+`RELEASE` is optional: it names the version for the Menu, which links to its release notes.
 
 If the new version stores journeys differently, it can't use the database the old one made. It leaves that database
 as it is, and the web app asks whether to delete it or rename it, starting a new one either way, as in
