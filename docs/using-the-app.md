@@ -621,8 +621,8 @@ explored, it becomes so with the other's text.
 | Request | What it does |
 | --- | --- |
 | `POST /api/journeys/{id}/concepts/{kept}/merge` with `{ "conceptId": "c12" }` | Merges `c12` into `kept`. Answers `{ conceptId, removed, joined }`: the kept Concept, every Concept that went, the merged one first, and the explored Concepts it is joined to now and wasn't before. Read the journey again for the map. |
-| `POST .../concepts/{kept}/tieTogether` with `{ "joined": [...] }` | Streams a new Section on how it bears on those, as `tellMeMore` streams one. `409` when it is joined to none of them. |
-| `POST .../concepts/{kept}/refresh` with `{ "joined": [...] }` | Writes the text afresh as one, with those links in mind, streamed as any refresh. An empty list only makes one text of the two. With no body, a refresh is what it was. |
+| `POST .../concepts/{kept}/tieTogether?joined=c5,c7` | Streams a new Section on how it bears on those, as `tellMeMore` streams one. `409` when it is joined to none of them. |
+| `POST .../concepts/{kept}/refresh?joined=c5,c7` | Writes the text afresh as one, with those links in mind, streamed as any refresh. An empty `joined=` only makes one text of the two. Without `joined`, a refresh is what it was. |
 
 A refused merge says why by its `code`: `mergeSame` (400), and `mergeNothingWritten`, `mergeNameTaken`, `mergeOnBridge`,
 `mergeBridgeBetween`, `mergeTooMuch` and `conceptBusy` (409). `ownerOnly` and the Lock's refusals are as elsewhere.

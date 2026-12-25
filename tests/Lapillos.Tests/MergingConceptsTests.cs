@@ -337,23 +337,25 @@ public sealed class MergingConceptsTests : IAsyncDisposable
         await SaveAsync(journey);
         string at = $"/api/journeys/{journey.Id}/concepts/c{Named(journey, "Big").Id}";
         var merged = await (await app.Client.PostAsJsonAsync($"{at}/merge", new { conceptId = $"c{film.Id}" })).Content.ReadFromJsonAsync<JsonElement>();
-        string[] joined = [.. merged.GetProperty("joined").EnumerateArray().Select(j => j.GetString()!)];
-        Assert.Equal([$"c{piano.Id}"], joined);
+        string joined = string.Join(',', merged.GetProperty("joined").EnumerateArray().Select(j => j.GetString()));
+        Assert.Equal($"c{piano.Id}", joined);
 
         // With no link to tie in there is nothing to write.
-        Assert.Equal(HttpStatusCode.Conflict, (await app.Client.PostAsJsonAsync($"{at}/tieTogether", new { joined = Array.Empty<string>() })).StatusCode);
-        var tied = await app.Client.PostAsJsonAsync($"{at}/tieTogether", new { joined });
+        Assert.Equal(HttpStatusCode.Conflict, (await app.Client.PostAsync($"{at}/tieTogether?joined=", null)).StatusCode);
+        var tied = await app.Client.PostAsync($"{at}/tieTogether?joined={joined}", null);
         Assert.Contains("\"type\":\"done\"", await tied.Content.ReadAsStringAsync());
         Assert.Equal(3, (await app.Client.GetFromJsonAsync<JsonElement>($"{at}/sections")).GetArrayLength());
 
-        var afresh = await app.Client.PostAsJsonAsync($"{at}/refresh", new { joined });
+        var afresh = await app.Client.PostAsync($"{at}/refresh?joined={joined}", null);
         Assert.Contains("\"type\":\"refreshed\"", await afresh.Content.ReadAsStringAsync());
         var sections = await app.Client.GetFromJsonAsync<JsonElement>($"{at}/sections");
         // The other's name says nothing in a text written as one, so the model heads that part itself.
         Assert.DoesNotContain(sections.EnumerateArray(), s => s.GetProperty("text").GetString()!.StartsWith("### Big (1988 film)", StringComparison.Ordinal));
         Assert.Equal(2, (await app.Client.GetFromJsonAsync<JsonElement>($"{at}/versions")).GetArrayLength());
-        // As before, it can be asked for with no body at all.
-        Assert.Contains("\"type\":\"refreshed\"", await (await app.Client.PostAsync($"{at}/refresh", null)).Content.ReadAsStringAsync());
+        // As before, it can be asked for with no body, or with an empty one in pieces and of no type, as a proxy sends it on.
+        using var pieces = new HttpRequestMessage(HttpMethod.Post, $"{at}/refresh") { Content = new StreamContent(new MemoryStream()) };
+        pieces.Headers.TransferEncodingChunked = true;
+        Assert.Contains("\"type\":\"refreshed\"", await (await app.Client.SendAsync(pieces)).Content.ReadAsStringAsync());
     }
 
     [Fact]

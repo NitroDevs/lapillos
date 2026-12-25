@@ -54,8 +54,6 @@ public record MergeRequest(string? ConceptId);
 /// merging brought it no new link, when there is nothing to tie together.
 /// </param>
 public record MergeView(string ConceptId, IReadOnlyList<string> Removed, IReadOnlyList<string> Joined);
-/// <param name="Joined">The Concepts that merging another into this one joined it to, as <see cref="MergeView.Joined"/> gives them.</param>
-public record AfterMergeRequest(IReadOnlyList<string>? Joined);
 /// <param name="Archived">True to archive the journey, false to bring it back to the library's main list.</param>
 public record ArchiveRequest(bool? Archived);
 /// <param name="Goal">The journey's new goal, in one line, or empty to clear it and explore organically.</param>
@@ -765,10 +763,11 @@ public static class JourneyEndpoints
 
         journeys.MapPost("{id:guid}/concepts/{conceptId}/refresh", async (
             Guid id, string conceptId, JourneyWriter writer, HttpResponse response, CancellationToken ct, CurrentPerson me,
-            SourceAccess access, AfterMergeRequest? request) =>
-            // With joined, even empty, it is written afresh as one text after a merge.
+            SourceAccess access, string? joined = null) =>
+            // With joined, even empty, it is written afresh as one text after a merge. It is in the address, as a request that
+            // may have no body can't tell none from an empty one that a proxy sends on in pieces.
             await StreamAsync(await writer.RefreshAsync(
-                id, me.Id, IdOf(conceptId), access.For(me), request?.Joined?.Take(MostJoined).Select(IdOf).ToList()), response, ct))
+                id, me.Id, IdOf(conceptId), access.For(me), joined is null ? null : JoinedIn(joined)), response, ct))
             .RequireJourney(JourneyAccess.Edit)
             // Each Section written afresh counts, as each Section that other requests write does.
             .LimitWriting(pieces: c => c.GetArgument<JourneyWriter>(2).SectionCountAsync(
@@ -776,12 +775,15 @@ public static class JourneyEndpoints
 
         // After a merge, adds a Section on how the Concept bears on those it was joined to.
         journeys.MapPost("{id:guid}/concepts/{conceptId}/tieTogether", async (
-            Guid id, string conceptId, AfterMergeRequest request, JourneyWriter writer, HttpResponse response, CancellationToken ct,
-            CurrentPerson me, SourceAccess access) =>
+            Guid id, string conceptId, JourneyWriter writer, HttpResponse response, CancellationToken ct, CurrentPerson me,
+            SourceAccess access, string? joined = null) =>
             await StreamAsync(await writer.AskAsync(
-                id, me.Id, IdOf(conceptId), RequestKind.TieTogether, grant: access.For(me),
-                joined: [.. (request.Joined ?? []).Take(MostJoined).Select(IdOf)]), response, ct))
+                id, me.Id, IdOf(conceptId), RequestKind.TieTogether, grant: access.For(me), joined: JoinedIn(joined ?? "")), response, ct))
             .RequireJourney(JourneyAccess.Edit).LimitWriting();
+
+        // The Concepts that merging joined one to, as MergeView.Joined gives them, with commas between.
+        static List<int> JoinedIn(string joined) =>
+            [.. joined.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(MostJoined).Select(IdOf)];
 
         static string OnOneLine(string? text) =>
             string.Join(' ', (text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
