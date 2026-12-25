@@ -23,6 +23,10 @@ public enum RequestKind
     ChatTopic,
     /// <summary>Plans a Bridge from an explored Concept to a Loose topic. Counted at the Concept it starts from.</summary>
     Bridge,
+    /// <summary>
+    /// Adds a Section on how a Concept bears on those that merging another into it joined it to.
+    /// </summary>
+    TieTogether,
 }
 
 /// <param name="Path">Names of the Concepts leading here, starting at the root. Excludes this one.</param>
@@ -62,6 +66,10 @@ public enum RequestKind
 /// The PDFs kept with the journey that the reader chose for this Question, or that a Section being written afresh was
 /// written from, already read. What is written from them starts personal.
 /// </param>
+/// <param name="Merge">
+/// For <see cref="RequestKind.TieTogether"/>, and for text written afresh, after another Concept was merged into this one:
+/// what the merging brought it. Empty otherwise.
+/// </param>
 public record ConceptRequest(
     RequestKind Kind,
     string Concept,
@@ -80,7 +88,8 @@ public record ConceptRequest(
     BridgeNeighbours? Bridge = null,
     CameFrom? From = null,
     IReadOnlyList<string>? Pages = null,
-    IReadOnlyList<DocumentText>? Documents = null)
+    IReadOnlyList<DocumentText>? Documents = null,
+    MergeContext? Merge = null)
 {
     /// <summary>Whether what is written draws on PDFs kept with the journey.</summary>
     public bool DrawsOnDocuments => Documents is { Count: > 0 };

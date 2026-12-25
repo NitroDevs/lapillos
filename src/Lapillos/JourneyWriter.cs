@@ -465,10 +465,15 @@ public partial class JourneyWriter(
     /// <param name="chosen">
     /// The PDFs kept with the journey to answer a Question from, read already. The answer then starts personal.
     /// </param>
+    /// <param name="joined">
+    /// For <see cref="RequestKind.TieTogether"/>, the Concepts that merging joined it to. Those it isn't joined to are left
+    /// out, and nothing is written when none is left.
+    /// </param>
     public async Task<Answer> AskAsync(
         Guid journeyId, Guid personId, int conceptId, RequestKind kind,
         string? question = null, int? section = null, string? highlight = null, int start = 0, string? reader = null,
-        SourceGrant? grant = null, CameFrom? from = null, IReadOnlyList<DocumentText>? chosen = null)
+        SourceGrant? grant = null, CameFrom? from = null, IReadOnlyList<DocumentText>? chosen = null,
+        IReadOnlyList<int>? joined = null)
     {
         ConceptRequest? request = null;
         Concept? existing = null;
@@ -524,8 +529,15 @@ public partial class JourneyWriter(
                     return;
                 }
             }
+
+            var merge = joined is null ? null : new MergeContext(journey.LinksTo(concept, joined), [.. concept.OtherNames]);
+            if (kind == RequestKind.TieTogether && merge is not { Links.Count: > 0 })
+            {
+                return;
+            }
+
             _writing[concept.Id] = kind;
-            request = journey.RequestFor(concept, kind, question, part, highlight, chosen);
+            request = journey.RequestFor(concept, kind, question, part, highlight, chosen) with { Merge = merge };
             before = BeforeOf(concept, request);
             far = FarOf(journey, concept, request);
         });
@@ -756,7 +768,12 @@ public partial class JourneyWriter(
     /// Version. If anything fails, nothing changes.
     /// </summary>
     /// <param name="grant">The Sources and items the one who asks may write from. Everything when left out.</param>
-    public async Task<Answer> RefreshAsync(Guid journeyId, Guid personId, int conceptId, SourceGrant? grant = null)
+    /// <param name="joined">
+    /// After another Concept was merged into this one, the Concepts that joined it to, for the text to keep in mind while its
+    /// parts are made one. Empty when it joined it to none, and left out for any other refresh.
+    /// </param>
+    public async Task<Answer> RefreshAsync(
+        Guid journeyId, Guid personId, int conceptId, SourceGrant? grant = null, IReadOnlyList<int>? joined = null)
     {
         ConceptRequest? basis = null;
         int? before = null;
@@ -771,7 +788,10 @@ public partial class JourneyWriter(
             }
 
             _writing[concept.Id] = RequestKind.Refresh;
-            basis = journey.RequestFor(concept, RequestKind.Refresh);
+            basis = journey.RequestFor(concept, RequestKind.Refresh) with
+            {
+                Merge = joined is null ? null : new(journey.LinksTo(concept, joined), [.. concept.OtherNames]),
+            };
             before = BeforeOf(concept, basis);
             far = FarOf(journey, concept, basis);
             var drawing = concept.Sections.Where(s => s.DrawsOnDocuments).ToList();

@@ -829,12 +829,13 @@ public class Concept(string name, string why, DateTime suggestedAt)
     /// <summary>What makes two names the same Concept.</summary>
     public string NameKey { get; private set; } = KeyOf(name);
     public string Why { get; private set; } = why;
-    public Concept? Parent { get; init; }
-    public ConceptOrigin Origin { get; init; }
+    /// <summary>Set once, but for merging Concepts, which moves what grew from the one that goes.</summary>
+    public Concept? Parent { get; internal set; }
+    public ConceptOrigin Origin { get; internal set; }
     /// <summary>Which side of the root this branch grows on: 1 is right, -1 is left.</summary>
-    public int Side { get; init; }
+    public int Side { get; internal set; }
     /// <summary>Stone colour, shared by everything on one main branch. 0 is the root.</summary>
-    public int Tone { get; init; }
+    public int Tone { get; internal set; }
     public string Summary { get; set; } = "";
     /// <summary>
     /// Other names people know it by, such as a synonym, an older name or an abbreviation, which the model gives with
@@ -845,19 +846,19 @@ public class Concept(string name, string why, DateTime suggestedAt)
     /// The reader who thought of it, for a Concept that is <see cref="IsReaders">the reader's</see>. Empty when nothing
     /// named them, or when the AI suggested it.
     /// </summary>
-    public string? Reader { get; init; }
+    public string? Reader { get; internal set; }
     /// <summary>
     /// The Person who thought of it, beside <see cref="Reader"/>. Empty when the AI suggested it, and in a journey imported
     /// from a file, which keeps only the names.
     /// </summary>
-    public Guid? ReaderId { get; init; }
+    public Guid? ReaderId { get; internal set; }
     /// <summary>
     /// The explorable Source whose item it is tied to, such as a project or a dependency in a repository, by the Source's
     /// id. Empty for a Concept tied to nothing, which most are.
     /// </summary>
-    public string? AnchorSourceId { get; init; }
+    public string? AnchorSourceId { get; internal set; }
     /// <summary>The item it is tied to, as that Source knows it.</summary>
-    public string? AnchorKey { get; init; }
+    public string? AnchorKey { get; internal set; }
     /// <summary>
     /// The <see cref="Bridge"/> it is on, for a stone the model put there and for the Loose topic at its end. Empty for
     /// every other Concept.
@@ -1091,8 +1092,8 @@ public class CrossLink(string label, DateTime createdAt)
 #pragma warning disable S1144 // EF Core sets it.
     public int Id { get; private set; }
 #pragma warning restore S1144
-    public Concept From { get; init; } = null!;
-    public Concept To { get; init; } = null!;
+    public Concept From { get; internal set; } = null!;
+    public Concept To { get; internal set; } = null!;
     public string Label { get; private set; } = label;
     public DateTime CreatedAt { get; private set; } = createdAt;
 }

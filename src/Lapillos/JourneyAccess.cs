@@ -58,6 +58,24 @@ public static class JourneyAccessCodes
     /// <summary>409: a Concept in the branch is being written, so it can't be deleted yet.</summary>
     public const string ConceptBusy = "conceptBusy";
 
+    /// <summary>400: a Concept can't be merged into itself.</summary>
+    public const string MergeSame = "mergeSame";
+
+    /// <summary>409: neither Concept is explored, so there is nothing to merge.</summary>
+    public const string MergeNothingWritten = "mergeNothingWritten";
+
+    /// <summary>409: the Concept to keep isn't explored, and another explored one has its name.</summary>
+    public const string MergeNameTaken = "mergeNameTaken";
+
+    /// <summary>409: merging these this way round would cut a Bridge one of them is on.</summary>
+    public const string MergeOnBridge = "mergeOnBridge";
+
+    /// <summary>409: a Bridge with nothing explored on it yet joins the two.</summary>
+    public const string MergeBridgeBetween = "mergeBridgeBetween";
+
+    /// <summary>409: together the two have more Sections, or more Linked pages, than one Concept may.</summary>
+    public const string MergeTooMuch = "mergeTooMuch";
+
     /// <summary>409: the journey is shared more widely than asked for, and sharing never narrows.</summary>
     public const string CantNarrow = "cantNarrow";
 
