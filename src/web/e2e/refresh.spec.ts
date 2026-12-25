@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { chooseInTopic, openTopicMenu } from "./card";
 
 // The scripted model writes the same text each time, so a text written afresh reads as it did. What changes is the list
 // of versions, and which one shows.
@@ -30,11 +31,13 @@ test("a Concept written afresh keeps the text it had, which can be brought back"
   await expect(
     versions.getByRole("button", { name: /earlier version/ }),
   ).toHaveCount(0);
-  await versions.getByRole("button", { name: "Write afresh" }).click();
+  await chooseInTopic(card(page), "Write afresh");
   // Too quick with the scripted model to be sure of seeing "Writing afresh: part 1 of 2".
+  await openTopicMenu(card(page));
   await expect(
-    versions.getByRole("button", { name: "Write afresh" }),
+    card(page).getByRole("button", { name: "Write afresh" }),
   ).toBeEnabled();
+  await page.keyboard.press("Escape");
   await expect(card(page).getByRole("alert")).toHaveCount(0);
   // The line under its name on the map is written again with it.
   await expect(

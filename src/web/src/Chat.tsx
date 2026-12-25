@@ -322,7 +322,7 @@ export function ChatPanel({
           className="close"
           onClick={onClose}
           aria-label="Close the chat"
-          title="Escape"
+          data-tip="Escape"
         >
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path d="M3.5 3.5l9 9m0-9l-9 9" />
@@ -419,7 +419,7 @@ export function ChatPanel({
                     className="chat-explore journey"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => void keepLoose(picked)}
-                    title="Keep it in Build a bridge, to find a way to it from the map later"
+                    data-tip="Keep it in Build a bridge, to find a way to it from the map later"
                   >
                     Keep for a bridge
                   </button>

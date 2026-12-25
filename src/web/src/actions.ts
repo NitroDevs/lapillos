@@ -3,6 +3,7 @@ import type {
   Details,
   DiagramOccurrence,
   HighlightView,
+  AssetUse,
   JourneyAsset,
   JourneyLinkView,
   VersionView,
@@ -11,10 +12,31 @@ import type {
 import type { Asking } from "./journey";
 
 // In its own file so that hot reloading a component doesn't replace the context.
+export type CardTab = "read" | "sources" | "assets";
+
+export interface CardPanel {
+  conceptId: string;
+  tab: CardTab;
+  /** The Asset just saved, to open on. */
+  savedId?: string;
+}
+
 export interface StoneActions {
   journeyId: string;
-  /** The journey’s PDFs, for a question to be answered from. */
-  pdfs: JourneyAsset[];
+  /** Set when the journey is shown through its public link. */
+  publicToken?: string;
+  /** The journey’s Assets. Empty through a public link, which looks them up only when they are asked for. */
+  assets: JourneyAsset[];
+  /** Looks the Assets up again, once one has changed. */
+  assetsChanged: () => void;
+  /** Every Concept of the journey, for an Asset to be linked with. */
+  allConcepts: () => AssetUse[];
+  /** The tab the open card is on, when not Read. */
+  panel: CardPanel | null;
+  showPanel: (conceptId: string, tab: CardTab) => void;
+  /** The card is as tall as the window. Missing on a small screen, where it is already. */
+  tall?: boolean;
+  toggleTall: () => void;
   /** False on a journey shared to read: it can be read, but nothing explored, asked or written again. */
   canEdit: boolean;
   /** Read through a public link: no Versions, nothing of the People who read it. */
@@ -35,7 +57,6 @@ export interface StoneActions {
     conceptId: string,
     occurrence: DiagramOccurrence,
   ) => Promise<void>;
-  showAssets: (id: string) => void;
   /** Takes a web page a reader added away from a Concept. Throws when it can't. */
   removePage: (conceptId: string, pageId: number) => Promise<void>;
   /** Asks before deleting a Concept and everything that grew from it. */

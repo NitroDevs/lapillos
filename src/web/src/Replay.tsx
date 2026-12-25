@@ -118,7 +118,7 @@ export function ReplayBar({
         <button
           onClick={replay.togglePlaying}
           aria-label={isPlaying ? "Pause" : "Play"}
-          title="Space"
+          data-tip="Space"
         >
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path
@@ -138,7 +138,7 @@ export function ReplayBar({
           value={step}
           onChange={(e) => replay.moveTo(Number(e.target.value))}
         />
-        <button onClick={onDone} title="Escape">
+        <button onClick={onDone} data-tip="Escape">
           Done
         </button>
       </div>

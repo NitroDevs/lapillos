@@ -263,7 +263,7 @@ function Linked({ journey }: { journey: JourneySummary }) {
     <span
       key={line}
       className="linked"
-      title={
+      data-tip={
         ledTo.length > 1 && line.startsWith("Led")
           ? ledTo.map((l) => l.name).join(", ")
           : undefined
@@ -297,7 +297,7 @@ function Actions({
           className="bring-back"
           onClick={() => onBringBack(j)}
           aria-label={`Bring back ${j.name}`}
-          title="Put it in the main list again"
+          data-tip="Put it in the main list again"
         >
           Bring back
         </button>
@@ -306,7 +306,7 @@ function Actions({
         className="overview-open"
         onClick={() => onOverview(j)}
         aria-label={`Overview of ${j.name}`}
-        title="Overview"
+        data-tip="Overview"
       >
         <svg viewBox="0 0 16 16" aria-hidden="true">
           <circle cx="8" cy="8" r="5.6" />
@@ -318,7 +318,7 @@ function Actions({
           className="delete"
           onClick={() => onDelete(j)}
           aria-label={`Delete ${j.name}`}
-          title="Delete"
+          data-tip="Delete"
         >
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5M6.8 7v3.8M9.2 7v3.8" />

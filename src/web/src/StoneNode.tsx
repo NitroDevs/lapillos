@@ -1,5 +1,7 @@
 import { CompletedSection, SectionCode } from "./Diagram";
+import { JourneyAssets } from "./JourneyAssets";
 import { LinkedPages } from "./LinkedPages";
+import { Menu, type MenuItem } from "./Menu";
 import { PdfChoice } from "./PdfChoice";
 import { CloseButton } from "./CloseButton";
 import {
@@ -14,10 +16,11 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { useViewportStore, type Node, type NodeProps } from "@xyflow/react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { StoneActionsContext } from "./actions";
+import { StoneActionsContext, type CardTab } from "./actions";
 import {
   LONGEST_QUESTION,
   type AssetView,
@@ -48,6 +51,7 @@ import {
   noteAt,
   passageLabel,
   showInSources,
+  showInText,
   SourceList,
   type Noted,
 } from "./Sources";
@@ -114,7 +118,7 @@ function DropTopic({ concept }: { concept: Concept }) {
     <button
       className="drop-topic"
       aria-label={`Delete ${concept.name}…`}
-      title="Delete…"
+      data-tip="Delete…"
       onClick={() => actions.deleteConcept(concept.id)}
     >
       <TrashIcon />
@@ -220,7 +224,7 @@ function TopicFace({ concept, folded, alreadyOnMap }: StoneData) {
       tabIndex={folded ? -1 : 0}
       // Still reached by the arrow keys, to read what it is about.
       aria-disabled={!actions.canEdit || undefined}
-      title={
+      data-tip={
         actions.canEdit
           ? "Click to explore. Ctrl-click to explore it without leaving this one."
           : "Not explored yet. This journey is shared with you to read."
@@ -284,6 +288,9 @@ function PebbleFace({
 }: StoneData) {
   const actions = useContext(StoneActionsContext);
   const isNew = concept.status === "Reading" && !concept.opened;
+  const kept = actions.assets.filter((a) =>
+    a.concepts.some((c) => c.id === concept.id),
+  ).length;
   const { out: startedHere, in: startedFrom } = journeysAt(
     actions.journeyLinks,
     concept.id,
@@ -324,13 +331,14 @@ function PebbleFace({
         byAgent ||
         unexplored > 0 ||
         crossLinks > 0 ||
+        kept > 0 ||
         startedHere > 0 ||
         startedFrom) && (
         <span className="marks">
           {isYours && (
             <span
               className="yours"
-              title={
+              data-tip={
                 byOther
                   ? `${byOther} thought of this one`
                   : "You thought of this one"
@@ -345,7 +353,7 @@ function PebbleFace({
           {byAgent && (
             <span
               className="yours by-agent"
-              title={
+              data-tip={
                 actions.isPublic
                   ? "An agent added this one"
                   : byOther
@@ -382,12 +390,25 @@ function PebbleFace({
               {crossLinks}
             </span>
           )}
+          {kept > 0 && (
+            <span
+              className="asset-mark"
+              role="img"
+              aria-label={`${kept} Asset${kept > 1 ? "s" : ""}`}
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <rect x="2" y="3" width="12" height="10" rx="2" />
+                <path d="M2.5 11l3.3-3.3 2.6 2.6 1.9-1.9 3.2 3" />
+              </svg>
+              {kept}
+            </span>
+          )}
           {startedHere > 0 && (
             <span
               className="journey-mark"
               role="img"
               aria-label={`${startedHere} journey${startedHere > 1 ? "s" : ""} started here`}
-              title={`${startedHere === 1 ? "A journey was" : `${startedHere} journeys were`} started here`}
+              data-tip={`${startedHere === 1 ? "A journey was" : `${startedHere} journeys were`} started here`}
             >
               <svg viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M3 13L13 3M7 3h6v6" />
@@ -400,7 +421,7 @@ function PebbleFace({
               className="journey-mark"
               role="img"
               aria-label={`Started from ${startedFrom.name}, in another journey`}
-              title={`Started from ${startedFrom.name}${startedFrom.journeyName && startedFrom.journeyName !== startedFrom.name ? `, in ${startedFrom.journeyName}` : ""}`}
+              data-tip={`Started from ${startedFrom.name}${startedFrom.journeyName && startedFrom.journeyName !== startedFrom.name ? `, in ${startedFrom.journeyName}` : ""}`}
             >
               <svg viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M13 3L3 13M3 7v6h6" />
@@ -414,6 +435,12 @@ function PebbleFace({
 }
 
 const scrollMemory = new Map<string, number>();
+
+const TABS: { id: CardTab; name: string }[] = [
+  { id: "read", name: "Read" },
+  { id: "sources", name: "Sources" },
+  { id: "assets", name: "Assets" },
+];
 
 /** An agent's mark: a spark, for what an agent such as Claude Code wrote or added. */
 const AgentIcon = () => (
@@ -446,10 +473,36 @@ function CardFace({
     (section: number) => actions.openAsTopic(concept.id, section),
     [actions, concept.id],
   );
+  const panel =
+    reading && actions.panel?.conceptId === concept.id ? actions.panel : null;
+  const tab = panel?.tab ?? "read";
+  const panelId = useId();
+  const sourcesPanel = useRef<HTMLDivElement>(null);
+  const counts: Record<CardTab, number> = {
+    read: 0,
+    sources: articles.length,
+    assets: actions.assets.filter((a) =>
+      a.concepts.some((c) => c.id === concept.id),
+    ).length,
+  };
+  const { showPanel } = actions;
+  // The tab has to be showing before anything in it can be scrolled to.
   const readWhole = useCallback(
-    (number: number) => showInSources(body.current!, number),
-    [],
+    (number: number) => {
+      flushSync(() => showPanel(concept.id, "sources"));
+      showInSources(sourcesPanel.current!, number);
+    },
+    [showPanel, concept.id],
   );
+  const backToText = (number: number) => {
+    flushSync(() => showPanel(concept.id, "read"));
+    showInText(body.current!, number);
+  };
+  /** Asks for more text, and goes to where it will be. */
+  const askHere = (...asked: Parameters<typeof actions.ask>) => {
+    showPanel(concept.id, "read");
+    actions.ask(...asked);
+  };
   const extraText = sections
     .slice(1)
     .map((s) => s.text)
@@ -457,7 +510,7 @@ function CardFace({
 
   useLayoutEffect(() => {
     body.current!.scrollTop = scrollMemory.get(concept.id) ?? 0;
-  }, [concept.id]);
+  }, [concept.id, tab]);
 
   useEffect(() => {
     if (isOpen) body.current?.focus({ preventScroll: true });
@@ -487,6 +540,14 @@ function CardFace({
       className={`face card ${tooFar ? "far" : "nowheel nopan"}`}
       aria-label={concept.name}
       aria-hidden={!isOpen}
+      onKeyDown={(e) => {
+        // Steps back to the text before it steps back to the map.
+        if (e.key !== "Escape" || tab === "read") return;
+        if ((e.target as HTMLElement).closest("select, input, dialog")) return;
+        e.nativeEvent.stopPropagation();
+        flushSync(() => showPanel(concept.id, "read"));
+        body.current!.focus({ preventScroll: true });
+      }}
     >
       <header>
         <div className="heading">
@@ -500,17 +561,77 @@ function CardFace({
         <span className="status" role="status">
           {concept.status}
         </span>
-        <CloseButton
-          onClose={actions.showWholeMap}
-          label="Close and show the whole map"
-        />
+        <div className="card-tools">
+          {actions.tall !== undefined && (
+            <button
+              aria-label={actions.tall ? "Shorter panel" : "Full height"}
+              data-tip={actions.tall ? "Shorter panel" : "Full height"}
+              onClick={actions.toggleTall}
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path
+                  d={
+                    actions.tall
+                      ? "M8 1.5v4.7M5.6 4L8 6.4 10.4 4M8 14.5V9.8M5.6 12L8 9.6l2.4 2.4"
+                      : "M8 6.4V1.8M5.6 4L8 1.6 10.4 4M8 9.6v4.6M5.6 12L8 14.4l2.4-2.4"
+                  }
+                />
+              </svg>
+            </button>
+          )}
+          {reading && !actions.isPublic && <TopicMenu concept={concept} />}
+          <CloseButton
+            onClose={actions.showWholeMap}
+            label="Close and show the whole map"
+          />
+        </div>
       </header>
+
+      {reading && (
+        <div
+          className="card-tabs"
+          role="tablist"
+          aria-label="Parts of this topic"
+          onKeyDown={(e) => {
+            const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+            if (!step) return;
+            // The map would go to the next stone.
+            e.nativeEvent.stopPropagation();
+            const all = [...e.currentTarget.children] as HTMLElement[];
+            const at = TABS.findIndex((t) => t.id === tab);
+            const next = (at + step + TABS.length) % TABS.length;
+            actions.showPanel(concept.id, TABS[next].id);
+            all[next].focus();
+          }}
+        >
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              id={`${panelId}-${t.id}-tab`}
+              role="tab"
+              aria-selected={t.id === tab}
+              aria-controls={`${panelId}-${t.id}`}
+              tabIndex={t.id === tab ? 0 : -1}
+              onClick={() => actions.showPanel(concept.id, t.id)}
+            >
+              {t.name}
+              {counts[t.id] > 0 && (
+                <span className="count">{counts[t.id]}</span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div
         className="text"
         ref={body}
+        id={`${panelId}-read`}
+        role={reading ? "tabpanel" : undefined}
+        aria-labelledby={reading ? `${panelId}-read-tab` : undefined}
+        hidden={tab !== "read"}
         tabIndex={0}
-        data-stone={isOpen ? concept.id : undefined}
+        data-stone={isOpen && tab === "read" ? concept.id : undefined}
         onFocus={() => actions.setCursor(concept.id)}
         onScroll={(e) =>
           scrollMemory.set(concept.id, e.currentTarget.scrollTop)
@@ -661,17 +782,7 @@ function CardFace({
                 </ul>
               </div>
             )}
-            <button
-              className="show-assets"
-              onClick={() => actions.showAssets(concept.id)}
-            >
-              Show Assets
-            </button>
             <JourneyLinks concept={concept} />
-            {!!concept.pages?.length && (
-              <LinkedPages conceptId={concept.id} pages={concept.pages} />
-            )}
-            {articles.length > 0 && <SourceList articles={articles} />}
             <p className="source">{sourceLabel(sections)}</p>
             <p className="written">{writtenLabel(sections)}</p>
             {!actions.isPublic && (
@@ -680,6 +791,50 @@ function CardFace({
           </footer>
         )}
       </div>
+
+      {reading && (
+        <div
+          className="text"
+          ref={sourcesPanel}
+          id={`${panelId}-sources`}
+          role="tabpanel"
+          aria-labelledby={`${panelId}-sources-tab`}
+          hidden={tab !== "sources"}
+          tabIndex={0}
+          data-stone={isOpen && tab === "sources" ? concept.id : undefined}
+          onFocus={() => actions.setCursor(concept.id)}
+        >
+          <div className="card-panel">
+            {!!concept.pages?.length && (
+              <LinkedPages conceptId={concept.id} pages={concept.pages} />
+            )}
+            {articles.length > 0 ? (
+              <SourceList articles={articles} onShowInText={backToText} />
+            ) : (
+              <p>Nothing is cited here yet. {sourceLabel(sections)}</p>
+            )}
+          </div>
+        </div>
+      )}
+      {reading && tab === "assets" && (
+        <div
+          className="text"
+          id={`${panelId}-assets`}
+          role="tabpanel"
+          aria-labelledby={`${panelId}-assets-tab`}
+          tabIndex={0}
+          data-stone={isOpen ? concept.id : undefined}
+          onFocus={() => actions.setCursor(concept.id)}
+        >
+          <div className="card-panel">
+            <JourneyAssets
+              key={panel?.savedId}
+              concept={concept}
+              savedId={panel?.savedId}
+            />
+          </div>
+        </div>
+      )}
 
       {actions.canEdit ? (
         <div className="asks">
@@ -695,7 +850,7 @@ function CardFace({
             conceptId={concept.id}
             onAsk={(question, documents) => {
               follow.current = sections.length;
-              actions.ask(concept.id, "question", {
+              askHere(concept.id, "question", {
                 question,
                 ...(documents.length > 0 && { documents }),
               });
@@ -705,14 +860,14 @@ function CardFace({
             disabled={!reading || !!concept.busy}
             onClick={() => {
               follow.current = sections.length;
-              actions.ask(concept.id, "tellMeMore");
+              askHere(concept.id, "tellMeMore");
             }}
           >
             {concept.busy === "tellMeMore" ? "Adding more…" : "Tell me more"}
           </button>
           <button
             disabled={!reading || !!concept.busy}
-            onClick={() => actions.ask(concept.id, "moreTopics")}
+            onClick={() => askHere(concept.id, "moreTopics")}
           >
             {concept.busy === "moreTopics" ? "Finding topics…" : "More topics"}
           </button>
@@ -750,41 +905,65 @@ function journeysAt(links: JourneyLinkView[], conceptId: string) {
   return { out, in: back };
 }
 
+/** What can be done with the whole topic, apart from reading it and asking for more. */
+function TopicMenu({ concept }: { concept: Concept }) {
+  const actions = useContext(StoneActionsContext);
+  const { startJourneyFrom, bridgeFrom } = actions;
+  const busy = !!concept.busy;
+  const items: MenuItem[] = [];
+  if (startJourneyFrom)
+    items.push({
+      label: "Start a journey from this topic…",
+      onSelect: () => startJourneyFrom(concept.id),
+    });
+  if (bridgeFrom)
+    items.push({
+      label: "Another way to…",
+      note: "Pick another explored topic, and the AI finds a way there the map doesn’t show.",
+      onSelect: () => bridgeFrom(concept.id),
+    });
+  if (actions.canEdit)
+    items.push({
+      label: "Write afresh",
+      note: "Writes each part again, with the model chosen now. The text it has now is kept, and can be brought back.",
+      disabled: busy,
+      onSelect: () => {
+        actions.showPanel(concept.id, "read");
+        actions.refresh(concept.id);
+      },
+    });
+  // The starting Concept goes only with the whole journey.
+  if (actions.isOwner && concept.parentId !== null)
+    items.push({
+      label: "Delete…",
+      note: "With everything that grew from it. Asks first.",
+      danger: true,
+      disabled: busy,
+      onSelect: () => actions.deleteConcept(concept.id),
+    });
+  if (!items.length) return null;
+  return (
+    <Menu label="More for this topic" className="topic-menu" items={items}>
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <circle cx="3" cy="8" r="1.5" />
+        <circle cx="8" cy="8" r="1.5" />
+        <circle cx="13" cy="8" r="1.5" />
+      </svg>
+    </Menu>
+  );
+}
+
 /** The journeys started from a Chat at this Concept, and the one this journey was started from, at its Start. */
 function JourneyLinks({ concept }: { concept: Concept }) {
   const actions = useContext(StoneActionsContext);
   const here = actions.journeyLinks.filter((l) => l.concept === concept.id);
   const from = here.find((l) => l.way === "startedFrom");
   const started = here.filter((l) => l.way === "started");
-  const startFrom = actions.startJourneyFrom;
-  const bridgeFrom =
-    concept.status === "Reading" ? actions.bridgeFrom : undefined;
-  if (!from && started.length === 0 && !startFrom && !bridgeFrom) return null;
+  if (!from && started.length === 0) return null;
   const open = (l: JourneyLinkView) =>
     actions.openJourney(l.journey, l.journeyConcept);
   return (
     <div className="journey-links">
-      {startFrom && (
-        <p>
-          <button
-            className="link start-journey-from"
-            onClick={() => startFrom(concept.id)}
-          >
-            Start a journey from this topic…
-          </button>
-        </p>
-      )}
-      {bridgeFrom && (
-        <p>
-          <button
-            className="link bridge-from"
-            onClick={() => bridgeFrom(concept.id)}
-            title="Pick another explored topic, and the AI finds a way there the map doesn’t show"
-          >
-            Another way to…
-          </button>
-        </p>
-      )}
       {from && (
         <p>
           Started from{" "}
@@ -820,7 +999,7 @@ const timeOf = (date: string) =>
     minute: "2-digit",
   });
 
-/** Writing the text afresh, and bringing back a text it had before. */
+/** The texts it had before, and bringing one back. */
 function TextVersions({
   concept,
   isOpen,
@@ -847,51 +1026,20 @@ function TextVersions({
   }, [actions, busy, concept.id, concept.version, isOpen, written]);
 
   const earlier = versions?.filter((v) => !v.current).length ?? 0;
-  // The starting Concept goes only with the whole journey.
-  const canDelete = actions.isOwner && concept.parentId !== null;
+  if (earlier === 0) return null;
   return (
     <div className="versions">
-      <p>
-        {actions.canEdit && (
-          <button
-            className="link"
-            disabled={busy}
-            onClick={() => actions.refresh(concept.id)}
-            title="Writes each part of the text again, with the model chosen now. The text it has now is kept, and can be brought back."
-          >
-            {concept.busy === "refresh" ? "Writing afresh…" : "Write afresh"}
-          </button>
-        )}
-        {earlier > 0 && (
-          <>
-            {actions.canEdit && " · "}
-            <button
-              className="link"
-              aria-expanded={showing}
-              onClick={() => setShowing((s) => !s)}
-            >
-              {showing
-                ? "Hide earlier versions"
-                : earlier === 1
-                  ? "An earlier version"
-                  : `${earlier} earlier versions`}
-            </button>
-          </>
-        )}
-        {canDelete && (
-          <>
-            {(actions.canEdit || earlier > 0) && " · "}
-            <button
-              className="link danger"
-              disabled={busy}
-              onClick={() => actions.deleteConcept(concept.id)}
-              title="Deletes it, and everything that grew from it, for good. Asks first."
-            >
-              Delete…
-            </button>
-          </>
-        )}
-      </p>
+      <button
+        className="link"
+        aria-expanded={showing}
+        onClick={() => setShowing((s) => !s)}
+      >
+        {showing
+          ? "Hide earlier versions"
+          : earlier === 1
+            ? "An earlier version"
+            : `${earlier} earlier versions`}
+      </button>
       {showing && versions && (
         <ol aria-label="Versions of the text">
           {versions.map((v) => (
@@ -1070,7 +1218,8 @@ function QuestionBox({
   conceptId,
   onAsk,
 }: QuestionBoxProps) {
-  const { journeyId, pdfs } = useContext(StoneActionsContext);
+  const { journeyId, assets } = useContext(StoneActionsContext);
+  const pdfs = assets.filter((a) => a.kind === "Document");
   const [documents, setDocuments] = useState<string[]>([]);
   const [choosing, setChoosing] = useState(false);
   const [question, setQuestion] = useState("");
@@ -1256,7 +1405,7 @@ const Section = memo(function Section({
           {personal && !actions.isPublic && (
             <span
               className="personal-mark"
-              title="A public link leaves this part out"
+              data-tip="A public link leaves this part out"
             >
               Personal
             </span>
@@ -1287,37 +1436,52 @@ const Section = memo(function Section({
           </Markdown>
         </CompletedSection.Provider>
       </NoteContext.Provider>
-      {onOwnTopic && !arriving && (!ownersTopics || section.topic) && (
-        <button
-          className="own-topic"
-          disabled={busy && !section.topic}
-          onClick={() => {
-            setNaming(!section.topic);
-            onOwnTopic(position);
-          }}
-        >
-          {section.topic
-            ? `Go to ${section.topic.name}`
-            : naming
-              ? "Finding its name…"
-              : "Explore this as its own topic"}
-        </button>
-      )}
-      {canMark && (
-        <button
-          className="own-topic section-visibility"
-          disabled={marking}
-          title={
-            personal
-              ? "Include the section above in public links, repository exports and agent access."
-              : "Mark the section above personal. Public links, repository exports and agents without personal access leave it out."
-          }
-          onClick={() => void mark(personal ? "public" : "personal")}
-        >
-          {personal
-            ? "Show section on public links"
-            : "Hide section from public links"}
-        </button>
+      {((onOwnTopic && !arriving && (!ownersTopics || section.topic)) ||
+        canMark) && (
+        <div className="section-tools">
+          {onOwnTopic && !arriving && (!ownersTopics || section.topic) && (
+            <button
+              disabled={busy && !section.topic}
+              onClick={() => {
+                setNaming(!section.topic);
+                onOwnTopic(position);
+              }}
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <circle cx="4" cy="12" r="2" />
+                <path d="M5.5 10.5L12 4M7.5 3.5H12.5V8.5" />
+              </svg>
+              {section.topic
+                ? `Go to ${section.topic.name}`
+                : naming
+                  ? "Finding its name…"
+                  : "Explore this as its own topic"}
+            </button>
+          )}
+          {canMark && (
+            <button
+              className="section-visibility"
+              disabled={marking}
+              aria-label={
+                personal
+                  ? "Show section on public links"
+                  : "Hide section from public links"
+              }
+              data-tip={
+                personal
+                  ? "Show section on public links: they, repository exports and agents can then read it."
+                  : "Hide section from public links: they, repository exports and agents without personal access leave it out."
+              }
+              onClick={() => void mark(personal ? "public" : "personal")}
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M1.5 8S4 3.8 8 3.8 14.5 8 14.5 8 12 12.2 8 12.2 1.5 8 1.5 8z" />
+                <circle cx="8" cy="8" r="1.9" />
+                {personal && <path d="M3 13.5L13 2.5" />}
+              </svg>
+            </button>
+          )}
+        </div>
       )}
       {markProblem && (
         <p className="section-problem" role="alert">

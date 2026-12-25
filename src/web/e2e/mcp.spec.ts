@@ -515,8 +515,8 @@ test("a reader can save, revisit and unlink a Diagram without changing the Secti
   );
   await page.goto(`/journeys/${journey.id}`);
   const save = page.getByRole("button", { name: "Save as Asset" });
-  const assets = page.locator("dialog.journey-assets");
-  const close = assets.getByRole("button", { name: "Close dialog" });
+  const assets = page.locator(".journey-assets");
+  const close = page.getByRole("tab", { name: "Read" });
   await expect(save).toHaveCount(2);
   await expect(page.getByText("Older text.")).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("before.png") });
@@ -557,7 +557,7 @@ test("a reader can save, revisit and unlink a Diagram without changing the Secti
       await request.get(`${base}/concepts/${journey.rootId}/versions`)
     ).json(),
   ).toHaveLength(1);
-  await page.getByRole("button", { name: "Show Assets" }).click();
+  await page.getByRole("tab", { name: /^Assets/ }).click();
   await assets.getByRole("button", { name: /Flowchart from/ }).click();
   await assets.getByRole("button", { name: "Make public" }).click();
   await expect(assets.getByRole("alert")).toContainText("personal Section");
@@ -568,7 +568,7 @@ test("a reader can save, revisit and unlink a Diagram without changing the Secti
   await expect(
     page.getByRole("button", { name: "Hide section from public links" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Show Assets" }).click();
+  await page.getByRole("tab", { name: /^Assets/ }).click();
   await assets.getByRole("button", { name: /Flowchart from/ }).click();
   await assets.getByRole("button", { name: "Make public" }).click();
   await expect(
@@ -577,8 +577,8 @@ test("a reader can save, revisit and unlink a Diagram without changing the Secti
   const { link } = await (await request.put(`${base}/public`)).json();
   const visitor = await page.context().newPage();
   await visitor.goto(link);
-  await visitor.getByRole("button", { name: "Show Assets" }).click();
-  const publicAssets = visitor.locator("dialog.journey-assets");
+  await visitor.getByRole("tab", { name: /^Assets/ }).click();
+  const publicAssets = visitor.locator(".journey-assets");
   await publicAssets.getByRole("button", { name: /Diagram/ }).click();
   await expect(publicAssets.locator("pre")).toContainText(
     "A[Lava] --> B[Pumice]",

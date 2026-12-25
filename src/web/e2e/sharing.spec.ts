@@ -1,6 +1,7 @@
 import { readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { openTopicMenu, turnTo } from "./card";
 
 // Sharing, from the page's side. With no sign-in there is one Person, who owns everything, so another Person's journey
 // is made here by changing the server's answer about one: the server's own tests check who may do what.
@@ -56,6 +57,7 @@ test("a journey shared to read can be read, and nothing more", async ({
   await expect(
     card(page).getByText("Shared with you to read, so it can’t be added to."),
   ).toBeVisible();
+  await openTopicMenu(card(page));
   for (const name of ["Tell me more", "More topics", "Write afresh"])
     await expect(card(page).getByRole("button", { name })).toHaveCount(0);
   await expect(
@@ -200,14 +202,14 @@ test("a public link shows the journey to anyone, read only, until it is turned o
   await expect(card(theirs).getByRole("heading", { level: 1 })).toHaveText(
     concept,
   );
-  await expect(card(theirs).locator(".text")).toContainText(
+  await expect(card(theirs).locator(".text:visible")).toContainText(
     "is explained here",
   );
   await expect(
     card(theirs).getByText("Shared by its link, to read."),
   ).toBeVisible();
   await expect(theirs.getByRole("button", { name: "Menu" })).toHaveCount(0);
-  for (const name of ["Tell me more", "Write afresh"])
+  for (const name of ["Tell me more", "More for this topic"])
     await expect(card(theirs).getByRole("button", { name })).toHaveCount(0);
   await expect(card(theirs).getByText("Yours")).toHaveCount(0);
 
@@ -237,9 +239,9 @@ test("journey Assets on a phone survive unlinking, respect visibility and confir
   const name = `Basalt ${unique()}`;
   await startJourney(page, name);
   const image = await card(page).screenshot();
-  const show = page.getByRole("button", { name: "Show Assets" });
+  const show = page.getByRole("tab", { name: /^Assets/ });
   await show.click();
-  const dialog = page.locator("dialog.journey-assets");
+  const dialog = page.locator(".journey-assets");
   const button = (label: string) =>
     dialog.getByRole("button", { name: label, exact: true });
   await button("Add an image or PDF").click();
@@ -262,7 +264,6 @@ test("journey Assets on a phone survive unlinking, respect visibility and confir
     buffer: image,
   });
   await dialog.getByLabel("Title (optional)").fill("Lava layers");
-  // Some browsers close a dialog on a second Escape without asking: it stays while the Asset is saved.
   let save = () => {};
   const saving = new Promise<void>((resolve) => (save = resolve));
   await page.route("**/api/journeys/*/assets", async (route) => {
@@ -271,8 +272,6 @@ test("journey Assets on a phone survive unlinking, respect visibility and confir
   });
   await button("Save as Asset").click();
   await expect(dialog.getByRole("status")).toHaveText("Saving…");
-  await dialog.evaluate((d: HTMLDialogElement) => d.close());
-  await expect(dialog).toBeVisible();
   save();
   await expect(dialog.getByText("Personal", { exact: false })).toBeVisible();
   const select = dialog.getByLabel("Link to another Concept");
@@ -293,7 +292,16 @@ test("journey Assets on a phone survive unlinking, respect visibility and confir
   await select.selectOption({ label: name });
   await button("Link").click();
   await expect(button(`Unlink ${name}`)).toBeVisible();
-  await button("Close dialog").click();
+  // Escape steps back from the Asset to the list, and then to the text.
+  await expect(show).toHaveText("Assets1");
+  await page.keyboard.press("Escape");
+  await expect(button("Lava layers")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Read" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   await page.getByRole("button", { name: "Menu" }).click();
   await menu(page).getByText("Share…").click();
   const share = page.getByRole("dialog", { name: `Share “${name}”` });
@@ -302,9 +310,11 @@ test("journey Assets on a phone survive unlinking, respect visibility and confir
   await page.keyboard.press("Escape");
   const visitor = await browser.newPage();
   await visitor.goto(address);
-  const openPublic = visitor.getByRole("button", { name: "Show Assets" });
+  const openPublic = visitor.getByRole("tab", { name: /^Assets/ });
   await openPublic.click();
-  await expect(visitor.getByRole("dialog")).toContainText("No Assets linked");
+  await expect(visitor.locator(".journey-assets")).toContainText(
+    "No Assets linked",
+  );
   await visitor.keyboard.press("Escape");
   await show.click();
   await button("Lava layers").click();
@@ -361,8 +371,8 @@ for (const format of ["webp", "png"]) {
       canvas.getContext("2d")!.fillRect(1024, 0, 1024, 128);
       return canvas.toDataURL().split(",")[1];
     }, format === "png");
-    await page.getByRole("button", { name: "Show Assets" }).click();
-    const dialog = page.getByRole("dialog");
+    await turnTo(card(page), "Assets");
+    const dialog = page.locator(".journey-assets");
     await dialog.getByRole("button", { name: "Add an image or PDF" }).click();
     await dialog.locator('input[type="file"]').setInputFiles({
       name: "Ash.png",
@@ -401,8 +411,8 @@ test("a PDF keeps its bytes and opens separately from the Concept", async ({
   await page.setViewportSize({ width: 375, height: 760 });
   const name = `Research ${unique()}`;
   await startJourney(page, name);
-  await page.getByRole("button", { name: "Show Assets" }).click();
-  const dialog = page.locator("dialog.journey-assets");
+  await turnTo(card(page), "Assets");
+  const dialog = page.locator(".journey-assets");
   await dialog.getByRole("button", { name: "Add an image or PDF" }).click();
   const file = dialog.locator('input[type="file"]');
   const save = dialog.getByRole("button", { name: "Save as Asset" });
@@ -444,9 +454,11 @@ test("a PDF keeps its bytes and opens separately from the Concept", async ({
   const { link: address } = await (await api.put(`${base}/public`)).json();
   const visitor = await browser.newPage();
   await visitor.goto(address);
-  const show = visitor.getByRole("button", { name: "Show Assets" });
+  const show = visitor.getByRole("tab", { name: /^Assets/ });
   await show.click();
-  await expect(visitor.getByRole("dialog")).toContainText("No Assets linked");
+  await expect(visitor.locator(".journey-assets")).toContainText(
+    "No Assets linked",
+  );
   await visitor.keyboard.press("Escape");
   const redacted = await (
     await api.get(`${base}/export?personalText=false`)
@@ -503,8 +515,8 @@ test("an Asset whose file is missing says so, as do an export and an import with
   page,
 }) => {
   await startJourney(page, `Tuff ${unique()}`);
-  await page.getByRole("button", { name: "Show Assets" }).click();
-  const dialog = page.locator("dialog.journey-assets");
+  await turnTo(card(page), "Assets");
+  const dialog = page.locator(".journey-assets");
   await dialog.getByRole("button", { name: "Add an image or PDF" }).click();
   const paper = await page.context().newPage();
   await paper.setContent(`<h1>Field notes ${unique()}</h1>`);
@@ -531,7 +543,7 @@ test("an Asset whose file is missing says so, as do an export and an import with
   }
 
   await page.reload();
-  await page.getByRole("button", { name: "Show Assets" }).click();
+  await turnTo(card(page), "Assets");
   await dialog.getByRole("button", { name: "PDF missing Field notes" }).click();
   await expect(dialog.getByRole("status")).toHaveText(
     "This PDF’s file is missing from the server.",
@@ -542,7 +554,7 @@ test("an Asset whose file is missing says so, as do an export and an import with
   await expect(
     dialog.getByRole("button", { name: "Delete PDF…" }),
   ).toBeVisible();
-  await dialog.getByRole("button", { name: "Close dialog" }).click();
+  await turnTo(card(page), "Read");
 
   // An export says so before the download. It is personal, so an export for a repository has nothing to leave out.
   await page.getByRole("button", { name: "Menu" }).click();

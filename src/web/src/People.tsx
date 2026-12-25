@@ -508,7 +508,7 @@ function InviteRow({
             {emailLinks && invite.email && (
               <button
                 className="quiet"
-                title={`Emails a new link to ${invite.email}, and stops the old one working`}
+                data-tip={`Emails a new link to ${invite.email}, and stops the old one working`}
                 onClick={() =>
                   void act(async () => {
                     setMade(await newInviteLink(invite.id, true));
@@ -520,7 +520,7 @@ function InviteRow({
             )}
             <button
               className="quiet"
-              title="Makes a new link, and stops the old one working"
+              data-tip="Makes a new link, and stops the old one working"
               onClick={() =>
                 void act(async () => {
                   setMade(await newInviteLink(invite.id));
@@ -633,7 +633,7 @@ function PersonRow({
           aria-label={`${person.name}'s role`}
           value={person.role}
           disabled={lastAdmin}
-          title={lastAdmin ? LAST_ADMIN : undefined}
+          data-tip={lastAdmin ? LAST_ADMIN : undefined}
           onChange={(e) => {
             const role = e.target.value as Role;
             void act(async () => {
@@ -658,7 +658,7 @@ function PersonRow({
         {links && !isMe && (
           <button
             className="quiet"
-            title="A link that signs them in once, for 24 hours"
+            data-tip="A link that signs them in once, for 24 hours"
             onClick={() =>
               void act(async () => setLink(await copySignInLink(person.id)))
             }
@@ -701,7 +701,7 @@ function PersonRow({
         <button
           className="quiet danger"
           disabled={lastAdmin}
-          title={lastAdmin ? LAST_ADMIN : undefined}
+          data-tip={lastAdmin ? LAST_ADMIN : undefined}
           onClick={() => setRemoving(true)}
         >
           Remove

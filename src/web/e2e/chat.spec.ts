@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { turnTo } from "./card";
 
 // A Chat beside the map about the open Concept. The scripted model gives every reply the same sentence.
 
@@ -141,7 +142,7 @@ test("a Diagram asked for in a Chat is saved to the topic, and nothing else is",
 
   // The Chat stays open until the reader goes to see it among the topic's Assets.
   await chat.getByRole("button", { name: "Open it" }).click();
-  const assets = page.locator("dialog.journey-assets");
+  const assets = page.locator(".journey-assets");
   await expect(assets).toContainText(`Timeline from ${name}`);
   await expect(assets).toContainText(`From a Chat about ${name}`);
   await expect(assets).not.toContainText("Version");
@@ -153,7 +154,7 @@ test("a Diagram asked for in a Chat is saved to the topic, and nothing else is",
     .last()
     .click();
   await expect(assets.getByText(`Timeline from ${name}`)).toHaveCount(0);
-  await assets.getByRole("button", { name: "Close dialog" }).click();
+  await turnTo(card(page), "Read");
   await expect(chat).toBeVisible();
   const again = page.waitForResponse((r) => r.url().endsWith("/chat/diagram"));
   await chat.getByRole("button", { name: "Save as Asset" }).last().click();
@@ -187,6 +188,7 @@ test("a page pasted in a Chat is read, added to the topic, and read again for a 
   await chat.getByRole("button", { name: "Add to topic" }).click();
   await expect(chat.getByText(`Added to ${name}`)).toBeVisible();
 
+  await turnTo(card(page), "Sources");
   const added = card(page).getByRole("region", { name: "Pages added" });
   await expect(
     added.getByRole("link", { name: "Detective | Scripted site" }),
@@ -197,6 +199,12 @@ test("a page pasted in a Chat is read, added to the topic, and read again for a 
   // The journey uses no Sources, and the Question still draws on the page.
   await card(page).getByPlaceholder("Ask a question").fill("Who was he?");
   await card(page).getByPlaceholder("Ask a question").press("Enter");
+  // The answer is in the text, which the card turns to.
+  await expect(card(page).getByRole("tab", { name: "Read" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await turnTo(card(page), "Sources");
   await expect(
     card(page)
       .getByRole("region", { name: "Sources" })

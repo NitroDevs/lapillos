@@ -1,24 +1,11 @@
 import { PersonOverview } from "./PersonOverview";
-import { useEffect, useId, useRef, useState } from "react";
+import { useState } from "react";
 import { createPortal } from "react-dom";
 import { DatabaseBackup } from "./DatabaseBackup";
 import { Logo } from "./Logo";
+import { Menu, type MenuItem } from "./Menu";
 import { People } from "./People";
 import { signOutHere, useIsAdmin, useSignedIn, You } from "./SignIn";
-
-/** One choice in the Menu: an action, or a file to download. */
-export interface MenuItem {
-  label: string;
-  onSelect?: () => void;
-  /** A download, in place of an action. */
-  download?: string;
-  title?: string;
-  /** What to know before choosing it, shown under it. */
-  note?: string;
-  danger?: boolean;
-  /** Offered to admins only, as the server refuses it to readers. */
-  adminOnly?: boolean;
-}
 
 interface Props {
   /** Goes to All journeys, keeping the library's last place where the page knows it. */
@@ -83,12 +70,12 @@ export function Masthead({ onHome, items, onMenu, note, children }: Props) {
           onHome();
         }}
         aria-label="Lapillos: all journeys"
-        title="All journeys"
+        data-tip="All journeys"
       >
         <Logo />
         <strong>Lapillos</strong>
       </a>
-      <Menu items={all} onOpen={onMenu} />
+      <Menu label="Menu" className="site-menu" items={all} onOpen={onMenu} />
       {note && <p className="whose-journey">{note}</p>}
       {children}
       {/* Outside the masthead, whose styles aren't meant for a dialog. */}
@@ -112,78 +99,6 @@ export function Masthead({ onHome, items, onMenu, note, children }: Props) {
           <DatabaseBackup onClose={() => setShowingBackup(false)} />,
           document.body,
         )}
-    </div>
-  );
-}
-
-/** Opens below its button, and closes on a choice, on Escape, or on a press anywhere else. */
-function Menu({ items, onOpen }: { items: MenuItem[]; onOpen?: () => void }) {
-  const [open, setOpen] = useState(false);
-  const menu = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  const id = useId();
-
-  useEffect(() => {
-    if (!open) return;
-    const onPress = (e: PointerEvent) => {
-      if (!menu.current?.contains(e.target as Node)) setOpen(false);
-    };
-    // Before the map hears it: Escape here closes the menu, and goes no further.
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      setOpen(false);
-      button.current?.focus();
-    };
-    document.addEventListener("pointerdown", onPress, true);
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("pointerdown", onPress, true);
-      document.removeEventListener("keydown", onKey, true);
-    };
-  }, [open]);
-
-  return (
-    <div className="site-menu" ref={menu}>
-      <button
-        ref={button}
-        aria-expanded={open}
-        aria-controls={id}
-        onClick={() => {
-          if (!open) onOpen?.();
-          setOpen(!open);
-        }}
-      >
-        Menu
-      </button>
-      <ul id={id} hidden={!open} aria-label="Menu">
-        {items.map((item) => (
-          <li key={item.label}>
-            {item.download ? (
-              <a
-                href={item.download}
-                download
-                title={item.title}
-                onClick={() => setOpen(false)}
-              >
-                {item.label}
-              </a>
-            ) : (
-              <button
-                className={item.danger ? "danger" : undefined}
-                title={item.title}
-                onClick={() => {
-                  setOpen(false);
-                  item.onSelect?.();
-                }}
-              >
-                {item.label}
-              </button>
-            )}
-            {item.note && <small>{item.note}</small>}
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

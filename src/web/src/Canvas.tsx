@@ -1,4 +1,3 @@
-import { JourneyAssets } from "./JourneyAssets";
 import {
   useCallback,
   useEffect,
@@ -15,7 +14,11 @@ import {
   useViewportStore,
   type MiniMapNodeProps,
 } from "@xyflow/react";
-import { StoneActionsContext, type StoneActions } from "./actions";
+import {
+  StoneActionsContext,
+  type CardPanel,
+  type StoneActions,
+} from "./actions";
 import {
   archiveJourney,
   bridgeBetween,
@@ -109,9 +112,30 @@ const CHAT_WIDTH = 400;
 let aside = 0;
 /** The width the map has to show the card in, beside the Chat panel when it is open. */
 const mapWidth = () => innerWidth - aside;
+/** The open card is as tall as the window, by the reader’s choice. */
+let full = false;
+const TALL_KEY = "lapillos.tallCard";
+const wasTall = () => {
+  try {
+    return localStorage.getItem(TALL_KEY) === "true";
+  } catch {
+    return false;
+  }
+};
+const keepTall = (tall: boolean) => {
+  try {
+    localStorage.setItem(TALL_KEY, String(tall));
+  } catch {
+    // Storage can be disabled. It then lasts until the page is left.
+  }
+};
 /** Space left above and below the card, so that the topics beside the open one stay in sight. */
 const margins = () =>
-  isSmall() ? { top: 48, bottom: 70 } : { top: 70, bottom: 74 };
+  isSmall()
+    ? { top: 48, bottom: 70 }
+    : full
+      ? { top: 14, bottom: 14 }
+      : { top: 62, bottom: 70 };
 /** The furthest out the map still reads on a small screen, which shows a part of it rather than all of it. */
 const SMALL_MAP_ZOOM = 0.5;
 /** How much more room the Replay's controls take than the toolbar they stand in for. */
@@ -137,7 +161,7 @@ const cardSize = () => {
     : {
         small: false,
         ...cardWidth(),
-        h: Math.round(Math.max(380, Math.min(800, room))),
+        h: Math.round(Math.max(380, full ? room : Math.min(1000, room))),
       };
 };
 /** On a narrow map the card gives up width, and the stones beside it come closer, so that they stay in sight. */
@@ -204,11 +228,12 @@ function JourneyMap({
   const [goal, setGoal] = useState(saved.goal ?? null);
   const [changingGoal, setChangingGoal] = useState(false);
   const [staleDiagram, setStaleDiagram] = useState<string | null>(null);
-  const [gallery, setGallery] = useState<{
-    conceptId: string;
-    savedId?: string;
-  } | null>(null);
-  const files = useJourneyFiles(saved.id, isPublic);
+  const [panel, setPanel] = useState<CardPanel | null>(null);
+  const {
+    assets,
+    missing: missingFiles,
+    look: lookForAssets,
+  } = useJourneyFiles(saved.id, isPublic);
   /** The Concept whose deletion is being asked about. */
   const [deletingId, setDeletingId] = useState<string | null>(null);
   /** The topic a journey of the reader's own is being started from. */
@@ -311,6 +336,7 @@ function JourneyMap({
   const [showCrossLinks, setShowCrossLinks] = useState(true);
   const [showAge, setShowAge] = useState(false);
   const [card, setCard] = useState(cardSize);
+  const [tall, setTall] = useState(wasTall);
   const [cameraMove, setCameraMove] = useState({
     to: "card" as "card" | "map",
     count: 0,
@@ -398,6 +424,16 @@ function JourneyMap({
   );
 
   // ---- Camera -------------------------------------------------------------------------------------
+
+  // Before the camera moves, which aims for the middle of the room there is.
+  const fullHeight = isOpen && tall;
+  useLayoutEffect(() => {
+    full = fullHeight;
+    setCard(cardSize());
+    return () => {
+      full = false;
+    };
+  }, [fullHeight]);
 
   const moveCamera = useCallback(
     (to: "card" | "map") => setCameraMove((m) => ({ to, count: m.count + 1 })),
@@ -514,6 +550,7 @@ function JourneyMap({
     setActiveId(id);
     setCursor(id);
     setPointedLink(null);
+    setPanel(null);
     setIsOpen(true);
     moveCamera("card");
   };
@@ -1080,14 +1117,39 @@ function JourneyMap({
       handlers.current.open(topic.id);
     return true;
   };
-  const handlers = useRef({ open, openAsTopic, openHighlight, showWholeMap });
-  handlers.current = { open, openAsTopic, openHighlight, showWholeMap };
+  const allConcepts = () => Object.values(concepts);
+  const handlers = useRef({
+    open,
+    openAsTopic,
+    openHighlight,
+    showWholeMap,
+    allConcepts,
+  });
+  handlers.current = {
+    open,
+    openAsTopic,
+    openHighlight,
+    showWholeMap,
+    allConcepts,
+  };
   const litBridgeId =
     concepts[hoverId ?? cursorId]?.bridgeId ?? barBridgeId ?? null;
   const actions = useMemo<StoneActions>(
     () => ({
       journeyId: saved.id,
-      pdfs: files.pdfs,
+      publicToken: saved.publicToken,
+      assets,
+      assetsChanged: lookForAssets,
+      allConcepts: () => handlers.current.allConcepts(),
+      panel,
+      showPanel: (conceptId, tab) =>
+        setPanel(tab === "read" ? null : { conceptId, tab }),
+      tall: card.small ? undefined : tall,
+      toggleTall: () => {
+        setTall(!tall);
+        keepTall(!tall);
+        moveCamera("card");
+      },
       canEdit,
       isPublic,
       isOwner: isOwner && !isPublic && !lockedByOther,
@@ -1101,7 +1163,6 @@ function JourneyMap({
       },
       staleDiagram,
       dismissStaleDiagram: () => setStaleDiagram(null),
-      showAssets: (conceptId) => setGallery({ conceptId }),
       removePage: async (conceptId, pageId) => {
         await removePage(saved.id, conceptId, pageId);
         await catchUp();
@@ -1110,7 +1171,8 @@ function JourneyMap({
         setStaleDiagram(null);
         try {
           const asset = await journeyAssets(saved.id).extract(occurrence);
-          setGallery({ conceptId, savedId: asset.id });
+          setPanel({ conceptId, tab: "assets", savedId: asset.id });
+          lookForAssets();
         } catch (error) {
           if (
             error instanceof RefusedError &&
@@ -1173,7 +1235,13 @@ function JourneyMap({
     }),
     [
       ask,
-      files.pdfs,
+      saved.publicToken,
+      assets,
+      lookForAssets,
+      panel,
+      tall,
+      card.small,
+      moveCamera,
       staleDiagram,
       canEdit,
       catchUp,
@@ -1270,6 +1338,7 @@ function JourneyMap({
         data-chatting={besidePanel || undefined}
         data-small={card.small || undefined}
         data-narrow={card.narrow || undefined}
+        data-full={(fullHeight && !card.small) || undefined}
         style={
           {
             "--zoom": zoom,
@@ -1367,7 +1436,7 @@ function JourneyMap({
         ) : (
           <Masthead
             onHome={onLeave}
-            onMenu={files.look}
+            onMenu={lookForAssets}
             note={
               isOwner
                 ? sharing === "private"
@@ -1435,7 +1504,7 @@ function JourneyMap({
               {
                 label: "Export journey",
                 download: exportUrl(journey.id),
-                note: withoutFiles(files.missing),
+                note: withoutFiles(missingFiles),
                 title: isOwner
                   ? "Download it all, text and sources included, as one JSON file"
                   : "Download it as one JSON file, without the owner's own Sources' text",
@@ -1444,7 +1513,7 @@ function JourneyMap({
                 label: "Export for a repository",
                 download: `${exportUrl(journey.id)}?for=repository`,
                 note: withoutFiles(
-                  files.missing.filter((a) => a.visibility === "public"),
+                  missingFiles.filter((a) => a.visibility === "public"),
                 ),
                 title:
                   "A file to commit beside the code: no personal text, and nothing about who read it",
@@ -1550,20 +1619,6 @@ function JourneyMap({
             onClose={() => setStartingFromId(null)}
           />
         )}
-        {gallery && concepts[gallery.conceptId] && (
-          <JourneyAssets
-            key={gallery.savedId ?? gallery.conceptId}
-            journeyId={saved.id}
-            publicToken={saved.publicToken}
-            concept={concepts[gallery.conceptId]}
-            savedId={gallery.savedId}
-            concepts={Object.values(concepts)}
-            onClose={() => {
-              setGallery(null);
-              files.look();
-            }}
-          />
-        )}
         {deletingId && concepts[deletingId] && (
           <DeleteConcept
             journeyId={journey.id}
@@ -1664,9 +1719,11 @@ function JourneyMap({
             onAddedPage={async () => {
               await catchUp();
             }}
-            onShowAsset={(savedId) =>
-              setGallery({ conceptId: active.id, savedId })
-            }
+            onShowAsset={(savedId) => {
+              if (!isOpen) show(active.id);
+              setPanel({ conceptId: active.id, tab: "assets", savedId });
+              lookForAssets();
+            }}
             onKeptLoose={(loose) =>
               setLooseTopics((all) =>
                 all.some((l) => l.id === loose.id) ? all : [...all, loose],
@@ -1781,7 +1838,7 @@ function JourneyMap({
           <button
             onClick={back}
             disabled={!previousConcept}
-            title="Backspace"
+            data-tip="Backspace"
             aria-keyshortcuts="Backspace"
           >
             {/* A small screen's toolbar has no room for the name once the map is showing. */}
@@ -1800,7 +1857,7 @@ function JourneyMap({
             (isOpen || !card.small) && (
               <button
                 onClick={showWholeMap}
-                title="F or Escape"
+                data-tip="F or Escape"
                 aria-keyshortcuts="F"
               >
                 {card.small ? "Map" : "Whole map"}
@@ -1810,7 +1867,7 @@ function JourneyMap({
           {!isOpen && canReplay && (
             <button
               onClick={() => void startReplay()}
-              title="See how this map grew"
+              data-tip="See how this map grew"
             >
               Replay
             </button>
@@ -1822,7 +1879,7 @@ function JourneyMap({
                 setChatting(false);
                 setBuilding((on) => !on);
               }}
-              title="Find a way from the map to a topic that isn't on it"
+              data-tip="Find a way from the map to a topic that isn't on it"
             >
               Build a bridge
               {looseTopics.length > 0 && (
@@ -1830,7 +1887,7 @@ function JourneyMap({
               )}
             </button>
           )}
-          <label title="C">
+          <label data-tip="C">
             <input
               type="checkbox"
               aria-keyshortcuts="C"
@@ -1839,7 +1896,7 @@ function JourneyMap({
             />
             Cross-links{crossLinks.length > 0 && ` (${crossLinks.length})`}
           </label>
-          <label title="A. Shows how long ago each Concept was explored">
+          <label data-tip="A. Shows how long ago each Concept was explored">
             <input
               type="checkbox"
               aria-keyshortcuts="A"
@@ -1904,7 +1961,7 @@ function useCardLinks(
 /** The journey's goal, quietly, under the masthead. */
 function GoalLine({ goal }: { goal: string }) {
   return (
-    <p className="journey-note goal-line" title={goal}>
+    <p className="journey-note goal-line" data-tip={goal}>
       Goal: {goal}
     </p>
   );

@@ -60,6 +60,15 @@ browser can't read, such as an iPhone's HEIC in some browsers, is refused: save 
 - On a phone the open Concept fills the screen, with its Related Topics listed below the text. Map shows the stones
   around it.
 
+### A Concept's card
+
+An explored Concept's card has three tabs. **Read** is its text, then its Related Topics and Cross-links. **Sources** is
+what it cites and the pages added to it. **Assets** is what it keeps. The arrow keys go between the tabs, and Escape
+goes back to Read before it goes back to the map. Asking a question or for more goes to Read, where the answer is
+written. What can be done with one Section is in the row below it, and what can be done with the whole topic is in the
+card's menu (**…**). **Full height** makes the card as tall as the window, and the browser remembers it. Tooltips
+show on hover and on keyboard focus, and Escape puts one away.
+
 ## The library
 
 - The mark and the name, at the top left of every page, open the library, All journeys: every journey, by subject
@@ -252,14 +261,14 @@ December 13, 2026 by OpenAI · gpt-6.2-sol." A text written a while ago, or by a
 may be worth writing again.
 
 A Concept explored a while ago, or with another model or other Sources, can be written again with what is known now.
-**Write afresh**, below an explored Concept's text, rewrites it with the model chosen now and the Sources the journey
+**Write afresh**, in the menu of an explored Concept's card, rewrites it with the model chosen now and the Sources the journey
 uses, Section by Section, keeping each heading and question as it was. Its topics and Cross-links stay as
 they are, and its summary, the line under its name, is written again from the new text, but never from a part kept off
 public links. The text stays on the card, dimmed, while the new one is written, and is replaced only once all of it is
 written and saved; if anything fails, the text stays as it was. Each Section counts against the
 [writing limit](costs-and-limits.md).
 
-The text it had is kept as an earlier version. **Earlier versions**, beside Write afresh, lists every version with when
+The text it had is kept as an earlier version. **Earlier versions**, below the text, lists every version with when
 it was written and by which model, and **Bring back** makes one the text again, keeping the one shown now. The summary stays
 as it is then. Highlights
 stay with the version they were made in, and "Tell me more" and questions add to whichever version is current. An
@@ -320,7 +329,8 @@ stays on Wikimedia, its file is kept on the server, beside the database, as in
 [Where the journeys are kept](hosting-at-home.md#where-the-journeys-are-kept), and is never sent to the AI. The words of a PDF
 are, only when a question is [asked of it](#citing-a-pdf).
 
-Choose **Show Assets** on a Concept card to see its images, PDFs and Diagrams. **Whole journey** also shows Assets linked to other
+The **Assets** tab of a Concept's card holds its images, PDFs and Diagrams, and counts them. On the map, its stone
+carries a small picture mark with the same number. **Whole journey** also shows Assets linked to other
 Concepts and those with no links left. Choose an Asset to see its title, who supplied it when known and which
 Concepts it supports. Open the image itself to see it at full size.
 
@@ -336,7 +346,7 @@ longest side to at most 1,536 pixels. Animations lose their motion. Give the ima
 
 To reuse it, choose another Concept and **Link**. **Unlink** removes just that Association. **Delete image…** or **Delete PDF…**
 lists the affected Concepts before permanent deletion. The owner can choose **Make public** or **Make personal**.
-On a public link, **Show Assets** shows only public Assets associated with Concepts visible there.
+On a public link, the **Assets** tab shows only public Assets associated with Concepts visible there.
 
 - **Supplying one.** Anyone who may add to the journey, and isn't kept out by another reader's lock. The server reads
   the file's own bytes to find what it is and its size, whatever its name or type says, and refuses anything else,
@@ -461,7 +471,7 @@ Section, its Versions and the map stay exactly as they were, and no AI is asked.
 
 When you can edit a journey, choose **Save as Asset** beside **Diagram source** on a rendered Diagram.
 The saved copy opens immediately. You can expand it, see where it came from and link it to other Concepts.
-Saving the same occurrence again opens that copy. To find it later, choose **Show Assets** on the Concept card.
+Saving the same occurrence again opens that copy. To find it later, open the **Assets** tab of the Concept's card.
 **Delete diagram…** removes the saved copy and leaves the original Section intact. Public links show the Mermaid
 source without the original Section’s details.
 
@@ -588,7 +598,7 @@ same name can be explored again later, and is written afresh.
 
 In the web app:
 
-- **Delete…, for the owner, beside Write afresh and Earlier versions** on an explored Concept, and as a small bin on an
+- **Delete…, for the owner, in the menu of its card** on an explored Concept, and as a small bin on an
   unexplored Related Topic's stone, which shows when pointed at, or always on a touch screen. Not on the starting
   Concept. It asks first, saying how many Concepts grew from it and how many of those are explored, counted from the
   map.
@@ -598,7 +608,7 @@ In the web app:
 
 ## Pages added to a topic
 
-A Concept can keep up to 10 web pages, for what the journey's Sources don't cover. Its card lists them under **Pages
+A Concept can keep up to 10 web pages, for what the journey's Sources don't cover. Its card's **Sources** tab lists them under **Pages
 added**. Questions, Tell me more, Write afresh and Chats there read up to four of them, the newest first, beside the journey's
 Sources, or without any, and cite them like any Source. Write afresh also reads, for each Section, the pages added to the
 topics made from that Section or from words highlighted in it, after the Concept's own: a question the text couldn't answer,
@@ -742,7 +752,7 @@ journey doesn't stop it. The differences:
 - **What it costs:** writing the Start, which counts once against the [writing limit](costs-and-limits.md) and is costed in the new journey as
   exploring a Concept is.
 
-In the web app, an explored topic's card has **Start a journey from this topic…** at the foot of its text, for anyone
+In the web app, the menu of an explored topic's card has **Start a journey from this topic…**, for anyone
 but a reader of a public link. It opens a form:
 
 - **Starts with**, the topic's name, to change.
@@ -871,7 +881,7 @@ the journey's lock.
 
 A Bridge may also end on a Concept already explored on the map, as another way between two Concepts than the one the
 map shows ([ADR 0020](adr/0020-bridges-between-two-concepts.md)). In the web app it is asked for on Build a bridge's
-**Between two** tab, from **Another way to…** under an explored Concept's text, which starts it there, or from the
+**Between two** tab, from **Another way to…** in the menu of an explored Concept's card, which starts it there, or from the
 tab itself, which starts it at the Concept open. Pick the Concept it ends on, swap the two if it should hang from the
 other, and give it a steer if you like. Its stones hang from where it starts, and its last Hop is a Cross-link from the last stone to the
 Concept it ends on, so it has at least two Hops. The model is shown the shortest way the map already joins the two,
@@ -1019,7 +1029,7 @@ carries an **Agent** mark on the map, as a topic you thought of carries Yours. A
 anyone's name.
 
 The journey's owner decides what a public link leaves out. A Section marked personal shows **Personal** above it, and
-each Section ends with **Hide section from public links** or **Show section on public links**. This also affects
+below each Section an eye does **Hide section from public links** or **Show section on public links**. This also affects
 repository exports and agents without access to personal text. A Passage's note ends with
 **Keep it personal** or **Make it public**: a public link keeps a personal Passage's title, not its text. A Passage from
 your own library is personal whatever it is marked, and its note says so. An agent marks each Section and Passage it

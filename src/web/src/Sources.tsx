@@ -228,7 +228,14 @@ export function CitationNote({
 }
 
 /** Every article and reference a Concept cites, with its address or citation key, and the Passages taken from it. */
-export function SourceList({ articles }: { articles: CitedArticle[] }) {
+export function SourceList({
+  articles,
+  onShowInText,
+}: {
+  articles: CitedArticle[];
+  /** Goes back to the first sentence that cites a Passage. */
+  onShowInText: (number: number) => void;
+}) {
   const { journeyId } = useContext(StoneActionsContext);
   const licence = articles.find((a) => a.source === "Wikipedia")?.passages[0]
     .passage.licence;
@@ -316,9 +323,7 @@ export function SourceList({ articles }: { articles: CitedArticle[] }) {
                   </blockquote>
                 )}
                 <div className="next">
-                  <button
-                    onClick={(e) => showInText(e.currentTarget, numbers[0])}
-                  >
+                  <button onClick={() => onShowInText(numbers[0])}>
                     Show where it is cited
                   </button>
                   {safeLink(passage.revisionUrl) && (
@@ -394,8 +399,7 @@ export function showInSources(body: HTMLElement, number: number) {
 }
 
 /** Goes back from the list of Sources to the first sentence that cites a Passage. */
-function showInText(from: HTMLElement, number: number) {
-  const body = from.closest<HTMLElement>(".text")!;
+export function showInText(body: HTMLElement, number: number) {
   const citation = body.querySelector<HTMLElement>(
     `[data-citation="${number}"]`,
   );

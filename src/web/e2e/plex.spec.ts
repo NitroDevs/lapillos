@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { turnTo } from "./card";
 
 // Plex as a Source, read from a small made-up server: three libraries (Films, Music, Home videos), Simon & Garfunkel
 // with one album, Bookends.
@@ -51,6 +52,7 @@ test("a journey starts from an album in the Plex library, and cites it as a Reco
     card(page).getByRole("heading", { name: "Bookends", exact: true }),
   ).toBeVisible();
   await expect(card(page).getByRole("status")).toHaveText("Reading");
+  await turnTo(card(page), "Sources");
   const sources = card(page).getByRole("region", { name: "Sources" });
   await expect(sources).toContainText(
     "Simon & Garfunkel, 1968, your Plex library",

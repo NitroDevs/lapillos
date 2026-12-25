@@ -8,32 +8,30 @@ import {
   type AssetUse,
   type JourneyAsset,
 } from "./ai";
-import { CloseButton } from "./CloseButton";
 import { assetImage } from "./picture";
 
 interface Props {
-  savedId?: string;
-  journeyId: string;
-  publicToken?: string;
   concept: AssetUse;
-  concepts: AssetUse[];
-  onClose: () => void;
+  /** The Asset just saved, to open on. */
+  savedId?: string;
 }
 
-export function JourneyAssets({
-  savedId,
-  journeyId,
-  publicToken,
-  concept,
-  concepts,
-  onClose,
-}: Props) {
-  const { canEdit, isOwner, lockedBy } = useContext(StoneActionsContext);
+/** The Assets tab of a Concept’s card: those linked with it, and all of the journey’s. */
+export function JourneyAssets({ concept, savedId }: Props) {
+  const {
+    journeyId,
+    publicToken,
+    allConcepts,
+    assetsChanged,
+    canEdit,
+    isOwner,
+    lockedBy,
+  } = useContext(StoneActionsContext);
   const api = useMemo(
     () => journeyAssets(journeyId, publicToken),
     [journeyId, publicToken],
   );
-  const dialog = useRef<HTMLDialogElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const [items, setItems] = useState<JourneyAsset[]>();
   const [all, setAll] = useState(false);
   const [selected, setSelected] = useState(savedId);
@@ -47,12 +45,10 @@ export function JourneyAssets({
     a.concepts.some((c) => c.id === concept.id),
   );
   const shown = all ? items : linked;
-  const available = concepts.filter(
+  const available = allConcepts().filter(
     (c) => !item?.concepts.some((use) => use.id === c.id),
   );
   useEffect(() => {
-    const view = dialog.current!;
-    view.showModal();
     const controller = new AbortController();
     void api
       .list(controller.signal)
@@ -60,10 +56,7 @@ export function JourneyAssets({
       .catch((e: unknown) => {
         if (!controller.signal.aborted) setError(message(e));
       });
-    return () => {
-      controller.abort();
-      view.close();
-    };
+    return () => controller.abort();
   }, [api]);
 
   function show(id?: string) {
@@ -72,7 +65,10 @@ export function JourneyAssets({
     setMissing(false);
     setSelected(id);
     setAdding(false);
-    dialog.current?.scrollTo(0, 0);
+    // What was chosen is gone from the page, and the focus with it.
+    const panel = root.current?.closest<HTMLElement>(".text");
+    panel?.scrollTo(0, 0);
+    panel?.focus({ preventScroll: true });
   }
   async function change(operation: () => Promise<JourneyAsset | undefined>) {
     setBusy(true);
@@ -87,6 +83,7 @@ export function JourneyAssets({
           : [...list, updated];
       });
       show(updated?.id);
+      assetsChanged();
     } catch (e) {
       if (e instanceof AssetInUse) {
         setDeleting(e.concepts);
@@ -114,34 +111,19 @@ export function JourneyAssets({
     });
   }
   return (
-    <dialog
-      ref={dialog}
-      className="models journey-assets"
-      aria-labelledby="asset-heading"
-      onCancel={(e) => {
-        // Closing the file picker with nothing chosen sends a cancel event up here from its field.
-        if (e.target !== e.currentTarget) return;
-        e.preventDefault();
-        if (!busy) onClose();
-      }}
-      onClose={(e) => {
-        // An enlarged Diagram is a dialog inside this one, and React hands its close up here.
-        if (e.target !== e.currentTarget) return;
-        // Escape pressed again closes it in some browsers, whatever onCancel says.
-        if (busy) dialog.current?.showModal();
-        else onClose();
+    <div
+      ref={root}
+      className="journey-assets"
+      onKeyDown={(e) => {
+        // From an Asset, back to the list of them. From a field, or an enlarged Diagram, it does what it does there.
+        if (e.key !== "Escape" || !item || busy) return;
+        if ((e.target as HTMLElement).closest("select, input, dialog")) return;
+        e.nativeEvent.stopPropagation();
+        e.stopPropagation();
+        show();
       }}
     >
-      <header className="dialog-heading">
-        <h2 id="asset-heading">
-          {item?.title ?? (adding ? "Add an image or PDF" : "Assets")}
-        </h2>
-        <CloseButton
-          onClose={() => {
-            if (!busy) onClose();
-          }}
-        />
-      </header>
+      {(item || adding) && <h2>{item ? item.title : "Add an image or PDF"}</h2>}
       {savedId && item?.id === savedId && (
         <p role="status">Saved as an Asset</p>
       )}
@@ -427,7 +409,7 @@ export function JourneyAssets({
       </fieldset>
       {busy && <p role="status">Saving…</p>}
       {error && <p role="alert">{error}</p>}
-    </dialog>
+    </div>
   );
 }
 

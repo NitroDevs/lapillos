@@ -988,7 +988,7 @@ button:disabled {
   stroke: currentColor;
   stroke-width: 1.6;
 }
-.journey-mark {
+:is(.journey-mark, .asset-mark) {
   display: flex;
   align-items: center;
   gap: 3px;
@@ -997,10 +997,10 @@ button:disabled {
   line-height: 1;
   color: var(--link);
 }
-.stone[data-tone="0"] .journey-mark {
+.stone[data-tone="0"] :is(.journey-mark, .asset-mark) {
   color: #a9c3e8;
 }
-.journey-mark svg {
+:is(.journey-mark, .asset-mark) svg {
   width: 1.1em;
   fill: none;
   stroke: currentColor;
@@ -1100,6 +1100,115 @@ button:disabled {
     opacity: 0.5;
   }
 }
+/* Full height, what can be done with the topic, and close. */
+.card-tools {
+  display: flex;
+  align-self: flex-start;
+  gap: 2px;
+}
+.card-tools > button:not(.close),
+.topic-menu > button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+}
+.card-tools > button:hover,
+.topic-menu > button:is(:hover, [aria-expanded="true"]) {
+  background: #e6e9e2;
+}
+.topic-menu {
+  position: relative;
+  z-index: 4;
+}
+.topic-menu > button svg {
+  fill: currentColor;
+  stroke: none;
+}
+.topic-menu .menu-list {
+  width: 290px;
+}
+.menu-list button:disabled {
+  opacity: 0.5;
+}
+
+/* Reading is one thing, and what it rests on and keeps are others. */
+.card-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 0 54px;
+  border-bottom: 1.5px solid #dfe3da;
+}
+.card-tabs button {
+  position: relative;
+  padding: 8px 14px 10px;
+  border-radius: 12px 12px 0 0;
+  color: var(--ink-soft);
+  font: 600 15px / 1.3 var(--sans);
+}
+.card-tabs button:first-child {
+  margin-left: -14px;
+}
+.card-tabs button:hover {
+  background: #eceee8;
+}
+.card-tabs button[aria-selected="true"] {
+  color: var(--ink);
+}
+.card-tabs button[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 14px -1.5px;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--basalt);
+}
+.card-tabs .count {
+  display: inline-block;
+  min-width: 20px;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 9px;
+  background: #e1e5dc;
+  font-size: 12px;
+  text-align: center;
+}
+.card-panel {
+  padding-top: 14px;
+  font: 400 16px / 1.5 var(--sans);
+  animation: appear 200ms;
+}
+.card-panel > .sources {
+  margin-top: 0;
+}
+
+/* The page’s one tooltip. */
+.tip {
+  position: fixed;
+  inset: auto;
+  max-width: min(300px, 100vw - 16px);
+  margin: 0;
+  padding: 8px 13px 9px;
+  border: 0;
+  border-radius: 13px 15px 12px 14px;
+  background: var(--basalt);
+  color: #f1f3ee;
+  font: 500 14.5px / 1.4 var(--sans);
+  text-align: left;
+  overflow-wrap: anywhere;
+  box-shadow: 0 10px 24px -10px rgb(37 43 41 / 0.7);
+}
+.tip:popover-open {
+  animation: appear 120ms;
+}
+
+/* The card takes the window’s height, and what would lie under it goes. */
+.canvas[data-full] :is(.toolbar, .keys) {
+  display: none;
+}
+
 .card .close {
   align-self: flex-start;
   width: 36px;
@@ -1127,6 +1236,9 @@ button:disabled {
   }
   .text {
     padding-inline: 34px;
+  }
+  .card-tabs {
+    margin-inline: 34px;
   }
   .asks {
     padding-inline: 34px;
@@ -1661,13 +1773,56 @@ figure.picture img {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.own-topic {
-  margin: -4px 0 18px;
-  padding: 4px 0;
-  color: var(--link);
-  font: 600 15px / 1.4 var(--sans);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+/* What can be done with one Section, quiet beside its text. */
+.section-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: -4px 0 22px;
+}
+.section-tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 4px 13px 4px 10px;
+  border-radius: 16px 17px 15px 16px;
+  background: #eceee8;
+  color: var(--ink-soft);
+  font: 600 13.5px / 1.3 var(--sans);
+  text-align: left;
+  transition: background 160ms;
+}
+.section-tools button:not(:disabled):hover {
+  background: #dce2d8;
+  color: var(--ink);
+}
+.section-tools button:disabled {
+  color: #626b66;
+}
+.section-tools .section-visibility {
+  width: 36px;
+  padding: 0;
+  justify-content: center;
+}
+.section-tools svg,
+.card-tools svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@media (pointer: coarse) {
+  .section-tools button {
+    min-height: 40px;
+  }
+  .section-tools .section-visibility {
+    width: 44px;
+  }
 }
 /* Below the selected words, starting near where they end, and always within the text. */
 .highlight {
@@ -1740,10 +1895,6 @@ figure.picture img {
 [data-small] .highlight {
   left: clamp(22px, var(--at), calc(100% - 22px - min(300px, 100% - 44px)));
   max-width: min(300px, 100% - 44px);
-}
-.own-topic:disabled {
-  color: #626b66;
-  text-decoration: none;
 }
 .asks > button {
   height: 44px;
@@ -2912,6 +3063,17 @@ figure.picture img {
     padding-inline: 22px;
     scrollbar-gutter: auto;
   }
+  .card-tabs {
+    margin-inline: 22px;
+  }
+  .card-tabs button {
+    min-height: 44px;
+  }
+  .topic-menu > button {
+    width: 44px;
+    height: 44px;
+    margin-top: -8px;
+  }
   .text table {
     display: block;
     overflow-x: auto;
@@ -3128,7 +3290,7 @@ figure.picture img {
   margin-top: 3px;
   rotate: 225deg;
 }
-.site-menu ul {
+.menu-list {
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
@@ -3141,10 +3303,10 @@ figure.picture img {
   box-shadow: 0 16px 34px -16px rgb(37 43 41 / 0.55);
   animation: appear 140ms;
 }
-.site-menu ul[hidden] {
+.menu-list[hidden] {
   display: none;
 }
-.masthead .site-menu li :is(a, button) {
+:is(.masthead, .card) .menu-list li :is(a, button) {
   display: block;
   width: 100%;
   padding: 8px 12px;
@@ -3154,13 +3316,13 @@ figure.picture img {
   text-align: left;
   text-decoration: none;
 }
-.masthead .site-menu li :is(a, button):hover {
+:is(.masthead, .card) .menu-list li :is(a, button):hover {
   background: var(--ash);
 }
-.masthead .site-menu li .danger {
+:is(.masthead, .card) .menu-list li .danger {
   color: var(--ember);
 }
-.masthead .site-menu li small {
+:is(.masthead, .card) .menu-list li small {
   display: block;
   max-width: 260px;
   padding: 0 12px 8px;
@@ -3264,7 +3426,7 @@ figure.picture img {
     font-size: 22px;
   }
 }
-.site-menu ul {
+.menu-list {
   max-height: calc(100dvh - 90px);
   overflow-y: auto;
 }
@@ -4994,13 +5156,6 @@ figure.picture img {
   border-radius: 9px 10px 8px 10px;
   background: var(--ash);
 }
-.section-visibility {
-  display: block;
-  color: var(--ink-soft);
-}
-.own-topic + .section-visibility {
-  margin-top: -14px;
-}
 .section-problem {
   margin: -10px 0 18px;
   color: var(--ember);
@@ -5508,20 +5663,32 @@ i.key-line.tree-cross {
 }
 
 /* Journey Assets, shared across the Concepts of one journey. */
-.card .show-assets {
-  display: block;
-  margin: 16px 0;
-  border: 1px solid var(--line);
-  border-radius: 2rem;
-  padding: 8px 16px;
-  font: 600 14px var(--sans);
-}
-.show-assets:hover {
-  background: var(--ash);
-}
 .journey-assets {
-  width: min(650px, 94vw);
   overflow-wrap: anywhere;
+  font-size: 16px;
+  line-height: 1.45;
+}
+.journey-assets h2 {
+  margin: 0 0 12px;
+  font: 500 24px / 1.2 var(--serif);
+}
+.journey-assets [role="alert"] {
+  color: var(--ember);
+  font-weight: 600;
+}
+.journey-assets button {
+  padding: 0 18px;
+  border-radius: 21px 19px 22px 20px;
+  background: var(--basalt);
+  color: var(--paper);
+  font-weight: 600;
+}
+.journey-assets button.quiet {
+  background: #e6e9e2;
+  color: var(--ink);
+}
+.journey-assets button:disabled {
+  opacity: 0.5;
 }
 .journey-assets fieldset {
   min-width: 0;

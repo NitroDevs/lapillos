@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { turnTo } from "./card";
 
 // Films and TV as a Source, from a few made-up films, shows and people: nothing is asked of Wikidata or TVmaze.
 // The scripted model cites only the first record, which is Wikidata's: citations.test.mjs checks TVmaze's link.
@@ -33,6 +34,7 @@ test("a topic draws on films and TV data, and each citation links to its record 
   await expect(
     note.getByRole("link", { name: "Open on Wikidata" }),
   ).toHaveAttribute("href", /^https:\/\/www\.wikidata\.org\//);
+  await turnTo(card(page), "Sources");
   await expect(sources(page)).toContainText(
     "Data from Wikidata (CC0) and TVmaze (CC BY-SA 4.0).",
   );

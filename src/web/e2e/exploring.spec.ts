@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { chooseInTopic, openTopicMenu } from "./card";
 
 // Archiving, a journey's goal, deleting a Concept, other names, sound and film, default Sources and trusted Sources,
 // from the page's side. The scripted model gives each Concept one other name, its own with "ite" added, and the scripted
@@ -125,7 +126,7 @@ test("the map's owner deletes a Concept with its branch, after being asked", asy
   await topics.first().click();
   await expect(heading).toHaveText(second);
   await expect(card(page).getByRole("status")).toHaveText("Reading");
-  await card(page).getByRole("button", { name: "Delete…" }).click();
+  await chooseInTopic(card(page), "Delete…");
   const branch = page.getByRole("dialog", {
     name: `Delete “${second}” for good?`,
   });
@@ -137,6 +138,7 @@ test("the map's owner deletes a Concept with its branch, after being asked", asy
   await expect(stonesNamed(second)).toHaveCount(0);
 
   // The starting Concept goes only with the journey.
+  await openTopicMenu(card(page));
   await expect(card(page).getByRole("button", { name: "Delete…" })).toHaveCount(
     0,
   );

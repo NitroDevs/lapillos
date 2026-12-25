@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
+import { turnTo } from "./card";
 
 // The server runs with the scripted model (see playwright.config.ts): every Concept gets the same few sentences,
 // which start with its name, and its Related Topics come from a fixed list that starts Obsidian, Pumice, Tephra.
@@ -244,6 +245,7 @@ test("a journey that uses the Zotero library cites its references by citation ke
   await page.screenshot({ path: test.info().outputPath("zotero-passage.png") });
   await passage.getByRole("button", { name: "Close the note" }).click();
 
+  await turnTo(card(page), "Sources");
   const sources = card(page).getByRole("region", { name: "Sources" });
   await expect(sources).toContainText(
     "Scripted, 2026, your Zotero library · scripted2026",
@@ -318,7 +320,8 @@ test("a journey that uses Wikipedia cites its passages, and shows the one chosen
   await passage.getByRole("button", { name: "Close the note" }).click();
   await expect(passage).toHaveCount(0);
 
-  // Every article cited is listed below the text, with its address.
+  // Every article cited is listed in the Sources tab, with its address.
+  await turnTo(card(page), "Sources");
   const sources = card(page).getByRole("region", { name: "Sources" });
   await expect(sources.getByRole("link").first()).toContainText(
     "en.wikipedia.org/",
@@ -1212,4 +1215,70 @@ test.describe("Source pictures in the built app", () => {
       }
     });
   }
+});
+
+test("the topic panel keeps its Sources and actions apart from the text, and can fill the window", async ({
+  page,
+}) => {
+  const root = `Tephra ${unique()}`;
+  await startJourney(page, root, { useWikipedia: true });
+  const panel = card(page);
+  const height = () => panel.evaluate((e) => (e as HTMLElement).offsetHeight);
+
+  // From a Passage in Sources back to the sentence that cites it.
+  await panel.getByRole("button", { name: "Wikipedia passage 1" }).click();
+  await page.screenshot({ path: test.info().outputPath("read.png") });
+  await panel.getByRole("button", { name: "Close the note" }).click();
+  await turnTo(panel, "Sources");
+  await panel.locator("summary").first().click();
+  await expect(panel.getByRole("tab", { name: /^Sources/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(panel.locator("details[open]")).toHaveCount(1);
+  await page.screenshot({ path: test.info().outputPath("sources.png") });
+  await panel.getByRole("button", { name: "Show where it is cited" }).click();
+  await expect(
+    panel.getByRole("button", { name: "Wikipedia passage 1" }),
+  ).toBeFocused();
+
+  // The arrow keys go between tabs, and Escape back to the text rather than to the map.
+  await panel.getByRole("tab", { name: "Read" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(panel.getByRole("tab", { name: /^Sources/ })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(panel.getByRole("tab", { name: "Read" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(panel.locator(".text:visible")).toBeFocused();
+
+  await panel.getByRole("button", { name: "More for this topic" }).click();
+  await expect(
+    panel.getByRole("button", { name: "Write afresh" }),
+  ).toBeVisible();
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: test.info().outputPath("menu.png") });
+  await page.keyboard.press("Escape");
+
+  // A tooltip shows on hover, over the page, and goes with the pointer.
+  const eye = panel.getByRole("button", { name: /^Hide section/ }).first();
+  await eye.hover();
+  const tip = page.getByRole("tooltip");
+  await expect(tip).toContainText("Hide section from public links");
+  await page.screenshot({ path: test.info().outputPath("tip.png") });
+  await panel.getByRole("heading", { level: 1 }).hover();
+  await expect(tip).toBeHidden();
+
+  // Full height is kept for next time.
+  const before = await height();
+  await panel.getByRole("button", { name: "Full height" }).click();
+  await expect.poll(height).toBeGreaterThan(before + 80);
+  await page.waitForTimeout(900);
+  await page.screenshot({ path: test.info().outputPath("full.png") });
+  await page.reload();
+  await expectReading(page, root);
+  await expect.poll(height).toBeGreaterThan(before + 80);
+  await panel.getByRole("button", { name: "Shorter panel" }).click();
+  await expect.poll(height).toBe(before);
 });

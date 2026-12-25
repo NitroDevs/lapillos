@@ -284,7 +284,7 @@ export function BuildBridge({
           className="close"
           onClick={onClose}
           aria-label="Close Build a bridge"
-          title="Escape"
+          data-tip="Escape"
         >
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path d="M3.5 3.5l9 9m0-9l-9 9" />
@@ -571,7 +571,7 @@ function BridgePanel({
       <div className="tray-actions">
         <button
           disabled={waiting}
-          title={`Planning a Bridge asks the AI, which thinks harder than when writing: ${cost}.`}
+          data-tip={`Planning a Bridge asks the AI, which thinks harder than when writing: ${cost}.`}
         >
           Bridge it
         </button>
@@ -619,7 +619,7 @@ function ReachChoice({
       <legend>How far it may reach</legend>
       <div className="reach-stones" role="radiogroup" aria-label="Reach">
         {REACHES.map((r, i) => (
-          <label key={r.reach} data-step={i} title={r.says}>
+          <label key={r.reach} data-step={i} data-tip={r.says}>
             <input
               type="radio"
               name="reach"
@@ -742,7 +742,7 @@ function BetweenPanel({
           disabled={!to || locked}
           onClick={() => onChoice({ from: to, to: from })}
           aria-label="Swap the ends"
-          title="Swap the ends: the stones hang from where it starts"
+          data-tip="Swap the ends: the stones hang from where it starts"
         >
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path d="M4 2.5v11m0 0L1.5 11M4 13.5L6.5 11M12 13.5v-11m0 0L9.5 5M12 2.5L14.5 5" />
@@ -842,7 +842,7 @@ function BetweenPanel({
             <button
               className={busy && "noBridge" in busy ? "link" : undefined}
               disabled={!to || to === from || locked || !!capped}
-              title={`Planning a Bridge asks the AI, which thinks harder than when writing: ${cost}.`}
+              data-tip={`Planning a Bridge asks the AI, which thinks harder than when writing: ${cost}.`}
             >
               {busy && !capped ? "Try again" : "Bridge them"}
             </button>
@@ -997,7 +997,7 @@ export function BridgeBar({
                     className="write-bridge"
                     disabled={working}
                     onClick={onWrite}
-                    title="Explores each of its topics in turn, from the first to the last, each knowing its neighbours."
+                    data-tip="Explores each of its topics in turn, from the first to the last, each knowing its neighbours."
                   >
                     {writing ? "Writing the bridge…" : "Write the bridge"}
                   </button>
