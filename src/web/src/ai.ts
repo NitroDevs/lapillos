@@ -1,4 +1,12 @@
 // The client side of /api. Asking about a Concept answers with one JSON event per line.
+import {
+  askingForDailyCap,
+  dailyCapMessage,
+  isDailyCap,
+  noteDailyCap,
+  resetAfter,
+  type DailyCapCode,
+} from "./dailyCap.ts";
 import type {
   CostView,
   JourneyCostsView,
@@ -25,6 +33,8 @@ export interface Details {
   highlight?: string;
   /** How many characters of the Section come before them, not counting spaces or citations. */
   start?: number;
+  /** The journey’s PDFs to answer a 'question' from, by their Asset ids: three at most. */
+  documents?: string[];
 }
 
 /** The server takes no longer question than this. */
@@ -155,6 +165,10 @@ export interface PassageView {
   presentation?: "Prose" | "Code" | "Record" | (string & {});
   /** Personal keeps its text off a public link. Public when missing. */
   visibility?: Visibility;
+  /** For one from a PDF kept with the journey, its Asset, which may be deleted since. Missing where its text is kept back. */
+  assetId?: string;
+  /** The page of that PDF it is on, from 1. */
+  page?: number;
 }
 
 /** How an Asset is shown: a picture, sound or film to play, or a document to open in a tab of its own. */
@@ -401,6 +415,9 @@ export type ConceptEvent =
       media?: AssetView[] | null;
       model?: string | null;
       provider?: string | null;
+      sources?: SectionView["sources"];
+      /** Personal for an answer from a PDF. */
+      visibility?: Visibility;
     }
   | {
       type: "connected";
@@ -1083,6 +1100,13 @@ export const removePerson = async (id: string) => {
   });
 };
 
+/** Keeps that a Daily cap was reached, for the app to show, and says so in the reader's own time. */
+function capReached(code: DailyCapCode, retryAfter: string | null) {
+  const reached = { code, resetsAt: resetAfter(retryAfter) };
+  noteDailyCap(reached);
+  return new DailyCapError(dailyCapMessage(reached));
+}
+
 const signInExpired = new EventTarget();
 
 /** Calls back once a request finds the sign-in has run out. Returns a function that stops it. */
@@ -1137,6 +1161,14 @@ async function send(url: string, init: RequestInit = {}): Promise<Response> {
     if (refused?.code && refused.message)
       throw new RefusedError(refused.message, refused.code);
   }
+  if (response.status === 429) {
+    const refused: { code?: string } | null = await response
+      .clone()
+      .json()
+      .catch(() => null);
+    if (isDailyCap(refused?.code))
+      throw capReached(refused.code, response.headers.get("Retry-After"));
+  }
   return response;
 }
 
@@ -1150,6 +1182,9 @@ export class OutOfQuotaError extends ConceptError {
     this.provider = provider;
   }
 }
+
+/** Nothing was written, as a Daily cap was reached. */
+export class DailyCapError extends ConceptError {}
 
 /** Where a provider stands, as the server last found it. */
 export type ModelState =
@@ -1317,8 +1352,17 @@ export const discardBackup = async (id: string): Promise<void> => {
 };
 
 /** What the signed-in Person's own requests have cost. */
-export const fetchMyCosts = async (): Promise<MyCostsView> =>
-  (await request("/api/me/costs")).json();
+export const fetchMyCosts = async (): Promise<MyCostsView> => {
+  const note = askingForDailyCap();
+  const costs: MyCostsView = await (await request("/api/me/costs")).json();
+  const cap = costs.dailyCap;
+  note(
+    cap?.reached
+      ? { code: cap.reached, resetsAt: new Date(cap.resetsAt) }
+      : null,
+  );
+  return costs;
+};
 
 /** What one journey has cost so far. */
 export const fetchJourneyCosts = async (
@@ -1339,6 +1383,15 @@ async function request(url: string, init?: CallOptions): Promise<Response> {
 
 /** The answer when it is a good one, or else why it isn't, for the reader. */
 async function answered(response: Response): Promise<Response> {
+  // An answer from a PDF that can’t be given, or a topic from one that is the owner’s to make, is in the server’s words.
+  if ([400, 404, 409, 422].includes(response.status)) {
+    const said: { code?: string; message?: string } | null = await response
+      .clone()
+      .json()
+      .catch(() => null);
+    if (said?.code?.startsWith("document") && said.message)
+      throw new RefusedError(said.message, said.code);
+  }
   if (response.status === 409)
     throw new LostTouchError("This is already being written.");
   if (response.status === 404)
@@ -1569,7 +1622,12 @@ export const exportUrl = (id: string) =>
 const LARGEST_IMPORT = 20 * 1024 * 1024;
 
 /** Makes a new journey from a file another reader exported. Says why the server refused it, if it did. */
-export async function importJourney(file: File): Promise<JourneyView> {
+export async function importJourney(file: File): Promise<
+  JourneyView & {
+    /** Titles of the images and PDFs whose files were already missing where the journey was exported. */
+    assetsLeftOut?: string[];
+  }
+> {
   // The server would refuse it too, but the browser would only hear that the connection closed.
   if (file.size > LARGEST_IMPORT)
     throw new ConceptError(
@@ -1946,6 +2004,17 @@ export async function* writeAfresh(
   yield* eventsOf(response, signal) as AsyncGenerator<RefreshEvent>;
 }
 
+/** Whether a PDF kept with the journey can be cited, and how much of it. */
+export const fetchDocumentText = async (
+  journeyId: string,
+  assetId: string,
+): Promise<{
+  citable: boolean;
+  pages: number;
+  pagesRead: number;
+  message: string | null;
+}> => (await call(`/${journeyId}/assets/${assetId}/text`)).json();
+
 /** Every Version of a Concept's text, newest first. */
 export const fetchVersions = async (
   journeyId: string,
@@ -2238,6 +2307,7 @@ async function* eventsOf(
     const event = JSON.parse(line.value) as WireEvent;
     if (event.type === "done") return;
     if (event.type === "error") {
+      if (isDailyCap(event.code)) throw capReached(event.code, null);
       throw event.code === "outOfQuota"
         ? new OutOfQuotaError(event.message, event.provider ?? null)
         : new ConceptError(event.message);
@@ -2356,6 +2426,8 @@ export interface JourneyAsset {
   id: string;
   title: string;
   url: string;
+  /** Its image or PDF is gone from the server. The rest of it still works. */
+  fileMissing?: boolean;
   visibility: Visibility;
   reader?: string | null;
   agent?: string | null;

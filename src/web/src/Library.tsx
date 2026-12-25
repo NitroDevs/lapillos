@@ -24,6 +24,7 @@ import {
   AGES,
   ago,
   conceptCount,
+  filesNamed,
   keepLayout,
   keptLayout,
   SORTS,
@@ -63,8 +64,13 @@ export function Library({
   error,
 }: Props) {
   const searching = view.search.trim() !== "";
-  const { page, pageError, loadingMore, more, remove } = useJourneys(view);
-  const { found, searchError } = useSearch(view);
+  /** How many journeys were imported while the Library stayed open, so that it shows them. */
+  const [imported, setImported] = useState(0);
+  const { page, pageError, loadingMore, more, remove } = useJourneys(
+    view,
+    imported,
+  );
+  const { found, searchError } = useSearch(view, imported);
   const [deleting, setDeleting] = useState<JourneySummary | null>(null);
   /** The journey whose overview is open. */
   const [overviewOf, setOverviewOf] = useState<JourneySummary | null>(null);
@@ -84,12 +90,24 @@ export function Library({
   const [personOverview, setPersonOverview] = useState(false);
   const [showingCosts, setShowingCosts] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
+  /** A journey imported without some of its files, and their titles, to say so before it is opened. */
+  const [leftOut, setLeftOut] = useState<{
+    id: string;
+    name: string;
+    files: string[];
+  } | null>(null);
   const importFile = async (file: File | undefined) => {
     if (!file) return;
     setImporting(true);
     setImportError(null);
+    setLeftOut(null);
     try {
-      onOpen((await importJourney(file)).id);
+      const { id, rootId, concepts, assetsLeftOut } = await importJourney(file);
+      const name = concepts.find((c) => c.id === rootId)?.name ?? "it";
+      if (assetsLeftOut?.length) {
+        setLeftOut({ id, name, files: assetsLeftOut });
+        setImported((n) => n + 1);
+      } else onOpen(id);
     } catch (error) {
       setImportError(messageOf(error));
     } finally {
@@ -295,6 +313,16 @@ export function Library({
           )}
         </div>
         {problem && <p role="alert">{problem}</p>}
+        {leftOut && (
+          <p className="left-out" role="status">
+            Imported “{leftOut.name}” without{" "}
+            {filesNamed(leftOut.files, leftOut.files.length)}, already missing
+            where it was exported.{" "}
+            <button className="link" onClick={() => onOpen(leftOut.id)}>
+              Open the journey
+            </button>
+          </p>
+        )}
 
         {searching
           ? found && (
@@ -447,7 +475,10 @@ const withoutLinksTo = (id: string, journey: JourneySummary) => ({
 });
 
 /** The journeys that fit the view so far. What was there stays until a new answer arrives. */
-function useJourneys({ subject, age, sort, whose, archived }: LibraryView) {
+function useJourneys(
+  { subject, age, sort, whose, archived }: LibraryView,
+  imported: number,
+) {
   const [page, setPage] = useState<LibraryPage | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -493,9 +524,9 @@ function useJourneys({ subject, age, sort, whose, archived }: LibraryView) {
   useEffect(() => {
     load(0);
     return () => asked.current?.abort();
-    // Loads again when the view changes; load itself is new each render.
+    // Loads again when the view changes, or a journey was imported; load itself is new each render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [subject, age, sort, whose, archived]);
+  }, [subject, age, sort, whose, archived, imported]);
 
   /**
    * Takes a journey off the shelves: brought back from the archived ones, or deleted, when the others no longer name it
@@ -532,7 +563,7 @@ function useJourneys({ subject, age, sort, whose, archived }: LibraryView) {
 }
 
 /** Results for the words typed so far, or null while the first are on their way. */
-function useSearch({ search, subject, age }: LibraryView) {
+function useSearch({ search, subject, age }: LibraryView, imported: number) {
   const [found, setFound] = useState<SearchResult[] | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
   const text = search.trim();
@@ -554,7 +585,7 @@ function useSearch({ search, subject, age }: LibraryView) {
       clearTimeout(timer);
       abort.abort();
     };
-  }, [text, subject, age]);
+  }, [text, subject, age, imported]);
   return { found, searchError };
 }
 

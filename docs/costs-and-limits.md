@@ -103,7 +103,9 @@ When a provider stops because the account is out of credit, the app says so and 
 ![What the AI has cost, for the Coffee journey: about 10 cents so far, its dearest topics, by model, and what you asked for this month](screenshots/costs.png)
 
 **Costs**, in the Menu on every page, shows what the AI has cost: on a map, that journey so far, its dearest topics and
-each model's share; and on every page, all journeys this month and in all, model by model.
+each model's share; and on every page, all journeys today, this month and in all, model by model. With a
+[daily cap](#a-daily-cap), today shows against it, such as "$0.4200 of $1.00". Once a cap is reached, Costs and every open
+topic say whose it is and when writing starts again, by the reader's own clock.
 
 Every call to the AI is recorded with its provider, model, tokens in and out, and what it cost by the price set for
 the model at the time. The cost is an estimate: the provider's own bill is what counts. Prices are in US dollars for a
