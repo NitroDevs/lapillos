@@ -191,7 +191,9 @@ From a checkout of the release's tag, run this again, naming the release so that
 fly deploy --ha=false --build-arg RELEASE=$(git describe --tags)
 ```
 
-Without it the Menu links to the list of releases instead. A new version that stores journeys differently upgrades the database on the disk
+Without it the Menu links to the list of releases instead.
+
+A new version that stores journeys differently upgrades the database on the disk
 when it starts, from version 28 on, and keeps the one before beside it, as in
 [Upgrades](database-versions.md#upgrades). Nothing needs setting for it. If an upgrade fails, the database is left as
 it was and the server waits, with the app saying which step failed; the next build, with the step fixed, upgrades it.
