@@ -1292,8 +1292,14 @@ export const checkReplacedDatabase = async (
   ).json();
 
 /** Puts back the backup checked last. The server starts again to do it, and `fetchDatabase` then says how it went. */
-export const restoreBackup = async (id: string): Promise<void> => {
-  const response = await send(`${restorePath}/${id}`, { method: "POST" });
+export const restoreBackup = async (
+  id: string,
+  signal: AbortSignal,
+): Promise<void> => {
+  const response = await send(`${restorePath}/${id}`, {
+    method: "POST",
+    signal,
+  });
   if (response.status === 422) {
     const said = await response.json();
     throw new RefusedError(said.message, said.code);

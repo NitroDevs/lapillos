@@ -59,16 +59,23 @@ public sealed class ServerRestart(IHostApplicationLifetime lifetime, BackgroundW
 /// </summary>
 public sealed partial class DatabaseRestore(
     DatabaseFile file, DatabaseCopy copy, DatabaseGate gate, DatabaseUpgrades upgrades, AssetStore store, SignInSettings signIn,
-    EmailSettings email, TimeProvider time, ILogger<DatabaseRestore> log)
+    EmailSettings email, CloudflareAccess access, BackgroundWork work, TimeProvider time, ILogger<DatabaseRestore> log)
 {
     /// <summary>What is left free on a disk a backup is unpacked to, as the database in use writes to it meanwhile.</summary>
     private const long LeaveFree = 64L * 1024 * 1024;
+
+    /// <summary>How long a checked backup waits to be confirmed. The one who sent it may have gone without a word.</summary>
+    private static readonly TimeSpan WaitsFor = TimeSpan.FromHours(1);
 
     private const string Database = "lapillos.db";
     private const string About = "restore.json";
 
     private readonly SemaphoreSlim one = new(1, 1);
     private (RestorePreview Preview, Guid PersonId)? staged;
+    private ITimer? expiry;
+
+    /// <summary>While a backup waits, no file it counts on is deleted.</summary>
+    private IDisposable? held;
 
     /// <summary>A backup being checked, or waiting to be confirmed. One left there is deleted when the server starts.</summary>
     private string Staging => file.Path + ".restoring";
@@ -139,12 +146,14 @@ public sealed partial class DatabaseRestore(
                 throw new RestoreRefusedException("A backup is being put back already.");
             }
 
-            staged = null;
-            DeleteStaged();
+            DropStaged();
             MakeFolder(Staging);
             var files = await unpack();
+            held = store.HoldDeletes();
             var preview = await CheckAsync(files, me, ct);
             staged = (preview, me.Id);
+            expiry = time.CreateTimer(
+                state => _ = DiscardAsync(preview.Id, me.Id, CancellationToken.None), null, WaitsFor, Timeout.InfiniteTimeSpan);
             return preview;
         }
         catch (Exception e)
@@ -152,7 +161,7 @@ public sealed partial class DatabaseRestore(
             // One already confirmed isn't this one's to drop.
             if (!Directory.Exists(Ready))
             {
-                DeleteStaged();
+                DropStaged();
             }
 
             // What a file that isn't what it says it is runs into, wherever that shows.
@@ -170,15 +179,14 @@ public sealed partial class DatabaseRestore(
     }
 
     /// <summary>Drops a backup that was checked and isn't wanted after all, so that it takes no room on the disk.</summary>
-    public async Task DiscardAsync(Guid id, CurrentPerson me, CancellationToken ct)
+    public async Task DiscardAsync(Guid id, Guid personId, CancellationToken ct)
     {
         await one.WaitAsync(ct);
         try
         {
-            if (staged is { } found && found.Preview.Id == id && found.PersonId == me.Id)
+            if (staged is { } found && found.Preview.Id == id && found.PersonId == personId)
             {
-                staged = null;
-                DeleteStaged();
+                DropStaged();
             }
         }
         finally
@@ -226,7 +234,8 @@ public sealed partial class DatabaseRestore(
             return;
         }
 
-        _ = Task.Run(async () =>
+        // Before another restore, which waits for it: what the database in use needs is read here.
+        work.Run(async () =>
         {
             try
             {
@@ -283,6 +292,7 @@ public sealed partial class DatabaseRestore(
             await File.WriteAllTextAsync(Path.Combine(Staging, About),
                 JsonSerializer.Serialize(new Confirmed(id, gate.NameForReplaced())), ct);
             staged = null;
+            expiry?.Dispose();
             Directory.Move(Staging, Ready);
             log.LogWarning("{Person} is putting a backup of version {Version} back. Lapillos starts again to do it", me.Id, found.Preview.Version);
         }
@@ -554,7 +564,7 @@ public sealed partial class DatabaseRestore(
                     throw new InvalidDataException("A file in the backup isn't the one its database names.");
                 }
             }
-            else if (!store.Has(asset.JourneyId, asset.AssetId, asset.Size))
+            else if (!await store.IsWholeAsync(asset, ct))
             {
                 missing++;
             }
@@ -574,11 +584,13 @@ public sealed partial class DatabaseRestore(
 
         bool staysAdmin = signIn.Mode == SignInMode.None || people.Exists(p => p.Role == PersonRole.Admin
             && (signIn.Mode == SignInMode.Access ? p.Email == me.Email : p.Id == me.Id));
-        if (signIn.Mode == SignInMode.Links && !staysAdmin && !await CanAdminSignInAsync(db, ct))
+        if (!staysAdmin && !await CanAdminSignInAsync(db, ct))
         {
             throw new RestoreRefusedException(
-                "No admin in that backup could sign in here: none has a passkey, and Lapillos can't send sign-in links by email. " +
-                "Set up email first, or put back a backup in which you are an admin. Nothing was changed.");
+                "No admin in that backup could sign in here. " + (signIn.Mode == SignInMode.Access
+                    ? "Access:AllowedEmails names none of them. Add one there first"
+                    : "None has a passkey that works here, and Lapillos can't send sign-in links by email. Set up email first") +
+                ", or put back a backup in which you are an admin. Nothing was changed.");
         }
 
         return new(Guid.NewGuid(), version, await db.Journeys.CountAsync(ct), people.Count,
@@ -589,8 +601,15 @@ public sealed partial class DatabaseRestore(
     private async Task<bool> CanAdminSignInAsync(LapillosDb db, CancellationToken ct)
     {
         var admins = db.People.Where(p => p.RemovedAt == null && p.Role == PersonRole.Admin);
-        return email.Enabled || !await admins.AnyAsync(p => p.Email != null, ct)
-            || await admins.AnyAsync(p => db.Passkeys.Any(k => k.PersonId == p.Id), ct);
+        var emails = await admins.Where(p => p.Email != null).Select(p => p.Email!).ToListAsync(ct);
+        if (emails.Count == 0)
+        {
+            return true;
+        }
+
+        return signIn.Mode == SignInMode.Access
+            ? access.Emails.Count == 0 || emails.Exists(access.Emails.Contains)
+            : email.Enabled || (Passkeys.Usable(signIn) && await admins.AnyAsync(p => db.Passkeys.Any(k => k.PersonId == p.Id), ct));
     }
 
     private static async Task<object?> RunAsync(SqliteConnection connection, string pragma, CancellationToken ct)
@@ -615,10 +634,15 @@ public sealed partial class DatabaseRestore(
         }
     }
 
-    private void DeleteStaged()
+    /// <summary>Drops the backup being checked or waiting, if there is one.</summary>
+    private void DropStaged()
     {
+        staged = null;
+        expiry?.Dispose();
         Delete(Staging);
         Delete(store.Unpacked);
+        held?.Dispose();
+        held = null;
     }
 
     private static void Delete(string folder)
@@ -651,7 +675,7 @@ public static class DatabaseRestoreEndpoints
             AnswerAsync(async () => Results.Ok(await restore.StageReplacedAsync(request.Name ?? "", me, ct))));
         restore.MapDelete("{id:guid}", async (Guid id, DatabaseRestore restore, CurrentPerson me) =>
         {
-            await restore.DiscardAsync(id, me, CancellationToken.None);
+            await restore.DiscardAsync(id, me.Id, CancellationToken.None);
             return Results.NoContent();
         });
         restore.MapPost("{id:guid}", (Guid id, DatabaseRestore restore, ServerRestart restart, CurrentPerson me, LapillosDb db, HttpContext http) =>

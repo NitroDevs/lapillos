@@ -36,6 +36,9 @@ const PATIENCE = 120_000;
 /** How long one question to it may go unanswered. */
 const ANSWER_WITHIN = 10_000;
 
+/** How long the answer to confirming may take, before asking how it went instead. */
+const CONFIRM_WITHIN = 30_000;
+
 type Step =
   | { name: "choose" }
   | { name: "checking" }
@@ -108,7 +111,7 @@ export function DatabaseRestore({
       onBusy(false);
     };
     try {
-      await restoreBackup(preview.id);
+      await restoreBackup(preview.id, AbortSignal.timeout(CONFIRM_WITHIN));
     } catch (e) {
       if (e instanceof RefusedError || e instanceof SignInExpiredError) {
         unchanged(e.message);

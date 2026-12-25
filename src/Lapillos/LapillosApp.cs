@@ -19,7 +19,9 @@ public static class LapillosApp
             var restart = app.Services.GetRequiredService<ServerRestart>();
             var work = app.Services.GetRequiredService<BackgroundWork>();
             app.Lifetime.ApplicationStarted.Register(() => started?.Invoke(app));
-            await app.RunAsync();
+            // Not RunAsync, which disposes the services that writing still being ended needs.
+            await app.StartAsync();
+            await app.WaitForShutdownAsync();
             again = restart.Asked;
             if (again)
             {

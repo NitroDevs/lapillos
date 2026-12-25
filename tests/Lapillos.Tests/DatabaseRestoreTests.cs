@@ -204,9 +204,33 @@ public sealed class DatabaseRestoreTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task While_a_backup_waits_the_files_it_counts_on_stay_and_damaged_ones_are_said_to_be_missing()
+    {
+        await StartAsync();
+        string journey = await JourneyAsync("Lava");
+        string asset = await AddAsync(journey, Images.Png);
+        byte[] database = await DatabaseInAsync(await client.GetByteArrayAsync(Backup));
+        string image = app!.Services.GetRequiredService<AssetStore>().PathOf(Guid.Parse(journey), Guid.Parse(asset));
+
+        byte[] bytes = await File.ReadAllBytesAsync(image);
+        await File.WriteAllBytesAsync(image, new byte[bytes.Length]);
+        Assert.Equal(1, (await StageAsync(database)).FilesMissing);
+        await File.WriteAllBytesAsync(image, bytes);
+
+        var preview = await StageAsync(database);
+        Assert.Equal(0, preview.FilesMissing);
+        Assert.True((await client.DeleteAsync($"/api/journeys/{journey}")).IsSuccessStatusCode);
+        Assert.True(File.Exists(image));
+
+        Assert.True((await client.DeleteAsync($"{Restore}/{preview.Id}")).IsSuccessStatusCode);
+        Assert.False(File.Exists(image));
+    }
+
+    [Fact]
     public async Task A_backup_no_admin_could_sign_in_to_is_refused()
     {
-        await StartAsync("--SignIn:Mode", "Links", "--SignIn:PublicUrl", "http://127.0.0.1");
+        // Passkeys need a name, not a number.
+        await StartAsync("--SignIn:Mode", "Links", "--SignIn:PublicUrl", "http://localhost");
         await PostAsync(client, "/api/invites/accept",
             new { token = logs.Newest("SetupLink")!.Split('#')[1], name = "Ada", email = "ada@example.com" });
         // In the backup someone else is the admin, and Ada isn't.
