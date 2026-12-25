@@ -39,6 +39,7 @@ import {
   type ConceptDeletion,
   type ConceptView,
   type CrossLink as CrossLinkView,
+  type JourneyAsset,
   type JourneyLinkView,
   type JourneyLock,
   type JourneyView,
@@ -81,6 +82,8 @@ import { Shortcuts } from "./Shortcuts";
 import { Models, type RanOut } from "./Models";
 import { prefersReducedMotion, useSettling } from "./motion";
 import { ReplayBar, useReplay } from "./Replay";
+import { useJourneyFiles } from "./journeyFiles";
+import { filesNamed } from "./shelf";
 import { StoneNode, type CardLink, type StoneNodeType } from "./StoneNode";
 
 const nodeTypes = { stone: StoneNode };
@@ -92,6 +95,13 @@ const NO_BRIDGES: BridgeView[] = [];
 /** How long each stone of a new Bridge takes to appear after the one before. */
 const HOP_PACE = 560;
 const ignoreJourney = () => {};
+/** Says under an export which files it can't hold, if any. */
+const withoutFiles = (missing: JourneyAsset[] | null) =>
+  !missing
+    ? "Couldn't check whether any of its files are missing"
+    : missing.length > 0
+      ? `Without ${filesNamed(missing.map((a) => a.title))}, missing from the server`
+      : undefined;
 
 /** A screen with no room for anything beside the card, such as a phone's: the card fills it. */
 const isSmall = () => innerWidth < 720 || innerHeight < 500;
@@ -181,6 +191,8 @@ function JourneyMap({
   onDeleted,
   onOpenJourney = ignoreJourney,
 }: CanvasProps) {
+  /** Shown to anyone through its public link: read only, with nothing of the People who read it. */
+  const isPublic = !!saved.publicToken;
   /** The AI models dialog, when open: true when the reader opened it, or why writing ran out of credit. */
   const [models, setModels] = useState<RanOut | true | null>(null);
   const [showingCosts, setShowingCosts] = useState(false);
@@ -198,12 +210,14 @@ function JourneyMap({
     conceptId: string;
     savedId?: string;
   } | null>(null);
+  const files = useJourneyFiles(saved.id, isPublic);
+  // Someone else's personal Assets are in no export the reader can make, nor in one for a repository.
+  const missingPublic =
+    files.missing && files.missing.filter((a) => a.visibility === "public");
   /** The Concept whose deletion is being asked about. */
   const [deletingId, setDeletingId] = useState<string | null>(null);
   /** The topic a journey of the reader's own is being started from. */
   const [startingFromId, setStartingFromId] = useState<string | null>(null);
-  /** Shown to anyone through its public link: read only, with nothing of the People who read it. */
-  const isPublic = !!saved.publicToken;
   const access = saved.access ?? "owner";
   const isOwner = access === "owner";
   /** Who locked the journey for editing, while it holds. */
@@ -1077,6 +1091,8 @@ function JourneyMap({
     concepts[hoverId ?? cursorId]?.bridgeId ?? barBridgeId ?? null;
   const actions = useMemo<StoneActions>(
     () => ({
+      journeyId: saved.id,
+      pdfs: files.pdfs,
       canEdit,
       isPublic,
       isOwner: isOwner && !isPublic && !lockedByOther,
@@ -1162,6 +1178,7 @@ function JourneyMap({
     }),
     [
       ask,
+      files.pdfs,
       staleDiagram,
       canEdit,
       catchUp,
@@ -1355,6 +1372,7 @@ function JourneyMap({
         ) : (
           <Masthead
             onHome={onLeave}
+            onMenu={files.look}
             note={
               isOwner
                 ? sharing === "private"
@@ -1422,6 +1440,7 @@ function JourneyMap({
               {
                 label: "Export journey",
                 download: exportUrl(journey.id),
+                note: withoutFiles(isOwner ? files.missing : missingPublic),
                 title: isOwner
                   ? "Download it all, text and sources included, as one JSON file"
                   : "Download it as one JSON file, without the owner's own Sources' text",
@@ -1429,6 +1448,7 @@ function JourneyMap({
               {
                 label: "Export for a repository",
                 download: `${exportUrl(journey.id)}?for=repository`,
+                note: withoutFiles(missingPublic),
                 title:
                   "A file to commit beside the code: no personal text, and nothing about who read it",
               },
@@ -1541,7 +1561,10 @@ function JourneyMap({
             concept={concepts[gallery.conceptId]}
             savedId={gallery.savedId}
             concepts={Object.values(concepts)}
-            onClose={() => setGallery(null)}
+            onClose={() => {
+              setGallery(null);
+              files.look();
+            }}
           />
         )}
         {deletingId && concepts[deletingId] && (

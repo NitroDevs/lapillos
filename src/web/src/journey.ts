@@ -246,6 +246,8 @@ export function useJourney(
               media = null,
               model,
               provider,
+              sources,
+              visibility,
             } = event;
             patch(id, (c) => ({
               sections: c.sections!.map((s, i) =>
@@ -260,6 +262,8 @@ export function useJourney(
                       media,
                       model,
                       provider,
+                      sources,
+                      visibility,
                     }
                   : s,
               ),
