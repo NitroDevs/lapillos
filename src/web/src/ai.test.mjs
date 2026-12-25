@@ -105,9 +105,13 @@ test("a daily cap that stops writing part way starts again when the server says"
   answerWith(
     `{"type":"error","message":"Reached.","code":"appDailyCap","resetsAt":"${resetsAt.toISOString()}"}\n`,
   );
-  await assert.rejects(ask, ConceptError);
-  assert.deepEqual(current(), { code: "appDailyCap", resetsAt });
-  askingForDailyCap()(null);
+  try {
+    await assert.rejects(ask, ConceptError);
+    assert.deepEqual(current(), { code: "appDailyCap", resetsAt });
+  } finally {
+    // Its timer would keep the tests running until then.
+    askingForDailyCap()(null);
+  }
 });
 
 test("a switch the server refuses comes back with where each provider stands", async () => {
