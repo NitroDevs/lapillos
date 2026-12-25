@@ -46,6 +46,8 @@ export function dailyCapMessage(
 }
 
 let reached: DailyCapReached | null = null;
+/** How many requests a cap has turned away, so that an answer asked for before one is known to be older. */
+let refusals = 0;
 const listeners = new Set<() => void>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -57,8 +59,24 @@ function tell() {
     timer = setTimeout(tell, reached!.resetsAt.getTime() - Date.now());
 }
 
-/** Keeps what the server last said of the Daily cap: reached, or, with null, not. */
-export function noteDailyCap(now: DailyCapReached | null) {
+/** Keeps that a cap turned a request away. */
+export function noteDailyCap(now: DailyCapReached) {
+  refusals++;
+  keep(now);
+}
+
+/**
+ * Call before asking the server where the reader stands, and what it returns with the answer: the cap reached, or null
+ * for none. An answer asked for before a request was turned away since says nothing new, and is left out.
+ */
+export function askingForDailyCap() {
+  const before = refusals;
+  return (now: DailyCapReached | null) => {
+    if (before === refusals) keep(now);
+  };
+}
+
+function keep(now: DailyCapReached | null) {
   if (
     reached?.code === now?.code &&
     reached?.resetsAt.getTime() === now?.resetsAt.getTime()
@@ -73,7 +91,8 @@ function subscribe(heard: () => void) {
   return () => void listeners.delete(heard);
 }
 
-const current = () =>
+/** The cap that stops writing now, as {@link useDailyCap} gives it. */
+export const current = () =>
   reached && reached.resetsAt.getTime() > Date.now() ? reached : null;
 
 /** The Daily cap that stops writing now, as far as the server has said, or null while the reader may write. */
