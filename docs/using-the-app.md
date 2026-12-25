@@ -425,7 +425,7 @@ page. The server and agents have this now. The app's way to choose one is to com
 - **Written afresh**, such an answer is written from the PDFs it cites, and is personal again, as its owner has yet to
   read the new text. Where the PDF has been deleted or can't be read now, it is written without it, and is still personal.
 - **A deleted PDF** leaves the answers that cite it as they are, with the words they cite.
-- **No text to read.** A scan is pictures of pages. The question is refused before anything is written or spent, and
+- **No text to read.** A scan is pictures of pages, perhaps with page numbers put on. The question is refused before anything is written or spent, and
   the message says why. The PDF stays with the journey, to open and link. Lapillos doesn't read words from pictures.
 - **Limits.** The first 500 pages or a million characters of a PDF are read, one PDF at a time. One that couldn't be read
   is tried again after 5 minutes.

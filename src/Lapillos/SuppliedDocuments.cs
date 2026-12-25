@@ -138,8 +138,14 @@ public sealed record DocumentReading(DocumentText? Text, DocumentProblem? Proble
 /// </summary>
 public sealed partial class DocumentTexts(AssetStore store, ILogger<DocumentTexts> log, TimeProvider? time = null)
 {
-    /// <summary>Fewer letters and digits than this in all is no text to cite: a scan may hold a stamp or a page number.</summary>
+    /// <summary>Fewer letters and digits than this in all is no text to cite: a scan may hold a stamp.</summary>
     public const int LeastText = 200;
+
+    /// <summary>
+    /// Nor is fewer than this for each page: a long scan may have "Page 12 of 340" put on every one. Slides of a few words
+    /// each have more.
+    /// </summary>
+    public const int LeastTextPerPage = 20;
 
     /// <summary>How many PDFs' text is kept in memory: each at most a few megabytes.</summary>
     private const int Kept = 4;
@@ -196,7 +202,7 @@ public sealed partial class DocumentTexts(AssetStore store, ILogger<DocumentText
             return new(DocumentProblem.Unreadable, 0, 0, []);
         }
 
-        if (pages.Text.Sum(t => t.Count(char.IsLetterOrDigit)) < LeastText)
+        if (pages.Text.Sum(t => t.Count(char.IsLetterOrDigit)) < Math.Max(LeastText, LeastTextPerPage * pages.Text.Count))
         {
             return new(DocumentProblem.NoText, pages.Pages, pages.Text.Count, []);
         }

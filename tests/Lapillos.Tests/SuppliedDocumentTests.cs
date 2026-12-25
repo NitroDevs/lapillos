@@ -203,6 +203,10 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
         Assert.Contains("as a scan of pages doesn't", view.GetProperty("message").GetString(), StringComparison.Ordinal);
 
         await RefusedAsync(app.Client, id, root, HttpStatusCode.UnprocessableEntity, "documentNoText", survey, scan);
+        // Page numbers put on a scan are nothing to cite, however many there are.
+        string numbered = await SupplyAsync(
+            app.Client, id, Pdfs.Pages([.. Enumerable.Range(1, 60).Select(n => new[] { $"Page {n} of 60" })]), "Numbered letters");
+        await RefusedAsync(app.Client, id, root, HttpStatusCode.UnprocessableEntity, "documentNoText", numbered);
         await RefusedAsync(app.Client, id, root, HttpStatusCode.NotFound, "documentNotFound", image);
         await RefusedAsync(app.Client, id, root, HttpStatusCode.NotFound, "documentNotFound", elsewhere);
         await RefusedAsync(app.Client, id, root, HttpStatusCode.BadRequest, "documentsTooMany",
