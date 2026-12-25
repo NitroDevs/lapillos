@@ -350,6 +350,9 @@ span.mark.filled {
   color: var(--ink);
   box-shadow: var(--lift-3);
 }
+.merge-concepts [hidden] {
+  display: none;
+}
 /* Close together, so that it all shows on a window 720 high. */
 .merge-concepts form {
   display: grid;

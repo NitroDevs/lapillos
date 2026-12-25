@@ -1990,9 +1990,32 @@ export const mergeConcepts = async (
     )
   ).json();
 
-/** The Concepts that merging joined one to, as writing after it is told of them. */
-const joinedTo = (joined: string[] | undefined) =>
-  joined ? `?joined=${joined.map(encodeURIComponent).join()}` : "";
+/**
+ * Asks for what a merge left to be written, telling the server which Concepts merging joined this one to. Refused where
+ * other writing would be followed: that isn't what was asked for, which can then be asked for again.
+ */
+async function writeJoined(
+  journeyId: string,
+  conceptId: string,
+  kind: "tieTogether" | "refresh",
+  joined: string[],
+  signal: AbortSignal,
+): Promise<Response> {
+  const response = await send(
+    `/api/journeys/${journeyId}/concepts/${conceptId}/${kind}?joined=${joined.map(encodeURIComponent).join()}`,
+    { method: "POST", signal },
+  );
+  if (response.status === 409) {
+    const said: { message?: string } | null = await response
+      .json()
+      .catch(() => null);
+    throw new ConceptError(
+      said?.message ??
+        "It can’t be written now. Something else may be being written for it.",
+    );
+  }
+  return answered(response);
+}
 
 export const fetchSections = async (
   journeyId: string,
@@ -2012,15 +2035,20 @@ export async function* askAbout(
   signal: AbortSignal,
   details?: Details,
 ): AsyncGenerator<ConceptEvent> {
-  const { joined, ...said } = details ?? {};
-  const response = await call(
-    `/${journeyId}/concepts/${conceptId}/${kind}${joinedTo(joined)}`,
-    {
-      method: "POST",
-      signal,
-      json: details && !joined ? said : undefined,
-    },
-  );
+  const response =
+    kind === "tieTogether"
+      ? await writeJoined(
+          journeyId,
+          conceptId,
+          kind,
+          details?.joined ?? [],
+          signal,
+        )
+      : await call(`/${journeyId}/concepts/${conceptId}/${kind}`, {
+          method: "POST",
+          signal,
+          json: details,
+        });
   yield* eventsOf(response, signal) as AsyncGenerator<ConceptEvent>;
 }
 
@@ -2035,10 +2063,12 @@ export async function* writeAfresh(
   /** After a merge, the Concepts it joined this one to, none among them, for its texts to be made one. */
   joined?: string[],
 ): AsyncGenerator<RefreshEvent> {
-  const response = await call(
-    `/${journeyId}/concepts/${conceptId}/refresh${joinedTo(joined)}`,
-    { method: "POST", signal },
-  );
+  const response = joined
+    ? await writeJoined(journeyId, conceptId, "refresh", joined, signal)
+    : await call(`/${journeyId}/concepts/${conceptId}/refresh`, {
+        method: "POST",
+        signal,
+      });
   yield* eventsOf(response, signal) as AsyncGenerator<RefreshEvent>;
 }
 

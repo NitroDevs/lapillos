@@ -41,6 +41,8 @@ export function MergeConcepts({
   const [text, setText] = useState<MergedText>("keep");
   const [merging, setMerging] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  /** The merge the server has done, until the map shows it: it can't be left, or what to do with the text is lost. */
+  const [done, setDone] = useState<{ merge: ConceptMerge; name: string }>();
 
   useLayoutEffect(() => {
     const shown = dialog.current;
@@ -55,23 +57,39 @@ export function MergeConcepts({
   const unexplored = others.filter((c) => !isExplored(c)).toSorted(byName);
   // A Related Topic has no text of its own.
   const both = !other || isExplored(other);
-  const nameOf = (id: string | null) =>
-    [concept, ...others].find((c) => c.id === id)?.name;
+  const all = [concept, ...others];
+  const parentOf = (c: Concept | undefined) =>
+    all.find((p) => p.id === c?.parentId);
+  const isAbove = (top: Concept, c: Concept) => {
+    for (let at = parentOf(c); at; at = parentOf(at))
+      if (at.id === top.id) return true;
+    return false;
+  };
 
   const merge = async () => {
-    if (!kept || !goes || merging) return;
+    if (merging) return;
     setMerging(true);
     setProblem(null);
+    let merged = done;
     try {
-      await onMerged(
-        await mergeConcepts(journeyId, kept.id, goes.id),
-        goes.name,
-        text,
-      );
+      if (!merged) {
+        if (!kept || !goes) return;
+        merged = {
+          merge: await mergeConcepts(journeyId, kept.id, goes.id),
+          name: goes.name,
+        };
+        setDone(merged);
+      }
+      await onMerged(merged.merge, merged.name, text);
     } catch (e) {
+      const why =
+        e instanceof ConceptError ? e.message : "Something went wrong.";
       setProblem(
-        e instanceof ConceptError ? e.message : "Something went wrong.",
+        merged
+          ? `The two are merged, but the map couldn’t be loaded again. ${why}`
+          : why,
       );
+    } finally {
       setMerging(false);
     }
   };
@@ -105,8 +123,10 @@ export function MergeConcepts({
       aria-labelledby="merge-title"
       onCancel={(e) => {
         e.preventDefault();
-        if (!merging) onCancel();
+        if (!merging && !done) onCancel();
       }}
+      // Escape pressed again closes it in some browsers, whatever onCancel says.
+      onClose={() => (merging || done) && dialog.current?.showModal()}
     >
       <form
         onSubmit={(e) => {
@@ -115,8 +135,10 @@ export function MergeConcepts({
         }}
       >
         <h2 id="merge-title">Merge “{concept.name}” with another</h2>
-        <p className="hint">For one topic that is here under two names.</p>
-        <label className="field">
+        {!done && (
+          <p className="hint">For one topic that is here under two names.</p>
+        )}
+        <label className="field" hidden={!!done}>
           The other one
           <select
             value={other ? otherId : ""}
@@ -144,17 +166,17 @@ export function MergeConcepts({
               <optgroup label="Not explored yet">
                 {unexplored.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.name}, from {nameOf(c.parentId)}
+                    {c.name}, from {parentOf(c)?.name}
                   </option>
                 ))}
               </optgroup>
             )}
           </select>
         </label>
-        {other && kept && goes && (
+        {!done && other && kept && goes && (
           <>
             <fieldset disabled={merging}>
-              <legend>Which name and place to keep</legend>
+              <legend>Which one to keep</legend>
               {[concept, other].map((c) => (
                 <label key={c.id} className="check">
                   <input
@@ -190,7 +212,12 @@ export function MergeConcepts({
             <p>
               “{goes.name}” goes for good. “{kept.name}” takes in all that is
               kept with it and everything that grew from it, and is also called
-              “{goes.name}”. This can’t be undone.
+              “{goes.name}”.
+              {isAbove(goes, kept) &&
+                (goes.parentId === null
+                  ? " It becomes the journey’s start, and the journey goes by its name."
+                  : " It moves to that one’s place on the map, as it grew from it.")}{" "}
+              This can’t be undone.
             </p>
           </>
         )}
@@ -200,17 +227,25 @@ export function MergeConcepts({
           </p>
         )}
         <div className="row-buttons">
-          <button className="button destroy" disabled={!other || merging}>
-            {merging ? "Merging…" : "Merge"}
-          </button>
-          <button
-            type="button"
-            className="button"
-            onClick={onCancel}
-            disabled={merging}
-          >
-            Cancel
-          </button>
+          {done ? (
+            <button className="button primary" disabled={merging}>
+              {merging ? "Loading…" : "Load the map again"}
+            </button>
+          ) : (
+            <>
+              <button className="button destroy" disabled={!other || merging}>
+                {merging ? "Merging…" : "Merge"}
+              </button>
+              <button
+                type="button"
+                className="button"
+                onClick={onCancel}
+                disabled={merging}
+              >
+                Cancel
+              </button>
+            </>
+          )}
         </div>
       </form>
     </dialog>

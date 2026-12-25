@@ -49,24 +49,95 @@ const moved = (known: Concept, found: ConceptView): Concept => {
 };
 
 /**
- * The Concept that stands in for one that has gone: the one it was merged into, which has its name now, or else the
- * nearest one above it that is still there.
+ * The Concept that one that has gone was merged into, as far as the map shows it: what grew from the one that went hangs
+ * from it now, its Cross-links lead there, or its name was given to it. Two topics may share a name, so a name it had
+ * already says nothing. Undefined when nothing shows it, as when it was deleted.
  */
+function mergedInto(
+  gone: Concept,
+  before: KnowledgeJourney,
+  view: JourneyView,
+): string | undefined {
+  for (const c of view.concepts)
+    if (before.concepts[c.id]?.parentId === gone.id && c.parentId !== gone.id)
+      // One that was kept over the Concept it grew from took its place. The rest hang from the one that was kept.
+      return c.parentId === gone.parentId ? c.id : c.parentId!;
+  for (const l of view.crossLinks) {
+    const was = before.crossLinks.find((k) => k.id === l.id);
+    if (was?.from === gone.id && l.from !== gone.id) return l.from;
+    if (was?.to === gone.id && l.to !== gone.id) return l.to;
+  }
+  const named = (c: ConceptView | undefined) =>
+    !!c?.otherNames?.some((n) => sameName(n, gone.name));
+  return view.concepts.find((c) => {
+    const known = before.concepts[c.id];
+    return known && named(c) && !named(known);
+  })?.id;
+}
+
+/** The Concept that stands in for one that has gone: the one it was merged into, or else what stands above it. */
 function heirOf(
   gone: Concept,
   before: KnowledgeJourney,
   view: JourneyView,
+  inView: ReadonlySet<string>,
 ): string {
-  const namesakes = view.concepts.filter((c) =>
-    [c.name, ...(c.otherNames ?? [])].some((n) => sameName(n, gone.name)),
-  );
-  const namesake =
-    namesakes.find((c) => c.status !== "Unexplored") ?? namesakes[0];
-  if (namesake) return namesake.id;
-  const left = new Set(view.concepts.map((c) => c.id));
-  for (let at = gone.parentId; at; at = before.concepts[at]?.parentId ?? null)
-    if (left.has(at)) return at;
+  for (let at: Concept | undefined = gone; at;) {
+    // Told by the server, when it was merged here.
+    const told = before.heirs[at.id];
+    const into = told ?? mergedInto(at, before, view);
+    if (into && inView.has(into)) return into;
+    if (!at.parentId) break;
+    if (inView.has(at.parentId)) return at.parentId;
+    at = before.concepts[at.parentId];
+  }
   return view.rootId;
+}
+
+/** The Concept with nothing in its text leading to those that have gone, until its text is read again. */
+export function withoutLinksTo(c: Concept, gone: ReadonlySet<string>): Concept {
+  if (
+    !c.sections?.some(
+      (s) =>
+        (s.topic && gone.has(s.topic.id)) ||
+        s.highlights?.some((h) => gone.has(h.topic.id)),
+    )
+  )
+    return c;
+  return {
+    ...c,
+    sections: c.sections.map((s) => ({
+      ...s,
+      topic: s.topic && gone.has(s.topic.id) ? null : s.topic,
+      highlights: s.highlights?.filter((h) => !gone.has(h.topic.id)),
+    })),
+  };
+}
+
+/** The journey without the Concepts deleted here, each of which the nearest one left above it stands in for. */
+export function without(
+  journey: KnowledgeJourney,
+  deleted: string[],
+): KnowledgeJourney {
+  const gone = new Set(deleted);
+  const heirs = { ...journey.heirs };
+  for (const id of deleted) {
+    let at = journey.concepts[id]?.parentId;
+    while (at && gone.has(at)) at = journey.concepts[at]?.parentId;
+    if (at) heirs[id] = at;
+  }
+  return {
+    ...journey,
+    heirs,
+    concepts: Object.fromEntries(
+      Object.values(journey.concepts)
+        .filter((c) => !gone.has(c.id))
+        .map((c) => [c.id, withoutLinksTo(c, gone)]),
+    ),
+    crossLinks: journey.crossLinks.filter(
+      (l) => !gone.has(l.from) && !gone.has(l.to),
+    ),
+  };
 }
 
 /** The Concept itself, or the one that stands in for it once it has gone from the map. */
@@ -93,12 +164,19 @@ export function caughtUp(
 ): KnowledgeJourney {
   const inView = new Set(view.concepts.map((c) => c.id));
   const heirs = { ...journey.heirs };
+  const gone = new Set<string>();
   const concepts: Record<string, Concept> = {};
   for (const c of Object.values(journey.concepts)) {
     if (inView.has(c.id) || listening.has(c.id) || !asked.concepts[c.id])
       concepts[c.id] = c;
-    else if (!inView.has(heirs[c.id])) heirs[c.id] = heirOf(c, journey, view);
+    else {
+      gone.add(c.id);
+      heirs[c.id] = heirOf(c, journey, view, inView);
+    }
   }
+  if (gone.size > 0)
+    for (const c of Object.values(concepts))
+      concepts[c.id] = withoutLinksTo(c, gone);
   for (const found of view.concepts) {
     const known: Concept | undefined = concepts[found.id];
     if (known && listening.has(found.id)) {
@@ -123,6 +201,13 @@ export function caughtUp(
     const next = conceptFrom(found);
     concepts[found.id] = {
       ...next,
+      // Someone else's writing ending doesn't settle what a merge here left to be written.
+      ...(known?.unwritten && {
+        error: known.error,
+        outOfQuota: known.outOfQuota,
+        dailyCap: known.dailyCap,
+        unwritten: known.unwritten,
+      }),
       // Text already on screen stays there until the saved text replaces it.
       sections: known?.status === "Reading" ? known.sections : next.sections,
       opened: found.opened || (known?.opened ?? false),

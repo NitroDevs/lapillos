@@ -119,10 +119,15 @@ test("the start is merged away, and a page already open follows", async ({
   await expect(heading(other)).toHaveText(kept);
   await stonesNamed(other, start).click();
   await expect(heading(other)).toHaveText(start);
+  // With something half said in the Chat there, which stays.
+  await card(other).getByRole("button", { name: "Chat" }).click();
+  const chat = other.getByRole("complementary", { name: /Chat/ });
+  await chat.getByRole("textbox").fill("Half a thought");
 
   await chooseInTopic(card(page), "Merge with another Concept…");
   const dialog = dialogFor(page, kept);
   await dialog.getByLabel("The other one").selectOption({ label: start });
+  await expect(dialog).toContainText("It becomes the journey’s start");
   await dialog.getByRole("radio", { name: /^Write it all afresh/ }).check();
   const asked = page.waitForRequest("**/refresh?joined=*");
   await dialog.getByRole("button", { name: "Merge" }).click();
@@ -146,11 +151,63 @@ test("the start is merged away, and a page already open follows", async ({
   await other.bringToFront();
   await expect(heading(other)).toHaveText(kept, { timeout: 20_000 });
   await expect(stonesNamed(other, start)).toHaveCount(0);
+  await expect(card(other)).toBeInViewport({ ratio: 0.9 });
+  await expect(chat.getByRole("textbox")).toHaveValue("Half a thought");
   await expect(other).toHaveTitle(`${kept} · Lapillos`);
   await turnTo(card(other), "Read");
   await expect(card(other)).toContainText(
     `${kept} is written afresh here by the scripted model`,
   );
+});
+
+test("a merge whose map or text can't be read again keeps what the reader chose", async ({
+  page,
+}) => {
+  const start = `Lahar ${unique()}`;
+  await startJourney(page, start);
+  const goes = await exploreNext(page);
+  await exploreNext(page);
+  await stonesNamed(page, goes).click();
+  await expect(heading(page)).toHaveText(goes);
+  await chooseInTopic(card(page), "Merge with another Concept…");
+  const dialog = dialogFor(page, goes);
+  await dialog.getByLabel("The other one").selectOption({ label: start });
+  await dialog.getByRole("radio", { name: start }).check();
+  await dialog.getByRole("radio", { name: /^Add a Section/ }).check();
+
+  const map = /\/api\/journeys\/[0-9a-f-]{36}$/;
+  await page.route(map, (route) => route.abort());
+  await page.route("**/sections", (route) => route.abort());
+  await dialog.getByRole("button", { name: "Merge" }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "The two are merged, but the map couldn’t be loaded again.",
+  );
+  await page.unroute(map);
+  await dialog.getByRole("button", { name: "Load the map again" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(heading(page)).toHaveText(start);
+
+  // Nothing is added to text that isn't the merged one.
+  const again = card(page).getByRole("button", {
+    name: "Add the Section again",
+  });
+  await expect(again).toBeVisible();
+  await page.unroute("**/sections");
+
+  // Refused, as when someone else is writing there: it can still be asked for.
+  await page.route("**/tieTogether?*", (route) =>
+    route.fulfill({ status: 409 }),
+  );
+  await again.click();
+  await expect(card(page).getByRole("alert")).toContainText(
+    "It can’t be written now.",
+  );
+  await page.unroute("**/tieTogether?*");
+  await again.click();
+  await expect(card(page).getByRole("heading", { name: goes })).toBeVisible();
+  await expect(
+    card(page).getByRole("heading", { name: `More about ${start}` }),
+  ).toBeVisible();
 });
 
 test("a merge the server refuses says why, and one that joins nothing new adds no Section", async ({

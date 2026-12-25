@@ -31,6 +31,7 @@ import {
   NO_FAILURE,
   standing,
   withCrossLinks,
+  without,
 } from "./caughtUp.ts";
 
 export type { CrossLink, ExplorationStatus } from "./ai";
@@ -126,6 +127,22 @@ export function useJourney(
   const outdate = useCallback(() => {
     looks.current.counts = ++looks.current.asked;
   }, []);
+  /** The same for each Concept's text, as a read asked for before it changed may be answered after. */
+  const reads = useRef(new Map<string, { asked: number; counts: number }>());
+  const readsOf = useCallback((id: string) => {
+    let of = reads.current.get(id);
+    if (!of) reads.current.set(id, (of = { asked: 0, counts: 0 }));
+    return of;
+  }, []);
+  const outdateText = useCallback(
+    (id: string) => {
+      const of = readsOf(id);
+      of.counts = ++of.asked;
+    },
+    [readsOf],
+  );
+  /** Concepts others were merged into, whose text hasn't been read since. */
+  const unread = useRef(new Set<string>()).current;
 
   const update = useCallback(
     (change: (j: KnowledgeJourney) => KnowledgeJourney) => {
@@ -155,18 +172,26 @@ export function useJourney(
   const loadText = useCallback(
     /** @param quietly Nobody asked for it, so it neither says that it failed nor settles what did. */
     async (id: string, quietly = false) => {
-      try {
-        const sections = publicToken
-          ? await fetchPublicSections(publicToken, id)
-          : await fetchSections(ref.current.id, id);
-        if (!listening.has(id))
+      const of = readsOf(id);
+      for (;;) {
+        const read = ++of.asked;
+        try {
+          const sections = publicToken
+            ? await fetchPublicSections(publicToken, id)
+            : await fetchSections(ref.current.id, id);
+          if (listening.has(id)) return;
+          if (read < of.counts) continue;
+          of.counts = read;
+          unread.delete(id);
           patch(id, () => ({ sections, ...(!quietly && NO_FAILURE) }));
-      } catch (error) {
-        if (quietly) console.warn(error);
-        else patch(id, () => failureOf(error));
+        } catch (error) {
+          if (quietly) console.warn(error);
+          else if (!listening.has(id)) patch(id, () => failureOf(error));
+        }
+        return;
       }
     },
-    [listening, patch, publicToken],
+    [listening, patch, publicToken, readsOf, unread],
   );
 
   /** Reads again the text on screen, or read before, of each Concept there was, unless it is being written. */
@@ -223,6 +248,7 @@ export function useJourney(
       let ledTo: ConceptView[] = [];
       let lostTouch = false;
       listening.add(id);
+      outdateText(id);
       try {
         for await (const event of events ??
           askAbout(ref.current.id, id, kind, abort.signal, details)) {
@@ -384,12 +410,13 @@ export function useJourney(
         }));
       } finally {
         listening.delete(id);
+        outdateText(id);
         if (ref.current.concepts[id] && !lostTouch && !abort.signal.aborted)
           patch(id, () => ({ busy: null }));
       }
       return ledTo;
     },
-    [abort, listening, outdate, patch, update],
+    [abort, listening, outdate, outdateText, patch, update],
   );
 
   /**
@@ -524,6 +551,7 @@ export function useJourney(
             }));
         }
         listening.delete(id);
+        outdateText(id);
         await loadText(id);
       } catch (error) {
         if (abort.signal.aborted) return;
@@ -545,7 +573,7 @@ export function useJourney(
         }
       }
     },
-    [abort, failed, listening, loadText, patch],
+    [abort, failed, listening, loadText, outdateText, patch],
   );
 
   /**
@@ -555,6 +583,8 @@ export function useJourney(
   const takeMerge = useCallback(
     async ({ conceptId, removed }: ConceptMerge) => {
       outdate();
+      for (const id of Object.keys(ref.current.concepts)) outdateText(id);
+      unread.add(conceptId);
       update((j) => ({
         ...j,
         heirs: { ...j.heirs, [removed[0]]: conceptId },
@@ -563,19 +593,29 @@ export function useJourney(
       await loadText(conceptId);
       return view;
     },
-    [catchUp, loadText, outdate, update],
+    [catchUp, loadText, outdate, outdateText, unread, update],
   );
 
   /** Has the AI write what a merge left to be written. If that fails, it can be asked for again. */
   const writeMerged = useCallback(
     async (id: string, { how, joined }: MergeWriting) => {
-      if (!ref.current.concepts[id]?.sections) await loadText(id);
-      if (!ref.current.concepts[id]?.sections)
-        patch(id, () => ({ unwritten: { how, joined } }));
+      const lacksText = () =>
+        unread.has(id) || !ref.current.concepts[id]?.sections;
+      if (lacksText()) await loadText(id);
+      const concept: Concept | undefined = ref.current.concepts[id];
+      // The text to add to couldn't be read, which the Concept says.
+      if (lacksText()) patch(id, () => ({ unwritten: { how, joined } }));
+      // Another reader, or an agent, was quicker.
+      else if (concept.busy || concept.writing)
+        patch(id, () => ({
+          ...NO_FAILURE,
+          error: "Something else is being written for it now.",
+          unwritten: { how, joined },
+        }));
       else if (how === "afresh") await refresh(id, joined);
       else await ask(id, "tieTogether", { joined });
     },
-    [ask, loadText, patch, refresh],
+    [ask, loadText, patch, refresh, unread],
   );
 
   /** Brings back an earlier Version of the text, keeping the one it has now as another. */
@@ -601,33 +641,8 @@ export function useJourney(
    */
   const drop = useCallback(
     (deleted: string[]) => {
-      const gone = new Set(deleted);
       outdate();
-      update((j) => ({
-        ...j,
-        concepts: Object.fromEntries(
-          Object.values(j.concepts)
-            .filter((c) => !gone.has(c.id))
-            .map((c) => [
-              c.id,
-              {
-                ...c,
-                sections:
-                  c.sections &&
-                  c.sections.map((s) => ({
-                    ...s,
-                    topic: s.topic && gone.has(s.topic.id) ? null : s.topic,
-                    highlights: s.highlights?.filter(
-                      (h) => !gone.has(h.topic.id),
-                    ),
-                  })),
-              },
-            ]),
-        ),
-        crossLinks: j.crossLinks.filter(
-          (l) => !gone.has(l.from) && !gone.has(l.to),
-        ),
-      }));
+      update((j) => without(j, deleted));
     },
     [outdate, update],
   );

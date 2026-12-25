@@ -255,12 +255,10 @@ function JourneyMap({
     missingFiles && missingFiles.filter((a) => a.visibility === "public");
   /** The Concept whose deletion is being asked about. */
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  /** The Concept being merged with another. */
-  const [mergingId, setMergingId] = useState<string | null>(null);
+  /** The Concept being merged with another, as it was: it may be the one that goes. */
+  const [merging, setMerging] = useState<Concept | null>(null);
   /** The merge just done, until the reader goes elsewhere. */
   const [merged, setMerged] = useState<StoneActions["merged"]>(null);
-  /** How many merges there have been here: each brings a Chat other messages. */
-  const [merges, setMerges] = useState(0);
   /** The topic a journey of the reader's own is being started from. */
   const [startingFromId, setStartingFromId] = useState<string | null>(null);
   const access = saved.access ?? "owner";
@@ -320,6 +318,7 @@ function JourneyMap({
     (view) => {
       setLooseTopics(view.looseTopics ?? NO_LOOSE_TOPICS);
       setBridges(view.bridges ?? NO_BRIDGES);
+      setJourneyLinks(view.journeys ?? NO_JOURNEY_LINKS);
       lookForAssets();
     },
   );
@@ -525,6 +524,13 @@ function JourneyMap({
 
   const latest = useRef({ isOpen, activeId });
   latest.current = { isOpen, activeId };
+  // The open Concept went, deleted or merged away elsewhere: the one that stands in for it may be out of sight.
+  const isStandingIn = activeId !== activeAt;
+  useEffect(() => {
+    if (!isStandingIn) return;
+    setActiveId(activeId);
+    if (latest.current.isOpen) moveCamera("card");
+  }, [isStandingIn, activeId, moveCamera]);
 
   // The map gives way to the Chat panel, or Build a bridge, so that the open card stays in sight beside it.
   const besidePanel = chatting || building;
@@ -687,15 +693,8 @@ function JourneyMap({
     text: MergedText,
   ) => {
     const { conceptId, joined } = merge;
-    try {
-      takeIn(await takeMerge(merge));
-    } catch {
-      // The merge is done, so the map here is no longer the journey's.
-      location.reload();
-      return;
-    }
-    setMergingId(null);
-    setMerges((n) => n + 1);
+    takeIn(await takeMerge(merge));
+    setMerging(null);
     forgetHover();
     lookForAssets();
     markOpened(conceptId);
@@ -1204,6 +1203,7 @@ function JourneyMap({
       handlers.current.open(topic.id);
     return true;
   };
+  const mergeConcept = (id: string) => setMerging(concepts[id]);
   const allConcepts = () => Object.values(concepts);
   const hasOthers = Object.keys(concepts).length > 1;
   const handlers = useRef({
@@ -1212,6 +1212,7 @@ function JourneyMap({
     openHighlight,
     showWholeMap,
     allConcepts,
+    mergeConcept,
   });
   handlers.current = {
     open,
@@ -1219,6 +1220,7 @@ function JourneyMap({
     openHighlight,
     showWholeMap,
     allConcepts,
+    mergeConcept,
   };
   const litBridgeId =
     concepts[hoverId ?? cursorId]?.bridgeId ?? barBridgeId ?? null;
@@ -1284,7 +1286,7 @@ function JourneyMap({
       },
       mergeConcept:
         isOwner && !isPublic && !lockedByOther && hasOthers
-          ? setMergingId
+          ? (id) => handlers.current.mergeConcept(id)
           : undefined,
       merged,
       writeMerged: (id, writing_) => void writeMerged(id, writing_),
@@ -1756,13 +1758,13 @@ function JourneyMap({
             onCancel={() => setDeletingId(null)}
           />
         )}
-        {mergingId && concepts[mergingId] && (
+        {merging && (
           <MergeConcepts
             journeyId={journey.id}
-            concept={concepts[mergingId]}
-            others={Object.values(concepts).filter((c) => c.id !== mergingId)}
+            concept={merging}
+            others={Object.values(concepts).filter((c) => c.id !== merging.id)}
             onMerged={showMerge}
-            onCancel={() => setMergingId(null)}
+            onCancel={() => setMerging(null)}
           />
         )}
         {showingShortcuts && (
@@ -1820,9 +1822,10 @@ function JourneyMap({
 
         {chatting && !isPublic && !isReplaying && (
           <ChatPanel
-            key={merges}
             journeyId={journey.id}
             concept={active}
+            // Each Concept that goes may have been merged into this one, and its Chat with it.
+            changes={Object.keys(journey.heirs).length}
             hasSources={usesSources}
             canAdd={canEdit}
             onAdded={async () => {
