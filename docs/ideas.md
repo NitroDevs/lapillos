@@ -484,8 +484,8 @@ Built at data version 30, with images supplied through the app or an agent as th
 
 - **Files on the data disk, beside the database**, in `Assets:Folder` (`/data/lapillos-assets` on Fly), as the File
   experiment's settled design had it, not in the database: an upgrade keeps up to three earlier databases beside the new
-  one on Fly's 1 GB disk, and images in the database would be copied each time. So the daily copies off the server, and
-  an admin's backup download, hold the rows but not the files. Moving them to the bucket is the next step.
+  one on Fly's 1 GB disk, and images in the database would be copied each time. The daily copies off
+  the server, and an admin's backup download, hold the files too ([ADR 0025](adr/0025-asset-files-in-backups.md)).
 - **Limits**: 5 MB an image, as a Picture; 50 Assets and 12 MB a journey, so that an export, which carries them in
   base64, still fits an import's 20 MB; 200 MB for the server, `Assets:TotalMegabytes`.
 - **Who**: anyone who may add to the journey supplies and links; the owner, or whoever supplied it, deletes it; only the

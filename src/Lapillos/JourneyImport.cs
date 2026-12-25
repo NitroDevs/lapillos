@@ -94,13 +94,15 @@ public static partial class JourneyImport
         {
             // A reader's journey goes on writing only from the Sources they may use.
             var grant = access.For(me);
+            var export = Read(file);
             var (journey, lastRead) = Build(
-                Read(file), me.Id, DateTime.UtcNow, [.. sources.All.Select(s => s.Manifest.Id).Where(grant.MayUse)],
+                export, me.Id, DateTime.UtcNow, [.. sources.All.Select(s => s.Manifest.Id).Where(grant.MayUse)],
                 MayLink(sources));
             // In the app a Person reads their own journeys' personal Assets.
             await ReadReferencedAsync(journey, db, store, me.Id, personal: true, ct);
             await writer.ImportAsync(journey, lastRead);
-            return Results.Json(View.Of(journey, me, new OwnerView(me.Id, me.Name)), JourneyEndpoints.Json);
+            return Results.Json(
+                View.Of(journey, me, new OwnerView(me.Id, me.Name)) with { AssetsLeftOut = LeftOut(export) }, JourneyEndpoints.Json);
         }
         catch (ImportException e)
         {
@@ -111,6 +113,18 @@ public static partial class JourneyImport
             new ImportProblem($"This file is larger than {MaxBytes / 1024 / 1024} MB, the most a journey can be."),
             JourneyEndpoints.Json, statusCode: StatusCodes.Status413PayloadTooLarge);
     }
+
+    /// <summary>
+    /// Whether an Asset in the file has no file of its own, as it was missing where the journey was exported: it is there by
+    /// its title only, and an import leaves it out.
+    /// </summary>
+    private static bool Fileless(JourneyExport.AssetPart part) =>
+        part.Data is null && part.Reference is null && part.Kind != AssetKind.Diagram;
+
+    /// <summary>The titles of the Assets an import of the file leaves out, for whoever imports it, or null when there are none.</summary>
+    public static IReadOnlyList<string>? LeftOut(JourneyExport file) =>
+        file.Assets?.Where(Fileless).Select(a => MapLimits.Line(a.Title, AssetLimits.Title) ?? "An Asset with no title").ToList() is { Count: > 0 } titles
+            ? titles : null;
 
     /// <summary>
     /// Which links a whole journey's Passages keep: those this server's settings allow, and those to a page a reader gave,
@@ -379,13 +393,13 @@ public static partial class JourneyImport
             Collect(problems, $"$.assets[{index}]", () =>
             {
                 Require(part is not null, "An Asset in the file is empty.");
-                if (part!.Data is null && part.Reference is null && part.Kind != AssetKind.Diagram)
+                if (Fileless(part!))
                 {
-                    // Its file was missing where it was exported, as the file says: nothing to keep.
+                    // Its file was missing where it was exported, as the file says: nothing to keep. The answer names it.
                     return;
                 }
 
-                var asset = AssetFrom(part, journey, concepts, sections, assetIds, $"$.assets[{index}]");
+                var asset = AssetFrom(part!, journey, concepts, sections, assetIds, $"$.assets[{index}]");
                 assetBytes += asset.Size;
                 Require(assetBytes <= AssetLimits.MaxJourneyBytes,
                     $"A journey's Assets are at most {AssetLimits.MaxJourneyBytes / 1024 / 1024} MB together.");

@@ -1178,7 +1178,7 @@ const call = (path: string, init?: CallOptions) =>
 export const fetchSpending = async (): Promise<SpendingView> =>
   (await request("/api/admin/costs")).json();
 
-/** A backup of the whole database, and the name the server gave it. */
+/** A backup of the whole database and its journeys' files, and the name the server gave it. */
 export interface DatabaseBackup {
   file: Blob;
   name: string;
@@ -1186,7 +1186,7 @@ export interface DatabaseBackup {
 
 /**
  * Downloads a backup of the whole database: every Person and journey, private ones too. Admins only. The server makes a
- * copy, checks it, and sends it compressed, as the server puts it back when left as restore.db.gz. Fetched, rather than
+ * copy, checks it, and sends it with the images and PDFs, as the server puts it back when left as restore.tar. Fetched, rather than
  * followed as a link, so that a backup that can't be made says why here.
  */
 export async function downloadDatabaseBackup(
@@ -1222,7 +1222,7 @@ export async function downloadDatabaseBackup(
     file,
     name: encoded
       ? decodeURIComponent(encoded)
-      : (plain ?? "lapillos-backup.db.gz"),
+      : (plain ?? "lapillos-backup.tar"),
   };
 }
 

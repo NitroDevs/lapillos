@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace Lapillos;
 
 /// <summary>
-/// Copies of the database kept off the computer it runs on, in S3-compatible storage such as Cloudflare R2. Set in the
+/// Copies of the database and its journeys' Asset files kept off the computer it runs on, in S3-compatible storage such as Cloudflare R2. Set in the
 /// section <c>Backup</c>. Off unless <c>Backup:Enabled</c> is true.
 /// </summary>
 public class BackupSettings
@@ -83,12 +83,17 @@ public class BackupSettings
 }
 
 /// <summary>
-/// Makes a copy of the database once each <see cref="BackupSettings.Every"/>, puts it in the bucket, and deletes all
-/// but the newest <see cref="BackupSettings.Keep"/>. The copy is made by <see cref="DatabaseCopy"/>, as the backup an admin
-/// downloads is.
+/// Makes a copy of the database once each <see cref="BackupSettings.Every"/>, puts it in the bucket with the Asset files it
+/// names, and deletes all but the newest <see cref="BackupSettings.Keep"/>. The copy is made by <see cref="DatabaseCopy"/>, as
+/// the backup an admin downloads is.
 /// </summary>
+/// <remarks>
+/// An Asset's file goes in the bucket once, named for the SHA-256 of its bytes, however many copies need it (ADR 0025).
+/// Each copy has a list of the files it needs beside it, by which a file no copy kept needs any more is found and deleted.
+/// The copy of the database goes in last, so that one in the bucket always has its files there too.
+/// </remarks>
 public sealed partial class OffsiteBackup(
-    BackupSettings settings, StorageBucket bucket, DatabaseCopy copy, DatabaseGate gate, TimeProvider time,
+    BackupSettings settings, StorageBucket bucket, DatabaseCopy copy, AssetStore store, DatabaseGate gate, TimeProvider time,
     ILogger<OffsiteBackup> log)
     : BackgroundService
 {
@@ -101,13 +106,26 @@ public sealed partial class OffsiteBackup(
     /// <summary>How long after the server starts the first look at the bucket waits, so that starting isn't slowed.</summary>
     public static readonly TimeSpan FirstLookAfter = TimeSpan.FromMinutes(1);
 
-    // Copies are named for when they were made, so that the newest sorts last: lapillos-20261213-045254Z.db.gz.
-    [GeneratedRegex(@"^lapillos-(\d{8}-\d{6})Z\.db\.gz$")]
+    private const string CopyEnd = ".db.gz";
+    private const string ListEnd = ".files.sha256";
+
+    // Copies are named for when they were made, so that the newest sorts last: lapillos-20261213-045254Z.db.gz, and beside
+    // each its list of files, lapillos-20261213-045254Z.files.sha256.
+    [GeneratedRegex(@"^lapillos-(\d{8}-\d{6})Z(\.db\.gz|\.files\.sha256)$")]
     private static partial Regex CopyName();
+
+    /// <summary>
+    /// Where an Asset's file is in the bucket. In a folder of its own, which no rule of the storage's that deletes old copies
+    /// by the start of their names, <c>lapillos/lapillos-</c>, reaches.
+    /// </summary>
+    public static string AssetKey(BackupSettings settings, string sha256) => $"{settings.Prefix}assets/{sha256}";
+
+    [GeneratedRegex("^assets/[0-9a-f]{64}$")]
+    private static partial Regex AssetName();
 
     protected override async Task ExecuteAsync(CancellationToken stop)
     {
-        log.LogInformation("Copies of the database are kept in {Bucket} at {Endpoint}, every {Every}, the newest {Keep}",
+        log.LogInformation("Copies of the database and Asset files are kept in {Bucket} at {Endpoint}, every {Every}, the newest {Keep}",
             settings.Bucket, settings.Endpoint, settings.Every, settings.Keep);
         var wait = FirstLookAfter;
         while (!stop.IsCancellationRequested)
@@ -135,11 +153,12 @@ public sealed partial class OffsiteBackup(
     /// <returns>How long until the next copy is due.</returns>
     public async Task<TimeSpan> RunAsync(CancellationToken ct)
     {
-        var copies = await CopiesAsync(ct);
+        var inBucket = await bucket.ListAsync(settings.Prefix, ct);
+        var copies = CopiesIn(inBucket);
         var now = time.GetUtcNow();
         // Counted from the newest copy in the bucket, rather than from when the server started, so that a server
         // restarted often doesn't make a copy each time.
-        if (copies.Count > 0 && copies[^1].MadeAt + settings.Every - now is { Ticks: > 0 } left)
+        if (copies.LastOrDefault(c => c.End == CopyEnd) is { } newest && newest.MadeAt + settings.Every - now is { Ticks: > 0 } left)
         {
             return left;
         }
@@ -150,25 +169,73 @@ public sealed partial class OffsiteBackup(
             return RetryAfter;
         }
 
-        string made = await BackUpAsync(ct);
-        await DeleteOldAsync([.. copies.Select(c => c.Key), made], ct);
+        var files = inBucket.Where(f => AssetName().IsMatch(f.Key[settings.Prefix.Length..])).ToDictionary(f => f.Key, f => f.Size);
+        var needed = await BackUpAsync(files, ct);
+        try
+        {
+            await DeleteOldAsync(copies, [.. files.Keys.Except(needed)], ct);
+        }
+        catch (Exception e) when (e is HttpRequestException or InvalidDataException)
+        {
+            // The copy was made, so this is not a failure to copy: it is said, and tried again next time.
+            log.LogWarning("Old copies, or files only they need, couldn't all be deleted from {Bucket}: {Reason}", settings.Bucket, e.Message);
+        }
+
         return settings.Every;
     }
 
-    /// <summary>Makes a copy now and puts it in the bucket.</summary>
-    /// <returns>The copy's key.</returns>
-    public async Task<string> BackUpAsync(CancellationToken ct)
+    /// <summary>
+    /// Makes a copy now and puts it in the bucket: first the Asset files it needs that aren't there yet, then the list of
+    /// them, then the database. Cut off at any point, it leaves the copies before it whole, and what was put isn't put again.
+    /// </summary>
+    /// <param name="there">The Asset files in the bucket, by key, with their sizes.</param>
+    /// <returns>The keys of the Asset files the copy needs.</returns>
+    private async Task<HashSet<string>> BackUpAsync(Dictionary<string, long> there, CancellationToken ct)
     {
-        var folder = Directory.CreateTempSubdirectory("lapillos-backup-");
+        var folder = copy.NewFolder();
+        // Files deleted from now on wait, so that every file the copy of the database names can still be read.
+        using var held = store.HoldDeletes();
         try
         {
             string compressed = Path.Combine(folder.FullName, "lapillos.db.gz");
-            await copy.MakeAsync(compressed, ct);
+            var files = await copy.MakeAsync(compressed, ct);
+            string name = settings.Prefix + $"lapillos-{time.GetUtcNow():yyyyMMdd-HHmmss}Z";
 
-            string key = settings.Prefix + $"lapillos-{time.GetUtcNow():yyyyMMdd-HHmmss}Z.db.gz";
-            await bucket.PutAsync(key, compressed, "application/gzip", ct);
-            log.LogInformation("Copied the database to {Bucket}/{Key}: {Size:N0} bytes", settings.Bucket, key, new FileInfo(compressed).Length);
-            return key;
+            var needed = new HashSet<string>(StringComparer.Ordinal);
+            var kept = new List<AssetFileName>();
+            int put = 0;
+            foreach (var file in files)
+            {
+                string key = AssetKey(settings, file.Sha256);
+                if (!needed.Contains(key) && !(there.TryGetValue(key, out long size) && size == file.Size))
+                {
+                    if (!await store.IsWholeAsync(file, ct))
+                    {
+                        continue;
+                    }
+
+                    await bucket.PutAsync(key, store.PathOf(file.JourneyId, file.AssetId), "application/octet-stream", ct);
+                    put++;
+                }
+
+                needed.Add(key);
+                kept.Add(file);
+            }
+
+            string list = Path.Combine(folder.FullName, "files.sha256");
+            await File.WriteAllBytesAsync(list, AssetFiles.List(kept), ct);
+            await bucket.PutAsync(name + ListEnd, list, "text/plain", ct);
+            await bucket.PutAsync(name + CopyEnd, compressed, "application/gzip", ct);
+            log.LogInformation(
+                "Copied the database to {Bucket}/{Key}: {Size:N0} bytes, with {Files} Asset files, {New} of them new to the bucket",
+                settings.Bucket, name + CopyEnd, new FileInfo(compressed).Length, kept.Count, put);
+            if (kept.Count < files.Count)
+            {
+                log.LogWarning("The copy {Key} is without {Missing} Asset files, which are missing or damaged in {Folder}: {Paths}",
+                    name + CopyEnd, files.Count - kept.Count, store.Folder, string.Join(", ", files.Except(kept).Take(20).Select(f => f.Path)));
+            }
+
+            return needed;
         }
         finally
         {
@@ -176,28 +243,59 @@ public sealed partial class OffsiteBackup(
         }
     }
 
-    private async Task<List<(string Key, DateTimeOffset MadeAt)>> CopiesAsync(CancellationToken ct) =>
-        [.. (await bucket.ListAsync(settings.Prefix, ct))
+    private sealed record InBucket(string Key, DateTimeOffset MadeAt, string End);
+
+    /// <summary>The copies and their lists, oldest first. Only what this makes: anything else in the folder is left alone.</summary>
+    private List<InBucket> CopiesIn(IReadOnlyList<StoredFile> files) =>
+        [.. files
             .Select(f => (f.Key, Match: CopyName().Match(f.Key[settings.Prefix.Length..])))
-            // Only the copies this makes: anything else in the folder is left alone.
             .Where(f => f.Match.Success)
-            .Select(f => (f.Key, MadeAt: DateTimeOffset.ParseExact(
-                f.Match.Groups[1].Value, "yyyyMMdd-HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal)))
+            .Select(f => new InBucket(f.Key, DateTimeOffset.ParseExact(
+                f.Match.Groups[1].Value, "yyyyMMdd-HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal), f.Match.Groups[2].Value))
             .OrderBy(f => f.MadeAt)];
 
-    private async Task DeleteOldAsync(IReadOnlyList<string> keys, CancellationToken ct)
+    /// <summary>
+    /// Deletes the copies past the newest <see cref="BackupSettings.Keep"/>, with their lists, then the Asset files no copy
+    /// that is left needs.
+    /// </summary>
+    /// <param name="before">What was in the bucket before the copy just made, which counts as one kept.</param>
+    /// <param name="unneeded">The Asset files in the bucket that the copy just made doesn't need.</param>
+    private async Task DeleteOldAsync(List<InBucket> before, IReadOnlyList<string> unneeded, CancellationToken ct)
     {
-        foreach (string? old in keys.Distinct().Order(StringComparer.Ordinal).SkipLast(settings.Keep))
+        var kept = before.Where(c => c.End == CopyEnd).TakeLast(settings.Keep - 1).ToList();
+        // A list left by a copy that was cut off goes once it is older than every copy kept.
+        var old = before.Where(c => kept.Count == 0 || c.MadeAt < kept[0].MadeAt).ToList();
+        // The database first, so that a copy is never left without its list, which would take its files for unneeded.
+        foreach (var gone in old.OrderBy(c => c.MadeAt).ThenBy(c => c.End, StringComparer.Ordinal))
         {
-            try
+            await bucket.DeleteAsync(gone.Key, ct);
+        }
+
+        if (unneeded.Count == 0)
+        {
+            return;
+        }
+
+        var needed = new HashSet<string>(StringComparer.Ordinal);
+        var lists = before.Where(c => c.End == ListEnd).Select(c => c.Key).ToHashSet(StringComparer.Ordinal);
+        foreach (string list in kept.Select(c => c.Key[..^CopyEnd.Length] + ListEnd))
+        {
+            // As for a copy made before copies had lists: what it needs isn't known, so nothing goes until the copy does.
+            if (!lists.Contains(list))
             {
-                await bucket.DeleteAsync(old, ct);
+                log.LogInformation("No Asset files are deleted from {Bucket} while a copy kept there has no list of its files, {List}",
+                    settings.Bucket, list);
+                return;
             }
-            catch (HttpRequestException e)
-            {
-                // The copy was made, so this is not a failure to copy: it is said, and tried again next time.
-                log.LogWarning("An old copy, {Key}, couldn't be deleted from {Bucket}: {Reason}", old, settings.Bucket, e.Message);
-            }
+
+            byte[] files = await bucket.GetAsync(list, ct)
+                ?? throw new InvalidDataException($"{list} was there, and can't be read now.");
+            needed.UnionWith(AssetFiles.HashesIn(files).Select(sha256 => AssetKey(settings, sha256)));
+        }
+
+        foreach (string key in unneeded.Where(key => !needed.Contains(key)))
+        {
+            await bucket.DeleteAsync(key, ct);
         }
     }
 }

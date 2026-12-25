@@ -301,7 +301,7 @@ public partial class ConceptGenerator(
 
             Say in one line what the Concept is.
             """, SummarySchema, ct);
-        return MapLimits.Line(ReadJson<Summarized>(json).Summary, MapLimits.Summary);
+        return MapLimits.Line(ReadJson<Summarized>(json).Summary, MapLimits.Summary) is { Length: > 0 } line ? line : null;
     }
 
     /// <summary>The explorable Source the Concept, or its nearest tied ancestor, is tied to, when the journey uses it.</summary>

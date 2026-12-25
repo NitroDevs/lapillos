@@ -217,6 +217,15 @@ test("a page pasted in a Chat is read, added to the topic, and read again for a 
   await expect(chat.getByRole("button", { name: "Add to topic" })).toHaveCount(
     2,
   );
+  // Nor does one in a block of code, which the scripted model never writes.
+  await chat
+    .locator(".said.model")
+    .last()
+    .evaluate((reply) => {
+      const code = document.createElement("pre");
+      code.textContent = `GET https://example.com/${"detective".repeat(12)}`;
+      reply.prepend(code);
+    });
   for (const [width, height] of [
     [1280, 720],
     [375, 760],

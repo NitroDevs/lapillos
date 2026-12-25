@@ -59,8 +59,8 @@ The setting `Assets:Folder` (`Assets__Folder`) names another folder, and `Assets
 may take together. A journey's folder goes when the journey is deleted. Copying the whole `/data` folder, as below,
 copies them with the database.
 
-Nothing copies it anywhere else, unless you turn on [Copies of the database](backups.md), which works at home as on
-Fly, with the same settings in `.env`. To make a copy by hand instead, stop the server first, so that the copy is
+Nothing copies it anywhere else, unless you turn on [Copies of the database](backups.md), which holds the Assets too and
+works at home as on Fly, with the same settings in `.env`, or download a backup from the app's Menu. To make a copy by hand instead, stop the server first, so that the copy is
 complete, then copy the whole folder:
 
 ```bash

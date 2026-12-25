@@ -167,8 +167,11 @@ export function ChatPanel({
       )) {
         if (e.type === "text")
           setPending((p) => p && { ...p, reply: p.reply + e.chunk });
-        else if (e.type === "replied")
+        else if (e.type === "replied") {
           setMessages((m) => [...(m ?? []), e.said, e.reply]);
+          // Together with the line above, so that the reply never shows twice while the answer ends.
+          setPending(null);
+        }
       }
       setPending(null);
     } catch (e) {
