@@ -115,12 +115,10 @@ export function StartFromItem({
           </span>
         ))}
       </nav>
-      {cut && (
-        <p className="models-note">Only the first 20,000 items were read.</p>
-      )}
-      {items === null && !error && <p className="models-loading">Loading…</p>}
+      {cut && <p className="hint">Only the first 20,000 items were read.</p>}
+      {items === null && !error && <p className="hint">Loading…</p>}
       {items && items.length === 0 && (
-        <p className="models-note">There is nothing here.</p>
+        <p className="hint">There is nothing here.</p>
       )}
       {items && items.length > 0 && (
         <ul aria-label={at ? `In ${at.name}` : words.subject}>

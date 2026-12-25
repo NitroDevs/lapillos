@@ -29,7 +29,9 @@ import {
   type SessionView,
   type SignInStatus,
 } from "./ai";
+import { ConfirmHere } from "./ConfirmHere";
 import { Logo } from "./Logo";
+import { PageHead } from "./PageHead";
 import { AgentTokens } from "./AgentTokens";
 import { addPasskey, PasskeyCancelled, signInWithPasskey } from "./passkeys";
 import { ago } from "./shelf";
@@ -584,23 +586,23 @@ function Passkeys() {
         null,
     );
   return (
-    <section aria-labelledby="you-passkeys">
-      <h3 id="you-passkeys">Passkeys</h3>
-      <p className="models-note">
+    <section className="sheet" aria-labelledby="you-passkeys">
+      <h2 id="you-passkeys">Passkeys</h2>
+      <p className="hint">
         A passkey signs you in on a device with its fingerprint, face or PIN,
         instead of a link.
       </p>
       {passkeys
         ? passkeys.length > 0 && (
-            <ul className="you-sessions">
+            <ul className="rows">
               {passkeys.map((p) => (
                 <PasskeyRow key={p.id} passkey={p} onChanged={changed} />
               ))}
             </ul>
           )
-        : !problem && <p className="models-loading">Looking…</p>}
+        : !problem && <p className="hint">Loading…</p>}
       {problem && <p role="alert">{problem}</p>}
-      <button className="quiet" onClick={() => void add()} disabled={adding}>
+      <button className="button" onClick={() => void add()} disabled={adding}>
         {adding ? "Adding…" : "Add a passkey"}
       </button>
     </section>
@@ -631,7 +633,7 @@ function PasskeyRow({
     <li>
       {naming ? (
         <form
-          className="you-name"
+          className="field-row"
           onSubmit={(e) => {
             e.preventDefault();
             void act(async () => {
@@ -648,10 +650,12 @@ function PasskeyRow({
             required
             autoFocus
           />
-          <button disabled={!name.trim()}>Save</button>
+          <button className="button primary small" disabled={!name.trim()}>
+            Save
+          </button>
         </form>
       ) : (
-        <div>
+        <div className="what">
           <strong>{passkey.name}</strong>
           <small>
             Added {ago(passkey.createdAt)}
@@ -663,42 +667,33 @@ function PasskeyRow({
         </div>
       )}
       {!naming && !removing && (
-        <span className="you-passkey-actions">
-          <button className="quiet" onClick={() => setNaming(true)}>
+        <span className="row-buttons">
+          <button className="button small" onClick={() => setNaming(true)}>
             Rename
           </button>
-          <button className="quiet" onClick={() => setRemoving(true)}>
-            Remove
+          <button
+            className="button danger small"
+            onClick={() => setRemoving(true)}
+          >
+            Remove…
           </button>
         </span>
       )}
       {removing && (
-        <div
-          className="people-confirm"
-          role="group"
-          aria-label={`Remove ${passkey.name}`}
+        <ConfirmHere
+          label={`Remove ${passkey.name}`}
+          action="Remove"
+          onKeep={() => setRemoving(false)}
+          onConfirm={() =>
+            act(async () => {
+              await removePasskey(passkey.id);
+              onChanged(null, passkey.id);
+            })
+          }
         >
-          <p>
-            Remove {passkey.name}? It won’t sign you in any more. Your device
-            may still list it, to delete there.
-          </p>
-          <div className="people-buttons">
-            <button className="quiet" onClick={() => setRemoving(false)}>
-              Keep
-            </button>
-            <button
-              className="danger"
-              onClick={() =>
-                void act(async () => {
-                  await removePasskey(passkey.id);
-                  onChanged(null, passkey.id);
-                })
-              }
-            >
-              Remove
-            </button>
-          </div>
-        </div>
+          Remove {passkey.name}? It won’t sign you in any more. Your device may
+          still list it, to delete there.
+        </ConfirmHere>
       )}
       {problem && <p role="alert">{problem}</p>}
     </li>
@@ -736,13 +731,13 @@ function DiagramPreference() {
   }, []);
 
   return (
-    <section aria-labelledby="you-diagrams">
-      <h3 id="you-diagrams">Diagrams</h3>
+    <section className="sheet" aria-labelledby="you-diagrams">
+      <h2 id="you-diagrams">Diagrams</h2>
       {enabled === undefined ? (
-        !error && <p role="status">Loading preference…</p>
+        !error && <p role="status">Loading…</p>
       ) : (
         <>
-          <label className="diagram-preference">
+          <label className="check">
             <input
               type="checkbox"
               checked={enabled}
@@ -752,7 +747,7 @@ function DiagramPreference() {
             />
             Automatically save diagrams as Assets
           </label>
-          <p id="diagram-note" className="models-note">
+          <p id="diagram-note" className="hint">
             Applies to new Sections you or your agents write, including in
             shared journeys. Saved diagrams start personal. You can still save
             individual diagrams by hand.
@@ -764,7 +759,7 @@ function DiagramPreference() {
         <p role="alert">
           {error}{" "}
           {enabled === undefined && (
-            <button className="quiet" onClick={() => void sync()}>
+            <button className="button small" onClick={() => void sync()}>
               Try again
             </button>
           )}
@@ -775,19 +770,15 @@ function DiagramPreference() {
 }
 
 /** The name others see, writing preferences and signed-in browsers. */
-export function You({ onClose }: { onClose: () => void }) {
+export function You() {
   const signedIn = useSignedIn()!;
   const { person, status } = signedIn;
-  const dialog = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState(person.name);
   const [saved, setSaved] = useState(false);
   const [sessions, setSessions] = useState<SessionView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const links = status.mode === "links";
 
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
   useEffect(() => {
     if (links) fetchSessions().then(setSessions, (e) => setError(messageOf(e)));
   }, [links]);
@@ -809,28 +800,20 @@ export function You({ onClose }: { onClose: () => void }) {
     });
 
   return (
-    <dialog
-      ref={dialog}
-      className="models you"
-      aria-labelledby="you-title"
-      onCancel={(e) => {
-        e.preventDefault();
-        onClose();
-      }}
-    >
-      <header className="dialog-heading">
-        <h2 id="you-title">You</h2>
-        <CloseButton onClose={onClose} />
-      </header>
-      <p className="you-who">
+    <>
+      <PageHead title="You">
         {person.role === "admin" ? "Admin" : "Reader"}
         {person.email && <>, {person.email}</>}
-      </p>
-      {error && <p role="alert">{error}</p>}
-      <section aria-labelledby="you-name">
-        <h3 id="you-name">Your name</h3>
+      </PageHead>
+      {error && (
+        <p className="notice problem" role="alert">
+          {error}
+        </p>
+      )}
+      <section className="sheet" aria-labelledby="you-name">
+        <h2 id="you-name">Your name</h2>
         <form
-          className="you-name"
+          className="field-row"
           onSubmit={(e) => {
             e.preventDefault();
             void act(async () => {
@@ -851,23 +834,26 @@ export function You({ onClose }: { onClose: () => void }) {
             maxLength={100}
             required
           />
-          <button disabled={!name.trim() || name.trim() === person.name}>
+          <button
+            className="button primary"
+            disabled={!name.trim() || name.trim() === person.name}
+          >
             Save
           </button>
         </form>
-        <p className="models-note">
+        <p className="hint" role="status">
           {saved ? "Saved." : "Shown on the topics you think of."}
         </p>
       </section>
       <DiagramPreference />
       {links && (
-        <section aria-labelledby="you-devices">
-          <h3 id="you-devices">Where you're signed in</h3>
+        <section className="sheet" aria-labelledby="you-devices">
+          <h2 id="you-devices">Where you're signed in</h2>
           {sessions ? (
-            <ul className="you-sessions">
+            <ul className="rows">
               {sessions.map((s) => (
                 <li key={s.id}>
-                  <div>
+                  <div className="what">
                     <strong>
                       {s.current ? `${s.device}, this browser` : s.device}
                     </strong>
@@ -876,18 +862,18 @@ export function You({ onClose }: { onClose: () => void }) {
                       {ago(s.lastSeenAt)}
                     </small>
                   </div>
-                  <button className="quiet" onClick={() => void end(s)}>
+                  <button className="button small" onClick={() => void end(s)}>
                     Sign out
                   </button>
                 </li>
               ))}
             </ul>
           ) : (
-            !error && <p className="models-loading">Looking…</p>
+            !error && <p className="hint">Loading…</p>
           )}
           {sessions && sessions.length > 1 && (
             <button
-              className="quiet"
+              className="button"
               onClick={() =>
                 void act(async () => {
                   await endOtherSessions();
@@ -902,6 +888,6 @@ export function You({ onClose }: { onClose: () => void }) {
       )}
       {links && status.passkeys && <Passkeys />}
       <AgentTokens />
-    </dialog>
+    </>
   );
 }

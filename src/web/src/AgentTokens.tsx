@@ -8,6 +8,7 @@ import {
   type AgentTokenView,
   type McpStatus,
 } from "./ai";
+import { ConfirmHere } from "./ConfirmHere";
 import { ago } from "./shelf";
 
 const messageOf = (error: unknown) =>
@@ -55,9 +56,9 @@ export function AgentTokens() {
   if (!mcp?.enabled) return null;
 
   return (
-    <section aria-labelledby="you-agents">
-      <h3 id="you-agents">Agent tokens</h3>
-      <p className="models-note">
+    <section className="sheet" aria-labelledby="you-agents">
+      <h2 id="you-agents">Agent tokens</h2>
+      <p className="hint">
         An agent such as Claude Code reads your journeys with a token, as you
         {mcp.write ? ", and with a write token, adds to them" : ""}.
         {mcp.sources
@@ -68,7 +69,7 @@ export function AgentTokens() {
       {made && <MadeToken made={made} onDone={() => setMade(null)} />}
       {tokens
         ? tokens.length > 0 && (
-            <ul className="you-sessions">
+            <ul className="rows">
               {tokens.map((t) => (
                 <TokenRow
                   key={t.id}
@@ -82,7 +83,7 @@ export function AgentTokens() {
               ))}
             </ul>
           )
-        : !problem && <p className="models-loading">Looking…</p>}
+        : !problem && <p className="hint">Loading…</p>}
       {problem && <p role="alert">{problem}</p>}
       {making ? (
         <MakeToken
@@ -96,7 +97,11 @@ export function AgentTokens() {
           onCancel={() => setMaking(false)}
         />
       ) : (
-        !made && <button onClick={() => setMaking(true)}>Make a token</button>
+        !made && (
+          <button className="button" onClick={() => setMaking(true)}>
+            Make a token
+          </button>
+        )
       )}
     </section>
   );
@@ -122,7 +127,7 @@ function MakeToken({
 
   return (
     <form
-      className="agent-token-form"
+      className="page-form"
       aria-label="Make an agent token"
       onSubmit={(e) => {
         e.preventDefault();
@@ -137,7 +142,7 @@ function MakeToken({
         );
       }}
     >
-      <label>
+      <label className="field">
         <span>Name</span>
         <small>
           The agent’s, such as Claude Code. It marks what it writes.
@@ -152,7 +157,7 @@ function MakeToken({
       </label>
       <fieldset>
         <legend>It may</legend>
-        <label>
+        <label className="check">
           <input
             type="radio"
             name="agent-access"
@@ -161,7 +166,7 @@ function MakeToken({
           />
           Read
         </label>
-        <label>
+        <label className="check">
           <input
             type="radio"
             name="agent-access"
@@ -173,7 +178,7 @@ function MakeToken({
           {!canWrite && <small> (this server doesn’t let agents write)</small>}
         </label>
       </fieldset>
-      <label>
+      <label className="field short">
         <span>Works for</span>
         <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
           {DAYS.map((d) => (
@@ -183,7 +188,7 @@ function MakeToken({
           ))}
         </select>
       </label>
-      <label className="agent-token-personal">
+      <label className="check">
         <input
           type="checkbox"
           checked={includesPersonal}
@@ -201,12 +206,12 @@ function MakeToken({
         </span>
       </label>
       {problem && <p role="alert">{problem}</p>}
-      <div className="people-buttons">
-        <button type="button" className="quiet" onClick={onCancel}>
-          Cancel
-        </button>
-        <button disabled={saving || !name.trim()}>
+      <div className="row-buttons">
+        <button className="button primary" disabled={saving || !name.trim()}>
           {saving ? "Making…" : "Make the token"}
+        </button>
+        <button type="button" className="button" onClick={onCancel}>
+          Cancel
         </button>
       </div>
     </form>
@@ -229,12 +234,12 @@ function MadeToken({
     );
   const command = connectCommand(made.token);
   return (
-    <div className="agent-token-made" role="status">
+    <div className="notice good" role="status">
       <p>
         <strong>{made.name}</strong>’s token. Copy it now: it won’t be shown
         again.
       </p>
-      <div className="agent-token-copy">
+      <div className="copy-row">
         <input
           readOnly
           value={made.token}
@@ -242,20 +247,23 @@ function MadeToken({
           onFocus={(e) => e.target.select()}
         />
         <button
-          className="quiet"
+          className="button small"
           onClick={() => void copy("token", made.token)}
         >
           {copied === "token" ? "Copied" : "Copy"}
         </button>
       </div>
-      <p className="models-note">To connect Claude Code, run:</p>
-      <div className="agent-token-copy">
+      <p>To connect Claude Code, run:</p>
+      <div className="copy-row">
         <code aria-label="The command">{command}</code>
-        <button className="quiet" onClick={() => void copy("command", command)}>
+        <button
+          className="button small"
+          onClick={() => void copy("command", command)}
+        >
           {copied === "command" ? "Copied" : "Copy"}
         </button>
       </div>
-      <button className="quiet" onClick={onDone}>
+      <button className="button" onClick={onDone}>
         I’ve copied it
       </button>
     </div>
@@ -274,7 +282,7 @@ function TokenRow({
   const expired = Date.parse(token.expiresAt) < Date.now();
   return (
     <li>
-      <div>
+      <div className="what">
         <strong>{token.name}</strong>
         <small>
           {token.access === "write" ? "Reads and writes" : "Reads"}
@@ -288,36 +296,27 @@ function TokenRow({
         </small>
       </div>
       {!revoking && (
-        <button className="quiet" onClick={() => setRevoking(true)}>
-          Revoke
+        <button
+          className="button danger small"
+          onClick={() => setRevoking(true)}
+        >
+          Revoke…
         </button>
       )}
       {revoking && (
-        <div
-          className="people-confirm"
-          role="group"
-          aria-label={`Revoke ${token.name}`}
+        <ConfirmHere
+          label={`Revoke ${token.name}`}
+          action="Revoke"
+          onKeep={() => setRevoking(false)}
+          onConfirm={() =>
+            revokeAgentToken(token.id).then(onRevoked, (e) =>
+              setProblem(messageOf(e)),
+            )
+          }
         >
-          <p>
-            Revoke {token.name}? The agent using it can’t read or write here any
-            more.
-          </p>
-          <div className="people-buttons">
-            <button className="quiet" onClick={() => setRevoking(false)}>
-              Keep
-            </button>
-            <button
-              className="danger"
-              onClick={() =>
-                revokeAgentToken(token.id).then(onRevoked, (e) =>
-                  setProblem(messageOf(e)),
-                )
-              }
-            >
-              Revoke
-            </button>
-          </div>
-        </div>
+          Revoke {token.name}? The agent using it can’t read or write here any
+          more.
+        </ConfirmHere>
       )}
       {problem && <p role="alert">{problem}</p>}
     </li>

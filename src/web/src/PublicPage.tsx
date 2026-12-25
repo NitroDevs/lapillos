@@ -43,9 +43,7 @@ export function PublicPage({ token }: { token: string }) {
   }, [token]);
 
   if (journey)
-    return (
-      <Canvas saved={journey} onLeave={none} onNew={none} onDeleted={none} />
-    );
+    return <Canvas saved={journey} onLeave={none} onDeleted={none} />;
   return (
     <main className="start public-problem">
       <StillGround />

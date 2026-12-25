@@ -303,6 +303,42 @@ span.mark.filled {
 .confirm-here .button:not(.destroy) {
   background: var(--paper);
 }
+/* Said quietly beside what it is about. */
+.hint {
+  margin: 0;
+  color: var(--ink-soft);
+  font: 400 var(--text-m) / 1.45 var(--sans);
+}
+.hint.warning {
+  color: var(--danger);
+}
+.check {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-height: var(--control);
+  padding: 10px 0;
+  font: 400 var(--text-m) / 1.45 var(--sans);
+  cursor: pointer;
+}
+.check input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  translate: 0 3px;
+  accent-color: var(--basalt);
+}
+.check small {
+  display: block;
+  color: var(--ink-soft);
+  font-size: var(--text-s);
+}
+.row-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
 .dialog {
   width: min(480px, 94vw);
   max-height: 90vh;
@@ -322,6 +358,252 @@ span.mark.filled {
   .icon-button {
     width: var(--control);
     height: var(--control);
+  }
+}
+
+/* ---- The app's own pages --------------------------------------------------------------------- */
+
+.app-page {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  grid-template: auto 1fr / 200px minmax(0, 1fr);
+  align-items: start;
+  gap: 0 var(--space-7);
+  padding: 0 max(32px, calc((100vw - 1208px) / 2)) var(--space-7);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  background: var(--ash);
+}
+.page-list {
+  position: sticky;
+  top: 40px;
+  display: grid;
+  gap: var(--space-5);
+  margin: 40px 0 0 -12px;
+}
+.page-list h2,
+.menu-list h2 {
+  margin: 0;
+  padding: 4px 12px;
+  color: var(--ink-soft);
+  font: 600 var(--text-s) / 1.4 var(--sans);
+}
+.page-list ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.page-list a {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: var(--round-m);
+  color: var(--ink);
+  font-size: var(--text-l);
+  text-decoration: none;
+}
+.page-list a:hover {
+  background: var(--quiet);
+}
+.page-list a[aria-current] {
+  background: var(--paper);
+  font-weight: 600;
+}
+.page-body {
+  display: grid;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 720px;
+  padding-top: 32px;
+}
+.page-body.overview-page {
+  max-width: 960px;
+}
+.page-back {
+  justify-self: start;
+  margin-left: -12px;
+}
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-2);
+}
+.page-head h1 {
+  margin: 0;
+  font: 500 var(--title-l) / 1.15 var(--serif);
+  letter-spacing: -0.015em;
+}
+/* Focused only to say where the reader is, not to be used. */
+.page-head h1:focus {
+  outline: none;
+}
+.page-head p {
+  flex: 1 0 100%;
+  max-width: 62ch;
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: var(--text-l);
+  line-height: 1.45;
+}
+.page-body > .notice {
+  margin: 0;
+}
+.sheet {
+  min-width: 0;
+  padding: var(--space-5) 28px;
+  border-radius: var(--round-xl);
+  background: var(--paper);
+  font-size: var(--text-m);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.sheet h2 {
+  margin: 0 0 var(--space-2);
+  font: 500 var(--title-s) / 1.25 var(--serif);
+}
+.sheet > p,
+.sheet > .rows,
+.sheet > .notice {
+  margin: 0 0 var(--space-3);
+}
+.sheet > :last-child {
+  margin-bottom: 0;
+}
+.sheet [role="alert"],
+.rows [role="alert"] {
+  margin: 0;
+  color: var(--danger);
+  font-weight: 600;
+}
+.sheet .what small {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 13.5px;
+}
+/* What a row opens in place goes under it, all the way across. */
+.rows > li > :is(.confirm-here, .notice, .page-form, .hint, [role="alert"]) {
+  flex: 1 0 100%;
+  margin: var(--space-1) 0 var(--space-2);
+}
+.sheet select {
+  min-height: var(--control-s);
+  padding: 0 10px;
+  border: 1.5px solid var(--edge);
+  border-radius: var(--round-s);
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 var(--text-m) var(--sans);
+}
+.sheet select:disabled {
+  opacity: 0.6;
+}
+.page-form {
+  display: grid;
+  gap: var(--space-3);
+}
+.page-form fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-5);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.page-form legend {
+  padding: 0;
+  font-weight: 600;
+}
+.page-form [role="alert"] {
+  margin: 0;
+}
+.field small {
+  color: var(--ink-soft);
+  font-size: var(--text-s);
+  font-weight: 400;
+}
+.field.short {
+  justify-self: start;
+}
+.field-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin-bottom: var(--space-2);
+}
+.rows .field-row {
+  flex: 1;
+  margin: 0;
+}
+.field-row input,
+.copy-row :is(input, code) {
+  flex: 1 1 220px;
+  min-width: 0;
+  min-height: var(--control);
+  padding: 0 14px;
+  border: 1.5px solid var(--edge);
+  border-radius: var(--round-m);
+  background: var(--paper);
+  font-size: var(--text-l);
+}
+.copy-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.copy-row :is(input, code) {
+  padding-block: 10px;
+  font:
+    400 13.5px / 1.45 ui-monospace,
+    monospace;
+}
+.notice > p {
+  margin: var(--space-2) 0;
+}
+.rows
+  > li[data-state]:is(
+    [data-state="used"],
+    [data-state="expired"],
+    [data-state="revoked"]
+  )
+  .what {
+  color: var(--ink-soft);
+}
+.row-menu {
+  position: relative;
+}
+@media (max-width: 899px) {
+  .app-page {
+    grid-template: auto 1fr / minmax(0, 1fr);
+    padding: 0 max(18px, calc((100vw - 720px) / 2)) var(--space-7);
+  }
+  /* The Menu has the same pages. */
+  .page-list {
+    display: none;
+  }
+  .page-body {
+    padding-top: 20px;
+  }
+}
+@media (max-width: 559px) {
+  .app-page {
+    padding-inline: 12px;
+  }
+  .page-head,
+  .page-back {
+    margin-inline: 6px;
+  }
+  .sheet {
+    padding: 20px 18px;
   }
 }
 
@@ -2829,10 +3111,7 @@ figure.picture img {
 .gate-passkey {
   margin: 4px 0 18px;
 }
-.you-passkey-actions {
-  display: flex;
-  gap: 8px;
-}
+
 .share .public-link {
   margin: 18px 0;
   padding-top: 14px;
@@ -2964,14 +3243,14 @@ figure.picture img {
 .models code {
   font-size: 0.9em;
 }
-.models ul {
+.models ul:not(.rows) {
   display: grid;
   gap: 10px;
   margin: 0 0 18px;
   padding: 0;
   list-style: none;
 }
-.models li {
+.models ul:not(.rows) > li {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 4px 12px;
@@ -2979,10 +3258,8 @@ figure.picture img {
   border-radius: 18px 20px 16px 19px;
   background: var(--ash);
 }
-.models li[aria-current] {
-  outline: 2px solid var(--basalt);
-}
 .model-name {
+  flex: 1 1 180px;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -2996,28 +3273,28 @@ figure.picture img {
   font-weight: 600;
   color: var(--ink-soft);
 }
-.models li[data-state="Ready"] .model-state {
-  color: #2f6b45;
+.rows > li[data-state="Ready"] .model-state {
+  color: var(--ok);
 }
-.models
-  li:is(
+.rows
+  > li:is(
     [data-state="OutOfQuota"],
     [data-state="NotAccepted"],
     [data-state="Unavailable"]
   )
   .model-state {
-  color: var(--ember);
+  color: var(--danger);
 }
 .model-problem,
 .model-note {
-  grid-column: 1 / -1;
+  flex: 1 0 100%;
   margin: 0;
   font-size: 14.5px;
   line-height: 1.4;
   color: var(--ink-soft);
 }
 .model-buttons {
-  grid-column: 1 / -1;
+  flex: 1 0 100%;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -3025,7 +3302,7 @@ figure.picture img {
 .model-buttons:empty {
   display: none;
 }
-.models button {
+.models button:not(.button) {
   height: 40px;
   margin-top: 6px;
   padding: 0 18px;
@@ -3045,44 +3322,7 @@ figure.picture img {
   display: flex;
   justify-content: flex-end;
 }
-.models .models-loading,
-.models .models-note {
-  font-size: 14.5px;
-}
-.database-restore {
-  margin-top: 22px;
-  padding-top: 18px;
-  border-top: 2px solid var(--ash);
-}
-.database-restore h3 {
-  margin: 0 0 8px;
-  font: 500 19px / 1.25 var(--serif);
-}
-.database-restore p {
-  margin: 0 0 14px;
-  line-height: 1.45;
-  color: var(--ink-soft);
-}
-.database-restore [role="status"] {
-  color: var(--ink);
-}
-.database-restore .models-warning {
-  color: var(--ember);
-}
-.database-restore .models-actions {
-  flex-wrap: wrap;
-  gap: 4px 10px;
-}
-.database-restore li {
-  align-items: center;
-}
-.models .database-restore button.quiet {
-  background: var(--ash);
-}
-.models .database-restore li button.quiet {
-  margin: 0;
-  background: var(--paper);
-}
+
 .toolbar {
   position: absolute;
   z-index: 5;
@@ -3379,7 +3619,7 @@ figure.picture img {
     overflow: hidden;
     overflow-wrap: anywhere;
   }
-  .site-menu {
+  .site-menus {
     order: 1;
     flex: none;
   }
@@ -3535,8 +3775,12 @@ figure.picture img {
 .site-menu {
   position: relative;
 }
-/* Keep the map draggable between the journey details and Menu. */
-.canvas:not([data-small]) .site-menu {
+.site-menus {
+  display: flex;
+  gap: 18px;
+}
+/* Keep the map draggable between the journey details and the menus. */
+.canvas:not([data-small]) .site-menus {
   position: fixed;
   top: 12px;
   right: 12px;
@@ -3579,7 +3823,7 @@ figure.picture img {
 .menu-list[hidden] {
   display: none;
 }
-:is(.masthead, .card) .menu-list li :is(a, button) {
+:is(.masthead, .card, .row-menu) .menu-list li :is(a, button) {
   display: block;
   width: 100%;
   padding: 8px 12px;
@@ -3589,10 +3833,13 @@ figure.picture img {
   text-align: left;
   text-decoration: none;
 }
-:is(.masthead, .card) .menu-list li :is(a, button):is(:hover, :focus-visible) {
+:is(.masthead, .card, .row-menu)
+  .menu-list
+  li
+  :is(a, button):is(:hover, :focus-visible) {
   background: var(--quiet);
 }
-:is(.masthead, .card) .menu-list li .danger {
+:is(.masthead, .card, .row-menu) .menu-list li .danger {
   color: var(--danger);
 }
 .menu-list li.apart {
@@ -3600,7 +3847,7 @@ figure.picture img {
   padding-top: 6px;
   border-top: 1px solid var(--rule);
 }
-:is(.masthead, .card) .menu-list li small {
+:is(.masthead, .card, .row-menu) .menu-list li small {
   display: block;
   max-width: 260px;
   padding: 0 12px 8px;
@@ -3708,7 +3955,7 @@ figure.picture img {
   max-height: calc(100dvh - 90px);
   overflow-y: auto;
 }
-.library > .masthead {
+:is(.library, .app-page) > .masthead {
   position: static;
   grid-column: 1 / -1;
   justify-content: space-between;
@@ -3803,7 +4050,7 @@ figure.picture img {
   color: var(--ink);
 }
 
-/* What the AI has cost. Looks like the AI models dialog. */
+/* What the AI has cost: in a journey's dialog, and on a sheet of its page. */
 .costs section {
   margin: 0 0 20px;
 }
@@ -4043,8 +4290,7 @@ figure.picture img {
   font-size: 13.5px;
   color: var(--ink-soft);
 }
-.gate-card input,
-.you input {
+.gate-card input {
   height: 44px;
   padding: 0 16px;
   border: 1.5px solid var(--ash);
@@ -4054,8 +4300,7 @@ figure.picture img {
   font: inherit;
   font-weight: 400;
 }
-.gate-card input:focus-visible,
-.you input:focus-visible {
+.gate-card input:focus-visible {
   outline: 2px solid var(--basalt);
   outline-offset: 1px;
   border-color: transparent;
@@ -4067,273 +4312,6 @@ figure.picture img {
 }
 .gate-card form .database-choices {
   margin-top: 4px;
-}
-
-/* You: the name others see, and the browsers you're signed in on. */
-.you section + section {
-  margin-top: 18px;
-}
-.you h3 {
-  margin: 0 0 8px;
-  font: 600 16px / 1.3 var(--sans);
-}
-.diagram-preference {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  min-height: 44px;
-  cursor: pointer;
-}
-.you .diagram-preference input {
-  width: 20px;
-  height: 20px;
-  flex: none;
-  margin: 0;
-  padding: 0;
-  accent-color: var(--basalt);
-}
-.you-name {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-.you-name input {
-  flex: 1 1 220px;
-}
-.you-name button {
-  margin-top: 0;
-}
-.you-who {
-  margin: 0 0 6px;
-  font-size: 14.5px;
-  color: var(--ink-soft);
-}
-.you-sessions {
-  display: grid;
-  gap: 8px;
-  margin: 0 0 8px;
-  padding: 0;
-  list-style: none;
-}
-.you-sessions li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
-  border-radius: 16px 18px 15px 17px;
-  background: var(--ash);
-}
-.you-sessions li > div {
-  display: grid;
-  gap: 1px;
-}
-.you-sessions small {
-  font-size: 13.5px;
-  color: var(--ink-soft);
-}
-.you-sessions button {
-  margin-top: 0;
-  height: 34px;
-  padding: 0 14px;
-}
-
-/* People: everyone in this Lapillos, and the invites that let someone new in. Built on the AI models dialog. */
-.people {
-  width: min(680px, 94vw);
-}
-.people section + section {
-  margin-top: 22px;
-}
-.people h3 {
-  margin: 0 0 8px;
-  font: 600 16px / 1.3 var(--sans);
-}
-.people .people-list li {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 8px;
-}
-.people li[data-state]:not([data-state="open"]) {
-  opacity: 0.7;
-}
-.people-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.people-who {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-.people-who small {
-  font-size: 13.5px;
-  line-height: 1.4;
-  color: var(--ink-soft);
-  overflow-wrap: anywhere;
-}
-.people-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.people .people-buttons button,
-.people-link button,
-.people-edit button {
-  margin-top: 0;
-  height: 34px;
-  padding: 0 14px;
-}
-.people button.danger {
-  background: var(--ember);
-  color: var(--paper);
-}
-.people button.quiet.danger {
-  background: var(--paper);
-  color: var(--ember);
-}
-.people select {
-  flex: none;
-  height: 34px;
-  padding: 0 10px;
-  border: 1.5px solid var(--paper);
-  border-radius: 12px 14px 11px 13px;
-  background: var(--paper);
-  color: var(--ink);
-  font: inherit;
-  font-size: 14.5px;
-}
-.people input:not([type="radio"]) {
-  min-width: 0;
-  height: 38px;
-  padding: 0 12px;
-  border: 1.5px solid var(--ash);
-  border-radius: 12px 14px 11px 13px;
-  background: var(--paper);
-  color: var(--ink);
-  font: inherit;
-  font-size: 15px;
-}
-.people input:focus-visible,
-.people select:focus-visible {
-  outline: 2px solid var(--basalt);
-  outline-offset: 1px;
-}
-.people-new {
-  display: grid;
-  grid-template-columns: auto 1fr 1fr auto;
-  align-items: end;
-  gap: 10px 12px;
-}
-.people-new label,
-.people-edit label {
-  display: grid;
-  gap: 4px;
-  font-size: 14px;
-  font-weight: 600;
-}
-.people-new > button {
-  grid-column: 1 / -1;
-  justify-self: start;
-  margin-top: 0;
-}
-.people-role {
-  display: grid;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  font-size: 14.5px;
-}
-.people-role legend {
-  padding: 0;
-  margin-bottom: 4px;
-  font-size: 14px;
-  font-weight: 600;
-}
-.people-role label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 400;
-}
-.people-days span {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 400;
-}
-.people-days input {
-  width: 64px;
-}
-.people-new label.people-send {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 14.5px;
-  font-weight: 400;
-}
-
-.people .people-new + .models-note {
-  margin: 8px 0 0;
-}
-.people-link {
-  margin-top: 10px;
-  padding: 12px 14px;
-  border-radius: 16px 18px 15px 17px;
-  background: var(--paper);
-  outline: 2px solid var(--basalt);
-}
-.people-link-row {
-  display: flex;
-  gap: 8px;
-}
-.people-link-row input {
-  flex: 1;
-  font-family: ui-monospace, monospace;
-  font-size: 13.5px !important;
-}
-.people-link .models-note {
-  margin: 8px 0 0;
-}
-.people-edit {
-  display: grid;
-  grid-template-columns: 1fr 1fr auto;
-  align-items: end;
-  gap: 10px;
-}
-.people-confirm {
-  display: grid;
-  gap: 8px;
-  padding: 10px 12px;
-  border-radius: 14px 16px 13px 15px;
-  background: var(--paper);
-}
-.people-confirm p {
-  margin: 0;
-  font-size: 14.5px;
-}
-.people-removed summary {
-  cursor: pointer;
-  font-size: 14.5px;
-  color: var(--ink-soft);
-}
-.people-removed .people-list {
-  margin-top: 8px;
-}
-@media (max-width: 560px) {
-  .people-new,
-  .people-edit {
-    grid-template-columns: 1fr;
-  }
-  .people-row {
-    flex-direction: column;
-    align-items: stretch;
-  }
 }
 
 /* ---- Archiving, goals, deleting a Concept, other names, sound and film, default and trusted Sources ---------- */
@@ -5291,116 +5269,6 @@ figure.picture img {
 }
 .start-from li .model-buttons button {
   margin-top: 0;
-}
-
-/* Agent tokens, in You: a token is made in a small form, then shown once to copy. */
-.you-sessions li:has(.people-confirm) {
-  flex-wrap: wrap;
-}
-.you-sessions li .people-confirm {
-  flex: 1 1 100%;
-}
-.agent-token-form {
-  display: grid;
-  gap: 12px;
-  margin: 4px 0 8px;
-  padding: 14px 16px;
-  border-radius: 16px 18px 15px 17px;
-  background: var(--ash);
-}
-.agent-token-form > label {
-  display: grid;
-  gap: 3px;
-  font-weight: 600;
-}
-.agent-token-form small {
-  color: var(--ink-soft);
-  font-size: 13.5px;
-  font-weight: 400;
-}
-.agent-token-form fieldset {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 18px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.agent-token-form legend {
-  margin-bottom: 4px;
-  padding: 0;
-  font-weight: 600;
-}
-.agent-token-form fieldset label,
-.agent-token-form .agent-token-personal {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  font-weight: 400;
-}
-.agent-token-personal span {
-  display: grid;
-  gap: 2px;
-}
-.agent-token-form select {
-  justify-self: start;
-}
-.agent-token-form .people-buttons {
-  justify-content: flex-end;
-}
-.agent-token-form .people-buttons button,
-.agent-token-made button {
-  margin-top: 0;
-  height: 34px;
-  padding: 0 14px;
-}
-.agent-token-made {
-  display: grid;
-  gap: 8px;
-  margin: 4px 0 10px;
-  padding: 14px 16px;
-  border-radius: 16px 18px 15px 17px;
-  background: #e2e9f2;
-}
-.agent-token-made p {
-  margin: 0;
-}
-.agent-token-made > button {
-  justify-self: end;
-}
-.agent-token-copy {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-}
-.agent-token-copy input,
-.agent-token-copy code {
-  flex: 1;
-  min-width: 0;
-  padding: 7px 10px;
-  border-radius: 10px;
-  background: var(--paper);
-  font:
-    13px / 1.45 ui-monospace,
-    monospace;
-  overflow-wrap: anywhere;
-}
-
-.agent-token-form :is(input[type="radio"], input[type="checkbox"]) {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  align-self: center;
-}
-.agent-token-personal input[type="checkbox"] {
-  align-self: start;
-  margin-top: 3px;
-}
-.agent-token-form select {
-  height: 36px;
-  padding: 0 10px;
-  border-radius: 10px;
 }
 
 /* What an agent wrote or added, and what the owner keeps off a public link. */
