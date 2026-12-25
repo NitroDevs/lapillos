@@ -93,6 +93,46 @@ const showAs = (page: Page, layout: string) =>
     .getByRole("group", { name: "Show as" })
     .getByRole("button", { name: layout });
 
+/** What can be done with a journey never covers the words said of it, as cards or as a list. */
+async function expectNothingCovered(page: Page) {
+  const journeys = page
+    .getByRole("listitem")
+    .or(page.locator(".journey-list tbody tr"))
+    .filter({ has: page.getByRole("button", { name: /^Overview of/ }) });
+  const covered = await journeys.evaluateAll((rows) =>
+    rows.map((row) => {
+      const buttons = [...row.querySelectorAll("button")];
+      const words: DOMRect[] = [];
+      const texts = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+      while (texts.nextNode()) {
+        const text = texts.currentNode;
+        if (text.parentElement!.closest("button, .unseen")) continue;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        words.push(...range.getClientRects());
+      }
+      return {
+        // Overview and Delete at least.
+        checked: buttons.length >= 2 && words.length > 0,
+        by: buttons
+          .filter((button) => {
+            const b = button.getBoundingClientRect();
+            return words.some(
+              (w) =>
+                w.left < b.right &&
+                b.left < w.right &&
+                w.top < b.bottom - 6 &&
+                b.top + 6 < w.bottom,
+            );
+          })
+          .map((button) => button.ariaLabel),
+      };
+    }),
+  );
+  expect(covered.length).toBeGreaterThan(0);
+  for (const row of covered) expect(row).toEqual({ checked: true, by: [] });
+}
+
 async function expectWellDrawn(page: Page, name: string) {
   for (const [width, height] of [
     [1440, 900],
@@ -105,29 +145,7 @@ async function expectWellDrawn(page: Page, name: string) {
         .locator("main.library")
         .evaluate((library) => library.scrollWidth - library.clientWidth),
     ).toBe(0);
-    // What can be done with a journey never covers what is said of it.
-    const journeys = page
-      .getByRole("listitem")
-      .or(page.locator(".journey-list tbody tr"))
-      .filter({ has: page.getByRole("button", { name: /^Overview of/ }) });
-    expect(await journeys.count()).toBeGreaterThan(0);
-    expect(
-      await journeys.evaluateAll((rows) =>
-        rows.flatMap((row) => {
-          const boxes = (of: string) =>
-            [...row.querySelectorAll(of)].map((e) => e.getBoundingClientRect());
-          return boxes(".actions button").flatMap((b) =>
-            boxes("th a, td:not(.actions, :empty), a > :not(.pebble)").filter(
-              (f) =>
-                f.left < b.right &&
-                b.left < f.right &&
-                f.top < b.bottom - 6 &&
-                b.top + 6 < f.bottom,
-            ),
-          );
-        }),
-      ),
-    ).toEqual([]);
+    await expectNothingCovered(page);
     await page.screenshot({
       path: test.info().outputPath(`${name}-${width}.png`),
     });
@@ -181,7 +199,12 @@ test("long names fit, and a deleted journey is no longer named by the others", a
         total: 2,
         subjects: [{ subject: "History", count: 2 }],
         journeys: [
-          { ...mine[0], goal: long, startedFrom: { id: id(2), name: long } },
+          {
+            ...mine[0],
+            name: `Lee Harvey Oswald ${long}`,
+            goal: long,
+            startedFrom: { id: id(2), name: long },
+          },
           {
             ...mine[1],
             subject: "PhysicsAndChemistry",
@@ -207,6 +230,7 @@ test("long names fit, and a deleted journey is no longer named by the others", a
     for (const width of [1440, 1251, 1250, 901, 375]) {
       await page.setViewportSize({ width, height: 800 });
       expect(await wide()).toBe(0);
+      await expectNothingCovered(page);
       await page.screenshot({
         path: test.info().outputPath(`long-${layout}-${width}.png`),
       });
