@@ -17,11 +17,13 @@ namespace Lapillos;
 /// <param name="time">The clock that a try at a Bridge, kept for one more, runs out by.</param>
 /// <param name="assets">Where journeys' Assets are kept. Without it, a journey can't be given one.</param>
 /// <param name="documents">Reads the PDFs among them again, for text written afresh. None are read without it.</param>
+/// <param name="dailyCap">What stops Write the bridge between stones once the day's money is spent. No cap without it.</param>
 public partial class JourneyWriter(
     IServiceScopeFactory scopes, ConceptGenerator generator, ILanguageModel model, ILogger<JourneyWriter> log,
     Spending? spending = null, BridgeSettings? bridges = null, TimeProvider? time = null, AssetStore? assets = null,
-    DocumentTexts? documents = null)
+    DocumentTexts? documents = null, DailyCap? dailyCap = null, BackgroundWork? background = null)
 {
+    private readonly BackgroundWork work = background ?? new();
     private readonly BridgeSettings bridgeSettings = bridges ?? new();
     private readonly TimeProvider clock = time ?? TimeProvider.System;
 
@@ -563,7 +565,7 @@ public partial class JourneyWriter(
         }
         else if (request is not null)
         {
-            _ = Task.Run(() => WriteAsync(journeyId, personId, conceptId, request, section, start, reader, events.Writer));
+            work.Run(() => WriteAsync(journeyId, personId, conceptId, request, section, start, reader, events.Writer));
         }
         else
         {
@@ -581,7 +583,7 @@ public partial class JourneyWriter(
         var used = new ConcurrentQueue<ModelUsage>();
         try
         {
-            using var limit = new CancellationTokenSource(TimeLimit);
+            using var limit = work.Within(TimeLimit);
             var text = new StringBuilder();
             var about = new SummaryEvent("", null);
             IReadOnlyList<SuggestedCrossLink> links = [];
@@ -804,7 +806,7 @@ public partial class JourneyWriter(
         }
 
         var events = Channel.CreateUnbounded<JourneyEvent>();
-        _ = Task.Run(() => RewriteAsync(journeyId, personId, conceptId, basis, earlier, was, events.Writer));
+        work.Run(() => RewriteAsync(journeyId, personId, conceptId, basis, earlier, was, events.Writer));
         return new(true, events.Reader);
     }
 
@@ -848,7 +850,7 @@ public partial class JourneyWriter(
             List<RewrittenSection> rewritten = [];
             foreach (var (old, position) in earlier.Select((t, i) => (t, i)))
             {
-                using var limit = new CancellationTokenSource(TimeLimit);
+                using var limit = work.Within(TimeLimit);
                 var request = basis with
                 {
                     // No public Section is told what one from a PDF says.
@@ -957,7 +959,7 @@ public partial class JourneyWriter(
 
         try
         {
-            using var limit = new CancellationTokenSource(TimeLimit);
+            using var limit = work.Within(TimeLimit);
             return await ConceptGenerator.SummaryAsync(writer, basis, text, limit.Token);
         }
         catch (Exception e)

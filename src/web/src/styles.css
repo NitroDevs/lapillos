@@ -2570,6 +2570,40 @@ figure.picture img {
 .models .models-note {
   font-size: 14.5px;
 }
+.database-restore {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 2px solid var(--ash);
+}
+.database-restore h3 {
+  margin: 0 0 8px;
+  font: 500 19px / 1.25 var(--serif);
+}
+.database-restore p {
+  margin: 0 0 14px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+.database-restore [role="status"] {
+  color: var(--ink);
+}
+.database-restore .models-warning {
+  color: var(--ember);
+}
+.database-restore .models-actions {
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.database-restore li {
+  align-items: center;
+}
+.models .database-restore button.quiet {
+  background: var(--ash);
+}
+.models .database-restore li button.quiet {
+  margin: 0;
+  background: var(--paper);
+}
 .toolbar {
   position: absolute;
   z-index: 5;

@@ -118,7 +118,8 @@ public record DatabaseReplaced(string Action, int? Version, DatabaseProblem Prob
 /// <param name="UpgradeFailure">When the problem is a failed upgrade, which step failed and why.</param>
 public record DatabaseStatus(
     string State, string File, int? Version, int SupportedVersion, DatabaseProblem? Problem, string? Message, long? Size,
-    DateTime? ModifiedAt, DatabaseReplaced? Replaced, bool CodeRequired = false, DatabaseUpgradeFailure? UpgradeFailure = null);
+    DateTime? ModifiedAt, DatabaseReplaced? Replaced, bool CodeRequired = false, DatabaseUpgradeFailure? UpgradeFailure = null,
+    DatabaseRestored? Restored = null);
 
 /// <summary>A request to delete or rename the held database.</summary>
 /// <param name="Confirm">The database's file name, as <see cref="DatabaseStatus.File"/> gives it.</param>
@@ -145,6 +146,9 @@ public sealed class DatabaseGate(
     public bool IsHeld => Volatile.Read(ref _held) is not null;
 
     public DatabaseReplaced? Replaced { get; private set; }
+
+    /// <summary>How the restore the server started again for went, if that is why it started.</summary>
+    public DatabaseRestored? Restored { get; internal set; }
 
     private string FileName => Path.GetFileName(file.Path);
 
@@ -315,7 +319,7 @@ public sealed class DatabaseGate(
     {
         if (Volatile.Read(ref _held) is not { } found)
         {
-            return new("ready", FileName, DataVersion.Current, DataVersion.Current, null, null, null, null, Replaced);
+            return new("ready", FileName, DataVersion.Current, DataVersion.Current, null, null, null, null, Replaced, Restored: Restored);
         }
 
         var info = new FileInfo(file.Path);
@@ -437,7 +441,7 @@ public sealed class DatabaseGate(
     /// Nothing in the database's folder is written.
     /// </summary>
     /// <returns>What was found, when it isn't what this build has; null when it is.</returns>
-    private static DatabaseMigrationsFound? CheckMigrations(string path, int version)
+    internal static DatabaseMigrationsFound? CheckMigrations(string path, int version)
     {
         string[] expected = DatabaseMigrations.Expected(version);
         try
@@ -631,33 +635,52 @@ public sealed class DatabaseGate(
     /// never takes a database the reader renamed.</summary>
     private const string BeforeUpgrade = "-before-upgrade";
 
+    /// <summary>As <see cref="BeforeUpgrade"/>, for a database that a backup put back from the app replaced.</summary>
+    private const string BeforeRestore = "-before-restore";
+
     /// <summary>
-    /// Deletes the databases upgrades set aside, all but the newest <paramref name="keep"/>, each with SQLite's own files
-    /// beside it: each upgrade keeps one, on a disk that may be small. Never touches a database the reader renamed, which
-    /// is named without <see cref="BeforeUpgrade"/>. Run once the server has started, after an upgrade has worked.
+    /// Deletes the databases upgrades set aside, all but the newest <paramref name="keep"/>, and as many of those restores
+    /// replaced, each with SQLite's own files beside it: each keeps one, on a disk that may be small. Never touches a
+    /// database the reader renamed, which is named without either. Run once the server has started, after an upgrade has worked.
     /// </summary>
     public void ClearOldCopies(int keep)
     {
-        string folder = Path.GetDirectoryName(file.Path)!;
+        ClearOldCopies(keep, BeforeUpgrade);
+        ClearOldCopies(keep, BeforeRestore);
+    }
+
+    /// <summary>The databases restores replaced that are still there, the newest first.</summary>
+    public IReadOnlyList<ReplacedDatabase> ReplacedByRestores() =>
+        [.. SetAsideAs(BeforeRestore).Select(f => new ReplacedDatabase(f.Name, f.At, new FileInfo(Path.Combine(Path.GetDirectoryName(file.Path)!, f.Name)).Length))];
+
+    /// <summary>The databases beside this one whose names end so, the newest first.</summary>
+    private IEnumerable<(string Name, DateTime At)> SetAsideAs(string suffix)
+    {
         string stem = Path.GetFileNameWithoutExtension(file.Path);
         string extension = Path.GetExtension(file.Path);
         var named = new Regex(
             $"^{Regex.Escape(stem)}-v\\d+-(?<at>\\d{{8}}-\\d{{6}})Z(?:-(?<n>\\d+))?" +
-            $"{BeforeUpgrade}{Regex.Escape(extension)}$",
+            $"{suffix}{Regex.Escape(extension)}$",
             RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
-        var old = Directory.EnumerateFiles(folder)
+        return Directory.EnumerateFiles(Path.GetDirectoryName(file.Path)!)
             .Select(Path.GetFileName)
             .Select(name => (Name: name!, Match: named.Match(name!)))
             .Where(f => f.Match.Success)
             .OrderByDescending(f => f.Match.Groups["at"].Value, StringComparer.Ordinal)
             .ThenByDescending(f => f.Match.Groups["n"].Success ? int.Parse(f.Match.Groups["n"].Value, CultureInfo.InvariantCulture) : 1)
-            .Skip(keep);
-        foreach (var (name, _) in old)
+            .Select(f => (f.Name, DateTime.ParseExact(f.Match.Groups["at"].Value, "yyyyMMdd-HHmmss", CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal)));
+    }
+
+    private void ClearOldCopies(int keep, string suffix)
+    {
+        string folder = Path.GetDirectoryName(file.Path)!;
+        foreach (var (name, _) in SetAsideAs(suffix).Skip(keep))
         {
             try
             {
                 DeleteParts(Path.Combine(folder, name));
-                log.LogInformation("Deleted {Name}, a database kept from before an upgrade, as {Keep} newer ones are kept", name, keep);
+                log.LogInformation("Deleted {Name}, a database kept from before an upgrade or a restore, as {Keep} newer ones are kept", name, keep);
             }
             catch (IOException e)
             {
@@ -675,6 +698,16 @@ public sealed class DatabaseGate(
     /// <param name="suffix">Ends the name before its extension, as <see cref="BeforeUpgrade"/> does.</param>
     private string SetAside(int? version, string suffix = "")
     {
+        string name = NameAside(version, suffix);
+        MoveParts(file.Path, Path.Combine(Path.GetDirectoryName(file.Path)!, name));
+        return name;
+    }
+
+    /// <summary>The name the database in use is to be kept under when a backup replaces it.</summary>
+    internal string NameForReplaced() => NameAside(DataVersion.Current, BeforeRestore);
+
+    private string NameAside(int? version, string suffix)
+    {
         string folder = Path.GetDirectoryName(file.Path)!;
         string stem = $"{Path.GetFileNameWithoutExtension(file.Path)}-{(version is { } v ? $"v{v}" : "unreadable")}-" +
             $"{time.GetUtcNow():yyyyMMdd-HHmmss}Z";
@@ -686,7 +719,6 @@ public sealed class DatabaseGate(
             name = $"{stem}-{n++}{suffix}{extension}";
         }
 
-        MoveParts(file.Path, Path.Combine(folder, name));
         return name;
     }
 
@@ -696,10 +728,10 @@ public sealed class DatabaseGate(
         db.Database.ExecuteSqlRawAsync("PRAGMA user_version = " + version.ToString(CultureInfo.InvariantCulture), ct);
 #pragma warning restore EF1003, S2077
 
-    private static LapillosDb Open(string path) => new(new DbContextOptionsBuilder<LapillosDb>()
+    internal static LapillosDb Open(string path) => new(new DbContextOptionsBuilder<LapillosDb>()
         .UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString()).Options);
 
-    private static void MoveParts(string from, string to)
+    internal static void MoveParts(string from, string to)
     {
         foreach (string part in Parts.Where(part => File.Exists(from + part)))
         {

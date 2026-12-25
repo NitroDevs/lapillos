@@ -333,7 +333,7 @@ public partial class JourneyWriter
             : $"Looking for a bridge from {from.Name} to {loose.Name}";
         events.Writer.TryWrite(new BridgeStepEvent(more ? $"{looking}, with more room to think" : looking));
         var plan = new BridgePlan(journeyId, personId, loose.Id, reach, from?.Id, replacingId, reader, input, numbered, range, more, null, null);
-        _ = Task.Run(() => PlanBridgeAsync(plan, attempts, costAt, events.Writer));
+        work.Run(() => PlanBridgeAsync(plan, attempts, costAt, events.Writer));
         return new(events.Reader);
     }
 
@@ -441,7 +441,7 @@ public partial class JourneyWriter
         events.Writer.TryWrite(new BridgeStepEvent(more ? $"{looking}, with more room to think" : looking));
         var plan = new BridgePlan(
             journeyId, personId, key, reach, from.Id, replacingId, reader, input, numbered, range, more, (from, to), why);
-        _ = Task.Run(() => PlanBridgeAsync(plan, attempts, from.Id, events.Writer));
+        work.Run(() => PlanBridgeAsync(plan, attempts, from.Id, events.Writer));
         return new(events.Reader);
     }
 
@@ -589,7 +589,7 @@ public partial class JourneyWriter
             : (bridgeSettings.Cap, Asks, bridgeSettings.Thinking);
         try
         {
-            using var limit = new CancellationTokenSource(TimeLimit);
+            using var limit = work.Within(TimeLimit);
             var asking = model.ForRequest(used.Enqueue);
             int ask = 0;
             while (true)
@@ -780,7 +780,8 @@ public partial class JourneyWriter
     /// Write the bridge: explores a Bridge's Unexplored stones in order, from the first to its Loose topic, one at a time,
     /// so that each is written with the one before it already written. Each is explored as any Concept is, its costs
     /// counted at it, and its text keeps its neighbours on the Bridge in mind. Writing carries on, and is saved, after the
-    /// reader leaves, and a stone written stays written if a later one fails. Stones already explored are skipped.
+    /// reader leaves, and a stone written stays written if a later one fails, or a Daily cap stops the rest. Stones
+    /// already explored are skipped.
     /// </summary>
     /// <param name="reader">Who asks, named on the topics the stones' writing makes.</param>
     /// <param name="grant">The Sources and items the one who asks may write from. Everything when left out.</param>
@@ -818,7 +819,7 @@ public partial class JourneyWriter
         }
 
         var events = Channel.CreateUnbounded<JourneyEvent>();
-        _ = Task.Run(() => WriteStonesAsync(journeyId, personId, bridgeId, stones, reader, grant, events.Writer));
+        work.Run(() => WriteStonesAsync(journeyId, personId, bridgeId, stones, reader, grant, events.Writer));
         return new(events.Reader);
     }
 
@@ -831,6 +832,13 @@ public partial class JourneyWriter
         {
             foreach (int stone in stones)
             {
+                // Each stone is a request of its own, so a Daily cap reached by the ones before it stops here.
+                if (dailyCap is not null && await dailyCap.ReachedAsync(personId) is { } reached)
+                {
+                    last = new FailedEvent(reached.Message, reached.Code);
+                    break;
+                }
+
                 var answer = await AskAsync(journeyId, personId, stone, RequestKind.Explore, reader: reader, grant: grant);
                 if (!answer.Found)
                 {
@@ -896,7 +904,7 @@ public partial class JourneyWriter
         var until = DateTime.UtcNow + TimeLimit;
         while (_writing.ContainsKey(conceptId) && DateTime.UtcNow < until)
         {
-            await Task.Delay(TimeSpan.FromMilliseconds(200));
+            await work.PauseAsync(TimeSpan.FromMilliseconds(200));
         }
     }
 

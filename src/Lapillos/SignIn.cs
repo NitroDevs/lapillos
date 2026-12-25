@@ -474,9 +474,11 @@ public static class SignIn
             return Results.Json(PersonView.Of(person), Json);
         });
 
-        // What their own requests have cost, in every journey they asked at.
-        me.MapGet("costs", async (CurrentPerson me, LapillosDb db, TimeProvider time, CancellationToken ct) =>
-            Results.Json(await Spending.ForPersonAsync(db, me.Id, time.GetUtcNow().UtcDateTime, ct), JourneyEndpoints.Json));
+        // What their own requests have cost, in every journey they asked at, and whether a Daily cap stops them writing.
+        me.MapGet("costs", async (CurrentPerson me, LapillosDb db, DailyCap cap, TimeProvider time, CancellationToken ct) =>
+            Results.Json(
+                await Spending.ForPersonAsync(db, me.Id, time.GetUtcNow().UtcDateTime, ct) with { DailyCap = await cap.ViewAsync(db, me.Id, ct) },
+                JourneyEndpoints.Json));
 
         // One page about their own journeys, worked out from what is kept: a row for each, their spending and reading
         // over time, and totals (ADR 0022). Days and months are counted in timeZone, by its IANA name, or UTC.

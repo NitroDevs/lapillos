@@ -96,7 +96,42 @@ download instead, as in [Database versions](database-versions.md).
 | --- | --- |
 | `GET /api/admin/database/backup` | The backup, as `application/x-tar`. Admins only: `403` with `adminOnly` for a reader. `500` with `backupFailed`, or `backupFailedCheck` for a copy SQLite couldn't read back, with a message to show |
 
-## Putting a copy back
+## Putting one back from the app
+
+An admin puts a backup back from **Database backup** in the Menu, wherever Lapillos runs: on Fly, with Docker, or with
+`dotnet run`. **Choose a backup** takes a `.tar` downloaded there, a `.db.gz` from the bucket or from an older Lapillos, or
+a `.db` on its own. The server unpacks it beside the database and the Asset files, checks it, upgrades it to the version it reads, and says
+how many journeys and People it holds, when a journey in it last changed, and how many images and PDFs are neither in it
+nor on the server. Nothing has changed yet.
+
+**Put this backup back** then replaces everything, for everyone. The server starts again by itself, which takes a few
+seconds, or up to half a minute while someone's text is being written, which is lost. Everyone else signs in again, and
+invites not yet used end. People, what they may do, passkeys, agent tokens and public links are as they were in the backup:
+take away again any you had removed since.
+
+The database it replaced is kept beside the new one, as `lapillos-v36-20261225-041502Z-before-restore.db`, and listed in
+the same dialog: **Put it back** undoes a restore, with the same check. The newest three are kept, or as many as
+`Database__KeepBeforeUpgrade` says. An image or PDF one of them names stays on the disk, even when its journey is deleted, so
+that an undo finds it, and goes with the last database that names it. Until then it counts toward `Assets__TotalMegabytes`.
+
+A backup that is damaged, was made by a newer Lapillos, names no admin or none who could sign in, or would leave less than
+64 MB free on the disk is refused, and leaves nothing behind.
+
+A proxy in front of Lapillos may limit how much one request sends: Cloudflare's takes 100 MB on its Free and Pro plans. Put a
+larger backup back with `restore.tar`, as below, or send the `.db.gz` inside it when the images and PDFs are still on the server. When the server waits for a database it can't use, rename that one on its page first,
+then put a backup back from the new one. When Lapillos doesn't start at all, use the steps below.
+
+| Request | What it does |
+| --- | --- |
+| `POST /api/admin/database/restore` | Checks the backup sent as the body. Returns its `id` and what it holds. `422` with `restoreRefused` and a message when it can't be put back |
+| `GET /api/admin/database/restore` | The databases restores replaced, newest first |
+| `DELETE /api/admin/database/restore/{id}` | Drops a backup that was checked and isn't wanted. `204`, also when it isn't there |
+| `POST /api/admin/database/restore/replaced` | Checks one of those, given its `name`, as above |
+| `POST /api/admin/database/restore/{id}` | Puts back the one checked last. `202`, and the server starts again. `GET /api/database` then has the `id` under `restored`, with `done` `false` if it couldn't be put in place |
+
+They are for admins only. The reasons are in [ADR 0027](adr/0027-putting-a-backup-back-from-the-app.md).
+
+## Putting a copy back on the disk
 
 When the server starts, it puts back what is left in the database's folder, before it opens the database:
 
@@ -143,7 +178,7 @@ missing`, and which. The journeys still open, each such Asset says `fileMissing`
 name. Put back a backup that holds both, or the files themselves, by their path in the log.
 
 What is left in the folder is put back by the container's start, on Fly and with Docker. Lapillos started another way, such
-as with Aspire or `dotnet run`, doesn't look for it. Stop the server, then unpack the backup in a folder of its own and
+as with Aspire or `dotnet run`, doesn't look for it. If it starts, put the backup back from the app. If not, stop it, then unpack the backup in a folder of its own and
 check it, so that a damaged one never touches the database:
 
 ```bash

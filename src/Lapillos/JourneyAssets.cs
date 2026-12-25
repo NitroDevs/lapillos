@@ -558,6 +558,17 @@ public sealed class AssetStore(string folder, long totalBytes = AssetSettings.De
 
     private const UnixFileMode OwnerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
 
+    /// <summary>Where a backup's files are unpacked, until they are taken (<see cref="Take"/>) or dropped.</summary>
+    public string Unpacked { get; } = Path.Combine(folder, ".restoring");
+
+    /// <summary>The files a database kept for an undo names. They stay when their Asset or journey is deleted.</summary>
+    public IReadOnlySet<(Guid JourneyId, Guid AssetId)> Kept
+    {
+        get => kept;
+        set => kept = value;
+    }
+
+    private volatile IReadOnlySet<(Guid JourneyId, Guid AssetId)> kept = new HashSet<(Guid, Guid)>();
     private readonly Lock holding = new();
     private readonly List<Action> held = [];
     private int holds;
@@ -672,6 +683,33 @@ public sealed class AssetStore(string folder, long totalBytes = AssetSettings.De
     }
 
     /// <summary>
+    /// Moves a whole file from a backup into its place. It is on the same disk, in <see cref="Unpacked"/>, so it takes no
+    /// more room.
+    /// </summary>
+    public void Take(string from, Guid journeyId, Guid assetId)
+    {
+        string path = PathOf(journeyId, assetId);
+        lock (holding)
+        {
+            MakeFolder(Path.GetDirectoryName(path)!);
+            File.Move(from, path, overwrite: true);
+        }
+    }
+
+    private void MakeFolder(string journeyFolder)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(journeyFolder);
+        }
+        else
+        {
+            Directory.CreateDirectory(Folder, OwnerOnly);
+            Directory.CreateDirectory(journeyFolder, OwnerOnly);
+        }
+    }
+
+    /// <summary>
     /// Makes a journey's folder and the first file in it as one, so that the folder isn't deleted for being empty in
     /// between, as when the journey's last file goes just then.
     /// </summary>
@@ -679,16 +717,7 @@ public sealed class AssetStore(string folder, long totalBytes = AssetSettings.De
     {
         lock (holding)
         {
-            if (OperatingSystem.IsWindows())
-            {
-                Directory.CreateDirectory(journeyFolder);
-            }
-            else
-            {
-                Directory.CreateDirectory(Folder, OwnerOnly);
-                Directory.CreateDirectory(journeyFolder, OwnerOnly);
-            }
-
+            MakeFolder(journeyFolder);
             return new FileStream(file, options);
         }
     }
@@ -707,11 +736,17 @@ public sealed class AssetStore(string folder, long totalBytes = AssetSettings.De
         }
     }
 
-    /// <summary>What every file in the folder takes, whether or not a row still points at it.</summary>
+    /// <summary>
+    /// What every file in the folder takes, whether or not a row still points at it. A backup's, which nobody has put back
+    /// yet, don't count.
+    /// </summary>
     public long UsedBytes()
     {
+        string unpacked = Path.GetFullPath(Unpacked) + Path.DirectorySeparatorChar;
         return Directory.Exists(Folder)
-            ? new DirectoryInfo(Folder).EnumerateFiles("*", SearchOption.AllDirectories).Sum(LengthOf)
+            ? new DirectoryInfo(Folder).EnumerateFiles("*", SearchOption.AllDirectories)
+                .Where(f => !f.FullName.StartsWith(unpacked, StringComparison.Ordinal))
+                .Sum(LengthOf)
             : 0;
 
         // One may go while they are counted, as when a backup ends and lets go of the deletes it held back.
@@ -747,6 +782,11 @@ public sealed class AssetStore(string folder, long totalBytes = AssetSettings.De
 
     private void DeleteNow(Guid journeyId, Guid assetId)
     {
+        if (kept.Contains((journeyId, assetId)))
+        {
+            return;
+        }
+
         File.Delete(PathOf(journeyId, assetId));
         string journeyFolder = Path.GetDirectoryName(PathOf(journeyId, assetId))!;
         if (Directory.Exists(journeyFolder) && !Directory.EnumerateFileSystemEntries(journeyFolder).Any())
@@ -766,10 +806,28 @@ public sealed class AssetStore(string folder, long totalBytes = AssetSettings.De
     {
         foreach (var id in journeyIds)
         {
+            if (kept.Any(k => k.JourneyId == id))
+            {
+                DeleteAllButKept(id);
+                continue;
+            }
+
             string journeyFolder = Path.Combine(Folder, id.ToString("N", CultureInfo.InvariantCulture));
             if (Directory.Exists(journeyFolder))
             {
                 Directory.Delete(journeyFolder, recursive: true);
+            }
+        }
+    }
+
+    private void DeleteAllButKept(Guid journeyId)
+    {
+        string journeyFolder = Path.Combine(Folder, journeyId.ToString("N", CultureInfo.InvariantCulture));
+        foreach (string path in Directory.Exists(journeyFolder) ? Directory.GetFiles(journeyFolder) : [])
+        {
+            if (!Guid.TryParseExact(Path.GetFileName(path), "N", out var assetId) || !kept.Contains((journeyId, assetId)))
+            {
+                File.Delete(path);
             }
         }
     }

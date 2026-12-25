@@ -12,8 +12,7 @@ if (args is [PdfText.Argument])
 
 try
 {
-    var app = await LapillosApp.BuildAsync(args);
-    await app.RunAsync();
+    await LapillosApp.RunAsync(args);
 }
 catch (SettingsException e)
 {
