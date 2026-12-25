@@ -124,7 +124,9 @@ export function JourneyAssets({
         e.preventDefault();
         if (!busy) onClose();
       }}
-      onClose={() => {
+      onClose={(e) => {
+        // An enlarged Diagram is a dialog inside this one, and React hands its close up here.
+        if (e.target !== e.currentTarget) return;
         // Escape pressed again closes it in some browsers, whatever onCancel says.
         if (busy) dialog.current?.showModal();
         else onClose();
