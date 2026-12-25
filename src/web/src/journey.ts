@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   askAbout,
   ConceptError,
+  DailyCapError,
   fetchJourney,
   fetchJourneyIfChanged,
   fetchPublicSections,
@@ -45,7 +46,20 @@ export interface Concept extends ConceptView {
   error: string | null;
   /** The last request failed because the provider writing is out of credit, so another can be chosen. */
   outOfQuota?: boolean;
+  /** The last request failed because a Daily cap was reached, so what is said of it changes once writing starts again. */
+  dailyCap?: boolean;
 }
+
+/** What a Concept keeps of its last request once another starts, or its text arrives. */
+const NO_FAILURE = { error: null, outOfQuota: false, dailyCap: false };
+
+/** What a Concept keeps of a request that failed. */
+const failureOf = (error: unknown) => ({
+  error:
+    error instanceof ConceptError ? error.message : "Something went wrong.",
+  outOfQuota: error instanceof OutOfQuotaError,
+  dailyCap: error instanceof DailyCapError,
+});
 
 export interface KnowledgeJourney {
   id: string;
@@ -63,8 +77,7 @@ const conceptFrom = (view: ConceptView): Concept => ({
   ...view,
   sections: view.status === "Reading" ? null : [],
   busy: view.writing && view.status === "Reading" ? "moreTopics" : null,
-  error: null,
-  outOfQuota: false,
+  ...NO_FAILURE,
 });
 
 const withCrossLinks = (known: CrossLink[], found: CrossLink[]) => [
@@ -168,15 +181,9 @@ export function useJourney(
         const sections = publicToken
           ? await fetchPublicSections(publicToken, id)
           : await fetchSections(ref.current.id, id);
-        if (!listening.has(id))
-          patch(id, () => ({ sections, error: null, outOfQuota: false }));
+        if (!listening.has(id)) patch(id, () => ({ sections, ...NO_FAILURE }));
       } catch (error) {
-        patch(id, () => ({
-          error:
-            error instanceof ConceptError
-              ? error.message
-              : "Something went wrong.",
-        }));
+        patch(id, () => failureOf(error));
       }
     },
     [listening, patch, publicToken],
@@ -360,11 +367,7 @@ export function useJourney(
         if (error instanceof OutOfQuotaError)
           heardOutOfQuota.current?.(error, id);
         patch(id, (c) => ({
-          error:
-            error instanceof ConceptError
-              ? error.message
-              : "Something went wrong.",
-          outOfQuota: error instanceof OutOfQuotaError,
+          ...failureOf(error),
           // Text that never finished is dropped, and a Concept left without any goes back to Unexplored.
           ...(c.status === "Loading" && { status: "Unexplored", sections: [] }),
           ...(adding && { sections: c.sections!.slice(0, section) }),
@@ -393,8 +396,7 @@ export function useJourney(
       if (!existing)
         patch(id, () => ({
           status: "Loading",
-          error: null,
-          outOfQuota: false,
+          ...NO_FAILURE,
         }));
       void run(id, "explore");
       return existing?.id ?? id;
@@ -434,8 +436,7 @@ export function useJourney(
           const id = event.conceptId;
           patch(id, () => ({
             status: "Loading",
-            error: null,
-            outOfQuota: false,
+            ...NO_FAILURE,
           }));
           elsewhere = false;
           await run(id, "explore", undefined, stone());
@@ -463,7 +464,7 @@ export function useJourney(
       const concept = ref.current.concepts[id];
       if (concept.status !== "Reading" || concept.busy || !concept.sections)
         return [];
-      patch(id, () => ({ busy: kind, error: null, outOfQuota: false }));
+      patch(id, () => ({ busy: kind, ...NO_FAILURE }));
       return run(id, kind, details);
     },
     [patch, run],
@@ -474,13 +475,7 @@ export function useJourney(
       console.error(error);
       if (error instanceof OutOfQuotaError)
         heardOutOfQuota.current?.(error, id);
-      patch(id, () => ({
-        error:
-          error instanceof ConceptError
-            ? error.message
-            : "Something went wrong.",
-        outOfQuota: error instanceof OutOfQuotaError,
-      }));
+      patch(id, () => failureOf(error));
     },
     [patch],
   );
@@ -498,8 +493,7 @@ export function useJourney(
       patch(id, () => ({
         busy: "refresh",
         rewriting: { part: 0, of },
-        error: null,
-        outOfQuota: false,
+        ...NO_FAILURE,
       }));
       listening.add(id);
       let lostTouch = false;
@@ -546,7 +540,7 @@ export function useJourney(
     async (id: string, version: number) => {
       const concept = ref.current.concepts[id];
       if (concept.busy) return;
-      patch(id, () => ({ error: null, outOfQuota: false }));
+      patch(id, () => NO_FAILURE);
       try {
         await restoreVersion(ref.current.id, id, version);
         await loadText(id);

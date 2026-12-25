@@ -466,6 +466,7 @@ export function BuildBridge({
                       <div className="tray-actions">
                         {busy && "noBridge" in busy && further(busy.reach) && (
                           <button
+                            disabled={!!capped}
                             onClick={() =>
                               onBridge(loose, further(busy.reach)!, busy.from)
                             }
@@ -477,6 +478,7 @@ export function BuildBridge({
                           className={
                             busy && "noBridge" in busy ? "link" : undefined
                           }
+                          disabled={!!capped}
                           onClick={() => setChoosing(loose.id)}
                         >
                           {busy && !capped ? "Try again…" : "Bridge it"}
