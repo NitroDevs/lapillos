@@ -231,11 +231,11 @@ public sealed class TopicJourneyTests : IAsyncDisposable
 }
 
 /// <summary>A model that keeps what it is asked to write from, to see what the writing was given.</summary>
-internal sealed class Prompted(ILanguageModel inner, ConcurrentQueue<string> prompts) : ILanguageModel
+internal sealed class Prompted(ILanguageModel inner, ConcurrentQueue<string> prompts, ConcurrentQueue<string>? named = null) : ILanguageModel
 {
     public string Name => inner.Name;
 
-    public ILanguageModel ForRequest(Action<ModelUsage>? used = null) => new Prompted(inner.ForRequest(used), prompts);
+    public ILanguageModel ForRequest(Action<ModelUsage>? used = null) => new Prompted(inner.ForRequest(used), prompts, named);
 
     public IAsyncEnumerable<string> StreamTextAsync(string instructions, string input, CancellationToken ct)
     {
@@ -243,9 +243,15 @@ internal sealed class Prompted(ILanguageModel inner, ConcurrentQueue<string> pro
         return inner.StreamTextAsync(instructions, input, ct);
     }
 
-    public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct) =>
-        inner.GetJsonAsync(instructions, input, jsonSchema, ct);
+    public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct)
+    {
+        named?.Enqueue(input);
+        return inner.GetJsonAsync(instructions, input, jsonSchema, ct);
+    }
 
-    public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, Thinking thinks, CancellationToken ct) =>
-        inner.GetJsonAsync(instructions, input, jsonSchema, thinks, ct);
+    public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, Thinking thinks, CancellationToken ct)
+    {
+        named?.Enqueue(input);
+        return inner.GetJsonAsync(instructions, input, jsonSchema, thinks, ct);
+    }
 }
