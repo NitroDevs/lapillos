@@ -205,13 +205,13 @@ export function ShareJourney({
               </p>
             )}
             {publicLink?.personalText && (
-              <p className="models-note">
+              <p className="hint">
                 It leaves out the text it cites from your own Sources, but the
                 AI’s own words may still say what they said.
               </p>
             )}
             {hasGoal && (
-              <p className="models-note">The journey’s goal shows there too.</p>
+              <p className="hint">The journey’s goal shows there too.</p>
             )}
             <div>
               {publicLink ? (

@@ -102,8 +102,9 @@ When a provider stops because the account is out of credit, the app says so and 
 
 ![What the AI has cost, for the Coffee journey: about 10 cents so far, its dearest topics, by model, and what you asked for this month](screenshots/costs.png)
 
-**Costs**, in the Menu on every page, shows what the AI has cost: on a map, that journey so far, its dearest topics and
-each model's share; and on every page, all journeys today, this month and in all, model by model. With a
+**Costs**, in the Menu on every page (`/costs`), shows what the AI has cost: what you asked for, and for an admin every
+journey, today, this month and in all, model by model. On a map, **Costs of this journey** in the Journey menu shows its
+owner what it has cost so far, its dearest topics and each model's share. With a
 [daily cap](#a-daily-cap), today shows against it, such as "$0.4200 of $1.00". Once a cap is reached, Costs and every open
 topic say whose it is and when writing starts again, by the reader's own clock.
 

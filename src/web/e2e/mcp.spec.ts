@@ -12,8 +12,9 @@ const unique = () => `x${Date.now().toString(36)}`;
 async function openYou(page: Page) {
   await page.goto("/");
   await page.locator(".masthead").getByRole("button", { name: "Menu" }).click();
-  await page.getByRole("button", { name: "You", exact: true }).click();
-  return page.getByRole("dialog", { name: "You" });
+  await page.getByRole("link", { name: "You", exact: true }).click();
+  await expect(page).toHaveURL("/you");
+  return page.getByRole("main");
 }
 
 test("an agent token is made in You, shown once with the command to connect, works on /mcp, and is revoked", async ({
@@ -54,7 +55,10 @@ test("an agent token is made in You, shown once with the command to connect, wor
   expect(listed.status()).toBe(200);
   expect(await listed.text()).toContain("list_journeys");
 
-  await row.getByRole("button", { name: "Revoke" }).click();
+  await row.getByRole("button", { name: "Revoke…" }).click();
+  await row.getByRole("button", { name: "Keep" }).click();
+  await expect(row.getByRole("button", { name: "Revoke…" })).toBeFocused();
+  await row.getByRole("button", { name: "Revoke…" }).click();
   await row
     .getByRole("group", { name: `Revoke ${name}` })
     .getByRole("button", { name: "Revoke" })
@@ -165,15 +169,10 @@ test("what an agent writes is marked as its own, and the owner marks it personal
   await expect(card).toContainText("by Claude Code (claude-opus-5-5)");
 
   // The owner makes the personal part public.
-  await parts
-    .nth(1)
-    .getByRole("button", { name: "Show section on public links" })
-    .click();
+  await parts.nth(1).getByRole("button", { name: "Make public" }).click();
   await expect(parts.nth(1).locator(".personal-mark")).toHaveCount(0);
   await expect(
-    parts
-      .nth(1)
-      .getByRole("button", { name: "Hide section from public links" }),
+    parts.nth(1).getByRole("button", { name: "Make personal" }),
   ).toBeVisible();
 
   // And keeps one Passage of the other part personal, from its note.
@@ -182,11 +181,9 @@ test("what an agent writes is marked as its own, and the owner marks it personal
     .getByRole("button", { name: "Wikipedia passage 1" })
     .click();
   const note = page.getByRole("complementary", { name: "Wikipedia passage 1" });
-  await note.getByRole("button", { name: "Keep it personal" }).click();
+  await note.getByRole("button", { name: "Make personal" }).click();
   await expect(note).toContainText("Personal: a public link shows its title");
-  await expect(
-    note.getByRole("button", { name: "Make it public" }),
-  ).toBeVisible();
+  await expect(note.getByRole("button", { name: "Make public" })).toBeVisible();
 
   await request.delete(`/api/me/agent-tokens/${tokenId}`);
 });
@@ -238,7 +235,10 @@ test("an open journey shows what an agent adds without a reload, and exports for
     timeout: 20_000,
   });
 
-  await page.locator(".masthead").getByRole("button", { name: "Menu" }).click();
+  await page
+    .locator(".masthead")
+    .getByRole("button", { name: "Journey", exact: true })
+    .click();
   const download = page.waitForEvent("download");
   await page
     .locator(".masthead")
@@ -515,8 +515,8 @@ test("a reader can save, revisit and unlink a Diagram without changing the Secti
   );
   await page.goto(`/journeys/${journey.id}`);
   const save = page.getByRole("button", { name: "Save as Asset" });
-  const assets = page.locator("dialog.journey-assets");
-  const close = assets.getByRole("button", { name: "Close dialog" });
+  const assets = page.locator(".journey-assets");
+  const close = page.getByRole("tab", { name: "Read" });
   await expect(save).toHaveCount(2);
   await expect(page.getByText("Older text.")).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("before.png") });
@@ -557,19 +557,18 @@ test("a reader can save, revisit and unlink a Diagram without changing the Secti
       await request.get(`${base}/concepts/${journey.rootId}/versions`)
     ).json(),
   ).toHaveLength(1);
-  await page.getByRole("button", { name: "Show Assets" }).click();
+  // The tab is as it was left, on the Diagram, and the list is one step back.
+  await page.getByRole("tab", { name: /^Assets/ }).click();
+  await assets.getByRole("button", { name: "All Assets" }).click();
   await assets.getByRole("button", { name: /Flowchart from/ }).click();
   await assets.getByRole("button", { name: "Make public" }).click();
   await expect(assets.getByRole("alert")).toContainText("personal Section");
   await close.click();
-  await page
-    .getByRole("button", { name: "Show section on public links" })
-    .click();
+  await page.getByRole("button", { name: "Make public" }).click();
   await expect(
-    page.getByRole("button", { name: "Hide section from public links" }),
+    page.getByRole("button", { name: "Make personal" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Show Assets" }).click();
-  await assets.getByRole("button", { name: /Flowchart from/ }).click();
+  await page.getByRole("tab", { name: /^Assets/ }).click();
   await assets.getByRole("button", { name: "Make public" }).click();
   await expect(
     assets.getByRole("button", { name: "Make personal" }),
@@ -577,15 +576,15 @@ test("a reader can save, revisit and unlink a Diagram without changing the Secti
   const { link } = await (await request.put(`${base}/public`)).json();
   const visitor = await page.context().newPage();
   await visitor.goto(link);
-  await visitor.getByRole("button", { name: "Show Assets" }).click();
-  const publicAssets = visitor.locator("dialog.journey-assets");
+  await visitor.getByRole("tab", { name: /^Assets/ }).click();
+  const publicAssets = visitor.locator(".journey-assets");
   await publicAssets.getByRole("button", { name: /Diagram/ }).click();
   await expect(publicAssets.locator("pre")).toContainText(
     "A[Lava] --> B[Pumice]",
   );
   await expect(publicAssets).not.toContainText("Diagram author");
   await expect(
-    publicAssets.getByRole("button", { name: "Delete diagram…" }),
+    publicAssets.getByRole("button", { name: "Delete…" }),
   ).toHaveCount(0);
   await visitor.close();
   await assets.getByRole("button", { name: `Unlink ${name}` }).click();
@@ -712,7 +711,14 @@ test("automatic extraction follows the writer for new MCP Sections only", async 
     await openYou(page);
     await expect(toggle).toBeChecked();
     expect(await list(writer)).toEqual([]);
+    const reading = await page.context().newPage();
+    await reading.goto(`/journeys/${journeyId}`);
+    const tab = reading.getByRole("tab", { name: /^Assets/ });
+    await expect(tab).toHaveText("Assets");
     await write("During");
+    // The count follows what is written while the journey is open.
+    await expect(tab).toHaveText("Assets1", { timeout: 20_000 });
+    await reading.close();
     const saved = await list(writer);
     expect(saved).toHaveLength(1);
     expect(saved[0]).toMatchObject({

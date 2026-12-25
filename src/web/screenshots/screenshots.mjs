@@ -529,11 +529,11 @@ async function shoot() {
       await settle(page);
       return page;
     };
-    /** Opens the masthead's menu and chooses this. */
-    const choose = async (page, item) => {
-      await page.getByRole("button", { name: "Menu", exact: true }).click();
+    /** Opens one of the masthead's menus and chooses this. */
+    const choose = async (page, menu, item) => {
+      await page.getByRole("button", { name: menu, exact: true }).click();
       await page
-        .locator('ul[aria-label="Menu"]')
+        .locator(`ul[aria-label="${menu}"]`)
         .getByText(item, { exact: true })
         .click();
       await settle(page);
@@ -541,7 +541,7 @@ async function shoot() {
     /** Scrolls the card's text until this is near its top. */
     const scrollTo = (locator, gap) =>
       locator.evaluate((e, gap) => {
-        const text = e.closest(".text");
+        const text = e.closest(".text:not([hidden])");
         text.scrollTop +=
           e.getBoundingClientRect().top -
           text.getBoundingClientRect().top -
@@ -551,7 +551,10 @@ async function shoot() {
     let page = await openJourney(owner, "Coffee");
     await shot(page, "reading");
 
-    await scrollTo(card(page).locator(".text > section").last(), 40);
+    await scrollTo(
+      card(page).locator(".text:not([hidden]) > section").last(),
+      40,
+    );
     await settle(page);
     await shot(page, "question");
 
@@ -580,7 +583,7 @@ async function shoot() {
     await shot(page, "chat");
 
     page = await openJourney(owner, "Coffee");
-    await choose(page, "Share…");
+    await choose(page, "Journey", "Share…");
     // The public link's address, selected as the dialog opens, would show as a block of blue.
     await page.locator("#share-title").click();
     await settle(page);
@@ -588,13 +591,13 @@ async function shoot() {
     await page.keyboard.press("Escape");
     await settle(page);
 
-    await choose(page, "People");
-    await shot(page, "people");
+    await choose(page, "Journey", "Costs of this journey");
+    await shot(page, "costs");
     await page.keyboard.press("Escape");
     await settle(page);
 
-    await choose(page, "Costs");
-    await shot(page, "costs");
+    await choose(page, "Menu", "People");
+    await shot(page, "people");
 
     page = await openJourney(owner, "Magna Carta");
     // The second, as the first is often at the very start of the text.

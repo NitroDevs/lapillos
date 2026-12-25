@@ -1,4 +1,3 @@
-import { JourneyAssets } from "./JourneyAssets";
 import {
   useCallback,
   useEffect,
@@ -15,7 +14,11 @@ import {
   useViewportStore,
   type MiniMapNodeProps,
 } from "@xyflow/react";
-import { StoneActionsContext, type StoneActions } from "./actions";
+import {
+  StoneActionsContext,
+  type CardPanel,
+  type StoneActions,
+} from "./actions";
 import {
   archiveJourney,
   bridgeBetween,
@@ -77,9 +80,9 @@ import {
   type CrossLink,
 } from "./journey";
 import { boundsOf, GHOST, layOut, type Stone } from "./layout";
-import { Costs } from "./Costs";
+import { JourneyCosts } from "./Costs";
 import { Shortcuts } from "./Shortcuts";
-import { Models, type RanOut } from "./Models";
+import { ModelsDialog, type RanOut } from "./Models";
 import { prefersReducedMotion, useSettling } from "./motion";
 import { ReplayBar, useReplay } from "./Replay";
 import { useJourneyFiles } from "./journeyFiles";
@@ -95,6 +98,9 @@ const NO_BRIDGES: BridgeView[] = [];
 /** How long each stone of a new Bridge takes to appear after the one before. */
 const HOP_PACE = 560;
 const ignoreJourney = () => {};
+let openings = 0;
+/** Tells one opening of the card's Assets from the next. */
+const opening = () => ++openings;
 /** Says under an export which files it can't hold, if any. */
 const withoutFiles = (missing: JourneyAsset[] | null) =>
   !missing
@@ -111,9 +117,35 @@ const CHAT_WIDTH = 400;
 let aside = 0;
 /** The width the map has to show the card in, beside the Chat panel when it is open. */
 const mapWidth = () => innerWidth - aside;
+/** The open card is as tall as the window, by the reader’s choice. */
+let full = false;
+const TALL_KEY = "lapillos.tallCard";
+const wasTall = () => {
+  try {
+    return localStorage.getItem(TALL_KEY) === "true";
+  } catch {
+    return false;
+  }
+};
+const keepTall = (tall: boolean) => {
+  try {
+    localStorage.setItem(TALL_KEY, String(tall));
+  } catch {
+    // Storage can be disabled. It then lasts until the page is left.
+  }
+};
 /** Space left above and below the card, so that the topics beside the open one stay in sight. */
 const margins = () =>
-  isSmall() ? { top: 48, bottom: 70 } : { top: 70, bottom: 74 };
+  isSmall()
+    ? { top: 48, bottom: 70 }
+    : full
+      ? {
+          top: (mapWidth() - cardWidth().w) / 2 < MASTHEAD_ROOM ? 62 : 14,
+          bottom: 14,
+        }
+      : { top: 62, bottom: 70 };
+/** At full height the card still leaves the masthead in sight, unless it is clear of it on both sides. */
+const MASTHEAD_ROOM = 320;
 /** The furthest out the map still reads on a small screen, which shows a part of it rather than all of it. */
 const SMALL_MAP_ZOOM = 0.5;
 /** How much more room the Replay's controls take than the toolbar they stand in for. */
@@ -139,7 +171,11 @@ const cardSize = () => {
     : {
         small: false,
         ...cardWidth(),
-        h: Math.round(Math.max(380, Math.min(800, room))),
+        // Shorter than the window by default, so that full height is worth having.
+        h: Math.max(
+          380,
+          full ? room : Math.min(room, Math.round(innerHeight * 0.84), 1000),
+        ),
       };
 };
 /** On a narrow map the card gives up width, and the stones beside it come closer, so that they stay in sight. */
@@ -167,8 +203,6 @@ interface CanvasProps {
   /** The Concept to open at. Otherwise the journey opens where the reader left off. */
   startAt?: string | null;
   onLeave: () => void;
-  /** Goes to the start page, for another journey. */
-  onNew: () => void;
   /** Called once the journey has been deleted. */
   onDeleted: () => void;
   /** Opens another journey at one of its Concepts. A public link has none to open. */
@@ -187,7 +221,6 @@ function JourneyMap({
   saved,
   startAt,
   onLeave,
-  onNew,
   onDeleted,
   onOpenJourney = ignoreJourney,
 }: CanvasProps) {
@@ -206,14 +239,17 @@ function JourneyMap({
   const [goal, setGoal] = useState(saved.goal ?? null);
   const [changingGoal, setChangingGoal] = useState(false);
   const [staleDiagram, setStaleDiagram] = useState<string | null>(null);
-  const [gallery, setGallery] = useState<{
-    conceptId: string;
-    savedId?: string;
-  } | null>(null);
-  const files = useJourneyFiles(saved.id, isPublic);
+  const [panel, setPanel] = useState<CardPanel | null>(null);
+  const usesSources =
+    (saved.sources?.length ?? 0) > 0 || saved.useWikipedia || !!saved.useZotero;
+  const {
+    assets,
+    missing: missingFiles,
+    look: lookForAssets,
+  } = useJourneyFiles(saved.id, saved.publicToken);
   // Someone else's personal Assets are in no export the reader can make, nor in one for a repository.
   const missingPublic =
-    files.missing && files.missing.filter((a) => a.visibility === "public");
+    missingFiles && missingFiles.filter((a) => a.visibility === "public");
   /** The Concept whose deletion is being asked about. */
   const [deletingId, setDeletingId] = useState<string | null>(null);
   /** The topic a journey of the reader's own is being started from. */
@@ -250,8 +286,9 @@ function JourneyMap({
   const canEdit = access !== "read" && !lockedByOther;
   // Says before the reader asks for writing whether a Daily cap has been reached. Without an answer, asking still says so.
   useEffect(() => {
-    if (canEdit && !isPublic) fetchMyCosts().catch(console.warn);
-  }, [canEdit, isPublic]);
+    // Someone who may only read can still chat, which counts too.
+    if (!isPublic) fetchMyCosts().catch(console.warn);
+  }, [isPublic]);
   const {
     journey,
     explore,
@@ -272,8 +309,18 @@ function JourneyMap({
     (view) => {
       setLooseTopics(view.looseTopics ?? NO_LOOSE_TOPICS);
       setBridges(view.bridges ?? NO_BRIDGES);
+      lookForAssets();
     },
   );
+  // Writing may keep its Diagrams as Assets as it ends.
+  const writing = Object.values(journey.concepts).filter(
+    (c) => c.status === "Loading" || c.busy || c.writing,
+  ).length;
+  const wasWriting = useRef(0);
+  useEffect(() => {
+    if (writing < wasWriting.current) lookForAssets();
+    wasWriting.current = writing;
+  }, [writing, lookForAssets]);
   const flow = useReactFlow();
   const zoom = useViewportStore((s) => s.transform[2]);
 
@@ -316,6 +363,7 @@ function JourneyMap({
   const [showCrossLinks, setShowCrossLinks] = useState(true);
   const [showAge, setShowAge] = useState(false);
   const [card, setCard] = useState(cardSize);
+  const [tall, setTall] = useState(wasTall);
   const [cameraMove, setCameraMove] = useState({
     to: "card" as "card" | "map",
     count: 0,
@@ -403,6 +451,16 @@ function JourneyMap({
   );
 
   // ---- Camera -------------------------------------------------------------------------------------
+
+  // Before the camera moves, which aims for the middle of the room there is.
+  const fullHeight = isOpen && tall;
+  useLayoutEffect(() => {
+    full = fullHeight;
+    setCard(cardSize());
+    return () => {
+      full = false;
+    };
+  }, [fullHeight]);
 
   const moveCamera = useCallback(
     (to: "card" | "map") => setCameraMove((m) => ({ to, count: m.count + 1 })),
@@ -519,6 +577,7 @@ function JourneyMap({
     setActiveId(id);
     setCursor(id);
     setPointedLink(null);
+    setPanel(null);
     setIsOpen(true);
     moveCamera("card");
   };
@@ -1085,14 +1144,40 @@ function JourneyMap({
       handlers.current.open(topic.id);
     return true;
   };
-  const handlers = useRef({ open, openAsTopic, openHighlight, showWholeMap });
-  handlers.current = { open, openAsTopic, openHighlight, showWholeMap };
+  const allConcepts = () => Object.values(concepts);
+  const handlers = useRef({
+    open,
+    openAsTopic,
+    openHighlight,
+    showWholeMap,
+    allConcepts,
+  });
+  handlers.current = {
+    open,
+    openAsTopic,
+    openHighlight,
+    showWholeMap,
+    allConcepts,
+  };
   const litBridgeId =
     concepts[hoverId ?? cursorId]?.bridgeId ?? barBridgeId ?? null;
   const actions = useMemo<StoneActions>(
     () => ({
       journeyId: saved.id,
-      pdfs: files.pdfs,
+      publicToken: saved.publicToken,
+      assets,
+      assetsChanged: lookForAssets,
+      allConcepts: () => handlers.current.allConcepts(),
+      panel,
+      showPanel: (conceptId, tab) =>
+        setPanel(tab === "read" ? null : { conceptId, tab }),
+      usesSources,
+      tall: card.small ? undefined : tall,
+      toggleTall: () => {
+        setTall(!tall);
+        keepTall(!tall);
+        moveCamera("card");
+      },
       canEdit,
       isPublic,
       isOwner: isOwner && !isPublic && !lockedByOther,
@@ -1106,7 +1191,6 @@ function JourneyMap({
       },
       staleDiagram,
       dismissStaleDiagram: () => setStaleDiagram(null),
-      showAssets: (conceptId) => setGallery({ conceptId }),
       removePage: async (conceptId, pageId) => {
         await removePage(saved.id, conceptId, pageId);
         await catchUp();
@@ -1115,7 +1199,13 @@ function JourneyMap({
         setStaleDiagram(null);
         try {
           const asset = await journeyAssets(saved.id).extract(occurrence);
-          setGallery({ conceptId, savedId: asset.id });
+          setPanel({
+            conceptId,
+            tab: "assets",
+            savedId: asset.id,
+            opened: opening(),
+          });
+          lookForAssets();
         } catch (error) {
           if (
             error instanceof RefusedError &&
@@ -1178,7 +1268,14 @@ function JourneyMap({
     }),
     [
       ask,
-      files.pdfs,
+      saved.publicToken,
+      assets,
+      lookForAssets,
+      usesSources,
+      panel,
+      tall,
+      card.small,
+      moveCamera,
       staleDiagram,
       canEdit,
       catchUp,
@@ -1275,6 +1372,8 @@ function JourneyMap({
         data-chatting={besidePanel || undefined}
         data-small={card.small || undefined}
         data-narrow={card.narrow || undefined}
+        // Away from the text, the toolbar has the way back to it.
+        data-full={(fullHeight && !card.small && !strayed) || undefined}
         style={
           {
             "--zoom": zoom,
@@ -1372,7 +1471,7 @@ function JourneyMap({
         ) : (
           <Masthead
             onHome={onLeave}
-            onMenu={files.look}
+            onMenu={lookForAssets}
             note={
               isOwner
                 ? sharing === "private"
@@ -1380,101 +1479,121 @@ function JourneyMap({
                   : `Shared with everyone${sharing === "read" ? " to read" : " to add to"}`
                 : `${ownerName(saved.owner)}’s journey${canEdit ? ", shared to add to" : ", shared to read"}`
             }
-            items={[
-              { label: "New journey", onSelect: onNew },
-              ...(isPublic
-                ? []
-                : [
-                    {
-                      label: "Journey overview",
-                      title:
-                        "How it began and was set up, what it has become, and how you have read it",
-                      onSelect: () => setShowingOverview(true),
-                    },
-                  ]),
-              ...(isOwner
-                ? [
-                    { label: "Share…", onSelect: () => setShowingShare(true) },
-                    ...(lockedByOther
-                      ? []
-                      : [
-                          {
-                            label: goal ? "Change goal" : "Set goal",
-                            onSelect: () => setChangingGoal(true),
-                          },
-                        ]),
-                    archived
-                      ? {
-                          label: "Bring back",
-                          title: "Put it in the library's main list again",
-                          onSelect: () => void archive(false),
-                        }
-                      : {
-                          label: "Archive journey",
-                          title:
-                            "Take it out of the library's main list. Nothing in it changes.",
-                          onSelect: () => void archive(true),
-                        },
-                  ]
-                : []),
-              ...(canLock && !lock
-                ? [
-                    {
-                      label: "Lock for editing",
-                      title:
-                        "Only you can change it until you unlock it. It unlocks by itself after 12 hours without a change.",
-                      onSelect: () => void takeLock(),
-                    },
-                  ]
-                : []),
-              ...(holdsLock
-                ? [{ label: "Unlock", onSelect: () => void letGo() }]
-                : lockedByOther && isOwner
+            onShortcuts={() => setShowingShortcuts(true)}
+            journey={{
+              name: concepts[journey.rootId].name,
+              items: [
+                {
+                  label: "Journey overview",
+                  title:
+                    "How it began and was set up, what it has become, and how you have read it",
+                  onSelect: () => setShowingOverview(true),
+                },
+                ...(assets.length > 0
                   ? [
                       {
-                        label: "Unlock…",
-                        onSelect: () => setConfirmingUnlock(true),
+                        label: `Assets (${assets.length})`,
+                        onSelect: () => {
+                          const id =
+                            active.status === "Reading"
+                              ? active.id
+                              : journey.rootId;
+                          show(id);
+                          setPanel({
+                            conceptId: id,
+                            tab: "assets",
+                            whole: true,
+                            opened: opening(),
+                          });
+                        },
                       },
                     ]
                   : []),
-              {
-                label: "Export journey",
-                download: exportUrl(journey.id),
-                note: withoutFiles(isOwner ? files.missing : missingPublic),
-                title: isOwner
-                  ? "Download it all, text and sources included, as one JSON file"
-                  : "Download it as one JSON file, without the owner's own Sources' text",
-              },
-              {
-                label: "Export for a repository",
-                download: `${exportUrl(journey.id)}?for=repository`,
-                note: withoutFiles(missingPublic),
-                title:
-                  "A file to commit beside the code: no personal text, and nothing about who read it",
-              },
-              {
-                label: "AI models",
-                onSelect: () => setModels(true),
-                adminOnly: true,
-              },
-              {
-                label: "Costs",
-                onSelect: () => setShowingCosts(true),
-              },
-              {
-                label: "Keyboard shortcuts",
-                onSelect: () => setShowingShortcuts(true),
-              },
-              ...(isOwner
-                ? [
-                    {
-                      label: "Delete journey",
-                      onSelect: () => setConfirmingDelete(true),
-                      danger: true,
-                    },
-                  ]
-                : []),
-            ]}
+                ...(isOwner
+                  ? [
+                      {
+                        label: "Share…",
+                        onSelect: () => setShowingShare(true),
+                      },
+                      ...(lockedByOther
+                        ? []
+                        : [
+                            {
+                              label: goal ? "Change goal…" : "Set goal…",
+                              onSelect: () => setChangingGoal(true),
+                            },
+                          ]),
+                    ]
+                  : []),
+                ...(canLock && !lock
+                  ? [
+                      {
+                        label: "Lock for editing",
+                        title:
+                          "Only you can change it until you unlock it. It unlocks by itself after 12 hours without a change.",
+                        onSelect: () => void takeLock(),
+                      },
+                    ]
+                  : []),
+                ...(holdsLock
+                  ? [{ label: "Unlock", onSelect: () => void letGo() }]
+                  : lockedByOther && isOwner
+                    ? [
+                        {
+                          label: "Unlock…",
+                          onSelect: () => setConfirmingUnlock(true),
+                        },
+                      ]
+                    : []),
+                // Only its owner sees what a journey has cost.
+                ...(isOwner
+                  ? [
+                      {
+                        label: "Costs of this journey",
+                        onSelect: () => setShowingCosts(true),
+                      },
+                    ]
+                  : []),
+                {
+                  label: "Export journey",
+                  apart: true,
+                  download: exportUrl(journey.id),
+                  note: withoutFiles(isOwner ? missingFiles : missingPublic),
+                  title: isOwner
+                    ? "Download it all, text and sources included, as one JSON file"
+                    : "Download it as one JSON file, without the owner's own Sources' text",
+                },
+                {
+                  label: "Export for a repository",
+                  download: `${exportUrl(journey.id)}?for=repository`,
+                  note: withoutFiles(missingPublic),
+                  title:
+                    "A file to commit beside the code: no personal text, and nothing about who read it",
+                },
+                ...(isOwner
+                  ? [
+                      archived
+                        ? {
+                            label: "Bring back",
+                            title: "Put it in the library's main list again",
+                            onSelect: () => void archive(false),
+                          }
+                        : {
+                            label: "Archive journey",
+                            title:
+                              "Take it out of the library's main list. Nothing in it changes.",
+                            onSelect: () => void archive(true),
+                          },
+                      {
+                        label: "Delete journey…",
+                        onSelect: () => setConfirmingDelete(true),
+                        danger: true,
+                        apart: true,
+                      },
+                    ]
+                  : []),
+              ],
+            }}
           >
             {isOwner && (archived || archiveError) && (
               <p className="journey-note archived-note">
@@ -1553,20 +1672,6 @@ function JourneyMap({
             onClose={() => setStartingFromId(null)}
           />
         )}
-        {gallery && concepts[gallery.conceptId] && (
-          <JourneyAssets
-            key={gallery.savedId ?? gallery.conceptId}
-            journeyId={saved.id}
-            publicToken={saved.publicToken}
-            concept={concepts[gallery.conceptId]}
-            savedId={gallery.savedId}
-            concepts={Object.values(concepts)}
-            onClose={() => {
-              setGallery(null);
-              files.look();
-            }}
-          />
-        )}
         {deletingId && concepts[deletingId] && (
           <DeleteConcept
             journeyId={journey.id}
@@ -1600,22 +1705,15 @@ function JourneyMap({
           />
         )}
         {showingCosts && (
-          <Costs
+          <JourneyCosts
+            id={journey.id}
+            name={concepts[journey.rootId].name}
+            nameOf={(id) => concepts[id]?.name}
             onClose={() => setShowingCosts(false)}
-            // Only its owner sees what a journey has cost.
-            journey={
-              isOwner
-                ? {
-                    id: journey.id,
-                    name: concepts[journey.rootId].name,
-                    nameOf: (id) => concepts[id]?.name,
-                  }
-                : null
-            }
           />
         )}
         {models && (
-          <Models
+          <ModelsDialog
             ranOut={models === true ? null : models}
             onClose={() => setModels(null)}
             // A Concept that never got its text can be written again as it was asked for. Other requests are asked again
@@ -1645,11 +1743,7 @@ function JourneyMap({
           <ChatPanel
             journeyId={journey.id}
             concept={active}
-            hasSources={
-              (saved.sources?.length ?? 0) > 0 ||
-              saved.useWikipedia ||
-              !!saved.useZotero
-            }
+            hasSources={usesSources}
             canAdd={canEdit}
             onAdded={async () => {
               await catchUp();
@@ -1667,9 +1761,16 @@ function JourneyMap({
             onAddedPage={async () => {
               await catchUp();
             }}
-            onShowAsset={(savedId) =>
-              setGallery({ conceptId: active.id, savedId })
-            }
+            onShowAsset={(savedId) => {
+              if (!isOpen) show(active.id);
+              setPanel({
+                conceptId: active.id,
+                tab: "assets",
+                savedId,
+                opened: opening(),
+              });
+              lookForAssets();
+            }}
             onKeptLoose={(loose) =>
               setLooseTopics((all) =>
                 all.some((l) => l.id === loose.id) ? all : [...all, loose],
@@ -1784,7 +1885,8 @@ function JourneyMap({
           <button
             onClick={back}
             disabled={!previousConcept}
-            title="Backspace"
+            data-tip="Back to the Concept read before"
+            data-key="Backspace"
             aria-keyshortcuts="Backspace"
           >
             {/* A small screen's toolbar has no room for the name once the map is showing. */}
@@ -1803,7 +1905,8 @@ function JourneyMap({
             (isOpen || !card.small) && (
               <button
                 onClick={showWholeMap}
-                title="F or Escape"
+                data-tip="Show the whole map"
+                data-key="F"
                 aria-keyshortcuts="F"
               >
                 {card.small ? "Map" : "Whole map"}
@@ -1813,7 +1916,7 @@ function JourneyMap({
           {!isOpen && canReplay && (
             <button
               onClick={() => void startReplay()}
-              title="See how this map grew"
+              data-tip="See how this map grew"
             >
               Replay
             </button>
@@ -1825,7 +1928,7 @@ function JourneyMap({
                 setChatting(false);
                 setBuilding((on) => !on);
               }}
-              title="Find a way from the map to a topic that isn't on it"
+              data-tip="Find a way from the map to a topic that isn't on it"
             >
               Build a bridge
               {looseTopics.length > 0 && (
@@ -1833,7 +1936,7 @@ function JourneyMap({
               )}
             </button>
           )}
-          <label title="C">
+          <label data-tip="Show or hide Cross-links" data-key="C">
             <input
               type="checkbox"
               aria-keyshortcuts="C"
@@ -1842,7 +1945,10 @@ function JourneyMap({
             />
             Cross-links{crossLinks.length > 0 && ` (${crossLinks.length})`}
           </label>
-          <label title="A. Shows how long ago each Concept was explored">
+          <label
+            data-tip="Show how long ago each Concept was explored"
+            data-key="A"
+          >
             <input
               type="checkbox"
               aria-keyshortcuts="A"
@@ -1907,7 +2013,7 @@ function useCardLinks(
 /** The journey's goal, quietly, under the masthead. */
 function GoalLine({ goal }: { goal: string }) {
   return (
-    <p className="journey-note goal-line" title={goal}>
+    <p className="journey-note goal-line" data-tip={goal}>
       Goal: {goal}
     </p>
   );
