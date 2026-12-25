@@ -12,12 +12,12 @@ async function openBackup(page: Page) {
   return page.getByRole("dialog", { name: "Database backup" });
 }
 
-test("an admin downloads a compressed backup of the whole database, told it holds private journeys", async ({
+test("an admin downloads a backup of the whole database, told it holds private journeys", async ({
   page,
 }) => {
   const backup = await openBackup(page);
   await expect(backup.getByText(/private ones too/)).toBeVisible();
-  await expect(backup.getByText("restore.db.gz")).toBeVisible();
+  await expect(backup.getByText("restore.tar")).toBeVisible();
 
   const downloading = page.waitForEvent("download");
   await backup
@@ -26,11 +26,11 @@ test("an admin downloads a compressed backup of the whole database, told it hold
   const download = await downloading;
 
   expect(download.suggestedFilename()).toMatch(
-    /^lapillos-e2e-\d+-v\d+-\d{8}-\d{6}Z\.db\.gz$/,
+    /^lapillos-e2e-\d+-v\d+-\d{8}-\d{6}Z\.tar$/,
   );
   const file = await readFile(await download.path());
-  // gzip's own first two bytes.
-  expect([...file.subarray(0, 2)]).toEqual([0x1f, 0x8b]);
+  // The database is the first file in it.
+  expect(file.subarray(0, 14).toString()).toBe("lapillos.db.gz");
   await expect(backup.getByRole("status")).toContainText(
     download.suggestedFilename(),
   );

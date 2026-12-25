@@ -109,7 +109,7 @@ In the web app:
 Menu, beside the mark at the top left of every page, holds what can be done from there. AI models and Costs are on every
 page, and New journey on the library and the map. With sign-in on, You and Sign out are on every page too, and People
 for an admin (see [People and signing in](#people-and-signing-in)). An admin, or the owner with sign-in off, also has
-Database backup, which downloads a copy of the whole database (see [Copies of the database](backups.md)). On the map it also holds what acts on the whole
+Database backup, which downloads the whole database and its journeys' images and PDFs (see [Copies of the database](backups.md)). On the map it also holds what acts on the whole
 journey:
 
 - **Share…**, for the owner, shares it with everyone, and turns its public link on or off. See
@@ -345,7 +345,8 @@ On a public link, **Show Assets** shows only public Assets associated with Conce
   request says how many, as the reader was told: otherwise it is refused, with the Concepts it supports.
 - **Exports** carry each Asset the export may hold, with its file in base64 and the Concepts it supports, and an import
   takes each again only if it is an image or PDF the server would take itself, of the kind the file says. An Asset whose file is missing from the server,
-  as after putting back the database alone, goes in with `data` null, and an import leaves it out. The MCP server's `export_journey` gives
+  as after putting back the database alone, says `fileMissing` in the app's answers. It goes in the export by its title with
+  `data` null, and an import leaves it out and names it in its answer, under `assetsLeftOut`. The MCP server's `export_journey` gives
   the same file with `withFiles`, and otherwise names each image and PDF by a `reference`, which an import follows only
   where the Person may read it. [Who sees, copies, exports and imports an Asset](asset-rules.md) has the rules, with examples.
 
@@ -382,6 +383,8 @@ An Asset, as each answers it:
   "url": "/api/journeys/…/assets/0193f6c2-…/file"
 }
 ```
+
+One whose file is missing from the server also has `"fileMissing": true`, in the list and on its own.
 
 ### Document Assets
 

@@ -210,7 +210,8 @@ public static class AgentTools
         "A whole journey as one file, in the shape get_schema gives, with its Assets: each Diagram whole, and each image or " +
         "PDF as a reference whose bytes get_asset gives, which only this server can follow. withFiles puts the bytes in the " +
         "file instead, as the app's export does, to keep, edit or import anywhere: up to 20 MB, so ask for it only to save " +
-        "it. Personal Assets only for the journey's owner through a token that includes personal text. forRepository gives " +
+        "it. One whose file is missing from the server is there by its title, with neither reference nor data, and an import " +
+        "leaves it out. Personal Assets only for the journey's owner through a token that includes personal text. forRepository gives " +
         "a file to commit with code as name.lapillos.json: public Assets with their bytes, in a stable order, without " +
         "personal text or who read it. A file larger than an import takes is refused, never cut short.")]
     public static async Task<CallToolResult> ExportJourney(
@@ -260,7 +261,8 @@ public static class AgentTools
     [McpServerTool(Name = "import_journey", Destructive = false)]
     [Description(
         "Makes a new journey of the Person's from a whole journey file, as Import in the app does. Every problem is " +
-        "reported with where it is.")]
+        "reported with where it is. assetsLeftOut in the answer names the images and PDFs whose files were already missing " +
+        "where the journey was exported, which the new journey is without.")]
     public static async Task<CallToolResult> ImportJourney(
         IHttpContextAccessor accessor, JourneyWriter writer, SourceRegistry sources, SourceAccess access, AssetStore store,
         [Description("The journey file, as get_schema describes it.")] JsonElement journey, CancellationToken ct = default)
@@ -277,13 +279,16 @@ public static class AgentTools
         try
         {
             var grant = access.For(me.Person);
+            var export = JourneyImport.Read(file);
             var (made, lastRead) = JourneyImport.Build(
-                JourneyImport.Read(file), me.Person.Id, DateTime.UtcNow, [.. sources.All.Select(s => s.Manifest.Id).Where(grant.MayUse)],
+                export, me.Person.Id, DateTime.UtcNow, [.. sources.All.Select(s => s.Manifest.Id).Where(grant.MayUse)],
                 JourneyImport.MayLink(sources), agent: me.Name);
             // An image or PDF named by reference is read where it is kept, as get_asset would give it to this token.
             await JourneyImport.ReadReferencedAsync(made, Db(http), store, me.Person.Id, me.IncludesPersonal, ct);
             await writer.ImportAsync(made, lastRead);
-            return Answer(View.Of(made, me.Person, new OwnerView(me.Person.Id, me.Person.Name)), JourneyEndpoints.Json);
+            return Answer(
+                View.Of(made, me.Person, new OwnerView(me.Person.Id, me.Person.Name)) with { AssetsLeftOut = JourneyImport.LeftOut(export) },
+                JourneyEndpoints.Json);
         }
         catch (ImportException e)
         {

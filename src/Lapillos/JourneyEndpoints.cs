@@ -76,6 +76,10 @@ public record HighlightRequest(string? Highlight, int Section, int Start);
 /// The tray: Loose topics no Concept points at yet, oldest first. Empty for a Person who may only read the journey.
 /// </param>
 /// <param name="Bridges">Every Bridge on the map, oldest first.</param>
+/// <param name="AssetsLeftOut">
+/// In the answer to an import only: the titles of the images and PDFs left out, as their files were already missing where
+/// the journey was exported. Empty when none was.
+/// </param>
 public record JourneyView(
     Guid Id, string RootId, string? LastReadId, bool UseWikipedia,
     IEnumerable<ConceptView> Concepts, IEnumerable<CrossLinkView> CrossLinks, bool UseZotero = false, string? Reader = null,
@@ -83,7 +87,8 @@ public record JourneyView(
     [property: JsonConverter(typeof(CamelCaseEnum<JourneyAccess>))] JourneyAccess Access = JourneyAccess.Owner,
     [property: JsonConverter(typeof(CamelCaseEnum<Sharing>))] Sharing Sharing = Sharing.Private, PublicLinkView? PublicLink = null,
     DateTime? ArchivedAt = null, string? Goal = null, JourneyLockView? Lock = null, IReadOnlyList<JourneyLinkView>? Journeys = null,
-    IReadOnlyList<LooseTopicView>? LooseTopics = null, IReadOnlyList<BridgeView>? Bridges = null, DateTime? UpdatedAt = null);
+    IReadOnlyList<LooseTopicView>? LooseTopics = null, IReadOnlyList<BridgeView>? Bridges = null, DateTime? UpdatedAt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? AssetsLeftOut = null);
 /// <param name="Writing">True until everything asked for has been written and saved, Related Topics included.</param>
 /// <param name="Reader">The reader who thought of it, when one was named.</param>
 /// <param name="ReaderId">The Person who thought of it. Empty for the AI's, and in a journey imported from a file.</param>

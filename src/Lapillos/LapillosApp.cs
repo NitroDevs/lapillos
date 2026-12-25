@@ -47,7 +47,9 @@ public static class LapillosApp
         builder.Services.TryAddSingleton(DatabaseUpgrades.BuiltIn);
         builder.Services.AddSingleton<DatabaseGate>();
         builder.Services.AddSingleton<DatabaseCopy>();
+        builder.Services.AddSingleton<BackupArchive>();
         builder.Services.AddOffsiteBackup(builder.Configuration.BackupSettings());
+        builder.Services.AddHostedService<AssetFileCheck>();
         builder.Services.AddSingleton(new ModelChoiceFile(Path.ChangeExtension(databasePath, ".model-choice.json")));
         builder.Services.AddDbContext<LapillosDb>(o =>
             o.UseSqlite(new SqliteConnectionStringBuilder { DataSource = databasePath }.ToString()));
@@ -84,7 +86,7 @@ public static class LapillosApp
         app.UseSignIn();
         app.UseMcpServer();
         app.MapDatabase();
-        app.MapDatabaseBackup();
+        app.MapBackup();
         app.MapSignIn();
         app.MapPeople();
         app.MapJourneys();

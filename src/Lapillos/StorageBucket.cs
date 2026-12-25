@@ -9,8 +9,8 @@ namespace Lapillos;
 public record StoredFile(string Key, long Size, DateTimeOffset LastModified);
 
 /// <summary>
-/// A bucket of S3-compatible storage, such as Cloudflare R2: just enough of its API to put a file, list files and delete
-/// one. Addressed path-style, <c>endpoint/bucket/key</c>, and signed with AWS Signature Version 4, so that no AWS
+/// A bucket of S3-compatible storage, such as Cloudflare R2: just enough of its API to put a file, get one, list files and
+/// delete one. Addressed path-style, <c>endpoint/bucket/key</c>, and signed with AWS Signature Version 4, so that no AWS
 /// package is needed.
 /// </summary>
 public sealed class StorageBucket(HttpClient http, Uri endpoint, string bucket, string region, string accessKeyId, string secretAccessKey, TimeProvider time)
@@ -34,6 +34,19 @@ public sealed class StorageBucket(HttpClient http, Uri endpoint, string bucket, 
         content.Headers.ContentLength = file.Length;
         using var response = await SendAsync(HttpMethod.Put, ObjectPath(key), [], hash, content, ct);
         await EnsureAsync(response, $"put {key}", ct);
+    }
+
+    /// <summary>A small file, read whole, or nothing when the bucket has none under <paramref name="key"/>.</summary>
+    public async Task<byte[]?> GetAsync(string key, CancellationToken ct)
+    {
+        using var response = await SendAsync(HttpMethod.Get, ObjectPath(key), [], EmptyHash, null, ct);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        await EnsureAsync(response, $"get {key}", ct);
+        return await response.Content.ReadAsByteArrayAsync(ct);
     }
 
     /// <summary>Every file whose key starts with <paramref name="prefix"/>, a page of 1000 at a time.</summary>
