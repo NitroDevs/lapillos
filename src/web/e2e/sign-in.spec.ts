@@ -451,7 +451,7 @@ test("a reader who has reached their daily cap is told so before asking, and in 
   const midnight = new Date();
   midnight.setUTCHours(24, 0, 0, 0);
   const said =
-    /^You've reached your daily cap for AI writing\. You can write again (today|tomorrow) at \d/;
+    /^You've reached your daily cap for AI writing\. You can write again at \d/;
   await page.goto("/");
   await page.getByLabel("What are you curious about?").fill("Basalt");
   await page.getByRole("button", { name: "Explore", exact: true }).click();
@@ -531,7 +531,6 @@ test("what is said of a daily cap goes once writing starts again", async ({
   await expect(card.getByRole("alert")).toContainText(
     "You can write again now.",
   );
-  await expect(card.getByRole("alert")).not.toContainText("tomorrow");
 });
 
 test("writing turned away says whose limit it reached", async ({ page }) => {
