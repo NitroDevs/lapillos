@@ -413,7 +413,13 @@ export type RefreshEvent =
   | { type: "text"; chunk: string }
   | { type: "asset"; asset: AssetView }
   | { type: "rewritten"; section: number }
-  | { type: "refreshed"; version: number; writtenAt: string };
+  | {
+      type: "refreshed";
+      version: number;
+      writtenAt: string;
+      /** The Concept's new summary, or null when it is as it was. */
+      summary: string | null;
+    };
 
 /** Who wrote some of a Version's Sections. */
 export interface WriterView {

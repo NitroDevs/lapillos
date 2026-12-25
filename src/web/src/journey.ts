@@ -508,7 +508,10 @@ export function useJourney(
           if (event.type === "rewriting")
             patch(id, () => ({ rewriting: { part: event.section, of } }));
           else if (event.type === "refreshed")
-            patch(id, () => ({ version: event.version }));
+            patch(id, (c) => ({
+              version: event.version,
+              summary: event.summary ?? c.summary,
+            }));
         }
         listening.delete(id);
         await loadText(id);

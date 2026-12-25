@@ -823,6 +823,7 @@ public partial class JourneyWriter(
             }
 
             int version = 0;
+            string? summary = null;
             var refreshedAt = DateTime.UtcNow;
             List<Section> fresh = [];
             if (await ChangeAsync(journeyId, personId, conceptId, async (db, journey, concept) =>
@@ -833,9 +834,10 @@ public partial class JourneyWriter(
             }))
             {
                 await KeepWrittenDiagramsAsync(journeyId, personId, [.. fresh.Select(s => s.Id)]);
+                summary = await SummarizeAsync(journeyId, personId, conceptId, basis, fresh, writer);
             }
             last = version > 0
-                ? new RefreshedEvent(version, refreshedAt)
+                ? new RefreshedEvent(version, refreshedAt, summary)
                 : new FailedEvent("This Concept changed while it was being written afresh, so the new text wasn't kept.");
         }
         catch (Exception e)
@@ -852,6 +854,41 @@ public partial class JourneyWriter(
         }
 
         events.Complete();
+    }
+
+    /// <summary>
+    /// Says again in one line what a Concept is, once its text is written afresh and saved, as the line it had may no
+    /// longer be true, such as after a page was added that the text now draws on. The line shows on public links, so it is
+    /// written only from Sections that do, and stays as it was when there are none, or when writing it fails.
+    /// </summary>
+    /// <returns>The new line, or null when it is as it was.</returns>
+    private async Task<string?> SummarizeAsync(
+        Guid journeyId, Guid personId, int conceptId, ConceptRequest basis, List<Section> fresh, ILanguageModel writer)
+    {
+        string text = string.Join("\n\n", fresh
+            .Where(s => s.Visibility != Visibility.Personal && !s.Passages.Any(p => p.KeptBack()))
+            .Select(s => s.Text));
+        if (text.Length == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var limit = new CancellationTokenSource(TimeLimit);
+            if (await ConceptGenerator.SummaryAsync(writer, basis, text, limit.Token) is not { } summary)
+            {
+                return null;
+            }
+
+            return await ChangeAsync(journeyId, personId, conceptId, (_, concept) => concept.Summary = summary) ? summary : null;
+        }
+        catch (Exception e)
+        {
+            // The new text is saved, and is worth more than its line on the map.
+            log.LogError(e, "A Concept's summary couldn't be written again after its text was");
+            return null;
+        }
     }
 
     public enum Restored { NotFound, Busy, Done }

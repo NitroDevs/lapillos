@@ -165,6 +165,10 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
         {
             return BridgeBetweenJson(input);
         }
+        if (input.Contains("Text written afresh:"))
+        {
+            return JsonSerializer.Serialize(new { summary = $"A scripted summary of {concept}, written afresh." }, JsonSerializerOptions.Web);
+        }
         if (input.Contains("Name the one topic"))
         {
             return JsonSerializer.Serialize(

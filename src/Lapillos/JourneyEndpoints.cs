@@ -198,7 +198,8 @@ public record RewrittenEvent(
     IReadOnlyList<SectionSource>? Sources = null, IReadOnlyList<AssetView>? Media = null) : JourneyEvent;
 /// <summary>The new text is saved, and is the Concept's text now. The text it replaced is kept as an earlier Version.</summary>
 /// <param name="Version">The new text's Version.</param>
-public record RefreshedEvent(int Version, DateTime WrittenAt) : JourneyEvent;
+/// <param name="Summary">The Concept's new summary, or null when it is as it was.</param>
+public record RefreshedEvent(int Version, DateTime WrittenAt, string? Summary = null) : JourneyEvent;
 /// <summary>What making a Bridge is doing now, in words for the reader.</summary>
 /// <param name="Spent">What the Bridge has cost so far, in US dollars, by the prices set. Calls with no price count as nothing.</param>
 public record BridgeStepEvent(string Text, decimal Spent = 0) : JourneyEvent;

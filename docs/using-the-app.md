@@ -246,13 +246,15 @@ may be worth writing again.
 
 A Concept explored a while ago, or with another model or other Sources, can be written again with what is known now.
 **Write afresh**, below an explored Concept's text, rewrites it with the model chosen now and the Sources the journey
-uses, Section by Section, keeping each heading and question as it was. Its map, summary, topics and Cross-links stay as
-they are. The text stays on the card, dimmed, while the new one is written, and is replaced only once all of it is
+uses, Section by Section, keeping each heading and question as it was. Its topics and Cross-links stay as
+they are, and its summary, the line under its name, is written again from the new text, but never from a part kept off
+public links. The text stays on the card, dimmed, while the new one is written, and is replaced only once all of it is
 written and saved; if anything fails, the text stays as it was. Each Section counts against the
 [writing limit](costs-and-limits.md).
 
 The text it had is kept as an earlier version. **Earlier versions**, beside Write afresh, lists every version with when
-it was written and by which model, and **Bring back** makes one the text again, keeping the one shown now. Highlights
+it was written and by which model, and **Bring back** makes one the text again, keeping the one shown now. The summary stays
+as it is then. Highlights
 stay with the version they were made in, and "Tell me more" and questions add to whichever version is current. An
 export holds only the text as it is now.
 
@@ -260,7 +262,7 @@ The web app uses these endpoints:
 
 | Request | What it does |
 | --- | --- |
-| `POST /api/journeys/{id}/concepts/{conceptId}/refresh` | Writes the Concept afresh, streamed as one JSON event per line: `rewriting` (the Section's position) before each Section, `text` and `pictured` as when exploring, `rewritten` after each (its Sources, passages, picture and `media`), then `refreshed` (the new version and when) and `done`, or `failed`, which leaves the text as it was. `409` when the Concept is unexplored or being written, `429` over the writing limit. |
+| `POST /api/journeys/{id}/concepts/{conceptId}/refresh` | Writes the Concept afresh, streamed as one JSON event per line: `rewriting` (the Section's position) before each Section, `text` and `pictured` as when exploring, `rewritten` after each (its Sources, passages, picture and `media`), then `refreshed` (the new version, when, and the new `summary`, or `null` when it is as it was) and `done`, or `failed`, which leaves the text as it was. `409` when the Concept is unexplored or being written, `429` over the writing limit. |
 | `GET /api/journeys/{id}/concepts/{conceptId}/versions` | Every version of its text, newest first: `version`, `current`, how many `sections`, when it was written, and its `writers` (model and provider). |
 | `GET /api/journeys/{id}/concepts/{conceptId}/versions/{version}/sections` | That version's Sections, as `sections` gives the current ones. |
 | `POST /api/journeys/{id}/concepts/{conceptId}/versions/{version}/restore` | Brings that version back, keeping the current one as another. Returns the versions. `409` while the Concept is being written. |
