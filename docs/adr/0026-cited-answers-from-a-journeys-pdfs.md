@@ -24,8 +24,8 @@ server may have 512 MB of memory.
 - **Personal at first.** An answer written from a PDF starts personal, whether or not it cites it and even if the PDF is
   public, and only the journey's owner makes it public. Its Passages stay personal after that: where text is kept back,
   as on a public link, one says neither its words, its page nor which PDF it is from. Text written later at the Concept
-  for everyone isn't given a personal answer to go on from, so it can't repeat it, and no topic is named from one, as the
-  map shows its name and reason. Written afresh, an answer from a PDF is personal again, even once the PDF has gone.
+  for everyone isn't given a personal answer to go on from, so it can't repeat it. Only the owner can have a topic named
+  from one, or from a Chat that was told of one, as the map shows its name and reason. Written afresh, an answer from a PDF is personal again, even once the PDF has gone.
 - **Read on request, and not stored.** The text of the last few PDFs stays in memory. The database and the journey file
   need no new version, and a better reader later serves every PDF already kept. Cited Passages are saved with the answer,
   as any are, so they outlive the PDF.

@@ -189,8 +189,7 @@ public sealed partial class DocumentTexts(AssetStore store, ILogger<DocumentText
 
     private async Task<Read> ReadFileAsync(JourneyAsset asset, CancellationToken ct)
     {
-        await using var file = store.Open(asset.JourneyId, asset.Id);
-        if ((file is null ? null : await PdfText.ReadAsync(file, ct)) is not { } pages)
+        if (await ReadPagesAsync(asset, ct) is not { } pages)
         {
             // Its id alone: its title may say what it is about.
             log.LogInformation("The text of the PDF {Asset} couldn't be read", asset.Id);
@@ -210,6 +209,20 @@ public sealed partial class DocumentTexts(AssetStore store, ILogger<DocumentText
         {
             log.LogInformation("The text of the PDF {Asset} took too long to cut into parts", asset.Id);
             return new(DocumentProblem.Unreadable, pages.Pages, 0, []);
+        }
+    }
+
+    /// <summary>The words on its pages, or nothing when they can't be read, or its file is missing or can't be opened.</summary>
+    private async Task<PdfPages?> ReadPagesAsync(JourneyAsset asset, CancellationToken ct)
+    {
+        try
+        {
+            await using var file = store.Open(asset.JourneyId, asset.Id);
+            return file is null ? null : await PdfText.ReadAsync(file, ct);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
         }
     }
 
@@ -254,6 +267,9 @@ public sealed partial class DocumentTexts(AssetStore store, ILogger<DocumentText
     }
 }
 
+/// <summary>Only the journey's owner may put on the map what a personal answer from its PDFs says.</summary>
+public sealed class PersonalAnswerException() : Exception(DocumentCodes.PersonalMessage);
+
 /// <summary>Why a request about a PDF's text was refused, or can't be, as the api and the MCP server answer it.</summary>
 public static class DocumentCodes
 {
@@ -272,11 +288,11 @@ public static class DocumentCodes
     /// <summary>503: the server is reading other PDFs.</summary>
     public const string Busy = "documentBusy";
 
-    /// <summary>409: a topic can't be named from a personal answer written from PDFs.</summary>
+    /// <summary>409: only the owner may name a topic from a personal answer written from PDFs, or from a Chat told of one.</summary>
     public const string Personal = "documentPersonal";
 
     public const string PersonalMessage =
-        "This answer is personal, as it was written from a PDF, and a topic made from it would show on the map. The journey's owner can make the answer public first.";
+        "An answer here is personal, as it was written from a PDF, and a topic made from it would show on the map. Only the journey's owner can do that, or make the answer public first.";
 
     public static string Of(DocumentProblem problem) => problem switch
     {

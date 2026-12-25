@@ -419,8 +419,9 @@ page. The server and agents have this now. The app's way to choose one is to com
   an export without personal text until the journey's owner makes it public. Its citations then show there as "A PDF kept
   with this journey", without the PDF's title, page or words. "Tell me more" and later questions aren't given a personal
   answer to go on from, unless they are asked of a PDF too. A [Chat](#chatting-about-a-concept), which only you see, is.
-- **Topics.** While an answer from a PDF is personal, it can't be explored as its own topic, nor words highlighted in it,
-  as the map would show a name taken from it. Its owner can make it public first.
+- **Topics.** While an answer from a PDF is personal, only the journey's owner can explore it as its own topic or highlight
+  words in it, as the map shows a name taken from it. The same goes for making a topic from a reply in a Chat at that
+  Concept written after the answer was, as the Chat is told what it says.
 - **Written afresh**, such an answer is written from the PDFs it cites, and is personal again, as its owner has yet to
   read the new text. Where the PDF has been deleted or can't be read now, it is written without it, and is still personal.
 - **A deleted PDF** leaves the answers that cite it as they are, with the words they cite.
@@ -432,7 +433,7 @@ page. The server and agents have this now. The app's way to choose one is to com
 | Request | What it does |
 | --- | --- |
 | `POST /api/journeys/{id}/concepts/{conceptId}/question` | Takes `documents`, the PDFs' Asset ids, beside `question`. Refused, with `code` and a `message` for the reader, before anything is written: `400` `documentsTooMany`, `404` `documentNotFound`, `422` `documentNoText` or `documentUnreadable`, `503` `documentBusy` |
-| `POST /api/journeys/{id}/concepts/{conceptId}/ownTopic` and `…/highlight` | Refused with `409` `documentPersonal` and a `message` at a personal answer from a PDF |
+| `POST /api/journeys/{id}/concepts/{conceptId}/ownTopic`, `…/highlight` and `…/chat/topic` | Refused with `409` `documentPersonal` and a `message` for anyone but the owner, at a personal answer from a PDF or a Chat told of one |
 | `GET /api/journeys/{id}/assets/{assetId}/text` | Whether a PDF can be cited: `{ citable, pages, pagesRead }`, with `code` and `message` as above when it can't. `pagesRead` is fewer than `pages` for a very long one. The first time takes a second or two. For anyone who may change the journey |
 
 A Passage from a PDF has `sourceId` `documents`, the PDF's title, `heading` such as "Page 3", and its `assetId` and `page`,

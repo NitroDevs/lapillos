@@ -857,6 +857,12 @@ public static partial class JourneyImport
             Media = [.. MediaFrom(part.Media, about)],
             Topic = part.TopicId is null ? null : Find(concepts, part.TopicId, about),
         };
+        // A file or an agent may leave its Sources out, but what cites a PDF was written from one, and is kept back as that is.
+        if (!section.DrawsOnDocuments && section.Passages.Exists(p => p.SourceId == SuppliedDocuments.Id))
+        {
+            section.Sources.Add(new(SuppliedDocuments.Id, SourceUse.Cited));
+        }
+
         foreach (var h in part.Highlights)
         {
             Require(h.Start >= 0 && h.Start <= text.Length, $"{about} has a highlight that isn't in its text.");

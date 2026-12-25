@@ -35,7 +35,7 @@ public partial class JourneyWriter(
     /// <param name="Events">Empty when the Concept is busy, or the request makes no sense for its status.</param>
     /// <param name="FromDocuments">
     /// Whether it was refused, as it would name a topic for everyone from a Section written from the journey's PDFs, which
-    /// its owner hasn't made public.
+    /// only its owner may do before making that public.
     /// </param>
     public record Answer(bool Found, ChannelReader<JourneyEvent>? Events, bool FromDocuments = false);
 
@@ -502,8 +502,9 @@ public partial class JourneyWriter(
                     return;
                 }
 
-                // The map, and a public link, show a topic's name and reason, which the model would take from this text.
-                if (part.IsPersonalFromDocuments)
+                // The map, and a public link, show a topic's name and reason, which the model would take from this text. Its
+                // owner may choose that, as they may make the text itself public.
+                if (part.IsPersonalFromDocuments && journey.OwnerId != personId)
                 {
                     fromDocuments = true;
                     return;

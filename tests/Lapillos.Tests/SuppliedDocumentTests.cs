@@ -295,13 +295,22 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
         Assert.Contains("\"type\":\"done\"",
             await AskAsync(app.Client, copy, copied, "And the harbour?", asset.GetProperty("id").GetString()!), StringComparison.Ordinal);
 
-        // Without the PDF in the file, what was cited stays, and leads nowhere.
+        // Without the PDF in the file, what was cited stays, and leads nowhere. The answer is known to be from a PDF even where
+        // the file doesn't name its Sources, so a later question for everyone isn't told what it says.
         var cut = JsonNode.Parse(whole)!;
         cut["assets"] = new JsonArray();
+        foreach (var part in cut["concepts"]!.AsArray().SelectMany(c => c!["sections"]!.AsArray()))
+        {
+            part!.AsObject().Remove("sources");
+        }
+
         var (bare, bareRoot) = await ImportAsync(app.Client, Encoding.UTF8.GetBytes(cut.ToJsonString()));
         var kept = (await LastSectionAsync(app.Client, bare, bareRoot)).GetProperty("passages")[0];
         Assert.Equal("Larkspur survey", kept.GetProperty("title").GetString());
         Assert.False(kept.TryGetProperty("assetId", out _));
+        prompts.Clear();
+        await AskAsync(app.Client, bare, bareRoot, "And the harbour?");
+        Assert.DoesNotContain("How did the basalt cool", Assert.Single(prompts), StringComparison.Ordinal);
 
         // Without personal text, and for a repository, there is no answer, and nothing of the PDF.
         foreach (string choice in new[] { "personalText=false", "for=repository" })
@@ -386,29 +395,43 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_personal_answer_names_no_topic_until_its_owner_makes_it_public()
+    public async Task Only_the_owner_names_a_topic_from_a_personal_answer_or_a_Chat_told_of_one()
     {
         var app = await StartAsync();
         var (id, root) = await StartJourneyAsync(app.Client);
         string pdf = await SupplyAsync(app.Client, id, Survey(), "Survey");
+        await app.Client.PutAsJsonAsync($"/api/journeys/{id}/sharing", new { sharing = "edit" });
+        var grace = await AddPersonAsync(app, "Grace", "grace@example.com");
+        string at = $"/api/journeys/{id}/concepts/{root}";
+        object before = await TopicAsync("lava before");
         await AskAsync(app.Client, id, root, "How did the basalt cool?", pdf);
+        object after = await TopicAsync("lava after");
+        var own = new { section = 1 };
+        var highlight = new { highlight = "scripted model", section = 1, start = 4 };
         int asked = named.Count;
 
-        foreach (var (address, body) in new (string, object)[]
+        foreach (var (address, body) in new (string, object)[] { ("ownTopic", own), ("highlight", highlight), ("chat/topic", after) })
         {
-            ("ownTopic", new { section = 1 }), ("highlight", new { highlight = "scripted model", section = 1, start = 4 }),
-        })
-        {
-            var refused = await app.Client.PostAsJsonAsync($"/api/journeys/{id}/concepts/{root}/{address}", body);
+            var refused = await grace.PostAsJsonAsync($"{at}/{address}", body);
             Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
             Assert.Equal("documentPersonal", (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
         }
 
         Assert.Equal(asked, named.Count);
+        // A reply from before the answer can't repeat it. The owner may choose to.
+        Assert.NotEqual(HttpStatusCode.Conflict, (await grace.PostAsJsonAsync($"{at}/chat/topic", before)).StatusCode);
+        Assert.Contains("\"type\":\"done\"", await PostAsync(app.Client, $"{at}/highlight", highlight), StringComparison.Ordinal);
         int section = (await LastSectionAsync(app.Client, id, root)).GetProperty("id").GetInt32();
         await JsonAsync(app.Client, HttpMethod.Put, $"/api/journeys/{id}/sections/{section}/visibility", new { visibility = "public" });
-        Assert.Contains("\"type\":\"done\"",
-            await PostAsync(app.Client, $"/api/journeys/{id}/concepts/{root}/ownTopic", new { section = 1 }), StringComparison.Ordinal);
+        Assert.Contains("\"type\":\"done\"", await PostAsync(grace, $"{at}/ownTopic", own), StringComparison.Ordinal);
+        Assert.NotEqual(HttpStatusCode.Conflict, (await grace.PostAsJsonAsync($"{at}/chat/topic", after)).StatusCode);
+
+        async Task<object> TopicAsync(string words)
+        {
+            string replied = (await PostAsync(grace, $"{at}/chat", new { message = "What is it?" })).Split('\n')
+                .Single(l => l.Contains("\"type\":\"replied\"", StringComparison.Ordinal));
+            return new { words, entry = JsonDocument.Parse(replied).RootElement.GetProperty("reply").GetProperty("id").GetString() };
+        }
     }
 
     // Agents.

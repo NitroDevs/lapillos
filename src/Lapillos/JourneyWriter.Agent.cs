@@ -182,6 +182,12 @@ public partial class JourneyWriter
                 return;
             }
 
+            // Its earlier text was from a PDF, whether or not the agent still cites one.
+            if (old.DrawsOnDocuments && !section.DrawsOnDocuments)
+            {
+                section.Sources.Add(new(SuppliedDocuments.Id, SourceUse.NothingSuitable));
+            }
+
             var now = DateTime.UtcNow;
             var rewritten = concept.Sections.OrderBy(s => s.Position)
                 .Select(s => s == old
