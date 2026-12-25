@@ -114,9 +114,36 @@ public sealed class ConceptRefreshTests : IDisposable
     }
 
     [Fact]
-    public async Task A_summary_that_cant_be_written_leaves_the_new_text_saved_and_the_old_summary()
+    public async Task The_summary_stays_when_a_Section_it_was_written_from_is_hidden_meanwhile()
     {
-        var model = new Model { FailSummary = true };
+        var model = new Model();
+        var writer = Writer(model);
+        var journey = await writer.StartAsync("Lava", People.Owner);
+        int lava = journey.Root.Id;
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Explore));
+        model.Refreshing = true;
+        model.WhileSummarizing = async () =>
+        {
+            await using var scope = services.CreateAsyncScope();
+            int section = await scope.ServiceProvider.GetRequiredService<LapillosDb>().Set<Section>().Select(s => s.Id).SingleAsync();
+            Assert.Equal(VisibilityChange.Done, await writer.SetSectionVisibilityAsync(journey.Id, section, Visibility.Personal));
+        };
+
+        var events = await Finish(await writer.RefreshAsync(journey.Id, People.Owner, lava));
+
+        Assert.Single(model.Summarized);
+        Assert.Null(events.OfType<RefreshedEvent>().Single().Summary);
+        Assert.Equal(["Fresh."], await TextOf(journey.Id, lava));
+        Assert.Equal("Green.", (await writer.FindAsync(journey.Id, People.Owner))!.Root.Summary);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("  ")]
+    [InlineData("See https://example.com/lava")]
+    public async Task A_summary_that_cant_be_written_leaves_the_new_text_saved_and_the_old_summary(string? answer)
+    {
+        var model = new Model { Summary = answer };
         var writer = Writer(model);
         var journey = await writer.StartAsync("Lava", People.Owner);
         await Finish(await writer.AskAsync(journey.Id, People.Owner, journey.Root.Id, RequestKind.Explore));
@@ -411,7 +438,9 @@ public sealed class ConceptRefreshTests : IDisposable
         public List<string> Inputs { get; } = [];
         /// <summary>What it was given to write a summary again from.</summary>
         public List<string> Summarized { get; } = [];
-        public bool FailSummary { get; set; }
+        /// <summary>The summary it writes again, or null to run out of quota.</summary>
+        public string? Summary { get; set; } = "Molten rock.";
+        public Func<Task> WhileSummarizing { get; set; } = () => Task.CompletedTask;
         public int Chosen { get; private set; }
 
         public ILanguageModel ForRequest(Action<ModelUsage>? used = null)
@@ -438,19 +467,20 @@ public sealed class ConceptRefreshTests : IDisposable
             yield return Refreshing ? $"Fresh.{cites}" : $"Old.{cites}";
         }
 
-        public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct)
+        public async Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct)
         {
             if (input.Contains("Text written afresh:"))
             {
                 Summarized.Add(input);
-                return FailSummary
+                await WhileSummarizing();
+                return Summary is null
                     ? throw new LanguageModelException("Out of quota.", problem: ModelProblem.OutOfQuota, provider: Provider)
-                    : Task.FromResult("""{"summary":"Molten rock."}""");
+                    : JsonSerializer.Serialize(new { summary = Summary });
             }
 
-            return Task.FromResult(input.Contains("Name the one topic")
+            return input.Contains("Name the one topic")
                 ? JsonSerializer.Serialize(new { name = TopicName, why = "w" })
-                : ConceptGeneratorTests.Connections(topics: ["Basalt", "Tuff", "Ash", "Scoria"]));
+                : ConceptGeneratorTests.Connections(topics: ["Basalt", "Tuff", "Ash", "Scoria"]);
         }
     }
 }

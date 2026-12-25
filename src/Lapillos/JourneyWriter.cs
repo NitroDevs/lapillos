@@ -739,7 +739,7 @@ public partial class JourneyWriter(
         ConceptRequest? basis = null;
         int? before = null;
         int? far = null;
-        List<string> earlier = [];
+        List<(string Text, Visibility Visibility)> earlier = [];
         bool found = await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
         {
             if (concept.Status != ExplorationStatus.Reading || _writing.ContainsKey(concept.Id))
@@ -751,7 +751,7 @@ public partial class JourneyWriter(
             basis = journey.RequestFor(concept, RequestKind.Refresh);
             before = BeforeOf(concept, basis);
             far = FarOf(journey, concept, basis);
-            earlier = [.. concept.Sections.OrderBy(s => s.Position).Select(s => s.Text)];
+            earlier = [.. concept.Sections.OrderBy(s => s.Position).Select(s => (s.Text, s.Visibility))];
         });
         if (basis is null)
         {
@@ -779,7 +779,8 @@ public partial class JourneyWriter(
     }
 
     private async Task RewriteAsync(
-        Guid journeyId, Guid personId, int conceptId, ConceptRequest basis, List<string> earlier, ChannelWriter<JourneyEvent> events)
+        Guid journeyId, Guid personId, int conceptId, ConceptRequest basis, List<(string Text, Visibility Visibility)> earlier,
+        ChannelWriter<JourneyEvent> events)
     {
         JourneyEvent last;
         // What each Section's calls used, recorded as it goes, as for any other writing.
@@ -792,7 +793,7 @@ public partial class JourneyWriter(
             foreach (var (old, position) in earlier.Select((t, i) => (t, i)))
             {
                 using var limit = new CancellationTokenSource(TimeLimit);
-                var request = basis with { Text = string.Join("\n\n", rewritten.Select(r => r.Text)), Earlier = old };
+                var request = basis with { Text = string.Join("\n\n", rewritten.Select(r => r.Text)), Earlier = old.Text };
                 var text = new StringBuilder();
                 events.TryWrite(new RewritingEvent(position));
                 await foreach (var e in generator.StreamAsync(request, limit.Token, writer, used.Enqueue))
@@ -823,7 +824,9 @@ public partial class JourneyWriter(
             }
 
             int version = 0;
-            string? summary = null;
+            // The summary shows on public links, so it is written only from the Sections that do.
+            var shown = rewritten.Index().Where(r => earlier[r.Index].Visibility != Visibility.Personal && !r.Item.Cited.Any(p => p.KeptBack())).ToList();
+            string? summary = await SummarizeAsync(basis, shown.Select(r => r.Item), writer);
             var refreshedAt = DateTime.UtcNow;
             List<Section> fresh = [];
             if (await ChangeAsync(journeyId, personId, conceptId, async (db, journey, concept) =>
@@ -831,10 +834,18 @@ public partial class JourneyWriter(
                 await LoadPassagesAsync(db, concept.Sections);
                 version = journey.Refresh(concept, rewritten, refreshedAt);
                 fresh = version > 0 ? [.. concept.Sections.OrderBy(s => s.Position)] : [];
+                // One of them may have been marked personal while the text was written.
+                if (summary is null || version == 0
+                    || shown.Any(r => fresh[r.Index].Visibility == Visibility.Personal || fresh[r.Index].Passages.Any(p => p.KeptBack())))
+                {
+                    summary = null;
+                    return;
+                }
+
+                concept.Summary = summary;
             }))
             {
                 await KeepWrittenDiagramsAsync(journeyId, personId, [.. fresh.Select(s => s.Id)]);
-                summary = await SummarizeAsync(journeyId, personId, conceptId, basis, fresh, writer);
             }
             last = version > 0
                 ? new RefreshedEvent(version, refreshedAt, summary)
@@ -857,17 +868,13 @@ public partial class JourneyWriter(
     }
 
     /// <summary>
-    /// Says again in one line what a Concept is, once its text is written afresh and saved, as the line it had may no
-    /// longer be true, such as after a page was added that the text now draws on. The line shows on public links, so it is
-    /// written only from Sections that do, and stays as it was when there are none, or when writing it fails.
+    /// Says again in one line what a Concept is, from the text just written afresh, as the line it had may no longer be
+    /// true, such as after a page was added that the text now draws on.
     /// </summary>
-    /// <returns>The new line, or null when it is as it was.</returns>
-    private async Task<string?> SummarizeAsync(
-        Guid journeyId, Guid personId, int conceptId, ConceptRequest basis, List<Section> fresh, ILanguageModel writer)
+    /// <returns>The new line, or null for it to stay as it was, as when writing it fails: the text is worth more.</returns>
+    private async Task<string?> SummarizeAsync(ConceptRequest basis, IEnumerable<RewrittenSection> shown, ILanguageModel writer)
     {
-        string text = string.Join("\n\n", fresh
-            .Where(s => s.Visibility != Visibility.Personal && !s.Passages.Any(p => p.KeptBack()))
-            .Select(s => s.Text));
+        string text = string.Join("\n\n", shown.Select(s => s.Text));
         if (text.Length == 0)
         {
             return null;
@@ -876,17 +883,11 @@ public partial class JourneyWriter(
         try
         {
             using var limit = new CancellationTokenSource(TimeLimit);
-            if (await ConceptGenerator.SummaryAsync(writer, basis, text, limit.Token) is not { } summary)
-            {
-                return null;
-            }
-
-            return await ChangeAsync(journeyId, personId, conceptId, (_, concept) => concept.Summary = summary) ? summary : null;
+            return await ConceptGenerator.SummaryAsync(writer, basis, text, limit.Token);
         }
         catch (Exception e)
         {
-            // The new text is saved, and is worth more than its line on the map.
-            log.LogError(e, "A Concept's summary couldn't be written again after its text was");
+            log.LogError(e, "A Concept's summary couldn't be written again with its text");
             return null;
         }
     }

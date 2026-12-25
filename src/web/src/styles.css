@@ -4133,6 +4133,10 @@ figure.picture img {
 .said p {
   margin: 0 0 0.6em;
 }
+/* Code in a reply wraps too, as the panel is narrow and a link in it is as long. */
+.said pre {
+  white-space: pre-wrap;
+}
 .said > :last-child {
   margin-bottom: 0;
 }
