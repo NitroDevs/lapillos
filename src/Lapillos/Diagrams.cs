@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
@@ -13,7 +12,7 @@ namespace Lapillos;
 public static partial class Diagrams
 {
     private static readonly SemaphoreSlim Workers = new(2);
-    private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
+    private static readonly UTF8Encoding Utf8 = WorkerProcess.Utf8;
     public record Request(string Text);
 
     /// <summary>
@@ -121,57 +120,11 @@ public static partial class Diagrams
         }
     }
 
-    // Layout is synchronous. A cancelled request must also stop its CPU and memory use.
-    private static async Task<string> RenderAsync(string source, CancellationToken ct)
-    {
-        string host = Environment.ProcessPath!;
-        var start = new ProcessStartInfo(host)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            // Labels may be in any script, whatever the console's code page.
-            StandardInputEncoding = Utf8,
-            StandardOutputEncoding = Utf8,
-        };
-        // The renderer is someone else's code and needs none of the server's settings, so it is given none of its
-        // keys and tokens: only what the runtime needs to start.
-        foreach (string name in start.Environment.Keys.Where(name => !Inherited(name)).ToList())
-        {
-            start.Environment.Remove(name);
-        }
-
-        if (Path.GetFileNameWithoutExtension(host).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
-        {
-            start.ArgumentList.Add(typeof(Diagrams).Assembly.Location);
-        }
-
-        start.ArgumentList.Add("--render-diagram");
-        start.Environment["DOTNET_GCHeapHardLimit"] = "4000000"; // 64 MiB, hexadecimal
-        start.Environment["DOTNET_gcServer"] = "0";
-        using var worker = Process.Start(start)!;
-        try
-        {
-            await worker.StandardInput.WriteAsync(source.AsMemory(), ct);
-            worker.StandardInput.Close();
-            string svg = await worker.StandardOutput.ReadToEndAsync(ct);
-            await worker.WaitForExitAsync(ct);
-            return worker.ExitCode == 0 ? svg : "";
-        }
-        finally
-        {
-            if (!worker.HasExited)
-            {
-                worker.Kill();
-            }
-        }
-    }
-
-    private static bool Inherited(string name) =>
-        name.StartsWith("DOTNET_", StringComparison.OrdinalIgnoreCase)
-        || name.ToUpperInvariant() is "PATH" or "HOME" or "USERPROFILE" or "TMPDIR" or "TMP" or "TEMP"
-            or "LANG" or "LC_ALL" or "SYSTEMROOT" or "WINDIR";
+    // Layout is synchronous. A cancelled request must also stop its CPU and memory use, as ending its process does.
+    private static async Task<string> RenderAsync(string source, CancellationToken ct) =>
+        await WorkerProcess.RunAsync(
+            "--render-diagram", heapMegabytes: 64, mostCharacters: 1024 * 1024,
+            (input, stop) => input.WriteAsync(Utf8.GetBytes(source), stop).AsTask(), ct) ?? "";
 
     public static async Task<int> RunWorkerAsync()
     {

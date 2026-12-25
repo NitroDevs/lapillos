@@ -5,6 +5,11 @@ if (args is ["--render-diagram"])
     return await Diagrams.RunWorkerAsync();
 }
 
+if (args is [PdfText.Argument])
+{
+    return await PdfText.RunWorkerAsync();
+}
+
 try
 {
     var app = await LapillosApp.BuildAsync(args);

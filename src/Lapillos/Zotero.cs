@@ -371,7 +371,7 @@ public sealed partial class ZoteroClient : IZotero, IDisposable
     /// PDF text comes with hard line breaks inside sentences, and a web page's with a line for each block. Paragraphs are joined up and cut into pieces of about
     /// <see cref="PassageLength"/> characters, between sentences.
     /// </summary>
-    private static IEnumerable<string> Pieces(string text)
+    internal static IEnumerable<string> Pieces(string text)
     {
         var piece = new StringBuilder();
         foreach (string paragraph in Regex.Split(text, @"\n\s*\n", RegexOptions.None, TimeSpan.FromSeconds(1)))

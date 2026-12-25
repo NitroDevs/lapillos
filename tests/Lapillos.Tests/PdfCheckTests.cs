@@ -322,6 +322,55 @@ internal static class Pdfs
     }
 
     /// <summary>
+    /// A PDF with these pages, each with these lines in Helvetica. A line may hold more than its words, as PDF writes text in
+    /// brackets, such as <c>[(cut) -300 (apart)] TJ</c>, when it starts with a bracket.
+    /// </summary>
+    public static byte[] Pages(params string[][] pages) => PagesOf([.. pages.Select(lines => Encoding.Latin1.GetBytes(
+        "BT /F1 11 Tf 14 TL 72 720 Td\n" + string.Concat(lines.Select(l => (l.StartsWith('[') ? l : $"({l}) Tj") + " T*\n")) + "ET"))]);
+
+    /// <summary>A PDF whose pages draw what these contents say, compressed.</summary>
+    public static byte[] PagesOf(params byte[][] contents)
+    {
+        using var pdf = new MemoryStream();
+        var offsets = new List<long>();
+        void Write(string text) => pdf.Write(Encoding.Latin1.GetBytes(text));
+        void Add(string dictionary, byte[]? stream = null)
+        {
+            offsets.Add(pdf.Length);
+            Write($"{offsets.Count} 0 obj\n{dictionary}\n");
+            if (stream is not null)
+            {
+                Write("stream\n");
+                pdf.Write(stream);
+                Write("\nendstream\n");
+            }
+
+            Write("endobj\n");
+        }
+
+        Write("%PDF-1.7\n");
+        Add(Catalogue);
+        Add($"<< /Type /Pages /Count {contents.Length} /Kids [{string.Join(' ', contents.Select((_, i) => $"{4 + (2 * i)} 0 R"))}] >>");
+        Add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+        foreach (byte[] content in contents)
+        {
+            Add($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents {offsets.Count + 2} 0 R >>");
+            using var packed = new MemoryStream();
+            using (var zlib = new ZLibStream(packed, CompressionLevel.SmallestSize, leaveOpen: true))
+            {
+                zlib.Write(content);
+            }
+
+            Add($"<< /Length {packed.Length} /Filter /FlateDecode >>", packed.ToArray());
+        }
+
+        long xref = pdf.Length;
+        Write($"xref\n0 {offsets.Count + 1}\n0000000000 65535 f \n" + string.Concat(offsets.Select(o => $"{o:D10} 00000 n \n")));
+        Write($"trailer\n<< /Size {offsets.Count + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
+        return pdf.ToArray();
+    }
+
+    /// <summary>
     /// A PDF updated once: the plain one, then a second table, whose trailer points back to the first. The update gives
     /// the page again, or lists nothing, or frees the catalogue.
     /// </summary>

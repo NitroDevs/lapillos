@@ -91,6 +91,55 @@ public static partial class AgentAssetTools
         return new() { Content = [described, file] };
     }
 
+    [McpServerTool(Name = "search_document", ReadOnly = true, Idempotent = true)]
+    [Description(
+        "Searches the text of a PDF kept with the journey, by the Asset's id, and gives Passages from it: its start, and the " +
+        "parts closest to the query, in the PDF's order, each with its page and a ref. Cite one in add_section or " +
+        "revise_section as { ref, number }, within the hour. Their text is personal, and so is a Section that cites one, " +
+        "until the journey's owner makes it public. A scan has no text to search. Calls no model and spends nothing.")]
+    public static async Task<CallToolResult> SearchDocument(
+        IHttpContextAccessor accessor, DocumentTexts texts, AgentPassageRefs refs,
+        [Description(Journey)] Guid journeyId,
+        [Description(AssetIdIs)] Guid assetId,
+        [Description("What to look for, in a few words or a question. At most 500 characters.")] string query,
+        [Description("How many characters of Passages to give, from 2,000 to 24,000. 12,000 when left out.")] int? maxCharacters = null,
+        CancellationToken ct = default)
+    {
+        var (http, me) = AgentTools.Caller(accessor);
+        if (AgentSourceTools.ProblemsOf(query, maxCharacters) is { Count: > 0 } problems)
+        {
+            return AgentTools.Refused(StatusCodes.Status400BadRequest, "searchInvalid", problems[0].Message, problems);
+        }
+
+        if (await AgentTools.CheckAsync(http, me, journeyId, JourneyAccess.Read, ct) is { } refused)
+        {
+            return refused;
+        }
+
+        if (await JourneyWriter.FindAssetAsync(AgentTools.Db(http), journeyId, assetId) is not { Kind: AssetKind.Document } asset || !Shows(me, asset))
+        {
+            return AgentTools.NotFound();
+        }
+
+        var reading = await texts.ReadAsync(asset, ct);
+        if (reading.Problem is { } problem)
+        {
+            return AgentTools.Refused(DocumentCodes.StatusOf(problem), DocumentCodes.Of(problem), DocumentCodes.MessageOf(problem, asset.Title));
+        }
+
+        var text = reading.Text!;
+        var found = SuppliedDocuments.Find([text], query, maxCharacters ?? AgentSourceTools.DefaultCharacters);
+        return AgentTools.Answer(
+            new DocumentSearchView(asset.Id, asset.Title, text.Pages, text.PagesRead, [.. found.Passages.Select(p => AgentSourceTools.Found(refs, me.TokenId, p))]),
+            JourneyEndpoints.Json);
+    }
+
+    /// <summary>What <c>search_document</c> gives.</summary>
+    /// <param name="Pages">How many pages the PDF has.</param>
+    /// <param name="PagesRead">How many of them were searched, from the first: fewer than all for a very long one.</param>
+    /// <param name="Passages">In the PDF's order.</param>
+    public record DocumentSearchView(Guid AssetId, string Title, int Pages, int PagesRead, IReadOnlyList<FoundPassage> Passages);
+
     private static async Task WriteBase64Async(Stream file, Stream to, CancellationToken ct)
     {
         // Each piece but the last is whole groups of 3 bytes, so that the pieces' base64 joined is the file's.

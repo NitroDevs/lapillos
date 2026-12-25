@@ -25,6 +25,7 @@
     <PackageReference Include="ModelContextProtocol.AspNetCore" />
     <PackageReference Include="ModelContextProtocol.Core" />
     <PackageReference Include="OpenAI" />
+    <PackageReference Include="PdfPig" />
   </ItemGroup>
 
 </Project>

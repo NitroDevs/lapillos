@@ -208,6 +208,38 @@ public sealed class DailyCapTests : IAsyncDisposable
         Assert.True((await app.Client.PostAsync("/api/journeys/import", new ByteArrayContent(file))).IsSuccessStatusCode);
     }
 
+    [Fact]
+    public async Task A_Question_answered_from_a_PDF_counts_towards_the_cap_and_is_refused_once_it_is_reached()
+    {
+        var app = await StartAsync([App, "1", .. Priced]);
+        var (id, root) = await StartJourneyAsync(app.Client);
+        await ExploreAsync(app.Client, id, root);
+        using var form = new MultipartFormDataContent();
+        var file = new ByteArrayContent(Pdfs.Pages(
+            [.. Enumerable.Range(1, 24).Select(n => $"Note {n} says the basalt columns took 412 years to cool.")]));
+        file.Headers.ContentType = new("application/pdf");
+        form.Add(file, "file", "file.pdf");
+        form.Add(new StringContent("Larkspur survey"), "title");
+        var supplied = await app.Client.PostAsync($"/api/journeys/{id}/assets", form);
+        Assert.Equal(HttpStatusCode.Created, supplied.StatusCode);
+        string? pdf = (await supplied.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+        var question = new { question = "How long did the basalt take to cool?", documents = new[] { pdf } };
+        // One millionth of a dollar short of the cap, so that answering the Question reaches it.
+        decimal spent = await TodayAsync(app);
+        await SpendAsync(app, People.Owner, 1m - spent - 0.000001m);
+
+        await ExploreAsync(app.Client, id, root, "question", question);
+        Assert.True(await TodayAsync(app) > 1m);
+        int calls = await CallsAsync(app);
+        var refused = await app.Client.PostAsJsonAsync($"/api/journeys/{id}/concepts/{root}/question", question);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        Assert.Equal("appDailyCap", await CodeAsync(refused));
+        Assert.Equal(calls, await CallsAsync(app));
+        // Reading what a PDF holds asks nothing of the model.
+        Assert.True((await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets/{pdf}/text")).GetProperty("citable").GetBoolean());
+    }
+
     [Theory]
     [InlineData(App, "0")]
     [InlineData(App, "-1")]
@@ -269,6 +301,9 @@ public sealed class DailyCapTests : IAsyncDisposable
     private static Task SpendAsync(RunningApp app, Guid person, decimal dollars) =>
         app.Services.GetRequiredService<Spending>().RecordAsync(
             [new ModelUsage("Scripted", "scripted", (long)(dollars * 1_000_000m), 0)], person);
+
+    private static async Task<decimal> TodayAsync(RunningApp app) =>
+        (await GetJsonAsync(app.Client, "/api/admin/costs")).GetProperty("today").GetProperty("cost").GetDecimal();
 
     private static async Task<int> CallsAsync(RunningApp app)
     {

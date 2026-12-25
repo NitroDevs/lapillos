@@ -372,7 +372,9 @@ public static class AgentTools
     [Description(
         "Adds a Section to the end of a Concept's text, marked as written by this agent. The first makes an unexplored " +
         "Concept explored. Each Passage it cites, and the Section itself, must say whether it is public or personal. A " +
-        "Passage from search_sources can be cited as { ref, number } instead, which the server fills in.")]
+        "Passage from search_sources or search_document can be cited as { ref, number } instead, which the server fills in. " +
+        "One that cites a PDF kept with the journey is personal: only the owner may add it as public, through a token that " +
+        "includes personal text.")]
     public static async Task<CallToolResult> AddSection(
         IHttpContextAccessor accessor, JourneyWriter writer, SourceRegistry sources, AgentPassageRefs refs,
         [Description(Journey)] Guid journeyId,
@@ -396,7 +398,8 @@ public static class AgentTools
             return Invalid(e);
         }
 
-        return Written(await writer.AddSectionByAgentAsync(journeyId, me.Person.Id, JourneyEndpoints.IdOf(conceptId), checkedSection, me.Writer));
+        return Written(await writer.AddSectionByAgentAsync(
+            journeyId, new(me.Person.Id, me.IncludesPersonal), JourneyEndpoints.IdOf(conceptId), checkedSection, me.Writer));
     }
 
     [McpServerTool(Name = "add_cross_link", Destructive = false)]
@@ -563,6 +566,8 @@ public static class AgentTools
             "These Concepts are already joined, by a Connection or a Cross-link, or are one."),
         { Change: AgentChange.PersonalText } => PersonalText(),
         { Change: AgentChange.OwnerOnly } => OwnerOnly(),
+        { Change: AgentChange.DocumentNotFound } => Refused(StatusCodes.Status404NotFound, DocumentCodes.NotFound,
+            "This journey keeps no such PDF as a Passage cites. Search one of its own, or leave out itemKey."),
         { Change: AgentChange.Full } => Refused(StatusCodes.Status409Conflict, "tooManySections",
             $"This Concept has {JourneyWriter.MostSections} Sections, as many as one may."),
         _ => NotFound(),
@@ -622,7 +627,7 @@ public static class AgentTools
         {
             Passages = [.. s.Passages.OrderBy(p => p.Number).Select(p => !p.KeptBack() || May(p.SourceId, p.ItemKey)
                 ? View.Of(p)
-                : View.Of(p) with { Text = "", TextKeptBack = true })],
+                : View.KeptBack(p))],
             Asset = s.Asset is { } asset && (!SourceCatalog.IsPersonal(asset.SourceId, asset.Key) || May(asset.SourceId, asset.Key)) ? view.Asset : null,
             Media = View.Of(s.Media.Where(m => !SourceCatalog.IsPersonal(m.SourceId, m.Key) || May(m.SourceId, m.Key))),
         };

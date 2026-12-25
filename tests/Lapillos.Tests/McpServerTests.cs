@@ -29,7 +29,7 @@ public sealed class McpServerTests : IAsyncDisposable
     /// <summary>Words of a Section an agent marks personal.</summary>
     private const string Secret = "a note kept for me alone";
 
-    private static readonly string[] ReadTools = ["list_journeys", "search", "get_journey", "read_concept", "reading_now", "export_journey", "get_schema", "list_assets", "get_asset", "list_diagrams"];
+    private static readonly string[] ReadTools = ["list_journeys", "search", "get_journey", "read_concept", "reading_now", "export_journey", "get_schema", "list_assets", "get_asset", "list_diagrams", "search_document"];
 
     private static readonly string[] WriteTools =
         ["import_journey", "start_journey", "add_concept", "add_section", "add_cross_link", "revise_section", "revise_concept", "set_visibility",

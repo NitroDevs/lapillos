@@ -191,7 +191,8 @@ _Avoid_: Mode, purpose
 **Passage**:
 A numbered piece of a Source, such as part of a Wikipedia article or a reference's abstract in Zotero, that the
 server fetches and gives the model before it writes. The model cites it by its number, and the server keeps only
-numbers it handed out. A Section keeps the Passages it cites, numbered from 1 in each Section, Wikipedia's first.
+numbers it handed out. A Section keeps the Passages it cites, numbered from 1 in each Section, Wikipedia's first. A PDF
+kept with the journey gives Passages too, each from one page, for a Question its reader asks of it.
 _Avoid_: Snippet
 
 **Reference**:
