@@ -7,7 +7,11 @@ name: lapillos
 services:
   lapillos:
     # Built here from this repo: no image is published.
-    build: .
+    build:
+      context: .
+      args:
+        # Optional: the release you are on, such as v2026.12.25, for the Menu to link to what it brought.
+        RELEASE: ${RELEASE:-}
     restart: unless-stopped
     # The settings, and the OpenAI key, come from .env, which git ignores.
     env_file:

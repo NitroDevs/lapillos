@@ -1,7 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { StoneActionsContext } from "./actions";
 import type { PassageView, Visibility } from "./ai";
 import {
   closestPart,
+  isFromPdf,
   isFromZotero,
   lastSentence,
   linkOf,
@@ -28,6 +36,11 @@ export interface Noted {
 /** In place of the text of a Passage from the owner's own Sources, which a public link leaves out. */
 const KEPT_BACK =
   "Its text is kept back, as it comes from the owner's own library.";
+
+const keptBack = (passage: PassageView) =>
+  isFromPdf(passage)
+    ? "Its text is kept back, as it comes from a PDF kept with this journey."
+    : KEPT_BACK;
 
 const CloseIcon = () => (
   <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -60,7 +73,7 @@ function RecordBody({ text }: { text: string }) {
 }
 
 const partOf = (passage: PassageView) =>
-  isRecord(passage)
+  isRecord(passage) || isFromPdf(passage)
     ? (passage.heading ?? "")
     : isFromZotero(passage)
       ? (passage.heading ?? "Abstract")
@@ -93,6 +106,7 @@ export function CitationNote({
   onReadWhole,
   onVisibility,
 }: NoteProps) {
+  const { journeyId } = useContext(StoneActionsContext);
   const note = useRef<HTMLElement>(null);
   const [marking, setMarking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -100,7 +114,7 @@ export function CitationNote({
   // A Passage from the owner's own library is personal whatever it is marked.
   const ownLibrary = isFromZotero(passage);
   const excerpt = closestPart(passage.text, noted.citing);
-  const link = linkOf(passage);
+  const link = linkOf(passage, journeyId);
 
   useLayoutEffect(() => {
     const body = note.current!.closest<HTMLElement>(".text")!;
@@ -146,7 +160,7 @@ export function CitationNote({
           : `${passage.reference ? `, ${passage.reference}` : ""}, ${partOf(passage)}`}
       </div>
       {passage.textKeptBack ? (
-        <p className="kept-back">{KEPT_BACK}</p>
+        <p className="kept-back">{keptBack(passage)}</p>
       ) : isRecord(passage) ? (
         <RecordBody text={passage.text} />
       ) : (
@@ -174,6 +188,10 @@ export function CitationNote({
             <small>
               From your own library: a public link shows its title, not its
               text.
+            </small>
+          ) : isFromPdf(passage) ? (
+            <small>
+              From a PDF: a public link shows neither its title nor its words.
             </small>
           ) : (
             <>
@@ -211,6 +229,7 @@ export function CitationNote({
 
 /** Every article and reference a Concept cites, with its address or citation key, and the Passages taken from it. */
 export function SourceList({ articles }: { articles: CitedArticle[] }) {
+  const { journeyId } = useContext(StoneActionsContext);
   const licence = articles.find((a) => a.source === "Wikipedia")?.passages[0]
     .passage.licence;
   const fromZotero = articles.some((a) => a.source === "Zotero");
@@ -279,14 +298,14 @@ export function SourceList({ articles }: { articles: CitedArticle[] }) {
                   {partOf(passage)}{" "}
                   <span>
                     {passage.textKeptBack
-                      ? KEPT_BACK
+                      ? keptBack(passage)
                       : isRecord(passage)
                         ? passage.text.replaceAll("\n", " · ")
                         : passage.text}
                   </span>
                 </summary>
                 {passage.textKeptBack ? (
-                  <p className="kept-back">{KEPT_BACK}</p>
+                  <p className="kept-back">{keptBack(passage)}</p>
                 ) : isRecord(passage) ? (
                   <RecordBody text={passage.text} />
                 ) : (
@@ -309,6 +328,15 @@ export function SourceList({ articles }: { articles: CitedArticle[] }) {
                       rel="noopener noreferrer"
                     >
                       Open the article as it was read
+                    </a>
+                  )}
+                  {isFromPdf(passage) && linkOf(passage, journeyId) && (
+                    <a
+                      href={linkOf(passage, journeyId)!}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {openLabel("documents")}
                     </a>
                   )}
                   {isRecord(passage) && safeLink(passage.articleUrl) && (
@@ -339,6 +367,7 @@ export function SourceList({ articles }: { articles: CitedArticle[] }) {
         {from("websites") && "Quoted from websites this server trusts. "}
         {from("mcp") && "Quoted from MCP servers this server trusts. "}
         {from("plex") && "Quoted from your Plex library for your own reading. "}
+        {from("documents") && "Quoted from PDFs kept with this journey. "}
         {from("films-tv") &&
           "Data from Wikidata (CC0) and TVmaze (CC BY-SA 4.0). "}
         The card puts it in other words.

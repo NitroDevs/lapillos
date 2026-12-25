@@ -7,6 +7,7 @@ import {
   fetchSpending,
 } from "./ai";
 import { writerLabel } from "./citations";
+import { dailyCapMessage, useDailyCap } from "./dailyCap";
 import { useIsAdmin, useSignedIn } from "./SignIn";
 import {
   KIND_LABELS,
@@ -51,6 +52,9 @@ export function Costs({ onClose, journey = null }: Props) {
     null,
   );
   const [error, setError] = useState<string | null>(null);
+  const capped = useDailyCap();
+  // With no sign-in, a cap for each Person holds for the one owner too.
+  const myCap = myCosts?.dailyCap?.amount;
 
   useEffect(() => {
     dialog.current?.showModal();
@@ -61,9 +65,9 @@ export function Costs({ onClose, journey = null }: Props) {
     const failed = (e: unknown) =>
       setError(e instanceof ConceptError ? e.message : "Something went wrong.");
     if (isAdmin) fetchSpending().then(setSpending, failed);
-    if (mine) fetchMyCosts().then(setMyCosts, failed);
+    fetchMyCosts().then(setMyCosts, failed);
     if (journeyId) fetchJourneyCosts(journeyId).then(setJourneyCosts, failed);
-  }, [journeyId, isAdmin, mine]);
+  }, [journeyId, isAdmin]);
 
   const dearest = journeyCosts?.concepts
     .filter((c) => c.cost.cost > 0)
@@ -89,6 +93,7 @@ export function Costs({ onClose, journey = null }: Props) {
         AI provider. Your provider's bill is what counts.
       </p>
       {error && <p role="alert">{error}</p>}
+      {capped && <p role="status">{dailyCapMessage(capped)}</p>}
 
       {journey && (
         <section aria-labelledby="costs-journey">
@@ -120,11 +125,12 @@ export function Costs({ onClose, journey = null }: Props) {
         </section>
       )}
 
-      {mine && (
+      {(mine || myCap != null) && (
         <section aria-labelledby="costs-mine">
           <h3 id="costs-mine">What you asked for</h3>
           {myCosts ? (
             <>
+              <Today cost={myCosts.today} cap={myCap} />
               <Total label="This month" cost={myCosts.thisMonth} />
               <Total label="In all" cost={myCosts.total} />
             </>
@@ -139,6 +145,7 @@ export function Costs({ onClose, journey = null }: Props) {
           <h3 id="costs-all">{journey ? "All journeys" : "Every journey"}</h3>
           {spending ? (
             <>
+              <Today cost={spending.today} cap={spending.dailyCap?.amount} />
               <Total label="This month" cost={spending.thisMonth} />
               <Total label="In all" cost={spending.total} />
               <ByModel models={spending.models} />
@@ -157,12 +164,29 @@ export function Costs({ onClose, journey = null }: Props) {
   );
 }
 
-export function Total({ label, cost }: { label: string; cost: CostView }) {
+/** What today has cost, since midnight in UTC, and of how much, where there is a Daily cap. */
+function Today({ cost, cap }: { cost?: CostView; cap?: number | null }) {
+  return cost ? <Total label="Today (UTC)" cost={cost} of={cap} /> : null;
+}
+
+export function Total({
+  label,
+  cost,
+  of,
+}: {
+  label: string;
+  cost: CostView;
+  /** The most it may come to, where there is a cap. */
+  of?: number | null;
+}) {
   const unpriced = unpricedNote(cost);
   return (
     <p className="costs-total">
       <span>{label}</span>
-      <strong>{money(cost.cost)}</strong>
+      <strong>
+        {money(cost.cost)}
+        {of != null && ` of ${money(of)}`}
+      </strong>
       <small>
         {cost.calls} {cost.calls === 1 ? "call" : "calls"},{" "}
         {tokens(cost.inputTokens)} tokens in and {tokens(cost.outputTokens)} out
@@ -172,7 +196,7 @@ export function Total({ label, cost }: { label: string; cost: CostView }) {
   );
 }
 
-/** Each Person's share, this month and in all, the dearest this month first, as the server sends them. */
+/** Each Person's share, today, this month and in all, the dearest this month first, as the server sends them. */
 function ByPerson({ people }: { people: PersonCostView[] }) {
   if (people.length === 0) return null;
   return (
@@ -181,6 +205,7 @@ function ByPerson({ people }: { people: PersonCostView[] }) {
       <thead>
         <tr>
           <td />
+          <th scope="col">Today</th>
           <th scope="col">This month</th>
           <th scope="col">In all</th>
         </tr>
@@ -192,6 +217,7 @@ function ByPerson({ people }: { people: PersonCostView[] }) {
               {p.name}
               {p.removed && " (removed)"}
             </th>
+            <td>{p.today && priced(p.today)}</td>
             <td>{priced(p.thisMonth)}</td>
             <td>{priced(p.total)}</td>
           </tr>

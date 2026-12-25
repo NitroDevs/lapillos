@@ -103,7 +103,7 @@ Before the MCP server reads a request, `/mcp` refuses:
 | 403 | `originRefused` | It has an `Origin` other than the app's own, so a web page can't call it with a token it found |
 | 401 | `tokenInvalid` | No token, or one that is unknown, revoked, out of date or of a removed Person. With `WWW-Authenticate: Bearer` |
 | 429 | `tokenLimit` | The token has made `Mcp:PerToken:PerMinute` calls in the last minute. With `Retry-After: 60` |
-| 429 | `largeCallLimit` | The request is longer than 256 KB, and has waited 30 seconds for its turn, as [below](#calls-with-whole-files). With `Retry-After: 10` |
+| 429 | `largeCallLimit` | The request is longer than 256 KB, or calls `export_journey` or `import_journey` at any length, and has waited 30 seconds for its turn, as [below](#calls-with-whole-files). With `Retry-After: 10` |
 
 Answers come as one-event server-sent event streams, as the MCP SDK writes them, not as plain JSON.
 

@@ -490,7 +490,7 @@ commit. Keep #13 open until its children are resolved. Move delivered behaviour 
 | [#58](https://github.com/NitroDevs/lapillos/issues/58) | #56 | Offer optional automatic Diagram Extraction (server built, issue 85, as below) |
 | [#91](https://github.com/NitroDevs/lapillos/issues/91) | #85 | Find a kept Diagram from a Section carried into a new Version (built, data version 33) |
 | [#59](https://github.com/NitroDevs/lapillos/issues/59) | #55 | Accept reader and agent supplied PDFs as journey Assets (server built, issue 92, data version 34; app to come) |
-| [#60](https://github.com/NitroDevs/lapillos/issues/60) | #59 | Use a supplied PDF as cited material when requested (server built, as in [Citing a PDF](using-the-app.md#citing-a-pdf); app to come) |
+| [#60](https://github.com/NitroDevs/lapillos/issues/60) | #59 | Use a supplied PDF as cited material when requested (built, as in [Citing a PDF](using-the-app.md#citing-a-pdf)) |
 
 The [renderer evaluation](../tools/MermaidEvaluation/README.md) and
 [Inline Diagrams](using-the-app.md#inline-diagrams) are built. See

@@ -116,7 +116,8 @@ Menu, beside the mark at the top left of every page, holds what can be done from
 page, and New journey on the library and the map. With sign-in on, You and Sign out are on every page too, and People
 for an admin (see [People and signing in](#people-and-signing-in)). An admin, or the owner with sign-in off, also has
 Database backup, which downloads the whole database and its journeys' images and PDFs, and puts such a backup back (see
-[Copies of the database](backups.md#putting-one-back-from-the-app)). On the map it also holds what acts on the whole
+[Copies of the database](backups.md#putting-one-back-from-the-app)). Last, the Menu names the release the app was built from, such as
+`v2026.12.25: what's new`, and opens that release's notes on GitHub. On the map it also holds what acts on the whole
 journey:
 
 - **Share…**, for the owner, shares it with everyone, and turns its public link on or off. See
@@ -383,6 +384,8 @@ On a public link, **Show Assets** shows only public Assets associated with Conce
   `data` null, and an import leaves it out and names it in its answer, under `assetsLeftOut`. The MCP server's `export_journey` gives
   the same file with `withFiles`, and otherwise names each image and PDF by a `reference`, which an import follows only
   where the Person may read it. [Who sees, copies, exports and imports an Asset](asset-rules.md) has the rules, with examples.
+  The app says so too: Assets names the file as missing in place of the picture or PDF, the Menu says under each export which
+  files it goes without, and the library names what an import left out before the journey is opened.
 
 | Request | What it does |
 | --- | --- |
@@ -438,8 +441,12 @@ and its file is sent as a PDF, inline.
 
 A question at a Concept can be answered from up to three of the journey's PDFs, chosen for that question (issue 60, [ADR
 0026](adr/0026-cited-answers-from-a-journeys-pdfs.md)). The answer cites them like any Source, each citation with its
-page. The server and agents have this now. The app's way to choose one is to come.
+page.
 
+- **In the app.** When the journey keeps a PDF, **Answer from a PDF** is beside the question box. It lists them, those
+  linked with the Concept first. Choosing one checks that it can be read, and says so when it can't be cited or only its
+  first pages can. The choice is for one question. Choosing a citation shows the words, and **Open the PDF at this page**
+  opens the file there in a new tab.
 - **Choosing.** Any PDF the journey keeps, whether or not it is linked with the Concept, by anyone who may change the
   journey. Nothing else is written from a PDF: supplying or linking one still spends nothing.
 - **What the AI is given.** The start of each PDF and the parts that share most words with the question, not the whole

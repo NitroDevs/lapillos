@@ -83,7 +83,12 @@ export function JourneyAssets({
         const list = current ?? [];
         if (!updated) return list.filter((a) => a.id !== selected);
         return list.some((a) => a.id === updated.id)
-          ? list.map((a) => (a.id === updated.id ? updated : a))
+          ? list.map((a) =>
+              // Only a list or a look says whether the file is there: a change to the Asset leaves that as it was.
+              a.id === updated.id
+                ? { fileMissing: a.fileMissing, ...updated }
+                : a,
+            )
           : [...list, updated];
       });
       show(updated?.id);
@@ -223,6 +228,11 @@ export function JourneyAssets({
                 text={item.text}
                 isPublic={!!publicToken}
               />
+            ) : item.fileMissing ? (
+              <p role="status">
+                This {item.kind === "Document" ? "PDF" : "image"}’s file is
+                missing from the server.
+              </p>
             ) : item.kind === "Document" ? (
               <p>
                 <a href={item.url} target="_blank" rel="noreferrer">
@@ -387,7 +397,13 @@ export function JourneyAssets({
               <div className="asset-grid">
                 {shown.map((a) => (
                   <button key={a.id} onClick={() => show(a.id)}>
-                    {a.kind !== "Image" ? (
+                    {a.fileMissing ? (
+                      <span className="asset-tile">
+                        {a.kind === "Document"
+                          ? "PDF missing"
+                          : "Image missing"}
+                      </span>
+                    ) : a.kind !== "Image" ? (
                       <span className="asset-tile">
                         {a.kind === "Document" ? "PDF" : "Diagram"}
                       </span>
