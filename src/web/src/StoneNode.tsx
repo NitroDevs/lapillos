@@ -20,7 +20,7 @@ import { flushSync } from "react-dom";
 import { useViewportStore, type Node, type NodeProps } from "@xyflow/react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { StoneActionsContext, type CardTab } from "./actions";
+import { StoneActionsContext, type CardPanel, type CardTab } from "./actions";
 import {
   LONGEST_QUESTION,
   type AssetView,
@@ -487,6 +487,15 @@ function CardFace({
       (id !== "assets" || !actions.isPublic || actions.assets.length > 0),
   );
   const tab = tabs.find((t) => t.id === panel?.tab)?.id ?? "read";
+  /** How Assets was last opened here. It stays while the reader looks at another tab, with what was chosen in it. */
+  const [assetsAsked, setAssetsAsked] = useState<CardPanel | null>(null);
+  if (panel?.tab === "assets") {
+    if (
+      !assetsAsked ||
+      (panel.opened !== undefined && panel.opened !== assetsAsked.opened)
+    )
+      setAssetsAsked(panel);
+  } else if (assetsAsked && !isOpen) setAssetsAsked(null);
   const panelId = useId();
   const sourcesPanel = useRef<HTMLDivElement>(null);
   const counts: Record<CardTab, number> = {
@@ -837,22 +846,24 @@ function CardFace({
           </div>
         </div>
       )}
-      {reading && tab === "assets" && (
+      {reading && assetsAsked && (
         <div
           className="text"
           id={`${panelId}-assets`}
           role="tabpanel"
           aria-labelledby={`${panelId}-assets-tab`}
+          hidden={tab !== "assets"}
           tabIndex={0}
-          data-stone={isOpen ? concept.id : undefined}
+          data-stone={isOpen && tab === "assets" ? concept.id : undefined}
           onFocus={() => actions.setCursor(concept.id)}
         >
           <div className="card-panel">
             <JourneyAssets
-              key={panel?.opened}
+              key={assetsAsked.opened}
               concept={concept}
-              savedId={panel?.savedId}
-              whole={panel?.whole}
+              showing={tab === "assets"}
+              savedId={assetsAsked.savedId}
+              whole={assetsAsked.whole}
             />
           </div>
         </div>

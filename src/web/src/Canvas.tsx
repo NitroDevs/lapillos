@@ -309,8 +309,18 @@ function JourneyMap({
     (view) => {
       setLooseTopics(view.looseTopics ?? NO_LOOSE_TOPICS);
       setBridges(view.bridges ?? NO_BRIDGES);
+      lookForAssets();
     },
   );
+  // Writing may keep its Diagrams as Assets as it ends.
+  const writing = Object.values(journey.concepts).filter(
+    (c) => c.status === "Loading" || c.busy || c.writing,
+  ).length;
+  const wasWriting = useRef(0);
+  useEffect(() => {
+    if (writing < wasWriting.current) lookForAssets();
+    wasWriting.current = writing;
+  }, [writing, lookForAssets]);
   const flow = useReactFlow();
   const zoom = useViewportStore((s) => s.transform[2]);
 

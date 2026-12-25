@@ -316,6 +316,11 @@ test("journey Assets on a phone survive unlinking, respect visibility and confir
   await expect(dialog.getByLabel("Title")).toHaveValue("lava");
   await dialog.getByLabel("Title").fill("Lava layers");
   await dialog.screenshot({ path: test.info().outputPath("adding.png") });
+  // Looking at the text again loses nothing chosen here.
+  await page.getByRole("tab", { name: "Read" }).click();
+  await expect(dialog).toBeHidden();
+  await show.click();
+  await expect(dialog.getByLabel("Title")).toHaveValue("Lava layers");
   let save = () => {};
   const saving = new Promise<void>((resolve) => (save = resolve));
   await page.route("**/api/journeys/*/assets", async (route) => {
@@ -357,7 +362,7 @@ test("journey Assets on a phone survive unlinking, respect visibility and confir
   await page.keyboard.press("Escape");
   await expect(tile).toBeFocused();
   await page.keyboard.press("Escape");
-  await expect(dialog).toHaveCount(0);
+  await expect(dialog).toBeHidden();
   await expect(page.getByRole("tab", { name: "Read" })).toHaveAttribute(
     "aria-selected",
     "true",

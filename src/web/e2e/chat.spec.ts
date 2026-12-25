@@ -145,6 +145,9 @@ test("a Diagram asked for in a Chat is saved to the topic, and nothing else is",
   const assets = page.locator(".journey-assets");
   await expect(assets).toContainText(`Timeline from ${name}`);
   await expect(assets).toContainText(`From a Chat about ${name}`);
+  await expect(
+    assets.getByRole("heading", { name: `Timeline from ${name}` }),
+  ).toBeFocused();
   await expect(assets).not.toContainText("Version");
   await assets.screenshot({ path: test.info().outputPath("asset.png") });
   // Deleted there, it can be saved again from the Chat, as a new one.

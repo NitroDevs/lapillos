@@ -130,6 +130,8 @@ export function CitationNote({
     // Before the map hears it: Escape there leaves the text.
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      // Another tab of the card is showing, and Escape is for that.
+      if (note.current?.closest("[hidden]")) return;
       e.stopPropagation();
       onClose();
       noted.button.focus({ preventScroll: true });
