@@ -56,6 +56,101 @@ test("a backup that can't be made says why in the dialog", async ({ page }) => {
   ).toBeEnabled();
 });
 
+const preview = {
+  id: "01a27121-0000-7000-8000-000000000001",
+  version: 36,
+  journeys: 3,
+  people: 1,
+  lastChanged: null,
+  files: 0,
+  filesMissing: 0,
+  staysAdmin: true,
+  signsOut: false,
+};
+
+/** Has the server take any file as a good backup, without a real one being put back. */
+async function chooseBackup(page: Page) {
+  await page.route("**/api/admin/database/restore", (route) =>
+    route.fulfill({
+      json: route.request().method() === "POST" ? preview : [],
+    }),
+  );
+  const backup = await openBackup(page);
+  await backup.getByLabel("Backup to put back").setInputFiles({
+    name: "lapillos.tar",
+    mimeType: "application/x-tar",
+    buffer: Buffer.from("A backup"),
+  });
+  await expect(backup.getByText(/It holds 3 journeys/)).toBeVisible();
+  // With no sign-in, nobody has to sign in again.
+  await expect(backup.getByText(/sign in again/)).toHaveCount(0);
+  return backup;
+}
+
+test("a backup not wanted after all is dropped from the server", async ({
+  page,
+}) => {
+  const dropped: string[] = [];
+  await page.route(`**/api/admin/database/restore/${preview.id}`, (route) => {
+    dropped.push(route.request().method());
+    return route.fulfill({ status: 204 });
+  });
+  const backup = await chooseBackup(page);
+  await backup.getByRole("button", { name: "Cancel" }).click();
+  await expect(
+    backup.getByRole("button", { name: "Choose a backup…" }),
+  ).toBeVisible();
+  await expect.poll(() => dropped).toEqual(["DELETE"]);
+
+  await chooseBackup(page);
+  await page.keyboard.press("Escape");
+  await expect.poll(() => dropped).toEqual(["DELETE", "DELETE"]);
+});
+
+test("when the server doesn't say how a restore went, the old page can't be used", async ({
+  page,
+}) => {
+  await page.clock.install();
+  let restored: { id: string; done: boolean } | undefined;
+  await page.route(`**/api/admin/database/restore/${preview.id}`, (route) =>
+    route.abort(),
+  );
+  await page.route("**/api/database", async (route) => {
+    const answer = await route.fetch();
+    return route.fulfill({ json: { ...(await answer.json()), restored } });
+  });
+  let backup = await chooseBackup(page);
+  const replace = () =>
+    backup.getByRole("button", { name: "Put this backup back" }).click();
+
+  // The answer to confirming is lost, and the backup is put back all the same.
+  restored = { id: preview.id, done: true };
+  await replace();
+  await expect(async () => {
+    await page.clock.runFor(1000);
+    await expect(
+      backup.getByRole("button", { name: "Open Lapillos" }),
+    ).toBeVisible({ timeout: 500 });
+  }).toPass();
+
+  // It never says.
+  restored = undefined;
+  backup = await chooseBackup(page);
+  await replace();
+  await expect(backup.getByText(/Putting the backup back/)).toBeVisible();
+  await expect(async () => {
+    await page.clock.fastForward(130_000);
+    await expect(
+      backup.getByRole("button", { name: "Load the page again" }),
+    ).toBeVisible({ timeout: 500 });
+  }).toPass();
+  await page.keyboard.press("Escape");
+  await expect(backup).toBeVisible();
+  await expect(
+    backup.getByRole("button", { name: "Close dialog" }),
+  ).toHaveCount(0);
+});
+
 test("a backup is checked, put back, and undone, all in the app", async ({
   page,
 }) => {

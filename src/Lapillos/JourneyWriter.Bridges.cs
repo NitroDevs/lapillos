@@ -333,7 +333,7 @@ public partial class JourneyWriter
             : $"Looking for a bridge from {from.Name} to {loose.Name}";
         events.Writer.TryWrite(new BridgeStepEvent(more ? $"{looking}, with more room to think" : looking));
         var plan = new BridgePlan(journeyId, personId, loose.Id, reach, from?.Id, replacingId, reader, input, numbered, range, more, null, null);
-        _ = Task.Run(() => PlanBridgeAsync(plan, attempts, costAt, events.Writer));
+        work.Run(() => PlanBridgeAsync(plan, attempts, costAt, events.Writer));
         return new(events.Reader);
     }
 
@@ -441,7 +441,7 @@ public partial class JourneyWriter
         events.Writer.TryWrite(new BridgeStepEvent(more ? $"{looking}, with more room to think" : looking));
         var plan = new BridgePlan(
             journeyId, personId, key, reach, from.Id, replacingId, reader, input, numbered, range, more, (from, to), why);
-        _ = Task.Run(() => PlanBridgeAsync(plan, attempts, from.Id, events.Writer));
+        work.Run(() => PlanBridgeAsync(plan, attempts, from.Id, events.Writer));
         return new(events.Reader);
     }
 
@@ -589,7 +589,7 @@ public partial class JourneyWriter
             : (bridgeSettings.Cap, Asks, bridgeSettings.Thinking);
         try
         {
-            using var limit = new CancellationTokenSource(TimeLimit);
+            using var limit = work.Within(TimeLimit);
             var asking = model.ForRequest(used.Enqueue);
             int ask = 0;
             while (true)
@@ -818,7 +818,7 @@ public partial class JourneyWriter
         }
 
         var events = Channel.CreateUnbounded<JourneyEvent>();
-        _ = Task.Run(() => WriteStonesAsync(journeyId, personId, bridgeId, stones, reader, grant, events.Writer));
+        work.Run(() => WriteStonesAsync(journeyId, personId, bridgeId, stones, reader, grant, events.Writer));
         return new(events.Reader);
     }
 
@@ -896,7 +896,7 @@ public partial class JourneyWriter
         var until = DateTime.UtcNow + TimeLimit;
         while (_writing.ContainsKey(conceptId) && DateTime.UtcNow < until)
         {
-            await Task.Delay(TimeSpan.FromMilliseconds(200));
+            await work.PauseAsync(TimeSpan.FromMilliseconds(200));
         }
     }
 

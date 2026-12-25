@@ -107,8 +107,11 @@ public record ChatRepliedEvent(ChatEntryView Said, ChatEntryView Reply) : Journe
 /// <param name="limits">How much of the Chat so far, and of the passages its Sources give, a reply is given.</param>
 public partial class ConceptChat(
     IServiceScopeFactory scopes, ILanguageModel model, ConceptGenerator generator, JourneyWriter writer,
-    ILogger<ConceptChat> log, Spending? spending = null, SourceRegistry? registry = null, ChatLimits? limits = null)
+    ILogger<ConceptChat> log, Spending? spending = null, SourceRegistry? registry = null, ChatLimits? limits = null,
+    BackgroundWork? background = null)
 {
+    private readonly BackgroundWork work = background ?? new();
+
     /// <summary>The most a reader may say in one message.</summary>
     public const int MaxMessage = 2_000;
 
@@ -284,7 +287,7 @@ public partial class ConceptChat(
         }
 
         var events = Channel.CreateUnbounded<JourneyEvent>();
-        _ = Task.Run(() => ReplyAsync(journeyId, personId, conceptId, message, input, sources, events.Writer));
+        work.Run(() => ReplyAsync(journeyId, personId, conceptId, message, input, sources, events.Writer));
         return new(true, events.Reader);
     }
 
@@ -302,7 +305,7 @@ public partial class ConceptChat(
         var used = new ConcurrentQueue<ModelUsage>();
         try
         {
-            using var limit = new CancellationTokenSource(TimeLimit);
+            using var limit = work.Within(TimeLimit);
             var replier = model.ForRequest(used.Enqueue);
             var (history, passageLimit) = (limits ?? new()).For((replier as IProviderModel)?.Provider);
             var said = DateTime.UtcNow;

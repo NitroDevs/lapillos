@@ -7,6 +7,7 @@ using System.Threading.Channels;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -134,11 +135,16 @@ public sealed class DatabaseRestoreTests : IAsyncDisposable
         await RefusedAsync("isn't a whole", Tar([entries[0], entries[1], (entries[2].Name, [1, 2, 3])]));
         await RefusedAsync("isn't a whole", Tar([.. entries, ($"assets/{Guid.NewGuid():N}/{Guid.NewGuid():N}", [1])]));
         await RefusedAsync("isn't a whole", Tar([.. entries, ("../lapillos.db", [1])]));
+        // Files its own list names, but not its database: another in one's place, one more, one twice, and one too large.
+        await RefusedAsync("isn't a whole", Listed([entries[0], (entries[2].Name, [1, 2, 3])]));
+        await RefusedAsync("isn't a whole", Listed([entries[0], entries[2], ($"assets/{Guid.NewGuid():N}/{Guid.NewGuid():N}", [1])]));
+        await RefusedAsync("isn't a whole", Tar([.. entries, entries[2]]));
+        await RefusedAsync("isn't a whole", Listed([entries[0], (entries[2].Name, new byte[AssetLimits.MaxBytes + 1])]));
         await RefusedAsync("made by a newer Lapillos", await File.ReadAllBytesAsync(newer));
 
         Assert.Equal(["Lava"], await JourneysAsync());
         Assert.Equal(["lapillos.db"], Databases());
-        Assert.False(Directory.Exists(DatabasePath + ".restoring"));
+        NothingUnpacked();
 
         async Task RefusedAsync(string why, byte[] file)
         {
@@ -147,6 +153,90 @@ public sealed class DatabaseRestoreTests : IAsyncDisposable
             var said = await response.Content.ReadFromJsonAsync<JsonElement>();
             Assert.Equal(DatabaseRestoreEndpoints.Refused, said.GetProperty("code").GetString());
             Assert.Contains(why, said.GetProperty("message").GetString());
+        }
+    }
+
+    [Fact]
+    public async Task A_backup_not_wanted_after_all_leaves_nothing_on_the_disk()
+    {
+        await StartAsync();
+        await AddAsync(await JourneyAsync("Lava"), Images.Png);
+        var preview = await StageAsync(await client.GetByteArrayAsync(Backup));
+        Assert.True(Directory.Exists(DatabasePath + ".restoring"));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{Restore}/{Guid.NewGuid()}")).StatusCode);
+        Assert.True(Directory.Exists(DatabasePath + ".restoring"));
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{Restore}/{preview.Id}")).StatusCode);
+
+        NothingUnpacked();
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await client.PostAsync($"{Restore}/{preview.Id}", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Files_an_undo_needs_stay_when_their_journey_is_deleted_until_its_database_goes()
+    {
+        await StartAsync("--Database:KeepBeforeUpgrade", "2");
+        byte[] empty = await client.GetByteArrayAsync(Backup);
+        string journey = await JourneyAsync("Lava");
+        string asset = await AddAsync(journey, Images.Png);
+        byte[] backup = await client.GetByteArrayAsync(Backup);
+        await ConfirmAsync((await StageAsync(backup)).Id);
+        var store = app!.Services.GetRequiredService<AssetStore>();
+
+        Assert.True((await client.DeleteAsync($"/api/journeys/{journey}")).IsSuccessStatusCode);
+        Assert.True(File.Exists(store.PathOf(Guid.Parse(journey), Guid.Parse(asset))));
+        using (var response = await client.PostAsJsonAsync(Restore + "/replaced", new { (await ReplacedAsync()).Single().Name }))
+        {
+            var undo = (await response.Content.ReadFromJsonAsync<RestorePreview>())!;
+            Assert.Equal((1, 1, 0), (undo.Journeys, undo.Files, undo.FilesMissing));
+        }
+
+        // Another two, and no database that is left names it.
+        await ConfirmAsync((await StageAsync(empty)).Id);
+        await ConfirmAsync((await StageAsync(empty)).Id);
+        var until = DateTime.UtcNow.AddSeconds(20);
+        while (File.Exists(store.PathOf(Guid.Parse(journey), Guid.Parse(asset))) && DateTime.UtcNow < until)
+        {
+            await Task.Delay(50);
+        }
+
+        Assert.False(File.Exists(store.PathOf(Guid.Parse(journey), Guid.Parse(asset))));
+    }
+
+    [Fact]
+    public async Task A_backup_no_admin_could_sign_in_to_is_refused()
+    {
+        await StartAsync("--SignIn:Mode", "Links", "--SignIn:PublicUrl", "http://127.0.0.1");
+        await PostAsync(client, "/api/invites/accept",
+            new { token = logs.Newest("SetupLink")!.Split('#')[1], name = "Ada", email = "ada@example.com" });
+        // In the backup someone else is the admin, and Ada isn't.
+        string other = Path.Combine(work, "other.db");
+        await File.WriteAllBytesAsync(other, await UncompressedAsync(await DatabaseInAsync(await client.GetByteArrayAsync(Backup))));
+        var bea = new Person { Id = Guid.NewGuid(), Name = "Bea", Email = "bea@example.com", Role = PersonRole.Admin };
+        await ChangeAsync(async db =>
+        {
+            await db.People.ExecuteUpdateAsync(s => s.SetProperty(p => p.Role, PersonRole.Reader));
+            db.Add(bea);
+        });
+
+        using (var refused = await client.PostAsync(Restore, new ByteArrayContent(await File.ReadAllBytesAsync(other))))
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+            Assert.Contains("No admin in that backup could sign in", await refused.Content.ReadAsStringAsync());
+        }
+
+        await ChangeAsync(db =>
+        {
+            db.Add(new Passkey { Id = Guid.NewGuid(), PersonId = bea.Id, CredentialId = [1], PublicKey = [2] });
+            return Task.CompletedTask;
+        });
+        Assert.False((await StageAsync(await File.ReadAllBytesAsync(other))).StaysAdmin);
+
+        async Task ChangeAsync(Func<LapillosDb, Task> change)
+        {
+            await using var db = new LapillosDb(new DbContextOptionsBuilder<LapillosDb>().UseSqlite($"Data Source={other};Pooling=False").Options);
+            await change(db);
+            await db.SaveChangesAsync();
         }
     }
 
@@ -285,8 +375,8 @@ public sealed class DatabaseRestoreTests : IAsyncDisposable
     private async Task<List<string>> JourneysAsync()
     {
         await using var scope = app!.Services.CreateAsyncScope();
-        return [.. scope.ServiceProvider.GetRequiredService<LapillosDb>().Journeys
-            .Select(j => j.Concepts.OrderBy(c => c.Id).First().Name).ToList().Order(StringComparer.Ordinal)];
+        return [.. (await scope.ServiceProvider.GetRequiredService<LapillosDb>().Journeys
+            .Select(j => j.Concepts.OrderBy(c => c.Id).First().Name).ToListAsync()).Order(StringComparer.Ordinal)];
     }
 
     private async Task<string> AddAsync(string journey, byte[] image)
@@ -330,6 +420,19 @@ public sealed class DatabaseRestoreTests : IAsyncDisposable
 
         return entries;
     }
+
+    private void NothingUnpacked()
+    {
+        Assert.False(Directory.Exists(DatabasePath + ".restoring"));
+        Assert.False(Directory.Exists(app!.Services.GetRequiredService<AssetStore>().Unpacked));
+    }
+
+    /// <summary>A backup whose list names just the files it holds, whatever its database says.</summary>
+    private static byte[] Listed((string Name, byte[] Content)[] entries) => Tar([
+        .. entries,
+        ("assets.sha256", Encoding.UTF8.GetBytes(string.Concat(entries.Where(e => e.Name.StartsWith("assets/", StringComparison.Ordinal))
+            .Select(e => $"{AssetStore.Hash(e.Content)}  {e.Name["assets/".Length..]}\n")))),
+    ]);
 
     private static byte[] Tar(IEnumerable<(string Name, byte[] Content)> entries)
     {

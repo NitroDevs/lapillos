@@ -16,8 +16,8 @@ breaks, and those who run Lapillos on their own computer need it most.
   nothing writes half to one database and half to the other. It needs nothing outside to start it again, so it works the
   same on Fly, with Docker and with `dotnet run`. A start cut off halfway goes on where it was.
 - **Undone the same way.** The database replaced is kept as `lapillos-v<version>-<date>-<time>Z-before-restore.db`, the
-  newest three, and the app offers to put it back, with the same check. Asset files are only added, never deleted, so the
-  one replaced still has its own.
+  newest three, and the app offers to put it back, with the same check. The Asset files it names stay for as long as it
+  does, even when their journeys are deleted, so the undo finds them.
 - **Sign-ins don't come back to life.** A backup holds Sessions, sign-in links and invites that may have been ended since.
   They all end, but for the session of the admin who asks, when they are an admin in it. People, their roles, passkeys,
   agent tokens and public links are what the backup says, and the app says so before it is confirmed.
@@ -28,7 +28,10 @@ Nothing changes in the database's layout or the journey file, so the data versio
 
 - **Writing the backup over the open database**, with SQLite's own backup API. No restart, but every request and every text
   being written in the background would have to be found and stopped first, and everything kept in memory cleared. One
-  missed would write to the wrong database.
+  missed would write to the wrong database. Starting again needs the background writing stopped too, but only that: it is
+  told to stop, and the server waits for it to end before it opens the backup.
+- **Sending a large backup in parts**, as Cloudflare's proxy refuses a request over 100 MB on its smaller plans. `restore.tar`
+  on the disk does it already, and it is rare: the app says so when it happens.
 - **Ending the process** and leaving it to Fly or Docker to start it again. Nothing does with `dotnet run` or Aspire.
 - **Ending agent tokens and public links too.** Safer, but after a real loss everyone would have to make them all again.
 - **Deleting Asset files the backup doesn't need.** They count toward the most a server keeps, but the database it replaced

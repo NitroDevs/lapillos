@@ -558,6 +558,17 @@ public sealed class AssetStore(string folder, long totalBytes = AssetSettings.De
 
     private const UnixFileMode OwnerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
 
+    /// <summary>Where a backup's files are unpacked, until they are taken (<see cref="Take"/>) or dropped.</summary>
+    public string Unpacked { get; } = Path.Combine(folder, ".restoring");
+
+    /// <summary>The files a database kept for an undo names. They stay when their Asset or journey is deleted.</summary>
+    public IReadOnlySet<(Guid JourneyId, Guid AssetId)> Kept
+    {
+        get => kept;
+        set => kept = value;
+    }
+
+    private volatile IReadOnlySet<(Guid JourneyId, Guid AssetId)> kept = new HashSet<(Guid, Guid)>();
     private readonly Lock holding = new();
     private readonly List<Action> held = [];
     private int holds;
@@ -648,17 +659,7 @@ public sealed class AssetStore(string folder, long totalBytes = AssetSettings.De
     public async Task SaveAsync(Guid journeyId, Guid assetId, byte[] bytes, CancellationToken ct)
     {
         string path = PathOf(journeyId, assetId);
-        string journeyFolder = Path.GetDirectoryName(path)!;
-        if (OperatingSystem.IsWindows())
-        {
-            Directory.CreateDirectory(journeyFolder);
-        }
-        else
-        {
-            Directory.CreateDirectory(Folder, OwnerOnly);
-            Directory.CreateDirectory(journeyFolder, OwnerOnly);
-        }
-
+        MakeFolderOf(path);
         string temporary = path + ".saving";
         var options = new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write, Share = FileShare.None };
         if (!OperatingSystem.IsWindows())
@@ -679,6 +680,31 @@ public sealed class AssetStore(string folder, long totalBytes = AssetSettings.De
         {
             File.Delete(temporary);
             throw;
+        }
+    }
+
+    /// <summary>
+    /// Moves a whole file from a backup into its place. It is on the same disk, in <see cref="Unpacked"/>, so it takes no
+    /// more room.
+    /// </summary>
+    public void Take(string from, Guid journeyId, Guid assetId)
+    {
+        string path = PathOf(journeyId, assetId);
+        MakeFolderOf(path);
+        File.Move(from, path, overwrite: true);
+    }
+
+    private void MakeFolderOf(string path)
+    {
+        string journeyFolder = Path.GetDirectoryName(path)!;
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(journeyFolder);
+        }
+        else
+        {
+            Directory.CreateDirectory(Folder, OwnerOnly);
+            Directory.CreateDirectory(journeyFolder, OwnerOnly);
         }
     }
 
@@ -721,6 +747,11 @@ public sealed class AssetStore(string folder, long totalBytes = AssetSettings.De
 
     private void DeleteNow(Guid journeyId, Guid assetId)
     {
+        if (kept.Contains((journeyId, assetId)))
+        {
+            return;
+        }
+
         File.Delete(PathOf(journeyId, assetId));
         string journeyFolder = Path.GetDirectoryName(PathOf(journeyId, assetId))!;
         if (Directory.Exists(journeyFolder) && !Directory.EnumerateFileSystemEntries(journeyFolder).Any())
@@ -740,10 +771,28 @@ public sealed class AssetStore(string folder, long totalBytes = AssetSettings.De
     {
         foreach (var id in journeyIds)
         {
+            if (kept.Any(k => k.JourneyId == id))
+            {
+                DeleteAllButKept(id);
+                continue;
+            }
+
             string journeyFolder = Path.Combine(Folder, id.ToString("N", CultureInfo.InvariantCulture));
             if (Directory.Exists(journeyFolder))
             {
                 Directory.Delete(journeyFolder, recursive: true);
+            }
+        }
+    }
+
+    private void DeleteAllButKept(Guid journeyId)
+    {
+        string journeyFolder = Path.Combine(Folder, journeyId.ToString("N", CultureInfo.InvariantCulture));
+        foreach (string path in Directory.Exists(journeyFolder) ? Directory.GetFiles(journeyFolder) : [])
+        {
+            if (!Guid.TryParseExact(Path.GetFileName(path), "N", out var assetId) || !kept.Contains((journeyId, assetId)))
+            {
+                File.Delete(path);
             }
         }
     }

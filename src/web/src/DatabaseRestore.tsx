@@ -3,9 +3,12 @@ import {
   ConceptError,
   checkBackup,
   checkReplacedDatabase,
+  discardBackup,
   fetchDatabase,
   fetchReplacedDatabases,
+  RefusedError,
   restoreBackup,
+  SignInExpiredError,
   type ReplacedDatabase,
   type RestorePreview,
 } from "./ai";
@@ -30,11 +33,16 @@ const pause = (ms: number) =>
 /** How long the server may take to start again before the reader is told to look at it: writing underway may hold it. */
 const PATIENCE = 120_000;
 
+/** How long one question to it may go unanswered. */
+const ANSWER_WITHIN = 10_000;
+
 type Step =
   | { name: "choose" }
   | { name: "checking" }
   | { name: "confirm"; preview: RestorePreview }
   | { name: "restoring" }
+  /** The server hasn't said how it went, so the page may no longer show the database in use. */
+  | { name: "unsure" }
   | { name: "done" };
 
 /**
@@ -52,11 +60,21 @@ export function DatabaseRestore({
   const [replaced, setReplaced] = useState<ReplacedDatabase[]>([]);
   const stop = useRef<AbortController | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  /** The backup checked and not confirmed, which takes room on the server until it is dropped. */
+  const waiting = useRef<string | null>(null);
+  const discard = () => {
+    // One that stays is dropped with the next check, or when the server starts.
+    if (waiting.current) discardBackup(waiting.current).catch(console.warn);
+    waiting.current = null;
+  };
 
   useEffect(() => {
     // Without the list, a backup can still be put back.
     fetchReplacedDatabases().then(setReplaced, console.warn);
-    return () => stop.current?.abort();
+    return () => {
+      stop.current?.abort();
+      discard();
+    };
   }, []);
 
   const check = async (
@@ -68,7 +86,9 @@ export function DatabaseRestore({
     setStep({ name: "checking" });
     try {
       const preview = await ask(controller.signal);
-      if (!controller.signal.aborted) setStep({ name: "confirm", preview });
+      waiting.current = preview.id;
+      if (controller.signal.aborted) discard();
+      else setStep({ name: "confirm", preview });
     } catch (e) {
       if (controller.signal.aborted) return;
       setError(messageOf(e));
@@ -80,31 +100,38 @@ export function DatabaseRestore({
     setError(null);
     setStep({ name: "restoring" });
     onBusy(true);
-    try {
-      await restoreBackup(preview.id);
-      const until = Date.now() + PATIENCE;
-      for (;;) {
-        await pause(1000);
-        // It answers nothing while it starts again.
-        const restored = (await fetchDatabase().catch(() => null))?.restored;
-        if (restored?.id === preview.id) {
-          if (!restored.done)
-            throw new ConceptError(
-              "The backup couldn't be put in place, so the database is as it was. The server's log says why.",
-            );
-          setStep({ name: "done" });
-          return;
-        }
-        if (Date.now() > until)
-          throw new ConceptError(
-            "Lapillos hasn't started again yet. Look at the server's log, then load this page again.",
-          );
-      }
-    } catch (e) {
-      setError(messageOf(e));
+    waiting.current = null;
+    // Only when nothing has changed for certain is the rest of the page of use again.
+    const unchanged = (why: string) => {
+      setError(why);
       setStep({ name: "choose" });
       onBusy(false);
+    };
+    try {
+      await restoreBackup(preview.id);
+    } catch (e) {
+      if (e instanceof RefusedError || e instanceof SignInExpiredError) {
+        unchanged(e.message);
+        return;
+      }
+      // The answer was lost, not the question: the server may be putting it back all the same.
     }
+    const until = Date.now() + PATIENCE;
+    while (Date.now() < until) {
+      await pause(1000);
+      // It answers nothing while it starts again.
+      const status = await fetchDatabase(
+        AbortSignal.timeout(ANSWER_WITHIN),
+      ).catch(() => null);
+      if (status?.restored?.id !== preview.id) continue;
+      if (status.restored.done) setStep({ name: "done" });
+      else
+        unchanged(
+          "The backup couldn't be put in place, so the database is as it was. The server's log says why.",
+        );
+      return;
+    }
+    setStep({ name: "unsure" });
   };
 
   return (
@@ -196,12 +223,18 @@ export function DatabaseRestore({
           )}
           <p className="models-note">
             Lapillos starts again, which takes a few seconds. Text being written
-            is lost, and everyone else has to sign in again.
+            is lost
+            {step.preview.signsOut &&
+              ", and everyone else has to sign in again"}
+            .
           </p>
           <div className="models-actions">
             <button
               className="quiet"
-              onClick={() => setStep({ name: "choose" })}
+              onClick={() => {
+                discard();
+                setStep({ name: "choose" });
+              }}
             >
               Cancel
             </button>
@@ -218,6 +251,23 @@ export function DatabaseRestore({
         <p className="models-note" role="status">
           Putting the backup back. Lapillos is starting again…
         </p>
+      )}
+      {step.name === "unsure" && (
+        <>
+          <p role="alert">
+            Lapillos hasn’t said whether the backup is in place, and it may
+            still be starting. Look at the server’s log, then load the page
+            again to see what is there.
+          </p>
+          <div className="models-actions">
+            <button
+              className="primary"
+              onClick={() => window.location.assign("/")}
+            >
+              Load the page again
+            </button>
+          </div>
+        </>
       )}
       {step.name === "done" && (
         <>

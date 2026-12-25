@@ -18,8 +18,10 @@ namespace Lapillos;
 /// <param name="Files">How many images and PDFs its journeys have.</param>
 /// <param name="FilesMissing">How many of those are neither in the backup nor on the server.</param>
 /// <param name="StaysAdmin">Whether the one who asks is an admin in it too.</param>
+/// <param name="SignsOut">Whether everyone else has to sign in again. Cloudflare Access keeps its own sign-ins, and None has none.</param>
 public record RestorePreview(
-    Guid Id, int Version, int Journeys, int People, DateTime? LastChanged, int Files, int FilesMissing, bool StaysAdmin);
+    Guid Id, int Version, int Journeys, int People, DateTime? LastChanged, int Files, int FilesMissing, bool StaysAdmin,
+    bool SignsOut);
 
 /// <summary>A database a restore replaced, kept beside the one in use, which can be put back in its turn.</summary>
 public record ReplacedDatabase(string Name, DateTime At, long Size);
@@ -36,7 +38,7 @@ public sealed class RestoreRefusedException(string message, Exception? inner = n
 /// Stops the server so that it starts again in the same process (<see cref="LapillosApp.RunAsync"/>), with nothing in memory
 /// from before and no file open. It needs nothing outside to start it, so it works the same in a container and on a desk.
 /// </summary>
-public sealed class ServerRestart(IHostApplicationLifetime lifetime)
+public sealed class ServerRestart(IHostApplicationLifetime lifetime, BackgroundWork work)
 {
     private volatile bool asked;
 
@@ -45,6 +47,7 @@ public sealed class ServerRestart(IHostApplicationLifetime lifetime)
     public void Ask()
     {
         asked = true;
+        work.Stop();
         lifetime.StopApplication();
     }
 }
@@ -56,7 +59,7 @@ public sealed class ServerRestart(IHostApplicationLifetime lifetime)
 /// </summary>
 public sealed partial class DatabaseRestore(
     DatabaseFile file, DatabaseCopy copy, DatabaseGate gate, DatabaseUpgrades upgrades, AssetStore store, SignInSettings signIn,
-    TimeProvider time, ILogger<DatabaseRestore> log)
+    EmailSettings email, TimeProvider time, ILogger<DatabaseRestore> log)
 {
     /// <summary>What is left free on a disk a backup is unpacked to, as the database in use writes to it meanwhile.</summary>
     private const long LeaveFree = 64L * 1024 * 1024;
@@ -72,6 +75,9 @@ public sealed partial class DatabaseRestore(
 
     /// <summary>A confirmed backup, whole and checked, which the next start puts in place.</summary>
     private string Ready => file.Path + ".restore-ready";
+
+    /// <summary>What a backup that is only a database brings.</summary>
+    private static readonly Dictionary<string, string> NoFiles = [];
 
     private sealed record Confirmed(Guid Id, string KeptAs);
 
@@ -89,7 +95,7 @@ public sealed partial class DatabaseRestore(
         {
             string whole = Path.Combine(folder.FullName, "upload");
             await WriteAsync(backup, whole, ct);
-            await UnpackAsync(whole, ct);
+            return await UnpackAsync(whole, ct);
         }
         finally
         {
@@ -115,9 +121,11 @@ public sealed partial class DatabaseRestore(
                 await WriteAsync(source, Path.Combine(Staging, Database) + part, ct);
             }
         }
+
+        return NoFiles;
     }, ct);
 
-    private async Task<RestorePreview> StageAsync(CurrentPerson me, Func<Task> unpack, CancellationToken ct)
+    private async Task<RestorePreview> StageAsync(CurrentPerson me, Func<Task<IReadOnlyDictionary<string, string>>> unpack, CancellationToken ct)
     {
         if (!await one.WaitAsync(0, ct))
         {
@@ -132,16 +140,21 @@ public sealed partial class DatabaseRestore(
             }
 
             staged = null;
-            Delete(Staging);
+            DeleteStaged();
             MakeFolder(Staging);
-            await unpack();
-            var preview = await CheckAsync(me, ct);
+            var files = await unpack();
+            var preview = await CheckAsync(files, me, ct);
             staged = (preview, me.Id);
             return preview;
         }
         catch (Exception e)
         {
-            Delete(Staging);
+            // One already confirmed isn't this one's to drop.
+            if (!Directory.Exists(Ready))
+            {
+                DeleteStaged();
+            }
+
             // What a file that isn't what it says it is runs into, wherever that shows.
             if (e is InvalidDataException or EndOfStreamException or SqliteException)
             {
@@ -154,6 +167,85 @@ public sealed partial class DatabaseRestore(
         {
             one.Release();
         }
+    }
+
+    /// <summary>Drops a backup that was checked and isn't wanted after all, so that it takes no room on the disk.</summary>
+    public async Task DiscardAsync(Guid id, CurrentPerson me, CancellationToken ct)
+    {
+        await one.WaitAsync(ct);
+        try
+        {
+            if (staged is { } found && found.Preview.Id == id && found.PersonId == me.Id)
+            {
+                staged = null;
+                DeleteStaged();
+            }
+        }
+        finally
+        {
+            one.Release();
+        }
+    }
+
+    /// <summary>
+    /// Has the store keep every file a database kept for an undo names, though its Asset or journey is deleted.
+    /// </summary>
+    /// <returns>False when one of them couldn't be read, so that what it needs isn't known.</returns>
+    public async Task<bool> KeepFilesAsync(CancellationToken ct)
+    {
+        bool all = true;
+        var kept = new HashSet<(Guid, Guid)>();
+        foreach (string name in gate.ReplacedByRestores().Select(r => r.Name))
+        {
+            try
+            {
+                kept.UnionWith((await AssetFiles.NamedByAsync(Path.Combine(Path.GetDirectoryName(file.Path)!, name), ct))
+                    .Select(f => (f.JourneyId, f.AssetId)));
+            }
+            catch (SqliteException e)
+            {
+                all = false;
+                log.LogWarning(e, "{Name} couldn't be read, so its images and PDFs may go when their journeys are deleted", name);
+            }
+        }
+
+        store.Kept = kept;
+        return all;
+    }
+
+    /// <summary>
+    /// Deletes the databases kept from before upgrades and restores, all but the newest <paramref name="keep"/> of each, and
+    /// then the files that were kept only for those.
+    /// </summary>
+    public void ClearOldCopies(int keep)
+    {
+        var before = store.Kept;
+        gate.ClearOldCopies(keep);
+        if (before.Count == 0 || gate.IsHeld)
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                if (!await KeepFilesAsync(CancellationToken.None))
+                {
+                    return;
+                }
+
+                var needed = (await AssetFiles.NamedByAsync(file.Path, CancellationToken.None)).Select(f => (f.JourneyId, f.AssetId)).ToHashSet();
+                foreach (var (journeyId, assetId) in before.Where(f => !store.Kept.Contains(f) && !needed.Contains(f)))
+                {
+                    store.Delete(journeyId, assetId);
+                }
+            }
+            catch (Exception e)
+            {
+                log.LogWarning(e, "Files kept for a database that has been deleted couldn't all be deleted");
+            }
+        });
     }
 
     /// <summary>
@@ -212,6 +304,7 @@ public sealed partial class DatabaseRestore(
         {
             // Its last step was to delete itself.
             Delete(Ready);
+            Delete(store.Unpacked);
             return;
         }
 
@@ -224,6 +317,7 @@ public sealed partial class DatabaseRestore(
         {
             log.LogError(e, "The backup to put back wasn't whole on the disk, so the database is as it was");
             Delete(Ready);
+            Delete(store.Unpacked);
             return;
         }
 
@@ -232,11 +326,10 @@ public sealed partial class DatabaseRestore(
         try
         {
             // Files are only added: none changes once written, and the database being replaced still needs its own.
-            string assets = Path.Combine(Ready, "assets");
-            foreach (string asset in Directory.Exists(assets) ? Directory.GetFiles(assets, "*", SearchOption.AllDirectories) : [])
+            foreach (string asset in Directory.Exists(store.Unpacked) ? Directory.GetFiles(store.Unpacked, "*", SearchOption.AllDirectories) : [])
             {
-                await store.SaveAsync(Guid.ParseExact(Path.GetFileName(Path.GetDirectoryName(asset)!), "N"),
-                    Guid.ParseExact(Path.GetFileName(asset), "N"), await File.ReadAllBytesAsync(asset, ct), ct);
+                store.Take(asset, Guid.ParseExact(Path.GetFileName(Path.GetDirectoryName(asset)!), "N"),
+                    Guid.ParseExact(Path.GetFileName(asset), "N"));
             }
 
             if (File.Exists(database))
@@ -261,6 +354,7 @@ public sealed partial class DatabaseRestore(
 
         File.Delete(about);
         Delete(Ready);
+        Delete(store.Unpacked);
     }
 
     /// <summary>Text still being written when the server stopped may hold the database open for a moment, on Windows.</summary>
@@ -284,7 +378,8 @@ public sealed partial class DatabaseRestore(
     }
 
     /// <summary>Unpacks a backup into <see cref="Staging"/>, whichever kind its first bytes say it is.</summary>
-    private async Task UnpackAsync(string backup, CancellationToken ct)
+    /// <returns>The SHA-256 of each Asset file in it, by its path.</returns>
+    private async Task<IReadOnlyDictionary<string, string>> UnpackAsync(string backup, CancellationToken ct)
     {
         string database = Path.Combine(Staging, Database);
         await using var stream = File.OpenRead(backup);
@@ -301,25 +396,33 @@ public sealed partial class DatabaseRestore(
         }
         else if (start.AsSpan(0, read).EndsWith("ustar"u8))
         {
-            await UnpackTarAsync(stream, database, ct);
+            return await UnpackTarAsync(stream, database, ct);
         }
         else
         {
             throw new InvalidDataException("Neither a database, a compressed one nor a tar.");
         }
+
+        return NoFiles;
     }
 
     /// <summary>Unpacks only what <see cref="BackupArchive"/> puts in one, and checks each file against its list.</summary>
-    private async Task UnpackTarAsync(Stream stream, string database, CancellationToken ct)
+    private async Task<IReadOnlyDictionary<string, string>> UnpackTarAsync(Stream stream, string database, CancellationToken ct)
     {
         await using var tar = new TarReader(stream);
         byte[]? list = null;
-        var hashes = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
+        var names = new HashSet<string>(StringComparer.Ordinal);
         while (await tar.GetNextEntryAsync(cancellationToken: ct) is { } entry)
         {
             if (entry.EntryType is not TarEntryType.RegularFile)
             {
                 throw new InvalidDataException("The backup holds something that isn't a file.");
+            }
+
+            if (!names.Add(entry.Name))
+            {
+                throw new InvalidDataException("The backup holds a file twice.");
             }
 
             // An empty file has no stream.
@@ -334,9 +437,9 @@ public sealed partial class DatabaseRestore(
                 await content.CopyToAsync(read, ct);
                 list = read.ToArray();
             }
-            else if (AssetEntry().Match(entry.Name) is { Success: true } asset)
+            else if (AssetEntry().Match(entry.Name) is { Success: true } asset && entry.Length <= AssetLimits.MaxBytes)
             {
-                string folder = Path.Combine(Staging, "assets", asset.Groups[1].Value);
+                string folder = Path.Combine(store.Unpacked, asset.Groups[1].Value);
                 MakeFolder(folder);
                 string path = Path.Combine(folder, asset.Groups[2].Value);
                 await WriteAsync(content, path, ct);
@@ -357,6 +460,8 @@ public sealed partial class DatabaseRestore(
         {
             throw new InvalidDataException("The backup's files aren't those its list names.");
         }
+
+        return hashes;
     }
 
     private static async Task DecompressAsync(Stream compressed, string to, CancellationToken ct)
@@ -385,7 +490,8 @@ public sealed partial class DatabaseRestore(
     }
 
     /// <summary>Checks the database in <see cref="Staging"/>, upgrades it to this build's version, and says what is in it.</summary>
-    private async Task<RestorePreview> CheckAsync(CurrentPerson me, CancellationToken ct)
+    /// <param name="given">The SHA-256 of each Asset file that came with it, by its path.</param>
+    private async Task<RestorePreview> CheckAsync(IReadOnlyDictionary<string, string> given, CurrentPerson me, CancellationToken ct)
     {
         string database = Path.Combine(Staging, Database);
         if (!File.Exists(database))
@@ -436,15 +542,27 @@ public sealed partial class DatabaseRestore(
                 "The server's log says why.", e);
         }
 
-        int files = 0, missing = 0;
+        int files = 0, came = 0, missing = 0;
         foreach (var asset in await AssetFiles.NamedByAsync(database, ct))
         {
             files++;
-            var unpacked = new FileInfo(Path.Combine(Staging, "assets", asset.JourneyId.ToString("N"), asset.AssetId.ToString("N")));
-            if (!(unpacked.Exists && unpacked.Length == asset.Size) && !store.Has(asset.JourneyId, asset.AssetId, asset.Size))
+            if (given.TryGetValue(asset.Path, out string? hash))
+            {
+                came++;
+                if (hash != asset.Sha256)
+                {
+                    throw new InvalidDataException("A file in the backup isn't the one its database names.");
+                }
+            }
+            else if (!store.Has(asset.JourneyId, asset.AssetId, asset.Size))
             {
                 missing++;
             }
+        }
+
+        if (came != given.Count)
+        {
+            throw new InvalidDataException("The backup holds files its database doesn't name.");
         }
 
         await using var db = DatabaseGate.Open(database);
@@ -456,8 +574,23 @@ public sealed partial class DatabaseRestore(
 
         bool staysAdmin = signIn.Mode == SignInMode.None || people.Exists(p => p.Role == PersonRole.Admin
             && (signIn.Mode == SignInMode.Access ? p.Email == me.Email : p.Id == me.Id));
+        if (signIn.Mode == SignInMode.Links && !staysAdmin && !await CanAdminSignInAsync(db, ct))
+        {
+            throw new RestoreRefusedException(
+                "No admin in that backup could sign in here: none has a passkey, and Lapillos can't send sign-in links by email. " +
+                "Set up email first, or put back a backup in which you are an admin. Nothing was changed.");
+        }
+
         return new(Guid.NewGuid(), version, await db.Journeys.CountAsync(ct), people.Count,
-            await db.Journeys.MaxAsync(j => (DateTime?)j.UpdatedAt, ct), files, missing, staysAdmin);
+            await db.Journeys.MaxAsync(j => (DateTime?)j.UpdatedAt, ct), files, missing, staysAdmin, signIn.Mode == SignInMode.Links);
+    }
+
+    /// <summary>Whether an admin has a way in with every session ended. With no email for any, the next start prints a setup link.</summary>
+    private async Task<bool> CanAdminSignInAsync(LapillosDb db, CancellationToken ct)
+    {
+        var admins = db.People.Where(p => p.RemovedAt == null && p.Role == PersonRole.Admin);
+        return email.Enabled || !await admins.AnyAsync(p => p.Email != null, ct)
+            || await admins.AnyAsync(p => db.Passkeys.Any(k => k.PersonId == p.Id), ct);
     }
 
     private static async Task<object?> RunAsync(SqliteConnection connection, string pragma, CancellationToken ct)
@@ -480,6 +613,12 @@ public sealed partial class DatabaseRestore(
         {
             Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
+    }
+
+    private void DeleteStaged()
+    {
+        Delete(Staging);
+        Delete(store.Unpacked);
     }
 
     private static void Delete(string folder)
@@ -510,6 +649,11 @@ public static class DatabaseRestoreEndpoints
             .WithMetadata(new DisableRequestSizeLimitAttribute());
         restore.MapPost("replaced", (ReplacedRequest request, DatabaseRestore restore, CurrentPerson me, CancellationToken ct) =>
             AnswerAsync(async () => Results.Ok(await restore.StageReplacedAsync(request.Name ?? "", me, ct))));
+        restore.MapDelete("{id:guid}", async (Guid id, DatabaseRestore restore, CurrentPerson me) =>
+        {
+            await restore.DiscardAsync(id, me, CancellationToken.None);
+            return Results.NoContent();
+        });
         restore.MapPost("{id:guid}", (Guid id, DatabaseRestore restore, ServerRestart restart, CurrentPerson me, LapillosDb db, HttpContext http) =>
             AnswerAsync(async () =>
             {

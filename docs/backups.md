@@ -100,7 +100,7 @@ download instead, as in [Database versions](database-versions.md).
 
 An admin puts a backup back from **Database backup** in the Menu, wherever Lapillos runs: on Fly, with Docker, or with
 `dotnet run`. **Choose a backup** takes a `.tar` downloaded there, a `.db.gz` from the bucket or from an older Lapillos, or
-a `.db` on its own. The server unpacks it beside the database, checks it, upgrades it to the version it reads, and says
+a `.db` on its own. The server unpacks it beside the database and the Asset files, checks it, upgrades it to the version it reads, and says
 how many journeys and People it holds, when a journey in it last changed, and how many images and PDFs are neither in it
 nor on the server. Nothing has changed yet.
 
@@ -111,17 +111,21 @@ take away again any you had removed since.
 
 The database it replaced is kept beside the new one, as `lapillos-v36-20261225-041502Z-before-restore.db`, and listed in
 the same dialog: **Put it back** undoes a restore, with the same check. The newest three are kept, or as many as
-`Database__KeepBeforeUpgrade` says. Asset files are only added, never deleted, so an undo finds its own. Images and PDFs of
-journeys the backup doesn't have stay on the disk, and count toward `Assets__TotalMegabytes`.
+`Database__KeepBeforeUpgrade` says. An image or PDF one of them names stays on the disk, even when its journey is deleted, so
+that an undo finds it, and goes with the last database that names it. Until then it counts toward `Assets__TotalMegabytes`.
 
-A backup that is damaged, was made by a newer Lapillos, names no admin, or would leave less than 64 MB free on the disk is
-refused, and leaves nothing behind. When the server waits for a database it can't use, rename that one on its page first,
+A backup that is damaged, was made by a newer Lapillos, names no admin or none who could sign in, or would leave less than
+64 MB free on the disk is refused, and leaves nothing behind.
+
+A proxy in front of Lapillos may limit how much one request sends: Cloudflare's takes 100 MB on its Free and Pro plans. Put a
+larger backup back with `restore.tar`, as below, or send the `.db.gz` inside it when the images and PDFs are still on the server. When the server waits for a database it can't use, rename that one on its page first,
 then put a backup back from the new one. When Lapillos doesn't start at all, use the steps below.
 
 | Request | What it does |
 | --- | --- |
 | `POST /api/admin/database/restore` | Checks the backup sent as the body. Returns its `id` and what it holds. `422` with `restoreRefused` and a message when it can't be put back |
 | `GET /api/admin/database/restore` | The databases restores replaced, newest first |
+| `DELETE /api/admin/database/restore/{id}` | Drops a backup that was checked and isn't wanted. `204`, also when it isn't there |
 | `POST /api/admin/database/restore/replaced` | Checks one of those, given its `name`, as above |
 | `POST /api/admin/database/restore/{id}` | Puts back the one checked last. `202`, and the server starts again. `GET /api/database` then has the `id` under `restored`, with `done` `false` if it couldn't be put in place |
 

@@ -17,9 +17,14 @@ public static class LapillosApp
         {
             await using var app = await BuildAsync(args, services);
             var restart = app.Services.GetRequiredService<ServerRestart>();
+            var work = app.Services.GetRequiredService<BackgroundWork>();
             app.Lifetime.ApplicationStarted.Register(() => started?.Invoke(app));
             await app.RunAsync();
             again = restart.Asked;
+            if (again)
+            {
+                await work.EndedAsync();
+            }
         }
         while (again);
     }
@@ -67,6 +72,7 @@ public static class LapillosApp
         builder.Services.AddSingleton<BackupArchive>();
         builder.Services.AddSingleton<DatabaseRestore>();
         builder.Services.AddSingleton<ServerRestart>();
+        builder.Services.AddSingleton<BackgroundWork>();
         builder.Services.AddOffsiteBackup(builder.Configuration.BackupSettings());
         builder.Services.AddHostedService<AssetFileCheck>();
         builder.Services.AddSingleton(new ModelChoiceFile(Path.ChangeExtension(databasePath, ".model-choice.json")));
@@ -78,13 +84,16 @@ public static class LapillosApp
         var app = builder.Build();
 
         // A backup an admin confirmed goes into place first, while nothing has the database open.
-        await app.Services.GetRequiredService<DatabaseRestore>().FinishAsync(default);
+        var restore = app.Services.GetRequiredService<DatabaseRestore>();
+        await restore.FinishAsync(default);
         // Opens the database only if its version is one this build reads, and holds the api if not.
         var gate = app.Services.GetRequiredService<DatabaseGate>();
         await gate.OpenAsync(builder.Configuration.WhenUnsupportedSetting(), default);
+        // Before anything can be deleted: a database a restore replaced needs its files for the undo.
+        await restore.KeepFilesAsync(default);
         // Once the server has started, the databases older upgrades set aside, past the newest few, go: the disk may be small.
         int keepBeforeUpgrade = builder.Configuration.KeepBeforeUpgradeSetting();
-        app.Lifetime.ApplicationStarted.Register(() => gate.ClearOldCopies(keepBeforeUpgrade));
+        app.Lifetime.ApplicationStarted.Register(() => restore.ClearOldCopies(keepBeforeUpgrade));
         // While it is held, nobody can be looked up, so its choices need a code from the log; otherwise the sign-in is
         // got ready, and the setup link made if no admin can sign in.
         if (gate.IsHeld)
