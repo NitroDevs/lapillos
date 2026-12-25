@@ -344,15 +344,39 @@ public sealed class ConceptRefreshTests : IDisposable
                 .Select(name => (Name: name, At: input.IndexOf($"{name} | Scripted site", StringComparison.OrdinalIgnoreCase)))
                 .Where(p => p.At >= 0).OrderBy(p => p.At).Select(p => p.Name)))];
         }
+    }
 
-        async Task AddPageAsync(string topic, string url)
-        {
-            await using var scope = services.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
-            var concept = await db.Set<Concept>().SingleAsync(c => c.Name == topic);
-            concept.Pages.Add(new LinkedPage(url, topic, DateTime.UtcNow) { PersonId = People.Owner });
-            await db.SaveChangesAsync();
-        }
+    [Fact]
+    public async Task A_Section_reads_no_pages_from_another_that_had_its_place_in_a_Version_since_replaced()
+    {
+        var model = new Model();
+        var generator = new ConceptGenerator(model, new SourceRegistry([]), pages: new GivenPages(new ScriptedGivenPages(), NullLogger<GivenPages>.Instance));
+        var writer = new JourneyWriter(services.GetRequiredService<IServiceScopeFactory>(), generator, model, NullLogger<JourneyWriter>.Instance);
+        var journey = await writer.StartAsync("Lava", People.Owner);
+        int lava = journey.Root.Id;
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Explore));
+        await Finish(await writer.RefreshAsync(journey.Id, People.Owner, lava));
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Question, "Who saw it?"));
+        model.TopicName = "Pliny";
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.OwnTopic, section: 1));
+        await AddPageAsync("Pliny", "https://example.com/pliny");
+        Assert.Equal(JourneyWriter.Restored.Done, await writer.RestoreAsync(journey.Id, People.Owner, lava, 1));
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Question, "Why is it hot?"));
+        model.Inputs.Clear();
+
+        await Finish(await writer.RefreshAsync(journey.Id, People.Owner, lava));
+
+        Assert.Equal(2, model.Inputs.Count);
+        Assert.All(model.Inputs, input => Assert.DoesNotContain("Scripted site", input));
+    }
+
+    private async Task AddPageAsync(string topic, string url)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+        var concept = await db.Set<Concept>().SingleAsync(c => c.Name == topic);
+        concept.Pages.Add(new LinkedPage(url, topic, DateTime.UtcNow) { PersonId = People.Owner });
+        await db.SaveChangesAsync();
     }
 
     [Fact]
