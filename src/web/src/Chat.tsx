@@ -158,6 +158,12 @@ export function ChatPanel({
     setDraft("");
     setPicked(null);
     setPending({ said: message, reply: "" });
+    let kept: ChatEntryView[] = [];
+    // At once, so that the reply never shows twice, and only when the answer ends, as another message is refused until then.
+    const finish = () => {
+      setMessages((m) => [...(m ?? []), ...kept]);
+      setPending(null);
+    };
     try {
       for await (const e of chatAbout(
         journeyId,
@@ -167,15 +173,12 @@ export function ChatPanel({
       )) {
         if (e.type === "text")
           setPending((p) => p && { ...p, reply: p.reply + e.chunk });
-        else if (e.type === "replied") {
-          setMessages((m) => [...(m ?? []), e.said, e.reply]);
-          // Together with the line above, so that the reply never shows twice while the answer ends.
-          setPending(null);
-        }
+        else if (e.type === "replied") kept = [e.said, e.reply];
       }
-      setPending(null);
+      finish();
     } catch (e) {
       if (controller.signal.aborted) return;
+      if (kept.length) return finish();
       // Nothing was kept, so what they said is theirs to send again.
       setPending(null);
       setDraft(message);
