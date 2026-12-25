@@ -50,7 +50,7 @@ public sealed record DailyCapSettings(decimal? App, decimal? PerPerson, TimeZone
             return zone;
         }
 
-        problems.Add($"{TimeZoneKey} is \"{typed}\", which isn't a time zone. Name one by its IANA name, such as America/New_York, or leave it out for UTC.");
+        problems.Add($"{TimeZoneKey} is \"{typed}\", which isn't the IANA name of a time zone this server knows. Set one such as America/New_York, or leave it out for UTC.");
         return null;
     }
 

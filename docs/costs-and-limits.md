@@ -42,8 +42,8 @@ the day has cost so far still counts.
 
 The day's cost is what [Costs](#knowing-what-it-costs) has recorded since midnight, and writing starts again at the next
 midnight. That is midnight UTC, or in the time zone set as `WritingLimit__TimeZone=America/New_York`, the same for
-everyone. It follows the zone's clock changes, so a day then has 23 or 25 hours. A name that isn't a time zone stops the
-server starting. Setting it changes which day `today` in Costs is too, with or without a cap, but months stay in UTC, as
+everyone. It follows the zone's clock changes, so a day then has 23 or 25 hours. A name the server doesn't know stops it
+starting. Setting it changes which day `today` in Costs is too, with or without a cap, but months stay in UTC, as
 providers bill. Checks of a provider out of credit count towards the day's cost too.
 
 Once a cap is reached, every request that would ask the AI is refused before anything is written, with 429, `code`
@@ -56,8 +56,8 @@ limit does: exploring a topic that turns out to be on the map already waits for 
 What is being written when a cap is reached is finished and saved, so a day can end over its cap by what the requests in
 progress cost. That is usually a few. Writing that goes on after its request was answered, such as a new journey's Start,
 or after the reader left, no longer holds a place among those at once, so what bounds a burst is the hour's allowance.
-Write the bridge stops before its next stone, with an `error` event that has the same `code`, and the stones already
-written stay.
+Write the bridge stops before its next stone, with an `error` event that has the same `code`, and `resetsAt` for when
+writing starts again. The stones already written stay.
 
 Costs are estimates by the prices set, so keep a spend limit at the provider too. A model with no price would never
 reach a cap, so with a cap set the server won't start until every model it may ask has one: each provider with a key,

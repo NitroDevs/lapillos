@@ -534,6 +534,8 @@ type WireEvent =
       message: string;
       code?: string | null;
       provider?: string | null;
+      /** When writing starts again, once a Daily cap was reached. */
+      resetsAt?: string | null;
     };
 
 /** A failure whose message can be shown as it is. */
@@ -1101,8 +1103,8 @@ export const removePerson = async (id: string) => {
 };
 
 /** Keeps that a Daily cap was reached, for the app to show, and says so in the reader's own time. */
-function capReached(code: DailyCapCode, retryAfter: string | null) {
-  const reached = { code, resetsAt: resetAfter(retryAfter) };
+function capReached(code: DailyCapCode, resetsAt: Date) {
+  const reached = { code, resetsAt };
   noteDailyCap(reached);
   return new DailyCapError(dailyCapMessage(reached));
 }
@@ -1167,7 +1169,10 @@ async function send(url: string, init: RequestInit = {}): Promise<Response> {
       .json()
       .catch(() => null);
     if (isDailyCap(refused?.code))
-      throw capReached(refused.code, response.headers.get("Retry-After"));
+      throw capReached(
+        refused.code,
+        resetAfter(response.headers.get("Retry-After")),
+      );
   }
   return response;
 }
@@ -2307,7 +2312,11 @@ async function* eventsOf(
     const event = JSON.parse(line.value) as WireEvent;
     if (event.type === "done") return;
     if (event.type === "error") {
-      if (isDailyCap(event.code)) throw capReached(event.code, null);
+      if (isDailyCap(event.code))
+        throw capReached(
+          event.code,
+          event.resetsAt ? new Date(event.resetsAt) : resetAfter(null),
+        );
       throw event.code === "outOfQuota"
         ? new OutOfQuotaError(event.message, event.provider ?? null)
         : new ConceptError(event.message);

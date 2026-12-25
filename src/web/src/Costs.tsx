@@ -130,7 +130,11 @@ export function Costs({ onClose, journey = null }: Props) {
           <h3 id="costs-mine">What you asked for</h3>
           {myCosts ? (
             <>
-              <Today cost={myCosts.today} cap={myCap} />
+              <Today
+                cost={myCosts.today}
+                timeZone={myCosts.timeZone}
+                cap={myCap}
+              />
               <Total label="This month" cost={myCosts.thisMonth} />
               <Total label="In all" cost={myCosts.total} />
             </>
@@ -145,7 +149,11 @@ export function Costs({ onClose, journey = null }: Props) {
           <h3 id="costs-all">{journey ? "All journeys" : "Every journey"}</h3>
           {spending ? (
             <>
-              <Today cost={spending.today} cap={spending.dailyCap?.amount} />
+              <Today
+                cost={spending.today}
+                timeZone={spending.timeZone}
+                cap={spending.dailyCap?.amount}
+              />
               <Total label="This month" cost={spending.thisMonth} />
               <Total label="In all" cost={spending.total} />
               <ByModel models={spending.models} />
@@ -164,9 +172,18 @@ export function Costs({ onClose, journey = null }: Props) {
   );
 }
 
-/** What today has cost, since midnight in UTC, and of how much, where there is a Daily cap. */
-function Today({ cost, cap }: { cost?: CostView; cap?: number | null }) {
-  return cost ? <Total label="Today (UTC)" cost={cost} of={cap} /> : null;
+/** What today has cost, since midnight in the server's time zone, and of how much, where there is a Daily cap. */
+function Today({
+  cost,
+  timeZone = "UTC",
+  cap,
+}: {
+  cost?: CostView;
+  timeZone?: string;
+  cap?: number | null;
+}) {
+  const label = `Today (${timeZone.replaceAll("_", " ")})`;
+  return cost ? <Total label={label} cost={cost} of={cap} /> : null;
 }
 
 export function Total({
