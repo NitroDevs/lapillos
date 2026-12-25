@@ -220,7 +220,7 @@ const OFFERS: Record<string, { label: string; does: string }> = {
   },
   "films-tv": {
     label: "Use films and TV data",
-    does: "write from facts about films and shows, and cite them",
+    does: "write from facts about films, shows and their makers, and cite them",
   },
 };
 /** A word under a Source's tick-box, where readers may wonder what it reads. */
