@@ -763,6 +763,7 @@ function CardFace({
               <div className="failure-actions">
                 {concept.unwritten && !capped && actions.canEdit && (
                   <button
+                    className="button small"
                     disabled={!!concept.busy}
                     onClick={() =>
                       actions.writeMerged(concept.id, concept.unwritten!)
