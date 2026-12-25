@@ -2048,7 +2048,7 @@ function JourneyMap({
           <kbd>Enter</kbd> opens, <kbd>Esc</kbd> steps back,{" "}
           <button
             type="button"
-            className="link"
+            className="button inline"
             onClick={() => setShowingShortcuts(true)}
             aria-keyshortcuts="?"
           >

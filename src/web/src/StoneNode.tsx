@@ -763,6 +763,7 @@ function CardFace({
               <div className="failure-actions">
                 {concept.unwritten && !capped && actions.canEdit && (
                   <button
+                    className="button small"
                     disabled={!!concept.busy}
                     onClick={() =>
                       actions.writeMerged(concept.id, concept.unwritten!)
@@ -774,12 +775,18 @@ function CardFace({
                   </button>
                 )}
                 {!reading && !capped && actions.canEdit && (
-                  <button onClick={() => actions.open(concept.id)}>
+                  <button
+                    className="button small"
+                    onClick={() => actions.open(concept.id)}
+                  >
                     Try again
                   </button>
                 )}
                 {concept.outOfQuota && (
-                  <button onClick={actions.chooseModel}>
+                  <button
+                    className="button small"
+                    onClick={actions.chooseModel}
+                  >
                     Choose another model
                   </button>
                 )}

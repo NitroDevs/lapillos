@@ -214,7 +214,7 @@ export function PlexStatus() {
       {!reading && (
         <button
           type="button"
-          className="link"
+          className="button inline"
           disabled={asking}
           onClick={() => void again()}
         >

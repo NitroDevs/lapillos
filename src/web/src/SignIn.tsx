@@ -180,13 +180,18 @@ function OfferPasskey({ onClose }: { onClose: () => void }) {
       {!added && (
         <div>
           <button
-            className="primary"
+            className="button primary"
             onClick={() => void add()}
             disabled={adding}
           >
             {adding ? "Adding…" : "Add a passkey"}
           </button>
-          <button onClick={onClose} disabled={adding} autoFocus>
+          <button
+            className="button"
+            onClick={onClose}
+            disabled={adding}
+            autoFocus
+          >
             Not now
           </button>
         </div>

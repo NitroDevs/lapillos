@@ -109,7 +109,7 @@ export function PdfChoice({
                         {check.again && (
                           <button
                             type="button"
-                            className="link"
+                            className="button inline"
                             disabled={!on && chosen.length >= MOST}
                             onClick={() => void choose(a.id)}
                           >

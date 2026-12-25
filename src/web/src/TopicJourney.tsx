@@ -120,11 +120,12 @@ export function TopicJourney({
           </p>
           <div>
             <button
+              className="button primary"
               onClick={() => onOpenJourney(made.journey, made.journeyConcept)}
             >
               Open it
             </button>
-            <button type="button" onClick={onClose}>
+            <button type="button" className="button" onClick={onClose}>
               Stay here
             </button>
           </div>
@@ -224,10 +225,18 @@ export function TopicJourney({
           </label>
           {problem && <p role="alert">{problem}</p>}
           <div>
-            <button disabled={!setup || starting || !name.trim()}>
+            <button
+              className="button primary"
+              disabled={!setup || starting || !name.trim()}
+            >
               {starting ? "Starting…" : "Start the journey"}
             </button>
-            <button type="button" onClick={onClose} disabled={starting}>
+            <button
+              type="button"
+              className="button"
+              onClick={onClose}
+              disabled={starting}
+            >
               Cancel
             </button>
           </div>

@@ -176,6 +176,7 @@ This is the whole set. Each has one class or component. Don't restyle one by its
 | Plain `.button.plain`         | No fill until pointed at              | The least of several, such as in rows                 |
 | Danger `.button.plain.danger` | Red words                             | Starts something that can't be undone. It asks first  |
 | Destroy `.button.destroy`     | Red fill                              | Only inside the question itself                       |
+| Inline `.button.inline`       | Quiet fill, as tall as the words, 36 on touch | An action in the middle of a sentence         |
 
 - Add `.small` in rows and trays.
 - **Order:** what it does first, then the way out. They start at the left, under what they answer.
@@ -648,19 +649,12 @@ easy to change:
 
 Most worth doing first. Seen in the code of December 2026, and on screen at 1280 × 720, 1440 × 1100 and 375 × 760.
 
-1. **Two dialogs whose main button looks like Cancel.** Set goal and Start a journey have two grey buttons
-   (`JourneyGoal.tsx`, `TopicJourney.tsx`, `styles.css` `.confirm button`). Share has up to four, two of which widen it
-   for good and two of which don't (`ShareJourney.tsx`).
-2. **Ember means three things.** Being written, delete and error (`styles.css` `.confirm .danger`,
-   `.models [role="alert"]`, `.versions .link.danger`). On ash it is 3.5:1, as "Out of credit" is. `--ok` on ash was
-   4.1:1.
-3. **Fields with hardly an edge.** You and sign-in use ash on paper, 1.5:1 (`.you input`, `.gate-card input`,
-   `.people input`). The question box is 2.1:1 and Chat's the same.
-4. **Actions that look like links, or like text.** `className="link"` is written 42 times and styled by each parent. On
-   the start page: Make these my defaults, Read again, Give it a goal, Change model (`App.tsx`, `SourceItems.tsx`). In
-   Chat, "Clear chat…" looks like a sentence (`Chat.tsx:523`).
-5. **Seven families of button.** `.asks`, `.confirm`, `.models`, `.gate-card`, `.tray-actions`, `.bridge-actions` and
-   `.library` each draw their own, at 34, 38, 40, 44, 46 and 52px. Move them to `.button`.
+1. **Done.** The main buttons of Set goal, Start a journey and Share no longer look like Cancel.
+2. **Done.** Ember is only for what is being written. Delete and errors are `--danger`.
+3. **Done.** Every field has an `--edge` border.
+4. **Done.** Actions are buttons, `.button.inline` within a sentence. A `.link` goes to a Concept, a journey or a page.
+5. **Five families of button.** `.asks`, `.models`, `.gate-card`, `.bridge-actions` and `.library` each draw their own,
+   at 38, 40, 44, 46 and 52px. Move them to `.button`.
 6. **Three places for the buttons of a form.** Left in confirmations, right in Database backup and sign-in, and in
    People the way out comes first (`People.tsx`, `DatabaseBackup.tsx`, `DatabaseHeld.tsx`).
 7. **Journey overview** is a long, scrolling dialog opened from two places (`Overview.tsx`). Make it
