@@ -835,7 +835,7 @@ public partial class JourneyWriter
                 // Each stone is a request of its own, so a Daily cap reached by the ones before it stops here.
                 if (dailyCap is not null && await dailyCap.ReachedAsync(personId) is { } reached)
                 {
-                    last = new FailedEvent(reached.Message, reached.Code);
+                    last = new FailedEvent(reached.Message, reached.Code, ResetsAt: reached.ResetsAt);
                     break;
                 }
 

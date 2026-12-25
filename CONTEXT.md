@@ -246,6 +246,6 @@ What Model Calls cost by the prices set for their models, in US dollars. An esti
 counts.
 
 **Daily cap**:
-The Cost at which writing stops for the rest of the day, in UTC, for the whole app or for each Person. Set by whoever
-runs the server, or not at all.
+The Cost at which writing stops for the rest of the day, for the whole app or for each Person. Set by whoever runs the
+server, or not at all. The day is in UTC, or in the one time zone they set for everyone.
 _Avoid_: budget, quota (the provider's)

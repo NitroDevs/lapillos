@@ -272,7 +272,8 @@ public record FinishedEvent : JourneyEvent;
 /// <see cref="WritingLimitCodes.AppDailyCap"/>.
 /// </param>
 /// <param name="Provider">The provider that failed.</param>
-public record FailedEvent(string Message, string? Code = null, string? Provider = null) : JourneyEvent
+/// <param name="ResetsAt">When writing starts again, once a Daily cap was reached.</param>
+public record FailedEvent(string Message, string? Code = null, string? Provider = null, DateTime? ResetsAt = null) : JourneyEvent
 {
     /// <summary>The provider writing is out of credit or quota: the reader can switch to another, or Retry.</summary>
     public const string OutOfQuota = "outOfQuota";

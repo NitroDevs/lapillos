@@ -18,7 +18,9 @@ echo "Without Access's settings: refused to start"
 name=lapillos-check-$$
 # A volume rather than memory, so that the database is still there when the container starts again.
 docker volume create "$name" > /dev/null
-docker run --detach --name "$name" --env LanguageModel=Scripted --env SignIn__Mode=None --volume "$name:/data" "$image" > /dev/null
+# It won't start with a time zone it can't find, so this also checks that the image has time zones.
+docker run --detach --name "$name" --env LanguageModel=Scripted --env SignIn__Mode=None \
+  --env WritingLimit__TimeZone=America/New_York --volume "$name:/data" "$image" > /dev/null
 finish() {
   local status=$?
   (( status == 0 )) || docker logs "$name" 2>&1 | tail -40

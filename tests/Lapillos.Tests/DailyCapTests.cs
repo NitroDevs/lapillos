@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 
@@ -10,12 +11,13 @@ namespace Lapillos.Tests;
 
 /// <summary>
 /// Writing stops for the day once what it has cost reaches an amount, for the whole app or for each Person, and starts
-/// again at midnight UTC. With neither amount set, nothing stops.
+/// again at midnight, UTC or the time zone set. With neither amount set, nothing stops.
 /// </summary>
 public sealed class DailyCapTests : IAsyncDisposable
 {
     private const string App = "--WritingLimit:DollarsPerDay";
     private const string PerPerson = "--WritingLimit:PerPerson:DollarsPerDay";
+    private const string Zone = "--WritingLimit:TimeZone";
 
     /// <summary>A dollar for a million tokens in, two for a million out, for the scripted model.</summary>
     private static readonly string[] Priced = ["--Scripted:Prices:Input", "1", "--Scripted:Prices:Output", "2"];
@@ -71,6 +73,7 @@ public sealed class DailyCapTests : IAsyncDisposable
         Assert.Contains("midnight UTC", problem.GetProperty("message").GetString());
         var all = await GetJsonAsync(app.Client, "/api/admin/costs");
         Assert.Equal(5m, all.GetProperty("today").GetProperty("cost").GetDecimal());
+        Assert.Equal("UTC", all.GetProperty("timeZone").GetString());
         var cap = all.GetProperty("dailyCap");
         Assert.Equal((5m, true), (cap.GetProperty("amount").GetDecimal(), cap.GetProperty("reached").GetBoolean()));
         Assert.Equal(JsonValueKind.Null, cap.GetProperty("perPerson").ValueKind);
@@ -242,6 +245,113 @@ public sealed class DailyCapTests : IAsyncDisposable
     }
 
     [Theory]
+    [InlineData(App, "appDailyCap")]
+    [InlineData(PerPerson, "personDailyCap")]
+    public async Task Write_the_bridge_is_refused_before_its_first_stone_once_the_cap_is_reached(string setting, string code)
+    {
+        var app = await StartAsync([setting, "1", .. Priced]);
+        var (id, root) = await StartJourneyAsync(app.Client);
+        await ExploreAsync(app.Client, id, root);
+        string? looseId = (await GetJsonAsync(app.Client, $"/api/journeys/{id}/loose-topics", new { name = "Magma chamber" })).GetProperty("id").GetString();
+        var bridged = await app.Client.PostAsJsonAsync($"/api/journeys/{id}/loose-topics/{looseId}/bridge", new { reach = "middling" });
+        Assert.Contains("\"type\":\"bridged\"", await bridged.Content.ReadAsStringAsync());
+        var before = await GetJsonAsync(app.Client, $"/api/journeys/{id}");
+        string? bridgeId = Assert.Single(before.GetProperty("bridges").EnumerateArray()).GetProperty("id").GetString();
+        await SpendAsync(app, People.Owner, 1m);
+        int calls = await CallsAsync(app);
+
+        var refused = await app.Client.PostAsync($"/api/journeys/{id}/bridges/{bridgeId}/write", null);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        Assert.Equal(code, await CodeAsync(refused));
+        Assert.Equal(calls, await CallsAsync(app));
+        Assert.Equal(before.GetProperty("concepts").GetRawText(), (await GetJsonAsync(app.Client, $"/api/journeys/{id}")).GetProperty("concepts").GetRawText());
+    }
+
+    [Theory]
+    [InlineData(App, "appDailyCap")]
+    [InlineData(PerPerson, "personDailyCap")]
+    public async Task With_a_time_zone_the_day_ends_at_its_midnight_and_today_is_the_same_day(string setting, string code)
+    {
+        // 11:59 PM on the 25th in New York, which in UTC is the 26th already.
+        clock.Now = new(2026, 12, 26, 4, 59, 0, TimeSpan.Zero);
+        var app = await StartAsync([setting, "5", Zone, "America/New_York", .. Priced]);
+        var (id, root) = await StartJourneyAsync(app.Client);
+        clock.Now = new(2026, 12, 25, 23, 0, 0, TimeSpan.Zero);
+        await SpendAsync(app, People.Owner, 5m);
+        clock.Now = new(2026, 12, 26, 4, 59, 0, TimeSpan.Zero);
+
+        var refused = await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/explore", null);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        Assert.Equal(TimeSpan.FromMinutes(1), refused.Headers.RetryAfter?.Delta);
+        var problem = await refused.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(code, problem.GetProperty("code").GetString());
+        Assert.Contains("after midnight, America/New York time.", problem.GetProperty("message").GetString());
+        await AssertTodayAsync(app, 5m, "America/New_York", new(2026, 12, 26, 5, 0, 0, DateTimeKind.Utc));
+
+        clock.Now = new(2026, 12, 26, 5, 0, 0, TimeSpan.Zero);
+
+        await AssertTodayAsync(app, 0m, "America/New_York", new(2026, 12, 27, 5, 0, 0, DateTimeKind.Utc));
+        await ExploreAsync(app.Client, id, root);
+    }
+
+    [Fact]
+    public async Task With_a_time_zone_and_no_cap_today_is_still_the_time_zones_day()
+    {
+        clock.Now = new(2026, 12, 25, 23, 0, 0, TimeSpan.Zero);
+        var app = await StartAsync([Zone, "America/New_York", .. Priced]);
+        await SpendAsync(app, People.Owner, 2m);
+        clock.Now = new(2026, 12, 26, 4, 59, 0, TimeSpan.Zero);
+
+        foreach (string address in new[] { "/api/me/costs", "/api/admin/costs" })
+        {
+            var costs = await GetJsonAsync(app.Client, address);
+            Assert.Equal(2m, costs.GetProperty("today").GetProperty("cost").GetDecimal());
+            Assert.Equal("America/New_York", costs.GetProperty("timeZone").GetString());
+            Assert.Equal(JsonValueKind.Null, costs.GetProperty("dailyCap").ValueKind);
+        }
+    }
+
+    [Theory]
+    // In winter and in summer.
+    [InlineData("America/New_York", "2026-12-26T04:59:59", "2026-12-25T05:00", "2026-12-26T05:00")]
+    [InlineData("America/New_York", "2027-07-01T12:00:00", "2027-07-01T04:00", "2027-07-02T04:00")]
+    // The clocks go forward at 2 AM, so the day has 23 hours, and back at 2 AM, so it has 25.
+    [InlineData("America/New_York", "2027-03-14T12:00:00", "2027-03-14T05:00", "2027-03-15T04:00")]
+    [InlineData("America/New_York", "2027-11-07T05:30:00", "2027-11-07T04:00", "2027-11-08T05:00")]
+    // East of UTC, where the day has started while UTC's hasn't, and by a part of an hour.
+    [InlineData("Asia/Kolkata", "2026-12-25T18:30:00", "2026-12-25T18:30", "2026-12-26T18:30")]
+    // Beirut's clocks go forward at midnight, so the day starts at 1 AM.
+    [InlineData("Asia/Beirut", "2025-03-30T12:00:00", "2025-03-29T22:00", "2025-03-30T21:00")]
+    [InlineData("Asia/Beirut", "2025-03-29T21:59:59", "2025-03-28T22:00", "2025-03-29T22:00")]
+    // Havana's go back at 1 AM to midnight, so there are two midnights, and the day starts at the first.
+    [InlineData("America/Havana", "2025-11-02T04:30:00", "2025-11-02T04:00", "2025-11-03T05:00")]
+    [InlineData("America/Havana", "2025-11-02T05:30:00", "2025-11-02T04:00", "2025-11-03T05:00")]
+    [InlineData("UTC", "2026-12-25T00:00:00", "2026-12-25T00:00", "2026-12-26T00:00")]
+    public void A_day_runs_from_midnight_to_midnight_where_the_clocks_change_too(string zone, string now, string start, string end)
+    {
+        static DateTime Utc(string at) => DateTime.Parse(at, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
+
+        var day = DailyCap.DayOf(Utc(now), TimeZoneInfo.FindSystemTimeZoneById(zone));
+
+        Assert.Equal((Utc(start), Utc(end)), day);
+        Assert.Equal((DateTimeKind.Utc, DateTimeKind.Utc), (day.Start.Kind, day.End.Kind));
+    }
+
+    [Theory]
+    [InlineData("America/Akron")]
+    [InlineData("-05:00")]
+    [InlineData("Eastern Standard Time")]
+    public async Task A_time_zone_that_isnt_one_stops_the_server_starting(string name)
+    {
+        var refusal = await Assert.ThrowsAsync<SettingsException>(() => StartAsync(Zone, name));
+
+        Assert.Contains($"WritingLimit:TimeZone is \"{name}\"", refusal.Message);
+        Assert.Contains("America/New_York", refusal.Message);
+    }
+
+    [Theory]
     [InlineData(App, "0")]
     [InlineData(App, "-1")]
     [InlineData(PerPerson, "$5")]
@@ -305,6 +415,18 @@ public sealed class DailyCapTests : IAsyncDisposable
 
     private static async Task<decimal> TodayAsync(RunningApp app) =>
         (await GetJsonAsync(app.Client, "/api/admin/costs")).GetProperty("today").GetProperty("cost").GetDecimal();
+
+    /// <summary>What today has cost, whose midnight ends it, and when that is, the same for the Person and the whole app.</summary>
+    private static async Task AssertTodayAsync(RunningApp app, decimal cost, string zone, DateTime resetsAt)
+    {
+        foreach (string address in new[] { "/api/me/costs", "/api/admin/costs" })
+        {
+            var costs = await GetJsonAsync(app.Client, address);
+            Assert.Equal(cost, costs.GetProperty("today").GetProperty("cost").GetDecimal());
+            Assert.Equal(zone, costs.GetProperty("timeZone").GetString());
+            Assert.Equal(resetsAt, costs.GetProperty("dailyCap").GetProperty("resetsAt").GetDateTime());
+        }
+    }
 
     private static async Task<int> CallsAsync(RunningApp app)
     {
