@@ -21,6 +21,7 @@ import {
   bridgeBetween,
   bridgeTo,
   ConceptError,
+  fetchMyCosts,
   journeyAssets,
   RefusedError,
   removePage,
@@ -233,6 +234,10 @@ function JourneyMap({
     !isPublic && (access === "edit" || (isOwner && sharing === "edit"));
   /** Shared to read, or locked by someone else, a journey is only read: nothing in it can be explored, asked or written again. */
   const canEdit = access !== "read" && !lockedByOther;
+  // Says before the reader asks for writing whether a Daily cap has been reached. Without an answer, asking still says so.
+  useEffect(() => {
+    if (canEdit && !isPublic) fetchMyCosts().catch(console.warn);
+  }, [canEdit, isPublic]);
   const {
     journey,
     explore,

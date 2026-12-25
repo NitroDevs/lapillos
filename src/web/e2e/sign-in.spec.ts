@@ -399,6 +399,13 @@ test("an admin's Costs shows each Person's share", async ({ page }) => {
       json: {
         total: cost(3, 60),
         thisMonth: cost(1.25, 25),
+        today: cost(0.42, 8),
+        dailyCap: {
+          amount: 5,
+          perPerson: null,
+          reached: false,
+          resetsAt: "2099-01-01T00:00:00Z",
+        },
         models: [],
         people: [
           {
@@ -407,6 +414,7 @@ test("an admin's Costs shows each Person's share", async ({ page }) => {
             removed: false,
             total: cost(2, 40),
             thisMonth: cost(1, 20),
+            today: cost(0.42, 8),
           },
           {
             id: "p3",
@@ -414,6 +422,7 @@ test("an admin's Costs shows each Person's share", async ({ page }) => {
             removed: true,
             total: cost(1, 20),
             thisMonth: cost(0.25, 5),
+            today: cost(0, 0),
           },
         ],
       },
@@ -425,14 +434,68 @@ test("an admin's Costs shows each Person's share", async ({ page }) => {
   const costs = page.getByRole("dialog", { name: "What the AI has cost" });
   const people = costs.getByRole("table", { name: "By person" });
   await expect(people.getByRole("row")).toHaveText([
-    /This month\s*In all/,
-    /Grace\s*\$1\.00\s*\$2\.00/,
-    /Alan \(removed\)\s*\$0\.2500\s*\$1\.00/,
+    /Today\s*This month\s*In all/,
+    /Grace\s*\$0\.4200\s*\$1\.00\s*\$2\.00/,
+    /Alan \(removed\)\s*\$0\s*\$0\.2500\s*\$1\.00/,
   ]);
+  await expect(costs).toContainText("$0.4200 of $5.00");
   await expect(
     costs.getByRole("heading", { name: "What you asked for" }),
   ).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("costs.png") });
+});
+
+test("a reader who has reached their daily cap is told so before asking, and in Costs", async ({
+  page,
+}) => {
+  const midnight = new Date();
+  midnight.setUTCHours(24, 0, 0, 0);
+  const said =
+    /^You've reached your daily cap for AI writing\. You can write again (today|tomorrow) at \d/;
+  await page.goto("/");
+  await page.getByLabel("What are you curious about?").fill("Basalt");
+  await page.getByRole("button", { name: "Explore", exact: true }).click();
+  const card = page.locator('article.card[aria-hidden="false"]');
+  await expect(card.getByRole("status")).toHaveText("Reading");
+  await expect(card.getByText(said)).toHaveCount(0);
+
+  // Another tab has used it up since: the first question says so, and so does everything after.
+  await page.route("**/api/journeys/*/concepts/*/tellMeMore", (route) =>
+    route.fulfill({
+      status: 429,
+      headers: { "Retry-After": "3600" },
+      json: { code: "personDailyCap", message: "After midnight UTC." },
+    }),
+  );
+  await card.getByRole("button", { name: "Tell me more" }).click();
+  await expect(card.getByRole("alert")).toContainText(
+    "You've reached your daily cap for AI writing.",
+  );
+  await expect(card.getByRole("alert")).not.toContainText("UTC");
+  await expect(card.getByRole("button", { name: "Try again" })).toHaveCount(0);
+
+  // Opened again, the server says so before anything is asked.
+  await page.route("**/api/me/costs", (route) =>
+    route.fulfill({
+      json: {
+        total: cost(3, 60),
+        thisMonth: cost(2, 40),
+        today: cost(1.02, 20),
+        dailyCap: {
+          amount: 1,
+          reached: "personDailyCap",
+          resetsAt: midnight.toISOString(),
+        },
+      },
+    }),
+  );
+  await page.reload();
+  await expect(card.getByText(said)).toBeVisible();
+  await page.getByRole("button", { name: "Menu" }).click();
+  await menu(page).getByRole("button", { name: "Costs" }).click();
+  const costs = page.getByRole("dialog", { name: "What the AI has cost" });
+  await expect(costs.getByText(said)).toBeVisible();
+  await expect(costs).toContainText("$1.02 of $1.00");
 });
 
 test("writing turned away says whose limit it reached", async ({ page }) => {

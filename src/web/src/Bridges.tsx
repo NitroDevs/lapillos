@@ -11,6 +11,7 @@ import {
   type ConceptView,
   type LooseTopicView,
 } from "./ai";
+import { useDailyCap } from "./dailyCap";
 import type { Concept } from "./journey";
 
 /** The reach a Bridge is asked for, closest first, with what each means to the reader. No numbers: the server sets them. */
@@ -146,6 +147,7 @@ export function BuildBridge({
   betweenFrom = null,
   onClose,
 }: BuildProps) {
+  const capped = useDailyCap();
   const [tab, setTab] = useState<Tab>(
     // A Loose topic chosen, as from the Chat, comes first.
     choose
@@ -477,7 +479,7 @@ export function BuildBridge({
                           }
                           onClick={() => setChoosing(loose.id)}
                         >
-                          {busy ? "Try again…" : "Bridge it"}
+                          {busy && !capped ? "Try again…" : "Bridge it"}
                         </button>
                         {(isOwner || !theirs) && (
                           <button
@@ -682,6 +684,7 @@ function BetweenPanel({
   onMore: () => void;
   onNoMore: () => void;
 }) {
+  const capped = useDailyCap();
   const cost = useBridgeCost(journeyId);
   const busy =
     bridging &&
@@ -838,10 +841,10 @@ function BetweenPanel({
             )}
             <button
               className={busy && "noBridge" in busy ? "link" : undefined}
-              disabled={!to || to === from || locked}
+              disabled={!to || to === from || locked || !!capped}
               title={`Planning a Bridge asks the AI, which thinks harder than when writing: ${cost}.`}
             >
-              {busy ? "Try again" : "Bridge them"}
+              {busy && !capped ? "Try again" : "Bridge them"}
             </button>
           </div>
         </>

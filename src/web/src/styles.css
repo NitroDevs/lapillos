@@ -179,7 +179,8 @@ button:disabled {
 .seed .add-picture:hover {
   color: var(--ink);
 }
-.start p {
+/* Not in a dialog opened from here, which has its own. */
+.start p:where(:not(dialog *)) {
   margin: 24px 0 44px;
   font-size: 18px;
   color: var(--ink-soft);
@@ -289,7 +290,7 @@ button:disabled {
   font-size: 15px;
   color: var(--ink-soft);
 }
-.start small {
+.start small:where(:not(dialog *)) {
   display: block;
   margin-top: 40px;
   font-size: 14px;
@@ -1604,6 +1605,11 @@ figure.picture img {
   flex-wrap: wrap;
   gap: 10px;
   padding: 12px 54px 24px;
+}
+.asks > .capped {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 0.875rem;
 }
 .question {
   position: relative;

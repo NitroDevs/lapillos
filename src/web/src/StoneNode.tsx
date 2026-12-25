@@ -34,6 +34,7 @@ import {
   writerLabel,
   writtenLabel,
 } from "./citations";
+import { dailyCapMessage, useDailyCap } from "./dailyCap";
 import { HighlightButton, HighlightLink } from "./Highlight";
 import { rehypeHighlights } from "./highlights";
 import { pick } from "./layout";
@@ -207,6 +208,7 @@ function StoneName({ name, topic = false }: { name: string; topic?: boolean }) {
 }
 
 function TopicFace({ concept, folded, alreadyOnMap }: StoneData) {
+  const capped = useDailyCap();
   const actions = useContext(StoneActionsContext);
   return (
     <button
@@ -231,7 +233,9 @@ function TopicFace({ concept, folded, alreadyOnMap }: StoneData) {
       <StoneName name={concept.name} topic />
       <span className="why">
         {concept.error
-          ? "Couldn't be written. Click to try again."
+          ? capped
+            ? "Couldn't be written."
+            : "Couldn't be written. Click to try again."
           : alreadyOnMap
             ? "Already on your map"
             : concept.why}
@@ -257,8 +261,11 @@ function ForLater({ concept }: { concept: Concept }) {
 }
 
 /** What a Related Topic listed in the card says about itself. */
-function aboutTopic(topic: Concept) {
-  if (topic.error) return "Couldn't be written. Choose it to try again.";
+function aboutTopic(topic: Concept, capped: boolean) {
+  if (topic.error)
+    return capped
+      ? "Couldn't be written."
+      : "Couldn't be written. Choose it to try again.";
   if (topic.status === "Unexplored") return topic.why;
   if (topic.status === "Loading") return "Being written…";
   return topic.opened ? topic.summary : <b>Ready to read</b>;
@@ -423,6 +430,7 @@ function CardFace({
   readerId,
 }: StoneData) {
   const actions = useContext(StoneActionsContext);
+  const capped = useDailyCap();
   const body = useRef<HTMLDivElement>(null);
   /** The position of the Section the reader asked for, while it should be brought into view. */
   const follow = useRef<number | null>(null);
@@ -582,9 +590,9 @@ function CardFace({
               </strong>{" "}
               {concept.error}
             </p>
-            {(!reading || concept.outOfQuota) && (
+            {((!reading && !capped) || concept.outOfQuota) && (
               <div className="failure-actions">
-                {!reading && actions.canEdit && (
+                {!reading && !capped && actions.canEdit && (
                   <button onClick={() => actions.open(concept.id)}>
                     Try again
                   </button>
@@ -613,7 +621,7 @@ function CardFace({
                       }
                     >
                       <strong>{t.name}</strong>
-                      <span>{aboutTopic(t)}</span>
+                      <span>{aboutTopic(t, !!capped)}</span>
                     </button>
                     {t.status === "Unexplored" && <ForLater concept={t} />}
                   </div>
@@ -673,6 +681,11 @@ function CardFace({
 
       {actions.canEdit ? (
         <div className="asks">
+          {capped && !concept.error && (
+            <p className="capped" role="status">
+              {dailyCapMessage(capped)}
+            </p>
+          )}
           <QuestionBox
             asking={concept.busy === "question"}
             failed={concept.error !== null}

@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, useState, type RefObject } from "react";
 import { StoneActionsContext } from "./actions";
+import { useDailyCap } from "./dailyCap";
 import { countCharacters } from "./highlights";
 
 /** The server takes no longer highlight than this. */
@@ -125,6 +126,7 @@ export function HighlightButton({
     };
   }, [body]);
 
+  const capped = useDailyCap();
   if (!highlighted) return null;
 
   const explore = async (inBackground: boolean) => {
@@ -168,7 +170,11 @@ export function HighlightButton({
         {state === "naming" ? (
           "Finding its name…"
         ) : state === "failed" ? (
-          "That didn't work. Try again"
+          capped ? (
+            "That didn't work"
+          ) : (
+            "That didn't work. Try again"
+          )
         ) : (
           <>
             Explore <span>“{highlighted.words}”</span>

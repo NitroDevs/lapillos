@@ -1,4 +1,11 @@
 // The client side of /api. Asking about a Concept answers with one JSON event per line.
+import {
+  dailyCapMessage,
+  isDailyCap,
+  noteDailyCap,
+  resetAfter,
+  type DailyCapCode,
+} from "./dailyCap.ts";
 import type {
   CostView,
   JourneyCostsView,
@@ -1083,6 +1090,13 @@ export const removePerson = async (id: string) => {
   });
 };
 
+/** Keeps that a Daily cap was reached, for the app to show, and says so in the reader's own time. */
+function capReached(code: DailyCapCode, retryAfter: string | null) {
+  const reached = { code, resetsAt: resetAfter(retryAfter) };
+  noteDailyCap(reached);
+  return new ConceptError(dailyCapMessage(reached));
+}
+
 const signInExpired = new EventTarget();
 
 /** Calls back once a request finds the sign-in has run out. Returns a function that stops it. */
@@ -1136,6 +1150,14 @@ async function send(url: string, init: RequestInit = {}): Promise<Response> {
       .catch(() => null);
     if (refused?.code && refused.message)
       throw new RefusedError(refused.message, refused.code);
+  }
+  if (response.status === 429) {
+    const refused: { code?: string } | null = await response
+      .clone()
+      .json()
+      .catch(() => null);
+    if (isDailyCap(refused?.code))
+      throw capReached(refused.code, response.headers.get("Retry-After"));
   }
   return response;
 }
@@ -1317,8 +1339,16 @@ export const discardBackup = async (id: string): Promise<void> => {
 };
 
 /** What the signed-in Person's own requests have cost. */
-export const fetchMyCosts = async (): Promise<MyCostsView> =>
-  (await request("/api/me/costs")).json();
+export const fetchMyCosts = async (): Promise<MyCostsView> => {
+  const costs: MyCostsView = await (await request("/api/me/costs")).json();
+  const cap = costs.dailyCap;
+  noteDailyCap(
+    cap?.reached
+      ? { code: cap.reached, resetsAt: new Date(cap.resetsAt) }
+      : null,
+  );
+  return costs;
+};
 
 /** What one journey has cost so far. */
 export const fetchJourneyCosts = async (
@@ -2238,6 +2268,7 @@ async function* eventsOf(
     const event = JSON.parse(line.value) as WireEvent;
     if (event.type === "done") return;
     if (event.type === "error") {
+      if (isDailyCap(event.code)) throw capReached(event.code, null);
       throw event.code === "outOfQuota"
         ? new OutOfQuotaError(event.message, event.provider ?? null)
         : new ConceptError(event.message);
