@@ -1,5 +1,6 @@
 import { CompletedSection, SectionCode } from "./Diagram";
 import { LinkedPages } from "./LinkedPages";
+import { PdfChoice } from "./PdfChoice";
 import { CloseButton } from "./CloseButton";
 import {
   createContext,
@@ -28,6 +29,7 @@ import {
 import {
   citedArticles,
   dayOf,
+  isPersonalFromPdf,
   numberOffsets,
   remarkCitations,
   sourceLabel,
@@ -690,9 +692,13 @@ function CardFace({
             asking={concept.busy === "question"}
             failed={concept.error !== null}
             disabled={!reading || !!concept.busy}
-            onAsk={(question) => {
+            conceptId={concept.id}
+            onAsk={(question, documents) => {
               follow.current = sections.length;
-              actions.ask(concept.id, "question", { question });
+              actions.ask(concept.id, "question", {
+                question,
+                ...(documents.length > 0 && { documents }),
+              });
             }}
           />
           <button
@@ -1051,46 +1057,73 @@ interface QuestionBoxProps {
   asking: boolean;
   failed: boolean;
   disabled: boolean;
-  onAsk: (question: string) => void;
+  conceptId: string;
+  /** With the PDFs to answer it from, by their Asset ids. */
+  onAsk: (question: string, documents: string[]) => void;
 }
 
 /** Keeps the question until it is answered, so that a failure does not lose it. */
-function QuestionBox({ asking, failed, disabled, onAsk }: QuestionBoxProps) {
+function QuestionBox({
+  asking,
+  failed,
+  disabled,
+  conceptId,
+  onAsk,
+}: QuestionBoxProps) {
+  const { journeyId, pdfs } = useContext(StoneActionsContext);
+  const [documents, setDocuments] = useState<string[]>([]);
+  const [choosing, setChoosing] = useState(false);
   const [question, setQuestion] = useState("");
   const wasAsking = useRef(false);
   useEffect(() => {
-    if (wasAsking.current && !asking && !failed) setQuestion("");
+    if (wasAsking.current && !asking && !failed) {
+      setQuestion("");
+      setDocuments([]);
+    }
     wasAsking.current = asking;
   }, [asking, failed]);
   return (
-    <form
-      className="question"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (disabled || !question.trim()) return;
-        // Puts a phone's keyboard away, which would cover the answer.
-        if (matchMedia("(pointer: coarse)").matches)
-          (document.activeElement as HTMLElement).blur();
-        onAsk(question);
-      }}
-    >
-      <input
-        type="text"
-        value={question}
-        onChange={(e) => setQuestion(e.target.value)}
-        readOnly={asking}
-        maxLength={LONGEST_QUESTION}
-        placeholder="Ask a question"
-        aria-label="Ask a question about this"
-        autoComplete="off"
-        enterKeyHint="send"
+    <>
+      <form
+        className="question"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (disabled || !question.trim()) return;
+          // Puts a phone's keyboard away, which would cover the answer.
+          if (matchMedia("(pointer: coarse)").matches)
+            (document.activeElement as HTMLElement).blur();
+          setChoosing(false);
+          onAsk(question, documents);
+        }}
+      >
+        <input
+          type="text"
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+          readOnly={asking}
+          maxLength={LONGEST_QUESTION}
+          placeholder="Ask a question"
+          aria-label="Ask a question about this"
+          autoComplete="off"
+          enterKeyHint="send"
+        />
+        <button disabled={disabled || !question.trim()} aria-label="Ask">
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M8 13V3.5M3.8 7.5L8 3.2l4.2 4.3" />
+          </svg>
+        </button>
+      </form>
+      <PdfChoice
+        journeyId={journeyId}
+        conceptId={conceptId}
+        pdfs={pdfs}
+        chosen={documents}
+        onChange={setDocuments}
+        open={choosing}
+        onOpen={setChoosing}
+        disabled={disabled}
       />
-      <button disabled={disabled || !question.trim()} aria-label="Ask">
-        <svg viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M8 13V3.5M3.8 7.5L8 3.2l4.2 4.3" />
-        </svg>
-      </button>
-    </form>
+    </>
   );
 }
 
@@ -1123,6 +1156,8 @@ const Section = memo(function Section({
 }: SectionProps) {
   const actions = useContext(StoneActionsContext);
   const personal = section.visibility === "personal";
+  // A topic it has already may still be opened.
+  const ownersTopics = !actions.isOwner && isPersonalFromPdf(section);
   // The owner marks what a public link leaves out. A Section being written has no id yet.
   const sectionId = section.id;
   const canMark = actions.isOwner && sectionId !== undefined && !arriving;
@@ -1207,6 +1242,7 @@ const Section = memo(function Section({
     <section
       className={arriving ? "arriving" : undefined}
       data-personal={(personal && !actions.isPublic) || undefined}
+      data-no-topics={ownersTopics || undefined}
     >
       {(agent || (personal && !actions.isPublic)) && (
         <p className="section-marks">
@@ -1251,7 +1287,7 @@ const Section = memo(function Section({
           </Markdown>
         </CompletedSection.Provider>
       </NoteContext.Provider>
-      {onOwnTopic && !arriving && (
+      {onOwnTopic && !arriving && (!ownersTopics || section.topic) && (
         <button
           className="own-topic"
           disabled={busy && !section.topic}

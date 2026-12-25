@@ -82,6 +82,7 @@ import { Shortcuts } from "./Shortcuts";
 import { Models, type RanOut } from "./Models";
 import { prefersReducedMotion, useSettling } from "./motion";
 import { ReplayBar, useReplay } from "./Replay";
+import { useJourneyFiles } from "./journeyFiles";
 import { filesNamed } from "./shelf";
 import { StoneNode, type CardLink, type StoneNodeType } from "./StoneNode";
 
@@ -188,6 +189,8 @@ function JourneyMap({
   onDeleted,
   onOpenJourney = ignoreJourney,
 }: CanvasProps) {
+  /** Shown to anyone through its public link: read only, with nothing of the People who read it. */
+  const isPublic = !!saved.publicToken;
   /** The AI models dialog, when open: true when the reader opened it, or why writing ran out of credit. */
   const [models, setModels] = useState<RanOut | true | null>(null);
   const [showingCosts, setShowingCosts] = useState(false);
@@ -205,19 +208,11 @@ function JourneyMap({
     conceptId: string;
     savedId?: string;
   } | null>(null);
-  /** Assets whose files are gone from the server, so that an export can't hold them. Looked up as the Menu opens. */
-  const [missingFiles, setMissingFiles] = useState<JourneyAsset[]>([]);
-  const lookForMissingFiles = () =>
-    void journeyAssets(saved.id)
-      .list(AbortSignal.timeout(10_000))
-      .then((assets) => setMissingFiles(assets.filter((a) => a.fileMissing)))
-      .catch(console.warn);
+  const files = useJourneyFiles(saved.id, isPublic);
   /** The Concept whose deletion is being asked about. */
   const [deletingId, setDeletingId] = useState<string | null>(null);
   /** The topic a journey of the reader's own is being started from. */
   const [startingFromId, setStartingFromId] = useState<string | null>(null);
-  /** Shown to anyone through its public link: read only, with nothing of the People who read it. */
-  const isPublic = !!saved.publicToken;
   const access = saved.access ?? "owner";
   const isOwner = access === "owner";
   /** Who locked the journey for editing, while it holds. */
@@ -1091,6 +1086,8 @@ function JourneyMap({
     concepts[hoverId ?? cursorId]?.bridgeId ?? barBridgeId ?? null;
   const actions = useMemo<StoneActions>(
     () => ({
+      journeyId: saved.id,
+      pdfs: files.pdfs,
       canEdit,
       isPublic,
       isOwner: isOwner && !isPublic && !lockedByOther,
@@ -1176,6 +1173,7 @@ function JourneyMap({
     }),
     [
       ask,
+      files.pdfs,
       staleDiagram,
       canEdit,
       catchUp,
@@ -1369,7 +1367,7 @@ function JourneyMap({
         ) : (
           <Masthead
             onHome={onLeave}
-            onMenu={lookForMissingFiles}
+            onMenu={files.look}
             note={
               isOwner
                 ? sharing === "private"
@@ -1437,7 +1435,7 @@ function JourneyMap({
               {
                 label: "Export journey",
                 download: exportUrl(journey.id),
-                note: withoutFiles(missingFiles),
+                note: withoutFiles(files.missing),
                 title: isOwner
                   ? "Download it all, text and sources included, as one JSON file"
                   : "Download it as one JSON file, without the owner's own Sources' text",
@@ -1446,7 +1444,7 @@ function JourneyMap({
                 label: "Export for a repository",
                 download: `${exportUrl(journey.id)}?for=repository`,
                 note: withoutFiles(
-                  missingFiles.filter((a) => a.visibility === "public"),
+                  files.missing.filter((a) => a.visibility === "public"),
                 ),
                 title:
                   "A file to commit beside the code: no personal text, and nothing about who read it",
@@ -1560,7 +1558,10 @@ function JourneyMap({
             concept={concepts[gallery.conceptId]}
             savedId={gallery.savedId}
             concepts={Object.values(concepts)}
-            onClose={() => setGallery(null)}
+            onClose={() => {
+              setGallery(null);
+              files.look();
+            }}
           />
         )}
         {deletingId && concepts[deletingId] && (

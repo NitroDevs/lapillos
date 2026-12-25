@@ -42,6 +42,7 @@ function highlightIn(body: HTMLElement): Highlighted | null {
   const section = first?.closest(".text > section");
   if (!section || !body.contains(section) || first!.closest(NOT_TEXT))
     return null;
+  if (section.hasAttribute("data-no-topics")) return null;
   // Selecting a whole paragraph often ends at the start of whatever comes after it.
   if (!section.contains(range.endContainer))
     range.setEnd(section, section.childNodes.length);

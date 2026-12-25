@@ -32,6 +32,8 @@ export interface Details {
   highlight?: string;
   /** How many characters of the Section come before them, not counting spaces or citations. */
   start?: number;
+  /** The journey’s PDFs to answer a 'question' from, by their Asset ids: three at most. */
+  documents?: string[];
 }
 
 /** The server takes no longer question than this. */
@@ -162,6 +164,10 @@ export interface PassageView {
   presentation?: "Prose" | "Code" | "Record" | (string & {});
   /** Personal keeps its text off a public link. Public when missing. */
   visibility?: Visibility;
+  /** For one from a PDF kept with the journey, its Asset, which may be deleted since. Missing where its text is kept back. */
+  assetId?: string;
+  /** The page of that PDF it is on, from 1. */
+  page?: number;
 }
 
 /** How an Asset is shown: a picture, sound or film to play, or a document to open in a tab of its own. */
@@ -408,6 +414,9 @@ export type ConceptEvent =
       media?: AssetView[] | null;
       model?: string | null;
       provider?: string | null;
+      sources?: SectionView["sources"];
+      /** Personal for an answer from a PDF. */
+      visibility?: Visibility;
     }
   | {
       type: "connected";
@@ -1369,6 +1378,15 @@ async function request(url: string, init?: CallOptions): Promise<Response> {
 
 /** The answer when it is a good one, or else why it isn't, for the reader. */
 async function answered(response: Response): Promise<Response> {
+  // An answer from a PDF that can’t be given, or a topic from one that is the owner’s to make, is in the server’s words.
+  if ([400, 404, 409, 422].includes(response.status)) {
+    const said: { code?: string; message?: string } | null = await response
+      .clone()
+      .json()
+      .catch(() => null);
+    if (said?.code?.startsWith("document") && said.message)
+      throw new RefusedError(said.message, said.code);
+  }
   if (response.status === 409)
     throw new LostTouchError("This is already being written.");
   if (response.status === 404)
@@ -1980,6 +1998,17 @@ export async function* writeAfresh(
   });
   yield* eventsOf(response, signal) as AsyncGenerator<RefreshEvent>;
 }
+
+/** Whether a PDF kept with the journey can be cited, and how much of it. */
+export const fetchDocumentText = async (
+  journeyId: string,
+  assetId: string,
+): Promise<{
+  citable: boolean;
+  pages: number;
+  pagesRead: number;
+  message: string | null;
+}> => (await call(`/${journeyId}/assets/${assetId}/text`)).json();
 
 /** Every Version of a Concept's text, newest first. */
 export const fetchVersions = async (

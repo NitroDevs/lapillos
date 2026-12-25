@@ -3,6 +3,7 @@ import type {
   Details,
   DiagramOccurrence,
   HighlightView,
+  JourneyAsset,
   JourneyLinkView,
   VersionView,
   Visibility,
@@ -11,6 +12,9 @@ import type { Asking } from "./journey";
 
 // In its own file so that hot reloading a component doesn't replace the context.
 export interface StoneActions {
+  journeyId: string;
+  /** The journey’s PDFs, for a question to be answered from. */
+  pdfs: JourneyAsset[];
   /** False on a journey shared to read: it can be read, but nothing explored, asked or written again. */
   canEdit: boolean;
   /** Read through a public link: no Versions, nothing of the People who read it. */

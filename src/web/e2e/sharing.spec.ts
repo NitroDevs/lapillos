@@ -561,3 +561,100 @@ test("an Asset whose file is missing says so, as do an export and an import with
   await said.getByRole("button", { name: "Open the journey" }).click();
   await expect(card(page).getByRole("status")).toHaveText("Reading");
 });
+
+test("a question is answered from a PDF kept with the journey, cited by its page and personal at first", async ({
+  page,
+  browser,
+}) => {
+  await startJourney(page, `Lahar ${unique()}`);
+  const base = `/api${new URL(page.url()).pathname}`;
+  const paper = await page.context().newPage();
+  const keep = async (name: string, html: string) => {
+    await paper.setContent(html);
+    const kept = await page.request.post(`${base}/assets`, {
+      multipart: {
+        file: {
+          name: `${name}.pdf`,
+          mimeType: "application/pdf",
+          buffer: await paper.pdf(),
+        },
+      },
+    });
+    expect(kept.status()).toBe(201);
+  };
+  await keep(
+    "Field notes",
+    `<h1>Lahars</h1>${"<p>The lahar in the valley took nine hours to cool, as the river ran over it all night.</p>".repeat(12)}`,
+  );
+  await keep(
+    "Scan",
+    '<svg width="300" height="300"><circle cx="150" cy="150" r="99" /></svg>',
+  );
+  await paper.close();
+  await page.reload();
+
+  await card(page).getByRole("button", { name: "Answer from a PDF" }).click();
+  const choice = card(page).getByRole("group", { name: /^Answer from up to/ });
+  // One with no text to read says why, and isn't chosen.
+  await choice.getByLabel("Scan").click();
+  await expect(choice.getByRole("status")).toContainText(/scan|text/);
+  await expect(choice.getByLabel("Scan")).not.toBeChecked();
+  await choice.getByLabel("Field notes").check();
+  await expect(
+    card(page).getByRole("button", { name: "From 1 PDF" }),
+  ).toBeVisible();
+  await expect(choice.getByText("Checking that it can be read…")).toHaveCount(
+    0,
+  );
+  await expect(choice.getByLabel("Field notes")).toBeChecked();
+  await page.screenshot({ path: test.info().outputPath("choice.png") });
+
+  await card(page)
+    .getByRole("textbox", { name: "Ask a question about this" })
+    .fill("How long did the lahar take to cool?");
+  await card(page).getByRole("button", { name: "Ask", exact: true }).click();
+  const answer = card(page).locator(".text > section").nth(1);
+  await expect(answer.getByText("Personal", { exact: true })).toBeVisible();
+  // The choice was for that question only, and is out of the way of the answer.
+  await expect(choice).toHaveCount(0);
+  await expect(
+    card(page).getByRole("button", { name: "Answer from a PDF" }),
+  ).toBeVisible();
+
+  await answer
+    .getByRole("button", { name: /^PDFs kept with this journey passage/ })
+    .first()
+    .click();
+  const note = answer.getByRole("complementary");
+  await expect(note).toContainText("Field notes, Page 1");
+  await expect(
+    note.getByRole("link", { name: "Open the PDF at this page" }),
+  ).toHaveAttribute(
+    "href",
+    /^\/api\/journeys\/[^/]+\/assets\/[^/]+\/file#page=1$/,
+  );
+  await page.screenshot({ path: test.info().outputPath("cited.png") });
+
+  const { link } = await (await page.request.put(`${base}/public`)).json();
+  const visitor = await browser.newPage();
+  await visitor.goto(link);
+  await expect(card(visitor).getByRole("status")).toHaveText("Reading");
+  await expect(card(visitor).locator(".text > section")).toHaveCount(1);
+
+  // Shown there by its owner, it says that a PDF was drawn on, and not which.
+  await page.keyboard.press("Escape");
+  await answer
+    .getByRole("button", { name: "Show section on public links" })
+    .click();
+  await expect(
+    answer.getByRole("button", { name: "Hide section from public links" }),
+  ).toBeVisible();
+  await visitor.reload();
+  await expect(card(visitor).locator(".text > section")).toHaveCount(2);
+  await expect(card(visitor)).toContainText("A PDF kept with this journey");
+  await expect(card(visitor)).not.toContainText("Field notes");
+  await expect(
+    card(visitor).getByRole("link", { name: "Open the PDF at this page" }),
+  ).toHaveCount(0);
+  await visitor.close();
+});
