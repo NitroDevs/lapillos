@@ -587,7 +587,9 @@ In the web app:
 
 A Concept can keep up to 10 web pages, for what the journey's Sources don't cover. Its card lists them under **Pages
 added**. Questions, Tell me more, Write afresh and Chats there read up to four of them, the newest first, beside the journey's
-Sources, or without any, and cite them like any Source. Adding or removing a page changes no text and asks no AI. What
+Sources, or without any, and cite them like any Source. Write afresh also reads, for each Section, the pages added to the
+topics made from that Section or from words highlighted in it, after the Concept's own: a question the text couldn't answer,
+and that became a topic with a page, can then be answered from it. Adding or removing a page changes no text and asks no AI. What
 was written from a page keeps its citations when the page is removed. Only a page's address and title are kept, so each
 use reads it as it is then. The list travels in the journey file, unless personal text is left out, and never shows on a
 public link; a passage the text cites shows there as any Source's does, with its address.

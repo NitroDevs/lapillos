@@ -779,7 +779,7 @@ public partial class JourneyWriter(
             }
 
             earlier = [.. concept.Sections.OrderBy(s => s.Position).Select(s => new EarlierSection(
-                s.Text, s.Visibility, s.DrawsOnDocuments,
+                s.Text, s.Visibility, KnowledgeJourney.PagesFor(concept, s.Position), s.DrawsOnDocuments,
                 [.. s.Passages.OrderBy(p => p.Number).Select(SuppliedDocuments.AssetOf).OfType<Guid>().Distinct().Take(SuppliedDocuments.MostChosen)]))];
             was = (concept.Name, concept.Summary);
         });
@@ -808,10 +808,12 @@ public partial class JourneyWriter(
         return new(true, events.Reader);
     }
 
-    /// <summary>A Section as it was, to be written afresh.</summary>
+    /// <summary>A Section as it was when writing it afresh began.</summary>
+    /// <param name="Pages">The pages it is written from, as <see cref="KnowledgeJourney.PagesFor"/> gives them.</param>
     /// <param name="FromDocuments">Whether it was written from PDFs. What is written from it again is too, even once they have gone.</param>
     /// <param name="Documents">The PDFs it cites, by their Assets.</param>
-    private sealed record EarlierSection(string Text, Visibility Visibility, bool FromDocuments, IReadOnlyList<Guid> Documents);
+    private sealed record EarlierSection(
+        string Text, Visibility Visibility, IReadOnlyList<string>? Pages, bool FromDocuments, IReadOnlyList<Guid> Documents);
 
     /// <summary>The text of PDFs kept with the journey, without any that has gone or can't be read now.</summary>
     private async Task<List<DocumentText>> DocumentsAsync(Guid journeyId, IReadOnlyList<Guid> assetIds, CancellationToken ct)
@@ -852,6 +854,7 @@ public partial class JourneyWriter(
                     // No public Section is told what one from a PDF says.
                     Text = string.Join("\n\n", rewritten.Where((_, i) => old.FromDocuments || !earlier[i].FromDocuments).Select(r => r.Text)),
                     Earlier = old.Text,
+                    Pages = old.Pages,
                     Documents = await DocumentsAsync(journeyId, old.Documents, limit.Token),
                 };
                 var text = new StringBuilder();
