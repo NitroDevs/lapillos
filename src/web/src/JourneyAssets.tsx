@@ -79,7 +79,12 @@ export function JourneyAssets({ concept, savedId }: Props) {
         const list = current ?? [];
         if (!updated) return list.filter((a) => a.id !== selected);
         return list.some((a) => a.id === updated.id)
-          ? list.map((a) => (a.id === updated.id ? updated : a))
+          ? list.map((a) =>
+              // Only a list or a look says whether the file is there: a change to the Asset leaves that as it was.
+              a.id === updated.id
+                ? { fileMissing: a.fileMissing, ...updated }
+                : a,
+            )
           : [...list, updated];
       });
       show(updated?.id);

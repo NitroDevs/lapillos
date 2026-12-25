@@ -27,25 +27,26 @@ export function resetAfter(retryAfter: string | null, now = new Date()): Date {
   );
 }
 
-/** Whose cap was reached, and when writing starts again by the reader's own clock. */
-export function dailyCapMessage(
-  { code, resetsAt }: DailyCapReached,
-  now = new Date(),
-): string {
+/**
+ * Whose cap was reached, and when writing starts again by the reader's own clock. That is always within a day, so the
+ * time is enough, and what is said stays true past midnight and past the reset.
+ */
+export function dailyCapMessage({ code, resetsAt }: DailyCapReached): string {
   const time = resetsAt
     .toLocaleTimeString("en", {
       hour: "numeric",
       minute: "2-digit",
     })
     .replace(/\s/, "\u00a0");
-  const day =
-    resetsAt.toDateString() === now.toDateString() ? "today" : "tomorrow";
   return code === "personDailyCap"
-    ? `You've reached your daily cap for AI writing. You can write again ${day} at ${time}.`
-    : `Everyone together has reached Lapillos's daily cap for AI writing. Writing starts again ${day} at ${time}.`;
+    ? `You've reached your daily cap for AI writing. You can write again at ${time}.`
+    : `Everyone together has reached Lapillos's daily cap for AI writing. Writing starts again at ${time}.`;
 }
 
 let reached: DailyCapReached | null = null;
+/** How many times the server was asked where the reader stands, and the latest of them whose answer is known. */
+let asked = 0;
+let answered = 0;
 const listeners = new Set<() => void>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -57,8 +58,27 @@ function tell() {
     timer = setTimeout(tell, reached!.resetsAt.getTime() - Date.now());
 }
 
-/** Keeps what the server last said of the Daily cap: reached, or, with null, not. */
-export function noteDailyCap(now: DailyCapReached | null) {
+/** Keeps that a cap turned a request away. */
+export function noteDailyCap(now: DailyCapReached) {
+  // Any answer still on its way may be from before this.
+  answered = asked;
+  keep(now);
+}
+
+/**
+ * Call before asking the server where the reader stands, and what it returns with the answer: the cap reached, or null
+ * for none. An answer older than what is known by then, from a later one or from a request turned away, is left out.
+ */
+export function askingForDailyCap() {
+  const mine = ++asked;
+  return (now: DailyCapReached | null) => {
+    if (mine <= answered) return;
+    answered = mine;
+    keep(now);
+  };
+}
+
+function keep(now: DailyCapReached | null) {
   if (
     reached?.code === now?.code &&
     reached?.resetsAt.getTime() === now?.resetsAt.getTime()
@@ -73,7 +93,8 @@ function subscribe(heard: () => void) {
   return () => void listeners.delete(heard);
 }
 
-const current = () =>
+/** The cap that stops writing now, as {@link useDailyCap} gives it. */
+export const current = () =>
   reached && reached.resetsAt.getTime() > Date.now() ? reached : null;
 
 /** The Daily cap that stops writing now, as far as the server has said, or null while the reader may write. */

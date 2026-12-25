@@ -246,3 +246,18 @@ test("trusted websites say what they include, and that text starts later", async
   await page.getByRole("button", { name: "Show all 9" }).click();
   await expect(page.getByText(sites.join(", "))).toBeVisible();
 });
+
+test("the Menu ends with the notes of the release the app was built from", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Menu" }).click();
+  const link = menu(page).getByRole("listitem").last().getByRole("link");
+  // Built from a checkout without its tags, as in GitHub Actions, it links to every release.
+  await expect(link).toHaveText(/^(v\d[\d.]+: what.s new|Releases)$/);
+  await expect(link).toHaveAttribute(
+    "href",
+    /^https:\/\/github\.com\/NitroDevs\/lapillos\/releases(\/tag\/v[\d.]+)?$/,
+  );
+  await expect(link).toHaveAttribute("target", "_blank");
+});

@@ -6,6 +6,8 @@ export interface MenuItem {
   onSelect?: () => void;
   /** A download, in place of an action. */
   download?: string;
+  /** A page elsewhere, opened in a new tab, in place of an action. */
+  href?: string;
   title?: string;
   /** What to know before choosing it, shown under it. */
   note?: string;
@@ -70,7 +72,17 @@ export function Menu({ label, className, items, onOpen, children }: Props) {
       <ul id={id} className="menu-list" hidden={!open} aria-label={label}>
         {items.map((item) => (
           <li key={item.label}>
-            {item.download ? (
+            {item.href ? (
+              <a
+                href={item.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-tip={item.title}
+                onClick={() => setOpen(false)}
+              >
+                {item.label}
+              </a>
+            ) : item.download ? (
               <a
                 href={item.download}
                 download

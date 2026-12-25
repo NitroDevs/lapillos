@@ -39,7 +39,7 @@ import {
   writerLabel,
   writtenLabel,
 } from "./citations";
-import { dailyCapMessage, useDailyCap } from "./dailyCap";
+import { dailyCapMessage, useDailyCap, type DailyCapReached } from "./dailyCap";
 import { HighlightButton, HighlightLink } from "./Highlight";
 import { rehypeHighlights } from "./highlights";
 import { pick } from "./layout";
@@ -265,6 +265,14 @@ function ForLater({ concept }: { concept: Concept }) {
     </button>
   );
 }
+
+/** Why a Concept's last request failed. After a Daily cap, only while the cap still holds. */
+const whyFailed = (concept: Concept, capped: DailyCapReached | null) =>
+  !concept.dailyCap
+    ? concept.error
+    : capped
+      ? dailyCapMessage(capped)
+      : "The daily cap for AI writing was reached. You can write again now.";
 
 /** What a Related Topic listed in the card says about itself. */
 function aboutTopic(topic: Concept, capped: boolean) {
@@ -711,7 +719,7 @@ function CardFace({
               <strong>
                 {reading ? "That didn't work." : "This couldn't be written."}
               </strong>{" "}
-              {concept.error}
+              {whyFailed(concept, capped)}
             </p>
             {((!reading && !capped) || concept.outOfQuota) && (
               <div className="failure-actions">
@@ -838,7 +846,7 @@ function CardFace({
 
       {actions.canEdit ? (
         <div className="asks">
-          {capped && !concept.error && (
+          {capped && !(concept.error && concept.dailyCap) && (
             <p className="capped" role="status">
               {dailyCapMessage(capped)}
             </p>
@@ -1220,7 +1228,9 @@ function QuestionBox({
 }: QuestionBoxProps) {
   const { journeyId, assets } = useContext(StoneActionsContext);
   const pdfs = assets.filter((a) => a.kind === "Document");
-  const [documents, setDocuments] = useState<string[]>([]);
+  const [picked, setDocuments] = useState<string[]>([]);
+  // One may have been deleted from the journey since it was chosen.
+  const documents = picked.filter((id) => pdfs.some((a) => a.id === id));
   const [choosing, setChoosing] = useState(false);
   const [question, setQuestion] = useState("");
   const wasAsking = useRef(false);

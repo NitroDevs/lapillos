@@ -99,10 +99,12 @@ const NO_BRIDGES: BridgeView[] = [];
 const HOP_PACE = 560;
 const ignoreJourney = () => {};
 /** Says under an export which files it can't hold, if any. */
-const withoutFiles = (missing: JourneyAsset[]) =>
-  missing.length > 0
-    ? `Without ${filesNamed(missing.map((a) => a.title))}, missing from the server`
-    : undefined;
+const withoutFiles = (missing: JourneyAsset[] | null) =>
+  !missing
+    ? "Couldn't check whether any of its files are missing"
+    : missing.length > 0
+      ? `Without ${filesNamed(missing.map((a) => a.title))}, missing from the server`
+      : undefined;
 
 /** A screen with no room for anything beside the card, such as a phone's: the card fills it. */
 const isSmall = () => innerWidth < 720 || innerHeight < 500;
@@ -234,6 +236,9 @@ function JourneyMap({
     missing: missingFiles,
     look: lookForAssets,
   } = useJourneyFiles(saved.id, isPublic);
+  // Someone else's personal Assets are in no export the reader can make, nor in one for a repository.
+  const missingPublic =
+    missingFiles && missingFiles.filter((a) => a.visibility === "public");
   /** The Concept whose deletion is being asked about. */
   const [deletingId, setDeletingId] = useState<string | null>(null);
   /** The topic a journey of the reader's own is being started from. */
@@ -1504,7 +1509,7 @@ function JourneyMap({
               {
                 label: "Export journey",
                 download: exportUrl(journey.id),
-                note: withoutFiles(missingFiles),
+                note: withoutFiles(isOwner ? missingFiles : missingPublic),
                 title: isOwner
                   ? "Download it all, text and sources included, as one JSON file"
                   : "Download it as one JSON file, without the owner's own Sources' text",
@@ -1512,9 +1517,7 @@ function JourneyMap({
               {
                 label: "Export for a repository",
                 download: `${exportUrl(journey.id)}?for=repository`,
-                note: withoutFiles(
-                  missingFiles.filter((a) => a.visibility === "public"),
-                ),
+                note: withoutFiles(missingPublic),
                 title:
                   "A file to commit beside the code: no personal text, and nothing about who read it",
               },

@@ -423,7 +423,9 @@ export function BuildBridge({
                     >
                       <p>{moreQuestion(busy.capReached.more)}</p>
                       <div className="tray-actions">
-                        <button onClick={onMore}>Let it</button>
+                        <button disabled={!!capped} onClick={onMore}>
+                          Let it
+                        </button>
                         <button className="link" onClick={onNoMore}>
                           No
                         </button>
@@ -466,6 +468,7 @@ export function BuildBridge({
                       <div className="tray-actions">
                         {busy && "noBridge" in busy && further(busy.reach) && (
                           <button
+                            disabled={!!capped}
                             onClick={() =>
                               onBridge(loose, further(busy.reach)!, busy.from)
                             }
@@ -477,6 +480,7 @@ export function BuildBridge({
                           className={
                             busy && "noBridge" in busy ? "link" : undefined
                           }
+                          disabled={!!capped}
                           onClick={() => setChoosing(loose.id)}
                         >
                           {busy && !capped ? "Try again…" : "Bridge it"}
@@ -803,7 +807,7 @@ function BetweenPanel({
         >
           <p>{moreQuestion(busy.capReached.more)}</p>
           <div className="tray-actions">
-            <button type="button" onClick={onMore}>
+            <button type="button" disabled={!!capped} onClick={onMore}>
               Let it
             </button>
             <button type="button" className="link" onClick={onNoMore}>
@@ -830,7 +834,7 @@ function BetweenPanel({
             {busy && "noBridge" in busy && further(busy.reach) && (
               <button
                 type="button"
-                disabled={locked}
+                disabled={locked || !!capped}
                 onClick={() => {
                   onChoice({ reach: further(busy.reach)! });
                   ask(further(busy.reach)!);
@@ -903,6 +907,7 @@ export function BridgeBar({
   grown: number;
   readerId: string | null;
 }) {
+  const capped = useDailyCap();
   const [pending, setPending] = useState<"remove" | BridgeReach | null>(null);
   const total = bridge.removesConcepts ?? stones.length + grown;
   const others = bridge.removesBridges ?? 0;
@@ -953,7 +958,7 @@ export function BridgeBar({
             <button
               className="remove"
               data-confirm
-              disabled={working}
+              disabled={working || (pending !== "remove" && !!capped)}
               onClick={() => act(pending)}
             >
               {pending === "remove"
@@ -985,7 +990,9 @@ export function BridgeBar({
             <div className="bridge-more" role="group" aria-label="One more try">
               <p>{moreQuestion(more.more)}</p>
               <div className="bridge-actions">
-                <button onClick={onMore}>Let it</button>
+                <button disabled={!!capped} onClick={onMore}>
+                  Let it
+                </button>
                 <button onClick={onNoMore}>No</button>
               </div>
             </div>
@@ -995,7 +1002,7 @@ export function BridgeBar({
                 {(canWrite || writing) && (
                   <button
                     className="write-bridge"
-                    disabled={working}
+                    disabled={working || !!capped}
                     onClick={onWrite}
                     data-tip="Explores each of its topics in turn, from the first to the last, each knowing its neighbours."
                   >
@@ -1005,13 +1012,16 @@ export function BridgeBar({
                 {canAsk && (
                   <>
                     <button
-                      disabled={working}
+                      disabled={working || !!capped}
                       onClick={() => act(bridge.reach)}
                     >
                       Try another
                     </button>
                     {wider && (
-                      <button disabled={working} onClick={() => act(wider)}>
+                      <button
+                        disabled={working || !!capped}
+                        onClick={() => act(wider)}
+                      >
                         Reach further
                       </button>
                     )}

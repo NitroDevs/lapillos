@@ -514,7 +514,8 @@ test("a PDF keeps its bytes and opens separately from the Concept", async ({
 test("an Asset whose file is missing says so, as do an export and an import without it", async ({
   page,
 }) => {
-  await startJourney(page, `Tuff ${unique()}`);
+  const name = `Tuff ${unique()}`;
+  await startJourney(page, name);
   await turnTo(card(page), "Assets");
   const dialog = page.locator(".journey-assets");
   await dialog.getByRole("button", { name: "Add an image or PDF" }).click();
@@ -554,6 +555,12 @@ test("an Asset whose file is missing says so, as do an export and an import with
   await expect(
     dialog.getByRole("button", { name: "Delete PDF…" }),
   ).toBeVisible();
+  // Changing it doesn't bring the file back.
+  await dialog.getByRole("button", { name: /^Unlink / }).click();
+  await expect(dialog.getByText("No links yet.")).toBeVisible();
+  await expect(dialog.getByRole("status")).toHaveText(
+    "This PDF’s file is missing from the server.",
+  );
   await turnTo(card(page), "Read");
 
   // An export says so before the download. It is personal, so an export for a repository has nothing to leave out.
@@ -570,6 +577,8 @@ test("an Asset whose file is missing says so, as do an export and an import with
   await page.getByLabel("Import journey").setInputFiles(exported);
   const said = page.getByRole("status").filter({ hasText: "Imported" });
   await expect(said).toContainText("without 1 file: Field notes, already");
+  // The shelves show it beside the one it was exported from.
+  await expect(page.getByRole("link", { name })).toHaveCount(2);
   await said.getByRole("button", { name: "Open the journey" }).click();
   await expect(card(page).getByRole("status")).toHaveText("Reading");
 });

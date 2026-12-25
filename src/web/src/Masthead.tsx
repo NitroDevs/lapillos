@@ -1,4 +1,5 @@
 import { PersonOverview } from "./PersonOverview";
+import { releaseLink } from "./release";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { DatabaseBackup } from "./DatabaseBackup";
@@ -55,6 +56,7 @@ export function Masthead({ onHome, items, onMenu, note, children }: Props) {
     ...(signedIn?.status.mode === "links"
       ? [{ label: "Sign out", onSelect: () => void signOutHere() }]
       : []),
+    releaseLink(import.meta.env.RELEASE),
   ];
   return (
     // A div, so that styles for the library's list of subjects, a nav, leave it alone.
