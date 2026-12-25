@@ -703,7 +703,14 @@ test("automatic extraction follows the writer for new MCP Sections only", async 
     await openYou(page);
     await expect(toggle).toBeChecked();
     expect(await list(writer)).toEqual([]);
+    const reading = await page.context().newPage();
+    await reading.goto(`/journeys/${journeyId}`);
+    const tab = reading.getByRole("tab", { name: /^Assets/ });
+    await expect(tab).toHaveText("Assets");
     await write("During");
+    // The count follows what is written while the journey is open.
+    await expect(tab).toHaveText("Assets1", { timeout: 20_000 });
+    await reading.close();
     const saved = await list(writer);
     expect(saved).toHaveLength(1);
     expect(saved[0]).toMatchObject({

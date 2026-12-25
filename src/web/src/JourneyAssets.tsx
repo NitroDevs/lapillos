@@ -13,6 +13,8 @@ import { assetImage } from "./picture";
 
 interface Props {
   concept: AssetUse;
+  /** Whether the tab is showing. It is kept while another does, with what was chosen in it. */
+  showing: boolean;
   /** The Asset just saved, to open on. */
   savedId?: string;
   /** Opens on the whole journey’s. */
@@ -36,12 +38,13 @@ const whyNot = (file: File) =>
       : "Choose a PDF or a JPEG, PNG, GIF or WebP image.";
 
 /** The Assets tab of a Concept’s card: those linked with it, and all of the journey’s. */
-export function JourneyAssets({ concept, savedId, whole }: Props) {
+export function JourneyAssets({ concept, showing, savedId, whole }: Props) {
   const {
     open,
     journeyId,
     publicToken,
     allConcepts,
+    assets,
     assetsChanged,
     canEdit,
     isOwner,
@@ -72,7 +75,11 @@ export function JourneyAssets({ concept, savedId, whole }: Props) {
   const available = allConcepts().filter(
     (c) => !item?.concepts.some((use) => use.id === c.id),
   );
+  /** The Asset to go to once it has loaded. */
+  const goTo = useRef(savedId);
+  // Again when the card's count changes, as writing may have kept a Diagram.
   useEffect(() => {
+    if (!showing) return;
     const controller = new AbortController();
     void api
       .list(controller.signal)
@@ -81,7 +88,12 @@ export function JourneyAssets({ concept, savedId, whole }: Props) {
         if (!controller.signal.aborted) setError(message(e));
       });
     return () => controller.abort();
-  }, [api]);
+  }, [api, assets, showing]);
+  useEffect(() => {
+    if (!showing || !item || item.id !== goTo.current) return;
+    goTo.current = undefined;
+    root.current?.querySelector("h2")?.focus({ preventScroll: true });
+  }, [showing, item]);
 
   function show(id?: string) {
     const left = selected;

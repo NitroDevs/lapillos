@@ -1255,6 +1255,17 @@ test("the topic panel keeps its Sources and actions apart from the text, and can
   );
   await expect(panel.locator(".text:visible")).toBeFocused();
 
+  // A note left open on Read doesn't take the Escape meant for another tab.
+  const note = panel.getByRole("button", { name: "Close the note" });
+  await panel.getByRole("button", { name: "Wikipedia passage 1" }).click();
+  await panel.getByRole("tab", { name: "Read" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(note).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(note).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(note).toHaveCount(0);
+
   // The menu's arrow keys go between its choices, and it closes as the focus leaves it.
   const more = panel.getByRole("button", { name: "More for this Concept" });
   const afresh = panel.getByRole("button", { name: "Write afresh" });
@@ -1284,6 +1295,22 @@ test("the topic panel keeps its Sources and actions apart from the text, and can
   const tip = page.getByRole("tooltip");
   await expect(tip).toContainText("Leaves this Section out of public links");
   await page.screenshot({ path: test.info().outputPath("tip.png") });
+  await tip.hover();
+  await page.waitForTimeout(300);
+  await expect(tip).toBeVisible();
+  await panel.getByRole("heading", { level: 1 }).hover();
+  await expect(tip).toBeHidden();
+
+  // The keyboard shows a checkbox's, and the pointer may rest on the key it names.
+  const age = page.getByRole("checkbox", { name: "Age" });
+  await page.getByRole("checkbox", { name: /^Cross-links/ }).focus();
+  await page.keyboard.press("Tab");
+  await expect(age).toBeFocused();
+  await expect(tip).toContainText("Show how long ago");
+  await expect(age).toHaveAccessibleDescription(/Show how long ago/);
+  await tip.locator("kbd").hover();
+  await page.waitForTimeout(300);
+  await expect(tip).toBeVisible();
   await panel.getByRole("heading", { level: 1 }).hover();
   await expect(tip).toBeHidden();
 

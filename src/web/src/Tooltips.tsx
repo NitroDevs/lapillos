@@ -16,13 +16,17 @@ export function Tooltips() {
   useEffect(() => {
     const tip = box.current!;
     let target: HTMLElement | null = null;
+    /** What the reader's focus lands on: a tip on a label is about its checkbox or radio. */
+    const controlOf = (on: HTMLElement) =>
+      (on instanceof HTMLLabelElement && on.control) || on;
     let timer = 0;
     let lastKey = "";
 
     const hide = () => {
       clearTimeout(timer);
-      if (target?.getAttribute("aria-describedby") === ID)
-        target.removeAttribute("aria-describedby");
+      const described = target && controlOf(target);
+      if (described?.getAttribute("aria-describedby") === ID)
+        described.removeAttribute("aria-describedby");
       target = null;
       if (tip.matches(":popover-open")) tip.hidePopover();
     };
@@ -44,11 +48,12 @@ export function Tooltips() {
       tip.style.left = `${Math.max(8, Math.min(innerWidth - width - 8, at.left + at.width / 2 - width / 2))}px`;
       tip.style.top = `${below ? at.bottom + 8 : Math.max(8, at.top - height - 8)}px`;
       // Its name may be the same words, which needn't be read twice.
+      const control = controlOf(on);
       if (
-        !on.hasAttribute("aria-describedby") &&
-        on.getAttribute("aria-label") !== text
+        !control.hasAttribute("aria-describedby") &&
+        control.getAttribute("aria-label") !== text
       )
-        on.setAttribute("aria-describedby", ID);
+        control.setAttribute("aria-describedby", ID);
     };
     const tipped = (e: Event) =>
       e.target instanceof Element
@@ -57,7 +62,7 @@ export function Tooltips() {
 
     const onOver = (e: PointerEvent) => {
       if (e.pointerType === "touch") return;
-      if (e.target === tip) return clearTimeout(timer);
+      if (tip.contains(e.target as Node)) return clearTimeout(timer);
       const on = tipped(e);
       if (on && on === target) return clearTimeout(timer);
       clearTimeout(timer);
@@ -74,7 +79,9 @@ export function Tooltips() {
       const on = tipped(e);
       // Only as the reader goes from one thing to the next: not when a dialog opens or a menu closes on it.
       if (!/^(Tab|Arrow|Home|End)/.test(lastKey)) return;
-      if (on && on === e.target && on.matches(":focus-visible")) show(on);
+      if (!on) return;
+      const control = controlOf(on);
+      if (control === e.target && control.matches(":focus-visible")) show(on);
     };
     const onKey = (e: KeyboardEvent) => {
       lastKey = e.key;
