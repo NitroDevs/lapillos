@@ -21,7 +21,8 @@ export type RequestKind =
   | "moreTopics"
   | "question"
   | "ownTopic"
-  | "highlight";
+  | "highlight"
+  | "tieTogether";
 
 /** What some kinds of request need to say. */
 export interface Details {
@@ -35,6 +36,8 @@ export interface Details {
   start?: number;
   /** The journey’s PDFs to answer a 'question' from, by their Asset ids: three at most. */
   documents?: string[];
+  /** The Concepts that merging joined it to, for 'tieTogether'. */
+  joined?: string[];
 }
 
 /** The server takes no longer question than this. */
@@ -321,6 +324,8 @@ export interface JourneyHistory {
   }[];
   visits: { conceptId: string; at: string }[];
   crossLinks: { id: string; at: string }[];
+  /** When each stone of a Bridge came to the map, explored or not. */
+  bridged?: { conceptId: string; bridgeId: string; at: string }[];
 }
 
 /** An explored Concept that matches a search. */
@@ -1967,6 +1972,56 @@ export const deleteConcept = async (
     )
   ).json();
 
+/** What merging one Concept into another changed on the map. */
+export interface ConceptMerge {
+  /** The Concept that stayed, to open next. */
+  conceptId: string;
+  /** Every Concept that went: the merged one first, then Related Topics that both offered. */
+  removed: string[];
+  /** The explored Concepts it is joined to now and wasn't before. */
+  joined: string[];
+}
+
+/** Merges one Concept into another, for good. Its owner only. Nothing is written, and the AI isn't asked. */
+export const mergeConcepts = async (
+  journeyId: string,
+  keptId: string,
+  mergedId: string,
+): Promise<ConceptMerge> =>
+  (
+    await answer(
+      `/api/journeys/${encodeURIComponent(journeyId)}/concepts/${encodeURIComponent(keptId)}/merge`,
+      { method: "POST", json: { conceptId: mergedId } },
+    )
+  ).json();
+
+/**
+ * Asks for what a merge left to be written, telling the server which Concepts merging joined this one to. Refused where
+ * other writing would be followed: that isn't what was asked for, which can then be asked for again.
+ */
+async function writeJoined(
+  journeyId: string,
+  conceptId: string,
+  kind: "tieTogether" | "refresh",
+  joined: string[],
+  signal: AbortSignal,
+): Promise<Response> {
+  const response = await send(
+    `/api/journeys/${journeyId}/concepts/${conceptId}/${kind}?joined=${joined.map(encodeURIComponent).join()}`,
+    { method: "POST", signal },
+  );
+  if (response.status === 409) {
+    const said: { message?: string } | null = await response
+      .json()
+      .catch(() => null);
+    throw new ConceptError(
+      said?.message ??
+        "It can’t be written now. Something else may be being written for it.",
+    );
+  }
+  return answered(response);
+}
+
 export const fetchSections = async (
   journeyId: string,
   conceptId: string,
@@ -1985,11 +2040,20 @@ export async function* askAbout(
   signal: AbortSignal,
   details?: Details,
 ): AsyncGenerator<ConceptEvent> {
-  const response = await call(`/${journeyId}/concepts/${conceptId}/${kind}`, {
-    method: "POST",
-    signal,
-    json: details,
-  });
+  const response =
+    kind === "tieTogether"
+      ? await writeJoined(
+          journeyId,
+          conceptId,
+          kind,
+          details?.joined ?? [],
+          signal,
+        )
+      : await call(`/${journeyId}/concepts/${conceptId}/${kind}`, {
+          method: "POST",
+          signal,
+          json: details,
+        });
   yield* eventsOf(response, signal) as AsyncGenerator<ConceptEvent>;
 }
 
@@ -2001,11 +2065,15 @@ export async function* writeAfresh(
   journeyId: string,
   conceptId: string,
   signal: AbortSignal,
+  /** After a merge, the Concepts it joined this one to, none among them, for its texts to be made one. */
+  joined?: string[],
 ): AsyncGenerator<RefreshEvent> {
-  const response = await call(`/${journeyId}/concepts/${conceptId}/refresh`, {
-    method: "POST",
-    signal,
-  });
+  const response = joined
+    ? await writeJoined(journeyId, conceptId, "refresh", joined, signal)
+    : await call(`/${journeyId}/concepts/${conceptId}/refresh`, {
+        method: "POST",
+        signal,
+      });
   yield* eventsOf(response, signal) as AsyncGenerator<RefreshEvent>;
 }
 
