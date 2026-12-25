@@ -48,10 +48,15 @@ public partial class JourneyWriter
     }
 
     /// <summary>Adds a Section to the end of a Concept's text: its first makes the Concept an explored one.</summary>
+    /// <remarks>
+    /// What is written from the journey's PDFs is personal, so the agent may add it as public only where
+    /// <see cref="SetSectionVisibilityAsync"/> would let it make it so.
+    /// </remarks>
     /// <param name="section">Checked by <see cref="JourneyImport.AgentSection"/>, and not yet saved.</param>
     public async Task<AgentResult> AddSectionByAgentAsync(
-        Guid journeyId, Guid personId, int conceptId, Section section, AgentWriter agent)
+        Guid journeyId, AgentRights rights, int conceptId, Section section, AgentWriter agent)
     {
+        var personId = rights.PersonId;
         AgentResult result = new(AgentChange.NotFound);
         await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
         {
@@ -64,6 +69,12 @@ public partial class JourneyWriter
             if (concept.Sections.Count >= MostSections)
             {
                 result = new(AgentChange.Full);
+                return;
+            }
+
+            if (section is { Visibility: Visibility.Public, DrawsOnDocuments: true } && rights.MayNotPublish(journey) is { } refused)
+            {
+                result = new(refused == VisibilityChange.OwnerOnly ? AgentChange.OwnerOnly : AgentChange.PersonalText);
                 return;
             }
 
@@ -135,7 +146,7 @@ public partial class JourneyWriter
             }
 
             await LoadPassagesAsync(db, concept.Sections);
-            bool publishes = (section.Visibility == Visibility.Public && old.Visibility == Visibility.Personal)
+            bool publishes = (section.Visibility == Visibility.Public && (old.Visibility == Visibility.Personal || section.DrawsOnDocuments))
                 || section.Passages.Exists(p => p.Visibility == Visibility.Public
                     && old.Passages.Exists(q => q.Visibility == Visibility.Personal && q.IsSame(p)));
             if (publishes && rights.MayNotPublish(journey) is { } refused)

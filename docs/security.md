@@ -77,9 +77,13 @@ can carry them. The server treats each as something a stranger made:
   says, and refuses anything else, SVG and HTML included. An image is measured, never drawn, and is at most 16,384 pixels
   a side and 50 million in all.
 - **A PDF is followed, not run.** The server reads its cross-reference tables, its catalogue and the entry of every page
-  it lists, to refuse one that is encrypted, damaged or missing a page. It never reads or draws what is on a page. The
-  numbers and entries it follows, and what it unpacks, are held to limits, so that a small file can't cost much time or
-  memory. It isn't checked for viruses or for scripts of its own.
+  it lists, to refuse one that is encrypted, damaged or missing a page. It doesn't read what is on a page then, and never
+  draws it. The numbers and entries it follows, and what it unpacks, are held to limits, so that a small file can't cost
+  much time or memory. It isn't checked for viruses or for scripts of its own.
+- **A PDF's text is read apart.** When a question is asked of a PDF, or an agent searches it, another project's code reads
+  the words on its pages, in a process of its own, without the server's keys and settings, one at a time, with its .NET
+  heap held to 96 MB, for at most 40 seconds. Only text comes back, at most a million characters. It reaches the model
+  marked as untrusted, as every Passage does, and only its start and the parts closest to the question.
 - **Limits.** 5 MB a file, 50 Assets and 12 MB a journey, and `Assets:TotalMegabytes` (200) for the server.
 - **Kept apart.** Files are stored under ids the server makes, in a folder beside the database, never under a name
   someone gave.

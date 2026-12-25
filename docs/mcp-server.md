@@ -137,6 +137,7 @@ Reading, with any token:
 | `get_schema` | | The journey JSON Schema, also at [journey.schema.json](journey.schema.json) |
 | `list_assets` | `journeyId`, `conceptId` | The journey's [Assets](using-the-app.md#assets), each with the Concepts it supports, or only those that support one Concept |
 | `get_asset` | `journeyId`, `assetId` | One Asset as JSON, then its file: an image as an image content block, a PDF as an embedded resource whose blob is the file in base64, `mimeType` `application/pdf`. A Diagram Asset is its Mermaid `text`, in the JSON, with nothing after it |
+| `search_document` | `journeyId`, `assetId`, `query`, `maxCharacters` | Passages from a [PDF the journey keeps](using-the-app.md#citing-a-pdf): its start and the parts closest to the query, each with its page and a `ref` to cite it by, as for `search_sources` [below](#tools). `pages` and `pagesRead` say how much of it was searched. One with no text, such as a scan, is refused with 422 `documentNoText`, one that can't be read with 422 `documentUnreadable`, and while others are being read with 503 `documentBusy` |
 | `list_diagrams` | `journeyId`, `conceptId`, `skip` | The Inline Diagrams in a Concept's current text: each completed Mermaid fence's `sectionId`, `at`, `supported`, `kind` (when supported) and `text`, and `assetId` once kept |
 
 Writing, with a write token while `Mcp:Write` is on. A read token doesn't list these, and calling one is refused with
@@ -147,13 +148,13 @@ Writing, with a write token while `Mcp:Write` is on. A read token doesn't list t
 | `import_journey` | `journey` | Makes a new journey from a whole file, as Import does, reading each file named by reference as [below](#assets-in-an-agents-export) |
 | `start_journey` | `name`, `sources`, `goal` | Starts a journey with one unexplored Concept |
 | `add_concept` | `journeyId`, `parentId`, `name`, `why`, `anchor` | Adds a Concept, marked as an agent's. Refused with 409 `alreadyOnMap`, and the existing id, if the name is on the map |
-| `add_section` | `journeyId`, `conceptId`, `section` | Adds a Section, marked as written by the token's agent. The Section and each Passage it cites must give `visibility`. The first Section of a Concept is refused with 409 `alreadyOnMap`, and the other's id, if another Concept of its name is explored |
+| `add_section` | `journeyId`, `conceptId`, `section` | Adds a Section, marked as written by the token's agent. The Section and each Passage it cites must give `visibility`. The first Section of a Concept is refused with 409 `alreadyOnMap`, and the other's id, if another Concept of its name is explored. One that cites a PDF the journey keeps must be personal, unless `set_visibility` would let it be made public |
 | `add_cross_link` | `journeyId`, `fromId`, `toId`, `label` | Joins two Concepts. Refused with 409 `alreadyJoined` if they are |
 | `revise_section` | `journeyId`, `sectionId`, `section` | Writes one of the agent's own Sections again, as a new Version. Highlights stay with the earlier Version. A personal Section becomes public only as `set_visibility` allows |
 | `revise_concept` | `journeyId`, `conceptId`, `name`, `why`, `summary` | Changes a Concept the agent added |
 | `set_visibility` | `journeyId`, `sectionId`, `visibility`, `passage` | Marks one of the agent's own Sections, or one Passage, public or personal. Making a personal one public needs a token that includes personal text (403 `personalTextNeeded`) of the journey's owner (403 `ownerOnly`) |
 | `add_image` | `journeyId`, `title`, `data`, `conceptIds` | Keeps an image, in base64, as an Asset the agent supplied, linked with the Concepts given. JPEG, PNG, GIF or WebP of at most 5 MB, checked by its bytes. It starts personal; only the owner makes it public, in the app |
-| `add_document` | `journeyId`, `title`, `data`, `conceptIds` | Keeps a PDF, in base64, as a [Document Asset](using-the-app.md#document-assets) the agent supplied, linked with the Concepts given. At most 5 MB, checked by its bytes: one damaged is refused with `documentInvalid`, one encrypted with `documentEncrypted`. Lapillos reads nothing from it. It starts personal; only the owner makes it public, in the app |
+| `add_document` | `journeyId`, `title`, `data`, `conceptIds` | Keeps a PDF, in base64, as a [Document Asset](using-the-app.md#document-assets) the agent supplied, linked with the Concepts given. At most 5 MB, checked by its bytes: one damaged is refused with `documentInvalid`, one encrypted with `documentEncrypted`. Lapillos reads its text only when it is searched or a reader's question is asked of it. It starts personal; only the owner makes it public, in the app |
 | `link_asset` | `journeyId`, `assetId`, `conceptId` | Links an Asset with a Concept of the same journey |
 | `unlink_asset` | `journeyId`, `assetId`, `conceptId` | Unlinks it. The Asset stays with the journey |
 | `extract_diagrams` | `journeyId`, `diagrams` or `conceptId` | Keeps Inline Diagrams as Diagram Assets, as [Extracting Diagrams](#extracting-diagrams) describes |
@@ -165,8 +166,8 @@ text is checked as an import's is: at most 20,000 characters, with only the link
 People's, it leaves as it is. A journey made by `import_journey` is the Person's, and its Concepts aren't marked as an
 agent's.
 
-An Asset is personal until the journey's owner makes it public, so `list_assets` and `get_asset` show it, and
-`link_asset` and `unlink_asset` change it, only through a token that includes personal text. Deleting an Asset is the
+An Asset is personal until the journey's owner makes it public, so `list_assets`, `get_asset` and `search_document` show
+it, and `link_asset` and `unlink_asset` change it, only through a token that includes personal text. Deleting an Asset is the
 app's.
 
 ### Assets in an agent's export
@@ -221,6 +222,8 @@ calling one is refused with 403 `sourcesRefused`:
   and the server fills in the rest as the Source gave it. A ref works for an hour, for the token that searched only,
   and is forgotten on restart; an unknown or spent one is a `journeyInvalid` problem at its path. The agent may cite a
   result by its own fields instead.
+- **PDFs the journey keeps** aren't among them: `search_document` searches one, with any token, whether or not
+  `Mcp:Sources` is on. Its refs work the same way.
 - **Limits.** Over a Source's agent searches a minute, the search answers 429 `sourceLimit`, naming it, with
   `retryAfter` in seconds, and counts none of the Sources asked. Search the others without it, or wait.
 

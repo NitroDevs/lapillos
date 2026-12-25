@@ -270,6 +270,14 @@ public sealed record JourneyExport(
         {
             var shown = View.Of(p);
             bool keptBack = !keepText && p.KeptBack();
+            if (keptBack && p.SourceId == SuppliedDocuments.Id)
+            {
+                // Not even which PDF, whose title is the Asset's own.
+                return new(
+                    p.Number, p.SourceId, SuppliedDocuments.KeptBackTitle, null, "", p.RetrievedAt, Presentation: p.Presentation,
+                    TextKeptBack: true, Visibility: p.Visibility);
+            }
+
             bool wikipedia = p.SourceId == WikipediaSource.Id;
             return new(
                 p.Number, p.SourceId, p.Title, p.Heading, keptBack ? "" : p.Text, p.RetrievedAt, p.Locator, p.ItemKey, p.Byline,

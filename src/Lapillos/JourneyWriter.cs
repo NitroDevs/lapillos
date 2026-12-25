@@ -16,9 +16,11 @@ namespace Lapillos;
 /// </param>
 /// <param name="time">The clock that a try at a Bridge, kept for one more, runs out by.</param>
 /// <param name="assets">Where journeys' Assets are kept. Without it, a journey can't be given one.</param>
+/// <param name="documents">Reads the PDFs among them again, for text written afresh. None are read without it.</param>
 public partial class JourneyWriter(
     IServiceScopeFactory scopes, ConceptGenerator generator, ILanguageModel model, ILogger<JourneyWriter> log,
-    Spending? spending = null, BridgeSettings? bridges = null, TimeProvider? time = null, AssetStore? assets = null)
+    Spending? spending = null, BridgeSettings? bridges = null, TimeProvider? time = null, AssetStore? assets = null,
+    DocumentTexts? documents = null)
 {
     private readonly BridgeSettings bridgeSettings = bridges ?? new();
     private readonly TimeProvider clock = time ?? TimeProvider.System;
@@ -454,10 +456,13 @@ public partial class JourneyWriter(
     /// <param name="from">
     /// For exploring the Start of a journey started from a topic in another, the topic its text keeps in mind.
     /// </param>
+    /// <param name="chosen">
+    /// The PDFs kept with the journey to answer a Question from, read already. The answer then starts personal.
+    /// </param>
     public async Task<Answer> AskAsync(
         Guid journeyId, Guid personId, int conceptId, RequestKind kind,
         string? question = null, int? section = null, string? highlight = null, int start = 0, string? reader = null,
-        SourceGrant? grant = null, CameFrom? from = null)
+        SourceGrant? grant = null, CameFrom? from = null, IReadOnlyList<DocumentText>? chosen = null)
     {
         ConceptRequest? request = null;
         Concept? existing = null;
@@ -505,7 +510,7 @@ public partial class JourneyWriter(
                 }
             }
             _writing[concept.Id] = kind;
-            request = journey.RequestFor(concept, kind, question, part, highlight);
+            request = journey.RequestFor(concept, kind, question, part, highlight, chosen);
             before = BeforeOf(concept, request);
             far = FarOf(journey, concept, request);
         });
@@ -582,11 +587,13 @@ public partial class JourneyWriter(
                     case TextCompleteEvent complete:
                         var writtenAt = DateTime.UtcNow;
                         Section? added = null;
+                        // What a PDF says may be private however the text puts it, so only the owner makes it public.
+                        var visibility = request.DrawsOnDocuments ? Visibility.Personal : Visibility.Public;
                         if (await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
                         {
                             journey.AddSection(
                                 concept, text.ToString(), complete.Model ?? model.Name, writtenAt, complete.Sources, complete.Cited,
-                                complete.Asset, complete.Provider, complete.Media);
+                                complete.Asset, complete.Provider, complete.Media, visibility: visibility);
                             added = concept.Sections[^1];
                         }) && added is { } saved)
                         {
@@ -597,7 +604,7 @@ public partial class JourneyWriter(
                         events.TryWrite(new WrittenEvent(
                             writtenAt, complete.Wikipedia, [.. complete.Cited.Select(View.Of)],
                             complete.Asset is null ? null : View.Of(complete.Asset), complete.Zotero, complete.Model ?? model.Name,
-                            complete.Provider, complete.Sources, View.Of(complete.Media)));
+                            complete.Provider, complete.Sources, View.Of(complete.Media), visibility));
                         break;
                     case SummaryEvent s:
                         about = s;
@@ -739,8 +746,8 @@ public partial class JourneyWriter(
         ConceptRequest? basis = null;
         int? before = null;
         int? far = null;
-        List<string> earlier = [];
-        bool found = await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
+        List<EarlierSection> earlier = [];
+        bool found = await ChangeAsync(journeyId, personId, conceptId, async (db, journey, concept) =>
         {
             if (concept.Status != ExplorationStatus.Reading || _writing.ContainsKey(concept.Id))
             {
@@ -751,7 +758,15 @@ public partial class JourneyWriter(
             basis = journey.RequestFor(concept, RequestKind.Refresh);
             before = BeforeOf(concept, basis);
             far = FarOf(journey, concept, basis);
-            earlier = [.. concept.Sections.OrderBy(s => s.Position).Select(s => s.Text)];
+            var drawing = concept.Sections.Where(s => s.DrawsOnDocuments).ToList();
+            if (drawing.Count > 0)
+            {
+                await LoadPassagesAsync(db, drawing);
+            }
+
+            earlier = [.. concept.Sections.OrderBy(s => s.Position).Select(s => new EarlierSection(
+                s.Text, s.IsPersonalFromDocuments,
+                [.. s.Passages.OrderBy(p => p.Number).Select(SuppliedDocuments.AssetOf).OfType<Guid>().Distinct().Take(SuppliedDocuments.MostChosen)]))];
         });
         if (basis is null)
         {
@@ -778,8 +793,32 @@ public partial class JourneyWriter(
         return new(true, events.Reader);
     }
 
+    /// <summary>A Section as it was, to be written afresh.</summary>
+    /// <param name="Withheld">Whether it is personal for being written from PDFs, so that no public Section is told what it says.</param>
+    /// <param name="Documents">The PDFs it cites, by their Assets.</param>
+    private sealed record EarlierSection(string Text, bool Withheld, IReadOnlyList<Guid> Documents);
+
+    /// <summary>The text of PDFs kept with the journey, without any that has gone or can't be read now.</summary>
+    private async Task<List<DocumentText>> DocumentsAsync(Guid journeyId, IReadOnlyList<Guid> assetIds, CancellationToken ct)
+    {
+        List<DocumentText> read = [];
+        foreach (var id in documents is null ? [] : assetIds)
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            if (await db.Assets.AsNoTracking().SingleOrDefaultAsync(
+                    a => a.Id == id && a.JourneyId == journeyId && a.Kind == AssetKind.Document, ct) is { } asset
+                && (await documents!.ReadAsync(asset, ct)).Text is { } text)
+            {
+                read.Add(text);
+            }
+        }
+
+        return read;
+    }
+
     private async Task RewriteAsync(
-        Guid journeyId, Guid personId, int conceptId, ConceptRequest basis, List<string> earlier, ChannelWriter<JourneyEvent> events)
+        Guid journeyId, Guid personId, int conceptId, ConceptRequest basis, List<EarlierSection> earlier, ChannelWriter<JourneyEvent> events)
     {
         JourneyEvent last;
         // What each Section's calls used, recorded as it goes, as for any other writing.
@@ -789,10 +828,20 @@ public partial class JourneyWriter(
             // One model writes it all, even if the reader switches to another meanwhile.
             var writer = model.ForRequest(used.Enqueue);
             List<RewrittenSection> rewritten = [];
+            // Which of them stay personal for being written from PDFs, so that no public one after them is told what they say.
+            List<bool> withheld = [];
             foreach (var (old, position) in earlier.Select((t, i) => (t, i)))
             {
                 using var limit = new CancellationTokenSource(TimeLimit);
-                var request = basis with { Text = string.Join("\n\n", rewritten.Select(r => r.Text)), Earlier = old };
+                var drawnOn = await DocumentsAsync(journeyId, old.Documents, limit.Token);
+                bool personal = old.Withheld || drawnOn.Count > 0;
+                var request = basis with
+                {
+                    Text = string.Join("\n\n", rewritten.Where((_, i) => personal || !withheld[i]).Select(r => r.Text)),
+                    Earlier = old.Text,
+                    Documents = drawnOn,
+                };
+                withheld.Add(personal);
                 var text = new StringBuilder();
                 events.TryWrite(new RewritingEvent(position));
                 await foreach (var e in generator.StreamAsync(request, limit.Token, writer, used.Enqueue))
@@ -809,7 +858,9 @@ public partial class JourneyWriter(
                         case TextCompleteEvent complete:
                             rewritten.Add(new(
                                 text.ToString(), complete.Model ?? writer.Name, complete.Provider, DateTime.UtcNow, complete.Sources,
-                                complete.Cited, complete.Asset, complete.Media));
+                                complete.Cited, complete.Asset, complete.Media,
+                                // Its owner has yet to read the new text, so one they had made public is personal again.
+                                Visibility: drawnOn.Count > 0 ? Visibility.Personal : null));
                             events.TryWrite(new RewrittenEvent(
                                 position, complete.Wikipedia, [.. complete.Cited.Select(View.Of)],
                                 complete.Asset is null ? null : View.Of(complete.Asset), complete.Zotero, complete.Sources,

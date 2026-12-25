@@ -340,18 +340,8 @@ public static class AgentSourceTools
     {
         var (http, me) = AgentTools.Caller(accessor);
         var grant = access.For(me.Person);
-        var problems = new List<ProblemAt>();
+        var problems = ProblemsOf(query, maxCharacters);
         string words = (query ?? "").Trim();
-        if (words.Length is 0 or > MaxQuery || words.Any(char.IsControl))
-        {
-            problems.Add(new("$.query", $"The query is one line of 1 to {MaxQuery} characters."));
-        }
-
-        if (maxCharacters is { } max && max is < MinCharacters or > MaxCharacters)
-        {
-            problems.Add(new("$.maxCharacters", $"maxCharacters is from {MinCharacters:N0} to {MaxCharacters:N0}."));
-        }
-
         if (conceptId is not null && journeyId is null)
         {
             problems.Add(new("$.conceptId", "A conceptId needs the journeyId of its journey."));
@@ -477,6 +467,24 @@ public static class AgentSourceTools
         return AgentTools.Answer(new SourceSearchView(results), JourneyEndpoints.Json);
     }
 
+    /// <summary>What is wrong with a search's words, or with how much it asks for.</summary>
+    internal static List<ProblemAt> ProblemsOf(string? query, int? maxCharacters)
+    {
+        var problems = new List<ProblemAt>();
+        string words = (query ?? "").Trim();
+        if (words.Length is 0 or > MaxQuery || words.Any(char.IsControl))
+        {
+            problems.Add(new("$.query", $"The query is one line of 1 to {MaxQuery} characters."));
+        }
+
+        if (maxCharacters is { } max && max is < MinCharacters or > MaxCharacters)
+        {
+            problems.Add(new("$.maxCharacters", $"maxCharacters is from {MinCharacters:N0} to {MaxCharacters:N0}."));
+        }
+
+        return problems;
+    }
+
     private static Concept Root(Concept concept)
     {
         var c = concept;
@@ -489,7 +497,7 @@ public static class AgentSourceTools
     }
 
     /// <summary>A Passage as an agent gets it, kept for its ref.</summary>
-    private static FoundPassage Found(AgentPassageRefs refs, Guid tokenId, Passage p)
+    internal static FoundPassage Found(AgentPassageRefs refs, Guid tokenId, Passage p)
     {
         var visibility = SourceCatalog.IsPersonal(p.SourceId, p.ItemKey) ? Visibility.Personal : Visibility.Public;
         string reference = refs.Keep(tokenId, new AgentPassagePart(
