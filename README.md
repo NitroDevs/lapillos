@@ -104,7 +104,7 @@ take them again.</sub>
 | [Using the app](docs/using-the-app.md) | The map and the library, goals, the Chat, archiving, exporting, sharing, and People and signing in |
 | [Asset rules](docs/asset-rules.md) | Who sees, copies, exports and imports an image, PDF or Diagram, with examples |
 | [AI providers](docs/ai-providers.md) | OpenAI, Anthropic and Gemini, switching while it runs, and running out of credit |
-| [Sources](docs/sources.md) | Writing from Wikipedia, your Zotero library, Kentico's documentation, trusted websites and MCP servers, code repositories, and your Plex library |
+| [Sources](docs/sources.md) | Writing from Wikipedia, your Zotero library, Kentico's documentation, trusted websites and MCP servers, code repositories, films and TV, and your Plex library |
 | [Costs and limits](docs/costs-and-limits.md) | The writing limit, spend limits at the provider, and what each call cost |
 | [Security](docs/security.md) | Keys, requests from other sites, text from outside, and the server's Access check |
 | [Deploying](docs/deploying.md) | One container on Fly.io, behind Cloudflare's proxy with invite-only sign-in, or through a tunnel and Access |
