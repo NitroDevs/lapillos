@@ -1079,7 +1079,9 @@ function QuestionBox({
   onAsk,
 }: QuestionBoxProps) {
   const { journeyId, pdfs } = useContext(StoneActionsContext);
-  const [documents, setDocuments] = useState<string[]>([]);
+  const [picked, setDocuments] = useState<string[]>([]);
+  // One may have been deleted from the journey since it was chosen.
+  const documents = picked.filter((id) => pdfs.some((a) => a.id === id));
   const [choosing, setChoosing] = useState(false);
   const [question, setQuestion] = useState("");
   const wasAsking = useRef(false);

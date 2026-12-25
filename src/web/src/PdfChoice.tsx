@@ -49,6 +49,7 @@ export function PdfChoice({
     now.current.onChange(now.current.chosen.filter((c) => c !== pdf));
 
   const choose = async (pdf: string) => {
+    if (!chosen.includes(pdf) && chosen.length >= MOST) return;
     onChange([...chosen.filter((c) => c !== pdf), pdf]);
     say(pdf, "checking");
     try {
@@ -109,6 +110,7 @@ export function PdfChoice({
                           <button
                             type="button"
                             className="link"
+                            disabled={!on && chosen.length >= MOST}
                             onClick={() => void choose(a.id)}
                           >
                             Try again
