@@ -260,7 +260,18 @@ test("journey Assets on a phone survive unlinking, respect visibility and confir
     buffer: image,
   });
   await dialog.getByLabel("Title (optional)").fill("Lava layers");
+  // Some browsers close a dialog on a second Escape without asking: it stays while the Asset is saved.
+  let save = () => {};
+  const saving = new Promise<void>((resolve) => (save = resolve));
+  await page.route("**/api/journeys/*/assets", async (route) => {
+    if (route.request().method() === "POST") await saving;
+    await route.continue();
+  });
   await button("Save as Asset").click();
+  await expect(dialog.getByRole("status")).toHaveText("Saving…");
+  await dialog.evaluate((d: HTMLDialogElement) => d.close());
+  await expect(dialog).toBeVisible();
+  save();
   await expect(dialog.getByText("Personal", { exact: false })).toBeVisible();
   const select = dialog.getByLabel("Link to another Concept");
   const other = await select.locator("option").nth(1).innerText();

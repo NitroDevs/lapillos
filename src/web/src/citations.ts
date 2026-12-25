@@ -24,7 +24,7 @@ export function citationParts(text: string): CitationPart[] {
 /** The link to a Passage's article, only if it leads where the server says Passages come from. */
 export const safeLink = (url: string | null | undefined) =>
   url &&
-  /^https:\/\/(en\.wikipedia\.org|docs\.kentico\.com|github\.com|app\.plex\.tv)\/[^\s]*$/.test(
+  /^https:\/\/(en\.wikipedia\.org|docs\.kentico\.com|github\.com|app\.plex\.tv|www\.wikidata\.org|www\.tvmaze\.com)\/[^\s]*$/.test(
     url,
   )
     ? url
@@ -71,11 +71,20 @@ export interface CitedArticle {
   passages: { numbers: number[]; passage: PassageView }[];
 }
 
+/** A Wikidata record's address, whichever revision of it was read. */
+const withoutRevision = (url: string) =>
+  url.startsWith("https://www.wikidata.org/")
+    ? url.replace(/&oldid=\d+/, "")
+    : url;
+
+/** Sources whose items are told apart by their address, as two films may share a name. */
+const BY_ADDRESS = new Set(["pages", "films-tv"]);
+
 const keyOf = (p: PassageView) =>
   isFromZotero(p)
     ? `zotero ${p.citationKey ?? p.reference ?? ""} ${p.title}`
-    : sourceIdOf(p) === "pages" && p.articleUrl
-      ? `pages ${p.articleUrl}`
+    : BY_ADDRESS.has(sourceIdOf(p)) && p.articleUrl
+      ? `${sourceIdOf(p)} ${withoutRevision(p.articleUrl)}`
       : `${sourceIdOf(p)} ${p.reference ?? ""} ${p.title}`;
 
 /** Everything a Concept cites, by article, in the order first cited. A Passage two Sections cite is listed once. */
@@ -252,15 +261,24 @@ const SOURCE_WORDS: Record<string, SourceWords> = {
     one: "title",
     many: "titles",
   },
+  "films-tv": {
+    name: "films and TV data",
+    subject: "Films and TV data",
+    drawOn: "films and TV data",
+    one: "record",
+    many: "records",
+  },
 };
 
-/** What a link to a Passage or an item says, fixed for each Source, never the link itself. */
-export const openLabel = (sourceId: string) =>
+/** What a link to a Passage or an item says, fixed for each Source or site, never the link itself. */
+export const openLabel = (sourceId: string, url?: string | null) =>
   sourceId === "plex"
     ? "Open in Plex"
     : sourceId === "pages"
       ? "Open the page"
-      : `Open on ${wordsFor(sourceId).subject}`;
+      : sourceId === "films-tv"
+        ? `Open on ${url?.startsWith("https://www.tvmaze.com/") ? "TVmaze" : "Wikidata"}`
+        : `Open on ${wordsFor(sourceId).subject}`;
 
 /** A Record's `Label: value` lines, as a small table, with its Summary apart, as ordinary text below. */
 export function recordOf(text: string): {

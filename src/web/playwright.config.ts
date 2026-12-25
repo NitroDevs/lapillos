@@ -49,6 +49,8 @@ export default defineConfig({
         Zotero__Scripted: "true",
         // A small made-up Plex server: films, music and home videos.
         Sources__Plex__Scripted: "true",
+        // Made-up films, shows and people, with nothing asked of Wikidata or TVmaze.
+        Sources__FilmsTv__Scripted: "true",
         // Agents over MCP, which may write.
         Mcp__Enabled: "true",
         Mcp__Write: "true",

@@ -5,6 +5,7 @@ import {
   citedArticles,
   closestPart,
   numberOffsets,
+  openLabel,
   pageLink,
   readableUrl,
   remarkCitations,
@@ -134,6 +135,40 @@ test("only links to English Wikipedia are shown", () => {
   );
   assert.equal(safeLink("https://github.com.example.com/o/r"), null);
   assert.equal(safeLink("javascript:alert(1)"), null);
+});
+
+test("films with one name are listed apart, each named by the site it links to", () => {
+  const film = (number, byline, articleUrl) => ({
+    number,
+    title: "Solaris",
+    byline,
+    text: `Year: ${byline}`,
+    articleUrl,
+    sourceId: "films-tv",
+    presentation: "Record",
+  });
+  const wikidata = "https://www.wikidata.org/w/index.php?title=Q1&oldid=2";
+  const tvmaze = "https://www.tvmaze.com/shows/82";
+  const cited = citedArticles([
+    {
+      text: "",
+      passages: [film(1, "1972", wikidata), film(2, "2002", tvmaze)],
+    },
+  ]);
+  assert.deepEqual(
+    cited.map((a) => a.url),
+    [wikidata, tvmaze],
+  );
+  // Read again after an edit, it is still one record.
+  const later = wikidata.replace("oldid=2", "oldid=3");
+  const again = citedArticles([
+    { text: "", passages: [film(1, "1972", wikidata)] },
+    { text: "", passages: [film(1, "1972", later)] },
+  ]);
+  assert.equal(again.length, 1);
+  assert.equal(openLabel("films-tv", wikidata), "Open on Wikidata");
+  assert.equal(openLabel("films-tv", tvmaze), "Open on TVmaze");
+  assert.equal(safeLink("https://www.tvmaze.com.example.com/shows/82"), null);
 });
 
 test("a page a reader gave may be on any site, but only over https and with nothing hidden in its address", () => {

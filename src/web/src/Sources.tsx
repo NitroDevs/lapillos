@@ -164,7 +164,7 @@ export function CitationNote({
         )}
         {link && (
           <a href={link} target="_blank" rel="noopener noreferrer">
-            {openLabel(sourceIdOf(passage))}
+            {openLabel(sourceIdOf(passage), link)}
           </a>
         )}
       </div>
@@ -317,7 +317,7 @@ export function SourceList({ articles }: { articles: CitedArticle[] }) {
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      {openLabel(sourceIdOf(passage))}
+                      {openLabel(sourceIdOf(passage), passage.articleUrl)}
                     </a>
                   )}
                 </div>
@@ -339,6 +339,8 @@ export function SourceList({ articles }: { articles: CitedArticle[] }) {
         {from("websites") && "Quoted from websites this server trusts. "}
         {from("mcp") && "Quoted from MCP servers this server trusts. "}
         {from("plex") && "Quoted from your Plex library for your own reading. "}
+        {from("films-tv") &&
+          "Data from Wikidata (CC0) and TVmaze (CC BY-SA 4.0). "}
         The card puts it in other words.
       </small>
     </section>

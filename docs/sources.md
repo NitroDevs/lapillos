@@ -457,10 +457,6 @@ dotnet user-secrets set "Sources:FilmsTv:Enabled" "true" --id lapillos
 
 In Docker or on Fly, set `Sources__FilmsTv__Enabled=true`.
 
-**Not yet for readers.** The web app doesn't show links to these two sites or their credit until
-[#142](https://github.com/NitroDevs/lapillos/issues/142) is built, and TVmaze's licence asks for both. Until then, turn it
-on only to try it.
-
 | Setting | What it is |
 | --- | --- |
 | `Sources:FilmsTv:Enabled` | `true` offers the Source. Off when left out |
