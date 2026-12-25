@@ -12,6 +12,7 @@ public sealed class WikipediaSource(IWikipedia wikipedia) : IMediaSource
     {
         // The revision that was read, so that a citation leads to exactly that text.
         Link = p => long.TryParse(p.Locator, out long revision) ? WikipediaClient.RevisionUrl(revision) : WikipediaClient.ArticleUrl(p.Title),
+        Licence = _ => WikipediaClient.Licence,
         LegacyName = "Wikipedia",
     };
 
