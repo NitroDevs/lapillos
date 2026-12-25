@@ -440,7 +440,8 @@ public partial class KnowledgeJourney
     /// <param name="documents">The PDFs kept with the journey to answer a Question from.</param>
     /// <remarks>
     /// Text written from the journey's PDFs is left out while it is personal, unless what is asked for stays personal too, as
-    /// a Chat and another answer from PDFs do: what is written otherwise is public, and could repeat it.
+    /// a Chat and another answer from PDFs do: what is written otherwise is public, and could repeat it. No personal text at
+    /// all is given to tie merged topics together, as drawing on the text is what that asks for.
     /// </remarks>
     public ConceptRequest RequestFor(
         Concept concept, RequestKind kind, string? question = null, Section? section = null, string? highlight = null,
@@ -451,7 +452,9 @@ public partial class KnowledgeJourney
         [.. Concepts.Where(c => c != concept && c.Status != ExplorationStatus.Unexplored).Select(c => c.Name)],
         [.. ChildrenOf(concept).Select(c => c.Name)],
         section?.Text ?? string.Join("\n\n", concept.Sections
-            .Where(s => kind == RequestKind.Chat || documents is { Count: > 0 } || !s.IsPersonalFromDocuments).Select(s => s.Text)),
+            .Where(s => kind == RequestKind.Chat || documents is { Count: > 0 }
+                || (kind == RequestKind.TieTogether ? s.Visibility != Visibility.Personal : !s.IsPersonalFromDocuments))
+            .Select(s => s.Text)),
         Sources,
         question,
         highlight,
@@ -468,15 +471,17 @@ public partial class KnowledgeJourney
     /// were made from the Section, or from words highlighted in it. What the reader found out there may be what the Section
     /// couldn't say. Highlights stay with the Version they were made in, so every Version's Section in that place counts,
     /// when it has the same heading: writing afresh keeps that word for word, and bringing a Version back can put another
-    /// Section there.
+    /// Section there. An earlier one that a merge moved here has the place it had in the other Concept's text, so it counts
+    /// by its heading alone, where only one Section now has that.
     /// Needs the Concept's Sections loaded, with the earlier ones.
     /// </summary>
     /// <returns>Their addresses, the newest first of each, as only so many are read. Null when there are none.</returns>
     public static IReadOnlyList<string>? PagesFor(Concept concept, int position)
     {
         string? heading = ConceptGenerator.HeadingOf(concept.Sections.Find(s => s.Position == position)?.Text);
+        bool only = heading is not null && concept.Sections.Count(s => ConceptGenerator.HeadingOf(s.Text) == heading) == 1;
         var ledTo = concept.Sections.Concat(concept.EarlierSections)
-            .Where(s => s.Position == position && ConceptGenerator.HeadingOf(s.Text) == heading)
+            .Where(s => (s.Position == position || only) && ConceptGenerator.HeadingOf(s.Text) == heading)
             .SelectMany(s => s.Highlights.Select(h => h.Topic).Append(s.Topic))
             .OfType<Concept>()
             .Distinct();

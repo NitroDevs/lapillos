@@ -424,6 +424,108 @@ public sealed class MergingConceptsTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Bringing_back_the_others_earlier_text_keeps_personal_what_its_owner_had_marked()
+    {
+        app = await RunningApp.StartAsync();
+        var journey = Hanks();
+        var (big, film) = (Named(journey, "Big"), Named(journey, "Big (1988 film)"));
+        journey.AddSection(film, "### Cast\n\nTom Hanks.", "fake", Now);
+        journey.Refresh(film, [new("Afresh.", "fake", null, Now, [], [], null), new("### Cast\n\nHanks.", "fake", null, Now, [], [], null)], Now);
+        film.Sections[0].Visibility = Visibility.Personal;
+        await SaveAsync(journey);
+        var writer = app.Services.GetRequiredService<JourneyWriter>();
+        Assert.Null((await writer.MergeConceptsAsync(journey.Id, People.Owner, big.Id, film.Id)).Refused);
+
+        await UseAsync(async db => Assert.Equal(
+            [Visibility.Personal, Visibility.Public],
+            await db.Set<Section>().Where(s => EF.Property<int?>(s, "EarlierConceptId") == big.Id).OrderBy(s => s.Position).Select(s => s.Visibility).ToListAsync()));
+        // The kept one's text was Version 1, so the other's first Version is the second.
+        Assert.Equal(JourneyWriter.Restored.Done, await writer.RestoreAsync(journey.Id, People.Owner, big.Id, 2));
+
+        await UseAsync(async db =>
+        {
+            var now = await db.Set<Section>().Where(s => EF.Property<int?>(s, "ConceptId") == big.Id).OrderBy(s => s.Position).ToListAsync();
+            Assert.Equal(["The film Big.", "### Cast\n\nTom Hanks."], now.Select(s => s.Text));
+            Assert.Equal(Visibility.Personal, now[0].Visibility);
+        });
+    }
+
+    [Fact]
+    public void Tying_merged_topics_together_draws_on_no_personal_text()
+    {
+        var journey = Hanks();
+        var big = Named(journey, "Big");
+        journey.AddSection(big, "My own notes.", "fake", Now, visibility: Visibility.Personal);
+
+        // What is written is public, and could repeat it.
+        Assert.Equal("A 1988 film.", journey.RequestFor(big, RequestKind.TieTogether).Text);
+    }
+
+    [Fact]
+    public void Pages_of_a_topic_made_from_the_others_earlier_text_still_count_where_its_Section_is_now()
+    {
+        var concept = Named(Hanks(), "Big");
+        concept.Sections.Add(new Section(1, "### Cast\n\nHanks.", "fake", Now));
+        var led = Named(Hanks(), "Big (1988 film)");
+        led.Pages.Add(new LinkedPage("https://example.org/cast", "Cast", Now));
+        concept.EarlierSections.Add(new Section(4, "### Cast\n\nTom Hanks.", "fake", Now) { Topic = led });
+
+        Assert.Equal(["https://example.org/cast"], KnowledgeJourney.PagesFor(concept, 1)!);
+        Assert.Null(KnowledgeJourney.PagesFor(concept, 0));
+        // With two of that heading, only the place tells which it was.
+        concept.Sections.Add(new Section(2, "### Cast\n\nOthers.", "fake", Now));
+        Assert.Null(KnowledgeJourney.PagesFor(concept, 1));
+    }
+
+    [Fact]
+    public async Task While_another_of_the_kept_ones_name_is_being_explored_they_are_not_merged()
+    {
+        app = await RunningApp.StartAsync();
+        var journey = Hanks();
+        journey.Connect(journey.Root, "An actor.", [], [new("Zoltar", "w")], Now);
+        journey.Connect(Named(journey, "Big"), "A film.", [], [new("Zoltar", "w")], Now);
+        var zoltars = journey.Concepts.Where(c => c.Name == "Zoltar").ToList();
+        await SaveAsync(journey);
+        var gate = new TaskCompletionSource();
+        var model = new Listening { Gate = gate.Task };
+        var writer = new JourneyWriter(
+            app.Services.GetRequiredService<IServiceScopeFactory>(), new ConceptGenerator(model, new SourceRegistry([])), model,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<JourneyWriter>.Instance);
+        var film = Named(journey, "Big (1988 film)");
+        var writing = await writer.AskAsync(journey.Id, People.Owner, zoltars[1].Id, RequestKind.Explore);
+
+        Assert.Equal(MergeRefusal.Busy, (await writer.MergeConceptsAsync(journey.Id, People.Owner, zoltars[0].Id, film.Id)).Refused);
+        gate.SetResult();
+        await writing.Events!.ReadAllAsync().ToListAsync();
+        Assert.Equal(MergeRefusal.NameTaken, (await writer.MergeConceptsAsync(journey.Id, People.Owner, zoltars[0].Id, film.Id)).Refused);
+    }
+
+    [Fact]
+    public async Task A_Replay_shows_a_stone_that_was_kept_after_the_stones_before_it()
+    {
+        app = await RunningApp.StartAsync();
+        var journey = Hanks();
+        var (big, film) = (Named(journey, "Big"), Named(journey, "Big (1988 film)"));
+        var loose = journey.AddLooseTopic("Toy pianos", null, Now.AddHours(1), null, People.Owner);
+        var stones = journey.AddBridge(
+            new Bridge(BridgeReach.Close, Now.AddHours(1)) { From = big },
+            [new("Floor keyboards", "made", "w"), new("Toy pianos", "led to", "w")], loose, Now.AddHours(1));
+        await SaveAsync(journey);
+        var writer = app.Services.GetRequiredService<JourneyWriter>();
+
+        // The kept stone is explored since the other was, long before there was a Bridge.
+        Assert.Null((await writer.MergeConceptsAsync(journey.Id, People.Owner, stones[1].Id, film.Id)).Refused);
+
+        await UseAsync(async db =>
+        {
+            var history = (await JourneyHistory.FindAsync(db, journey.Id, People.Owner))!;
+            var before = history.Bridged.Single(b => b.ConceptId == $"c{stones[0].Id}").At;
+            Assert.True(history.Explored.Single(e => e.ConceptId == $"c{stones[1].Id}").At > before);
+            Assert.True(history.Bridged.Single(b => b.ConceptId == $"c{stones[1].Id}").At > before);
+        });
+    }
+
+    [Fact]
     public async Task The_model_can_then_add_a_Section_or_write_it_all_as_one_text()
     {
         app = await RunningApp.StartAsync();

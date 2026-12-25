@@ -626,7 +626,8 @@ place, and takes in everything kept at the other:
 A kept Concept that grew from the other takes the other's place, the start's included. A Related Topic that both offered, with
 nothing explored on it, becomes one. Nothing is written, and the AI isn't asked. Then the reader can leave the two texts as they
 are, have a Section added that says how the Concept bears on what it was joined to, or have the whole text written afresh as
-one, which keeps the two texts as an earlier version. [ADR 0031](adr/0031-merging-two-concepts.md) gives the reasons.
+one, which keeps the two texts as an earlier version. A Section added that way draws on no text marked personal, as it is
+public itself. [ADR 0031](adr/0031-merging-two-concepts.md) gives the reasons.
 
 A Concept on a Bridge can't be merged away, only kept, and two unexplored Concepts can't be merged. If the kept Concept isn't
 explored, it becomes so with the other's text.

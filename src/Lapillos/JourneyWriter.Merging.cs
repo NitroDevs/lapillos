@@ -106,14 +106,16 @@ public partial class JourneyWriter
     }
 
     /// <summary>
-    /// Whether either Concept is being written or a Bridge is being made from or to it, or a Bridge that starts, ends or
+    /// Whether either Concept, or another by the name to keep, is being written or a Bridge is being made from or to it, or a Bridge that starts, ends or
     /// passes there is being written, whose next stone may start at any moment, or any stone of it is, which counts as
     /// cemented only if that ends well.
     /// </summary>
     private bool IsBusy(KnowledgeJourney journey, Concept kept, Concept merged)
     {
         Concept[] both = [kept, merged];
-        return both.Any(c => _writing.ContainsKey(c.Id) || _bridging.Values.Contains(c.Id) || _bridgingTo.Values.Contains(c.Id))
+        // One of its name that is being explored would find the name taken once it is written, and paid for.
+        bool namesake = kept.ExploredAt is null && journey.Concepts.Exists(c => c.NameKey == kept.NameKey && _writing.ContainsKey(c.Id));
+        return namesake || both.Any(c => _writing.ContainsKey(c.Id) || _bridging.Values.Contains(c.Id) || _bridgingTo.Values.Contains(c.Id))
             || journey.Bridges.Exists(b => (both.Contains(b.From) || both.Contains(b.To) || kept.BridgeId == b.Id)
                 && (_bridgeWriting.ContainsKey(b.Id) || journey.StonesOf(b).Exists(s => _writing.ContainsKey(s.Id))));
     }
@@ -152,6 +154,13 @@ public partial class JourneyWriter
             await db.Assets.Where(a => a.FromSectionId != null && copies.Contains(a.FromSectionId.Value) && a.Derivation != null)
                 .ExecuteUpdateAsync(set => set.SetProperty(a => a.Derivation!.At, a => a.Derivation!.At + heading.Length));
         }
+
+        // Bringing a Version back publishes nothing, which is told by what is in the same place now. These get another place,
+        // so what that would keep back is marked itself.
+        var personal = await sections.Where(s => EF.Property<int?>(s, "ConceptId") == from.Id && s.Visibility == Visibility.Personal)
+            .Select(s => s.Position).ToListAsync();
+        await sections.Where(s => EF.Property<int?>(s, "EarlierConceptId") == from.Id && personal.Contains(s.Position))
+            .ExecuteUpdateAsync(set => set.SetProperty(s => s.Visibility, Visibility.Personal));
 
         int last = Math.Max(now[0], await sections.Where(s => EF.Property<int?>(s, "EarlierConceptId") == to.Id).MaxAsync(s => (int?)s.Version) ?? 0);
         await sections.Where(s => EF.Property<int?>(s, "EarlierConceptId") == from.Id).ExecuteUpdateAsync(set => set

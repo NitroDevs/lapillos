@@ -37,11 +37,19 @@ public record JourneyHistory(
         var crossLinks = await journey.SelectMany(j => j.CrossLinks)
             .OrderBy(l => l.Id).Select(l => new { l.Id, l.CreatedAt }).ToListAsync(ct);
         var stones = await journey.SelectMany(j => j.Concepts).Where(c => c.BridgeId != null)
-            .OrderBy(c => c.SuggestedAt).ThenBy(c => c.Id).Select(c => new { c.Id, BridgeId = c.BridgeId!.Value, c.SuggestedAt }).ToListAsync(ct);
+            .OrderBy(c => c.SuggestedAt).ThenBy(c => c.Id)
+            .Select(c => new { c.Id, ParentId = EF.Property<int?>(c, "ParentId"), BridgeId = c.BridgeId!.Value, c.SuggestedAt }).ToListAsync(ct);
 
         // A Replay shows each Concept in its final place, so none can come to the map before the one it hangs from now, which
-        // merging can have left younger. It then comes, and is visited, right after that one.
+        // merging can have left younger. It then comes, and is visited, right after that one. A Bridge's stone is there from
+        // when the Bridge was saved, explored or not.
         var byId = explored.ToDictionary(c => c.Id);
+        foreach (var stone in stones)
+        {
+            var at = byId.TryGetValue(stone.Id, out var own) && own.At < stone.SuggestedAt ? own.At : stone.SuggestedAt;
+            byId[stone.Id] = new { stone.Id, stone.ParentId, At = at };
+        }
+
         var firstVisits = visits.GroupBy(v => v.ConceptId).ToDictionary(g => g.Key, g => g.Min(v => v.At));
         var cameAt = new Dictionary<int, DateTime>();
         DateTime NotBefore(int id) => byId.TryGetValue(id, out var c) && c.ParentId is { } parent && byId.ContainsKey(parent)
@@ -70,7 +78,7 @@ public record JourneyHistory(
                 .OrderBy(e => e.At)],
             [.. visits.Select(v => new VisitPart(View.Id(v.ConceptId), Later(v.At, NotBefore(v.ConceptId)))).OrderBy(v => v.At)],
             [.. crossLinks.Select(l => new CrossLinkPart($"l{l.Id}", l.CreatedAt))],
-            [.. stones.Select(c => new BridgedPart(View.Id(c.Id), c.BridgeId, c.SuggestedAt))]);
+            [.. stones.Select(c => new BridgedPart(View.Id(c.Id), c.BridgeId, Later(c.SuggestedAt, NotBefore(c.Id)))).OrderBy(b => b.At)]);
     }
 
     private static DateTime Later(DateTime a, DateTime b) => a > b ? a : b;
