@@ -1304,6 +1304,19 @@ test("the topic panel keeps its Sources and actions apart from the text, and can
   await panel.getByRole("heading", { level: 1 }).hover();
   await expect(tip).toBeHidden();
 
+  // Nor does it stay behind when its control is scrolled away.
+  await tray.hover();
+  await expect(tip).toBeVisible();
+  await panel.locator(".text:visible").evaluate((text) => {
+    (text.lastElementChild as HTMLElement).style.paddingBottom = "2000px";
+    text.scrollTo(0, 1500);
+  });
+  await expect(tip).toBeHidden();
+  await panel.locator(".text:visible").evaluate((text) => {
+    (text.lastElementChild as HTMLElement).style.paddingBottom = "";
+    text.scrollTo(0, 0);
+  });
+
   // The keyboard shows a checkbox's, and the pointer may rest on the key it names.
   const age = page.getByRole("checkbox", { name: "Age" });
   await page.getByRole("checkbox", { name: /^Cross-links/ }).focus();
