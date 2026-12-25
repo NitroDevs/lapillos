@@ -34,16 +34,17 @@ public partial class JourneyWriter
         {
             work.Run(async () =>
             {
-                try
+                foreach (int id in sectionIds)
                 {
-                    foreach (int id in sectionIds)
+                    try
                     {
                         await CheckCitationsAsync(journeyId, personId, conceptId, kind, writer, id);
                     }
-                }
-                catch (Exception e)
-                {
-                    log.LogWarning(e, "The citations of new writing in the journey {Journey} couldn't be checked, so they stay", journeyId);
+                    catch (Exception e)
+                    {
+                        // The other Sections are still checked.
+                        log.LogWarning(e, "The citations of Section {Section} couldn't be checked, so they stay", id);
+                    }
                 }
             });
         }
@@ -90,9 +91,15 @@ public partial class JourneyWriter
         }
         finally
         {
-            checking.Release();
-            // Paid for even when the answer was no use.
-            await RecordAsync(personId, journeyId, conceptId, kind, used);
+            try
+            {
+                // Paid for even when the answer was no use, and counted before the next check asks whether the cap is reached.
+                await RecordAsync(personId, journeyId, conceptId, kind, used);
+            }
+            finally
+            {
+                checking.Release();
+            }
         }
 
         if (result is null)

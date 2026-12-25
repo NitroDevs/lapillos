@@ -101,7 +101,7 @@ public sealed class CitationCheckTests : IAsyncDisposable
         Assert.Equal(found, CitationCheck.IsIn(quote, passage));
 
     [Fact]
-    public void A_Passage_shorter_than_a_quote_must_be_can_be_quoted_whole()
+    public void A_Passage_shorter_than_a_quote_can_be_quoted_whole()
     {
         Assert.True(CitationCheck.IsIn("42 km", "42 km."));
         Assert.False(CitationCheck.IsIn("", "42 km."));
