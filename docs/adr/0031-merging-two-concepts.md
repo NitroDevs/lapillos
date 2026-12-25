@@ -28,7 +28,11 @@ and choose which stays.
   made. The writing after it is for anyone who may edit, as other writing is.
 - **A Bridge is never cut.** A stone, or a Loose topic on the map, can't be merged away, since its Bridge runs through it:
   it can be kept, and the other merged into it. A Bridge not cemented yet that joins the two must be removed first.
-- **No new data version.** Merging moves rows between Concepts and stores nothing new. Two things that held until now no
+- **A merged name is remembered, apart from the other names.** A topic by the merged one's name could still be suggested
+  elsewhere, and exploring it brought the topic back. The kept one now keeps the names merged into it, and the map takes
+  a topic by one of them for the kept one, as it does its own name. This came after the first release with merging, as
+  data version 37. Concepts merged before it aren't known so: their names can't be told from the model's.
+- **Merging itself needed no new data version.** It moves rows between Concepts. Two things that held until now no
   longer do, and what relied on them was changed: a Concept can be older than the one it grows from, so exports and public
   links put parents first, and a Replay never shows a Concept before its parent.
 
@@ -46,4 +50,6 @@ and choose which stays.
 - **Letting anyone who may edit merge.** They could then take a Concept of someone else's off the map, which they can't now.
 - **A tool for agents.** ADR 0017 keeps the owner's say over a journey, deleting a Concept among it, out of their reach, and a
   merge can't be undone. An agent can find topics that are the same and say so. A tool can be added later over the same code.
+- **Taking any other name for the Concept**, not only merged ones. It needs nothing stored, but the model and Wikipedia
+  give those, and one may be another topic's name here: exploring it would lead to the wrong Concept.
 - **Finding such pairs by itself**, or never offering them. Two names may be two topics, so it is the reader's to say.

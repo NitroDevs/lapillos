@@ -627,7 +627,8 @@ which is kept. The kept Concept keeps its name, its summary and its place, and t
 - its Related Topics and everything that grew from it, its Cross-links and Bridges, and a Cross-link from the Concept it hung
   from;
 - its [Assets](#assets), pages, Visits, costs, everyone's Chats, and the journeys started from it;
-- its name, as another name that search finds the kept one by.
+- its name, as another name that search finds the kept one by. A topic by that name, still suggested elsewhere or suggested
+  again, leads to the kept one instead of coming back.
 
 A kept Concept that grew from the other takes the other's place, the start's included. A Related Topic that both offered, with
 nothing explored on it, becomes one. Nothing is written, and the AI isn't asked. Then the reader can leave the two texts as they

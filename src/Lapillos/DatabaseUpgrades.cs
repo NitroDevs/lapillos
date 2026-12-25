@@ -125,7 +125,7 @@ public sealed class DatabaseUpgrades
     }
 
     /// <summary>The steps this build runs. Add each new one here.</summary>
-    public static DatabaseUpgrades BuiltIn { get; } = new([new Upgrade28To29(), new Upgrade29To30(), new Upgrade30To31(), new Upgrade31To32(), new Upgrade32To33(), new Upgrade33To34(), new Upgrade34To35(), new Upgrade35To36()]);
+    public static DatabaseUpgrades BuiltIn { get; } = new([new Upgrade28To29(), new Upgrade29To30(), new Upgrade30To31(), new Upgrade31To32(), new Upgrade32To33(), new Upgrade33To34(), new Upgrade34To35(), new Upgrade35To36(), new Upgrade36To37()]);
 
     public static DatabaseUpgrades None { get; } = new([]);
 

@@ -43,7 +43,7 @@ public partial class JourneyWriter
         Guid journeyId, Guid personId, int parentId, string name, string why, string? reader, ConceptAnchor? anchor)
     {
         AgentResult result = new(AgentChange.NotFound);
-        await ChangeAsync(journeyId, personId, parentId, (journey, parent) => result = journey.Named(name) is { } existing
+        await ChangeAsync(journeyId, personId, parentId, (journey, parent) => result = (journey.Named(name) ?? journey.FindOnMap(name)) is { } existing
                 ? new(AgentChange.AlreadyThere, Existing: existing)
                 : new(AgentChange.Done, journey.AddByAgent(parent, name, why, DateTime.UtcNow, reader, personId, anchor)));
         return result;

@@ -729,7 +729,8 @@ public static partial class JourneyImport
             OpenedAt = part.OpenedAt is { } opened ? Utc(opened) : null,
             AnchorSourceId = AnchorOf(part.Anchor, name)?.SourceId,
             AnchorKey = part.Anchor?.ItemKey,
-            OtherNames = OtherNamesOf(part.OtherNames, name),
+            OtherNames = NamesOf(part.OtherNames, name, "other", MapLimits.OtherNames),
+            MergedNames = NamesOf(part.MergedNames, name, "merged", MapLimits.MergedNames),
         };
         concept.Pages.AddRange(PagesOf(part, name));
         concepts[part.Id] = concept;
@@ -1028,9 +1029,9 @@ public static partial class JourneyImport
         return Text(value, max, what, required);
     }
 
-    private static List<string> OtherNamesOf(IReadOnlyList<string>? names, string name)
+    private static List<string> NamesOf(IReadOnlyList<string>? names, string name, string which, int most)
     {
-        Require((names?.Count ?? 0) <= MapLimits.OtherNames, $"The Concept \"{name}\" has more than {MapLimits.OtherNames} other names.");
+        Require((names?.Count ?? 0) <= most, $"The Concept \"{name}\" has more than {most} {which} names.");
         return [.. (names ?? []).Select(n => Line(n ?? "", MapLimits.Name, $"Another name of \"{name}\"", required: true))];
     }
 

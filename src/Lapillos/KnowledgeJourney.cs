@@ -771,9 +771,17 @@ public partial class KnowledgeJourney
     /// <summary>The Concept on the map by this name, of any status, for an agent that would add another.</summary>
     public Concept? Named(string name) => Concepts.FirstOrDefault(c => c.NameKey == Concept.KeyOf(name));
 
-    /// <summary>The Concept already explored or skipped by this name.</summary>
-    public Concept? FindOnMap(string name) =>
-        Concepts.FirstOrDefault(c => c.Status != ExplorationStatus.Unexplored && c.NameKey == Concept.KeyOf(name));
+    /// <summary>
+    /// The Concept already explored or skipped by this name, or else the one that a Concept of this name was merged into, so
+    /// that a topic merged away doesn't come back beside it. Other names don't count: the model gives those, and one may
+    /// mean something else here.
+    /// </summary>
+    public Concept? FindOnMap(string name)
+    {
+        string key = Concept.KeyOf(name);
+        var onMap = Concepts.Where(c => c.Status != ExplorationStatus.Unexplored).ToList();
+        return onMap.Find(c => c.NameKey == key) ?? onMap.Find(c => c.Keys.Contains(key));
+    }
 
     /// <summary>Names from the root down to the parent.</summary>
     private static IEnumerable<string> PathTo(Concept concept)
@@ -849,6 +857,13 @@ public class Concept(string name, string why, DateTime suggestedAt)
     /// its summary. Search finds the Concept by them too.
     /// </summary>
     public List<string> OtherNames { get; init; } = [];
+    /// <summary>
+    /// The names of the Concepts merged into it, the latest first. A topic by one of them is this one
+    /// (<see cref="KnowledgeJourney.FindOnMap"/>), which another name doesn't say.
+    /// </summary>
+    public List<string> MergedNames { get; init; } = [];
+    /// <summary>What a name's <see cref="KeyOf"/> may be to mean this Concept: its own, or one merged into it.</summary>
+    public IEnumerable<string> Keys => MergedNames.Select(KeyOf).Prepend(NameKey);
     /// <summary>
     /// The reader who thought of it, for a Concept that is <see cref="IsReaders">the reader's</see>. Empty when nothing
     /// named them, or when the AI suggested it.

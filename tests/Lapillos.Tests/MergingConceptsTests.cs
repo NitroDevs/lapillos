@@ -111,6 +111,66 @@ public sealed class MergingConceptsTests : IAsyncDisposable
     }
 
     [Fact]
+    public void A_topic_by_the_name_of_one_merged_away_leads_to_the_kept_one_and_one_by_another_name_does_not()
+    {
+        var journey = Hanks();
+        var (hanks, big, film) = (journey.Root, Named(journey, "Big"), Named(journey, "Big (1988 film)"));
+        var splash = Explored(journey, hanks, "Splash", 4);
+        journey.Connect(splash, "A film.", [], [new("Big (1988 film)", "w"), new("Big, the film", "w")], Now);
+        var (again, other) = (journey.Concepts.Last(c => c.Name == film.Name), Named(journey, "Big, the film"));
+        Assert.Equal(ExplorationStatus.Unexplored, again.Status);
+
+        var done = journey.Merge(big, film, Now);
+        foreach (var (gone, _) in done.Folded)
+        {
+            journey.Concepts.Remove(gone);
+        }
+
+        Assert.Equal(big, journey.Resolve(again, Now));
+        Assert.DoesNotContain(again, journey.Concepts);
+        Assert.Contains(journey.CrossLinks, l => (l.From, l.To) == (splash, big));
+        // Another name is only the model's word for it.
+        Assert.Contains(other.Name, big.OtherNames);
+        Assert.Equal(other, journey.Resolve(other, Now));
+
+        // Nor can a Bridge put a stone of that name beside it.
+        Hop[] hops = [new(film.Name, "starred in", "w"), new("Toy pianos", "led to", "w")];
+        var loose = journey.AddLooseTopic("Toy pianos", null, Now, null, People.Owner);
+        Assert.True(BridgePlans.Problem(journey, hanks, hops, loose, new HashSet<int>())?.AskAgain);
+
+        // What was merged into one that is merged in turn is remembered too.
+        journey.Merge(splash, big, Now);
+        Assert.Equal(["Big", "Big (1988 film)"], splash.MergedNames);
+    }
+
+    [Fact]
+    public async Task A_journey_started_as_its_Concept_is_merged_away_is_linked_to_the_kept_one()
+    {
+        app = await RunningApp.StartAsync();
+        var (journey, started) = (Hanks(), Hanks());
+        await SaveAsync(journey, started);
+        var (big, film) = (Named(journey, "Big"), Named(journey, "Big (1988 film)"));
+        var writer = app.Services.GetRequiredService<JourneyWriter>();
+        Assert.Null((await writer.MergeConceptsAsync(journey.Id, People.Owner, big.Id, film.Id)).Refused);
+        // Where it was to be linked was looked up before the merge.
+        var link = new JourneyLink
+        {
+            FromJourneyId = journey.Id,
+            FromConceptId = film.Id,
+            ToJourneyId = started.Id,
+            PersonId = People.Owner,
+            At = Now,
+        };
+
+        await UseAsync(async db =>
+        {
+            var log = Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+            Assert.Equal(big.Id, (await JourneyLinks.SaveAsync(db, writer, link, log, default)).FromConceptId);
+            Assert.Equal(big.Id, (await db.JourneyLinks.SingleAsync()).FromConceptId);
+        });
+    }
+
+    [Fact]
     public void Bridges_from_and_to_the_other_are_the_kept_ones()
     {
         var journey = Hanks();
@@ -240,6 +300,28 @@ public sealed class MergingConceptsTests : IAsyncDisposable
             Assert.Equal((big.Id, 4), (kept.ConceptId, kept.Messages.Count));
             Assert.All([0, 2], i => Assert.Equal((ChatSpeaker.Reader, "Written."), (kept.Messages[i].Speaker, kept.Messages[i + 1].Text)));
         });
+    }
+
+    [Fact]
+    public async Task What_a_reply_cost_that_failed_after_its_Concept_was_merged_away_counts_at_the_kept_one()
+    {
+        app = await RunningApp.StartAsync();
+        var journey = Hanks();
+        await SaveAsync(journey);
+        var (big, film) = (Named(journey, "Big"), Named(journey, "Big (1988 film)"));
+        var writer = app.Services.GetRequiredService<JourneyWriter>();
+        var gate = new TaskCompletionSource();
+        var model = new Failing(gate.Task);
+        var chat = new ConceptChat(
+            app.Services.GetRequiredService<IServiceScopeFactory>(), model, new ConceptGenerator(model, new SourceRegistry([])), writer,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ConceptChat>.Instance, app.Services.GetRequiredService<Spending>());
+        var reply = await chat.SendAsync(journey.Id, People.Owner, film.Id, "Who directed it?");
+
+        Assert.Null((await writer.MergeConceptsAsync(journey.Id, People.Owner, big.Id, film.Id)).Refused);
+        gate.SetResult();
+        Assert.IsType<FailedEvent>((await reply.Events!.ReadAllAsync().ToListAsync())[^1]);
+
+        await UseAsync(async db => Assert.Equal(big.Id, (await db.ModelCalls.SingleAsync()).ConceptId));
     }
 
     [Fact]
@@ -438,6 +520,7 @@ public sealed class MergingConceptsTests : IAsyncDisposable
         Assert.True(imported.StatusCode == HttpStatusCode.OK, await imported.Content.ReadAsStringAsync());
         await UseAsync(async db =>
         {
+            Assert.All(await db.Set<Concept>().Where(c => c.Name == late.Name).ToListAsync(), c => Assert.Equal([start.Name], c.MergedNames));
             string token = Tokens.New();
             (await db.Journeys.SingleAsync(j => j.Id == journey.Id)).TurnPublicLinkOn(token, Now);
             await db.SaveChangesAsync();
@@ -734,6 +817,26 @@ public sealed class MergingConceptsTests : IAsyncDisposable
         var answer = await app.Client.PostAsJsonAsync($"/api/journeys/{journey.Id}/concepts/c{big.Id}/merge", new { conceptId = $"c{tome.Id}" });
 
         Assert.Equal((HttpStatusCode.Conflict, "mergeTooMuch"), (answer.StatusCode, await CodeOf(answer)));
+    }
+
+    /// <summary>Costs something, and then fails once the gate opens.</summary>
+    private sealed class Failing(Task gate, Action<ModelUsage>? used = null) : ILanguageModel
+    {
+        public string Name => "failing";
+
+        public ILanguageModel ForRequest(Action<ModelUsage>? used = null) => new Failing(gate, used);
+
+        public async IAsyncEnumerable<string> StreamTextAsync(
+            string instructions, string input, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+        {
+            used?.Invoke(new ModelUsage("Scripted", Name, 10, 10));
+            await gate;
+            yield return "Half";
+            throw new LanguageModelException("It failed.");
+        }
+
+        public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct) =>
+            throw new NotSupportedException();
     }
 
     private sealed class Listening : ILanguageModel

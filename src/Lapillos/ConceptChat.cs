@@ -499,7 +499,7 @@ public partial class ConceptChat(
         }
 
         var explored = journey.Concepts.Where(c => c.ExploredAt is not null).ToList();
-        var known = explored.Find(c => c.NameKey == Concept.KeyOf(words));
+        var known = journey.FindOnMap(words) is { ExploredAt: not null } onMap ? onMap : null;
         if (known is null && journey.OwnerId != personId && MayRepeatPersonalAnswer(concept, entry))
         {
             throw new PersonalAnswerException();
@@ -574,17 +574,7 @@ public partial class ConceptChat(
         };
         await using (var scope = scopes.CreateAsyncScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
-            db.JourneyLinks.Add(link);
-            try
-            {
-                await db.SaveChangesAsync(ct);
-            }
-            catch (DbUpdateException e)
-            {
-                // The Concept went while the journey was being named: the new journey stays the Person's, unlinked.
-                log.LogInformation(e, "A journey started from a Chat couldn't be linked to it");
-            }
+            link = await JourneyLinks.SaveAsync(scope.ServiceProvider.GetRequiredService<LapillosDb>(), writer, link, log, ct);
         }
 
         // Its Start is written as exploring it would write it, and saved whether or not anyone is reading.
@@ -849,7 +839,8 @@ public partial class ConceptChat(
 
         try
         {
-            await spending.RecordAsync(calls, personId, journeyId, conceptId, kind);
+            // The Concept may have been merged into another meanwhile, whose costs these are now.
+            await spending.RecordAsync(calls, personId, journeyId, writer.MergedInto(conceptId) ?? conceptId, kind);
         }
         catch (Exception e)
         {

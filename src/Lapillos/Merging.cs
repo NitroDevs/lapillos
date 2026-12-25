@@ -199,17 +199,26 @@ public partial class KnowledgeJourney
         }
     }
 
-    /// <summary>The merged Concept's name is another name of the kept one, so that search still finds it by either.</summary>
+    /// <summary>
+    /// The merged Concept's name is another name of the kept one, so that search still finds it by either, and is
+    /// remembered as merged, so that a topic by that name leads to the kept one.
+    /// </summary>
     private static void TakeNamesOf(Concept merged, Concept kept)
     {
-        List<string> names =
-        [
-            .. new[] { merged.Name }.Concat(kept.OtherNames).Concat(merged.OtherNames)
-                .Where(n => MapLimits.Fits(n, MapLimits.Name) && Concept.KeyOf(n) != kept.NameKey)
-                .DistinctBy(Concept.KeyOf).Take(MapLimits.OtherNames),
-        ];
-        kept.OtherNames.Clear();
-        kept.OtherNames.AddRange(names);
+        Replace(kept.OtherNames, merged.OtherNames, MapLimits.OtherNames);
+        Replace(kept.MergedNames, merged.MergedNames, MapLimits.MergedNames);
+
+        void Replace(List<string> names, List<string> others, int most)
+        {
+            List<string> all =
+            [
+                .. new[] { merged.Name }.Concat(names).Concat(others)
+                    .Where(n => MapLimits.Fits(n, MapLimits.Name) && Concept.KeyOf(n) != kept.NameKey)
+                    .DistinctBy(Concept.KeyOf).Take(most),
+            ];
+            names.Clear();
+            names.AddRange(all);
+        }
     }
 
     private void MoveLinks(Concept gone, Concept into)

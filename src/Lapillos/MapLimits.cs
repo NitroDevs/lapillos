@@ -19,6 +19,8 @@ public static partial class MapLimits
     public const int Goal = 300;
     /// <summary>How many other names a Concept keeps.</summary>
     public const int OtherNames = 5;
+    /// <summary>How many names of Concepts merged into it a Concept keeps.</summary>
+    public const int MergedNames = 50;
 
     /// <summary>A Concept's summary: one sentence of at most 14 words asked for.</summary>
     public const int Summary = 160;
