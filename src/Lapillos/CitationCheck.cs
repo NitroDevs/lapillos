@@ -189,13 +189,16 @@ public static class CitationCheck
     }
 
     /// <summary>
-    /// Whether two characters side by side are inside one word. Thai, Chinese, Japanese and others that put no space between
-    /// words can't be told apart this way, so a quote may start or end anywhere in them.
+    /// Whether two characters side by side are inside one word. Scripts that put no space between words can't be told apart
+    /// this way, so a quote may start or end anywhere in them.
     /// </summary>
-    private static bool IsOneWord(char left, char right) => IsSpaced(left) && IsSpaced(right);
+    private static bool IsOneWord(char left, char right) =>
+        char.IsLetterOrDigit(left) && char.IsLetterOrDigit(right) && !IsUnspaced(left) && !IsUnspaced(right);
 
-    /// <summary>Whether it is a letter or digit of a script that puts spaces between words.</summary>
-    private static bool IsSpaced(char c) => char.IsLetterOrDigit(c) && c is < '\u0e00' or (>= '\u1e00' and < '\u2000');
+    /// <summary>Whether it is Thai, Lao, Burmese, Khmer, Japanese or Chinese, which put no space between words.</summary>
+    private static bool IsUnspaced(char c) =>
+        c is (>= '\u0e00' and <= '\u0eff') or (>= '\u1000' and <= '\u109f') or (>= '\u1780' and <= '\u17ff')
+            or (>= '\u3040' and <= '\u30ff') or (>= '\u3400' and <= '\u9fff') or (>= '\uf900' and <= '\ufaff');
 
     /// <summary>A text's letters and digits, in lower case, with one space for whatever comes between them.</summary>
     private static string Words(string text)

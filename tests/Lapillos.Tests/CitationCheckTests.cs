@@ -93,6 +93,10 @@ public sealed class CitationCheckTests : IAsyncDisposable
     [InlineData("safe to drink", "Not unsafe to drinkers, and safe to drink.", true)]
     [InlineData("Đường rất dà", "Đường rất dài.", false)]
     [InlineData("埃菲尔铁塔建于一八八九", "巴黎的埃菲尔铁塔建于一八八九年。", true)]
+    [InlineData("น้ำดื่มสะอาด", "ที่นี่มีน้ำดื่มสะอาดเสมอ", true)]
+    [InlineData("ბილი წყალი", "თბილი წყალი", false)]
+    [InlineData("안전한 식수입니다", "불안전한 식수입니다", false)]
+    [InlineData("안전한 식수입니다", "이것은 안전한 식수입니다.", true)]
     public void A_quote_must_be_whole_words_where_the_script_shows_them(string quote, string passage, bool found) =>
         Assert.Equal(found, CitationCheck.IsIn(quote, passage));
 
