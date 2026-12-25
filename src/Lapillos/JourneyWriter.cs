@@ -826,7 +826,13 @@ public partial class JourneyWriter(
             }
 
             int version = 0;
-            // The summary shows on public links, so it is written only from the Sections that do.
+            // The summary shows on public links, so it is written only from the Sections that do. A Passage cited once more
+            // stays personal if it was.
+            await ChangeAsync(journeyId, personId, conceptId, async (db, _, concept) =>
+            {
+                await LoadPassagesAsync(db, concept.Sections);
+                KnowledgeJourney.KeepPersonal(concept.Sections, rewritten.SelectMany(r => r.Cited));
+            });
             var shown = rewritten.Index().Where(r => earlier[r.Index].Visibility != Visibility.Personal && !r.Item.Cited.Any(p => p.KeptBack())).ToList();
             string? summary = await SummarizeAsync(basis, shown.Select(r => r.Item), writer);
             var refreshedAt = DateTime.UtcNow;

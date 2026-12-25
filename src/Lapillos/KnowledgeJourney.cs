@@ -583,7 +583,7 @@ public partial class KnowledgeJourney
     }
 
     /// <summary>Marks personal each of these Passages that one of the Sections holds as personal.</summary>
-    private static void KeepPersonal(IReadOnlyList<Section> sections, IEnumerable<Passage> passages)
+    internal static void KeepPersonal(IReadOnlyList<Section> sections, IEnumerable<Passage> passages)
     {
         var personal = sections.SelectMany(s => s.Passages).Where(p => p.Visibility == Visibility.Personal).ToList();
         foreach (var passage in passages.Where(p => personal.Exists(q => q.IsSame(p))))

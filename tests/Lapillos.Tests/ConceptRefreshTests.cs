@@ -137,6 +137,29 @@ public sealed class ConceptRefreshTests : IDisposable
         Assert.Equal("Green.", (await writer.FindAsync(journey.Id, People.Owner))!.Root.Summary);
     }
 
+    [Fact]
+    public async Task The_summary_is_written_without_a_Section_that_cites_a_personal_Passage_once_more()
+    {
+        var model = new Model { Uncited = "Why is it hot?" };
+        var writer = Writer(model);
+        var journey = await writer.StartAsync("Lava", People.Owner, [WikipediaSource.Id]);
+        int lava = journey.Root.Id;
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Explore));
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Question, "Why is it hot?"));
+        await using (var scope = services.CreateAsyncScope())
+        {
+            int first = await scope.ServiceProvider.GetRequiredService<LapillosDb>().Set<Section>().Where(s => s.Position == 0).Select(s => s.Id).SingleAsync();
+            Assert.Equal(VisibilityChange.Done, await writer.SetPassageVisibilityAsync(journey.Id, first, 1, Visibility.Personal));
+        }
+
+        model.Refreshing = true;
+        var events = await Finish(await writer.RefreshAsync(journey.Id, People.Owner, lava));
+
+        Assert.Equal(["Fresh.[1]", "### Why is it hot?\n\nFresh."], await TextOf(journey.Id, lava));
+        Assert.Contains("Text written afresh:\n### Why is it hot?", Assert.Single(model.Summarized).ReplaceLineEndings("\n"));
+        Assert.Equal("Molten rock.", events.OfType<RefreshedEvent>().Single().Summary);
+    }
+
     [Theory]
     [InlineData("Obsidian", null, "Green.")]
     [InlineData(null, "Black rock.", "Black rock.")]
@@ -462,6 +485,8 @@ public sealed class ConceptRefreshTests : IDisposable
         public List<string> Summarized { get; } = [];
         /// <summary>The summary it writes again, or null to run out of quota.</summary>
         public string? Summary { get; set; } = "Molten rock.";
+        /// <summary>Words that, in what it is given, have it cite nothing.</summary>
+        public string? Uncited { get; init; }
         public Func<Task> WhileSummarizing { get; set; } = () => Task.CompletedTask;
         public int Chosen { get; private set; }
 
@@ -485,7 +510,7 @@ public sealed class ConceptRefreshTests : IDisposable
                 throw new LanguageModelException("Out of quota.", problem: ModelProblem.OutOfQuota, provider: Provider);
             }
 
-            string cites = input.Contains("<passages>") ? "[1]" : "";
+            string cites = input.Contains("<passages>") && (Uncited is null || !input.Contains(Uncited)) ? "[1]" : "";
             yield return Refreshing ? $"Fresh.{cites}" : $"Old.{cites}";
         }
 
