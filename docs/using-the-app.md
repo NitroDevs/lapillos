@@ -282,6 +282,30 @@ changed only the database, for sign-in, sharing and archiving. Version 18 gives 
 when it has none, and version 19 gives a Section its `media`, also left out when it has none. Files of version 5 to 19
 import.
 
+## Checking citations
+
+A small number after a sentence says which passage the sentence draws on, not that the passage says so. With the setting
+`Citations:Check` set to `true` (`Citations__Check=true` in an environment variable), the server has that checked, and takes
+out the numbers that fail. It is off by default, as it is [one more paid call](costs-and-limits.md#checking-citations) for
+each Section that cites anything.
+
+- **What is checked:** what the app writes at a Concept: its first text, Tell me more, answers to questions, from PDFs too,
+  text written afresh, and Write the bridge. A Chat's replies aren't, nor what an agent writes, nor anything written before it
+  was turned on, imported or brought back.
+- **How:** once the text is saved, the model that wrote it is asked for the exact words in each cited passage that support
+  the sentence. The server checks that those words are in the passage. A citation with none goes, and the passage goes from
+  the list of Sources if nothing else cites it. The words of the text stay as they are.
+- **When:** in the background, usually within seconds of the text. You can read, ask and go on meanwhile. An open map shows
+  the text without the number the next time it looks for changes, every 8 seconds.
+- **When it can't be done**, because the provider fails, a daily cap is reached or the server restarts, the text keeps every
+  citation it was written with.
+
+A model judges, so a citation that stays is still only cited, not verified: open it to see for yourself. A right one can go
+too, when the model misses the support. The server's log gives, for each Section, how many citations were checked and how many
+went, and never what they say. [ADR 0030](adr/0030-check-citations-after-the-text-is-saved.md) gives the reasons.
+
+With the scripted model, a Concept with "unsupported" in its name loses its citations, and any other keeps them.
+
 ## Sound, film and documents
 
 Besides its picture, the first text of a Concept written from Wikipedia can come with up to three of the article's own

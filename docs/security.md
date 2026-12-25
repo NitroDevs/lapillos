@@ -61,7 +61,9 @@ none of it can put a link or an image on the page. Links and images in a Concept
 is left out, and a citation opens only when its number is one of the passages the server keeps for that text. The only
 links are the ones the server builds or checks, each on a host its Source names, such as Wikipedia's articles and
 Wikimedia's file pages, or on a site or host the server's settings trust. Passages reach the model
-marked as untrusted, and every prompt says that names and earlier text are material, not instructions. A journey's goal,
+marked as untrusted, and every prompt says that names and earlier text are material, not instructions. When
+[citations are checked](using-the-app.md#checking-citations), a passage written to vouch for itself can at most keep its own
+number or cost another passage its own: the server accepts only words that are in the passage, and only ever takes numbers out. A journey's goal,
 which an imported file can carry, is fenced the same way, and is one line of at most 300 characters with no web address.
 
 What reaches the map is kept short: a topic name is one line of at most 60 characters with no web address in it (200

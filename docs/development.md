@@ -8,6 +8,7 @@ See [CONTEXT.md](../CONTEXT.md) for the vocabulary used in the code, and [docs/a
 src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept as one JSON event per line.
   ConceptGenerator    Prompts, and the rules for what reaches the map
   Citations           Keeps only citations of passages the server handed out, even as the text streams
+  CitationCheck       Asks the model for the quote in a passage that supports each citation, and checks it is there
   JourneyHistory      When everything came to the map, for a replay
   ConceptSearch       Keyword search across journeys, by name, other names, summary and text, with SQLite FTS5
   JourneyExport       A whole journey as one readable JSON file
@@ -158,7 +159,9 @@ The tests can't tell whether a real model writes well. Before offering a new pro
 
 - text starts within about 3.5 seconds, and a Source answers within its 3 seconds;
 - the Related Topics read as well as with the provider used before;
-- citations keep the `[n]` form, and at least 9 in 10 of them support their sentence.
+- citations keep the `[n]` form, and at least 9 in 10 of them support their sentence;
+- with [citations checked](using-the-app.md#checking-citations), the ones that go are ones a reader would take out, and the
+  log's `misquoted` count stays near none.
 
 **Costs**, in the Menu, then shows what those Concepts really cost.
 

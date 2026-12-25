@@ -63,11 +63,15 @@ Trusted websites and trusted MCP servers are built (see [Sources](sources.md#tru
   cited.
 - Openverse is not worth adding: its results repeat Wikimedia Commons, and it doesn't verify licences.
 
-### Checking that a citation supports its sentence
+### More from checking citations
 
-After the text arrives, a separate call returns, for each cited sentence, an exact quote from its Passage that supports
-it, or none. The server checks the quote is in the Passage and removes citations that fail. About 1.5¢ more per
-Concept, and no delay to the text. Still "cited", never "verified": the model judges support.
+Checking that a citation's Passage supports its sentence is built ([Checking citations](using-the-app.md#checking-citations),
+[ADR 0030](adr/0030-check-citations-after-the-text-is-saved.md)). Left:
+
+- **Showing the quote** in a citation's note, in place of the app's guess at the closest part. It needs a data version, and a
+  quote of a personal Passage kept back wherever the Passage's text is.
+- **A Chat's replies**, when it draws on Sources.
+- **A cheaper model to check with**, once it is known how well the one that writes judges.
 
 ### Wikipedia's images through the server
 
@@ -274,7 +278,7 @@ in how two things connect. It answers the side chat's third step, on hold above.
   - *Wikipedia, at no AI cost:* whether either article links to the other, through the API's
     [`prop=links` with `pltitles`](https://www.mediawiki.org/wiki/API:Links), which exists to check exactly that.
   - *Sources, when drawn on:* `PassagesAsync` with the Hop's sentence as the focus, then one small call per Hop that
-    returns an exact quote supporting it, or none, as in "Checking that a citation supports its sentence". The server
+    returns an exact quote supporting it, or none, as in [Checking citations](using-the-app.md#checking-citations). The server
     keeps the quote only if it is in the Passage. Still "cited", never "verified".
   - A Hop that fails and can't be repaired is marked, not hidden.
 - **Honest risk: invented links.** Models fill gaps with plausible bridges, and the longer the chain, the worse: on
