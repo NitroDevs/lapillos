@@ -124,6 +124,11 @@ export function JourneyAssets({
         e.preventDefault();
         if (!busy) onClose();
       }}
+      onClose={() => {
+        // Escape pressed again closes it in some browsers, whatever onCancel says.
+        if (busy) dialog.current?.showModal();
+        else onClose();
+      }}
     >
       <header className="dialog-heading">
         <h2 id="asset-heading">

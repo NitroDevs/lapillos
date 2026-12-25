@@ -218,10 +218,15 @@ const OFFERS: Record<string, { label: string; does: string }> = {
     label: "Use my Plex library",
     does: "write from its films, shows and music, and cite them",
   },
+  "films-tv": {
+    label: "Use films and TV data",
+    does: "write from facts about films, shows and the people who make them, and cite them",
+  },
 };
 /** A word under a Source's tick-box, where readers may wonder what it reads. */
 const NOTES: Record<string, string> = {
   plex: "Titles and summaries only, never what you watched.",
+  "films-tv": "Facts, not plots: tick Wikipedia too for a film's story.",
 };
 /** How many of what a Source includes are named before "and n more". */
 const NAMED = 2;
