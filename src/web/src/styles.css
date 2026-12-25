@@ -3987,6 +3987,11 @@ figure.picture img {
   line-height: 1.4;
 }
 
+.shelves :is(.goal, .linked, .shared-pill) > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .layouts {
   display: flex;
   justify-self: start;
@@ -4079,7 +4084,7 @@ figure.picture img {
 .journey-list .count {
   font-variant-numeric: tabular-nums;
 }
-.journey-list .folded {
+.journey-list :is(.folded, .folded-heading) {
   display: none;
 }
 .journey-list .ties > * {
@@ -4095,7 +4100,8 @@ figure.picture img {
   vertical-align: middle;
   opacity: 1;
 }
-.unseen {
+.unseen,
+.journey-list .folded-heading {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -4139,7 +4145,8 @@ figure.picture img {
     top: 0;
     right: 0;
   }
-  .journey-list .folded {
+  /* The headings are gone, so each value that needs one says it, to a screen reader. */
+  .journey-list :is(.folded, .folded-heading) {
     display: inline;
   }
   .journey-list .ties {

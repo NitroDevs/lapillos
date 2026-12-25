@@ -140,7 +140,7 @@ test("a card tells its goal, subject, size, age, sharing and links apart", async
   await openLibrary(page);
   const oswald = page
     .getByRole("listitem")
-    .filter({ hasText: "Lee Harvey Oswald" });
+    .filter({ hasText: "The man arrested" });
   await expect(oswald.locator(".goal")).toHaveText(
     "Goal: Understand what the Warren Commission left open",
   );
@@ -158,8 +158,54 @@ test("a card tells its goal, subject, size, age, sharing and links apart", async
     .getByRole("listitem")
     .filter({ hasText: "The killing of the US president" });
   await expect(jfk.locator(".shared-pill")).toHaveCount(0);
-  await expect(jfk.locator(".linked")).toHaveText("Led to 2 journeys");
+  await expect(jfk.locator(".linked")).toHaveText(
+    "Led to 2 journeys: Lee Harvey Oswald, Sourdough",
+  );
   await expectWellDrawn(page, "cards");
+});
+
+test("long names fit, and a deleted journey is no longer named by the others", async ({
+  page,
+}) => {
+  await openLibrary(page);
+  const long =
+    "Donaudampfschifffahrtselektrizitätenhauptbetriebswerkbau".repeat(3);
+  await page.route(/\/api\/journeys\?/, (route) =>
+    route.fulfill({
+      json: {
+        total: 2,
+        subjects: [{ subject: "History", count: 2 }],
+        journeys: [
+          { ...mine[0], goal: long, startedFrom: { id: id(2), name: long } },
+          { ...mine[1], ledTo: [{ id: id(1), name: "Lee Harvey Oswald" }] },
+        ],
+        archived: 0,
+      },
+    }),
+  );
+  await page.route(`**/api/journeys/${id(2)}`, (route) =>
+    route.fulfill({ status: 204 }),
+  );
+  await page.reload();
+  const wide = () =>
+    page
+      .locator("main.library")
+      .evaluate((library) => library.scrollWidth - library.clientWidth);
+  for (const layout of ["Cards", "List"]) {
+    await showAs(page, layout).click();
+    for (const width of [1440, 1000, 375]) {
+      await page.setViewportSize({ width, height: 800 });
+      expect(await wide()).toBe(0);
+    }
+  }
+  await expect(page.getByText(`Started from ${long}`)).toBeVisible();
+  await page.getByRole("button", { name: "Delete Jfk assassination" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Delete/ })
+    .click();
+  await expect(page.getByText(/Started from/)).toHaveCount(0);
+  await expect(page.getByText("Lee Harvey Oswald")).toBeVisible();
 });
 
 test("the list orders by its headings, keeps every action, and is remembered", async ({

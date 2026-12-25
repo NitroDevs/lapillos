@@ -63,19 +63,19 @@ public static class JourneyLinks
         LapillosDb db, IReadOnlyList<Guid> journeyIds, Guid personId, CancellationToken ct)
     {
         var readable = db.Journeys.ReadableBy(personId).Select(j => j.Id);
-        var links = await db.JourneyLinks.AsNoTracking()
-            .Where(l => (journeyIds.Contains(l.ToJourneyId) && readable.Contains(l.FromJourneyId))
-                || (journeyIds.Contains(l.FromJourneyId) && readable.Contains(l.ToJourneyId)))
-            .OrderBy(l => l.Id)
-            .Select(l => new { l.FromJourneyId, l.ToJourneyId })
+        // Names and links in one query, as a journey may be deleted between two.
+        var links = await (
+            from l in db.JourneyLinks
+            where (journeyIds.Contains(l.ToJourneyId) && readable.Contains(l.FromJourneyId))
+                || (journeyIds.Contains(l.FromJourneyId) && readable.Contains(l.ToJourneyId))
+            from root in db.Set<Concept>()
+            where EF.Property<Guid>(root, "JourneyId") == l.FromJourneyId && EF.Property<int?>(root, "ParentId") == null
+            from otherRoot in db.Set<Concept>()
+            where EF.Property<Guid>(otherRoot, "JourneyId") == l.ToJourneyId && EF.Property<int?>(otherRoot, "ParentId") == null
+            orderby l.Id
+            select new { From = new JourneyName(l.FromJourneyId, root.Name), To = new JourneyName(l.ToJourneyId, otherRoot.Name) })
             .ToListAsync(ct);
-        Guid[] ends = [.. links.SelectMany(l => new[] { l.FromJourneyId, l.ToJourneyId }).Distinct()];
-        var names = await db.Set<Concept>()
-            .Where(c => ends.Contains(EF.Property<Guid>(c, "JourneyId")) && EF.Property<int?>(c, "ParentId") == null)
-            .Select(c => new JourneyName(EF.Property<Guid>(c, "JourneyId"), c.Name))
-            .ToDictionaryAsync(n => n.Id, ct);
-        return (links.ToDictionary(l => l.ToJourneyId, l => names[l.FromJourneyId]),
-            links.ToLookup(l => l.FromJourneyId, l => names[l.ToJourneyId]));
+        return (links.ToDictionary(l => l.To.Id, l => l.From), links.ToLookup(l => l.From.Id, l => l.To));
     }
 
     /// <summary>

@@ -168,7 +168,14 @@ function List({
               </a>
               {j.goal && <Goal goal={j.goal} />}
             </th>
-            <td>{j.subject && <SubjectName journey={j} />}</td>
+            <td>
+              {j.subject && (
+                <>
+                  <span className="folded-heading">Subject: </span>
+                  <SubjectName journey={j} />
+                </>
+              )}
+            </td>
             <td className="count">
               {j.explored}
               {/* Its heading says so, where there is room for headings. */}
@@ -176,7 +183,10 @@ function List({
                 {j.explored === 1 ? " concept" : " concepts"}
               </span>
             </td>
-            <td>{ago(j.updatedAt)}</td>
+            <td>
+              <span className="folded-heading">Last added to: </span>
+              {ago(j.updatedAt)}
+            </td>
             <td className="ties">
               <SharedPill journey={j} />
               <Linked journey={j} />
@@ -262,7 +272,14 @@ function Linked({ journey }: { journey: JourneySummary }) {
       <Icon>
         <path d="M6.7 9.3a2.6 2.6 0 010-3.7l2-2a2.6 2.6 0 013.7 3.7l-1 1M9.3 6.7a2.6 2.6 0 010 3.7l-2 2a2.6 2.6 0 01-3.7-3.7l1-1" />
       </Icon>
-      <span>{line}</span>
+      <span>
+        {line}
+        {ledTo.length > 1 && line.startsWith("Led") && (
+          <span className="unseen">
+            : {ledTo.map((l) => l.name).join(", ")}
+          </span>
+        )}
+      </span>
     </span>
   ));
 }

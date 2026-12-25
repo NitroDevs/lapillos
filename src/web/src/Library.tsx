@@ -349,7 +349,7 @@ export function Library({
           name={deleting.name}
           explored={deleting.explored}
           onDeleted={() => {
-            remove(deleting);
+            remove(deleting, true);
             setDeleting(null);
           }}
           onCancel={() => setDeleting(null)}
@@ -440,6 +440,12 @@ function More({
   );
 }
 
+const withoutLinksTo = (id: string, journey: JourneySummary) => ({
+  ...journey,
+  startedFrom: journey.startedFrom?.id === id ? null : journey.startedFrom,
+  ledTo: journey.ledTo?.filter((l) => l.id !== id),
+});
+
 /** The journeys that fit the view so far. What was there stays until a new answer arrives. */
 function useJourneys({ subject, age, sort, whose, archived }: LibraryView) {
   const [page, setPage] = useState<LibraryPage | null>(null);
@@ -486,8 +492,11 @@ function useJourneys({ subject, age, sort, whose, archived }: LibraryView) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subject, age, sort, whose, archived]);
 
-  /** Takes a journey off the shelves: deleted, or brought back from the archived ones. */
-  const remove = (gone: JourneySummary) =>
+  /**
+   * Takes a journey off the shelves: brought back from the archived ones, or deleted, when the others no longer name it
+   * either.
+   */
+  const remove = (gone: JourneySummary, deleted = false) =>
     setPage(
       (shown) =>
         shown && {
@@ -495,7 +504,9 @@ function useJourneys({ subject, age, sort, whose, archived }: LibraryView) {
           subjects: shown.subjects.map((s) =>
             s.subject === gone.subject ? { ...s, count: s.count - 1 } : s,
           ),
-          journeys: shown.journeys.filter((j) => j.id !== gone.id),
+          journeys: shown.journeys
+            .filter((j) => j.id !== gone.id)
+            .map((j) => (deleted ? withoutLinksTo(gone.id, j) : j)),
           archived:
             shown.archived !== undefined && gone.archivedAt
               ? shown.archived - 1
