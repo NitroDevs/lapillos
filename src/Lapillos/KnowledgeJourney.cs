@@ -496,7 +496,7 @@ public partial class KnowledgeJourney
     /// <summary>
     /// Makes text written afresh the Concept's own, one Section for each it had, and keeps the text it had as an earlier
     /// Version that <see cref="Restore"/> can bring back. A Section made into a topic still leads to it. Highlights stay
-    /// in the text they were made in. Related Topics, Connections, Cross-links and the summary are left as they are.
+    /// in the text they were made in. Related Topics, Connections and Cross-links are left as they are.
     /// Needs the Concept's earlier Sections loaded.
     /// </summary>
     /// <returns>The new Version's number, or 0 when the text has gained or lost Sections since it was read.</returns>
@@ -583,7 +583,7 @@ public partial class KnowledgeJourney
     }
 
     /// <summary>Marks personal each of these Passages that one of the Sections holds as personal.</summary>
-    private static void KeepPersonal(IReadOnlyList<Section> sections, IEnumerable<Passage> passages)
+    internal static void KeepPersonal(IReadOnlyList<Section> sections, IEnumerable<Passage> passages)
     {
         var personal = sections.SelectMany(s => s.Passages).Where(p => p.Visibility == Visibility.Personal).ToList();
         foreach (var passage in passages.Where(p => personal.Exists(q => q.IsSame(p))))

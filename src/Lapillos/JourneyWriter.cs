@@ -739,7 +739,8 @@ public partial class JourneyWriter(
         ConceptRequest? basis = null;
         int? before = null;
         int? far = null;
-        List<string> earlier = [];
+        List<(string Text, Visibility Visibility)> earlier = [];
+        (string Name, string Summary) was = default;
         bool found = await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
         {
             if (concept.Status != ExplorationStatus.Reading || _writing.ContainsKey(concept.Id))
@@ -751,7 +752,8 @@ public partial class JourneyWriter(
             basis = journey.RequestFor(concept, RequestKind.Refresh);
             before = BeforeOf(concept, basis);
             far = FarOf(journey, concept, basis);
-            earlier = [.. concept.Sections.OrderBy(s => s.Position).Select(s => s.Text)];
+            earlier = [.. concept.Sections.OrderBy(s => s.Position).Select(s => (s.Text, s.Visibility))];
+            was = (concept.Name, concept.Summary);
         });
         if (basis is null)
         {
@@ -774,12 +776,13 @@ public partial class JourneyWriter(
         }
 
         var events = Channel.CreateUnbounded<JourneyEvent>();
-        _ = Task.Run(() => RewriteAsync(journeyId, personId, conceptId, basis, earlier, events.Writer));
+        _ = Task.Run(() => RewriteAsync(journeyId, personId, conceptId, basis, earlier, was, events.Writer));
         return new(true, events.Reader);
     }
 
     private async Task RewriteAsync(
-        Guid journeyId, Guid personId, int conceptId, ConceptRequest basis, List<string> earlier, ChannelWriter<JourneyEvent> events)
+        Guid journeyId, Guid personId, int conceptId, ConceptRequest basis, List<(string Text, Visibility Visibility)> earlier,
+        (string Name, string Summary) was, ChannelWriter<JourneyEvent> events)
     {
         JourneyEvent last;
         // What each Section's calls used, recorded as it goes, as for any other writing.
@@ -792,7 +795,7 @@ public partial class JourneyWriter(
             foreach (var (old, position) in earlier.Select((t, i) => (t, i)))
             {
                 using var limit = new CancellationTokenSource(TimeLimit);
-                var request = basis with { Text = string.Join("\n\n", rewritten.Select(r => r.Text)), Earlier = old };
+                var request = basis with { Text = string.Join("\n\n", rewritten.Select(r => r.Text)), Earlier = old.Text };
                 var text = new StringBuilder();
                 events.TryWrite(new RewritingEvent(position));
                 await foreach (var e in generator.StreamAsync(request, limit.Token, writer, used.Enqueue))
@@ -823,6 +826,15 @@ public partial class JourneyWriter(
             }
 
             int version = 0;
+            // The summary shows on public links, so it is written only from the Sections that do. A Passage cited once more
+            // stays personal if it was.
+            await ChangeAsync(journeyId, personId, conceptId, async (db, _, concept) =>
+            {
+                await LoadPassagesAsync(db, concept.Sections);
+                KnowledgeJourney.KeepPersonal(concept.Sections, rewritten.SelectMany(r => r.Cited));
+            });
+            var shown = rewritten.Index().Where(r => earlier[r.Index].Visibility != Visibility.Personal && !r.Item.Cited.Any(p => p.KeptBack())).ToList();
+            string? summary = await SummarizeAsync(basis, shown.Select(r => r.Item), writer);
             var refreshedAt = DateTime.UtcNow;
             List<Section> fresh = [];
             if (await ChangeAsync(journeyId, personId, conceptId, async (db, journey, concept) =>
@@ -830,12 +842,22 @@ public partial class JourneyWriter(
                 await LoadPassagesAsync(db, concept.Sections);
                 version = journey.Refresh(concept, rewritten, refreshedAt);
                 fresh = version > 0 ? [.. concept.Sections.OrderBy(s => s.Position)] : [];
+                // While the text was written, one of them may have been marked personal, or an agent may have given the Concept
+                // another name or summary.
+                if (summary is null || version == 0 || was != (concept.Name, concept.Summary)
+                    || shown.Any(r => fresh[r.Index].Visibility == Visibility.Personal || fresh[r.Index].Passages.Any(p => p.KeptBack())))
+                {
+                    summary = null;
+                    return;
+                }
+
+                concept.Summary = summary;
             }))
             {
                 await KeepWrittenDiagramsAsync(journeyId, personId, [.. fresh.Select(s => s.Id)]);
             }
             last = version > 0
-                ? new RefreshedEvent(version, refreshedAt)
+                ? new RefreshedEvent(version, refreshedAt, summary)
                 : new FailedEvent("This Concept changed while it was being written afresh, so the new text wasn't kept.");
         }
         catch (Exception e)
@@ -852,6 +874,31 @@ public partial class JourneyWriter(
         }
 
         events.Complete();
+    }
+
+    /// <summary>
+    /// Says again in one line what a Concept is, from the text just written afresh, as the line it had may no longer be
+    /// true, such as after a page was added that the text now draws on.
+    /// </summary>
+    /// <returns>The new line, or null for it to stay as it was, as when writing it fails: the text is worth more.</returns>
+    private async Task<string?> SummarizeAsync(ConceptRequest basis, IEnumerable<RewrittenSection> shown, ILanguageModel writer)
+    {
+        string text = string.Join("\n\n", shown.Select(s => s.Text));
+        if (text.Length == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var limit = new CancellationTokenSource(TimeLimit);
+            return await ConceptGenerator.SummaryAsync(writer, basis, text, limit.Token);
+        }
+        catch (Exception e)
+        {
+            log.LogError(e, "A Concept's summary couldn't be written again with its text");
+            return null;
+        }
     }
 
     public enum Restored { NotFound, Busy, Done }

@@ -118,9 +118,16 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
 
     private string Json(string instructions, string input, Action<ModelUsage>? used)
     {
-        string json = JsonFor(input);
+        string json = instructions == ConceptGenerator.SummaryRules ? SummaryJson(input) : JsonFor(input);
         used?.Invoke(Counted(instructions + input, json));
         return json;
+    }
+
+    private string SummaryJson(string input)
+    {
+        string concept = ConceptIn(input);
+        FailIfOutOfQuota(concept);
+        return JsonSerializer.Serialize(new { summary = $"A scripted summary of {concept}, written afresh." }, JsonSerializerOptions.Web);
     }
 
     private string JsonFor(string input)

@@ -69,11 +69,138 @@ public sealed class ConceptRefreshTests : IDisposable
         Assert.Equal([(2, true, 2), (1, false, 2)], versions.Select(v => (v.Version, v.Current, v.Sections)));
         Assert.Equal([new WriterView("test", "Test")], versions[0].Writers);
         Assert.Equal(["Old.[1]", "### Why is it hot?\n\nOld.[1]"], (await SectionsOf(journey.Id, lava, 1)).Select(s => s.Text));
-        // The Concept's map and summary are left as they were.
+        // The map is left as it was, and the summary is written again from the new text, without its citations.
         var saved = (await writer.FindAsync(journey.Id, People.Owner))!;
         Assert.Equal(5, saved.Concepts.Count);
-        Assert.Equal("Green.", saved.Root.Summary);
+        Assert.Equal("Molten rock.", saved.Root.Summary);
+        Assert.Equal("Molten rock.", events.OfType<RefreshedEvent>().Single().Summary);
+        Assert.Contains("Text written afresh:\nFresh.\n\n### Why is it hot?\n\nFresh.\n", Assert.Single(model.Summarized).ReplaceLineEndings("\n"));
         Assert.False(saved.Root.IsWriting);
+    }
+
+    [Fact]
+    public async Task The_summary_is_never_written_from_a_Section_kept_off_public_links()
+    {
+        var model = new Model();
+        var writer = Writer(model);
+        var journey = await writer.StartAsync("Lava", People.Owner);
+        int lava = journey.Root.Id;
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Explore));
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Question, "Why is it hot?"));
+        model.Refreshing = true;
+
+        await MakePersonalAsync(s => s.Position == 0);
+        await Finish(await writer.RefreshAsync(journey.Id, People.Owner, lava));
+        Assert.Contains("Text written afresh:\n### Why is it hot?", Assert.Single(model.Summarized).ReplaceLineEndings("\n"));
+
+        await MakePersonalAsync(_ => true);
+        var events = await Finish(await writer.RefreshAsync(journey.Id, People.Owner, lava));
+        Assert.Single(model.Summarized);
+        Assert.Null(events.OfType<RefreshedEvent>().Single().Summary);
+        Assert.Equal("Molten rock.", (await writer.FindAsync(journey.Id, People.Owner))!.Root.Summary);
+
+        async Task MakePersonalAsync(Func<Section, bool> which)
+        {
+            await using var scope = services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            var found = await db.FindJourneyAsync(journey.Id, People.Owner, lava);
+            foreach (var section in found!.Concepts.Single(c => c.Id == lava).Sections.Where(which))
+            {
+                section.Visibility = Visibility.Personal;
+            }
+
+            Assert.True(await db.SaveChangesAsync() > 0);
+        }
+    }
+
+    [Fact]
+    public async Task The_summary_stays_when_a_Section_it_was_written_from_is_hidden_meanwhile()
+    {
+        var model = new Model();
+        var writer = Writer(model);
+        var journey = await writer.StartAsync("Lava", People.Owner);
+        int lava = journey.Root.Id;
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Explore));
+        model.Refreshing = true;
+        model.WhileSummarizing = async () =>
+        {
+            await using var scope = services.CreateAsyncScope();
+            int section = await scope.ServiceProvider.GetRequiredService<LapillosDb>().Set<Section>().Select(s => s.Id).SingleAsync();
+            Assert.Equal(VisibilityChange.Done, await writer.SetSectionVisibilityAsync(journey.Id, section, Visibility.Personal));
+        };
+
+        var events = await Finish(await writer.RefreshAsync(journey.Id, People.Owner, lava));
+
+        Assert.Single(model.Summarized);
+        Assert.Null(events.OfType<RefreshedEvent>().Single().Summary);
+        Assert.Equal(["Fresh."], await TextOf(journey.Id, lava));
+        Assert.Equal("Green.", (await writer.FindAsync(journey.Id, People.Owner))!.Root.Summary);
+    }
+
+    [Fact]
+    public async Task The_summary_is_written_without_a_Section_that_cites_a_personal_Passage_once_more()
+    {
+        var model = new Model { Uncited = "Why is it hot?" };
+        var writer = Writer(model);
+        var journey = await writer.StartAsync("Lava", People.Owner, [WikipediaSource.Id]);
+        int lava = journey.Root.Id;
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Explore));
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Question, "Why is it hot?"));
+        await using (var scope = services.CreateAsyncScope())
+        {
+            int first = await scope.ServiceProvider.GetRequiredService<LapillosDb>().Set<Section>().Where(s => s.Position == 0).Select(s => s.Id).SingleAsync();
+            Assert.Equal(VisibilityChange.Done, await writer.SetPassageVisibilityAsync(journey.Id, first, 1, Visibility.Personal));
+        }
+
+        model.Refreshing = true;
+        var events = await Finish(await writer.RefreshAsync(journey.Id, People.Owner, lava));
+
+        Assert.Equal(["Fresh.[1]", "### Why is it hot?\n\nFresh."], await TextOf(journey.Id, lava));
+        Assert.Contains("Text written afresh:\n### Why is it hot?", Assert.Single(model.Summarized).ReplaceLineEndings("\n"));
+        Assert.Equal("Molten rock.", events.OfType<RefreshedEvent>().Single().Summary);
+    }
+
+    [Theory]
+    [InlineData("Obsidian", null, "Green.")]
+    [InlineData(null, "Black rock.", "Black rock.")]
+    public async Task The_summary_stays_when_an_agent_revises_the_Concept_meanwhile(string? name, string? summary, string kept)
+    {
+        var model = new Model();
+        var writer = Writer(model);
+        var journey = await writer.StartAsync("Lava", People.Owner);
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, journey.Root.Id, RequestKind.Explore));
+        int added = (await writer.AddConceptByAgentAsync(journey.Id, People.Owner, journey.Root.Id, "Gabbro", "It cools slowly", null, null)).Concept!.Id;
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, added, RequestKind.Explore));
+        model.Refreshing = true;
+        model.WhileSummarizing = async () =>
+            Assert.Equal(AgentChange.Done, (await writer.ReviseConceptByAgentAsync(journey.Id, People.Owner, added, name, null, summary)).Change);
+
+        var events = await Finish(await writer.RefreshAsync(journey.Id, People.Owner, added));
+
+        Assert.Null(events.OfType<RefreshedEvent>().Single().Summary);
+        Assert.Equal(["Fresh."], await TextOf(journey.Id, added));
+        Assert.Equal(kept, (await writer.FindAsync(journey.Id, People.Owner))!.Concepts.Single(c => c.Id == added).Summary);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("  ")]
+    [InlineData("See https://example.com/lava")]
+    public async Task A_summary_that_cant_be_written_leaves_the_new_text_saved_and_the_old_summary(string? answer)
+    {
+        var model = new Model { Summary = answer };
+        var writer = Writer(model);
+        var journey = await writer.StartAsync("Lava", People.Owner);
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, journey.Root.Id, RequestKind.Explore));
+        model.Refreshing = true;
+
+        var events = await Finish(await writer.RefreshAsync(journey.Id, People.Owner, journey.Root.Id));
+
+        Assert.IsType<FinishedEvent>(events[^1]);
+        Assert.Null(events.OfType<RefreshedEvent>().Single().Summary);
+        Assert.Equal(["Fresh."], await TextOf(journey.Id, journey.Root.Id));
+        var saved = (await writer.FindAsync(journey.Id, People.Owner))!.Root;
+        Assert.Equal(("Green.", false), (saved.Summary, saved.IsWriting));
     }
 
     [Fact]
@@ -354,6 +481,13 @@ public sealed class ConceptRefreshTests : IDisposable
         /// <summary>What it names a topic made from a Section or from highlighted words.</summary>
         public string TopicName { get; set; } = "";
         public List<string> Inputs { get; } = [];
+        /// <summary>What it was given to write a summary again from.</summary>
+        public List<string> Summarized { get; } = [];
+        /// <summary>The summary it writes again, or null to run out of quota.</summary>
+        public string? Summary { get; set; } = "Molten rock.";
+        /// <summary>Words that, in what it is given, have it cite nothing.</summary>
+        public string? Uncited { get; init; }
+        public Func<Task> WhileSummarizing { get; set; } = () => Task.CompletedTask;
         public int Chosen { get; private set; }
 
         public ILanguageModel ForRequest(Action<ModelUsage>? used = null)
@@ -376,13 +510,24 @@ public sealed class ConceptRefreshTests : IDisposable
                 throw new LanguageModelException("Out of quota.", problem: ModelProblem.OutOfQuota, provider: Provider);
             }
 
-            string cites = input.Contains("<passages>") ? "[1]" : "";
+            string cites = input.Contains("<passages>") && (Uncited is null || !input.Contains(Uncited)) ? "[1]" : "";
             yield return Refreshing ? $"Fresh.{cites}" : $"Old.{cites}";
         }
 
-        public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct) =>
-            Task.FromResult(input.Contains("Name the one topic")
+        public async Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct)
+        {
+            if (input.Contains("Text written afresh:"))
+            {
+                Summarized.Add(input);
+                await WhileSummarizing();
+                return Summary is null
+                    ? throw new LanguageModelException("Out of quota.", problem: ModelProblem.OutOfQuota, provider: Provider)
+                    : JsonSerializer.Serialize(new { summary = Summary });
+            }
+
+            return input.Contains("Name the one topic")
                 ? JsonSerializer.Serialize(new { name = TopicName, why = "w" })
-                : ConceptGeneratorTests.Connections(topics: ["Basalt", "Tuff", "Ash", "Scoria"]));
+                : ConceptGeneratorTests.Connections(topics: ["Basalt", "Tuff", "Ash", "Scoria"]);
+        }
     }
 }

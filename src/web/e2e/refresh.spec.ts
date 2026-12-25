@@ -36,6 +36,10 @@ test("a Concept written afresh keeps the text it had, which can be brought back"
     versions.getByRole("button", { name: "Write afresh" }),
   ).toBeEnabled();
   await expect(card(page).getByRole("alert")).toHaveCount(0);
+  // The line under its name on the map is written again with it.
+  await expect(
+    page.getByText(`A scripted summary of ${concept}, written afresh.`).first(),
+  ).toBeAttached();
   await versions.getByRole("button", { name: "An earlier version" }).click();
   const list = versions
     .getByRole("list", { name: "Versions of the text" })
