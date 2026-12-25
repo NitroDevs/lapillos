@@ -139,6 +139,12 @@ public static class WritingLimitCodes
 
     /// <summary>429: the app's limit, for everyone.</summary>
     public const string AppLimit = "appLimit";
+
+    /// <summary>429: the Person has spent what they may today.</summary>
+    public const string PersonDailyCap = "personDailyCap";
+
+    /// <summary>429: everyone together has spent what the app may today.</summary>
+    public const string AppDailyCap = "appDailyCap";
 }
 
 /// <summary>
@@ -232,14 +238,17 @@ public static class WritingLimitServices
         }
 
         // One limiter, so the app's limit is shared by everyone, and each Person's by all their requests.
-        return services.AddSingleton(new WritingLimiter(limit));
+        return services.AddSingleton(new WritingLimiter(limit))
+            .AddSingleton(DailyCapSettings.Read(config))
+            .AddSingleton<DailyCap>();
     }
 
     /// <summary>
     /// Counts each request against the writing limits, the Person's and the app's, before it is answered, and keeps its
     /// place among those in progress until the answer has been sent. A request over a limit is answered 429, with the
     /// limit as its <c>code</c>, and Retry-After when the hour's allowance is spent. With no sign-in, where everyone is
-    /// the one owner, only the app's limit applies.
+    /// the one owner, only the app's limit applies. Once a Daily cap is reached, a request is refused before it is counted
+    /// against either limit, also 429 with a <c>code</c> of its own, and Retry-After until the day ends.
     /// </summary>
     /// <param name="writesNothing">
     /// Says, before anything is counted, that this request will be answered without asking the model, so it is not
@@ -248,9 +257,13 @@ public static class WritingLimitServices
     /// <param name="pieces">
     /// How many times the request counts against the hour, for one that writes several Sections. Once when not given.
     /// </param>
+    /// <param name="spends">
+    /// False for a request that is limited but never asks the model, such as reading a page to add: a Daily cap doesn't
+    /// stop it.
+    /// </param>
     public static RouteHandlerBuilder LimitWriting(
         this RouteHandlerBuilder endpoint, Func<EndpointFilterInvocationContext, Task<bool>>? writesNothing = null,
-        Func<EndpointFilterInvocationContext, Task<int>>? pieces = null) =>
+        Func<EndpointFilterInvocationContext, Task<int>>? pieces = null, bool spends = true) =>
         endpoint.AddEndpointFilter(async (context, next) =>
         {
             if (writesNothing is not null && await writesNothing(context))
@@ -259,6 +272,13 @@ public static class WritingLimitServices
             }
 
             var http = context.HttpContext;
+            if (spends && await http.RequestServices.GetRequiredService<DailyCap>()
+                    .ReachedAsync(CurrentPerson.Of(http).Id, http.RequestAborted) is { } reached)
+            {
+                RetryAfter(http, reached.ResetsAt - http.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime);
+                return SignIn.Problem(StatusCodes.Status429TooManyRequests, reached.Code, reached.Message);
+            }
+
             int count = pieces is null ? 1 : Math.Max(1, await pieces(context));
             var person = http.RequestServices.GetRequiredService<SignInSettings>().Mode == SignInMode.None
                 ? null
@@ -269,7 +289,7 @@ public static class WritingLimitServices
             {
                 if (lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
                 {
-                    http.Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+                    RetryAfter(http, retryAfter);
                 }
 
                 return refusal == WritingLimitCodes.PersonLimit
@@ -280,4 +300,8 @@ public static class WritingLimitServices
             }
             return await next(context);
         });
+
+    /// <summary>Says when to try again, in whole seconds, and at least one, as the wait may have ended meanwhile.</summary>
+    private static void RetryAfter(HttpContext http, TimeSpan wait) =>
+        http.Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
 }

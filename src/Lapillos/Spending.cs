@@ -177,16 +177,21 @@ public record JourneyCostsView(
 
 /// <summary>What the AI has cost the whole app, deleted journeys and Retries included.</summary>
 /// <param name="ThisMonth">Since the start of this calendar month, in UTC, as providers bill.</param>
+/// <param name="Today">Since midnight, in UTC: what a Daily cap counts.</param>
 /// <param name="People">Each Person's share, for the People who have asked for anything, removed People included.</param>
+/// <param name="DailyCap">What may be spent in a day, or nothing when the server has no Daily cap.</param>
 public record SpendingView(
-    CostView Total, CostView ThisMonth, IReadOnlyList<ModelCostView> Models, IReadOnlyList<PersonCostView> People);
+    CostView Total, CostView ThisMonth, CostView Today, IReadOnlyList<ModelCostView> Models, IReadOnlyList<PersonCostView> People,
+    AppDailyCapView? DailyCap = null);
 
 /// <summary>One Person's share of what the AI has cost the app.</summary>
-public record PersonCostView(Guid Id, string Name, bool Removed, CostView Total, CostView ThisMonth);
+public record PersonCostView(Guid Id, string Name, bool Removed, CostView Total, CostView ThisMonth, CostView Today);
 
 /// <summary>What one Person's own requests have cost, in all of their journeys.</summary>
 /// <param name="ThisMonth">Since the start of this calendar month, in UTC.</param>
-public record PersonCostsView(CostView Total, CostView ThisMonth);
+/// <param name="Today">Since midnight, in UTC: what a Daily cap counts.</param>
+/// <param name="DailyCap">What they may spend in a day, or nothing when the server has no Daily cap.</param>
+public record PersonCostsView(CostView Total, CostView ThisMonth, CostView Today, DailyCapView? DailyCap = null);
 
 /// <summary>Records what each call to the AI used and cost, and adds it up.</summary>
 public class Spending(IServiceScopeFactory scopes, ModelPrices prices, TimeProvider time, ILogger<Spending> log)
@@ -336,31 +341,38 @@ public class Spending(IServiceScopeFactory scopes, ModelPrices prices, TimeProvi
             await ByJourneyAsync(theirs, ct));
     }
 
-    /// <summary>What the AI has cost the whole app, in all and this month, and each Person's share.</summary>
+    /// <summary>What the AI has cost the whole app, in all, this month and today, and each Person's share.</summary>
     public static async Task<SpendingView> AllAsync(LapillosDb db, DateTime now, CancellationToken ct)
     {
         var month = MonthOf(now);
         var thisMonth = db.ModelCalls.Where(c => c.At >= month);
+        var day = DayOf(now);
+        var today = db.ModelCalls.Where(c => c.At >= day);
         var total = await ByPersonAsync(db.ModelCalls, ct);
         var monthly = await ByPersonAsync(thisMonth, ct);
+        var daily = await ByPersonAsync(today, ct);
         var people = await db.People.AsNoTracking().Where(p => total.Keys.Contains(p.Id))
             .Select(p => new { p.Id, p.Name, Removed = p.RemovedAt != null }).ToListAsync(ct);
         return new(
             await TotalAsync(db.ModelCalls, ct),
             await TotalAsync(thisMonth, ct),
+            await TotalAsync(today, ct),
             await ByModelAsync(db.ModelCalls, ct),
             [.. people
                 .Select(p => new PersonCostView(
-                    p.Id, p.Name, p.Removed, total[p.Id], monthly.GetValueOrDefault(p.Id) ?? CostView.None))
+                    p.Id, p.Name, p.Removed, total[p.Id], monthly.GetValueOrDefault(p.Id) ?? CostView.None,
+                    daily.GetValueOrDefault(p.Id) ?? CostView.None))
                 .OrderByDescending(p => p.ThisMonth.Cost).ThenByDescending(p => p.Total.Cost).ThenBy(p => p.Name, StringComparer.CurrentCulture)]);
     }
 
-    /// <summary>What one Person's own requests have cost, in all and this month.</summary>
+    /// <summary>What one Person's own requests have cost, in all, this month and today.</summary>
     public static async Task<PersonCostsView> ForPersonAsync(LapillosDb db, Guid personId, DateTime now, CancellationToken ct)
     {
-        var month = MonthOf(now);
+        var (month, day) = (MonthOf(now), DayOf(now));
         var theirs = db.ModelCalls.Where(c => c.PersonId == personId);
-        return new(await TotalAsync(theirs, ct), await TotalAsync(theirs.Where(c => c.At >= month), ct));
+        return new(
+            await TotalAsync(theirs, ct), await TotalAsync(theirs.Where(c => c.At >= month), ct),
+            await TotalAsync(theirs.Where(c => c.At >= day), ct));
     }
 
     /// <summary>What each Person's requests have cost this month, for the People who asked for anything.</summary>
@@ -372,6 +384,9 @@ public class Spending(IServiceScopeFactory scopes, ModelPrices prices, TimeProvi
 
     /// <summary>The start of the calendar month, in UTC, as providers bill.</summary>
     private static DateTime MonthOf(DateTime now) => new(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    /// <summary>The start of the day, in UTC, as months are counted.</summary>
+    internal static DateTime DayOf(DateTime now) => new(now.Year, now.Month, now.Day, 0, 0, 0, DateTimeKind.Utc);
 
     private static async Task<Dictionary<Guid, CostView>> ByPersonAsync(IQueryable<ModelCall> calls, CancellationToken ct) =>
         (await calls.Where(c => c.PersonId != null).GroupBy(c => c.PersonId!.Value).Select(g => new

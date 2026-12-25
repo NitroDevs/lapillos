@@ -17,10 +17,11 @@ namespace Lapillos;
 /// <param name="time">The clock that a try at a Bridge, kept for one more, runs out by.</param>
 /// <param name="assets">Where journeys' Assets are kept. Without it, a journey can't be given one.</param>
 /// <param name="documents">Reads the PDFs among them again, for text written afresh. None are read without it.</param>
+/// <param name="dailyCap">What stops Write the bridge between stones once the day's money is spent. No cap without it.</param>
 public partial class JourneyWriter(
     IServiceScopeFactory scopes, ConceptGenerator generator, ILanguageModel model, ILogger<JourneyWriter> log,
     Spending? spending = null, BridgeSettings? bridges = null, TimeProvider? time = null, AssetStore? assets = null,
-    DocumentTexts? documents = null, BackgroundWork? background = null)
+    DocumentTexts? documents = null, DailyCap? dailyCap = null, BackgroundWork? background = null)
 {
     private readonly BackgroundWork work = background ?? new();
     private readonly BridgeSettings bridgeSettings = bridges ?? new();

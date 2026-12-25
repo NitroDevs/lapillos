@@ -84,6 +84,7 @@ public static class LapillosApp
         services?.Invoke(builder.Services);
 
         var app = builder.Build();
+        CheckPricesForDailyCap(app.Services, TrustedWebsitesSettings.From(builder.Configuration));
 
         // A backup an admin confirmed goes into place first, while nothing has the database open.
         var restore = app.Services.GetRequiredService<DatabaseRestore>();
@@ -138,5 +139,25 @@ public static class LapillosApp
         app.MapModels();
         app.MapWebApp();
         return app;
+    }
+
+    /// <summary>
+    /// Refuses to start with a Daily cap and a model whose calls can't be counted against it: every provider that can be
+    /// switched to, and the one trusted websites are searched with.
+    /// </summary>
+    private static void CheckPricesForDailyCap(IServiceProvider services, TrustedWebsitesSettings? websites)
+    {
+        var models = services.GetRequiredService<ModelChoice>().Providers.Select(p => (p.Provider, p.Name));
+        if (websites is { Scripted: false })
+        {
+            models = models.Append((websites.Provider, websites.Model));
+        }
+
+        var problems = services.GetRequiredService<DailyCapSettings>().UnpricedProblems(
+            models, services.GetRequiredService<ModelPrices>(), services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime).ToList();
+        if (problems.Count > 0)
+        {
+            throw new SettingsException(problems);
+        }
     }
 }

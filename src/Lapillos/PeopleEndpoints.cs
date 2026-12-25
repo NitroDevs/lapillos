@@ -65,9 +65,12 @@ public static class PeopleEndpoints
         var admin = app.MapGroup("/api/admin").AdminOnly();
 
         // What the AI has cost the whole app, every journey and Retry included, as the provider's bill would count it,
-        // and each Person's share.
-        admin.MapGet("costs", async (LapillosDb db, TimeProvider time, CancellationToken ct) =>
-            Results.Json(await Spending.AllAsync(db, time.GetUtcNow().UtcDateTime, ct), JourneyEndpoints.Json));
+        // each Person's share, and the Daily caps.
+        admin.MapGet("costs", async (LapillosDb db, DailyCap cap, TimeProvider time, CancellationToken ct) =>
+        {
+            var all = await Spending.AllAsync(db, time.GetUtcNow().UtcDateTime, ct);
+            return Results.Json(all with { DailyCap = cap.ViewForAdmin(all.Today) }, JourneyEndpoints.Json);
+        });
 
         admin.MapGet("invites", async (LapillosDb db, TimeProvider time, CancellationToken ct) =>
         {
