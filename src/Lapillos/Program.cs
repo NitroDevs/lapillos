@@ -7,8 +7,7 @@ if (args is ["--render-diagram"])
 
 try
 {
-    var app = await LapillosApp.BuildAsync(args);
-    await app.RunAsync();
+    await LapillosApp.RunAsync(args);
 }
 catch (SettingsException e)
 {

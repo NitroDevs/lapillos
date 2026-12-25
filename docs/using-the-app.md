@@ -109,7 +109,8 @@ In the web app:
 Menu, beside the mark at the top left of every page, holds what can be done from there. AI models and Costs are on every
 page, and New journey on the library and the map. With sign-in on, You and Sign out are on every page too, and People
 for an admin (see [People and signing in](#people-and-signing-in)). An admin, or the owner with sign-in off, also has
-Database backup, which downloads the whole database and its journeys' images and PDFs (see [Copies of the database](backups.md)). On the map it also holds what acts on the whole
+Database backup, which downloads the whole database and its journeys' images and PDFs, and puts such a backup back (see
+[Copies of the database](backups.md#putting-one-back-from-the-app)). On the map it also holds what acts on the whole
 journey:
 
 - **Share…**, for the owner, shares it with everyone, and turns its public link on or off. See

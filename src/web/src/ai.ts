@@ -548,6 +548,8 @@ export interface DatabaseStatus {
   message: string | null;
   size: number | null;
   modifiedAt: string | null;
+  /** How the restore the server started again for went, if that is why it started. */
+  restored?: { id: string; done: boolean } | null;
   /** What was done since the server started, if anything. */
   replaced: {
     action: "deleted" | "renamed";
@@ -1225,6 +1227,65 @@ export async function downloadDatabaseBackup(
       : (plain ?? "lapillos-backup.tar"),
   };
 }
+
+/** What is in a backup that is ready to be put back, for the admin to confirm. */
+export interface RestorePreview {
+  id: string;
+  /** The data version it was made with. */
+  version: number;
+  journeys: number;
+  people: number;
+  /** When a journey in it last changed. Null when it has none. */
+  lastChanged: string | null;
+  /** How many images and PDFs its journeys have, and how many of those are neither in it nor on the server. */
+  files: number;
+  filesMissing: number;
+  /** Whether the reader is an admin in it too. */
+  staysAdmin: boolean;
+}
+
+/** A database a restore replaced, kept beside the one in use. */
+export interface ReplacedDatabase {
+  name: string;
+  at: string;
+  size: number;
+}
+
+const restorePath = "/api/admin/database/restore";
+
+export const fetchReplacedDatabases = async (): Promise<ReplacedDatabase[]> =>
+  (await request(restorePath)).json();
+
+/** Sends a backup to be checked. Nothing changes until it is confirmed with `restoreBackup`. */
+export const checkBackup = async (
+  file: File,
+  signal: AbortSignal,
+): Promise<RestorePreview> =>
+  (
+    await request(restorePath, {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream" },
+      body: file,
+      signal,
+    })
+  ).json();
+
+export const checkReplacedDatabase = async (
+  name: string,
+  signal: AbortSignal,
+): Promise<RestorePreview> =>
+  (
+    await request(`${restorePath}/replaced`, {
+      method: "POST",
+      json: { name },
+      signal,
+    })
+  ).json();
+
+/** Puts back the backup checked last. The server starts again to do it, and `fetchDatabase` then says how it went. */
+export const restoreBackup = async (id: string): Promise<void> => {
+  await request(`${restorePath}/${id}`, { method: "POST" });
+};
 
 /** What the signed-in Person's own requests have cost. */
 export const fetchMyCosts = async (): Promise<MyCostsView> =>

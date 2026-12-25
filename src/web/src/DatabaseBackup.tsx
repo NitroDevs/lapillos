@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { CloseButton } from "./CloseButton";
+import { DatabaseRestore } from "./DatabaseRestore";
 import { ConceptError, downloadDatabaseBackup } from "./ai";
 
 const messageOf = (error: unknown) =>
@@ -7,12 +8,13 @@ const messageOf = (error: unknown) =>
 
 /**
  * A backup of the whole database, and its journeys' images and PDFs, for an admin to keep, such as before an upgrade, with
- * no access to the computer Lapillos runs on. The copies kept in storage elsewhere, when they are set up, go on as they were.
+ * no access to the computer Lapillos runs on, and putting one back. The copies kept in storage elsewhere, when they are set up, go on as they were.
  */
 export function DatabaseBackup({ onClose }: { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [making, setMaking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [restoring, setRestoring] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   // Closing the dialog stops a backup still being made, so that nothing is downloaded after it has gone.
   const stop = useRef<AbortController | null>(null);
@@ -55,12 +57,12 @@ export function DatabaseBackup({ onClose }: { onClose: () => void }) {
       aria-labelledby="database-backup-title"
       onCancel={(e) => {
         e.preventDefault();
-        onClose();
+        if (!restoring) onClose();
       }}
     >
       <header className="dialog-heading">
         <h2 id="database-backup-title">Database backup</h2>
-        <CloseButton onClose={onClose} />
+        {!restoring && <CloseButton onClose={onClose} />}
       </header>
       <p>
         Download a copy of the whole database as it is now, with the images and
@@ -70,12 +72,6 @@ export function DatabaseBackup({ onClose }: { onClose: () => void }) {
       <p className="models-note">
         It holds every Person and every journey, private ones too, with names
         and email addresses. Keep it somewhere only you can open.
-      </p>
-      <p className="models-note">
-        To put it back where Lapillos runs in its container, such as on Fly,
-        leave it beside the database as <code>restore.tar</code> and restart the
-        container. Run another way, "Putting a copy back" in docs/backups.md
-        says how.
       </p>
       {error && <p role="alert">{error}</p>}
       {saved && (
@@ -87,12 +83,13 @@ export function DatabaseBackup({ onClose }: { onClose: () => void }) {
       <div className="models-actions">
         <button
           className="primary"
-          disabled={making}
+          disabled={making || restoring}
           onClick={() => void download()}
         >
           {making ? "Making a backup…" : "Download database backup"}
         </button>
       </div>
+      <DatabaseRestore onBusy={setRestoring} />
     </dialog>
   );
 }
