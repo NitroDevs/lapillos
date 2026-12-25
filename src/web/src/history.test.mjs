@@ -81,3 +81,31 @@ test("the map holds what was there at each step, and its parents always", () => 
     [0, 0, 1, 1, 1],
   );
 });
+
+test("a Bridge's stones are on the map from when it was made, before they are explored", () => {
+  const bridged = {
+    ...journey,
+    concepts: {
+      ...journey.concepts,
+      wood: { ...journey.concepts.wood, bridgeId: "b", parentId: "leaf" },
+      green: { ...journey.concepts.green, bridgeId: "b", parentId: "wood" },
+    },
+  };
+  const story = {
+    ...history,
+    bridged: [
+      { conceptId: "wood", bridgeId: "b", at: at(1) },
+      { conceptId: "green", bridgeId: "b", at: at(1) },
+    ],
+  };
+  const steps = momentsOf(story).map((_, step) => {
+    const { concepts } = journeyAt(bridged, story, momentsOf(story), step);
+    return Object.values(concepts)
+      .map((c) => `${c.id} ${c.status}`)
+      .toSorted();
+  });
+  assert.deepEqual(steps.slice(0, 2), [
+    ["green Unexplored", "leaf Reading", "wood Unexplored"],
+    ["green Reading", "leaf Reading", "wood Unexplored"],
+  ]);
+});

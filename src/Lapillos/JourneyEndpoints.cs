@@ -41,6 +41,19 @@ public record LastReadRequest(string ConceptId);
 /// <param name="OpenId">The Concept it grew from, to open next.</param>
 /// <param name="Returned">The ids of the Loose topics in what went, which are back in the tray.</param>
 public record ConceptDeletionView(IReadOnlyList<string> Deleted, string OpenId, IReadOnlyList<Guid>? Returned = null);
+/// <param name="ConceptId">The Concept to merge into the one asked of, which goes.</param>
+public record MergeRequest(string? ConceptId);
+/// <summary>What merging one Concept into another changed on the map.</summary>
+/// <param name="ConceptId">The Concept that stayed, to open next.</param>
+/// <param name="Removed">
+/// The ids of every Concept that went: the merged one first, then Related Topics that both offered, or that were named for
+/// either.
+/// </param>
+/// <param name="Joined">
+/// The explored Concepts it is joined to now and wasn't before, for <c>tieTogether</c> and <c>refresh</c>. Empty when
+/// merging brought it no new link, when there is nothing to tie together.
+/// </param>
+public record MergeView(string ConceptId, IReadOnlyList<string> Removed, IReadOnlyList<string> Joined);
 /// <param name="Archived">True to archive the journey, false to bring it back to the library's main list.</param>
 public record ArchiveRequest(bool? Archived);
 /// <param name="Goal">The journey's new goal, in one line, or empty to clear it and explore organically.</param>
@@ -357,10 +370,35 @@ public static class JourneyEndpoints
 {
     private const int MaxQuestion = 300;
     private const int MaxHighlight = 1_000;
+    /// <summary>How many of the Concepts a merge joined are looked at. The writing keeps fewer in mind.</summary>
+    private const int MostJoined = 200;
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerOptions.Web)
     {
         Converters = { new JsonStringEnumConverter() },
+    };
+
+    private static IResult MergeRefused(MergeRefusal refused) => refused switch
+    {
+        MergeRefusal.Same => SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.MergeSame,
+            "Choose another topic to merge into this one."),
+        MergeRefusal.NothingWritten => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.MergeNothingWritten,
+            "Neither topic has been explored yet, so there is nothing to merge. Delete one of them instead."),
+        MergeRefusal.NameTaken => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.MergeNameTaken,
+            "The topic you're keeping isn't explored yet, and another one that is has its name. Merge into that one instead."),
+        MergeRefusal.OnBridge => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.MergeOnBridge,
+            "One of these topics is part of a Bridge, which this would cut. Try merging them the other way round."),
+        MergeRefusal.BridgeBetween => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.MergeBridgeBetween,
+            "An unexplored Bridge joins these topics. Remove it first."),
+        MergeRefusal.Busy => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.ConceptBusy,
+            "One of these topics is being written. Try again once it's done."),
+        MergeRefusal.TooManySections => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.MergeTooMuch,
+            $"Together these topics have more than {JourneyWriter.MostSections} sections, the most one may have."),
+        MergeRefusal.TooLong => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.MergeTooMuch,
+            "A section of the topic that would go is too long to be headed by its name."),
+        MergeRefusal.TooManyPages => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.MergeTooMuch,
+            $"Together these topics have more than {LinkedPage.Most} pages, the most one may have. Remove some first."),
+        _ => Results.NotFound(),
     };
 
     private static IResult VisibilityInvalid() => SignIn.Problem(StatusCodes.Status400BadRequest,
@@ -641,6 +679,18 @@ public static class JourneyEndpoints
             })
             .RequireJourney(JourneyAccess.Owner, heedLock: true);
 
+        // Merges another Concept of the journey into this one, for good, with all that is kept at it. Nothing is written, and
+        // the model isn't asked: tieTogether or refresh do that after, if the reader wants. The owner's alone, as deleting is.
+        journeys.MapPost("{id:guid}/concepts/{conceptId}/merge", async (
+            Guid id, string conceptId, MergeRequest request, JourneyWriter writer, CurrentPerson me) =>
+            await writer.MergeConceptsAsync(id, me.Id, IdOf(conceptId), IdOf(request.ConceptId)) switch
+            {
+                { Refused: { } refused } => MergeRefused(refused),
+                var done => Results.Json(
+                    new MergeView(conceptId, [.. done.Removed!.Select(View.Id)], [.. done.Joined!.Select(View.Id)]), Json),
+            })
+            .RequireJourney(JourneyAccess.Owner, heedLock: true);
+
         journeys.MapPost("{id:guid}/concepts/{conceptId}/versions/{version:int}/restore", async (
             Guid id, string conceptId, int version, JourneyWriter writer, LapillosDb db, CurrentPerson me, CancellationToken ct) =>
             await writer.RestoreAsync(id, me.Id, IdOf(conceptId), version) switch
@@ -716,12 +766,27 @@ public static class JourneyEndpoints
 
         journeys.MapPost("{id:guid}/concepts/{conceptId}/refresh", async (
             Guid id, string conceptId, JourneyWriter writer, HttpResponse response, CancellationToken ct, CurrentPerson me,
-            SourceAccess access) =>
-            await StreamAsync(await writer.RefreshAsync(id, me.Id, IdOf(conceptId), access.For(me)), response, ct))
+            SourceAccess access, string? joined = null) =>
+            // With joined, even empty, it is written afresh as one text after a merge. It is in the address, as a request that
+            // may have no body can't tell none from an empty one that a proxy sends on in pieces.
+            await StreamAsync(await writer.RefreshAsync(
+                id, me.Id, IdOf(conceptId), access.For(me), joined is null ? null : JoinedIn(joined)), response, ct))
             .RequireJourney(JourneyAccess.Edit)
             // Each Section written afresh counts, as each Section that other requests write does.
             .LimitWriting(pieces: c => c.GetArgument<JourneyWriter>(2).SectionCountAsync(
                 c.GetArgument<Guid>(0), CurrentPerson.Of(c.HttpContext).Id, IdOf(c.GetArgument<string>(1))));
+
+        // After a merge, adds a Section on how the Concept bears on those it was joined to.
+        journeys.MapPost("{id:guid}/concepts/{conceptId}/tieTogether", async (
+            Guid id, string conceptId, JourneyWriter writer, HttpResponse response, CancellationToken ct, CurrentPerson me,
+            SourceAccess access, string? joined = null) =>
+            await StreamAsync(await writer.AskAsync(
+                id, me.Id, IdOf(conceptId), RequestKind.TieTogether, grant: access.For(me), joined: JoinedIn(joined ?? "")), response, ct))
+            .RequireJourney(JourneyAccess.Edit).LimitWriting();
+
+        // The Concepts that merging joined one to, as MergeView.Joined gives them, with commas between.
+        static List<int> JoinedIn(string joined) =>
+            [.. joined.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(MostJoined).Select(IdOf)];
 
         static string OnOneLine(string? text) =>
             string.Join(' ', (text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));

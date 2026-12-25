@@ -465,10 +465,15 @@ public partial class JourneyWriter(
     /// <param name="chosen">
     /// The PDFs kept with the journey to answer a Question from, read already. The answer then starts personal.
     /// </param>
+    /// <param name="joined">
+    /// For <see cref="RequestKind.TieTogether"/>, the Concepts that merging joined it to. Those it isn't joined to are left
+    /// out, and nothing is written when none is left, or the text has as many Sections as it may.
+    /// </param>
     public async Task<Answer> AskAsync(
         Guid journeyId, Guid personId, int conceptId, RequestKind kind,
         string? question = null, int? section = null, string? highlight = null, int start = 0, string? reader = null,
-        SourceGrant? grant = null, CameFrom? from = null, IReadOnlyList<DocumentText>? chosen = null)
+        SourceGrant? grant = null, CameFrom? from = null, IReadOnlyList<DocumentText>? chosen = null,
+        IReadOnlyList<int>? joined = null)
     {
         ConceptRequest? request = null;
         Concept? existing = null;
@@ -525,8 +530,17 @@ public partial class JourneyWriter(
                     return;
                 }
             }
+
+            var merge = joined is null ? null : new MergeContext(
+                journey.LinksTo(concept, joined), [.. concept.OtherNames],
+                [.. concept.Sections.Where(s => s.Visibility == Visibility.Public).Select(s => s.Id)]);
+            if (kind == RequestKind.TieTogether && (merge is not { Links.Count: > 0 } || concept.Sections.Count >= MostSections))
+            {
+                return;
+            }
+
             starting.Mark(concept.Id, kind);
-            request = journey.RequestFor(concept, kind, question, part, highlight, chosen);
+            request = journey.RequestFor(concept, kind, question, part, highlight, chosen) with { Merge = merge };
             before = BeforeOf(concept, request);
             far = FarOf(journey, concept, request);
         });
@@ -608,6 +622,13 @@ public partial class JourneyWriter(
                         var visibility = request.DrawsOnDocuments ? Visibility.Personal : Visibility.Public;
                         if (await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
                         {
+                            // One of them may have been marked personal while this was written, which could repeat it.
+                            if (request is { Kind: RequestKind.TieTogether, Merge.Told: { } told }
+                                && concept.Sections.Exists(s => s.Visibility == Visibility.Personal && told.Contains(s.Id)))
+                            {
+                                visibility = Visibility.Personal;
+                            }
+
                             journey.AddSection(
                                 concept, text.ToString(), complete.Model ?? model.Name, writtenAt, complete.Sources, complete.Cited,
                                 complete.Asset, complete.Provider, complete.Media, visibility: visibility);
@@ -758,7 +779,12 @@ public partial class JourneyWriter(
     /// Version. If anything fails, nothing changes.
     /// </summary>
     /// <param name="grant">The Sources and items the one who asks may write from. Everything when left out.</param>
-    public async Task<Answer> RefreshAsync(Guid journeyId, Guid personId, int conceptId, SourceGrant? grant = null)
+    /// <param name="joined">
+    /// After another Concept was merged into this one, the Concepts that joined it to, for the text to keep in mind while its
+    /// parts are made one. Empty when it joined it to none, and left out for any other refresh.
+    /// </param>
+    public async Task<Answer> RefreshAsync(
+        Guid journeyId, Guid personId, int conceptId, SourceGrant? grant = null, IReadOnlyList<int>? joined = null)
     {
         ConceptRequest? basis = null;
         int? before = null;
@@ -774,7 +800,10 @@ public partial class JourneyWriter(
             }
 
             starting.Mark(concept.Id, RequestKind.Refresh);
-            basis = journey.RequestFor(concept, RequestKind.Refresh);
+            basis = journey.RequestFor(concept, RequestKind.Refresh) with
+            {
+                Merge = joined is null ? null : new(journey.LinksTo(concept, joined), [.. concept.OtherNames]),
+            };
             before = BeforeOf(concept, basis);
             far = FarOf(journey, concept, basis);
             var drawing = concept.Sections.Where(s => s.DrawsOnDocuments).ToList();
@@ -883,8 +912,10 @@ public partial class JourneyWriter(
                 using var limit = work.Within(TimeLimit);
                 var request = basis with
                 {
-                    // No public Section is told what one from a PDF says.
-                    Text = string.Join("\n\n", rewritten.Where((_, i) => old.FromDocuments || !earlier[i].FromDocuments).Select(r => r.Text)),
+                    // No public Section is told what a personal one says, nor any other what one from a PDF says.
+                    Text = string.Join("\n\n", rewritten.Where((_, i) => old.FromDocuments
+                        || (!earlier[i].FromDocuments && (old.Visibility == Visibility.Personal || earlier[i].Visibility == Visibility.Public)))
+                        .Select(r => r.Text)),
                     Earlier = old.Text,
                     Pages = old.Pages,
                     Documents = await DocumentsAsync(journeyId, old.Documents, limit.Token),
@@ -909,8 +940,9 @@ public partial class JourneyWriter(
                                 !old.FromDocuments || request.DrawsOnDocuments ? complete.Sources
                                     : [new(SuppliedDocuments.Id, SourceUse.Unreachable), .. complete.Sources],
                                 complete.Cited, complete.Asset, complete.Media,
-                                // Its owner has yet to read the new text, so one they had made public is personal again.
-                                Visibility: old.FromDocuments ? Visibility.Personal : null));
+                                // Its owner has yet to read the new text, so one they had made public is personal again. One that
+                                // was personal was told what others that are say, so it stays so even if made public meanwhile.
+                                Visibility: old.FromDocuments || old.Visibility == Visibility.Personal ? Visibility.Personal : null));
                             events.TryWrite(new RewrittenEvent(
                                 position, complete.Wikipedia, [.. complete.Cited.Select(View.Of)],
                                 complete.Asset is null ? null : View.Of(complete.Asset), complete.Zotero, complete.Sources,
@@ -938,6 +970,15 @@ public partial class JourneyWriter(
             if (await ChangeAsync(journeyId, personId, conceptId, async (db, journey, concept) =>
             {
                 await LoadPassagesAsync(db, concept.Sections);
+                // Each Section was told what those before it say. One marked personal meanwhile keeps those after it personal.
+                var now = concept.Sections.OrderBy(s => s.Position).ToList();
+                int hidden = now.FindIndex(s => s.Visibility == Visibility.Personal && s.Position < earlier.Count
+                    && earlier[s.Position].Visibility == Visibility.Public);
+                for (int i = hidden + 1; hidden >= 0 && i < rewritten.Count; i++)
+                {
+                    rewritten[i] = rewritten[i] with { Visibility = Visibility.Personal };
+                }
+
                 version = journey.Refresh(concept, rewritten, refreshedAt);
                 fresh = version > 0 ? [.. concept.Sections.OrderBy(s => s.Position)] : [];
                 // While the text was written, one of them may have been marked personal, or an agent may have given the Concept

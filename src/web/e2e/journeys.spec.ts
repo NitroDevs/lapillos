@@ -1281,7 +1281,9 @@ test("the topic panel keeps its Sources and actions apart from the text, and can
     panel.getByRole("button", { name: "Start a journey from here…" }),
   ).toBeFocused();
   await page.keyboard.press("End");
-  await expect(afresh).toBeFocused();
+  await expect(
+    card(page).getByRole("button", { name: "Merge with another Concept…" }),
+  ).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(afresh).toBeHidden();
 

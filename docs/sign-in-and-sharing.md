@@ -281,7 +281,7 @@ What the routes do, for the web app:
   isn't locked. A lock past its `until` is none. When `lock.by.id` isn't the view's `readerId`, the Person can't change
   the journey until it is unlocked.
 - While another Person holds the lock, Explore, Tell me more, more topics, Question, own topic, highlight, write
-  afresh, restore a Version, delete a Concept and the goal are 423 `locked`, with a `message` naming who holds it,
+  afresh, restore a Version, tie together, delete or merge a Concept and the goal are 423 `locked`, with a `message` naming who holds it,
   before the writing limit, so a refused request counts against nothing. Everything else on the journey answers as
   before. The holder's own changes renew the lock once half of it has gone.
 - A lock runs out 12 hours after it was taken or last renewed. Removing a Person lets go of their locks. Writing
@@ -588,16 +588,16 @@ The server works out, for each journey and Person, one of `Owner`, `Edit`, `Read
 | --- | --- | --- | --- | --- | --- |
 | Open the map, read text, Versions, Replay | Yes | Yes | Yes | No | Public text only |
 | Where reading stopped, Visits (their own) | Yes | Yes | Yes | No | No |
-| Explore, Tell me more, more topics, Question, own topic, highlight, write afresh, restore a Version | Yes | Yes | No | No | No |
+| Explore, Tell me more, more topics, Question, own topic, highlight, write afresh, restore a Version, tie together after a merge | Yes | Yes | No | No | No |
 | Export | Yes, with or without personal text | Without personal text | Without personal text | No | No |
 | Lock it for editing, or unlock their own lock | Yes | Yes | No | No | No |
 | Unlock anyone's lock | Yes | No | No | No | No |
 | Costs of the journey | Yes | No | No | No | No |
 | Share, turn the public link on or off | Yes | No | No | No | No |
-| Delete | Yes | No | No | No | No |
+| Delete, merge two Concepts | Yes | No | No | No | No |
 
-While another Person holds a journey's lock, the rows above that change what it holds, and deleting a Concept, are
-refused with 423 `locked`, for its owner too. The rest, the owner's sharing, public link, archive and delete among them,
+While another Person holds a journey's lock, the rows above that change what it holds, and deleting or merging Concepts,
+are refused with 423 `locked`, for its owner too. The rest, the owner's sharing, public link, archive and delete among them,
 aren't.
 
 **Admin only:** switching and testing AI models, updating a code repository, the held database's choices, the app's

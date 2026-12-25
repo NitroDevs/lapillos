@@ -296,18 +296,17 @@ public static class PublicLinks
 
         // Parents come before their children, so one pass keeps only those reached from the start.
         HashSet<Concept> shown = [];
-        foreach (var concept in journey.Concepts)
+        // One whose parent isn't loaded, as it isn't explored, has none here either, so the start is told by its row.
+        var root = journey.Concepts.Single(c => db.Entry(c).Property<int?>("ParentId").CurrentValue is null);
+        var concepts = KnowledgeJourney.ParentsFirst(journey.Concepts);
+        foreach (var concept in concepts.Where(c => c == root || (c.Parent is { } parent && shown.Contains(parent))))
         {
-            if (concept.Parent is null ? shown.Count == 0 : shown.Contains(concept.Parent))
-            {
-                shown.Add(concept);
-            }
+            shown.Add(concept);
         }
-        var root = shown.First();
 
         // A Bridge's stones that are not explored yet show only where something explored lies beyond them.
         HashSet<Concept> leading = [];
-        foreach (var concept in journey.Concepts.AsEnumerable().Reverse())
+        foreach (var concept in concepts.AsEnumerable().Reverse())
         {
             if (shown.Contains(concept) && concept.Parent is { } parent && (concept.ExploredAt is not null || leading.Contains(concept)))
             {

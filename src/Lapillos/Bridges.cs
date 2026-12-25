@@ -38,7 +38,7 @@ public class Bridge(BridgeReach reach, DateTime createdAt)
 {
     public Guid Id { get; private set; } = Guid.CreateVersion7();
     /// <summary>The explored Concept it starts from: its first stone hangs from it.</summary>
-    public Concept From { get; init; } = null!;
+    public Concept From { get; set; } = null!;
     /// <summary>The Person who asked for it, who may remove it while nothing has grown from it.</summary>
     public Guid? PersonId { get; init; }
     /// <summary>The name of the reader who asked for it, when one was named.</summary>

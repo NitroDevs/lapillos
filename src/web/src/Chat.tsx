@@ -30,6 +30,8 @@ interface ChatPanelProps {
   journeyId: string;
   /** The open Concept: the panel follows it, showing its Chat. */
   concept: Concept;
+  /** Changes when the Chat may have others' messages in it, as after a merge. */
+  changes: number;
   /** Whether the journey is written from any Sources, so that replies can draw on them too. */
   hasSources: boolean;
   /** Whether the reader may add to the journey, and so make topics of words in a reply. */
@@ -84,6 +86,7 @@ type Made =
 export function ChatPanel({
   journeyId,
   concept,
+  changes,
   hasSources,
   canAdd,
   onAdded,
@@ -137,6 +140,22 @@ export function ChatPanel({
       writing.current?.abort();
     };
   }, [journeyId, concept.id, explored]);
+
+  // Merging brings what was said at the other Concept, once no reply is being written here. What is typed stays.
+  const [readAt, setReadAt] = useState(changes);
+  const isBehind = changes !== readAt && messages !== null && !pending;
+  useEffect(() => {
+    if (!isBehind) return;
+    let gone = false;
+    fetchChat(journeyId, concept.id).then((chat) => {
+      if (gone) return;
+      setMessages(chat.messages);
+      setReadAt(changes);
+    }, console.warn);
+    return () => {
+      gone = true;
+    };
+  }, [isBehind, changes, journeyId, concept.id]);
 
   // The box takes the focus once the Chat is read, as it can't be typed in before.
   const loaded = messages !== null;

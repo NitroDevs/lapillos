@@ -46,7 +46,7 @@ public static partial class JourneyImport
     private const int MaxBridges = 5_000;
 
     private const int Short = 1_000;
-    private const int Long = 200_000;
+    internal const int Long = 200_000;
 
     public const string NotAnExport = "This file isn't a journey exported from Lapillos.";
     public const string Damaged = "This journey file is damaged or incomplete, so nothing was imported.";
