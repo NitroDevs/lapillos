@@ -347,10 +347,9 @@ On a public link, **Show Assets** shows only public Assets associated with Conce
   request says how many, as the reader was told: otherwise it is refused, with the Concepts it supports.
 - **Exports** carry each Asset the export may hold, with its file in base64 and the Concepts it supports, and an import
   takes each again only if it is an image or PDF the server would take itself, of the kind the file says. An Asset whose file is missing from the server,
-  as after putting back the database alone, goes in with `data` null, and an import leaves it out. The MCP server's `export_journey` names
-  each image and PDF by a `reference` instead of carrying its file, as
-  [Assets in an agent's export](mcp-server.md#assets-in-an-agents-export) describes, and an import reads that file only
-  where the Person may read it.
+  as after putting back the database alone, goes in with `data` null, and an import leaves it out. The MCP server's `export_journey` gives
+  the same file with `withFiles`, and otherwise names each image and PDF by a `reference`, which an import follows only
+  where the Person may read it. [Who sees, copies, exports and imports an Asset](asset-rules.md) has the rules, with examples.
 
 | Request | What it does |
 | --- | --- |
@@ -975,8 +974,8 @@ each Section that takes the place of a personal one.
 An open journey keeps up with an agent writing to it. While the tab is in view, the page asks the server every 8 seconds
 whether the journey changed, and is answered 304 with nothing more while it hasn't. When it has, new topics appear on the
 map, and each card whose text is loaded reads it again. A public link doesn't ask. **Export for a repository**, in the
-Menu beside Export journey, downloads the journey as a file to commit beside the code: no personal text, and nothing
-about who read it.
+Menu beside Export journey, downloads the journey as a file to commit beside the code: its public Assets with their files, no
+personal text, and nothing about who read it. An agent's `export_journey` with `forRepository` gives the same file.
 
 ## Sharing journeys
 
