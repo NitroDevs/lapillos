@@ -176,7 +176,7 @@ This is the whole set. Each has one class or component. Don't restyle one by its
 | Plain `.button.plain`         | No fill until pointed at              | The least of several, such as in rows                 |
 | Danger `.button.plain.danger` | Red words                             | Starts something that can't be undone. It asks first  |
 | Destroy `.button.destroy`     | Red fill                              | Only inside the question itself                       |
-| Inline `.button.inline`       | Quiet fill, as tall as the words      | An action in the middle of a sentence                 |
+| Inline `.button.inline`       | Quiet fill, as tall as the words, 36 on touch | An action in the middle of a sentence         |
 
 - Add `.small` in rows and trays.
 - **Order:** what it does first, then the way out. They start at the left, under what they answer.
