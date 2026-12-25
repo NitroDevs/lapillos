@@ -108,6 +108,12 @@ public record SourceManifest(
     /// </summary>
     public bool LinksCheckedWhenStored { get; init; }
 
+    /// <summary>
+    /// True where the journey itself holds what the Passages come from, as it does its PDFs: whoever may read the journey may
+    /// use them, whatever Sources they may use elsewhere.
+    /// </summary>
+    public bool HeldByJourney { get; init; }
+
     /// <summary>What the Source holds on this server, for the start page, such as the sites or servers it reads.</summary>
     public IReadOnlyList<string>? Includes { get; init; }
 
@@ -268,7 +274,7 @@ public static partial class SourceCatalog
         [
             WikipediaSource.Manifest, ZoteroSource.Manifest, KenticoDocsSource.Manifest, GitRepositorySource.Manifest,
             TrustedWebsitesSource.Manifest, TrustedMcpServersSource.Manifest, FilmsTvSource.Manifest,
-            PlexSource.Manifest, GivenPages.Manifest,
+            PlexSource.Manifest, GivenPages.Manifest, SuppliedDocuments.Manifest,
         ];
 
     public static SourceManifest? Find(string? id) => All.FirstOrDefault(m => m.Id == id);
@@ -444,6 +450,8 @@ public static class SourceEndpoints
                 : config.GetValue("Sources:Pages:Enabled", true) ? new WebPages(config["Wikipedia:Contact"]!, PublicWeb.Handler())
                 : null,
             s.GetRequiredService<ILogger<GivenPages>>()));
+        // As the PDFs kept with journeys are, once someone asks for one.
+        services.AddSingleton<DocumentTexts>();
         services.AddSingleton(s => new SourceRegistry(s.GetServices<ISource>()));
         services.AddSingleton(new SourceAccess(config));
         return services;

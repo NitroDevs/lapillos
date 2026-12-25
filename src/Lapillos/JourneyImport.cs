@@ -386,6 +386,8 @@ public static partial class JourneyImport
         var assets = file.Assets ?? [];
         Require(assets.Count <= AssetLimits.MaxPerJourney, $"A journey has at most {AssetLimits.MaxPerJourney} Assets.");
         var assetIds = new HashSet<string>(StringComparer.Ordinal);
+        // Each PDF by its id in the file, for the Passages that cite it.
+        var documents = new Dictionary<string, JourneyAsset>(StringComparer.Ordinal);
         long assetBytes = 0;
         for (int index = 0; index < assets.Count; index++)
         {
@@ -404,7 +406,24 @@ public static partial class JourneyImport
                 Require(assetBytes <= AssetLimits.MaxJourneyBytes,
                     $"A journey's Assets are at most {AssetLimits.MaxJourneyBytes / 1024 / 1024} MB together.");
                 journey.Assets.Add(asset);
+                if (asset.Kind == AssetKind.Document)
+                {
+                    documents[part!.Id] = asset;
+                }
             });
+        }
+
+        // An imported PDF is a new Asset, so what cites it leads to that one, or to none when the file doesn't hold it.
+        foreach (var passages in concepts.Values.SelectMany(c => c.Sections).Select(s => s.Passages))
+        {
+            for (int i = 0; i < passages.Count; i++)
+            {
+                if (passages[i].SourceId == SuppliedDocuments.Id)
+                {
+                    passages[i] = passages[i].Keyed(
+                        documents.TryGetValue($"a{passages[i].ItemKey}", out var document) ? SuppliedDocuments.KeyOf(document.Id) : null);
+                }
+            }
         }
 
         if (problems.Count > 0)
@@ -838,6 +857,12 @@ public static partial class JourneyImport
             Media = [.. MediaFrom(part.Media, about)],
             Topic = part.TopicId is null ? null : Find(concepts, part.TopicId, about),
         };
+        // A file or an agent may leave its Sources out, but what cites a PDF was written from one, and is kept back as that is.
+        if (!section.DrawsOnDocuments && section.Passages.Exists(p => p.SourceId == SuppliedDocuments.Id))
+        {
+            section.Sources.Add(new(SuppliedDocuments.Id, SourceUse.Cited));
+        }
+
         foreach (var h in part.Highlights)
         {
             Require(h.Start >= 0 && h.Start <= text.Length, $"{about} has a highlight that isn't in its text.");
@@ -885,6 +910,7 @@ public static partial class JourneyImport
         Require(source != GitRepositorySource.Id || GitRepositorySource.IsPassage(p.ItemKey, p.Locator), problem);
         Require(source != PlexSource.Id || p.ItemKey is null || PlexSource.IsPassageKey(p.ItemKey), problem);
         Require(source != FilmsTvSource.Id || p.ItemKey is null || FilmsTvSource.IsPassageKey(p.ItemKey), problem);
+        Require(source != SuppliedDocuments.Id || SuppliedDocuments.IsPassage(p.ItemKey, p.Locator), problem);
         var visibility = VisibilityOf(p.Visibility, about);
         bool personal = SourceCatalog.IsPersonal(source, p.ItemKey) || visibility == Visibility.Personal;
         string? itemKey = Optional(p.ItemKey, MapLimits.ItemKey, "A Passage's key");

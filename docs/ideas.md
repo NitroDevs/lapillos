@@ -486,7 +486,7 @@ commit. Keep #13 open until its children are resolved. Move delivered behaviour 
 | [#58](https://github.com/NitroDevs/lapillos/issues/58) | #56 | Offer optional automatic Diagram Extraction (server built, issue 85, as below) |
 | [#91](https://github.com/NitroDevs/lapillos/issues/91) | #85 | Find a kept Diagram from a Section carried into a new Version (built, data version 33) |
 | [#59](https://github.com/NitroDevs/lapillos/issues/59) | #55 | Accept reader and agent supplied PDFs as journey Assets (server built, issue 92, data version 34; app to come) |
-| [#60](https://github.com/NitroDevs/lapillos/issues/60) | #59 | Use a supplied PDF as cited material when requested |
+| [#60](https://github.com/NitroDevs/lapillos/issues/60) | #59 | Use a supplied PDF as cited material when requested (server built, as in [Citing a PDF](using-the-app.md#citing-a-pdf); app to come) |
 
 The [renderer evaluation](../tools/MermaidEvaluation/README.md) and
 [Inline Diagrams](using-the-app.md#inline-diagrams) are built. See
@@ -566,7 +566,13 @@ a Concept grants no additional access.
 
 Let the reader choose the PDF for a cited answer. If it has no readable text, keep it available as an Asset
 and explain why it cannot supply cited Passages. Defer optical character recognition (OCR). Decide separately
-whether to suggest Related Topics, expand a Concept or build a Bridge.
+whether to suggest Related Topics, expand a Concept or build a Bridge. The server does this now ([ADR
+0026](adr/0026-cited-answers-from-a-journeys-pdfs.md)). Still to decide:
+
+- **Suggesting from a PDF**: Related Topics, a new Concept or a Bridge.
+- **A Chat that reads a PDF**, which sends its parts again with each turn.
+- **Reading scans** (OCR), and figures and tables as such rather than as loose words.
+- **Public citations of a public PDF**, with its title and page. Now they are kept back whether or not it is public.
 
 Later candidates include screenshots, code examples, figures and tables extracted from PDFs, journey-wide collection
 and synchronized Embeds. Revisit Embeds only if readers need edits to propagate to existing Sections.
