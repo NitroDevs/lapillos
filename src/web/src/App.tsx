@@ -455,7 +455,7 @@ function Start({
             aria-label={
               picture ? "Choose another picture" : "Start from a picture"
             }
-            title="Start from a picture: choose one, paste it or drop it here"
+            data-tip="Start from a picture: choose one, paste it or drop it here"
           >
             <PictureIcon />
           </button>

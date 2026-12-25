@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
+import { turnTo } from "./card";
 
 // The server runs with the scripted model (see playwright.config.ts): every Concept gets the same few sentences,
 // which start with its name, and its Related Topics come from a fixed list that starts Obsidian, Pumice, Tephra.
@@ -244,6 +245,7 @@ test("a journey that uses the Zotero library cites its references by citation ke
   await page.screenshot({ path: test.info().outputPath("zotero-passage.png") });
   await passage.getByRole("button", { name: "Close the note" }).click();
 
+  await turnTo(card(page), "Sources");
   const sources = card(page).getByRole("region", { name: "Sources" });
   await expect(sources).toContainText(
     "Scripted, 2026, your Zotero library · scripted2026",
@@ -318,7 +320,8 @@ test("a journey that uses Wikipedia cites its passages, and shows the one chosen
   await passage.getByRole("button", { name: "Close the note" }).click();
   await expect(passage).toHaveCount(0);
 
-  // Every article cited is listed below the text, with its address.
+  // Every article cited is listed in the Sources tab, with its address.
+  await turnTo(card(page), "Sources");
   const sources = card(page).getByRole("region", { name: "Sources" });
   await expect(sources.getByRole("link").first()).toContainText(
     "en.wikipedia.org/",
@@ -932,7 +935,7 @@ test.describe("on a phone", () => {
     await note.getByRole("button", { name: "Close the note" }).tap();
 
     // A finger scrolls the text, not the map.
-    const text = card(page).locator(".text");
+    const text = card(page).locator(".text:not([hidden])");
     const before = (await card(page).boundingBox())!;
     const touch = await page.context().newCDPSession(page);
     await touch.send("Input.dispatchTouchEvent", {
@@ -1091,7 +1094,9 @@ test("a map bookmark survives reading elsewhere and Back resumes that reading", 
 }) => {
   const root = `Volcano ${unique()}`;
   await startJourney(page, root);
-  const rootId = await card(page).locator(".text").getAttribute("data-stone");
+  const rootId = await card(page)
+    .locator(".text:not([hidden])")
+    .getAttribute("data-stone");
   const siblings = await page
     .locator("button.topic")
     .evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-stone")));
@@ -1212,4 +1217,112 @@ test.describe("Source pictures in the built app", () => {
       }
     });
   }
+});
+
+test("the topic panel keeps its Sources and actions apart from the text, and can fill the window", async ({
+  page,
+}) => {
+  const root = `Tephra ${unique()}`;
+  await startJourney(page, root, { useWikipedia: true });
+  const panel = card(page);
+  const height = () => panel.evaluate((e) => (e as HTMLElement).offsetHeight);
+
+  // From a Passage in Sources back to the sentence that cites it.
+  await panel.getByRole("button", { name: "Wikipedia passage 1" }).click();
+  await page.screenshot({ path: test.info().outputPath("read.png") });
+  await panel.getByRole("button", { name: "Close the note" }).click();
+  await turnTo(panel, "Sources");
+  await panel.locator("summary").first().click();
+  await expect(panel.getByRole("tab", { name: /^Sources/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(panel.locator("details[open]")).toHaveCount(1);
+  await page.screenshot({ path: test.info().outputPath("sources.png") });
+  await panel.getByRole("button", { name: "Show in the text" }).click();
+  await expect(
+    panel.getByRole("button", { name: "Wikipedia passage 1" }),
+  ).toBeFocused();
+
+  // The arrow keys go between tabs, and Escape back to the text rather than to the map.
+  await panel.getByRole("tab", { name: "Read" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(panel.getByRole("tab", { name: /^Sources/ })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(panel.getByRole("tab", { name: "Read" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(panel.locator(".text:visible")).toBeFocused();
+
+  // A note left open on Read doesn't take the Escape meant for another tab.
+  const note = panel.getByRole("button", { name: "Close the note" });
+  await panel.getByRole("button", { name: "Wikipedia passage 1" }).click();
+  await panel.getByRole("tab", { name: "Read" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(note).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(note).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(note).toHaveCount(0);
+
+  // The menu's arrow keys go between its choices, and it closes as the focus leaves it.
+  const more = panel.getByRole("button", { name: "More for this Concept" });
+  const afresh = panel.getByRole("button", { name: "Write afresh" });
+  await more.click();
+  await expect(afresh).toBeVisible();
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: test.info().outputPath("menu.png") });
+  await page.keyboard.press("ArrowDown");
+  await expect(
+    panel.getByRole("button", { name: "Start a journey from here…" }),
+  ).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(afresh).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(afresh).toBeHidden();
+
+  // A Section's buttons are reached by the keyboard, and come forward with it.
+  const tray = panel.getByRole("button", { name: "Make personal" }).first();
+  const fill = () => tray.evaluate((e) => getComputedStyle(e).backgroundColor);
+  await panel.getByRole("tab", { name: "Read" }).hover();
+  expect(await fill()).toBe("rgba(0, 0, 0, 0)");
+  await tray.focus();
+  await expect.poll(fill).toBe("rgb(230, 233, 226)");
+
+  // A tooltip shows on hover, over the page, and goes with the pointer.
+  await tray.hover();
+  const tip = page.getByRole("tooltip");
+  await expect(tip).toContainText("Leaves this Section out of public links");
+  await page.screenshot({ path: test.info().outputPath("tip.png") });
+  await tip.hover();
+  await page.waitForTimeout(300);
+  await expect(tip).toBeVisible();
+  await panel.getByRole("heading", { level: 1 }).hover();
+  await expect(tip).toBeHidden();
+
+  // The keyboard shows a checkbox's, and the pointer may rest on the key it names.
+  const age = page.getByRole("checkbox", { name: "Age" });
+  await page.getByRole("checkbox", { name: /^Cross-links/ }).focus();
+  await page.keyboard.press("Tab");
+  await expect(age).toBeFocused();
+  await expect(tip).toContainText("Show how long ago");
+  await expect(age).toHaveAccessibleDescription(/Show how long ago/);
+  await tip.locator("kbd").hover();
+  await page.waitForTimeout(300);
+  await expect(tip).toBeVisible();
+  await panel.getByRole("heading", { level: 1 }).hover();
+  await expect(tip).toBeHidden();
+
+  // Full height is kept for next time.
+  const before = await height();
+  await panel.getByRole("button", { name: "Full height" }).click();
+  await expect.poll(height).toBeGreaterThan(before + 80);
+  await page.waitForTimeout(900);
+  await page.screenshot({ path: test.info().outputPath("full.png") });
+  await page.reload();
+  await expectReading(page, root);
+  await expect.poll(height).toBeGreaterThan(before + 80);
+  await panel.getByRole("button", { name: "Shorter panel" }).click();
+  await expect.poll(height).toBe(before);
 });
