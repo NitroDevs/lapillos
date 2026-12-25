@@ -159,7 +159,9 @@ export function HighlightButton({
       onMouseDown={(e) => e.preventDefault()}
     >
       <button
-        disabled={busy || state === "naming"}
+        disabled={
+          busy || state === "naming" || (state === "failed" && !!capped)
+        }
         aria-label={
           state === "offered"
             ? `Explore “${highlighted.words}” as its own topic`

@@ -1,6 +1,26 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dailyCapMessage, resetAfter } from "./dailyCap.ts";
+import {
+  askingForDailyCap,
+  current,
+  dailyCapMessage,
+  noteDailyCap,
+  resetAfter,
+} from "./dailyCap.ts";
+
+test("an answer asked for before a cap was reached doesn't undo it", () => {
+  const cap = {
+    code: "personDailyCap",
+    resetsAt: new Date(Date.now() + 1000),
+  };
+  const older = askingForDailyCap();
+  noteDailyCap(cap);
+  older(null);
+  assert.deepEqual(current(), cap);
+
+  askingForDailyCap()(null);
+  assert.equal(current(), null);
+});
 
 test("writing starts again when the server says, or at midnight in UTC", () => {
   const now = new Date("2026-12-25T21:30:10Z");
