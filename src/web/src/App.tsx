@@ -64,6 +64,8 @@ export function App() {
     setStartAt(at);
     document.title = `${next.concepts.find((c) => c.id === next.rootId)!.name} · Lapillos`;
     setJourney(next);
+    // One may have been opened while the journey was starting.
+    setPage(null);
     setLeaving(true);
     setTimeout(() => setLeaving(false), prefersReducedMotion() ? 0 : 500);
   }, []);

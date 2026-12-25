@@ -51,6 +51,15 @@ test("a Concept written afresh keeps the text it had, which can be brought back"
   await expect(list.nth(0)).toContainText("Showing now");
   await expect(list.nth(0)).toContainText(/by Scripted( spare)? · scripted/);
 
+  // Text that was changed but can't be read again says so, rather than showing the old text as if it were the new.
+  await page.route("**/sections", (route) => route.abort());
+  await list.nth(1).getByRole("button", { name: "Bring back" }).click();
+  await expect(card(page).getByRole("alert")).toBeVisible();
+  await page.unroute("**/sections");
+  await list.nth(0).getByRole("button", { name: "Bring back" }).click();
+  await expect(list.nth(0)).toContainText("Showing now");
+  await expect(card(page).getByRole("alert")).toHaveCount(0);
+
   await list.nth(1).getByRole("button", { name: "Bring back" }).click();
   await expect(list.nth(1)).toContainText("Showing now");
   await expect(

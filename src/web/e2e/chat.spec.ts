@@ -30,6 +30,16 @@ test("a Chat beside the map replies, keeps what was said, and can be cleared", a
     card(page).getByRole("button", { name: "Chat", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
 
+  // Both menus stand clear of it, beside one another.
+  const at = (menu: string) =>
+    page
+      .getByRole("button", { name: menu, exact: true })
+      .evaluate((e) => e.getBoundingClientRect().toJSON());
+  const [journeyMenu, menu] = [await at("Journey"), await at("Menu")];
+  const left = await chat.evaluate((e) => e.getBoundingClientRect().left);
+  expect(menu.right).toBeLessThanOrEqual(left);
+  expect(menu.left - journeyMenu.right).toBeLessThan(40);
+
   const box = chat.getByLabel(`Say something about ${name}`);
   await expect(box).toBeFocused();
   await box.fill("Why does it glow?");

@@ -295,14 +295,13 @@ function TokenRow({
             : ", not used yet"}
         </small>
       </div>
-      {!revoking && (
-        <button
-          className="button danger small"
-          onClick={() => setRevoking(true)}
-        >
-          Revoke…
-        </button>
-      )}
+      <button
+        className="button danger small"
+        hidden={revoking}
+        onClick={() => setRevoking(true)}
+      >
+        Revoke…
+      </button>
       {revoking && (
         <ConfirmHere
           label={`Revoke ${token.name}`}

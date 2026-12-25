@@ -5156,7 +5156,7 @@ figure.picture img {
 }
 /* The map's own controls stay clear of the panel. */
 .canvas[data-chatting]
-  :is(.toolbar, .keys, .site-menu, .react-flow__minimap, .bridge-bar) {
+  :is(.toolbar, .keys, .site-menus, .react-flow__minimap, .bridge-bar) {
   margin-right: 400px;
 }
 /* The overview's own margin is marked important, as it stands over React Flow's. With less room it would cover the card. */
@@ -5173,7 +5173,7 @@ figure.picture img {
     border-left: 0;
   }
   .canvas[data-chatting]
-    :is(.toolbar, .keys, .site-menu, .react-flow__minimap, .bridge-bar) {
+    :is(.toolbar, .keys, .site-menus, .react-flow__minimap, .bridge-bar) {
     margin-right: 0;
   }
 }

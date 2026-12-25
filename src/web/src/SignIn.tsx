@@ -666,8 +666,8 @@ function PasskeyRow({
           </small>
         </div>
       )}
-      {!naming && !removing && (
-        <span className="row-buttons">
+      {!naming && (
+        <span className="row-buttons" hidden={removing}>
           <button className="button small" onClick={() => setNaming(true)}>
             Rename
           </button>

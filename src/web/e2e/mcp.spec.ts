@@ -55,7 +55,10 @@ test("an agent token is made in You, shown once with the command to connect, wor
   expect(listed.status()).toBe(200);
   expect(await listed.text()).toContain("list_journeys");
 
-  await row.getByRole("button", { name: "Revoke" }).click();
+  await row.getByRole("button", { name: "Revoke…" }).click();
+  await row.getByRole("button", { name: "Keep" }).click();
+  await expect(row.getByRole("button", { name: "Revoke…" })).toBeFocused();
+  await row.getByRole("button", { name: "Revoke…" }).click();
   await row
     .getByRole("group", { name: `Revoke ${name}` })
     .getByRole("button", { name: "Revoke" })

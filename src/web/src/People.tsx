@@ -254,8 +254,12 @@ function RemovedRow({
             .join(" · ")}
         </small>
       </div>
-      {count > 0 && !asking && (
-        <button className="button danger small" onClick={() => setAsking(true)}>
+      {count > 0 && (
+        <button
+          className="button danger small"
+          hidden={asking}
+          onClick={() => setAsking(true)}
+        >
           Delete their private journeys…
         </button>
       )}

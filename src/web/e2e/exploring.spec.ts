@@ -267,3 +267,31 @@ test("the Menu ends with the notes of the release the app was built from", async
   );
   await expect(link).toHaveAttribute("target", "_blank");
 });
+
+test("a journey that starts while one of the app's pages is open is shown", async ({
+  page,
+}) => {
+  let answer = () => {};
+  const waiting = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/journeys", async (route) => {
+    if (route.request().method() === "POST") await waiting;
+    await route.continue();
+  });
+  const name = `Tuff ${unique()}`;
+  await page.goto("/");
+  await page.getByLabel("What are you curious about?").fill(name);
+  const asked = page.waitForRequest(
+    (r) => r.method() === "POST" && r.url().endsWith("/api/journeys"),
+  );
+  await page.getByRole("button", { name: "Explore", exact: true }).click();
+  await asked;
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("link", { name: "Costs", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Costs");
+  answer();
+  await expect(page).toHaveURL(/\/journeys\//);
+  await expect(page.locator(".app-page")).toHaveCount(0);
+  await expect(page.locator('article.card[aria-hidden="false"]')).toContainText(
+    name,
+  );
+});
