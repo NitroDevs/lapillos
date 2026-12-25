@@ -161,6 +161,13 @@ test("films with one name are listed apart, each named by the site it links to",
     cited.map((a) => a.url),
     [wikidata, tvmaze],
   );
+  // Read again after an edit, it is still one record.
+  const later = wikidata.replace("oldid=2", "oldid=3");
+  const again = citedArticles([
+    { text: "", passages: [film(1, "1972", wikidata)] },
+    { text: "", passages: [film(1, "1972", later)] },
+  ]);
+  assert.equal(again.length, 1);
   assert.equal(openLabel("films-tv", wikidata), "Open on Wikidata");
   assert.equal(openLabel("films-tv", tvmaze), "Open on TVmaze");
   assert.equal(safeLink("https://www.tvmaze.com.example.com/shows/82"), null);
