@@ -177,7 +177,13 @@ test("long names fit, and a deleted journey is no longer named by the others", a
         subjects: [{ subject: "History", count: 2 }],
         journeys: [
           { ...mine[0], goal: long, startedFrom: { id: id(2), name: long } },
-          { ...mine[1], ledTo: [{ id: id(1), name: "Lee Harvey Oswald" }] },
+          {
+            ...mine[1],
+            subject: "PhysicsAndChemistry",
+            sharing: "edit",
+            archivedAt: hours(1),
+            ledTo: [{ id: id(1), name: "Lee Harvey Oswald" }],
+          },
         ],
         archived: 0,
       },
@@ -193,9 +199,12 @@ test("long names fit, and a deleted journey is no longer named by the others", a
       .evaluate((library) => library.scrollWidth - library.clientWidth);
   for (const layout of ["Cards", "List"]) {
     await showAs(page, layout).click();
-    for (const width of [1440, 1000, 375]) {
+    for (const width of [1440, 1251, 1250, 901, 375]) {
       await page.setViewportSize({ width, height: 800 });
       expect(await wide()).toBe(0);
+      await page.screenshot({
+        path: test.info().outputPath(`long-${layout}-${width}.png`),
+      });
     }
   }
   await expect(page.getByText(`Started from ${long}`)).toBeVisible();
