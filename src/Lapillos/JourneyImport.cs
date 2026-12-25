@@ -561,7 +561,7 @@ public static partial class JourneyImport
             string count = problems.Count == 1 ? "1 Asset's file" : $"{problems.Count} Assets' files";
             throw new ImportException(
                 $"{count} aren't in this file and can't be read here, so nothing was imported. Export the journey from the app, " +
-                "whose file carries each file, or give each of those Assets its file, in base64, as data.", problems[0].Path)
+                "or by export_journey with withFiles, whose file carries each file, or give each of those Assets its file, in base64, as data.", problems[0].Path)
             { Problems = problems };
         }
     }

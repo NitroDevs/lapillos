@@ -503,13 +503,17 @@ public static class JourneyEndpoints
             }
 
             bool repository = purpose == ExportPurposes.Repository;
-            return await JourneyExport.FindAsync(
+            if (await JourneyExport.FindAsync(
                 db, id, me.Id, DateTime.UtcNow, ct, personalText && JourneyAccessRules.Found(http) == JourneyAccess.Owner,
-                repository, assets) is { } export
-                ? Results.File(export.ToJson(), "application/json", repository
-                    ? JourneyExport.RepositoryFileName(export.Journey.Name)
-                    : JourneyExport.FileName(export.Journey.Name, export.ExportedAt))
-                : Results.NotFound();
+                repository, assets) is not { } export)
+            {
+                return Results.NotFound();
+            }
+
+            http.Response.RegisterForDispose(export);
+            return Results.Stream(to => export.WriteAsync(to, ct), "application/json", repository
+                ? JourneyExport.RepositoryFileName(export.Journey.Name)
+                : JourneyExport.FileName(export.Journey.Name, export.ExportedAt));
         }).RequireJourney(JourneyAccess.Read);
 
         // Marks a Section of a Concept's text personal, so that a public link leaves it out, or public again.
