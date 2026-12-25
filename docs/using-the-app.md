@@ -624,7 +624,7 @@ which is kept. The server does this; the app has no button for it yet. The kept 
 place, and takes in everything kept at the other:
 
 - the other's Sections, after its own, the first headed by the other's name, with their citations, highlights and media,
-  and the other's earlier versions after its own;
+  and the other's earlier versions after its own, which come back personal if they are brought back;
 - its Related Topics and everything that grew from it, its Cross-links and Bridges, and a Cross-link from the Concept it hung
   from;
 - its [Assets](#assets), pages, Visits, costs, everyone's Chats, and the journeys started from it;

@@ -531,7 +531,9 @@ public partial class JourneyWriter(
                 }
             }
 
-            var merge = joined is null ? null : new MergeContext(journey.LinksTo(concept, joined), [.. concept.OtherNames]);
+            var merge = joined is null ? null : new MergeContext(
+                journey.LinksTo(concept, joined), [.. concept.OtherNames],
+                [.. concept.Sections.Where(s => s.Visibility == Visibility.Public).Select(s => s.Id)]);
             if (kind == RequestKind.TieTogether && (merge is not { Links.Count: > 0 } || concept.Sections.Count >= MostSections))
             {
                 return;
@@ -620,6 +622,13 @@ public partial class JourneyWriter(
                         var visibility = request.DrawsOnDocuments ? Visibility.Personal : Visibility.Public;
                         if (await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
                         {
+                            // One of them may have been marked personal while this was written, which could repeat it.
+                            if (request is { Kind: RequestKind.TieTogether, Merge.Told: { } told }
+                                && concept.Sections.Exists(s => s.Visibility == Visibility.Personal && told.Contains(s.Id)))
+                            {
+                                visibility = Visibility.Personal;
+                            }
+
                             journey.AddSection(
                                 concept, text.ToString(), complete.Model ?? model.Name, writtenAt, complete.Sources, complete.Cited,
                                 complete.Asset, complete.Provider, complete.Media, visibility: visibility);
@@ -960,6 +969,15 @@ public partial class JourneyWriter(
             if (await ChangeAsync(journeyId, personId, conceptId, async (db, journey, concept) =>
             {
                 await LoadPassagesAsync(db, concept.Sections);
+                // Each Section was told what those before it say. One marked personal meanwhile keeps those after it personal.
+                var now = concept.Sections.OrderBy(s => s.Position).ToList();
+                int hidden = now.FindIndex(s => s.Visibility == Visibility.Personal && s.Position < earlier.Count
+                    && earlier[s.Position].Visibility == Visibility.Public);
+                for (int i = hidden + 1; hidden >= 0 && i < rewritten.Count; i++)
+                {
+                    rewritten[i] = rewritten[i] with { Visibility = Visibility.Personal };
+                }
+
                 version = journey.Refresh(concept, rewritten, refreshedAt);
                 fresh = version > 0 ? [.. concept.Sections.OrderBy(s => s.Position)] : [];
                 // While the text was written, one of them may have been marked personal, or an agent may have given the Concept

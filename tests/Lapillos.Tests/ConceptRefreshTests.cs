@@ -32,6 +32,24 @@ public sealed class ConceptRefreshTests : IDisposable
     }
 
     [Fact]
+    public async Task A_Section_marked_personal_while_it_is_written_afresh_keeps_those_after_it_personal()
+    {
+        var model = new Model();
+        var writer = Writer(model);
+        var journey = await writer.StartAsync("Lava", People.Owner, [WikipediaSource.Id]);
+        int lava = journey.Root.Id;
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Explore));
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Question, "Why is it hot?"));
+        int first = (await SectionsOf(journey.Id, lava, 1))[0].Id;
+        model.Refreshing = true;
+        model.WhileSummarizing = () => writer.SetSectionVisibilityAsync(journey.Id, first, Visibility.Personal);
+
+        await Finish(await writer.RefreshAsync(journey.Id, People.Owner, lava));
+
+        Assert.All(await SectionsOf(journey.Id, lava, 2), s => Assert.Equal(Visibility.Personal, s.Visibility));
+    }
+
+    [Fact]
     public async Task A_public_Section_written_afresh_is_not_told_what_a_personal_one_says()
     {
         var model = new Model();

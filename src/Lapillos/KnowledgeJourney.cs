@@ -578,7 +578,7 @@ public partial class KnowledgeJourney
     /// <summary>
     /// Brings back an earlier Version of a Concept's text, and keeps the text it had as an earlier Version in its turn.
     /// Bringing text back publishes nothing: a Section comes back personal where it counts as personal now
-    /// (<see cref="SectionMarks"/>) or the one it takes the place of is, and so does a Passage the text it replaces keeps
+    /// (<see cref="SectionMarks"/>) or the one it takes the place of is, or was where there is none now, and so does a Passage the text it replaces keeps
     /// personal, with every copy of that Section. Needs the Concept's earlier Sections loaded, and all the Passages.
     /// </summary>
     /// <returns>False when the Concept has no such Version.</returns>
@@ -597,6 +597,8 @@ public partial class KnowledgeJourney
 
         var replaced = concept.Sections.ToList();
         var personal = replaced.Where(s => s.Visibility == Visibility.Personal).Select(s => s.Position).ToHashSet();
+        // A place the text has no Section in now, as after bringing back a shorter Version, says what any Version's there does.
+        personal.UnionWith(concept.EarlierSections.Where(s => s.Position >= replaced.Count && s.Visibility == Visibility.Personal).Select(s => s.Position));
         var marks = SectionMarks.Of(concept);
         SetAside(concept);
         var copies = SectionCopies.Of([.. concept.EarlierSections.Select(s => (s.Id, s.CarriedFromId))]);

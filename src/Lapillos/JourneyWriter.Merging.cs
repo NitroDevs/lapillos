@@ -65,9 +65,7 @@ public partial class JourneyWriter
                 return new(MergeRefusal.TooManySections);
             }
 
-            int heading = ConceptGenerator.MergedHeading(merged.Name).Length + 2;
-            if (await db.Set<Section>().AnyAsync(s => s.Text.Length + heading > JourneyImport.Long
-                && (EF.Property<int?>(s, "ConceptId") == mergedId || EF.Property<int?>(s, "EarlierConceptId") == mergedId)))
+            if (kept.ExploredAt is not null && await IsTooLongAsync(db, merged))
             {
                 return new(MergeRefusal.TooLong);
             }
@@ -128,6 +126,22 @@ public partial class JourneyWriter
         }
     }
 
+    /// <summary>Whether the heading a Concept's text gets in another's makes its first Section, or a copy, longer than a file may hold.</summary>
+    private static async Task<bool> IsTooLongAsync(LapillosDb db, Concept merged)
+    {
+        int? first = await db.Set<Section>().Where(s => EF.Property<int?>(s, "ConceptId") == merged.Id)
+            .OrderBy(s => s.Position).Select(s => (int?)s.Id).FirstOrDefaultAsync();
+        if (first is null)
+        {
+            return false;
+        }
+
+        int most = JourneyImport.Long - ConceptGenerator.MergedHeading(merged.Name).Length - 2;
+        var copies = (await SectionCopies.OfConceptAsync(db, merged.Id)).With(first.Value);
+        // Measured here, as SQLite counts characters where a file's limit counts UTF-16 units.
+        return (await db.Set<Section>().Where(s => copies.Contains(s.Id)).Select(s => s.Text).ToListAsync()).Exists(t => t.Length > most);
+    }
+
     /// <summary>
     /// Whether either Concept, or another by the name to keep, is being written or a Bridge is being made from or to it, or a Bridge that starts, ends or
     /// passes there is being written, whose next stone may start at any moment, or any stone of it is, which counts as
@@ -180,11 +194,9 @@ public partial class JourneyWriter
                 .ExecuteUpdateAsync(set => set.SetProperty(a => a.Derivation!.At, a => a.Derivation!.At + heading.Length));
         }
 
-        // Bringing a Version back publishes nothing, which is told by what is in the same place now. These get another place,
-        // so what that would keep back is marked itself.
-        var personal = await sections.Where(s => EF.Property<int?>(s, "ConceptId") == from.Id && s.Visibility == Visibility.Personal)
-            .Select(s => s.Position).ToListAsync();
-        await sections.Where(s => EF.Property<int?>(s, "EarlierConceptId") == from.Id && personal.Contains(s.Position))
+        // Bringing a Version back publishes nothing, which is told by what is in the same place now. No place in the one text
+        // tells it of these, so they are personal until the owner, who may bring them back, says otherwise.
+        await sections.Where(s => EF.Property<int?>(s, "EarlierConceptId") == from.Id)
             .ExecuteUpdateAsync(set => set.SetProperty(s => s.Visibility, Visibility.Personal));
 
         int last = Math.Max(now[0], await sections.Where(s => EF.Property<int?>(s, "EarlierConceptId") == to.Id).MaxAsync(s => (int?)s.Version) ?? 0);

@@ -39,7 +39,8 @@ public sealed record Merged(IReadOnlyList<(Concept Gone, Concept Into)> Folded, 
 /// <summary>What text written for a Concept that another was merged into keeps in mind.</summary>
 /// <param name="Links">How it is joined to the Concepts that merging brought it.</param>
 /// <param name="Names">Its other names, the merged Concept's among them.</param>
-public sealed record MergeContext(IReadOnlyList<ConceptLink> Links, IReadOnlyList<string> Names);
+/// <param name="Told">The public Sections it is given, by id. What is written is public only while they all are.</param>
+public sealed record MergeContext(IReadOnlyList<ConceptLink> Links, IReadOnlyList<string> Names, IReadOnlyList<int>? Told = null);
 
 /// <summary>One link of a Concept, which reads as a sentence: from, label, to.</summary>
 /// <param name="Other">The Concept at its other end.</param>
@@ -72,6 +73,13 @@ public partial class KnowledgeJourney
         }
 
         if (merged.BridgeId is not null || merged.LooseTopicId is not null || (kept.BridgeId is not null && IsAbove(merged, kept)))
+        {
+            return MergeRefusal.OnBridge;
+        }
+
+        // Two Bridges would close between the same two, one each way, which no file can hold.
+        if (Bridges.Exists(b => b.To == merged && ClosingLinkOf(b) is { From: var last }
+            && Bridges.Exists(other => other.To == last && ClosingLinkOf(other)?.From == kept)))
         {
             return MergeRefusal.OnBridge;
         }

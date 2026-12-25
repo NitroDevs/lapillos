@@ -18,6 +18,9 @@ and choose which stays.
   marks of what is personal. The first is headed by the other's name, so that the two can be told apart. Its earlier
   Versions follow the kept one's, and its name becomes another name that search finds the kept one by. Its Linked pages,
   Assets, Visits, costs, everyone's Chats and places, and the journeys started from it move too.
+- **The other's earlier Versions come back personal.** Bringing a Version back never publishes what is personal now, which
+  is told by the place each Section has. Those Versions have the places of the other's text and not of the one text, so
+  nothing could tell it of them. The owner can make them public again.
 - **Its links become the kept one's.** What grew from it grows from the kept one. Its Cross-links and Bridges move over.
   Where it hung from is joined to the kept one by a Cross-link, "also leads to", as when a Related Topic turns out to be
   on the map. A link that would say twice that two are joined, or join the kept one to itself, goes. So does a Related
