@@ -12,8 +12,9 @@ const unique = () => `x${Date.now().toString(36)}`;
 async function openYou(page: Page) {
   await page.goto("/");
   await page.locator(".masthead").getByRole("button", { name: "Menu" }).click();
-  await page.getByRole("button", { name: "You", exact: true }).click();
-  return page.getByRole("dialog", { name: "You" });
+  await page.getByRole("link", { name: "You", exact: true }).click();
+  await expect(page).toHaveURL("/you");
+  return page.getByRole("main");
 }
 
 test("an agent token is made in You, shown once with the command to connect, works on /mcp, and is revoked", async ({
@@ -54,7 +55,10 @@ test("an agent token is made in You, shown once with the command to connect, wor
   expect(listed.status()).toBe(200);
   expect(await listed.text()).toContain("list_journeys");
 
-  await row.getByRole("button", { name: "Revoke" }).click();
+  await row.getByRole("button", { name: "Revoke…" }).click();
+  await row.getByRole("button", { name: "Keep" }).click();
+  await expect(row.getByRole("button", { name: "Revoke…" })).toBeFocused();
+  await row.getByRole("button", { name: "Revoke…" }).click();
   await row
     .getByRole("group", { name: `Revoke ${name}` })
     .getByRole("button", { name: "Revoke" })
@@ -231,7 +235,10 @@ test("an open journey shows what an agent adds without a reload, and exports for
     timeout: 20_000,
   });
 
-  await page.locator(".masthead").getByRole("button", { name: "Menu" }).click();
+  await page
+    .locator(".masthead")
+    .getByRole("button", { name: "Journey", exact: true })
+    .click();
   const download = page.waitForEvent("download");
   await page
     .locator(".masthead")

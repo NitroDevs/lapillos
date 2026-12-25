@@ -3,13 +3,17 @@ import { expect, test, type Page } from "@playwright/test";
 
 // The backup an admin downloads from the running app. With no sign-in, the one owner is the admin.
 
-async function openBackup(page: Page) {
-  await page.goto("/");
+async function openBackup(
+  page: Page,
+  from: "a fresh page" | "here" = "a fresh page",
+) {
+  if (from !== "here") await page.goto("/");
   await page.locator(".masthead").getByRole("button", { name: "Menu" }).click();
   await page
-    .getByRole("button", { name: "Database backup", exact: true })
+    .getByRole("link", { name: "Database backup", exact: true })
     .click();
-  return page.getByRole("dialog", { name: "Database backup" });
+  await expect(page).toHaveURL("/backup");
+  return page.getByRole("main");
 }
 
 test("an admin downloads a backup of the whole database, told it holds private journeys", async ({
@@ -35,7 +39,7 @@ test("an admin downloads a backup of the whole database, told it holds private j
   );
 });
 
-test("a backup that can't be made says why in the dialog", async ({ page }) => {
+test("a backup that can't be made says why on the page", async ({ page }) => {
   const message =
     "Lapillos couldn't make a backup. A backup needs free disk space about the size of the database: check the disk, then try again. The server's log says why.";
   await page.route("**/api/admin/database/backup", (route) =>
@@ -69,13 +73,16 @@ const preview = {
 };
 
 /** Has the server take any file as a good backup, without a real one being put back. */
-async function chooseBackup(page: Page) {
+async function chooseBackup(
+  page: Page,
+  from: "a fresh page" | "here" = "a fresh page",
+) {
   await page.route("**/api/admin/database/restore", (route) =>
     route.fulfill({
       json: route.request().method() === "POST" ? preview : [],
     }),
   );
-  const backup = await openBackup(page);
+  const backup = await openBackup(page, from);
   await backup.getByLabel("Backup to put back").setInputFiles({
     name: "lapillos.tar",
     mimeType: "application/x-tar",
@@ -102,8 +109,9 @@ test("a backup not wanted after all is dropped from the server", async ({
   ).toBeVisible();
   await expect.poll(() => dropped).toEqual(["DELETE"]);
 
+  // Leaving the page drops it too.
   await chooseBackup(page);
-  await page.keyboard.press("Escape");
+  await page.goBack();
   await expect.poll(() => dropped).toEqual(["DELETE", "DELETE"]);
 });
 
@@ -157,7 +165,9 @@ test("when the server doesn't say how a restore went, the old page can't be used
   await expect(page).toHaveURL("/");
   await expect(backup.getByText(/Putting the backup back/)).toBeVisible();
   // Some browsers close a dialog on a second Escape without asking.
-  await backup.evaluate((dialog: HTMLDialogElement) => dialog.close());
+  await page
+    .getByRole("dialog")
+    .evaluate((dialog: HTMLDialogElement) => dialog.close());
   await expect(backup.getByText(/Putting the backup back/)).toBeVisible();
   await expect(async () => {
     await page.clock.fastForward(130_000);
@@ -166,10 +176,67 @@ test("when the server doesn't say how a restore went, the old page can't be used
     ).toBeVisible({ timeout: 500 });
   }).toPass();
   await page.keyboard.press("Escape");
-  await expect(backup).toBeVisible();
+  await expect(page.getByRole("dialog")).toBeVisible();
   await expect(
-    backup.getByRole("button", { name: "Close dialog" }),
+    page.getByRole("dialog").getByRole("button", { name: /close/i }),
   ).toHaveCount(0);
+});
+
+test("an import that finishes late doesn't take away the page putting a backup back", async ({
+  page,
+}) => {
+  let answer = () => {};
+  const waiting = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/journeys/import", async (route) => {
+    await waiting;
+    await route.fulfill({ json: { id: "another", concepts: [] } });
+  });
+  await page.route(`**/api/admin/database/restore/${preview.id}`, (route) =>
+    route.abort(),
+  );
+  await page.goto("/journeys");
+  await page.getByLabel("Import journey").setInputFiles({
+    name: "journey.json",
+    mimeType: "application/json",
+    buffer: Buffer.from("{}"),
+  });
+  const backup = await chooseBackup(page, "here");
+  await backup.getByRole("button", { name: "Put this backup back" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  const imported = page.waitForResponse("**/api/journeys/import");
+  answer();
+  await (await imported).finished();
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL("/backup");
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
+
+test("a journey that starts late doesn't take away the page putting a backup back", async ({
+  page,
+}) => {
+  let answer = () => {};
+  const waiting = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/journeys", async (route) => {
+    if (route.request().method() === "POST") await waiting;
+    await route.continue();
+  });
+  await page.route(`**/api/admin/database/restore/${preview.id}`, (route) =>
+    route.abort(),
+  );
+  await page.goto("/");
+  await page.getByLabel("What are you curious about?").fill("Ignimbrite");
+  await page.getByRole("button", { name: "Explore", exact: true }).click();
+  const backup = await chooseBackup(page, "here");
+  await backup.getByRole("button", { name: "Put this backup back" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  const started = page.waitForResponse(
+    (r) => r.request().method() === "POST" && r.url().endsWith("/api/journeys"),
+  );
+  answer();
+  await (await started).finished();
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL("/backup");
+  await expect(page.getByRole("dialog")).toBeVisible();
 });
 
 test("someone who is no longer an admin is told so, and nothing has changed", async ({
@@ -186,8 +253,7 @@ test("someone who is no longer an admin is told so, and nothing has changed", as
   await expect(backup.getByRole("alert")).toHaveText(
     "Only an admin can do that.",
   );
-  await backup.getByRole("button", { name: "Close dialog" }).click();
-  await expect(backup).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("a backup is checked, put back, and undone, all in the app", async ({

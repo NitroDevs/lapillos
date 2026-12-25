@@ -1,9 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { follow } from "./address";
 
 /** One choice in a menu: an action, or a file to download. */
 export interface MenuItem {
   label: string;
   onSelect?: () => void;
+  /** The address of what onSelect goes to in the app, so that it can be opened in a new tab too. */
+  to?: string;
   /** A download, in place of an action. */
   download?: string;
   /** A page elsewhere, opened in a new tab, in place of an action. */
@@ -13,10 +16,10 @@ export interface MenuItem {
   note?: string;
   /** Starts a new group, with a line above it. */
   apart?: boolean;
+  /** What that group is called. */
+  heading?: string;
   danger?: boolean;
   disabled?: boolean;
-  /** Offered to admins only, as the server refuses it to readers. */
-  adminOnly?: boolean;
 }
 
 interface Props {
@@ -78,6 +81,11 @@ export function Menu({ label, className, items, onOpen, children }: Props) {
     };
   }, [open]);
 
+  /** What was chosen is hidden with the menu, and would drop the focus. What it opens may take it from there. */
+  const close = () => {
+    setOpen(false);
+    button.current?.focus();
+  };
   return (
     <div
       className={className}
@@ -104,13 +112,24 @@ export function Menu({ label, className, items, onOpen, children }: Props) {
       <ul id={id} className="menu-list" hidden={!open} aria-label={label}>
         {items.map((item) => (
           <li key={item.label} className={item.apart ? "apart" : undefined}>
-            {item.href ? (
+            {item.heading && <h2>{item.heading}</h2>}
+            {item.to ? (
+              <a
+                href={item.to}
+                onClick={(e) => {
+                  close();
+                  follow(e, () => item.onSelect?.());
+                }}
+              >
+                {item.label}
+              </a>
+            ) : item.href ? (
               <a
                 href={item.href}
                 target="_blank"
                 rel="noopener noreferrer"
                 data-tip={item.title}
-                onClick={() => setOpen(false)}
+                onClick={close}
               >
                 {item.label}
               </a>
@@ -119,7 +138,7 @@ export function Menu({ label, className, items, onOpen, children }: Props) {
                 href={item.download}
                 download
                 data-tip={item.title}
-                onClick={() => setOpen(false)}
+                onClick={close}
               >
                 {item.label}
               </a>
@@ -129,9 +148,7 @@ export function Menu({ label, className, items, onOpen, children }: Props) {
                 data-tip={item.title}
                 disabled={item.disabled}
                 onClick={() => {
-                  setOpen(false);
-                  // Hidden with the menu, it would drop the focus. What it opens may take it from there.
-                  button.current?.focus();
+                  close();
                   item.onSelect?.();
                 }}
               >
@@ -145,3 +162,12 @@ export function Menu({ label, className, items, onOpen, children }: Props) {
     </div>
   );
 }
+
+/** Three dots, for a menu of what else can be done with one thing. */
+export const Dots = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <circle cx="3" cy="8" r="1.5" />
+    <circle cx="8" cy="8" r="1.5" />
+    <circle cx="13" cy="8" r="1.5" />
+  </svg>
+);

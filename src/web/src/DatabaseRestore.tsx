@@ -12,6 +12,7 @@ import {
   type ReplacedDatabase,
   type RestorePreview,
 } from "./ai";
+import { holdPage } from "./address";
 
 const messageOf = (error: unknown) =>
   error instanceof ConceptError ? error.message : "Something went wrong.";
@@ -47,19 +48,16 @@ type Step =
 
 /**
  * Puts a backup back in the place of the whole database: chosen, checked by the server, and only then confirmed. The
- * database it replaces is kept, and is put back the same way.
+ * database it replaces is kept, and is put back the same way. From then on a dialog with no way out covers the page, as
+ * nothing on it is of use until the server has started again.
  */
-export function DatabaseRestore({
-  onBusy,
-}: {
-  /** While the server starts again, the dialog has to stay. */
-  onBusy: (busy: boolean) => void;
-}) {
+export function DatabaseRestore() {
   const [step, setStep] = useState<Step>({ name: "choose" });
   const [error, setError] = useState<string | null>(null);
   const [replaced, setReplaced] = useState<ReplacedDatabase[]>([]);
   const stop = useRef<AbortController | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
   /** The backup checked and not confirmed, which takes room on the server until it is dropped. */
   const waiting = useRef<string | null>(null);
   const discard = () => {
@@ -81,15 +79,9 @@ export function DatabaseRestore({
     step.name === "restoring" || step.name === "unsure" || step.name === "done";
   useEffect(() => {
     if (!left) return;
+    dialog.current?.showModal();
     // Back would show a page from the database being replaced, and take this dialog with it.
-    const address = window.location.href;
-    const stay = (e: PopStateEvent) => {
-      e.stopImmediatePropagation();
-      history.pushState(null, "", address);
-    };
-    window.addEventListener("popstate", stay, { capture: true });
-    return () =>
-      window.removeEventListener("popstate", stay, { capture: true });
+    return holdPage();
   }, [left]);
 
   const check = async (
@@ -114,13 +106,11 @@ export function DatabaseRestore({
   const restore = async (preview: RestorePreview) => {
     setError(null);
     setStep({ name: "restoring" });
-    onBusy(true);
     waiting.current = null;
     // Only when nothing has changed for certain is the rest of the page of use again.
     const unchanged = (why: string) => {
       setError(why);
       setStep({ name: "choose" });
-      onBusy(false);
     };
     try {
       await restoreBackup(preview.id, AbortSignal.timeout(CONFIRM_WITHIN));
@@ -150,12 +140,12 @@ export function DatabaseRestore({
   };
 
   return (
-    <section className="database-restore" aria-labelledby="restore-title">
-      <h3 id="restore-title">Put a backup back</h3>
+    <section className="sheet" aria-labelledby="restore-title">
+      <h2 id="restore-title">Put a backup back</h2>
       {error && <p role="alert">{error}</p>}
       {step.name === "choose" && (
         <>
-          <p className="models-note">
+          <p className="hint">
             Choose a backup downloaded here, or a copy of the database. Lapillos
             checks it and shows what is in it before anything changes.
           </p>
@@ -171,22 +161,20 @@ export function DatabaseRestore({
               if (chosen) void check((signal) => checkBackup(chosen, signal));
             }}
           />
-          <div className="models-actions">
-            <button className="quiet" onClick={() => file.current?.click()}>
-              Choose a backup…
-            </button>
-          </div>
+          <button className="button" onClick={() => file.current?.click()}>
+            Choose a backup…
+          </button>
           {replaced.length > 0 && (
             <>
-              <p className="models-note">
+              <p className="hint">
                 Kept from before a backup was put back, to undo it:
               </p>
-              <ul>
+              <ul className="rows">
                 {replaced.map((r) => (
                   <li key={r.name}>
                     <span>The database replaced {at(r.at)}</span>
                     <button
-                      className="quiet"
+                      className="button small"
                       aria-label={`Put it back… The database replaced ${at(r.at, "medium")}`}
                       onClick={() =>
                         void check((signal) =>
@@ -204,7 +192,7 @@ export function DatabaseRestore({
         </>
       )}
       {step.name === "checking" && (
-        <p className="models-note" role="status">
+        <p className="hint" role="status">
           Sending and checking the backup…
         </p>
       )}
@@ -224,7 +212,7 @@ export function DatabaseRestore({
             there. The database in use now is kept, so you can undo this here.
           </p>
           {step.preview.filesMissing > 0 && (
-            <p className="models-warning">
+            <p className="hint warning">
               {step.preview.filesMissing} of its{" "}
               {counted(step.preview.files, "image or PDF", "images and PDFs")}{" "}
               {step.preview.filesMissing === 1 ? "is" : "are"} neither in the
@@ -232,12 +220,12 @@ export function DatabaseRestore({
             </p>
           )}
           {!step.preview.staysAdmin && (
-            <p className="models-warning">
+            <p className="hint warning">
               You aren't an admin in this backup. Afterwards only an admin it
               names can undo this.
             </p>
           )}
-          <p className="models-note">
+          <p className="hint">
             Lapillos starts again, which takes a few seconds. Text being written
             is lost
             {step.preview.signsOut &&
@@ -246,7 +234,13 @@ export function DatabaseRestore({
           </p>
           <div className="models-actions">
             <button
-              className="quiet"
+              className="button destroy"
+              onClick={() => void restore(step.preview)}
+            >
+              Put this backup back
+            </button>
+            <button
+              className="button"
               onClick={() => {
                 discard();
                 setStep({ name: "choose" });
@@ -254,50 +248,50 @@ export function DatabaseRestore({
             >
               Cancel
             </button>
-            <button
-              className="primary"
-              onClick={() => void restore(step.preview)}
-            >
-              Put this backup back
-            </button>
           </div>
         </>
       )}
-      {step.name === "restoring" && (
-        <p className="models-note" role="status">
-          Putting the backup back. Lapillos is starting again…
-        </p>
-      )}
-      {step.name === "unsure" && (
-        <>
-          <p role="alert">
-            Lapillos hasn’t said whether the backup is in place, and it may
-            still be starting. Look at the server’s log, then load the page
-            again to see what is there.
-          </p>
-          <div className="models-actions">
-            <button
-              className="primary"
-              onClick={() => window.location.assign("/")}
-            >
-              Load the page again
-            </button>
-          </div>
-        </>
-      )}
-      {step.name === "done" && (
-        <>
-          <p role="status">The backup is in place.</p>
-          <div className="models-actions">
-            {/* Loaded afresh, as nothing on the page is from this database. */}
-            <button
-              className="primary"
-              onClick={() => window.location.assign("/")}
-            >
-              Open Lapillos
-            </button>
-          </div>
-        </>
+      {left && (
+        <dialog
+          ref={dialog}
+          className="dialog"
+          aria-labelledby="restoring-title"
+          onCancel={(e) => e.preventDefault()}
+          // Escape pressed again closes it in some browsers, whatever onCancel says.
+          onClose={() => dialog.current?.showModal()}
+        >
+          <h2 id="restoring-title">Putting the backup back</h2>
+          {step.name === "restoring" && (
+            <p role="status">Lapillos is starting again…</p>
+          )}
+          {step.name === "unsure" && (
+            <>
+              <p role="alert">
+                Lapillos hasn’t said whether the backup is in place, and it may
+                still be starting. Look at the server’s log, then load the page
+                again to see what is there.
+              </p>
+              <button
+                className="button primary"
+                onClick={() => window.location.assign("/")}
+              >
+                Load the page again
+              </button>
+            </>
+          )}
+          {step.name === "done" && (
+            <>
+              <p role="status">The backup is in place.</p>
+              {/* Loaded afresh, as nothing on the page is from this database. */}
+              <button
+                className="button primary"
+                onClick={() => window.location.assign("/")}
+              >
+                Open Lapillos
+              </button>
+            </>
+          )}
+        </dialog>
       )}
     </section>
   );

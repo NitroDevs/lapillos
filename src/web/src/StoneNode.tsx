@@ -1,7 +1,7 @@
 import { CompletedSection, SectionCode } from "./Diagram";
 import { JourneyAssets } from "./JourneyAssets";
 import { LinkedPages } from "./LinkedPages";
-import { Menu, type MenuItem } from "./Menu";
+import { Dots, Menu, type MenuItem } from "./Menu";
 import { PdfChoice } from "./PdfChoice";
 import { CloseButton } from "./CloseButton";
 import {
@@ -983,11 +983,7 @@ function TopicMenu({ concept }: { concept: Concept }) {
   if (!items.length) return null;
   return (
     <Menu label="More for this Concept" className="topic-menu" items={items}>
-      <svg viewBox="0 0 16 16" aria-hidden="true">
-        <circle cx="3" cy="8" r="1.5" />
-        <circle cx="8" cy="8" r="1.5" />
-        <circle cx="13" cy="8" r="1.5" />
-      </svg>
+      <Dots />
     </Menu>
   );
 }

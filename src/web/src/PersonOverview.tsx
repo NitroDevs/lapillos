@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ConceptError,
   fetchPersonOverview,
   type PersonOverviewView as View,
 } from "./ai";
-import { CloseButton } from "./CloseButton";
+import { PageHead } from "./PageHead";
 import { ByKind, ByModel, Total } from "./Costs";
 import { ReadingDays } from "./Overview";
 import { wordsFor } from "./citations";
@@ -13,12 +13,11 @@ import { priced, unpricedNote, type CostView } from "./spending";
 
 type Journey = View["journeys"][number];
 
-export function PersonOverview({ onClose }: { onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+/** The page of every journey the reader has, and how they have read them. */
+export function PersonOverview() {
   const [view, setView] = useState<View | null>(null);
   const [problem, setProblem] = useState("");
   useEffect(() => {
-    dialog.current?.showModal();
     let gone = false;
     fetchPersonOverview().then(
       (v) => !gone && setView(v),
@@ -33,24 +32,20 @@ export function PersonOverview({ onClose }: { onClose: () => void }) {
     };
   }, []);
   return (
-    <dialog
-      ref={dialog}
-      className="models costs overview person-overview"
-      aria-labelledby="person-title"
-      onCancel={onClose}
-    >
-      <header className="dialog-heading">
-        <h2 id="person-title">Overview</h2>
-        <CloseButton onClose={onClose} />
-      </header>
-      {problem ? (
-        <p role="alert">{problem}</p>
-      ) : view ? (
-        <Report view={view} />
-      ) : (
-        <p role="status">Looking…</p>
-      )}
-    </dialog>
+    <>
+      <PageHead title="Overview">
+        All your journeys together, and how you have read them.
+      </PageHead>
+      <div className="sheet costs overview person-overview">
+        {problem ? (
+          <p role="alert">{problem}</p>
+        ) : view ? (
+          <Report view={view} />
+        ) : (
+          <p role="status">Loading…</p>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -163,7 +158,7 @@ function Report({ view }: { view: View }) {
       </div>
       {journeys.length > 0 && (
         <section>
-          <h3>What you explore</h3>
+          <h2>What you explore</h2>
           <div className="overview-pictures">
             <Groups
               title="By subject"
@@ -193,7 +188,7 @@ function Report({ view }: { view: View }) {
       <JourneyCosts journeys={journeys} />
       {shared.length > 0 && (
         <section>
-          <h3>Shared with you</h3>
+          <h2>Shared with you</h2>
           <table>
             <tbody>
               {shared.map((j) => (
@@ -215,7 +210,7 @@ function Report({ view }: { view: View }) {
         </section>
       )}
       <section>
-        <h3>Your requests</h3>
+        <h2>Your requests</h2>
         <p>
           Estimated costs across all journeys. Interrupted calls may be missing.
         </p>
@@ -387,7 +382,7 @@ function JourneyCosts({ journeys }: { journeys: Journey[] }) {
     });
   return (
     <section>
-      <h3>Most expensive journeys</h3>
+      <h2>Most expensive journeys</h2>
       <table>
         <caption>Everyone’s requests, all time</caption>
         <tbody>

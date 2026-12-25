@@ -1,6 +1,5 @@
-import { PersonOverview } from "./PersonOverview";
 import { useEffect, useRef, useState } from "react";
-import { addressOf, follow } from "./address";
+import { addressOf, follow, goTo } from "./address";
 import {
   archiveJourney,
   ConceptError,
@@ -17,9 +16,8 @@ import {
 import { DeleteJourney } from "./DeleteJourney";
 import { Shelves } from "./JourneyShelf";
 import { Masthead } from "./Masthead";
-import { Costs } from "./Costs";
 import { Overview } from "./Overview";
-import { Models } from "./Models";
+
 import {
   AGES,
   ago,
@@ -86,9 +84,7 @@ export function Library({
   };
   const [layout, setLayout] = useState(keptLayout);
   const [importing, setImporting] = useState(false);
-  const [choosingModel, setChoosingModel] = useState(false);
-  const [personOverview, setPersonOverview] = useState(false);
-  const [showingCosts, setShowingCosts] = useState(false);
+
   const [importError, setImportError] = useState<string | null>(null);
   /** A journey imported without some of its files, and their titles, to say so before it is opened. */
   const [leftOut, setLeftOut] = useState<{
@@ -135,23 +131,7 @@ export function Library({
       inert={leaving}
     >
       {/* Leaving, the map's own is already in its place. */}
-      {!leaving && (
-        <Masthead
-          onHome={onHome}
-          items={[
-            { label: "New journey", onSelect: onNew },
-            {
-              label: "AI models",
-              onSelect: () => setChoosingModel(true),
-              adminOnly: true,
-            },
-            {
-              label: "Costs",
-              onSelect: () => setShowingCosts(true),
-            },
-          ]}
-        />
-      )}
+      {!leaving && <Masthead onHome={onHome} />}
       <header>
         <h1>
           {view.whose === "shared"
@@ -173,12 +153,13 @@ export function Library({
           aria-label="Search your journeys and those shared with you"
           autoComplete="off"
         />
-        <button
+        <a
           className="open-overview"
-          onClick={() => setPersonOverview(true)}
+          href="/overview"
+          onClick={(e) => follow(e, () => goTo("/overview"))}
         >
           Overview
-        </button>
+        </a>
         <label className="import" aria-disabled={importing || undefined}>
           {importing ? "Importing…" : "Import journey"}
           <input
@@ -383,11 +364,7 @@ export function Library({
           onCancel={() => setDeleting(null)}
         />
       )}
-      {choosingModel && <Models onClose={() => setChoosingModel(false)} />}
-      {personOverview && (
-        <PersonOverview onClose={() => setPersonOverview(false)} />
-      )}
-      {showingCosts && <Costs onClose={() => setShowingCosts(false)} />}
+
       {overviewOf && (
         <Overview
           journeyId={overviewOf.id}
