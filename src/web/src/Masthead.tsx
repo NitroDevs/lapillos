@@ -1,4 +1,5 @@
 import { PersonOverview } from "./PersonOverview";
+import { releaseLink } from "./release";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { DatabaseBackup } from "./DatabaseBackup";
@@ -12,6 +13,8 @@ export interface MenuItem {
   onSelect?: () => void;
   /** A download, in place of an action. */
   download?: string;
+  /** A page elsewhere, opened in a new tab, in place of an action. */
+  href?: string;
   title?: string;
   /** What to know before choosing it, shown under it. */
   note?: string;
@@ -68,6 +71,7 @@ export function Masthead({ onHome, items, onMenu, note, children }: Props) {
     ...(signedIn?.status.mode === "links"
       ? [{ label: "Sign out", onSelect: () => void signOutHere() }]
       : []),
+    releaseLink(import.meta.env.RELEASE),
   ];
   return (
     // A div, so that styles for the library's list of subjects, a nav, leave it alone.
@@ -159,7 +163,17 @@ function Menu({ items, onOpen }: { items: MenuItem[]; onOpen?: () => void }) {
       <ul id={id} hidden={!open} aria-label="Menu">
         {items.map((item) => (
           <li key={item.label}>
-            {item.download ? (
+            {item.href ? (
+              <a
+                href={item.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={item.title}
+                onClick={() => setOpen(false)}
+              >
+                {item.label}
+              </a>
+            ) : item.download ? (
               <a
                 href={item.download}
                 download

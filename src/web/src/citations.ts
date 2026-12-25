@@ -36,14 +36,36 @@ export const pageLink = (url: string | null | undefined) =>
     ? url
     : null;
 
-/** Where a Passage leads, if anywhere. */
-export const linkOf = (p: PassageView) =>
-  sourceIdOf(p) === "pages"
-    ? pageLink(p.articleUrl)
-    : (safeLink(p.revisionUrl) ?? safeLink(p.articleUrl));
+/** The page of a PDF kept with a journey that a Passage is on. Null where the server doesn’t say which PDF. */
+export const pdfLink = (journeyId: string, p: PassageView) =>
+  p.assetId
+    ? `/api/journeys/${encodeURIComponent(journeyId)}/assets/${encodeURIComponent(p.assetId)}/file${p.page ? `#page=${p.page}` : ""}`
+    : null;
+
+/** Where a Passage leads, if anywhere. One from a PDF needs the journey that keeps it. */
+export const linkOf = (p: PassageView, journeyId?: string) =>
+  isFromPdf(p)
+    ? journeyId
+      ? pdfLink(journeyId, p)
+      : null
+    : sourceIdOf(p) === "pages"
+      ? pageLink(p.articleUrl)
+      : (safeLink(p.revisionUrl) ?? safeLink(p.articleUrl));
 
 export const isFromZotero = (passage: PassageView) =>
   passage.source === "Zotero";
+/** From a PDF kept with the journey. */
+export const isFromPdf = (passage: PassageView) =>
+  passage.sourceId === "documents";
+
+/**
+ * Personal text written from the journey’s PDFs, which only its owner may make topics from: a topic’s name, taken from
+ * the text, shows on the map to everyone.
+ */
+export const isPersonalFromPdf = (s: SectionView) =>
+  s.visibility === "personal" &&
+  (s.passages.some(isFromPdf) ||
+    !!s.sources?.some((x) => x.sourceId === "documents"));
 
 /**
  * What to add to each Section's numbers, so that they run on through a Concept. The server numbers each Section's
@@ -83,9 +105,11 @@ const BY_ADDRESS = new Set(["pages", "films-tv"]);
 const keyOf = (p: PassageView) =>
   isFromZotero(p)
     ? `zotero ${p.citationKey ?? p.reference ?? ""} ${p.title}`
-    : BY_ADDRESS.has(sourceIdOf(p)) && p.articleUrl
-      ? `${sourceIdOf(p)} ${withoutRevision(p.articleUrl)}`
-      : `${sourceIdOf(p)} ${p.reference ?? ""} ${p.title}`;
+    : p.assetId
+      ? `documents ${p.assetId}`
+      : BY_ADDRESS.has(sourceIdOf(p)) && p.articleUrl
+        ? `${sourceIdOf(p)} ${withoutRevision(p.articleUrl)}`
+        : `${sourceIdOf(p)} ${p.reference ?? ""} ${p.title}`;
 
 /** Everything a Concept cites, by article, in the order first cited. A Passage two Sections cite is listed once. */
 export function citedArticles(sections: SectionView[]): CitedArticle[] {
@@ -261,6 +285,13 @@ const SOURCE_WORDS: Record<string, SourceWords> = {
     one: "title",
     many: "titles",
   },
+  documents: {
+    name: "PDFs kept with this journey",
+    subject: "PDFs kept with this journey",
+    drawOn: "its PDFs",
+    one: "PDF",
+    many: "PDFs",
+  },
   "films-tv": {
     name: "films and TV data",
     subject: "Films and TV data",
@@ -276,9 +307,11 @@ export const openLabel = (sourceId: string, url?: string | null) =>
     ? "Open in Plex"
     : sourceId === "pages"
       ? "Open the page"
-      : sourceId === "films-tv"
-        ? `Open on ${url?.startsWith("https://www.tvmaze.com/") ? "TVmaze" : "Wikidata"}`
-        : `Open on ${wordsFor(sourceId).subject}`;
+      : sourceId === "documents"
+        ? "Open the PDF at this page"
+        : sourceId === "films-tv"
+          ? `Open on ${url?.startsWith("https://www.tvmaze.com/") ? "TVmaze" : "Wikidata"}`
+          : `Open on ${wordsFor(sourceId).subject}`;
 
 /** A Record's `Label: value` lines, as a small table, with its Summary apart, as ordinary text below. */
 export function recordOf(text: string): {
