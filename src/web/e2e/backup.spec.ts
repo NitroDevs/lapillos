@@ -156,6 +156,9 @@ test("when the server doesn't say how a restore went, the old page can't be used
   await leave();
   await expect(page).toHaveURL("/");
   await expect(backup.getByText(/Putting the backup back/)).toBeVisible();
+  // Some browsers close a dialog on a second Escape without asking.
+  await backup.evaluate((dialog: HTMLDialogElement) => dialog.close());
+  await expect(backup.getByText(/Putting the backup back/)).toBeVisible();
   await expect(async () => {
     await page.clock.fastForward(130_000);
     await expect(
@@ -167,6 +170,24 @@ test("when the server doesn't say how a restore went, the old page can't be used
   await expect(
     backup.getByRole("button", { name: "Close dialog" }),
   ).toHaveCount(0);
+});
+
+test("someone who is no longer an admin is told so, and nothing has changed", async ({
+  page,
+}) => {
+  await page.route(`**/api/admin/database/restore/${preview.id}`, (route) =>
+    route.fulfill({
+      status: 403,
+      json: { code: "adminOnly", message: "Only an admin can do that." },
+    }),
+  );
+  const backup = await chooseBackup(page);
+  await backup.getByRole("button", { name: "Put this backup back" }).click();
+  await expect(backup.getByRole("alert")).toHaveText(
+    "Only an admin can do that.",
+  );
+  await backup.getByRole("button", { name: "Close dialog" }).click();
+  await expect(backup).toHaveCount(0);
 });
 
 test("a backup is checked, put back, and undone, all in the app", async ({

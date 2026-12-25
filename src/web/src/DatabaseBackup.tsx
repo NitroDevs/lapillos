@@ -59,6 +59,11 @@ export function DatabaseBackup({ onClose }: { onClose: () => void }) {
         e.preventDefault();
         if (!restoring) onClose();
       }}
+      onClose={() => {
+        // Escape pressed again closes it in some browsers, whatever onCancel says.
+        if (restoring) dialog.current?.showModal();
+        else onClose();
+      }}
     >
       <header className="dialog-heading">
         <h2 id="database-backup-title">Database backup</h2>
