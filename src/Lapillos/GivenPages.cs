@@ -357,7 +357,7 @@ public static class LinkedPageEndpoints
                 given.Adding.Release();
             }
         })
-            .RequireJourney(JourneyAccess.Edit).LimitWriting();
+            .RequireJourney(JourneyAccess.Edit).LimitWriting(spends: false);
 
         pages.MapDelete("/{pageId:int}", async (Guid id, string conceptId, int pageId, LapillosDb db, CancellationToken ct) =>
         {
