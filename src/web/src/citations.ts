@@ -30,6 +30,18 @@ export const safeLink = (url: string | null | undefined) =>
     ? url
     : null;
 
+/** The link to a page a reader gave, on any site, as the server checked it: https, with no user name or port. */
+export const pageLink = (url: string | null | undefined) =>
+  url && /^https:\/\/[^\s/@:?#]+\.[^\s/@:?#]+[/?][^\s]*$/.test(url)
+    ? url
+    : null;
+
+/** Where a Passage leads, if anywhere. */
+export const linkOf = (p: PassageView) =>
+  sourceIdOf(p) === "pages"
+    ? pageLink(p.articleUrl)
+    : (safeLink(p.revisionUrl) ?? safeLink(p.articleUrl));
+
 export const isFromZotero = (passage: PassageView) =>
   passage.source === "Zotero";
 
@@ -62,7 +74,9 @@ export interface CitedArticle {
 const keyOf = (p: PassageView) =>
   isFromZotero(p)
     ? `zotero ${p.citationKey ?? p.reference ?? ""} ${p.title}`
-    : `${sourceIdOf(p)} ${p.reference ?? ""} ${p.title}`;
+    : sourceIdOf(p) === "pages" && p.articleUrl
+      ? `pages ${p.articleUrl}`
+      : `${sourceIdOf(p)} ${p.reference ?? ""} ${p.title}`;
 
 /** Everything a Concept cites, by article, in the order first cited. A Passage two Sections cite is listed once. */
 export function citedArticles(sections: SectionView[]): CitedArticle[] {
@@ -78,7 +92,10 @@ export function citedArticles(sections: SectionView[]): CitedArticle[] {
             key,
             source: passage.source ?? "Wikipedia",
             title: passage.title,
-            url: safeLink(passage.articleUrl),
+            url:
+              sourceIdOf(passage) === "pages"
+                ? pageLink(passage.articleUrl)
+                : safeLink(passage.articleUrl),
             reference: passage.reference ?? null,
             citationKey: passage.citationKey ?? null,
             passages: [],
@@ -221,6 +238,13 @@ const SOURCE_WORDS: Record<string, SourceWords> = {
     one: "document",
     many: "documents",
   },
+  pages: {
+    name: "pages you gave",
+    subject: "The pages you gave",
+    drawOn: "pages you gave",
+    one: "page",
+    many: "pages",
+  },
   plex: {
     name: "your Plex library",
     subject: "Your Plex library",
@@ -234,7 +258,9 @@ const SOURCE_WORDS: Record<string, SourceWords> = {
 export const openLabel = (sourceId: string) =>
   sourceId === "plex"
     ? "Open in Plex"
-    : `Open on ${wordsFor(sourceId).subject}`;
+    : sourceId === "pages"
+      ? "Open the page"
+      : `Open on ${wordsFor(sourceId).subject}`;
 
 /** A Record's `Label: value` lines, as a small table, with its Summary apart, as ordinary text below. */
 export function recordOf(text: string): {

@@ -1115,6 +1115,22 @@ button:disabled {
   stroke-linecap: round;
 }
 
+/* Set by the map when it has little room beside the card, which is then narrower: less of it goes to margins. */
+[data-narrow] {
+  .card > header {
+    padding: 28px 20px 12px 34px;
+  }
+  .card h1 {
+    font-size: 28px;
+  }
+  .text {
+    padding-inline: 34px;
+  }
+  .asks {
+    padding-inline: 34px;
+  }
+}
+
 .text {
   position: relative;
   flex: 1;
@@ -2740,6 +2756,15 @@ figure.picture img {
   width: 190px;
   height: 128px;
 }
+@media (max-width: 900px) {
+  .react-flow__minimap {
+    margin-right: 10px !important;
+  }
+  .react-flow__minimap-svg {
+    width: 130px;
+    height: 88px;
+  }
+}
 .mini-folded {
   fill: none;
 }
@@ -4236,6 +4261,43 @@ figure.picture img {
   margin: 4px 0 0;
   padding-left: 1.6em;
 }
+.pages-given,
+.linked-pages ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.pages-given {
+  font: 400 14px / 1.45 var(--sans);
+}
+.pages-given li,
+.linked-pages li {
+  overflow-wrap: anywhere;
+}
+.pages-given span,
+.linked-pages :is(span, small) {
+  color: var(--ink-soft);
+}
+.linked-pages {
+  margin: 16px 0;
+  font: 400 14px / 1.45 var(--sans);
+}
+.linked-pages h2 {
+  margin: 0;
+  font: 600 14px var(--sans);
+}
+.linked-pages li {
+  margin: 4px 0;
+}
+.linked-pages a {
+  color: var(--link);
+}
+.linked-pages li button {
+  margin-left: 8px;
+}
+:is(.pages-given, .linked-pages) [role="alert"] {
+  color: #9b2c1f;
+}
 .chat-explore {
   display: block;
   max-width: 100%;
@@ -4285,6 +4347,12 @@ figure.picture img {
 .canvas[data-chatting]
   :is(.toolbar, .keys, .site-menu, .react-flow__minimap, .bridge-bar) {
   margin-right: 400px;
+}
+/* The overview's own margin is marked important, as it stands over React Flow's. With less room it would cover the card. */
+@media (min-width: 1280px) {
+  .canvas[data-chatting] .react-flow__minimap {
+    margin-right: 410px !important;
+  }
 }
 /* On a phone the Chat covers the screen, as the open card does. */
 @media (max-width: 719px), (max-height: 499px) {
@@ -5249,6 +5317,10 @@ i.key-line.tree-cross {
 }
 .save-diagram button {
   padding: 0.25rem;
+}
+.save-diagram.saved {
+  clear: right;
+  margin: 0;
 }
 .save-diagram button:hover {
   text-decoration: underline;

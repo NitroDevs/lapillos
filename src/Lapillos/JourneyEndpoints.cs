@@ -91,10 +91,12 @@ public record JourneyView(
 /// <param name="BridgeId">The Bridge it is on: a stone the model put there, or the Loose topic at its end.</param>
 /// <param name="HopLabel">On a Bridge, what makes "its parent, this label, it" a sentence.</param>
 /// <param name="LooseTopicId">The Loose topic it is, at the end of its Bridge.</param>
+/// <param name="Pages">Web pages readers added to it. Empty when it has none, and always on a public link.</param>
 public record ConceptView(
     string Id, string Name, string Why, string? ParentId, ConceptOrigin Origin, int Side, int Tone, ExplorationStatus Status, string Summary, bool Opened, bool Writing,
     DateTime? ExploredAt, string? Reader = null, ConceptAnchor? Anchor = null, Guid? ReaderId = null,
-    IReadOnlyList<string>? OtherNames = null, Guid? BridgeId = null, string? HopLabel = null, Guid? LooseTopicId = null);
+    IReadOnlyList<string>? OtherNames = null, Guid? BridgeId = null, string? HopLabel = null, Guid? LooseTopicId = null,
+    IReadOnlyList<LinkedPageView>? Pages = null);
 public record CrossLinkView(string Id, string From, string To, string Label);
 /// <param name="Topic">The Concept it was made into, if it was.</param>
 /// <param name="Model">The model that wrote it, as its provider names it.</param>
@@ -277,7 +279,7 @@ public static class View
     public static ConceptView Of(Concept c) => new(
         Id(c), c.Name, c.Why, c.Parent is null ? null : Id(c.Parent), c.Origin, c.Side, c.Tone, c.Status, c.Summary, c.OpenedAt is not null, c.IsWriting,
         c.ExploredAt, c.Reader, c.Anchor, c.ReaderId, c.OtherNames.Count == 0 ? null : c.OtherNames, c.BridgeId, c.HopLabel,
-        c.LooseTopicId);
+        c.LooseTopicId, c.Pages.Count == 0 ? null : [.. c.Pages.Select(LinkedPageView.Of)]);
 
     public static CrossLinkView Of(CrossLink l) => new($"l{l.Id}", Id(l.From), Id(l.To), l.Label);
 
@@ -704,5 +706,5 @@ public static class JourneyEndpoints
     }
 
     /// <summary>0, which no Concept has, when it is not an id.</summary>
-    internal static int IdOf(string id) => id.StartsWith('c') && int.TryParse(id.AsSpan(1), out int number) ? number : 0;
+    internal static int IdOf(string? id) => id?.StartsWith('c') is true && int.TryParse(id.AsSpan(1), out int number) ? number : 0;
 }

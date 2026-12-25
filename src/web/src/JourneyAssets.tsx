@@ -119,6 +119,8 @@ export function JourneyAssets({
       className="models journey-assets"
       aria-labelledby="asset-heading"
       onCancel={(e) => {
+        // Closing the file picker with nothing chosen sends a cancel event up here from its field.
+        if (e.target !== e.currentTarget) return;
         e.preventDefault();
         if (!busy) onClose();
       }}
@@ -443,8 +445,16 @@ function SavedDiagram({
       )}
       {from && !isPublic && (
         <p className="asset-credit">
-          From <strong>{from.conceptName}</strong> · Version {from.version} ·{" "}
-          {new Date(from.writtenAt).toLocaleDateString()}
+          {item.origin === "Chat" ? (
+            <>
+              From a Chat about <strong>{from.conceptName}</strong>
+            </>
+          ) : (
+            <>
+              From <strong>{from.conceptName}</strong> · Version {from.version}
+            </>
+          )}{" "}
+          · {new Date(from.writtenAt).toLocaleDateString()}
           <br />
           Written by{" "}
           {[from.agent, from.provider, from.model].filter(Boolean).join(" · ")}

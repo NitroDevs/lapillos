@@ -1,4 +1,5 @@
 import { CompletedSection, SectionCode } from "./Diagram";
+import { LinkedPages } from "./LinkedPages";
 import { CloseButton } from "./CloseButton";
 import {
   createContext,
@@ -657,6 +658,9 @@ function CardFace({
               Show Assets
             </button>
             <JourneyLinks concept={concept} />
+            {!!concept.pages?.length && (
+              <LinkedPages conceptId={concept.id} pages={concept.pages} />
+            )}
             {articles.length > 0 && <SourceList articles={articles} />}
             <p className="source">{sourceLabel(sections)}</p>
             <p className="written">{writtenLabel(sections)}</p>

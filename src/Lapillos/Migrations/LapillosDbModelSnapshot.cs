@@ -16,7 +16,7 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220230150_Version34";
+    public override string LastMigrationId => "20261224230321_Version36";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -662,6 +662,45 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                 b.HasIndex("Sharing", "UpdatedAt");
 
                 b.ToTable("Journeys");
+            });
+
+        modelBuilder.Entity("Lapillos.LinkedPage", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("AddedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("ConceptId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid?>("PersonId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Reader")
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Url")
+                    .IsRequired()
+                    .HasMaxLength(1000)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("PersonId");
+
+                b.HasIndex("ConceptId", "Url")
+                    .IsUnique();
+
+                b.ToTable("LinkedPages");
             });
 
         modelBuilder.Entity("Lapillos.LooseTopic", b =>
@@ -1450,6 +1489,20 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("Lapillos.LinkedPage", b =>
+            {
+                b.HasOne("Lapillos.Concept", null)
+                    .WithMany("Pages")
+                    .HasForeignKey("ConceptId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Lapillos.Person", null)
+                    .WithMany()
+                    .HasForeignKey("PersonId")
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
         modelBuilder.Entity("Lapillos.LooseTopic", b =>
             {
                 b.HasOne("Lapillos.KnowledgeJourney", null)
@@ -1724,6 +1777,8 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
         modelBuilder.Entity("Lapillos.Concept", b =>
             {
                 b.Navigation("EarlierSections");
+
+                b.Navigation("Pages");
 
                 b.Navigation("Sections");
             });

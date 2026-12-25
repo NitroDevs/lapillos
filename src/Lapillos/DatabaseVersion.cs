@@ -8,6 +8,8 @@ using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
+using SQLitePCL;
+
 namespace Lapillos;
 
 /// <summary>
@@ -39,9 +41,11 @@ public static class DataVersion
     /// was found, in the database and in its file. Version 32 keeps each Person's choice to keep their Inline Diagrams as
     /// Diagram Assets as they write, in the database only. Version 33 keeps which Section each was carried from, unchanged,
     /// into a new Version, in the database only. Version 34 keeps PDFs as Document Assets, in the journey file only: the
-    /// database keeps them in the rows and folder it keeps images in.
+    /// database keeps them in the rows and folder it keeps images in. Version 35 keeps Diagrams from a Person's Chat as
+    /// Diagram Assets whose origin is <see cref="AssetOrigin.Chat"/>, in the database and in its file, in the tables of 34.
+    /// Version 36 keeps the web pages readers add to a Concept (<see cref="LinkedPage"/>), in the database and in its file.
     /// </summary>
-    public const int Current = 34;
+    public const int Current = 36;
 }
 
 /// <summary>Why the server can't use the database it found.</summary>
@@ -168,7 +172,7 @@ public sealed class DatabaseGate(
             }
             else if (found.Version == DataVersion.Current)
             {
-                // In use as it is.
+                // In use as it is, but for how SQLite writes to it, below.
             }
             else if (found.Version is { } version && upgrades.CanUpgrade(version))
             {
@@ -191,10 +195,45 @@ public sealed class DatabaseGate(
             {
                 await ReplaceAsync(found, when == WhenUnsupported.Rename, atStartup: true, ct);
             }
+
+            if (!IsHeld && !WritesAhead(file.Path))
+            {
+                await WriteAheadAsync(ct);
+            }
         }
         finally
         {
             FileLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Whether SQLite writes to the database through a <c>-wal</c> file beside it, so that reading it, for a backup too,
+    /// never holds up saving: bytes 18 and 19 of its header. EF Core sets this on the databases it makes, but a copy made
+    /// for a backup is without it.
+    /// </summary>
+    private static bool WritesAhead(string path)
+    {
+        byte[] header = new byte[20];
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return stream.ReadAtLeast(header, header.Length, throwOnEndOfStream: false) == header.Length && header[18] == 2 && header[19] == 2;
+    }
+
+    /// <summary>Has SQLite write through a <c>-wal</c> file from now on. The database works without, so a failure is only logged.</summary>
+    private async Task WriteAheadAsync(CancellationToken ct)
+    {
+        try
+        {
+            await using var connection = new SqliteConnection(
+                new SqliteConnectionStringBuilder { DataSource = file.Path, Mode = SqliteOpenMode.ReadWrite, Pooling = false }.ToString());
+            await connection.OpenAsync(ct);
+            await using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA journal_mode = WAL";
+            log.LogInformation("The database {File} now uses SQLite's journal mode {Mode}", FileName, await command.ExecuteScalarAsync(ct));
+        }
+        catch (SqliteException e)
+        {
+            log.LogWarning(e, "The database {File} couldn't be set to write ahead, so a long read may hold up saving", FileName);
         }
     }
 
@@ -287,8 +326,8 @@ public sealed class DatabaseGate(
     /// <summary>
     /// Reads the version of the database in the file from SQLite's header, without opening it: opening it, even only to
     /// read, can leave SQLite's <c>-wal</c> and <c>-shm</c> files beside it. The version is set only when a database is
-    /// made or upgraded, each time on a copy that is moved into place whole, so the header in the file is always up to
-    /// date with it.
+    /// made or upgraded, each time on a copy that is moved into place whole, so the header in the file is up to date with
+    /// it, but for what a <c>-wal</c> file still holds (<see cref="WithChanges"/>).
     /// </summary>
     public static DatabaseFound Inspect(string path)
     {
@@ -318,6 +357,30 @@ public sealed class DatabaseGate(
         // and the user version at 60, both big-endian.
         uint schemaCookie = BinaryPrimitives.ReadUInt32BigEndian(header.AsSpan(40));
         int version = BinaryPrimitives.ReadInt32BigEndian(header.AsSpan(60));
+        if (HasChanges(path))
+        {
+            try
+            {
+                (schemaCookie, version) = WithChanges(path, Versions);
+            }
+            catch (SqliteException e) when (e.SqliteErrorCode is raw.SQLITE_BUSY)
+            {
+                // What it holds can't be known, so nothing is decided about it: the server doesn't start, and tries again when
+                // it is started again.
+                throw new InvalidOperationException(
+                    $"Another program has the database {Path.GetFileName(path)} to itself, so it can't be read. Stop it, then start Lapillos again.", e);
+            }
+            catch (SqliteException) when (version != 0 || schemaCookie != 0)
+            {
+                // The header is what can be read. What is wrong shows when the migrations are looked at.
+            }
+            catch (SqliteException)
+            {
+                // All it holds may be beside it, so it isn't taken for an empty one.
+                return new(false, null, DatabaseProblem.Unreadable);
+            }
+        }
+
         if (version == 0 && schemaCookie == 0)
         {
             return new(true, 0, null);
@@ -391,14 +454,69 @@ public sealed class DatabaseGate(
     /// <summary>
     /// The ids EF Core recorded, read from the file as it is, as <see cref="Inspect"/> reads the version: as immutable,
     /// so that SQLite makes no <c>-shm</c> or <c>-wal</c> file beside a database it holds. The history is written when a
-    /// database is made or upgraded, each time on a copy closed before it is moved into place, so it is in the file.
+    /// database is made or upgraded, each time on a copy closed before it is moved into place, so it is in the file, but for
+    /// what a <c>-wal</c> file still holds.
     /// </summary>
-    private static string[] RecordedMigrations(string path)
+    private static string[] RecordedMigrations(string path) =>
+        HasChanges(path) ? WithChanges(path, RecordedMigrations) : Read(path, immutable: true, RecordedMigrations);
+
+    /// <summary>Whether SQLite's <c>-wal</c> file beside the database holds anything.</summary>
+    private static bool HasChanges(string path) => new FileInfo(path + "-wal") is { Exists: true, Length: > 0 };
+
+    /// <summary>
+    /// Reads the database together with its <c>-wal</c> file. A server that stopped without closing its database leaves one,
+    /// whose pages SQLite may have been moving into the database: the file alone can then look damaged, or of an earlier
+    /// version, where the two together are whole.
+    /// </summary>
+    /// <remarks>
+    /// SQLite usually shares an index of the <c>-wal</c> file with other programs in a <c>-shm</c> file, which it makes or
+    /// writes again. With the database to itself, it keeps the index in memory and touches no file, as long as it doesn't
+    /// move the changes into the database when it closes. Where another program has the database open, its <c>-shm</c> file
+    /// is there and is shared.
+    /// </remarks>
+    private static T WithChanges<T>(string path, Func<SqliteConnection, T> read)
     {
-        string uri = new Uri(Path.GetFullPath(path)).AbsoluteUri + "?immutable=1";
+        try
+        {
+            using var connection = new SqliteConnection(
+                new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadWrite, Pooling = false, DefaultTimeout = 1 }.ToString());
+            connection.Open();
+            SqliteException.ThrowExceptionForRC(
+                raw.sqlite3_db_config(connection.Handle, raw.SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, 1, out _), connection.Handle);
+            using (var alone = connection.CreateCommand())
+            {
+                alone.CommandText = "PRAGMA locking_mode = EXCLUSIVE";
+                alone.ExecuteNonQuery();
+            }
+
+            return read(connection);
+        }
+        catch (SqliteException e) when (e.SqliteErrorCode is raw.SQLITE_BUSY)
+        {
+            return Read(path, immutable: false, read);
+        }
+    }
+
+    private static T Read<T>(string path, bool immutable, Func<SqliteConnection, T> read)
+    {
+        string uri = new Uri(Path.GetFullPath(path)).AbsoluteUri + (immutable ? "?immutable=1" : "");
         using var connection = new SqliteConnection(
-            new SqliteConnectionStringBuilder { DataSource = uri, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
+            new SqliteConnectionStringBuilder { DataSource = uri, Mode = SqliteOpenMode.ReadOnly, Pooling = false, DefaultTimeout = 1 }.ToString());
         connection.Open();
+        return read(connection);
+    }
+
+    private static (uint SchemaCookie, int Version) Versions(SqliteConnection connection)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT schema_version, user_version FROM pragma_schema_version, pragma_user_version";
+        using var reader = command.ExecuteReader();
+        reader.Read();
+        return ((uint)reader.GetInt64(0), reader.GetInt32(1));
+    }
+
+    private static string[] RecordedMigrations(SqliteConnection connection)
+    {
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = '__EFMigrationsHistory'";
         if (Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)

@@ -97,6 +97,17 @@ export interface ConceptView {
   hopLabel?: string | null;
   /** The Loose topic it was, at the end of a Bridge. */
   looseTopicId?: string | null;
+  /** Web pages readers added to it, which whatever is written here draws on. Never on a public link. */
+  pages?: LinkedPage[] | null;
+}
+
+/** A web page a reader added to a Concept. */
+export interface LinkedPage {
+  id: number;
+  url: string;
+  title: string;
+  reader?: string | null;
+  addedAt: string;
 }
 
 /** Joins two Concepts that are not parent and child. Reads as "from label to". */
@@ -431,6 +442,8 @@ export interface ChatEntryView {
   model?: string | null;
   /** What a reply written from the journey's Sources cites, by the numbers in its text. Null without Sources. */
   passages?: PassageView[] | null;
+  /** The web pages a reader's message gave, whether or not they could be read. */
+  pages?: string[] | null;
 }
 
 /** A Person's own Chat at a Concept, which nobody else sees. */
@@ -2042,6 +2055,48 @@ export const startChatJourney = async (
     })
   ).json();
 
+/**
+ * Keeps a Diagram from a reply in the reader's own Chat as an Asset of the Concept the Chat is about, or finds the one it
+ * became before. Nothing else said goes with it. Needs what adding to the journey needs.
+ */
+export const keepChatDiagram = async (
+  journeyId: string,
+  conceptId: string,
+  entry: string,
+  diagram: { at: number; text: string },
+): Promise<JourneyAsset> =>
+  (
+    await answer(`/api/journeys${chatPath(journeyId, conceptId)}/diagram`, {
+      method: "POST",
+      json: { entry, ...diagram },
+    })
+  ).json();
+
+/** Adds a web page to a Concept, once the server can read it, or finds the one there. */
+export const addPage = async (
+  journeyId: string,
+  conceptId: string,
+  url: string,
+): Promise<LinkedPage> =>
+  (
+    await answer(`/api/journeys/${journeyId}/concepts/${conceptId}/pages`, {
+      method: "POST",
+      json: { url },
+    })
+  ).json();
+
+/** Takes a page away from a Concept. What was written from it stays. */
+export const removePage = async (
+  journeyId: string,
+  conceptId: string,
+  pageId: number,
+) => {
+  await answer(
+    `/api/journeys/${journeyId}/concepts/${conceptId}/pages/${pageId}`,
+    { method: "DELETE" },
+  );
+};
+
 /** Deletes the reader's own Chat at a Concept, for good. */
 export const clearChat = async (journeyId: string, conceptId: string) => {
   await call(chatPath(journeyId, conceptId), { method: "DELETE" });
@@ -2184,6 +2239,8 @@ export interface DiagramOccurrence {
 }
 export interface JourneyAsset {
   kind: "Image" | "Diagram" | "Document";
+  /** Supplied, copied from a Section, or kept from someone's own Chat. */
+  origin: "Upload" | "Extraction" | "Chat";
   text?: string;
   derivation?: {
     conceptName: string;

@@ -32,6 +32,8 @@ export interface StoneActions {
     occurrence: DiagramOccurrence,
   ) => Promise<void>;
   showAssets: (id: string) => void;
+  /** Takes a web page a reader added away from a Concept. Throws when it can't. */
+  removePage: (conceptId: string, pageId: number) => Promise<void>;
   /** Asks before deleting a Concept and everything that grew from it. */
   deleteConcept: (id: string) => void;
   open: (id: string) => void;

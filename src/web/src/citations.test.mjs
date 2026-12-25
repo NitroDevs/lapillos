@@ -5,6 +5,7 @@ import {
   citedArticles,
   closestPart,
   numberOffsets,
+  pageLink,
   readableUrl,
   remarkCitations,
   safeLink,
@@ -135,6 +136,17 @@ test("only links to English Wikipedia are shown", () => {
   assert.equal(safeLink("javascript:alert(1)"), null);
 });
 
+test("a page a reader gave may be on any site, but only over https and with nothing hidden in its address", () => {
+  const page = "https://www.scriptype.com/2022/12/27/detective-retires/";
+  assert.equal(pageLink(page), page);
+  assert.equal(pageLink("http://example.com/"), null);
+  assert.equal(pageLink("https://example.com@evil.test/"), null);
+  assert.equal(pageLink("https://example.com:8443/"), null);
+  assert.equal(pageLink("https://localhost/"), null);
+  assert.equal(pageLink("javascript:alert(1)"), null);
+  assert.equal(pageLink(null), null);
+});
+
 const passage = (title, number = 1) => ({
   number,
   title,
@@ -158,6 +170,20 @@ test("numbers run on from one Section to the next", () => {
       section("Cited", [passage("Stem", 1)]),
     ]),
     [0, 5, 5],
+  );
+});
+
+test("two pages with one title are two Sources, each with its own link", () => {
+  const from = (articleUrl, number) => ({
+    ...passage("example.com", number),
+    sourceId: "pages",
+    text: articleUrl,
+    articleUrl,
+  });
+  const [a, b] = ["https://example.com/a", "https://example.com/b"];
+  assert.deepEqual(
+    citedArticles([section("Off", [from(a, 1), from(b, 2)])]).map((x) => x.url),
+    [a, b],
   );
 });
 

@@ -75,6 +75,9 @@ const withCrossLinks = (known: CrossLink[], found: CrossLink[]) => [
 export const childrenOf = (journey: KnowledgeJourney, id: string) =>
   Object.values(journey.concepts).filter((c) => c.parentId === id);
 
+const samePages = (a: ConceptView["pages"], b: ConceptView["pages"]): boolean =>
+  (a ?? []).map((p) => p.id).join() === (b ?? []).map((p) => p.id).join();
+
 /** The journey as the server has it, except for Concepts we are hearing about right now. */
 function caughtUp(
   journey: KnowledgeJourney,
@@ -91,7 +94,8 @@ function caughtUp(
           known.writing === found.writing &&
           known.name === found.name &&
           known.why === found.why &&
-          known.summary === found.summary))
+          known.summary === found.summary &&
+          samePages(known.pages, found.pages)))
     )
       continue;
     const next = conceptFrom(found);

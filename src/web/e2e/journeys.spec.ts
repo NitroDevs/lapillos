@@ -622,7 +622,7 @@ test("a journey is exported as one JSON file, with its text and the passages it 
   const file = JSON.parse(await readFile(await download.path(), "utf8"));
   expect(file).toMatchObject({
     format: "lapillos-journey",
-    version: 34,
+    version: 36,
     journey: {
       id: journeyId,
       name: root,
@@ -756,6 +756,51 @@ test.describe("on a tablet", () => {
   });
 });
 
+for (const [width, height] of [
+  [1024, 700],
+  [1280, 800],
+])
+  test(`the map stays in sight around an open Concept at ${width} by ${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    const root = `Crater ${unique()}`;
+    await startJourney(page, root);
+    await page.getByRole("button", { name: /^Obsidian/ }).click();
+    await expectReading(page, "Obsidian");
+    const parent = page.locator("button.pebble", { hasText: root });
+    // Suggested from Obsidian, not from the root.
+    const topic = page.locator("button.topic", { hasText: "Caldera" });
+    const minimap = page.locator(".react-flow__minimap");
+    await expect(minimap).toBeInViewport({ ratio: 1 });
+    // Once the map has stopped moving, nearly all of each stone shows.
+    await expect(parent).toBeInViewport({ ratio: 0.85 });
+    await expect(topic).toBeInViewport({ ratio: 0.85 });
+    await expect(async () => {
+      const open = (await card(page).boundingBox())!;
+      const small = (await minimap.boundingBox())!;
+      const before = (await parent.boundingBox())!;
+      const after = (await topic.boundingBox())!;
+      const [left, right] =
+        before.x < after.x ? [before, after] : [after, before];
+      expect(open.x + open.width).toBeLessThan(small.x);
+      expect(left.x + left.width).toBeLessThan(open.x);
+      expect(right.x).toBeGreaterThan(open.x + open.width);
+    }).toPass();
+    await page.screenshot({ path: test.info().outputPath("beside.png") });
+    if (width < 1280) return;
+    // Beside the Chat too, the overview is clear of the card and the panel.
+    await page.getByRole("button", { name: "Chat", exact: true }).click();
+    await expect(async () => {
+      const open = (await card(page).boundingBox())!;
+      const small = (await minimap.boundingBox())!;
+      const chat = (await page.locator(".chat").boundingBox())!;
+      expect(open.x + open.width).toBeLessThanOrEqual(small.x);
+      expect(small.x + small.width).toBeLessThanOrEqual(chat.x);
+    }).toPass();
+    await page.screenshot({ path: test.info().outputPath("chat.png") });
+  });
+
 test("Menu opens from the right on the start page, library and map", async ({
   page,
 }) => {
@@ -860,7 +905,7 @@ test.describe("on a phone", () => {
   });
 
   test("a journey is read, followed and seen as a map", async ({ page }) => {
-    const root = `Caldera ${unique()}`;
+    const root = `Crater ${unique()}`;
     await startJourney(page, root, { useWikipedia: true });
 
     const expectOnScreen = async (what: ReturnType<typeof card>) =>

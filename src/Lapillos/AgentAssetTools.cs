@@ -1,3 +1,4 @@
+using System.Buffers.Text;
 using System.ComponentModel;
 using System.Text.Json;
 
@@ -75,16 +76,36 @@ public static partial class AgentAssetTools
             return new() { Content = [described] };
         }
 
-        if (await store.ReadAsync(journeyId, assetId, ct) is not { } bytes)
+        if (store.Open(journeyId, assetId) is not { } kept)
         {
             return AgentTools.NotFound();
         }
 
+        // Read and sent piece by piece: the MCP library would hold it several times over, and keep the room it took.
+        http.Response.RegisterForDispose(kept);
+        byte[] data = System.Text.Encoding.ASCII.GetBytes(AnswerFile.Of(http, (to, stop) => WriteBase64Async(kept, to, stop)));
         // A PDF goes as the file it is, never read or drawn here.
         ContentBlock file = asset.Kind == AssetKind.Document
-            ? new EmbeddedResourceBlock { Resource = BlobResourceContents.FromBytes(bytes, AssetUri(journeyId, asset.Id), asset.MediaType) }
-            : ImageContentBlock.FromBytes(bytes, asset.MediaType);
+            ? new EmbeddedResourceBlock
+            {
+                Resource = new BlobResourceContents { Blob = data, Uri = AssetUri(journeyId, asset.Id), MimeType = asset.MediaType },
+            }
+            : new ImageContentBlock { Data = data, MimeType = asset.MediaType };
         return new() { Content = [described, file] };
+    }
+
+    private static async Task WriteBase64Async(Stream file, Stream to, CancellationToken ct)
+    {
+        // Each piece but the last is whole groups of 3 bytes, so that the pieces' base64 joined is the file's.
+        byte[] piece = new byte[3 * 16 * 1024], text = new byte[Base64.GetMaxEncodedToUtf8Length(piece.Length)];
+        int read;
+        do
+        {
+            read = await file.ReadAtLeastAsync(piece, piece.Length, throwOnEndOfStream: false, ct);
+            Base64.EncodeToUtf8(piece.AsSpan(0, read), text, out _, out int written);
+            await to.WriteAsync(text.AsMemory(0, written), ct);
+        }
+        while (read == piece.Length);
     }
 
     [McpServerTool(Name = "add_image", Destructive = false)]

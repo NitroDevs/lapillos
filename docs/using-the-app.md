@@ -9,6 +9,10 @@ a fenced code block. Choose **Expand diagram** to see it in a scrollable window.
 **Close**. **Diagram source** shows the original text. The text travels with the Section through earlier
 Versions and journey files. This preview neither creates an Asset nor calls the model.
 
+You can ask for one: a Question such as "show this as a diagram" adds a Section with it, and a
+[Chat](#chatting-about-a-concept) draws one without adding anything to the topic until you save it. The writer is told
+which Diagrams Lapillos draws, and otherwise adds one only where order or flow is much clearer seen than read.
+
 Public links show the source. So do unfinished blocks, unsupported syntax and Diagrams the server cannot
 draw within its limits. See [Writing Diagrams](mcp-server.md#writing-diagrams) for examples and limits.
 
@@ -383,8 +387,10 @@ An Asset, as each answers it:
 
 A reader or an agent can keep a PDF with a journey as a Document Asset (issue 92), up to 5 MB, within the same 50
 Assets and 12 MB a journey keeps. The server takes it for what its bytes are, whatever its name or type says: it
-follows the PDF from its end through its cross-reference sections to its catalogue, and refuses one that is damaged or
-cut short (`documentInvalid`) or encrypted (`documentEncrypted`). It keeps the file exactly as supplied, beside images,
+follows the PDF from its end through its cross-reference sections to its catalogue and every page its page tree lists,
+and refuses one that is damaged, cut short or missing a page (`documentInvalid`) or encrypted (`documentEncrypted`). A page
+is checked only to be there: what is on it isn't read. A 5 MB PDF of thousands of pages is within the check's limits, which
+stop a file made to take the server long. It keeps the file exactly as supplied, beside images,
 and never draws it, reads its text or sends it to the AI. Like any Asset it starts personal, links with any number of
 Concepts, shows on a public link only once the owner makes it public, and goes in and out of exports as its own bytes.
 It is answered with `kind` `Document`, `mediaType` `application/pdf`, `width` and `height` 0, and its `size` in bytes,
@@ -533,6 +539,22 @@ In the web app:
   the branch leads nowhere, and `openId` opens.
 - **On `conceptBusy`**, it says part of the branch is being written, and to try again once it's done.
 
+## Pages added to a topic
+
+A Concept can keep up to 10 web pages, for what the journey's Sources don't cover. Its card lists them under **Pages
+added**. Questions, Tell me more, Write afresh and Chats there read up to four of them, the newest first, beside the journey's
+Sources, or without any, and cite them like any Source. Adding or removing a page changes no text and asks no AI. What
+was written from a page keeps its citations when the page is removed. Only a page's address and title are kept, so each
+use reads it as it is then. The list travels in the journey file, unless personal text is left out, and never shows on a
+public link; a passage the text cites shows there as any Source's does, with its address.
+
+| Request | What it does |
+| --- | --- |
+| `POST /api/journeys/{id}/concepts/{conceptId}/pages` with `{url}` | Reads the page, then adds it. `201` with `id`, `url`, `title`, `reader` and `addedAt`, `200` with the one there already. `400` `pageAddressInvalid`, `404` for a Concept that isn't there or explored, `409` `pagesFull`, `422` `pageUnreadable`, or `pagesOff` where the server doesn't read them. Needs edit access, and counts against the writing limit |
+| `DELETE .../pages/{pageId}` | Takes it away. `204`, or `404`. Needs edit access |
+
+A Concept in `GET /api/journeys/{id}` has its `pages`, or `null`.
+
 ## Chatting about a Concept
 
 ![The Coffee card beside the Chat panel, with a question about dark roasts and caffeine and its reply](screenshots/chat.png)
@@ -564,6 +586,15 @@ may chat, including on a journey shared only to read; a public link can't.
   above it, is tied to. Its Start is written straight away in the background, so it is ready to read when you open it,
   and costs what exploring a Start costs. The same words started from the same Concept again lead to the journey they
   started. See [Journeys started from a Chat](#journeys-started-from-a-chat).
+- **A Diagram from a reply:** ask for one, and for changes to it, until it is right. Each is drawn in the Chat. With edit
+  access, **Save as Asset** beside one keeps it as a [Diagram Asset](#diagram-assets) linked with the Concept the Chat is
+  about, and **Open it** shows it there. Only that Diagram leaves the Chat: its record says it came from a Chat about the
+  Concept, which model wrote it and when, and nothing else that was said. It adds no Section or Version, asks no AI, starts
+  personal, and stays when the Chat is cleared. Saving the same one again finds the Asset it became.
+- **A page you give:** paste a link, and the server reads that page before the reply, which cites it, whether or not the
+  Chat draws on Sources. Later replies read it again, so you can go on asking. **Add to topic** below the reply, with edit
+  access, keeps the page with the Concept: see [Pages added to a topic](#pages-added-to-a-topic). A page that can't be
+  read is said to be so. See [Pages readers give](sources.md#pages-readers-give) for which can.
 - **A topic for a Bridge from a reply:** with edit access, words of at most 60 characters selected in a reply can be
   kept as they are in Build a bridge, as a Loose topic, to find a way to later. No AI is asked, so the words are its
   name. See [Loose topics and Bridges](#loose-topics-and-bridges).
@@ -579,11 +610,12 @@ may chat, including on a journey shared only to read; a public link can't.
 
 | Request | What it does |
 | --- | --- |
-| `GET /api/journeys/{id}/concepts/{conceptId}/chat` | The Person's own Chat there: `drawOnSources` and `messages`, oldest first, each with `id`, `speaker` (`reader` or `model`), `text`, `at` and, for a reply, `model` and, when it was written from Sources, the `passages` it cites. Empty before anything is said |
+| `GET /api/journeys/{id}/concepts/{conceptId}/chat` | The Person's own Chat there: `drawOnSources` and `messages`, oldest first, each with `id`, `speaker` (`reader` or `model`), `text`, `at` and, for a reply, `model` and, when it was written from Sources, the `passages` it cites. A reader's message has the `pages` it gave, by address. Empty before anything is said |
 | `POST .../chat` with `{message}` | Says something, at most 2,000 characters, and streams the reply as NDJSON: `text` chunks, then `replied` with both messages as kept, then `done`, or `error`. `409` while a reply is being written in this Chat, or before the Concept is explored |
 | `PUT .../chat/sources` with `{on}` | Turns drawing on Sources on or off for the Person's own Chat there. `204` |
 | `POST .../chat/topic` with `{entry, words}` | Makes `words`, at most 1,000 characters, selected in the reply `entry`, a topic on the map. `200` with `topic`, the Concept, and `under`, `{id, name}` of the one it went under; `404` for no such reply of the Person's own; `502` with `message` when the AI fails or names nothing new. Needs edit access |
 | `POST .../chat/journey` with `{entry, words}` | Starts a journey of the Person's own from `words`, at most 1,000 characters, selected in the reply `entry`, and writes its Start in the background. `200` with `link`, as in a journey's `journeys` below, and `started`, false when these words had started a journey from here before and it was found again; `404` for no such reply of the Person's own; `502` with `message` when the AI fails. Counts twice against the writing limit, for the name and the Start |
+| `POST .../chat/diagram` with `{entry, at, text, title}` | Keeps the Diagram whose opening fence starts at `at` in the reply `entry` as a Diagram Asset, `title` optional. `201` with a new Asset, its `origin` `Chat`, `200` with the one it became before. `400` `diagramRequestInvalid`, `assetTitleInvalid` or `diagramNotSupported`, `404` `chatReplyNotFound` for no such reply of the Person's own, `409` `diagramStale` or `assetsFull`. Needs edit access |
 | `DELETE .../chat` | Clears the Person's own Chat there, for good. `409` while a reply is being written |
 | `GET /api/journeys/{id}/chats` | `{others}`: how many People other than the owner have said something in a Chat in the journey. Owner only |
 
@@ -932,7 +964,10 @@ each Section ends with **Hide section from public links** or **Show section on p
 repository exports and agents without access to personal text. A Passage's note ends with
 **Keep it personal** or **Make it public**: a public link keeps a personal Passage's title, not its text. A Passage from
 your own library is personal whatever it is marked, and its note says so. An agent marks each Section and Passage it
-writes; one it marks personal stays so until you make it public.
+writes; one it marks personal stays so until you, or your own agent with access to personal text, make it public.
+
+The same text in an earlier Version is as personal as it is now, and an earlier Version brought back keeps personal
+each Section that takes the place of a personal one.
 
 An open journey keeps up with an agent writing to it. While the tab is in view, the page asks the server every 8 seconds
 whether the journey changed, and is answered 304 with nothing more while it hasn't. When it has, new topics appear on the

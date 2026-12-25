@@ -39,7 +39,8 @@ leaves personal text out, as a public link does:
 - a Passage marked personal, or from a personal Source such as Zotero, keeps its title and reference, with its text
   empty and `textKeptBack` true;
 - a Section marked personal isn't there at all;
-- a search result from a Concept with a personal Section has an empty excerpt;
+- a search finds a Concept with a personal Section only by its name, other names and summary, with an empty excerpt;
+- a Concept started from an item of a personal Source doesn't say which;
 - an export has no personal text. With the option, only the journey's owner gets personal text in an export.
 
 While `Mcp:Sources` is on, Agent tokens in the Menu says that agents can also search the Sources this app holds, and
@@ -102,8 +103,19 @@ Before the MCP server reads a request, `/mcp` refuses:
 | 403 | `originRefused` | It has an `Origin` other than the app's own, so a web page can't call it with a token it found |
 | 401 | `tokenInvalid` | No token, or one that is unknown, revoked, out of date or of a removed Person. With `WWW-Authenticate: Bearer` |
 | 429 | `tokenLimit` | The token has made `Mcp:PerToken:PerMinute` calls in the last minute. With `Retry-After: 60` |
+| 429 | `largeCallLimit` | The request is longer than 256 KB, and has waited 30 seconds for its turn, as [below](#calls-with-whole-files). With `Retry-After: 10` |
 
 Answers come as one-event server-sent event streams, as the MCP SDK writes them, not as plain JSON.
+
+### Calls with whole files
+
+A call that sends a file holds it in memory several times over, as bytes, base64 and JSON, and so does one with a whole
+journey. So that a few at once don't use up a small server's memory, two are under way at a time, for all tokens
+together: requests longer than 256 KB, and `export_journey` and `import_journey` whatever their length. Up to 16 others
+wait their turn, for up to 30 seconds, and the rest are refused with 429 `largeCallLimit`: the request itself, or for
+those tools the call, with `retryAfter` 10. A call that has its turn is ended when it sends, or reads its answer, at less
+than 32 KB a second. An agent does best to send files one at a time. `get_asset` needs no turn, as the server reads its
+file piece by piece while it sends it.
 
 ## Tools
 
@@ -117,7 +129,7 @@ Reading, with any token:
 | Tool | Arguments | What it gives |
 | --- | --- | --- |
 | `list_journeys` | `whose` (`mine` or `shared`), `subject`, `archived`, `skip`, `take` | The Library, latest first |
-| `search` | `query`, `subject` | Concepts across the journeys the Person may read |
+| `search` | `query`, `subject` | Concepts across the journeys the Person may read. A `query` longer than 500 characters is refused with 400 `queryInvalid` |
 | `get_journey` | `journeyId` | The map: Concepts, Connections, Cross-links, Bridges (with `toId` and `why` for one between two Concepts) and the lock, without text |
 | `read_concept` | `journeyId`, `conceptId`, `version` | A Concept's text, current or an earlier Version, with Section ids, writers and visibility |
 | `reading_now` | `journeyId`, `since` | Where the Person reads: their place and their Visits since a time, the last day by default |
@@ -135,11 +147,11 @@ Writing, with a write token while `Mcp:Write` is on. A read token doesn't list t
 | `import_journey` | `journey` | Makes a new journey from a whole file, as Import does, reading each file named by reference as [below](#assets-in-an-agents-export) |
 | `start_journey` | `name`, `sources`, `goal` | Starts a journey with one unexplored Concept |
 | `add_concept` | `journeyId`, `parentId`, `name`, `why`, `anchor` | Adds a Concept, marked as an agent's. Refused with 409 `alreadyOnMap`, and the existing id, if the name is on the map |
-| `add_section` | `journeyId`, `conceptId`, `section` | Adds a Section, marked as written by the token's agent. The Section and each Passage it cites must give `visibility` |
+| `add_section` | `journeyId`, `conceptId`, `section` | Adds a Section, marked as written by the token's agent. The Section and each Passage it cites must give `visibility`. The first Section of a Concept is refused with 409 `alreadyOnMap`, and the other's id, if another Concept of its name is explored |
 | `add_cross_link` | `journeyId`, `fromId`, `toId`, `label` | Joins two Concepts. Refused with 409 `alreadyJoined` if they are |
-| `revise_section` | `journeyId`, `sectionId`, `section` | Writes one of the agent's own Sections again, as a new Version. Highlights stay with the earlier Version |
+| `revise_section` | `journeyId`, `sectionId`, `section` | Writes one of the agent's own Sections again, as a new Version. Highlights stay with the earlier Version. A personal Section becomes public only as `set_visibility` allows |
 | `revise_concept` | `journeyId`, `conceptId`, `name`, `why`, `summary` | Changes a Concept the agent added |
-| `set_visibility` | `journeyId`, `sectionId`, `visibility`, `passage` | Marks one of the agent's own Sections, or one Passage, public or personal |
+| `set_visibility` | `journeyId`, `sectionId`, `visibility`, `passage` | Marks one of the agent's own Sections, or one Passage, public or personal. Making a personal one public needs a token that includes personal text (403 `personalTextNeeded`) of the journey's owner (403 `ownerOnly`) |
 | `add_image` | `journeyId`, `title`, `data`, `conceptIds` | Keeps an image, in base64, as an Asset the agent supplied, linked with the Concepts given. JPEG, PNG, GIF or WebP of at most 5 MB, checked by its bytes. It starts personal; only the owner makes it public, in the app |
 | `add_document` | `journeyId`, `title`, `data`, `conceptIds` | Keeps a PDF, in base64, as a [Document Asset](using-the-app.md#document-assets) the agent supplied, linked with the Concepts given. At most 5 MB, checked by its bytes: one damaged is refused with `documentInvalid`, one encrypted with `documentEncrypted`. Lapillos reads nothing from it. It starts personal; only the owner makes it public, in the app |
 | `link_asset` | `journeyId`, `assetId`, `conceptId` | Links an Asset with a Concept of the same journey |
@@ -261,8 +273,11 @@ was found and who wrote that Section. One from a personal Section stays personal
 - **What it answers.** `{ saved, alreadySaved, diagrams, more }`, with one entry for each Diagram, in the order asked: its
   `sectionId`, `at` and `status`, with its `asset` when it was kept now or before. `status` is `saved`, `alreadySaved`
   (kept before: the Asset is the one it became), `stale` (the Section has no such Diagram there now: list again),
-  `notSupported`, `sectionNotFound` or `full` (the journey keeps 50 Assets at most). With `conceptId`, a Diagram whose Section stopped being current, as when the Concept was
-  written again meanwhile, is `stale`.
+  `notSupported`, `sectionNotFound`, `full` (the journey keeps 50 Assets at most) or `locked` (another Person locked the
+  journey just after the request was let in, so nothing new was kept: ask again once it is unlocked). With `conceptId`, a
+  Diagram whose Section stopped being current, as when the Concept was written again meanwhile, is `stale`.
+- **All at once.** The new Diagrams of one request are saved together, so if saving fails, none was kept and asking again
+  is safe.
 - **Asking again.** Keeping the same Diagram again answers `alreadySaved` with the same Asset, so an agent that lost an
   answer just asks again. A Diagram with the same text elsewhere, even in the same Section, is another one.
 - **Across a journey.** Read the map with `get_journey`, then call `list_diagrams` for each Concept with text, choose,
@@ -286,6 +301,6 @@ LAPILLOS_WRITE_SCHEMA=1 dotnet test --filter JourneySchemaTests
 
 ## Not yet
 
-- The limits on calls at once and calls an hour, as for writing in the app.
+- The limits on writing calls at once and calls an hour, as for writing in the app.
 - OAuth sign-in for agents, in place of tokens.
 - Writing that runs the app's model, such as Explore, from an agent: likely never, as in ADR 0019.

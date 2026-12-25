@@ -107,13 +107,20 @@ public sealed record JourneyExport(
     /// <param name="BridgeId">The Bridge it is a stone of, if it is one. Not before version 26.</param>
     /// <param name="HopLabel">How the Concept above it leads to it, on a Bridge. Not before version 26.</param>
     /// <param name="LooseTopicId">The Loose topic it is, at the end of its Bridge. Not before version 26.</param>
+    /// <param name="Pages">Web pages readers added to it. Left out without personal text. Not before version 36.</param>
     public record ConceptPart(
         string Id, string Name, string Why, string? ParentId, ConceptOrigin Origin, int Side, int Tone, ExplorationStatus Status, string Summary,
         DateTime SuggestedAt, DateTime? ExploredAt, DateTime? OpenedAt, IReadOnlyList<SectionPart> Sections, string? Reader = null,
         ConceptAnchor? Anchor = null, IReadOnlyList<string>? OtherNames = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BridgeId = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? HopLabel = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LooseTopicId = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LooseTopicId = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LinkedPagePart>? Pages = null);
+
+    /// <summary>A web page a reader added to a Concept, for what is written there to draw on. Not before version 36.</summary>
+    /// <param name="Url">Its address, over https.</param>
+    /// <param name="Reader">The reader who added it, when one was named.</param>
+    public record LinkedPagePart(string Url, string Title, string? Reader, DateTime AddedAt);
 
     /// <summary>A topic named apart from the map: in the tray, or the Concept that points at it. Not before version 26.</summary>
     /// <param name="Reader">The reader who named it, when one was named.</param>
@@ -310,6 +317,7 @@ public sealed record JourneyExport(
             .ThenInclude(c => c.Sections.OrderBy(s => s.Position))
             .ThenInclude(s => s.Passages.OrderBy(p => p.Number))
             .Include(j => j.Concepts).ThenInclude(c => c.Sections).ThenInclude(s => s.Highlights)
+            .Include(j => j.Concepts).ThenInclude(c => c.Pages)
             .Include(j => j.Visits.Where(v => v.PersonId == personId))
             .Include(j => j.Readings.Where(r => r.PersonId == personId))
             .Include(j => j.CrossLinks.OrderBy(l => l.Id))
@@ -400,6 +408,10 @@ public sealed record JourneyExport(
     {
         personalText &= !forRepository;
         var whose = personId ?? journey.OwnerId;
+        // A Concept whose whole text stays out is one the reader of the file has yet to explore, and no Bridge ends on it.
+        var untold = personalText
+            ? []
+            : journey.Concepts.Where(c => c.ExploredAt is not null && c.Sections.TrueForAll(s => s.Visibility == Visibility.Personal)).ToHashSet();
         return new(
             FormatName, CurrentVersion, forRepository ? journey.UpdatedAt : now,
             new(journey.Id, journey.Root.Name, journey.StartedAt, journey.UpdatedAt, journey.Subject, journey.UseWikipedia,
@@ -407,8 +419,8 @@ public sealed record JourneyExport(
                 journey.Goal),
             [.. journey.Concepts.Select(c => new ConceptPart(
                 View.Id(c), c.Name, c.Why, c.Parent is null ? null : View.Id(c.Parent), c.Origin, c.Side, c.Tone,
-                c.ExploredAt is null ? ExplorationStatus.Unexplored : ExplorationStatus.Reading, c.Summary,
-                c.SuggestedAt, c.ExploredAt, c.OpenedAt,
+                c.ExploredAt is null || untold.Contains(c) ? ExplorationStatus.Unexplored : ExplorationStatus.Reading, c.Summary,
+                c.SuggestedAt, untold.Contains(c) ? null : c.ExploredAt, c.OpenedAt,
                 [.. c.Sections.Where(s => personalText || s.Visibility == Visibility.Public)
                     .OrderBy(s => s.Position)
                     .Select((s, position) => new SectionPart(
@@ -424,11 +436,13 @@ public sealed record JourneyExport(
                     s.Agent is { } agent && forRepository ? agent with { ReaderId = null, Reader = null } : s.Agent,
                     s.Visibility))],
                 forRepository ? null : c.Reader,
-                c.Anchor,
+                personalText || c.Anchor is not { } item || !SourceCatalog.IsPersonal(item.SourceId, item.ItemKey) ? c.Anchor : null,
                 c.OtherNames.Count == 0 ? null : c.OtherNames,
                 c.BridgeId is { } bridgeId ? $"b{bridgeId:N}" : null,
                 c.HopLabel,
-                c.LooseTopicId is { } looseId ? $"t{looseId:N}" : null))],
+                c.LooseTopicId is { } looseId ? $"t{looseId:N}" : null,
+                !personalText || c.Pages.Count == 0 ? null
+                    : [.. c.Pages.OrderBy(p => p.Id).Select(p => new LinkedPagePart(p.Url, p.Title, p.Reader, p.AddedAt))]))],
             [.. journey.CrossLinks.Select(l => new CrossLinkPart(
                 $"l{l.Id}", View.Id(l.From), View.Id(l.To), l.Label, $"{l.From.Name} {l.Label} {l.To.Name}", l.CreatedAt))],
             forRepository ? [] : [.. journey.Visits.Where(v => v.PersonId == whose).OrderBy(v => v.Id).Select(v => new VisitPart(View.Id(v.Concept), v.At))],
@@ -437,7 +451,7 @@ public sealed record JourneyExport(
             [.. journey.Bridges.OrderBy(b => b.CreatedAt).ThenBy(b => b.Id)
                 .Select(b => new BridgePart(
                     $"b{b.Id:N}", View.Id(b.From), b.Reach, forRepository ? null : b.Reader, b.CreatedAt,
-                    b.To is { } to ? View.Id(to) : null, b.Why))],
+                    b.To is { } to && !untold.Contains(to) ? View.Id(to) : null, b.Why))],
             [.. journey.Assets.OrderBy(a => a.AddedAt).ThenBy(a => a.Id)
                 .Where(a => (personalText || a.Visibility == Visibility.Public) && assetFiles?.ContainsKey(a.Id) == true)
                 .Select(a => new AssetPart(

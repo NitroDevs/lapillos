@@ -12,6 +12,8 @@ public enum AssetOrigin
     Upload,
     /// <summary>Copied from material already in the journey, such as an Inline Diagram in a Section, which stays as it was.</summary>
     Extraction,
+    /// <summary>A Diagram the reader asked for in their own Chat at a Concept, and kept. The Chat itself stays theirs alone.</summary>
+    Chat,
 }
 
 /// <summary>
@@ -64,9 +66,7 @@ public class JourneyAsset
     public Section? FromSection { get; set; }
 
     /// <summary>The id of <see cref="FromSection"/>, while it is kept.</summary>
-#pragma warning disable S1144 // EF Core sets it.
-    public int? FromSectionId { get; private set; }
-#pragma warning restore S1144
+    public int? FromSectionId { get; init; }
 
     /// <summary>The Concept whose Section it was copied from, while it is still on the map.</summary>
     public Concept? FromConcept { get; set; }
@@ -95,6 +95,12 @@ public class JourneyAsset
 /// <summary>
 /// Where an extracted Asset was found, and who wrote what it was copied from: authorship, kept apart from who saved it.
 /// </summary>
+/// <remarks>
+/// A Diagram kept from a Chat (<see cref="AssetOrigin.Chat"/>) was in a reply, not a Section: <paramref name="ConceptName"/>
+/// is the Concept the Chat is about, <paramref name="At"/> is where the fence started in the reply,
+/// <paramref name="Version"/> is the Version of the Concept's text then, and the rest is who wrote the reply and when.
+/// Nothing else of the Chat is kept with it.
+/// </remarks>
 /// <param name="ConceptName">The name of the Concept whose Section it was in, when it was copied.</param>
 /// <param name="At">Where its fence started in the Section's text, as <see cref="MermaidFence.At"/>.</param>
 /// <param name="Version">Which Version of the Concept's text the Section belonged to.</param>
@@ -622,9 +628,10 @@ public sealed class AssetStore(string folder, long totalBytes = AssetSettings.De
             return null;
         }
 
-        using var copy = new MemoryStream();
-        await file.CopyToAsync(copy, ct);
-        return copy.ToArray();
+        // Files never change once written, so one array of its length holds it.
+        byte[] bytes = new byte[file.Length];
+        await file.ReadExactlyAsync(bytes, ct);
+        return bytes;
     }
 
     public void Delete(Guid journeyId, Guid assetId)
@@ -663,7 +670,7 @@ public static class AssetCodes
     /// </summary>
     public const string NotAnImage = "notAnImage";
 
-    /// <summary>400: the file begins as a PDF, but its structure can't be followed to its catalogue: damaged or cut short.</summary>
+    /// <summary>400: the file begins as a PDF, but its structure can't be followed to its catalogue and every page: damaged or cut short.</summary>
     public const string DocumentInvalid = "documentInvalid";
 
     /// <summary>400: the PDF is encrypted, so nobody could open it without its password. Lapillos keeps none.</summary>
@@ -707,6 +714,9 @@ public static class AssetCodes
 
     /// <summary>400: the Diagram isn't one the server's preview draws, so it isn't kept.</summary>
     public const string DiagramNotSupported = "diagramNotSupported";
+
+    /// <summary>404: the Person's own Chat at the Concept has no such reply.</summary>
+    public const string ReplyNotFound = "chatReplyNotFound";
 
     /// <summary>409: a Diagram copied from a personal Section stays personal until that Section is public.</summary>
     public const string PersonalSource = "assetPersonalSource";
