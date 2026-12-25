@@ -4,6 +4,7 @@ import {
   closestPart,
   isFromZotero,
   lastSentence,
+  linkOf,
   openLabel,
   readableUrl,
   recordOf,
@@ -99,7 +100,7 @@ export function CitationNote({
   // A Passage from the owner's own library is personal whatever it is marked.
   const ownLibrary = isFromZotero(passage);
   const excerpt = closestPart(passage.text, noted.citing);
-  const link = safeLink(passage.revisionUrl) ?? safeLink(passage.articleUrl);
+  const link = linkOf(passage);
 
   useLayoutEffect(() => {
     const body = note.current!.closest<HTMLElement>(".text")!;

@@ -43,8 +43,9 @@ public static class DataVersion
     /// into a new Version, in the database only. Version 34 keeps PDFs as Document Assets, in the journey file only: the
     /// database keeps them in the rows and folder it keeps images in. Version 35 keeps Diagrams from a Person's Chat as
     /// Diagram Assets whose origin is <see cref="AssetOrigin.Chat"/>, in the database and in its file, in the tables of 34.
+    /// Version 36 keeps the web pages readers add to a Concept (<see cref="LinkedPage"/>), in the database and in its file.
     /// </summary>
-    public const int Current = 35;
+    public const int Current = 36;
 }
 
 /// <summary>Why the server can't use the database it found.</summary>

@@ -587,6 +587,27 @@ public sealed class McpServerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Pages_readers_added_are_shown_only_to_a_token_with_personal_text_and_come_back_whole_from_an_import()
+    {
+        const string page = "https://example.com/news/Munsey";
+        var app = await StartAsync(["--Mcp:Enabled", "true", "--Mcp:Write", "true", "--Sources:Pages:Scripted", "true"]);
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        string concept = $"/api/journeys/{id}/concepts/{root}";
+        Assert.Equal(HttpStatusCode.Created, (await app.Client.PostAsJsonAsync($"{concept}/pages", new { url = page })).StatusCode);
+        await app.Client.PostAsJsonAsync($"{concept}/question", new { question = "Who was he?" });
+        var plain = await ConnectAsync(app, await TokenAsync(app.Client, "write"));
+        var personal = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+
+        Assert.DoesNotContain(page, Text(await plain.CallToolAsync("get_journey", Args(new { journeyId = id }))), StringComparison.Ordinal);
+        Assert.Contains(page, Text(await personal.CallToolAsync("get_journey", Args(new { journeyId = id }))), StringComparison.Ordinal);
+
+        var file = JsonSerializer.Deserialize<JsonElement>(await app.Client.GetStringAsync($"/api/journeys/{id}/export"));
+        var copy = Json(await personal.CallToolAsync("import_journey", Args(new { journey = file })));
+        string copied = $"/api/journeys/{copy.GetProperty("id").GetString()}/concepts/{copy.GetProperty("rootId").GetString()}/sections";
+        Assert.Contains(page, (await GetJsonAsync(app.Client, copied)).GetRawText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task An_agent_imports_a_whole_journey_or_hears_every_problem()
     {
         var app = await StartAsync();

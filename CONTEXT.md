@@ -199,6 +199,11 @@ A paper, book or other item in the reader's Zotero library, known by its citatio
 Its abstract, and with full text on, parts of its PDF, are Passages. The reader's notes and annotations are never read.
 _Avoid_: Item (Zotero's word, which also covers notes and attachments)
 
+**Linked page**:
+A web page a reader added to a Concept, by its address. The server reads it again for whatever is written there, and its
+parts are Passages. Only its address and title are kept.
+_Avoid_: Reference (an item in the reader's Zotero library)
+
 **Asset**:
 Material kept with a Knowledge Journey that can support one or more Concepts. A Section can show a freely usable
 Wikipedia image and up to three recordings, films or PDFs, of which Lapillos keeps the URLs, authors and licences. A

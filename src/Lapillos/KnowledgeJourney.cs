@@ -451,7 +451,9 @@ public partial class KnowledgeJourney
         Anchor: concept.Anchor,
         Scope: ScopeOf(concept),
         Goal: Goal,
-        Bridge: kind is RequestKind.Explore or RequestKind.Refresh ? NeighboursOf(concept) : null);
+        Bridge: kind is RequestKind.Explore or RequestKind.Refresh ? NeighboursOf(concept) : null,
+        // The newest first, as only so many are read.
+        Pages: concept.Pages.Count == 0 ? null : [.. concept.Pages.OrderByDescending(p => p.AddedAt).Select(p => p.Url)]);
 
     /// <summary>The tie of a Concept, or of its nearest tied ancestor.</summary>
     public static ConceptAnchor? ScopeOf(Concept concept)
@@ -845,6 +847,8 @@ public class Concept(string name, string why, DateTime suggestedAt)
     /// brought back. Not loaded unless asked for.
     /// </summary>
     public List<Section> EarlierSections { get; private set; } = [];
+    /// <summary>Web pages readers added to it, read again for whatever is written here.</summary>
+    public List<LinkedPage> Pages { get; private set; } = [];
     public DateTime SuggestedAt { get; private set; } = suggestedAt;
     public DateTime? ExploredAt { get; set; }
     /// <summary>Empty until the reader has opened it, for Concepts explored in the background.</summary>

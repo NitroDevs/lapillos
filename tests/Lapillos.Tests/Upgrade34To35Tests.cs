@@ -30,7 +30,8 @@ public sealed class Upgrade34To35Tests : IDisposable
 
         await using var db = Open();
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
-        Assert.Equal(before, TestDatabases.Rows(path));
+        // Later versions add tables of their own.
+        Assert.Equal(before, TestDatabases.Rows(path).Where(t => before.ContainsKey(t.Key)).ToDictionary());
     }
 
     [Fact]

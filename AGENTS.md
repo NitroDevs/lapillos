@@ -74,6 +74,7 @@ The server reads its settings and user secrets as when run on its own, and envir
 $env:Database__Path = 'data/agent.db'
 $env:LanguageModel = 'Scripted'
 $env:Wikipedia__Scripted = 'true'
+$env:Sources__Pages__Scripted = 'true'
 ```
 
 `aspire.config.json` turns off Aspire's watch mode here: under `dotnet watch` the server fails to start. The web

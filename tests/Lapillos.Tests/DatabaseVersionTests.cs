@@ -59,6 +59,8 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         [34] = "580C7D22BBB3A2430630B6AD99229ACE966823D9DD712D01EC9EF198096155BD",
         // No table changed: a Diagram Asset may come from a Chat.
         [35] = "580C7D22BBB3A2430630B6AD99229ACE966823D9DD712D01EC9EF198096155BD",
+        // LinkedPages.
+        [36] = "D34BB030E5050750B63C30C826F50100D8BA7968261519B404A76C70AC8C2240",
     };
 
     private readonly string folder = Directory.CreateTempSubdirectory("lapillos-version-").FullName;

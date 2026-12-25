@@ -10,8 +10,10 @@ namespace Lapillos;
 /// <param name="sources">The Sources this server has switched on.</param>
 /// <param name="wait">How long to wait for each Source before writing without it. Each Source's own wait when empty.</param>
 /// <param name="log">Told, for each Section written, what each Source offered and which of it the text cites.</param>
+/// <param name="pages">Reads the pages readers gave. None are read without it.</param>
 public partial class ConceptGenerator(
-    ILanguageModel model, SourceRegistry sources, TimeSpan? wait = null, ILogger<ConceptGenerator>? log = null)
+    ILanguageModel model, SourceRegistry sources, TimeSpan? wait = null, ILogger<ConceptGenerator>? log = null,
+    GivenPages? pages = null)
 {
     /// <summary>With Wikipedia, and with the reader's Zotero library when one is given: for tests.</summary>
     public ConceptGenerator(ILanguageModel model, IWikipedia wikipedia, TimeSpan? waitForWikipedia = null, IZotero? zotero = null)
@@ -386,12 +388,15 @@ public partial class ConceptGenerator(
         ConceptRequest request, string? focus, Action<ModelUsage>? used, CancellationToken ct, int budget = PassageBudget)
     {
         var ids = (request.Sources ?? []).Distinct().ToList();
-        if (ids.Count == 0)
+        // Pages the reader gave come first, and are read whatever Sources the journey uses.
+        string[] given = pages is { IsOn: true } ? [.. request.Pages ?? []] : [];
+        if (ids.Count == 0 && given.Length == 0)
         {
             return [];
         }
 
-        int share = Math.Min(budget, PassageBudget) / ids.Count;
+        int share = Math.Min(budget, PassageBudget) / (ids.Count + (given.Length > 0 ? 1 : 0));
+        var reading = given.Length > 0 ? pages!.FindAsync(given, request.Concept, focus, share, ct) : null;
         var query = new SourceQuery(request.Concept, request.Path.FirstOrDefault(), focus, share, Used: used, Goal: request.Goal);
         var found = await Task.WhenAll(ids.Select(async Task<(string Id, ISource? Source, SourceFinding Finding)> (id) =>
         {
@@ -429,13 +434,13 @@ public partial class ConceptGenerator(
         }));
         // Only the reader leaving ends this. A source being slow means writing without it.
         ct.ThrowIfCancellationRequested();
-        return found;
+        return reading is null ? found : [(GivenPages.Id, null, Within(await reading, GivenPages.Id, share)), .. found];
     }
 
     /// <summary>
     /// Logs, for one Section, what each Source offered and which of it the text cites, so that a Source whose passages are
     /// seldom cited can be told apart from one that seldom finds anything. Each passage is named by its handle or title,
-    /// never by its text. A star marks a cited one.
+    /// never by its text, and a page a reader gave by its host alone. A star marks a cited one.
     /// </summary>
     private void LogOffered(
         ConceptRequest request, IReadOnlyList<(string Id, ISource? Source, SourceFinding Finding)> findings,
@@ -459,7 +464,7 @@ public partial class ConceptGenerator(
         }
 
         static string Named(Passage p) =>
-            p.Handle is { Length: > 0 } handle ? handle : p.Heading is null ? p.Title : $"{p.Title}, {p.Heading}";
+            p.SourceId == GivenPages.Id ? p.Byline ?? "" : p.Handle is { Length: > 0 } handle ? handle : p.Heading is null ? p.Title : $"{p.Title}, {p.Heading}";
     }
 
     /// <summary>
