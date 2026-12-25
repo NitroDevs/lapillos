@@ -42,7 +42,7 @@ browser can't read, such as an iPhone's HEIC in some browsers, is refused: save 
 - Arrow keys point, Enter opens, Esc steps back to the text and then to the whole map.
 - Backspace returns to the previous Concept, F shows the whole map, C toggles Cross-links, A toggles Age: how long ago
   you explored each Concept, in place of its summary.
-- ? lists every key, as does Keyboard shortcuts in the Menu. Keys typed in a field, or while a window such as Costs is
+- ? lists every key, as does Keyboard shortcuts in the Menu. Keys typed in a field, or while a window such as Share is
   open, are that field's or window's own.
 - The MiniMap, bottom right while a Concept is open, moves the map where you click or drag in it. Zoomed right out, a
   journey of about 100 Concepts fits on a laptop's screen.
@@ -110,7 +110,7 @@ A journey, in the library or opened, has `archivedAt`, empty while it isn't arch
 
 In the web app:
 
-- **Menu, on the map:** Archive journey for the owner, or Bring back when it is archived. It doesn't ask first.
+- **Journey menu, on the map:** Archive journey for the owner, or Bring back when it is archived. It doesn't ask first.
 - **Library:** Archived (n), beside Mine and Shared with me, shown while n is above 0, lists the archived journeys, and
   the address keeps it (`/journeys?archived=true`). Each has Bring back. It sits with Mine and Shared, rather than with
   the Subjects, so that a phone, which shows Subjects as a list to choose from, has it too.
@@ -121,28 +121,35 @@ In the web app:
 
 ## Menu
 
-Menu, beside the mark at the top left of every page, holds what can be done from there. AI models and Costs are on every
-page, and New journey on the library and the map. With sign-in on, You and Sign out are on every page too, and People
-for an admin (see [People and signing in](#people-and-signing-in)). An admin, or the owner with sign-in off, also has
-Database backup, which downloads the whole database and its journeys' images and PDFs, and puts such a backup back (see
-[Copies of the database](backups.md#putting-one-back-from-the-app)). Last, the Menu names the release the app was built from, such as
-`v2026.12.25: what's new`, and opens that release's notes on GitHub. On the map it also holds what acts on the whole
-journey:
+Menu, at the top right of every page, starts a new journey and leads to the app's own pages. Each has an address, so it
+can be bookmarked or opened in a new tab:
 
+| Page            | Address     | For                                                                             |
+| --------------- | ----------- | ------------------------------------------------------------------------------- |
+| You             | `/you`      | Everyone: name, Diagrams, browsers signed in on, passkeys and agent tokens      |
+| Overview        | `/overview` | Everyone. See [A Person's overview](#a-persons-overview)                        |
+| Costs           | `/costs`    | Everyone. See [Costs and limits](costs-and-limits.md#knowing-what-it-costs)     |
+| People          | `/people`   | Admins, with sign-in on. See [People and signing in](#people-and-signing-in)    |
+| AI models       | `/models`   | Admins. See [AI providers](ai-providers.md)                                     |
+| Database backup | `/backup`   | Admins. See [Copies of the database](backups.md#putting-one-back-from-the-app)  |
+
+With sign-in off, the owner is an admin. On a wide window the same pages are listed at the side of each. Opened from a
+map, a page has "Back to" that journey above its title. The Menu also has Keyboard shortcuts on the map, Sign out with
+the app's own sign-in links, and the release the app was built from, such as `v2026.12.25: what's new`, which opens that
+release's notes on GitHub.
+
+On the map, **Journey**, beside Menu, holds what acts on the whole journey:
+
+- **Journey overview** and **Costs of this journey**. See [Costs and limits](costs-and-limits.md#knowing-what-it-costs).
+- **Assets (n)**, while the journey has any, opens them all in the open Concept's card.
 - **Share…**, for the owner, shares it with everyone, and turns its public link on or off. See
   [Sharing journeys](#sharing-journeys).
-- **Set goal**, or Change goal, for the owner. See [A journey's goal](#a-journeys-goal).
+- **Set goal…**, or Change goal…, for the owner. See [A journey's goal](#a-journeys-goal).
 - **Archive journey**, or Bring back, for the owner. See [Archiving a journey](#archiving-a-journey).
-- **Keyboard shortcuts** lists every key the map answers to.
 - **Export journey** downloads the open journey as one JSON file, `lapillos-<name>-<date>.json`: every Concept with all
   its text, the passages each Section cites, and the Cross-links. Related Topics not yet explored are in it too,
   without text. It is meant to be kept, read and shared.
-- **AI models** lists the providers that can write, and switches between them. See
-  [AI providers](ai-providers.md#switching-while-it-runs).
-- **Costs** shows what the AI has cost: this journey so far, its dearest topics and each model's share, and below it
-  what you asked for, this month and in all. An admin also sees every journey's, each model's share and, with
-  sign-in on, each Person's. See [Knowing what it costs](costs-and-limits.md#knowing-what-it-costs).
-- **Delete journey** deletes the open journey and everything in it for good, after asking, for the owner.
+- **Delete journey…** deletes the open journey and everything in it for good, after asking, for the owner.
 
 ## A journey overview
 
@@ -182,7 +189,7 @@ It answers:
   and all `sections`.
 - `costs`: for the owner, the `total`, by kind in `kinds` as on the Costs page, and by day in `days`.
 
-In the web app, **Journey overview** opens it: from the Menu inside a journey, and from the ⓘ beside Delete on a journey's row
+In the web app, **Journey overview** opens it: from the Journey menu on the map, and from the ⓘ beside Delete on a journey's row
 in the Library, without opening the map. It shows:
 
 - **How it began**, as a line under the name, linking back to where it was started from. A topic link appears inside
@@ -253,7 +260,7 @@ It answers:
   `shared`) and `daysReadOn`, ever.
 
 Each cost is `{cost, inputTokens, outputTokens, calls, unpriced}`, as in [Costs and limits](costs-and-limits.md). The
-web app's page, its pictures, and opening it from the Library and the Menu are still to come.
+web app shows it at `/overview`.
 
 ## Writing a Concept afresh
 
@@ -373,7 +380,7 @@ when there are none.
   `data` null, and an import leaves it out and names it in its answer, under `assetsLeftOut`. The MCP server's `export_journey` gives
   the same file with `withFiles`, and otherwise names each image and PDF by a `reference`, which an import follows only
   where the Person may read it. [Who sees, copies, exports and imports an Asset](asset-rules.md) has the rules, with examples.
-  The app says so too: Assets names the file as missing in place of the picture or PDF, the Menu says under each export which
+  The app says so too: Assets names the file as missing in place of the picture or PDF, the Journey menu says under each export which
   files it goes without, and the library names what an import left out before the journey is opened.
 
 | Request | What it does |
@@ -957,8 +964,8 @@ In the web app:
   help you understand?" Left empty, or closed again with No goal, the journey explores organically. Near the end it
   says how many of the 300 characters are left, and it shows the server's message on `goalInvalid`.
 - **Map, under the masthead:** "Goal: ..." in a quiet line, at most two lines long, for everyone who can open the
-  journey and on its public link. Nothing for an organic journey. A phone leaves it out, having no room beside the Menu.
-- **Menu, on the map, owner only:** Set goal, or Change goal when it has one, opening the same line with Save and, when
+  journey and on its public link. Nothing for an organic journey. A phone leaves it out, having no room beside the menus.
+- **Journey menu, on the map, owner only:** Set goal…, or Change goal… when it has one, opening the same line with Save and, when
   there is a goal, Clear goal, with "This shapes what is written from now on." under it.
 - **Library card:** "Goal: ..." in small text under the summary.
 - **Public link panel:** "The journey’s goal shows there too." when it has one.
@@ -1045,17 +1052,17 @@ each Section that takes the place of a personal one.
 An open journey keeps up with an agent writing to it. While the tab is in view, the page asks the server every 8 seconds
 whether the journey changed, and is answered 304 with nothing more while it hasn't. When it has, new topics appear on the
 map, and each card whose text is loaded reads it again. A public link doesn't ask. **Export for a repository**, in the
-Menu beside Export journey, downloads the journey as a file to commit beside the code: its public Assets with their files, no
+Journey menu beside Export journey, downloads the journey as a file to commit beside the code: its public Assets with their files, no
 personal text, and nothing about who read it. An agent's `export_journey` with `forRepository` gives the same file.
 
 ## Sharing journeys
 
 ![The Share dialog for Coffee, shared with everyone to read and add to, with its public link](screenshots/share.png)
 
-With sign-in on, the owner of a journey can share it from Share… in its Menu: with everyone to read, or with everyone
+With sign-in on, the owner of a journey can share it from Share… in its Journey menu: with everyone to read, or with everyone
 to read and add to. Everyone means every Person who can sign in, including those invited later. Sharing can be widened
 but never narrowed or undone, so Lapillos asks before each step. Under All journeys, Mine lists your own and Shared
-with me those others shared, with whose each is; search looks in both. On another Person's journey the Menu has no
+with me those others shared, with whose each is; search looks in both. On another Person's journey the Journey menu has no
 Share or Delete, and the masthead says whose it is. Shared to read, a journey can be read, its Versions and Replay
 seen and it can be exported, but nothing in it can be explored, asked or written again. Shared to add to, it works as
 your own, at your own cost. Each Person keeps their own place and Visits in it.
@@ -1099,13 +1106,13 @@ changes the journey is `423` with `locked` and a `message` that names them.
 
 In the web app:
 
-- **Menu, on the map:** "Lock for editing", for anyone who may add to the journey while nobody holds the lock, once it
+- **Journey menu, on the map:** "Lock for editing", for anyone who may add to the journey while nobody holds the lock, once it
   is shared with everyone to add to, where a lock means something. Its title says "Only you can change it until you
   unlock it. It unlocks by itself after 12 hours without a change." "Unlock" for the lock's holder, and "Unlock…" for
   the owner while someone else holds it, which first asks "Bea is working on this journey. Unlock it anyway?"
 - **Masthead:** a padlock and "Locked by Bea until 9:40 PM", in the reader's own clock, while someone else holds the
   lock, with Unlock for the owner; or "Locked by you" with Unlock while the reader does. A phone leaves it out, having no
-  room beside the Menu, and the card says why it can't be added to.
+  room beside the menus, and the card says why it can't be added to.
 - **While someone else holds it:** the controls that change the journey are gone, as on a journey shared to read, and
   the card says "Bea locked it for editing, so it can't be added to until it is unlocked." Set goal and deleting a
   Concept go too. Reading, Versions, Replay, export and the Chat stay.
@@ -1123,11 +1130,12 @@ first asks the server who is signed in. Someone signed out is told to ask an adm
 let in, but who has no invite, is told which address that is. A setup, invite or sign-in link opens a page that says
 what the link is, and nothing happens until its button is pressed.
 
-Under the Menu, You changes the name others see and, with the app's own links, lists the browsers you are signed in on,
-to sign out of one or all the others. Sign out is beside it. Admins also have People: they make invite links, as a
-reader or an admin, with a note, an address and how many days they work; give an open invite a new link, which stops
-the old one, or revoke it; change someone's role, name or address; copy someone a sign-in link for 24 hours; sign them
-out everywhere; or remove them. Each Person's row says what their requests have cost this month. A link is shown only once, when made. The only admin can't become a reader or be
+You, in the Menu, changes the name others see and, with the app's own links, lists the browsers you are signed in on,
+to sign out of one or all the others. Sign out is beside it. Admins also have People. **Invite someone…** makes an invite link, as a
+reader or an admin, with a note, an address and how many days it works. An open invite can be given a new link, which stops
+the old one, or be revoked. Each Person's role is in their row, and the three dots beside it change their name or
+address, copy a sign-in link for 24 hours, sign them out everywhere, take away their passkeys or agent tokens, or
+remove them. Each Person's row says what their requests have cost this month. A link is shown only once, when made. The only admin can't become a reader or be
 removed: Lapillos needs one. Readers don't see AI models or the choice of model, and Costs shows them only their own. With no sign-in, there is only
 the owner, so there is no People.
 

@@ -12,6 +12,7 @@ import {
   type ReplacedDatabase,
   type RestorePreview,
 } from "./ai";
+import { holdPage } from "./address";
 
 const messageOf = (error: unknown) =>
   error instanceof ConceptError ? error.message : "Something went wrong.";
@@ -80,14 +81,7 @@ export function DatabaseRestore() {
     if (!left) return;
     dialog.current?.showModal();
     // Back would show a page from the database being replaced, and take this dialog with it.
-    const address = window.location.href;
-    const stay = (e: PopStateEvent) => {
-      e.stopImmediatePropagation();
-      history.pushState(null, "", address);
-    };
-    window.addEventListener("popstate", stay, { capture: true });
-    return () =>
-      window.removeEventListener("popstate", stay, { capture: true });
+    return holdPage();
   }, [left]);
 
   const check = async (

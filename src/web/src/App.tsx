@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { addressOf, goTo, pageIn, placeIn } from "./address";
+import { addressOf, follow, goTo, pageIn, placeIn, staysHere } from "./address";
 import { AppPage } from "./AppPage";
 import {
   ConceptError,
@@ -21,7 +21,6 @@ import { wordsFor } from "./citations";
 import { choosePicture, pictureIn, type ChosenPicture } from "./picture";
 import { StillGround } from "./Ground";
 import { GoalField } from "./JourneyGoal";
-import { follow } from "./address";
 import { Library } from "./Library";
 import { Masthead } from "./Masthead";
 import { addressOfLibrary, ago, conceptCount, libraryIn } from "./shelf";
@@ -99,8 +98,11 @@ export function App() {
 
   useEffect(() => {
     void followAddress();
-    window.addEventListener("popstate", followAddress);
-    return () => window.removeEventListener("popstate", followAddress);
+    const onPop = () => {
+      if (!staysHere()) void followAddress();
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
   }, [followAddress]);
 
   const go = (address: string) => {

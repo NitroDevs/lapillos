@@ -46,6 +46,26 @@ export function goTo(address: string, from?: string) {
   dispatchEvent(new PopStateEvent("popstate"));
 }
 
+/** The address Back can't leave, while there is one. */
+let held: string | null = null;
+
+/** Keeps the reader on this page, whatever Back asks, until what it returns is called. */
+export function holdPage() {
+  held = location.href;
+  return () => {
+    held = null;
+  };
+}
+
+/**
+ * Whether the page is held, putting its address back. Whoever follows the address asks this first, as the window's
+ * listeners run in the order they were added: one added by the page to be kept would run after the page had gone.
+ */
+export function staysHere() {
+  if (held) history.pushState(null, "", held);
+  return held !== null;
+}
+
 /** The journey and Concept an address names. Both are null on the start page. */
 export function placeIn(where: { pathname: string; search: string }) {
   const journeyId = /^\/journeys\/([\w-]+)$/.exec(where.pathname)?.[1] ?? null;
