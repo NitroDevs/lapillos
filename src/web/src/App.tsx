@@ -116,6 +116,8 @@ export function App() {
   }, [followAddress]);
 
   const go = (address: string) => {
+    // An import may finish while a backup is being put back.
+    if (isHeld()) return;
     history.pushState(null, "", address);
     void followAddress();
   };

@@ -182,6 +182,35 @@ test("when the server doesn't say how a restore went, the old page can't be used
   ).toHaveCount(0);
 });
 
+test("an import that finishes late doesn't take away the page putting a backup back", async ({
+  page,
+}) => {
+  let answer = () => {};
+  const waiting = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/journeys/import", async (route) => {
+    await waiting;
+    await route.fulfill({ json: { id: "another", concepts: [] } });
+  });
+  await page.route(`**/api/admin/database/restore/${preview.id}`, (route) =>
+    route.abort(),
+  );
+  await page.goto("/journeys");
+  await page.getByLabel("Import journey").setInputFiles({
+    name: "journey.json",
+    mimeType: "application/json",
+    buffer: Buffer.from("{}"),
+  });
+  const backup = await chooseBackup(page, "here");
+  await backup.getByRole("button", { name: "Put this backup back" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  const imported = page.waitForResponse("**/api/journeys/import");
+  answer();
+  await (await imported).finished();
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL("/backup");
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
+
 test("a journey that starts late doesn't take away the page putting a backup back", async ({
   page,
 }) => {
