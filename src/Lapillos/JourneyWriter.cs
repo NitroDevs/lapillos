@@ -739,7 +739,7 @@ public partial class JourneyWriter(
         ConceptRequest? basis = null;
         int? before = null;
         int? far = null;
-        List<(string Text, Visibility Visibility)> earlier = [];
+        List<EarlierSection> earlier = [];
         (string Name, string Summary) was = default;
         bool found = await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
         {
@@ -752,7 +752,8 @@ public partial class JourneyWriter(
             basis = journey.RequestFor(concept, RequestKind.Refresh);
             before = BeforeOf(concept, basis);
             far = FarOf(journey, concept, basis);
-            earlier = [.. concept.Sections.OrderBy(s => s.Position).Select(s => (s.Text, s.Visibility))];
+            earlier = [.. concept.Sections.OrderBy(s => s.Position)
+                .Select(s => new EarlierSection(s.Text, s.Visibility, KnowledgeJourney.PagesFor(concept, s.Position)))];
             was = (concept.Name, concept.Summary);
         });
         if (basis is null)
@@ -780,8 +781,12 @@ public partial class JourneyWriter(
         return new(true, events.Reader);
     }
 
+    /// <summary>A Section as it was when writing it afresh began.</summary>
+    /// <param name="Pages">The pages it is written from, as <see cref="KnowledgeJourney.PagesFor"/> gives them.</param>
+    private sealed record EarlierSection(string Text, Visibility Visibility, IReadOnlyList<string>? Pages);
+
     private async Task RewriteAsync(
-        Guid journeyId, Guid personId, int conceptId, ConceptRequest basis, List<(string Text, Visibility Visibility)> earlier,
+        Guid journeyId, Guid personId, int conceptId, ConceptRequest basis, List<EarlierSection> earlier,
         (string Name, string Summary) was, ChannelWriter<JourneyEvent> events)
     {
         JourneyEvent last;
@@ -795,7 +800,7 @@ public partial class JourneyWriter(
             foreach (var (old, position) in earlier.Select((t, i) => (t, i)))
             {
                 using var limit = new CancellationTokenSource(TimeLimit);
-                var request = basis with { Text = string.Join("\n\n", rewritten.Select(r => r.Text)), Earlier = old.Text };
+                var request = basis with { Text = string.Join("\n\n", rewritten.Select(r => r.Text)), Earlier = old.Text, Pages = old.Pages };
                 var text = new StringBuilder();
                 events.TryWrite(new RewritingEvent(position));
                 await foreach (var e in generator.StreamAsync(request, limit.Token, writer, used.Enqueue))
