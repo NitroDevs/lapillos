@@ -1303,9 +1303,10 @@ export const restoreBackup = async (
     method: "POST",
     signal,
   });
-  if (response.status === 422) {
-    const said = await response.json();
-    throw new RefusedError(said.message, said.code);
+  // Refused for certain, so nothing changes: 403 when the reader is no longer an admin.
+  if (response.status === 422 || response.status === 403) {
+    const said = await response.json().catch(() => null);
+    if (said?.code) throw new RefusedError(said.message, said.code);
   }
   await answered(response);
 };
