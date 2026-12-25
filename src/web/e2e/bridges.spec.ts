@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { chooseInTopic } from "./card";
 import type { BridgeEvent, JourneyView } from "../src/ai";
 
 // Build a bridge: topics named apart from the map wait in a panel beside it until a Bridge joins them to it. The
@@ -188,7 +189,7 @@ test("Write the bridge explores each of its topics in turn, and the bar goes onc
   await expect(page.locator(".stone[data-bridge]")).toHaveCount(0);
   await page.locator(".stone", { hasText: name }).click();
   await expect(card(page).getByRole("status")).toHaveText("Reading");
-  await expect(card(page).locator(".text")).not.toBeEmpty();
+  await expect(card(page).locator(".text:not([hidden])")).not.toBeEmpty();
 
   // After a reload too.
   await page.reload();
@@ -209,7 +210,7 @@ test("a try that spends its cap asks once to think more, and one more try finds 
   // With no price set for the scripted model, the estimate is only the cap.
   await expect(
     topics(page).getByRole("button", { name: "Bridge it" }),
-  ).toHaveAttribute("title", /up to 10¢\.$/);
+  ).toHaveAttribute("data-tip", /up to 10¢\.$/);
   await topics(page).getByRole("button", { name: "Bridge it" }).click();
 
   const more = topics(page).getByRole("group", {
@@ -400,7 +401,7 @@ test("Another way to… bridges two explored topics, its last Hop drawn even wit
   await expect(heading).toHaveText(root);
 
   // Another way to… opens Build a bridge on Between two, from the topic it was chosen on.
-  await card(page).getByRole("button", { name: "Another way to…" }).click();
+  await chooseInTopic(card(page), "Another way to…");
   const between = panel(page).getByRole("tabpanel", { name: "Between two" });
   await expect(
     panel(page).getByRole("tab", { name: "Between two" }),
@@ -421,7 +422,7 @@ test("Another way to… bridges two explored topics, its last Hop drawn even wit
   await panel(page)
     .getByRole("button", { name: "Close Build a bridge" })
     .click();
-  await card(page).getByRole("button", { name: "Another way to…" }).click();
+  await chooseInTopic(card(page), "Another way to…");
   await expect(offer).toBeVisible();
   await expect(steer).toHaveValue("elusive");
   await between.getByRole("button", { name: "No", exact: true }).click();
@@ -464,7 +465,7 @@ test("Another way to… bridges two explored topics, its last Hop drawn even wit
   // Deleting the topic it ends on says the Bridge goes too, and it does.
   await explored(first).click();
   await expect(heading).toHaveText(first);
-  await card(page).getByRole("button", { name: "Delete…" }).click();
+  await chooseInTopic(card(page), "Delete…");
   const asked = page.getByRole("dialog", {
     name: `Delete “${first}” for good?`,
   });

@@ -58,7 +58,7 @@ export function LinkedPages({
         })}
       </ul>
       <small>
-        Questions, Tell me more and Write afresh read these. The text above
+        Questions, Tell me more and Write afresh read these. The text there now
         doesn’t change.
       </small>
       {problem && <p role="alert">{problem}</p>}

@@ -590,7 +590,7 @@ function WrittenFrom({ overview }: { overview: View }) {
             key={p.key}
             data-slot={p.slot}
             style={{ flexGrow: p.passages }}
-            title={`${p.name}: ${plural(p.passages, "passage")}`}
+            data-tip={`${p.name}: ${plural(p.passages, "passage")}`}
           />
         ))}
       </div>

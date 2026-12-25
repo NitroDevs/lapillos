@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { turnTo } from "./card";
 
 // A Chat beside the map about the open Concept. The scripted model gives every reply the same sentence.
 
@@ -48,7 +49,7 @@ test("a Chat beside the map replies, keeps what was said, and can be cleared", a
   // Escape closes it and goes back to the text. The Chat is kept.
   await box.press("Escape");
   await expect(chat).toHaveCount(0);
-  await expect(card(page).locator(".text")).toBeFocused();
+  await expect(card(page).locator(".text:not([hidden])")).toBeFocused();
   await page.reload();
   await expect(card(page).getByRole("status")).toHaveText("Reading");
   await card(page).getByRole("button", { name: "Chat", exact: true }).click();
@@ -141,19 +142,25 @@ test("a Diagram asked for in a Chat is saved to the topic, and nothing else is",
 
   // The Chat stays open until the reader goes to see it among the topic's Assets.
   await chat.getByRole("button", { name: "Open it" }).click();
-  const assets = page.locator("dialog.journey-assets");
+  const assets = page.locator(".journey-assets");
   await expect(assets).toContainText(`Timeline from ${name}`);
   await expect(assets).toContainText(`From a Chat about ${name}`);
+  await expect(
+    assets.getByRole("heading", { name: `Timeline from ${name}` }),
+  ).toBeFocused();
   await expect(assets).not.toContainText("Version");
   await assets.screenshot({ path: test.info().outputPath("asset.png") });
   // Deleted there, it can be saved again from the Chat, as a new one.
-  await assets.getByRole("button", { name: "Delete diagram…" }).click();
-  await assets
-    .getByRole("button", { name: /^Delete/ })
-    .last()
-    .click();
+  await expect(card(page).getByRole("tab", { name: /^Assets/ })).toHaveText(
+    "Assets1",
+  );
+  await assets.getByRole("button", { name: "Delete…" }).click();
+  await assets.getByRole("button", { name: "Delete Diagram" }).click();
   await expect(assets.getByText(`Timeline from ${name}`)).toHaveCount(0);
-  await assets.getByRole("button", { name: "Close dialog" }).click();
+  await expect(card(page).getByRole("tab", { name: /^Assets/ })).toHaveText(
+    "Assets",
+  );
+  await turnTo(card(page), "Read");
   await expect(chat).toBeVisible();
   const again = page.waitForResponse((r) => r.url().endsWith("/chat/diagram"));
   await chat.getByRole("button", { name: "Save as Asset" }).last().click();
@@ -187,6 +194,7 @@ test("a page pasted in a Chat is read, added to the topic, and read again for a 
   await chat.getByRole("button", { name: "Add to topic" }).click();
   await expect(chat.getByText(`Added to ${name}`)).toBeVisible();
 
+  await turnTo(card(page), "Sources");
   const added = card(page).getByRole("region", { name: "Pages added" });
   await expect(
     added.getByRole("link", { name: "Detective | Scripted site" }),
@@ -195,8 +203,15 @@ test("a page pasted in a Chat is read, added to the topic, and read again for a 
   await page.screenshot({ path: test.info().outputPath("page-added.png") });
 
   // The journey uses no Sources, and the Question still draws on the page.
+  await turnTo(card(page), "Read");
   await card(page).getByPlaceholder("Ask a question").fill("Who was he?");
   await card(page).getByPlaceholder("Ask a question").press("Enter");
+  // The answer is in the text, which the card turns to.
+  await expect(card(page).getByRole("tab", { name: "Read" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await turnTo(card(page), "Sources");
   await expect(
     card(page)
       .getByRole("region", { name: "Sources" })
