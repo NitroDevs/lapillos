@@ -903,8 +903,10 @@ public partial class JourneyWriter(
                 using var limit = work.Within(TimeLimit);
                 var request = basis with
                 {
-                    // No public Section is told what one from a PDF says.
-                    Text = string.Join("\n\n", rewritten.Where((_, i) => old.FromDocuments || !earlier[i].FromDocuments).Select(r => r.Text)),
+                    // No public Section is told what a personal one says, nor any other what one from a PDF says.
+                    Text = string.Join("\n\n", rewritten.Where((_, i) => old.FromDocuments
+                        || (!earlier[i].FromDocuments && (old.Visibility == Visibility.Personal || earlier[i].Visibility == Visibility.Public)))
+                        .Select(r => r.Text)),
                     Earlier = old.Text,
                     Pages = old.Pages,
                     Documents = await DocumentsAsync(journeyId, old.Documents, limit.Token),

@@ -542,6 +542,27 @@ public sealed class MergingConceptsTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task While_a_Bridge_that_may_start_anywhere_is_being_planned_nothing_is_merged()
+    {
+        app = await RunningApp.StartAsync();
+        var journey = Hanks();
+        var loose = journey.AddLooseTopic("Toy pianos", null, Now, null, People.Owner);
+        await SaveAsync(journey);
+        var gate = new TaskCompletionSource();
+        var model = new Listening { Gate = gate.Task };
+        var writer = new JourneyWriter(
+            app.Services.GetRequiredService<IServiceScopeFactory>(), new ConceptGenerator(model, new SourceRegistry([])), model,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<JourneyWriter>.Instance);
+        var planning = await writer.BridgeAsync(journey.Id, People.Owner, loose.Id, BridgeReach.Close, null, null, null);
+        var (big, film) = (Named(journey, "Big"), Named(journey, "Big (1988 film)"));
+
+        Assert.Equal(MergeRefusal.Busy, (await writer.MergeConceptsAsync(journey.Id, People.Owner, big.Id, film.Id)).Refused);
+        gate.SetResult();
+        await planning.Events!.ReadAllAsync().ToListAsync();
+        Assert.Null((await writer.MergeConceptsAsync(journey.Id, People.Owner, big.Id, film.Id)).Refused);
+    }
+
+    [Fact]
     public async Task While_another_of_the_kept_ones_name_is_being_explored_they_are_not_merged()
     {
         app = await RunningApp.StartAsync();
@@ -689,7 +710,11 @@ public sealed class MergingConceptsTests : IAsyncDisposable
             yield return "Written.";
         }
 
-        public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct) => throw new NotSupportedException();
+        public async Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct)
+        {
+            await Gate;
+            throw new NotSupportedException();
+        }
     }
 
     /// <summary>Gives the Concepts their ids, by saving them where nothing else is.</summary>

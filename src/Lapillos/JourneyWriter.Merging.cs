@@ -91,6 +91,12 @@ public partial class JourneyWriter
                 await MoveKeptAsync(db, gone.Id, into.Id);
             }
 
+            // Counted again now that nothing else can write: a page may have been added since.
+            if (await db.Set<LinkedPage>().CountAsync(p => EF.Property<int>(p, "ConceptId") == keptId) > LinkedPage.Most)
+            {
+                return new(MergeRefusal.TooManyPages);
+            }
+
             await UnlinkFromItselfAsync(db, keptId);
             List<int> removed = [.. done.Folded.Select(f => f.Gone.Id)];
             await db.RemoveFromSearchAsync(removed);
@@ -132,7 +138,9 @@ public partial class JourneyWriter
         Concept[] both = [kept, merged];
         // One of its name that is being explored would find the name taken once it is written, and paid for.
         bool namesake = kept.ExploredAt is null && journey.Concepts.Exists(c => c.NameKey == kept.NameKey && _writing.ContainsKey(c.Id));
-        return namesake || both.Any(c => _writing.ContainsKey(c.Id) || _bridging.Values.Contains(c.Id) || _bridgingTo.Values.Contains(c.Id))
+        // A Bridge to a Loose topic from wherever fits best may be about to start at either.
+        bool fromAnywhere = journey.LooseTopics.Exists(l => _bridging.TryGetValue(l.Id, out int from) && from == 0);
+        return namesake || fromAnywhere || both.Any(c => _writing.ContainsKey(c.Id) || _bridging.Values.Contains(c.Id) || _bridgingTo.Values.Contains(c.Id))
             || journey.Bridges.Exists(b => (both.Contains(b.From) || both.Contains(b.To) || kept.BridgeId == b.Id)
                 && (_bridgeWriting.ContainsKey(b.Id) || journey.StonesOf(b).Exists(s => _writing.ContainsKey(s.Id))));
     }

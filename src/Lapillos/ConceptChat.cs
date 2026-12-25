@@ -567,7 +567,7 @@ public partial class ConceptChat(
         var link = new JourneyLink
         {
             FromJourneyId = journeyId,
-            FromConceptId = conceptId,
+            FromConceptId = writer.MergedInto(conceptId) ?? conceptId,
             ToJourneyId = started.Id,
             PersonId = personId,
             At = DateTime.UtcNow,
@@ -591,7 +591,7 @@ public partial class ConceptChat(
         await TopicJourneys.WriteStartAsync(writer, started, personId, reader, grant);
 
         return new ChatJourneyView(new JourneyLinkView(
-            JourneyLinkWay.Started, View.Id(conceptId), started.Id, View.Id(started.Root), started.Root.Name, link.At, started.Root.Name), true);
+            JourneyLinkWay.Started, View.Id(link.FromConceptId), started.Id, View.Id(started.Root), started.Root.Name, link.At, started.Root.Name), true);
     }
 
     /// <summary>
