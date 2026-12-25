@@ -724,7 +724,7 @@ function PagesGiven({
             <span role="status">Added to {concept.name}</span>
           ) : (
             <button
-              className="link"
+              className="chat-explore"
               disabled={adding !== null}
               onClick={() => {
                 setAdding(url);
@@ -740,7 +740,7 @@ function PagesGiven({
                   .finally(() => setAdding(null));
               }}
             >
-              Add to topic
+              {adding === url ? "Adding…" : "Add to topic"}
             </button>
           )}
         </li>

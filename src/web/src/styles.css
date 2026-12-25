@@ -4127,6 +4127,8 @@ figure.picture img {
 }
 .said {
   margin: 14px 0;
+  /* A pasted link is one long word. */
+  overflow-wrap: break-word;
 }
 .said p {
   margin: 0 0 0.6em;
@@ -4267,8 +4269,32 @@ figure.picture img {
   padding: 0;
   list-style: none;
 }
-.pages-given {
+.said.model .pages-given {
+  margin-top: 10px;
+  padding: 0;
   font: 400 14px / 1.45 var(--sans);
+}
+.pages-given li:not([role="alert"]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.pages-given cite {
+  flex: 1 1 180px;
+}
+.pages-given .chat-explore {
+  margin-top: 0;
+}
+.pages-given .chat-explore:disabled {
+  opacity: 0.6;
+}
+.chat-cited a {
+  color: var(--link);
 }
 .pages-given li,
 .linked-pages li {

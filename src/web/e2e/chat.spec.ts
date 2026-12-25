@@ -208,6 +208,33 @@ test("a page pasted in a Chat is read, added to the topic, and read again for a 
   await expect(
     chat.getByRole("button", { name: "Add to topic" }),
   ).toBeVisible();
+
+  // A long link breaks across lines instead of widening the Chat, on a laptop and a phone.
+  await box.fill(
+    `Here is one: https://example.com/2022/12/27/${"detective".repeat(12)}-retires-after-51-years`,
+  );
+  await box.press("Enter");
+  await expect(chat.getByRole("button", { name: "Add to topic" })).toHaveCount(
+    2,
+  );
+  for (const [width, height] of [
+    [1280, 720],
+    [375, 760],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await chat
+      .getByRole("button", { name: "Add to topic" })
+      .last()
+      .scrollIntoViewIfNeeded();
+    expect(
+      await chat
+        .getByRole("log")
+        .evaluate((log) => log.scrollWidth - log.clientWidth),
+    ).toBe(0);
+    await page.screenshot({
+      path: test.info().outputPath(`long-link-${width}.png`),
+    });
+  }
 });
 
 test("words in a reply start a journey of their own, linked both ways", async ({
