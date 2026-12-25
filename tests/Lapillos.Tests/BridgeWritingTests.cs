@@ -340,14 +340,17 @@ public sealed class BridgeWritingTests : IDisposable
             ["Scripted:Prices:Output"] = "2",
         }).Build();
         var factory = services.GetRequiredService<IServiceScopeFactory>();
+        var newYork = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
         var writer = Writer(
-            model, new Spending(factory, ModelPrices.Read(config), TimeProvider.System, NullLogger<Spending>.Instance),
-            new DailyCap(new DailyCapSettings(null, 4m), factory, TimeProvider.System));
+            model, new Spending(factory, ModelPrices.Read(config), new StoppedClock(), NullLogger<Spending>.Instance),
+            new DailyCap(new DailyCapSettings(null, 4m, newYork), factory, new StoppedClock()));
         var (id, tephra, magma) = await BridgedAsync(writer);
 
         var events = await Finish(await writer.WriteBridgeAsync(id, People.Owner, BridgeOf(writer, id), "Ada"));
 
-        Assert.Equal(WritingLimitCodes.PersonDailyCap, Assert.IsType<FailedEvent>(events[^1]).Code);
+        var stopped = Assert.IsType<FailedEvent>(events[^1]);
+        Assert.Equal(WritingLimitCodes.PersonDailyCap, stopped.Code);
+        Assert.Equal(new DateTime(2026, 12, 16, 5, 0, 0, DateTimeKind.Utc), stopped.ResetsAt);
         Assert.Equal([$"c{tephra}"], events.OfType<StoneWrittenEvent>().Select(e => e.ConceptId));
         Assert.Equal([$"c{tephra}"], events.OfType<StoneWritingEvent>().Select(e => e.ConceptId));
         var journey = (await writer.FindAsync(id, People.Owner))!;
@@ -363,6 +366,12 @@ public sealed class BridgeWritingTests : IDisposable
 
         Assert.Equal(BridgeRefusal.NotFound, (await writer.WriteBridgeAsync(id, People.Owner, Guid.NewGuid(), "Ada")).Refused);
         Assert.Equal(BridgeRefusal.NotFound, (await writer.WriteBridgeAsync(Guid.NewGuid(), People.Owner, BridgeOf(writer, id), "Ada")).Refused);
+    }
+
+    /// <summary>Always <see cref="Now"/>.</summary>
+    private sealed class StoppedClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => Now;
     }
 
     /// <summary>Lava, bridged through Tephra to the Loose topic Magma chamber, all in memory.</summary>

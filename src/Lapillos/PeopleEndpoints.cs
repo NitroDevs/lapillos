@@ -68,7 +68,7 @@ public static class PeopleEndpoints
         // each Person's share, and the Daily caps.
         admin.MapGet("costs", async (LapillosDb db, DailyCap cap, TimeProvider time, CancellationToken ct) =>
         {
-            var all = await Spending.AllAsync(db, time.GetUtcNow().UtcDateTime, ct);
+            var all = await Spending.AllAsync(db, time.GetUtcNow().UtcDateTime, cap.TimeZone, ct);
             return Results.Json(all with { DailyCap = cap.ViewForAdmin(all.Today) }, JourneyEndpoints.Json);
         });
 

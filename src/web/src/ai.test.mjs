@@ -20,6 +20,7 @@ import {
   switchModel,
   writeAfresh,
 } from "./ai.ts";
+import { askingForDailyCap, current } from "./dailyCap.ts";
 
 const bytes = (text) => new TextEncoder().encode(text);
 const bodyOf = (...parts) =>
@@ -96,6 +97,21 @@ test("a provider out of credit fails with its name, so the reader can be offered
     ask,
     (e) => e instanceof ConceptError && !(e instanceof OutOfQuotaError),
   );
+});
+
+test("a daily cap that stops writing part way starts again when the server says", async () => {
+  // Not midnight in UTC, as the server's day may start at another time zone's.
+  const resetsAt = new Date(Date.now() + 90 * 60_000);
+  answerWith(
+    `{"type":"error","message":"Reached.","code":"appDailyCap","resetsAt":"${resetsAt.toISOString()}"}\n`,
+  );
+  try {
+    await assert.rejects(ask, ConceptError);
+    assert.deepEqual(current(), { code: "appDailyCap", resetsAt });
+  } finally {
+    // Its timer would keep the tests running until then.
+    askingForDailyCap()(null);
+  }
 });
 
 test("a switch the server refuses comes back with where each provider stands", async () => {
