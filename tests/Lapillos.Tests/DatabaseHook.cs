@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Lapillos.Tests;
 
 /// <summary>
-/// Hears every command that answers rows, saving included, as a server sends it to its database, so that a test can count
+/// Hears every command, saving included, as a server sends it to its database, so that a test can count
 /// them, hold one back or make one fail.
 /// </summary>
 public sealed class DatabaseHook : DbCommandInterceptor
@@ -14,7 +14,7 @@ public sealed class DatabaseHook : DbCommandInterceptor
     /// <summary>Called before each command is sent.</summary>
     public Action<DbCommand>? Before { get; set; }
 
-    /// <summary>Waited for after each command is answered.</summary>
+    /// <summary>Waited for after each command that answers rows.</summary>
     public Func<DbCommand, Task>? After { get; set; }
 
     /// <summary>Puts it in a server's services.</summary>
@@ -38,6 +38,13 @@ public sealed class DatabaseHook : DbCommandInterceptor
     {
         Before?.Invoke(command);
         return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+    }
+
+    public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+        DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+    {
+        Before?.Invoke(command);
+        return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
     }
 
     public override async ValueTask<DbDataReader> ReaderExecutedAsync(
