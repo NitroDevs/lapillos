@@ -455,6 +455,29 @@ public partial class KnowledgeJourney
         // The newest first, as only so many are read.
         Pages: concept.Pages.Count == 0 ? null : [.. concept.Pages.OrderByDescending(p => p.AddedAt).Select(p => p.Url)]);
 
+    /// <summary>
+    /// The pages one Section of a Concept is written afresh from: the Concept's own, then those added to the topics that
+    /// were made from the Section, or from words highlighted in it. What the reader found out there may be what the Section
+    /// couldn't say. Highlights stay with the Version they were made in, so every Version's Section in that place counts.
+    /// Needs the Concept's Sections loaded, with the earlier ones.
+    /// </summary>
+    /// <returns>Their addresses, the newest first of each, as only so many are read. Null when there are none.</returns>
+    public static IReadOnlyList<string>? PagesFor(Concept concept, int position)
+    {
+        var ledTo = concept.Sections.Concat(concept.EarlierSections)
+            .Where(s => s.Position == position)
+            .SelectMany(s => s.Highlights.Select(h => h.Topic).Append(s.Topic))
+            .OfType<Concept>()
+            .Distinct();
+        List<string> pages =
+        [
+            .. concept.Pages.OrderByDescending(p => p.AddedAt)
+                .Concat(ledTo.SelectMany(t => t.Pages).OrderByDescending(p => p.AddedAt))
+                .Select(p => p.Url).Distinct(StringComparer.Ordinal),
+        ];
+        return pages.Count == 0 ? null : pages;
+    }
+
     /// <summary>The tie of a Concept, or of its nearest tied ancestor.</summary>
     public static ConceptAnchor? ScopeOf(Concept concept)
     {

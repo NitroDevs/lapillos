@@ -238,6 +238,52 @@ public sealed class ConceptRefreshTests : IDisposable
     }
 
     [Fact]
+    public async Task A_Section_written_afresh_reads_the_pages_of_the_topics_it_led_to_after_the_Concepts_own()
+    {
+        var model = new Model();
+        var generator = new ConceptGenerator(model, new SourceRegistry([]), pages: new GivenPages(new ScriptedGivenPages(), NullLogger<GivenPages>.Instance));
+        var writer = new JourneyWriter(services.GetRequiredService<IServiceScopeFactory>(), generator, model, NullLogger<JourneyWriter>.Instance);
+        var journey = await writer.StartAsync("Dahmer", People.Owner);
+        int dahmer = journey.Root.Id;
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, dahmer, RequestKind.Explore));
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, dahmer, RequestKind.Question, "How is Munsey tied to this?"));
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, dahmer, RequestKind.TellMeMore));
+        model.TopicName = "Munsey";
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, dahmer, RequestKind.Highlight, section: 1, highlight: "Old", start: 0));
+        model.TopicName = "Milwaukee";
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, dahmer, RequestKind.OwnTopic, section: 2));
+        await AddPageAsync("Munsey", "https://example.com/munsey");
+        await AddPageAsync("Milwaukee", "https://example.com/milwaukee");
+        // Offered below Dahmer, but not from any one Section.
+        await AddPageAsync("Basalt", "https://example.com/basalt");
+        model.Refreshing = true;
+
+        Assert.Equal(["", "munsey", "milwaukee"], await ReadAsync());
+        // The highlight stays with the Version it was made in, and still counts, once the Concept has a page of its own too.
+        await AddPageAsync("Dahmer", "https://example.com/dahmer");
+        Assert.Equal(["dahmer", "dahmer munsey", "dahmer milwaukee"], await ReadAsync());
+
+        // Which pages each Section was written from, in the order it was given them.
+        async Task<string[]> ReadAsync()
+        {
+            int before = model.Inputs.Count;
+            Assert.IsType<FinishedEvent>((await Finish(await writer.RefreshAsync(journey.Id, People.Owner, dahmer)))[^1]);
+            return [.. model.Inputs.Skip(before).Select(input => string.Join(' ', new[] { "dahmer", "munsey", "milwaukee", "basalt" }
+                .Select(name => (Name: name, At: input.IndexOf($"{name} | Scripted site", StringComparison.OrdinalIgnoreCase)))
+                .Where(p => p.At >= 0).OrderBy(p => p.At).Select(p => p.Name)))];
+        }
+
+        async Task AddPageAsync(string topic, string url)
+        {
+            await using var scope = services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            var concept = await db.Set<Concept>().SingleAsync(c => c.Name == topic);
+            concept.Pages.Add(new LinkedPage(url, topic, DateTime.UtcNow) { PersonId = People.Owner });
+            await db.SaveChangesAsync();
+        }
+    }
+
+    [Fact]
     public async Task Only_an_explored_Concept_nobody_is_writing_can_be_written_afresh_or_brought_back()
     {
         var gate = new TaskCompletionSource();

@@ -739,7 +739,7 @@ public partial class JourneyWriter(
         ConceptRequest? basis = null;
         int? before = null;
         int? far = null;
-        List<string> earlier = [];
+        List<(string Text, IReadOnlyList<string>? Pages)> earlier = [];
         bool found = await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
         {
             if (concept.Status != ExplorationStatus.Reading || _writing.ContainsKey(concept.Id))
@@ -751,7 +751,7 @@ public partial class JourneyWriter(
             basis = journey.RequestFor(concept, RequestKind.Refresh);
             before = BeforeOf(concept, basis);
             far = FarOf(journey, concept, basis);
-            earlier = [.. concept.Sections.OrderBy(s => s.Position).Select(s => s.Text)];
+            earlier = [.. concept.Sections.OrderBy(s => s.Position).Select(s => (s.Text, KnowledgeJourney.PagesFor(concept, s.Position)))];
         });
         if (basis is null)
         {
@@ -779,7 +779,8 @@ public partial class JourneyWriter(
     }
 
     private async Task RewriteAsync(
-        Guid journeyId, Guid personId, int conceptId, ConceptRequest basis, List<string> earlier, ChannelWriter<JourneyEvent> events)
+        Guid journeyId, Guid personId, int conceptId, ConceptRequest basis,
+        List<(string Text, IReadOnlyList<string>? Pages)> earlier, ChannelWriter<JourneyEvent> events)
     {
         JourneyEvent last;
         // What each Section's calls used, recorded as it goes, as for any other writing.
@@ -792,7 +793,7 @@ public partial class JourneyWriter(
             foreach (var (old, position) in earlier.Select((t, i) => (t, i)))
             {
                 using var limit = new CancellationTokenSource(TimeLimit);
-                var request = basis with { Text = string.Join("\n\n", rewritten.Select(r => r.Text)), Earlier = old };
+                var request = basis with { Text = string.Join("\n\n", rewritten.Select(r => r.Text)), Earlier = old.Text, Pages = old.Pages };
                 var text = new StringBuilder();
                 events.TryWrite(new RewritingEvent(position));
                 await foreach (var e in generator.StreamAsync(request, limit.Token, writer, used.Enqueue))
