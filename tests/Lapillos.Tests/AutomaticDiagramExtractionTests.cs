@@ -247,6 +247,33 @@ public sealed class AutomaticDiagramExtractionTests : IAsyncDisposable
         Assert.Empty(await AssetsAsync(app.Client, id));
     }
 
+    [Theory]
+    [InlineData("tellMeMore")]
+    [InlineData("refresh")]
+    public async Task A_Concept_whose_writing_couldnt_start_can_be_asked_again(string kind)
+    {
+        var hook = new DatabaseHook();
+        var app = await RunningApp.StartAsync(hook.In);
+        apps.Add(app);
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava");
+
+        // Putting it in search is the first thing written to the disk.
+        hook.Before = command =>
+        {
+            if (command.CommandText.Contains("ConceptSearch", StringComparison.Ordinal))
+            {
+                throw new IOException("The disk is full.");
+            }
+        };
+        using var failed = await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/{kind}", null);
+        Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
+
+        hook.Before = null;
+        string done = await WriteAsync(app.Client, $"/api/journeys/{id}/concepts/{root}/{kind}");
+        Assert.Contains("\"type\":\"done\"", done, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"type\":\"error\"", done, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Once_the_journey_is_full_the_rest_of_the_writings_Diagrams_wait_to_be_saved_by_hand()
     {
