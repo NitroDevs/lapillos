@@ -175,11 +175,11 @@ test("a journey is deleted for good only after confirming", async ({
     click: async () => {
       await page
         .locator(".masthead")
-        .getByRole("button", { name: "Menu" })
+        .getByRole("button", { name: "Journey", exact: true })
         .click();
       await page
         .locator(".masthead")
-        .getByRole("button", { name: "Delete journey" })
+        .getByRole("button", { name: "Delete journey…" })
         .click();
     },
   };
@@ -610,7 +610,10 @@ test("a journey is exported as one JSON file, with its text and the passages it 
   await expectReading(page, "Obsidian");
 
   const downloading = page.waitForEvent("download");
-  await page.locator(".masthead").getByRole("button", { name: "Menu" }).click();
+  await page
+    .locator(".masthead")
+    .getByRole("button", { name: "Journey", exact: true })
+    .click();
   await page
     .locator(".masthead")
     .getByRole("link", { name: "Export journey" })
@@ -1300,6 +1303,19 @@ test("the topic panel keeps its Sources and actions apart from the text, and can
   await expect(tip).toBeVisible();
   await panel.getByRole("heading", { level: 1 }).hover();
   await expect(tip).toBeHidden();
+
+  // Nor does it stay behind when its control is scrolled away.
+  await tray.hover();
+  await expect(tip).toBeVisible();
+  await panel.locator(".text:visible").evaluate((text) => {
+    (text.lastElementChild as HTMLElement).style.paddingBottom = "2000px";
+    text.scrollTo(0, 1500);
+  });
+  await expect(tip).toBeHidden();
+  await panel.locator(".text:visible").evaluate((text) => {
+    (text.lastElementChild as HTMLElement).style.paddingBottom = "";
+    text.scrollTo(0, 0);
+  });
 
   // The keyboard shows a checkbox's, and the pointer may rest on the key it names.
   const age = page.getByRole("checkbox", { name: "Age" });

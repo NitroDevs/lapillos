@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 // is made here by changing the server's answer about the journey: the server's own tests check who may do what.
 
 const unique = () => `x${Date.now().toString(36)}`;
-const menu = (page: Page) => page.getByRole("list", { name: "Menu" });
+const menu = (page: Page) => page.getByRole("list", { name: "Journey" });
 const card = (page: Page) => page.locator('article.card[aria-hidden="false"]');
 const bea = { id: "00000000-0000-0000-0000-0000000000be", name: "Bea" };
 
@@ -52,8 +52,8 @@ test("a journey someone else locked is read only, until its owner unlocks it", a
   await expect(
     card(page).getByRole("button", { name: "Tell me more" }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "Menu" }).click();
-  for (const name of ["Set goal", "Lock for editing"])
+  await page.getByRole("button", { name: "Journey", exact: true }).click();
+  for (const name of ["Set goal…", "Lock for editing"])
     await expect(menu(page).getByText(name, { exact: true })).toHaveCount(0);
 
   // The owner may take anyone's lock off, after being asked.
@@ -76,7 +76,7 @@ test("a journey shared to edit can be locked and unlocked", async ({
   await page.reload();
   await expect(card(page).getByRole("status")).toHaveText("Reading");
 
-  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("button", { name: "Journey", exact: true }).click();
   await menu(page).getByText("Lock for editing", { exact: true }).click();
   await expect(page.getByText("Locked by you")).toBeVisible();
   // Only the reader may change it now, and they still can.

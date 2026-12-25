@@ -68,8 +68,8 @@ test("someone adds a passkey when they join, then signs in with it", async ({
 
   // Under You: renamed, then removed after asking.
   await page.getByRole("button", { name: "Menu" }).click();
-  await page.getByRole("button", { name: "You", exact: true }).click();
-  const you = page.getByRole("dialog", { name: "You" });
+  await page.getByRole("link", { name: "You", exact: true }).click();
+  const you = page.getByRole("main");
   const passkeys = you.getByRole("region", { name: "Passkeys" });
   await expect(passkeys).toContainText("last used");
   await passkeys.getByRole("button", { name: "Rename" }).click();
@@ -77,7 +77,7 @@ test("someone adds a passkey when they join, then signs in with it", async ({
   await passkeys.getByRole("button", { name: "Save" }).click();
   await expect(passkeys.getByText("Work laptop")).toBeVisible();
 
-  await passkeys.getByRole("button", { name: "Remove" }).click();
+  await passkeys.getByRole("button", { name: "Remove…" }).click();
   await expect(passkeys).toContainText("It won’t sign you in any more");
   await passkeys
     .getByRole("group", { name: "Remove Work laptop" })
@@ -123,11 +123,15 @@ test("an admin sees how many passkeys someone has, and can remove them", async (
     .getByRole("button", { name: "Not now" })
     .click();
   await page.getByRole("button", { name: "Menu" }).click();
-  await page.getByRole("button", { name: "People" }).click();
-  const people = page.getByRole("dialog", { name: "People" });
-  const row = people.getByRole("listitem").filter({ hasText: /^Lin/ }).last();
+  await page.getByRole("link", { name: "People" }).click();
+  const people = page
+    .getByRole("main")
+    .getByRole("region", { name: "Everyone" });
+  // Their own row, not the choices in its menu.
+  const row = people.locator(".rows > li").filter({ hasText: /^Lin/ });
   await expect(row).toContainText("1 passkey");
-  await row.getByRole("button", { name: "Remove their passkeys" }).click();
+  await row.getByRole("button", { name: "More for Lin" }).click();
+  await row.getByRole("button", { name: "Remove their passkeys…" }).click();
   await row.getByRole("button", { name: "Remove 1 passkey" }).click();
   await expect(row).toContainText("Removed 1 passkey.");
   await expect(row).not.toContainText("· 1 passkey");

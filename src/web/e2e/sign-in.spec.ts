@@ -27,16 +27,20 @@ test("with no sign-in, the owner names themself under You", async ({
   await page.goto("/");
   const before = (await (await page.request.get("/api/me")).json()).name;
   await page.getByRole("button", { name: "Menu" }).click();
-  await expect(menu(page).getByRole("button")).toHaveText([
-    "AI models",
-    "Costs",
-    "Overview",
-    "Database backup",
+  await expect(menu(page).getByRole("link")).toHaveText([
+    "New journey",
     "You",
+    "Overview",
+    "Costs",
+    "AI models",
+    "Database backup",
+    /what.s new|Releases/,
   ]);
 
-  await menu(page).getByRole("button", { name: "You" }).click();
-  const you = page.getByRole("dialog", { name: "You" });
+  await menu(page).getByRole("link", { name: "You" }).click();
+  await expect(page).toHaveURL("/you");
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+  const you = page.getByRole("main");
   await expect(you).toContainText("Admin");
   // No sessions with no sign-in: everyone is the owner.
   await expect(
@@ -64,22 +68,25 @@ test("a reader is offered no admin choices", async ({ page }) => {
     0,
   );
   await page.getByRole("button", { name: "Menu" }).click();
-  await expect(menu(page).getByRole("button")).toHaveText([
-    "Costs",
-    "Overview",
+  const offered = [
+    "New journey",
     "You",
-    "Sign out",
-  ]);
+    "Overview",
+    "Costs",
+    /what.s new|Releases/,
+  ];
+  await expect(menu(page).getByRole("link")).toHaveText(offered);
+  await expect(menu(page).getByRole("button")).toHaveText(["Sign out"]);
 
   await page.goto("/journeys");
   await page.getByRole("button", { name: "Menu" }).click();
-  await expect(menu(page).getByRole("button")).toHaveText([
-    "New journey",
-    "Costs",
-    "Overview",
-    "You",
-    "Sign out",
-  ]);
+  await expect(menu(page).getByRole("link")).toHaveText(offered);
+
+  // An admin's address says so, and asks the server for nothing.
+  await page.goto("/people");
+  await expect(page.getByRole("main")).toContainText(
+    "Only an admin can open this.",
+  );
 });
 
 test("signed out, the app says how to get in", async ({ page }) => {
@@ -293,16 +300,20 @@ test("an admin invites someone, and copies the link shown that once", async ({
 
   await page.goto("/");
   await page.getByRole("button", { name: "Menu" }).click();
-  await menu(page).getByRole("button", { name: "People" }).click();
-  const people = page.getByRole("dialog", { name: "People" });
+  await menu(page).getByRole("link", { name: "People" }).click();
+  await expect(page).toHaveURL("/people");
+  const people = page.getByRole("main");
 
   // The only admin can't stop being one, or be removed: Lapillos needs an admin.
   await expect(
     people.getByRole("combobox", { name: "Ada's role" }),
   ).toBeDisabled();
-  await expect(people.getByRole("button", { name: "Remove" })).toBeDisabled();
+  await people.getByRole("button", { name: "More for Ada" }).click();
+  await expect(people.getByRole("button", { name: "Remove…" })).toBeDisabled();
+  await page.keyboard.press("Escape");
   await expect(people).toContainText("You're the only admin.");
 
+  await people.getByRole("button", { name: "Invite someone…" }).click();
   await people.getByLabel("Note").fill("Mum");
   await people.getByRole("button", { name: "Make an invite link" }).click();
   await expect(people.getByRole("textbox", { name: "Link" })).toHaveValue(
@@ -322,9 +333,11 @@ test("with no sign-in there's nobody to invite, so no People", async ({
 }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Menu" }).click();
-  await expect(menu(page).getByRole("button", { name: "You" })).toBeVisible();
-  await expect(menu(page).getByRole("button", { name: "People" })).toHaveCount(
-    0,
+  await expect(menu(page).getByRole("link", { name: "You" })).toBeVisible();
+  await expect(menu(page).getByRole("link", { name: "People" })).toHaveCount(0);
+  await page.goto("/people");
+  await expect(page.getByRole("main")).toContainText(
+    "This Lapillos has no sign-in, so there is nobody to invite.",
   );
 });
 
@@ -377,8 +390,9 @@ test("a reader's Costs shows only what they asked for", async ({ page }) => {
   );
   await page.goto("/");
   await page.getByRole("button", { name: "Menu" }).click();
-  await menu(page).getByRole("button", { name: "Costs" }).click();
-  const costs = page.getByRole("dialog", { name: "What the AI has cost" });
+  await menu(page).getByRole("link", { name: "Costs" }).click();
+  await expect(page).toHaveURL("/costs");
+  const costs = page.getByRole("main");
   await expect(
     costs.getByRole("heading", { name: "What you asked for" }),
   ).toBeVisible();
@@ -430,8 +444,9 @@ test("an admin's Costs shows each Person's share", async ({ page }) => {
   );
   await page.goto("/");
   await page.getByRole("button", { name: "Menu" }).click();
-  await menu(page).getByRole("button", { name: "Costs" }).click();
-  const costs = page.getByRole("dialog", { name: "What the AI has cost" });
+  await menu(page).getByRole("link", { name: "Costs" }).click();
+  await expect(page).toHaveURL("/costs");
+  const costs = page.getByRole("main");
   const people = costs.getByRole("table", { name: "By person" });
   await expect(people.getByRole("row")).toHaveText([
     /Today\s*This month\s*In all/,
@@ -492,8 +507,9 @@ test("a reader who has reached their daily cap is told so before asking, and in 
   await page.reload();
   await expect(card.getByText(said)).toBeVisible();
   await page.getByRole("button", { name: "Menu" }).click();
-  await menu(page).getByRole("button", { name: "Costs" }).click();
-  const costs = page.getByRole("dialog", { name: "What the AI has cost" });
+  await menu(page).getByRole("link", { name: "Costs" }).click();
+  await expect(page).toHaveURL("/costs");
+  const costs = page.getByRole("main");
   await expect(costs.getByText(said)).toBeVisible();
   await expect(costs).toContainText("$1.02 of $1.00");
 });

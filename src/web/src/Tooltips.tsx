@@ -30,6 +30,13 @@ export function Tooltips() {
       target = null;
       if (tip.matches(":popover-open")) tip.hidePopover();
     };
+    const place = (on: HTMLElement) => {
+      const at = on.getBoundingClientRect();
+      const { width, height } = tip.getBoundingClientRect();
+      const below = at.bottom + 8 + height <= innerHeight - 8;
+      tip.style.left = `${Math.max(8, Math.min(innerWidth - width - 8, at.left + at.width / 2 - width / 2))}px`;
+      tip.style.top = `${below ? at.bottom + 8 : Math.max(8, at.top - height - 8)}px`;
+    };
     const show = (on: HTMLElement) => {
       const text = on.dataset.tip;
       if (!text || !on.isConnected) return;
@@ -42,11 +49,7 @@ export function Tooltips() {
       }
       // Again each time, so that it is above a dialog opened since.
       tip.showPopover();
-      const at = on.getBoundingClientRect();
-      const { width, height } = tip.getBoundingClientRect();
-      const below = at.bottom + 8 + height <= innerHeight - 8;
-      tip.style.left = `${Math.max(8, Math.min(innerWidth - width - 8, at.left + at.width / 2 - width / 2))}px`;
-      tip.style.top = `${below ? at.bottom + 8 : Math.max(8, at.top - height - 8)}px`;
+      place(on);
       // Its name may be the same words, which needn't be read twice.
       const control = controlOf(on);
       if (
@@ -88,6 +91,18 @@ export function Tooltips() {
       if (e.key === "Escape" || e.key === "Enter" || e.key === " ") hide();
     };
 
+    /** Follows its control, as focus may have scrolled it into view, until it is scrolled out of sight. */
+    const onScroll = (e: Event) => {
+      if (!target || !(e.target as Node).contains(target)) return;
+      const at = target.getBoundingClientRect();
+      const seen =
+        e.target instanceof Element
+          ? e.target.getBoundingClientRect()
+          : { top: 0, bottom: innerHeight };
+      if (at.bottom <= seen.top || at.top >= seen.bottom) hide();
+      else place(target);
+    };
+
     // Captured, as the map and the dialogs stop some of these.
     const listening = new AbortController();
     const how = { capture: true, signal: listening.signal };
@@ -97,6 +112,7 @@ export function Tooltips() {
     document.addEventListener("keydown", onKey, how);
     document.addEventListener("pointerdown", hide, how);
     document.addEventListener("wheel", hide, { ...how, passive: true });
+    document.addEventListener("scroll", onScroll, { ...how, passive: true });
     return () => {
       hide();
       listening.abort();

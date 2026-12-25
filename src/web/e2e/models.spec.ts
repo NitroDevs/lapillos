@@ -39,20 +39,21 @@ test("the start page names the model that writes, and the reader can switch to a
     page.locator(".start small", { hasText: "Written by AI" }),
   ).toContainText("Written by AI with Scripted");
 
-  await page.getByRole("button", { name: "Change model" }).click();
-  const dialog = page.getByRole("dialog", { name: "AI models" });
-  const providers = dialog
+  await page.getByRole("link", { name: "Change model" }).click();
+  await expect(page).toHaveURL("/models");
+  const main = page.getByRole("main");
+  const providers = main
     .getByRole("list", { name: "Providers" })
     .getByRole("listitem");
   await expect(providers).toHaveCount(2);
   await expect(providers.nth(0)).toContainText("Writing now · Ready");
   await providers.nth(1).getByRole("button", { name: "Use this one" }).click();
 
-  await expect(dialog.getByRole("status")).toContainText(
+  await expect(main.getByRole("status")).toContainText(
     "Scripted spare writes from now on",
   );
   await expect(providers.nth(1)).toContainText("Writing now");
-  await dialog.getByRole("button", { name: "Close dialog" }).click();
+  await page.goBack();
   await expect(
     page.locator(".start small", { hasText: "Written by AI" }),
   ).toContainText("Written by AI with Scripted spare");
@@ -117,9 +118,18 @@ test("the card offers another model after running out, and the map can open the 
   await page.locator(".masthead").getByRole("button", { name: "Menu" }).click();
   await page
     .locator(".masthead")
-    .getByRole("button", { name: "AI models" })
+    .getByRole("link", { name: "AI models" })
     .click();
-  await expect(page.getByRole("dialog", { name: "AI models" })).toBeVisible();
+  await expect(page).toHaveURL("/models");
+  await expect(page).toHaveTitle("AI models · Lapillos");
+  // The way back to the journey, past another page looked at since.
+  await page
+    .getByRole("navigation", { name: "Pages" })
+    .getByRole("link", { name: "Costs" })
+    .click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Costs");
+  await page.getByRole("button", { name: `Back to ${concept}` }).click();
+  await expect(card(page)).toBeVisible();
 });
 
 test("every page has the mark, which leads to all journeys, and a Menu with AI models", async ({
@@ -132,17 +142,16 @@ test("every page has the mark, which leads to all journeys, and a Menu with AI m
   await menu.click();
   await page
     .locator(".masthead")
-    .getByRole("button", { name: "AI models" })
+    .getByRole("link", { name: "AI models" })
     .click();
-  await expect(page.getByRole("dialog", { name: "AI models" })).toBeVisible();
-  await page.getByRole("button", { name: "Close dialog" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("AI models");
 
   await home.click();
   await expect(page).toHaveURL("/journeys");
   await menu.click();
   await page
     .locator(".masthead")
-    .getByRole("button", { name: "New journey" })
+    .getByRole("link", { name: "New journey" })
     .click();
   await expect(page).toHaveURL("/");
 });

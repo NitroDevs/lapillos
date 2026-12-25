@@ -51,6 +51,15 @@ test("a Concept written afresh keeps the text it had, which can be brought back"
   await expect(list.nth(0)).toContainText("Showing now");
   await expect(list.nth(0)).toContainText(/by Scripted( spare)? · scripted/);
 
+  // Text that was changed but can't be read again says so, rather than showing the old text as if it were the new.
+  await page.route("**/sections", (route) => route.abort());
+  await list.nth(1).getByRole("button", { name: "Bring back" }).click();
+  await expect(card(page).getByRole("alert")).toBeVisible();
+  await page.unroute("**/sections");
+  await list.nth(0).getByRole("button", { name: "Bring back" }).click();
+  await expect(list.nth(0)).toContainText("Showing now");
+  await expect(card(page).getByRole("alert")).toHaveCount(0);
+
   await list.nth(1).getByRole("button", { name: "Bring back" }).click();
   await expect(list.nth(1)).toContainText("Showing now");
   await expect(
@@ -61,7 +70,7 @@ test("a Concept written afresh keeps the text it had, which can be brought back"
   );
 });
 
-test("the Menu shows what the AI has cost, for the journey open and for them all", async ({
+test("the journey's menu shows what it has cost, and the Menu what they all have", async ({
   page,
 }) => {
   const concept = `Tephra ${unique()}`;
@@ -72,23 +81,19 @@ test("the Menu shows what the AI has cost, for the journey open and for them all
     `${concept} is explained here by the scripted model`,
   );
 
-  await page.getByRole("button", { name: "Menu" }).click();
-  await page.getByRole("button", { name: "Costs" }).click();
-  const costs = page.getByRole("dialog", { name: "What the AI has cost" });
-  await expect(
-    costs.getByRole("heading", { name: `This journey: ${concept}` }),
-  ).toBeVisible();
-  await expect(
-    costs.getByRole("heading", { name: "All journeys" }),
-  ).toBeVisible();
-  await expect(costs.getByText("This month")).toBeVisible();
+  await page.getByRole("button", { name: "Journey", exact: true }).click();
+  await page.getByRole("button", { name: "Costs of this journey" }).click();
+  const costs = page.getByRole("dialog", { name: `What ${concept} has cost` });
+  await expect(costs.getByText("So far")).toBeVisible();
   await costs.getByRole("button", { name: "Close dialog" }).click();
   await expect(costs).toHaveCount(0);
 
   await page.getByRole("link", { name: "Lapillos: all journeys" }).click();
   await page.getByRole("button", { name: "Menu" }).click();
-  await page.getByRole("button", { name: "Costs" }).click();
+  await page.getByRole("link", { name: "Costs" }).click();
+  await expect(page).toHaveURL("/costs");
   await expect(
-    costs.getByRole("heading", { name: "Every journey" }),
+    page.getByRole("heading", { name: "Every journey" }),
   ).toBeVisible();
+  await expect(page.getByText("This month").first()).toBeVisible();
 });

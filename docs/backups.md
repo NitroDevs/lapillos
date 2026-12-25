@@ -69,7 +69,7 @@ A rule can't tell which Asset files are still needed, so only a token that can d
 
 ## Downloading a backup from the app
 
-An admin can download a backup at any time, such as before an upgrade, from **Database backup** in the Menu, with no
+An admin can download a backup at any time, such as before an upgrade, from **Database backup** in the Menu (`/backup`), with no
 access to the computer Lapillos runs on and no storage set up. It is one file with everything: the database, made as the
 copies in the bucket are (written with `VACUUM INTO` while the server goes on writing, checked by SQLite, and compressed
 with gzip), and the files of journeys' Assets from the same moment. It is a tar file, named for the database, the data
@@ -110,7 +110,7 @@ invites not yet used end. People, what they may do, passkeys, agent tokens and p
 take away again any you had removed since.
 
 The database it replaced is kept beside the new one, as `lapillos-v36-20261225-041502Z-before-restore.db`, and listed in
-the same dialog: **Put it back** undoes a restore, with the same check. The newest three are kept, or as many as
+the same page: **Put it back** undoes a restore, with the same check. The newest three are kept, or as many as
 `Database__KeepBeforeUpgrade` says. An image or PDF one of them names stays on the disk, even when its journey is deleted, so
 that an undo finds it, and goes with the last database that names it. Until then it counts toward `Assets__TotalMegabytes`.
 

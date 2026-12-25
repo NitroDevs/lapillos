@@ -6,7 +6,7 @@ import { chooseInTopic, openTopicMenu } from "./card";
 // Wikipedia a recording with each article.
 
 const unique = () => `x${Date.now().toString(36)}`;
-const menu = (page: Page) => page.getByRole("list", { name: "Menu" });
+const menu = (page: Page) => page.getByRole("list", { name: "Journey" });
 const card = (page: Page) => page.locator('article.card[aria-hidden="false"]');
 
 async function startJourney(page: Page, concept: string, goal?: string) {
@@ -25,7 +25,7 @@ async function startJourney(page: Page, concept: string, goal?: string) {
 }
 
 async function choose(page: Page, item: string) {
-  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("button", { name: "Journey", exact: true }).click();
   await menu(page).getByText(item, { exact: true }).click();
 }
 
@@ -35,7 +35,7 @@ test("a goal given at the start shows on the map, and its owner changes or clear
   await startJourney(page, `Lava ${unique()}`, "Understand how lava flows");
   await expect(page.getByText("Goal: Understand how lava flows")).toBeVisible();
 
-  await choose(page, "Change goal");
+  await choose(page, "Change goal…");
   const dialog = page.getByRole("dialog", { name: "Change goal" });
   await expect(
     dialog.getByText("This shapes what is written from now on."),
@@ -54,11 +54,13 @@ test("a goal given at the start shows on the map, and its owner changes or clear
     page.getByText("Goal: Understand why some lava is runny"),
   ).toBeVisible();
 
-  await choose(page, "Change goal");
+  await choose(page, "Change goal…");
   await page.getByRole("button", { name: "Clear goal" }).click();
   await expect(page.getByText(/^Goal:/)).toHaveCount(0);
-  await page.getByRole("button", { name: "Menu" }).click();
-  await expect(menu(page).getByText("Set goal", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Journey", exact: true }).click();
+  await expect(
+    menu(page).getByText("Set goal…", { exact: true }),
+  ).toBeVisible();
 });
 
 test("an archived journey leaves the main list, is found by search, and comes back", async ({
@@ -252,7 +254,11 @@ test("the Menu ends with the notes of the release the app was built from", async
 }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Menu" }).click();
-  const link = menu(page).getByRole("listitem").last().getByRole("link");
+  const link = page
+    .getByRole("list", { name: "Menu" })
+    .getByRole("listitem")
+    .last()
+    .getByRole("link");
   // Built from a checkout without its tags, as in GitHub Actions, it links to every release.
   await expect(link).toHaveText(/^(v\d[\d.]+: what.s new|Releases)$/);
   await expect(link).toHaveAttribute(
@@ -260,4 +266,40 @@ test("the Menu ends with the notes of the release the app was built from", async
     /^https:\/\/github\.com\/NitroDevs\/lapillos\/releases(\/tag\/v[\d.]+)?$/,
   );
   await expect(link).toHaveAttribute("target", "_blank");
+});
+
+test("a journey that starts while one of the app's pages is open is shown", async ({
+  page,
+}) => {
+  let answer = () => {};
+  const waiting = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/journeys", async (route) => {
+    if (route.request().method() === "POST") await waiting;
+    await route.continue();
+  });
+  const name = `Tuff ${unique()}`;
+  await page.goto("/");
+  await page.getByLabel("What are you curious about?").fill(name);
+  const asked = page.waitForRequest(
+    (r) => r.method() === "POST" && r.url().endsWith("/api/journeys"),
+  );
+  await page.getByRole("button", { name: "Explore", exact: true }).click();
+  await asked;
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("link", { name: "Costs", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Costs");
+  // Choosing the page already open changes nothing, and leaves the focus on the Menu.
+  const menu = page.getByRole("button", { name: "Menu", exact: true });
+  await menu.click();
+  await page
+    .getByRole("list", { name: "Menu" })
+    .getByRole("link", { name: "Costs", exact: true })
+    .click();
+  await expect(menu).toBeFocused();
+  answer();
+  await expect(page).toHaveURL(/\/journeys\//);
+  await expect(page.locator(".app-page")).toHaveCount(0);
+  await expect(page.locator('article.card[aria-hidden="false"]')).toContainText(
+    name,
+  );
 });

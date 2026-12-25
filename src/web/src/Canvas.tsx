@@ -80,9 +80,9 @@ import {
   type CrossLink,
 } from "./journey";
 import { boundsOf, GHOST, layOut, type Stone } from "./layout";
-import { Costs } from "./Costs";
+import { JourneyCosts } from "./Costs";
 import { Shortcuts } from "./Shortcuts";
-import { Models, type RanOut } from "./Models";
+import { ModelsDialog, type RanOut } from "./Models";
 import { prefersReducedMotion, useSettling } from "./motion";
 import { ReplayBar, useReplay } from "./Replay";
 import { useJourneyFiles } from "./journeyFiles";
@@ -203,8 +203,6 @@ interface CanvasProps {
   /** The Concept to open at. Otherwise the journey opens where the reader left off. */
   startAt?: string | null;
   onLeave: () => void;
-  /** Goes to the start page, for another journey. */
-  onNew: () => void;
   /** Called once the journey has been deleted. */
   onDeleted: () => void;
   /** Opens another journey at one of its Concepts. A public link has none to open. */
@@ -223,7 +221,6 @@ function JourneyMap({
   saved,
   startAt,
   onLeave,
-  onNew,
   onDeleted,
   onOpenJourney = ignoreJourney,
 }: CanvasProps) {
@@ -1482,121 +1479,121 @@ function JourneyMap({
                   : `Shared with everyone${sharing === "read" ? " to read" : " to add to"}`
                 : `${ownerName(saved.owner)}’s journey${canEdit ? ", shared to add to" : ", shared to read"}`
             }
-            items={[
-              { label: "New journey", onSelect: onNew },
-              ...(isPublic
-                ? []
-                : [
-                    {
-                      label: "Journey overview",
-                      title:
-                        "How it began and was set up, what it has become, and how you have read it",
-                      onSelect: () => setShowingOverview(true),
-                    },
-                  ]),
-              ...(assets.length > 0
-                ? [
-                    {
-                      label: `Assets (${assets.length})`,
-                      onSelect: () => {
-                        const id =
-                          active.status === "Reading"
-                            ? active.id
-                            : journey.rootId;
-                        show(id);
-                        setPanel({
-                          conceptId: id,
-                          tab: "assets",
-                          whole: true,
-                          opened: opening(),
-                        });
-                      },
-                    },
-                  ]
-                : []),
-              ...(isOwner
-                ? [
-                    { label: "Share…", onSelect: () => setShowingShare(true) },
-                    ...(lockedByOther
-                      ? []
-                      : [
-                          {
-                            label: goal ? "Change goal" : "Set goal",
-                            onSelect: () => setChangingGoal(true),
-                          },
-                        ]),
-                    archived
-                      ? {
-                          label: "Bring back",
-                          title: "Put it in the library's main list again",
-                          onSelect: () => void archive(false),
-                        }
-                      : {
-                          label: "Archive journey",
-                          title:
-                            "Take it out of the library's main list. Nothing in it changes.",
-                          onSelect: () => void archive(true),
-                        },
-                  ]
-                : []),
-              ...(canLock && !lock
-                ? [
-                    {
-                      label: "Lock for editing",
-                      title:
-                        "Only you can change it until you unlock it. It unlocks by itself after 12 hours without a change.",
-                      onSelect: () => void takeLock(),
-                    },
-                  ]
-                : []),
-              ...(holdsLock
-                ? [{ label: "Unlock", onSelect: () => void letGo() }]
-                : lockedByOther && isOwner
+            onShortcuts={() => setShowingShortcuts(true)}
+            journey={{
+              name: concepts[journey.rootId].name,
+              items: [
+                {
+                  label: "Journey overview",
+                  title:
+                    "How it began and was set up, what it has become, and how you have read it",
+                  onSelect: () => setShowingOverview(true),
+                },
+                ...(assets.length > 0
                   ? [
                       {
-                        label: "Unlock…",
-                        onSelect: () => setConfirmingUnlock(true),
+                        label: `Assets (${assets.length})`,
+                        onSelect: () => {
+                          const id =
+                            active.status === "Reading"
+                              ? active.id
+                              : journey.rootId;
+                          show(id);
+                          setPanel({
+                            conceptId: id,
+                            tab: "assets",
+                            whole: true,
+                            opened: opening(),
+                          });
+                        },
                       },
                     ]
                   : []),
-              {
-                label: "Export journey",
-                download: exportUrl(journey.id),
-                note: withoutFiles(isOwner ? missingFiles : missingPublic),
-                title: isOwner
-                  ? "Download it all, text and sources included, as one JSON file"
-                  : "Download it as one JSON file, without the owner's own Sources' text",
-              },
-              {
-                label: "Export for a repository",
-                download: `${exportUrl(journey.id)}?for=repository`,
-                note: withoutFiles(missingPublic),
-                title:
-                  "A file to commit beside the code: no personal text, and nothing about who read it",
-              },
-              {
-                label: "AI models",
-                onSelect: () => setModels(true),
-                adminOnly: true,
-              },
-              {
-                label: "Costs",
-                onSelect: () => setShowingCosts(true),
-              },
-              {
-                label: "Keyboard shortcuts",
-                onSelect: () => setShowingShortcuts(true),
-              },
-              ...(isOwner
-                ? [
-                    {
-                      label: "Delete journey",
-                      onSelect: () => setConfirmingDelete(true),
-                      danger: true,
-                    },
-                  ]
-                : []),
-            ]}
+                ...(isOwner
+                  ? [
+                      {
+                        label: "Share…",
+                        onSelect: () => setShowingShare(true),
+                      },
+                      ...(lockedByOther
+                        ? []
+                        : [
+                            {
+                              label: goal ? "Change goal…" : "Set goal…",
+                              onSelect: () => setChangingGoal(true),
+                            },
+                          ]),
+                    ]
+                  : []),
+                ...(canLock && !lock
+                  ? [
+                      {
+                        label: "Lock for editing",
+                        title:
+                          "Only you can change it until you unlock it. It unlocks by itself after 12 hours without a change.",
+                        onSelect: () => void takeLock(),
+                      },
+                    ]
+                  : []),
+                ...(holdsLock
+                  ? [{ label: "Unlock", onSelect: () => void letGo() }]
+                  : lockedByOther && isOwner
+                    ? [
+                        {
+                          label: "Unlock…",
+                          onSelect: () => setConfirmingUnlock(true),
+                        },
+                      ]
+                    : []),
+                // Only its owner sees what a journey has cost.
+                ...(isOwner
+                  ? [
+                      {
+                        label: "Costs of this journey",
+                        onSelect: () => setShowingCosts(true),
+                      },
+                    ]
+                  : []),
+                {
+                  label: "Export journey",
+                  apart: true,
+                  download: exportUrl(journey.id),
+                  note: withoutFiles(isOwner ? missingFiles : missingPublic),
+                  title: isOwner
+                    ? "Download it all, text and sources included, as one JSON file"
+                    : "Download it as one JSON file, without the owner's own Sources' text",
+                },
+                {
+                  label: "Export for a repository",
+                  download: `${exportUrl(journey.id)}?for=repository`,
+                  note: withoutFiles(missingPublic),
+                  title:
+                    "A file to commit beside the code: no personal text, and nothing about who read it",
+                },
+                ...(isOwner
+                  ? [
+                      archived
+                        ? {
+                            label: "Bring back",
+                            title: "Put it in the library's main list again",
+                            onSelect: () => void archive(false),
+                          }
+                        : {
+                            label: "Archive journey",
+                            title:
+                              "Take it out of the library's main list. Nothing in it changes.",
+                            onSelect: () => void archive(true),
+                          },
+                      {
+                        label: "Delete journey…",
+                        onSelect: () => setConfirmingDelete(true),
+                        danger: true,
+                        apart: true,
+                      },
+                    ]
+                  : []),
+              ],
+            }}
           >
             {isOwner && (archived || archiveError) && (
               <p className="journey-note archived-note">
@@ -1708,22 +1705,15 @@ function JourneyMap({
           />
         )}
         {showingCosts && (
-          <Costs
+          <JourneyCosts
+            id={journey.id}
+            name={concepts[journey.rootId].name}
+            nameOf={(id) => concepts[id]?.name}
             onClose={() => setShowingCosts(false)}
-            // Only its owner sees what a journey has cost.
-            journey={
-              isOwner
-                ? {
-                    id: journey.id,
-                    name: concepts[journey.rootId].name,
-                    nameOf: (id) => concepts[id]?.name,
-                  }
-                : null
-            }
           />
         )}
         {models && (
-          <Models
+          <ModelsDialog
             ranOut={models === true ? null : models}
             onClose={() => setModels(null)}
             // A Concept that never got its text can be written again as it was asked for. Other requests are asked again
