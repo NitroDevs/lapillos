@@ -3,8 +3,11 @@ import { expect, test, type Page } from "@playwright/test";
 
 // The backup an admin downloads from the running app. With no sign-in, the one owner is the admin.
 
-async function openBackup(page: Page) {
-  await page.goto("/");
+async function openBackup(
+  page: Page,
+  from: "a fresh page" | "here" = "a fresh page",
+) {
+  if (from !== "here") await page.goto("/");
   await page.locator(".masthead").getByRole("button", { name: "Menu" }).click();
   await page
     .getByRole("link", { name: "Database backup", exact: true })
@@ -70,13 +73,16 @@ const preview = {
 };
 
 /** Has the server take any file as a good backup, without a real one being put back. */
-async function chooseBackup(page: Page) {
+async function chooseBackup(
+  page: Page,
+  from: "a fresh page" | "here" = "a fresh page",
+) {
   await page.route("**/api/admin/database/restore", (route) =>
     route.fulfill({
       json: route.request().method() === "POST" ? preview : [],
     }),
   );
-  const backup = await openBackup(page);
+  const backup = await openBackup(page, from);
   await backup.getByLabel("Backup to put back").setInputFiles({
     name: "lapillos.tar",
     mimeType: "application/x-tar",
@@ -174,6 +180,34 @@ test("when the server doesn't say how a restore went, the old page can't be used
   await expect(
     page.getByRole("dialog").getByRole("button", { name: /close/i }),
   ).toHaveCount(0);
+});
+
+test("a journey that starts late doesn't take away the page putting a backup back", async ({
+  page,
+}) => {
+  let answer = () => {};
+  const waiting = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/journeys", async (route) => {
+    if (route.request().method() === "POST") await waiting;
+    await route.continue();
+  });
+  await page.route(`**/api/admin/database/restore/${preview.id}`, (route) =>
+    route.abort(),
+  );
+  await page.goto("/");
+  await page.getByLabel("What are you curious about?").fill("Ignimbrite");
+  await page.getByRole("button", { name: "Explore", exact: true }).click();
+  const backup = await chooseBackup(page, "here");
+  await backup.getByRole("button", { name: "Put this backup back" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  const started = page.waitForResponse(
+    (r) => r.request().method() === "POST" && r.url().endsWith("/api/journeys"),
+  );
+  answer();
+  await (await started).finished();
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL("/backup");
+  await expect(page.getByRole("dialog")).toBeVisible();
 });
 
 test("someone who is no longer an admin is told so, and nothing has changed", async ({

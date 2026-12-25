@@ -288,6 +288,14 @@ test("a journey that starts while one of the app's pages is open is shown", asyn
   await page.getByRole("button", { name: "Menu", exact: true }).click();
   await page.getByRole("link", { name: "Costs", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Costs");
+  // Choosing the page already open changes nothing, and leaves the focus on the Menu.
+  const menu = page.getByRole("button", { name: "Menu", exact: true });
+  await menu.click();
+  await page
+    .getByRole("list", { name: "Menu" })
+    .getByRole("link", { name: "Costs", exact: true })
+    .click();
+  await expect(menu).toBeFocused();
   answer();
   await expect(page).toHaveURL(/\/journeys\//);
   await expect(page.locator(".app-page")).toHaveCount(0);

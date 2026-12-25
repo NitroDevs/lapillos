@@ -81,6 +81,11 @@ export function Menu({ label, className, items, onOpen, children }: Props) {
     };
   }, [open]);
 
+  /** What was chosen is hidden with the menu, and would drop the focus. What it opens may take it from there. */
+  const close = () => {
+    setOpen(false);
+    button.current?.focus();
+  };
   return (
     <div
       className={className}
@@ -112,7 +117,7 @@ export function Menu({ label, className, items, onOpen, children }: Props) {
               <a
                 href={item.to}
                 onClick={(e) => {
-                  setOpen(false);
+                  close();
                   follow(e, () => item.onSelect?.());
                 }}
               >
@@ -124,7 +129,7 @@ export function Menu({ label, className, items, onOpen, children }: Props) {
                 target="_blank"
                 rel="noopener noreferrer"
                 data-tip={item.title}
-                onClick={() => setOpen(false)}
+                onClick={close}
               >
                 {item.label}
               </a>
@@ -133,7 +138,7 @@ export function Menu({ label, className, items, onOpen, children }: Props) {
                 href={item.download}
                 download
                 data-tip={item.title}
-                onClick={() => setOpen(false)}
+                onClick={close}
               >
                 {item.label}
               </a>
@@ -143,9 +148,7 @@ export function Menu({ label, className, items, onOpen, children }: Props) {
                 data-tip={item.title}
                 disabled={item.disabled}
                 onClick={() => {
-                  setOpen(false);
-                  // Hidden with the menu, it would drop the focus. What it opens may take it from there.
-                  button.current?.focus();
+                  close();
                   item.onSelect?.();
                 }}
               >

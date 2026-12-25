@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { addressOf, follow, goTo, pageIn, placeIn, staysHere } from "./address";
+import {
+  addressOf,
+  follow,
+  goTo,
+  isHeld,
+  pageIn,
+  placeIn,
+  staysHere,
+} from "./address";
 import { AppPage } from "./AppPage";
 import {
   ConceptError,
@@ -130,6 +138,8 @@ export function App() {
         goal,
         anchor,
       );
+      // A backup being put back replaces it, and that page has to stay.
+      if (isHeld()) return;
       history.pushState(null, "", addressOf(started.id));
       show(started);
     } catch (e) {

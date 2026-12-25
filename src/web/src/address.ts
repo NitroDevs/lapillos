@@ -57,6 +57,9 @@ export function holdPage() {
   };
 }
 
+/** Whether the reader is kept on this page. */
+export const isHeld = () => held !== null;
+
 /**
  * Whether the page is held, putting its address back. Whoever follows the address asks this first, as the window's
  * listeners run in the order they were added: one added by the page to be kept would run after the page had gone.
