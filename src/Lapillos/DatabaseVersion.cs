@@ -158,9 +158,16 @@ public sealed class DatabaseGate(
         await FileLock.WaitAsync(ct);
         try
         {
+            FinishStoppedUpgrade();
             var found = Inspect(file.Path);
             if (found.Empty)
             {
+                if (SetAsideAs(BeforeUpgrade).Select(f => f.Name).FirstOrDefault() is { } before)
+                {
+                    log.LogWarning("There is no database {File}, though {Kept}, from before an upgrade, is beside it. To use that one, " +
+                        "stop Lapillos and give it that name", FileName, before);
+                }
+
                 DeleteParts(file.Path);
                 await CreateAsync(ct);
                 log.LogInformation("Made a new database, {File}, of version {Version}", FileName, DataVersion.Current);
@@ -233,7 +240,15 @@ public sealed class DatabaseGate(
             await connection.OpenAsync(ct);
             await using var command = connection.CreateCommand();
             command.CommandText = "PRAGMA journal_mode = WAL";
-            log.LogInformation("The database {File} now uses SQLite's journal mode {Mode}", FileName, await command.ExecuteScalarAsync(ct));
+            // Where the file system can't share memory between programs, SQLite keeps the mode it had, and raises no error.
+            if (await command.ExecuteScalarAsync(ct) is "wal")
+            {
+                log.LogInformation("The database {File} now writes ahead, so that reading it never holds up saving", FileName);
+            }
+            else
+            {
+                log.LogWarning("The database {File} can't write ahead where it is kept, so a long read may hold up saving", FileName);
+            }
         }
         catch (SqliteException e)
         {
@@ -622,6 +637,43 @@ public sealed class DatabaseGate(
         log.LogInformation("Upgraded the database {File} from version {From} to {Version}. The database before is kept as {Kept}",
             FileName, from, DataVersion.Current, kept);
         return null;
+    }
+
+    /// <summary>
+    /// Puts an upgraded copy in the database's place when the server stopped between the last two moves of an upgrade: the
+    /// database is under its kept name, and nothing under its own. The copy is whole then, as nothing is moved before
+    /// every step has worked. Without this, the start would make a new, empty database.
+    /// </summary>
+    private void FinishStoppedUpgrade()
+    {
+        string upgrading = file.Path + ".upgrading";
+        if (File.Exists(file.Path) || !File.Exists(upgrading)
+            || SetAsideAs(BeforeUpgrade).Select(f => f.Name).FirstOrDefault() is not { } kept)
+        {
+            return;
+        }
+
+        string keptPath = Path.Combine(Path.GetDirectoryName(file.Path)!, kept);
+        // A later build may be the one that starts now, and goes on from here with an upgrade of its own.
+        if (Inspect(upgrading).Version is not (int version and >= DatabaseUpgrades.First and <= DataVersion.Current)
+            || Inspect(keptPath).Version is not { } before || before >= version
+            || CheckMigrations(upgrading, version) is not null)
+        {
+            log.LogWarning("There is no database {File}. An upgrade left {Copy} beside it, which isn't whole, so it isn't used",
+                FileName, Path.GetFileName(upgrading));
+            return;
+        }
+
+        // SQLite's own files are moved after the database, so some may still be under its name. They belong to the one that
+        // was kept: SQLite would write an old -wal into the new database.
+        foreach (string part in Parts.Where(part => part.Length > 0 && File.Exists(file.Path + part)))
+        {
+            File.Move(file.Path + part, keptPath + part, overwrite: true);
+        }
+
+        MoveParts(upgrading, file.Path);
+        log.LogWarning("Finished an upgrade of the database {File} to version {Version} that stopped as its files were moved. " +
+            "The database before is kept as {Kept}", FileName, version, kept);
     }
 
     /// <summary>What went wrong, in a line: the status is open to everyone, so the whole exception goes only to the log.</summary>

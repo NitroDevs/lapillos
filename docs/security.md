@@ -86,8 +86,8 @@ can carry them. The server treats each as something a stranger made:
   marked as untrusted, as every Passage does, and only its start and the parts closest to the question. One that couldn't be
   read isn't tried again for 5 minutes.
 - **Limits.** 5 MB a file, 50 Assets and 12 MB a journey, and `Assets:TotalMegabytes` (200) for the server.
-- **Kept apart.** Files are stored under ids the server makes, in a folder beside the database, never under a name
-  someone gave.
+- **Kept apart.** Files are stored under ids the server makes, in a folder beside the database, or where `Assets:Folder` puts it,
+  never under a name someone gave.
 - **Sent so that it can't act as the app.** A file goes out with the type its bytes had, `X-Content-Type-Options: nosniff`
   and a content security policy of `default-src 'none'; sandbox`, to those who may read the journey, or on its public
   link once it is public.
