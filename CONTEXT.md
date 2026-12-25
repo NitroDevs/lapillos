@@ -25,7 +25,7 @@ _Avoid_: Topic, category, tag
 A topic on a Knowledge Journey's map. A name appears as an explored Concept at most once per journey:
 following a Related Topic whose name is already explored leads to the existing Concept and adds a
 Cross-link. The owner can delete a Concept other than the starting one; its branch, everything that grows from it,
-goes with it.
+goes with it. Two that are the same topic can be merged.
 _Avoid_: Node (unless specifically talking about rendering), topic (use Concept unless specifically
 referring to a Related Topic before it's explored)
 
@@ -153,6 +153,12 @@ _Avoid_: user, account, member
 **Invite**:
 A one-time link that makes a Person, with a role. The setup link, printed in the server's log, is the one that makes
 the first admin.
+
+**Merge**:
+Bringing two Concepts that are the same topic under two names together, for good. The owner chooses which is kept: it takes
+in the other's text, links and all that is kept there, and the other's name becomes another name of it. **Tie together** then
+adds, if the reader asks, a Section on how it bears on the Concepts that merging joined it to.
+_Avoid_: Combine, deduplicate
 
 **Exploration Status**:
 A Concept's place in its content lifecycle: Unexplored (no text yet) → Loading (text being written) →

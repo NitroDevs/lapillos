@@ -40,6 +40,7 @@ import {
   type BridgeReach,
   type BridgeView,
   type ConceptDeletion,
+  type ConceptMerge,
   type ConceptView,
   type CrossLink as CrossLinkView,
   type JourneyAsset,
@@ -69,12 +70,14 @@ import { JourneyGoal } from "./JourneyGoal";
 import { TopicJourney } from "./TopicJourney";
 import { Overview } from "./Overview";
 import { Masthead } from "./Masthead";
+import { MergeConcepts, type MergedText } from "./MergeConcepts";
 import {
   branchOf,
   bridgesGoingWith,
   onOpenBridge,
   openBridges,
   childrenOf,
+  standing,
   useJourney,
   type Concept,
   type CrossLink,
@@ -252,6 +255,10 @@ function JourneyMap({
     missingFiles && missingFiles.filter((a) => a.visibility === "public");
   /** The Concept whose deletion is being asked about. */
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  /** The Concept being merged with another, as it was: it may be the one that goes. */
+  const [merging, setMerging] = useState<Concept | null>(null);
+  /** The merge just done, until the reader goes elsewhere. */
+  const [merged, setMerged] = useState<StoneActions["merged"]>(null);
   /** The topic a journey of the reader's own is being started from. */
   const [startingFromId, setStartingFromId] = useState<string | null>(null);
   const access = saved.access ?? "owner";
@@ -302,6 +309,8 @@ function JourneyMap({
     add,
     catchUp,
     writeBridge,
+    takeMerge,
+    writeMerged,
   } = useJourney(
     saved,
     (e, conceptId) =>
@@ -309,6 +318,7 @@ function JourneyMap({
     (view) => {
       setLooseTopics(view.looseTopics ?? NO_LOOSE_TOPICS);
       setBridges(view.bridges ?? NO_BRIDGES);
+      setJourneyLinks(view.journeys ?? NO_JOURNEY_LINKS);
       lookForAssets();
     },
   );
@@ -332,7 +342,9 @@ function JourneyMap({
       ) ?? saved.rootId,
   );
   /** The Concept last opened. It is either being read, or marks the reader's place on the whole map. */
-  const [activeId, setActiveId] = useState(startId);
+  const [activeAt, setActiveId] = useState(startId);
+  // One of these may be deleted or merged away, here or by another reader: another then stands in for it at once.
+  const activeId = standing(journey, activeAt);
   // Only the closed map needs a browser bookmark. The server already keeps the last Concept read.
   const mapKey = isPublic ? null : `lapillos.map.${saved.readerId}.${saved.id}`;
   const [mapStart] = useState(() => {
@@ -345,7 +357,8 @@ function JourneyMap({
     }
   });
   const [isOpen, setIsOpen] = useState(mapStart === null);
-  const [cursorId, setCursorId] = useState(mapStart ?? startId);
+  const [cursorAt, setCursorId] = useState(mapStart ?? startId);
+  const cursorId = standing(journey, cursorAt);
   useEffect(() => {
     if (!mapKey) return;
     try {
@@ -359,7 +372,10 @@ function JourneyMap({
   const [pointedLinkId, setPointedLink] = useState<string | null>(null);
   /** True once the reader lets go of the focus on the whole map, to see all of it evenly. */
   const [atRest, setAtRest] = useState(false);
-  const [trail, setTrail] = useState([startId]);
+  const [steps, setTrail] = useState([startId]);
+  const trail = steps
+    .map((id) => standing(journey, id))
+    .filter((id, i, all) => id !== all[i - 1]);
   const [showCrossLinks, setShowCrossLinks] = useState(true);
   const [showAge, setShowAge] = useState(false);
   const [card, setCard] = useState(cardSize);
@@ -384,6 +400,12 @@ function JourneyMap({
   // ---- Layout -------------------------------------------------------------------------------------
 
   const { concepts, crossLinks } = journey;
+  // Merging can give the journey another start, whose name it goes by.
+  const startName = concepts[journey.rootId].name;
+  const isRenamed = journey.rootId !== saved.rootId;
+  useEffect(() => {
+    if (isRenamed) document.title = `${startName} · Lapillos`;
+  }, [isRenamed, startName]);
   const replay = useReplay(journey, (id) => bringIntoView(stones.get(id)!));
   const isReplaying = !!replay.asItWas;
   const active = concepts[activeId];
@@ -391,7 +413,10 @@ function JourneyMap({
   const previous = useRef(new Map<string, Stone>());
   // Streaming text changes the journey many times a second, but only these changes affect the layout.
   const shape = Object.values(concepts)
-    .map((c) => `${c.id}${c.status === "Unexplored" ? "?" : ""}`)
+    .map(
+      (c) =>
+        `${c.id}${c.status === "Unexplored" ? "?" : ""}<${c.parentId}${c.side}`,
+    )
     .join();
   // Another device may have moved the reading position away from this bookmarked topic.
   const focusedParent =
@@ -499,6 +524,13 @@ function JourneyMap({
 
   const latest = useRef({ isOpen, activeId });
   latest.current = { isOpen, activeId };
+  // The open Concept went, deleted or merged away elsewhere: the one that stands in for it may be out of sight.
+  const isStandingIn = activeId !== activeAt;
+  useEffect(() => {
+    if (!isStandingIn) return;
+    setActiveId(activeId);
+    if (latest.current.isOpen) moveCamera("card");
+  }, [isStandingIn, activeId, moveCamera]);
 
   // The map gives way to the Chat panel, or Build a bridge, so that the open card stays in sight beside it.
   const besidePanel = chatting || building;
@@ -578,6 +610,7 @@ function JourneyMap({
     setCursor(id);
     setPointedLink(null);
     setPanel(null);
+    setMerged(null);
     setIsOpen(true);
     moveCamera("card");
   };
@@ -636,18 +669,44 @@ function JourneyMap({
     show(parentId);
   };
 
+  /** Takes in what the journey has beside its Concepts. */
+  const takeIn = useCallback((view: JourneyView) => {
+    setLock(view.lock ?? null);
+    setJourneyLinks(view.journeys ?? NO_JOURNEY_LINKS);
+    setLooseTopics(view.looseTopics ?? NO_LOOSE_TOPICS);
+    setBridges(view.bridges ?? NO_BRIDGES);
+  }, []);
+
   /** Loads the journey again, for a lock taken or let go elsewhere, and what was written meanwhile. */
   const reload = useCallback(async () => {
     try {
-      const view = await catchUp();
-      setLock(view.lock ?? null);
-      setJourneyLinks(view.journeys ?? NO_JOURNEY_LINKS);
-      setLooseTopics(view.looseTopics ?? NO_LOOSE_TOPICS);
-      setBridges(view.bridges ?? NO_BRIDGES);
+      takeIn(await catchUp());
     } catch {
       // It is loaded again on the next look, or the next refusal.
     }
-  }, [catchUp]);
+  }, [catchUp, takeIn]);
+
+  /** Shows the Concept that stayed, then has the AI write what the reader chose. */
+  const showMerge = async (
+    merge: ConceptMerge,
+    name: string,
+    text: MergedText,
+  ) => {
+    const { conceptId, joined } = merge;
+    takeIn(await takeMerge(merge));
+    setMerging(null);
+    forgetHover();
+    lookForAssets();
+    markOpened(conceptId);
+    setTrail((t) => [...t, conceptId]);
+    show(conceptId);
+    const nothingToAdd = text === "section" && joined.length === 0;
+    setMerged({ conceptId, name, nothingToAdd });
+    // Its card may have been open already, and then doesn't take the focus by itself.
+    requestAnimationFrame(() => focusStone(conceptId));
+    if (text !== "keep" && !nothingToAdd)
+      await writeMerged(conceptId, { how: text, joined });
+  };
 
   // ---- Bridges ------------------------------------------------------------------------------------
 
@@ -1144,13 +1203,16 @@ function JourneyMap({
       handlers.current.open(topic.id);
     return true;
   };
+  const mergeConcept = (id: string) => setMerging(concepts[id]);
   const allConcepts = () => Object.values(concepts);
+  const hasOthers = Object.keys(concepts).length > 1;
   const handlers = useRef({
     open,
     openAsTopic,
     openHighlight,
     showWholeMap,
     allConcepts,
+    mergeConcept,
   });
   handlers.current = {
     open,
@@ -1158,6 +1220,7 @@ function JourneyMap({
     openHighlight,
     showWholeMap,
     allConcepts,
+    mergeConcept,
   };
   const litBridgeId =
     concepts[hoverId ?? cursorId]?.bridgeId ?? barBridgeId ?? null;
@@ -1219,8 +1282,14 @@ function JourneyMap({
         }
       },
       deleteConcept: (id) => {
-        if (isOwner && id !== saved.rootId) setDeletingId(id);
+        if (isOwner && id !== journey.rootId) setDeletingId(id);
       },
+      mergeConcept:
+        isOwner && !isPublic && !lockedByOther && hasOthers
+          ? (id) => handlers.current.mergeConcept(id)
+          : undefined,
+      merged,
+      writeMerged: (id, writing_) => void writeMerged(id, writing_),
       open: (id) => handlers.current.open(id),
       exploreInBackground: (id) => {
         if (canEdit) explore(id);
@@ -1284,7 +1353,10 @@ function JourneyMap({
       isOwner,
       lockedByOther,
       lock,
-      saved.rootId,
+      journey.rootId,
+      hasOthers,
+      merged,
+      writeMerged,
       explore,
       refresh,
       restore,
@@ -1686,6 +1758,15 @@ function JourneyMap({
             onCancel={() => setDeletingId(null)}
           />
         )}
+        {merging && (
+          <MergeConcepts
+            journeyId={journey.id}
+            concept={merging}
+            others={Object.values(concepts).filter((c) => c.id !== merging.id)}
+            onMerged={showMerge}
+            onCancel={() => setMerging(null)}
+          />
+        )}
         {showingShortcuts && (
           <Shortcuts onClose={() => setShowingShortcuts(false)} />
         )}
@@ -1743,6 +1824,8 @@ function JourneyMap({
           <ChatPanel
             journeyId={journey.id}
             concept={active}
+            // Each Concept that goes may have been merged into this one, and its Chat with it.
+            changes={Object.keys(journey.heirs).length}
             hasSources={usesSources}
             canAdd={canEdit}
             onAdded={async () => {

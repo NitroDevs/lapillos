@@ -1,5 +1,5 @@
 import type { JourneyHistory } from "./ai";
-import type { KnowledgeJourney } from "./journey";
+import type { Concept, KnowledgeJourney } from "./journey";
 
 /** One step of a Replay: a Concept came to the map, or the reader went to one, or both. */
 export interface Moment {
@@ -54,16 +54,28 @@ export function journeyAt(
   moments: Moment[],
   step: number,
 ): KnowledgeJourney {
-  const onMap = new Set(moments.slice(0, step + 1).map((m) => m.conceptId));
+  const explored = new Set(moments.slice(0, step + 1).map((m) => m.conceptId));
   const until = moments[step + 1]?.at ?? Infinity;
+  // A Bridge's stones were there from when it was made, though not explored yet.
+  const onMap = new Set([
+    ...explored,
+    ...(history.bridged ?? [])
+      .filter((b) => Date.parse(b.at) < until)
+      .map((b) => b.conceptId),
+  ]);
   const linked = new Set(
     history.crossLinks.filter((l) => Date.parse(l.at) < until).map((l) => l.id),
   );
   return {
     ...journey,
     concepts: Object.fromEntries(
-      Object.entries(journey.concepts).flatMap(([id, c]) =>
-        onMap.has(id) ? [[id, { ...c, opened: true }]] : [],
+      Object.entries(journey.concepts).flatMap(
+        ([id, c]): [string, Concept][] =>
+          explored.has(id)
+            ? [[id, { ...c, opened: true }]]
+            : onMap.has(id)
+              ? [[id, { ...c, status: "Unexplored" }]]
+              : [],
       ),
     ),
     crossLinks: journey.crossLinks.filter(
