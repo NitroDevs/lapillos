@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
@@ -14,6 +15,28 @@ public static partial class Diagrams
     private static readonly SemaphoreSlim Workers = new(2);
     private static readonly UTF8Encoding Utf8 = WorkerProcess.Utf8;
     public record Request(string Text);
+
+    /// <summary>How many drawings are kept to show again, the latest drawn. Each is at most 64,000 characters.</summary>
+    public const int MostKept = 100;
+    private static readonly ConcurrentDictionary<string, string> Kept = new(StringComparer.Ordinal);
+    private static readonly ConcurrentQueue<string> KeptInOrder = new();
+
+    /// <summary>Whether a Diagram by this text would be shown without drawing it again.</summary>
+    public static bool IsKept(string text) => Kept.ContainsKey(text);
+
+    public static void Keep(string text, string drawing)
+    {
+        if (!Kept.TryAdd(text, drawing))
+        {
+            return;
+        }
+
+        KeptInOrder.Enqueue(text);
+        while (KeptInOrder.Count > MostKept && KeptInOrder.TryDequeue(out string? oldest))
+        {
+            Kept.TryRemove(oldest, out _);
+        }
+    }
 
     /// <summary>
     /// What a model that writes for a reader is told about Diagrams: when to draw one, and only what
@@ -98,6 +121,12 @@ public static partial class Diagrams
             return Results.BadRequest();
         }
 
+        // The same text always gives the same drawing, so a page opened again needn't start a process for each.
+        if (Kept.TryGetValue(text, out string? kept))
+        {
+            return Results.Json(kept);
+        }
+
         if (!await Workers.WaitAsync(TimeSpan.FromSeconds(5), ct))
         {
             return Results.StatusCode(503);
@@ -108,7 +137,13 @@ public static partial class Diagrams
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
             limit.CancelAfter(TimeSpan.FromSeconds(5));
             string output = await RenderAsync(text, limit.Token);
-            return output.Length == 0 ? Results.BadRequest() : Results.Json(output);
+            if (output.Length == 0)
+            {
+                return Results.BadRequest();
+            }
+
+            Keep(text, output);
+            return Results.Json(output);
         }
         catch (Exception ex) when (ex is OperationCanceledException or IOException or System.ComponentModel.Win32Exception)
         {

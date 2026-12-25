@@ -315,9 +315,16 @@ public sealed record JourneyExport(
     /// to where its file is, not its bytes, and each Diagram whole. Never for a repository, whose file must be read where
     /// this server isn't.
     /// </param>
-    public static async Task<JourneyExport?> FindAsync(
+    public static Task<JourneyExport?> FindAsync(
         LapillosDb db, Guid journeyId, Guid personId, DateTime now, CancellationToken ct = default, bool personalText = true,
-        bool forRepository = false, AssetStore? assets = null, bool assetReferences = false)
+        bool forRepository = false, AssetStore? assets = null, bool assetReferences = false) =>
+        // The map and the Assets are as they were at one moment, so that no Asset names a Concept the file hasn't.
+        db.ReadTogetherAsync(
+            () => ReadAsync(db, journeyId, personId, now, ct, personalText, forRepository, assets, assetReferences), ct);
+
+    private static async Task<JourneyExport?> ReadAsync(
+        LapillosDb db, Guid journeyId, Guid personId, DateTime now, CancellationToken ct, bool personalText,
+        bool forRepository, AssetStore? assets, bool assetReferences)
     {
         assetReferences &= !forRepository;
         var journey = await db.Journeys.ReadableBy(personId)

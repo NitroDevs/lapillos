@@ -104,13 +104,35 @@ const ignoreJourney = () => {};
 let openings = 0;
 /** Tells one opening of the card's Assets from the next. */
 const opening = () => ++openings;
-/** Says under an export which files it can't hold, if any. */
-const withoutFiles = (missing: JourneyAsset[] | null) =>
-  !missing
-    ? "Couldn't check whether any of its files are missing"
-    : missing.length > 0
-      ? `Without ${filesNamed(missing.map((a) => a.title))}, missing from the server`
-      : undefined;
+/** The largest journey file the server imports, in bytes. */
+const MOST_IMPORTED = 20 * 1024 * 1024;
+/** Says under an export which files it can't hold, and whether those it holds make it too large to import. */
+const exportNote = (
+  all: JourneyAsset[],
+  checked: boolean,
+  withPersonal: boolean,
+) => {
+  if (!checked) return "Couldn't check whether any of its files are missing";
+  // Someone else's personal Assets are in no export the reader can make, nor in one for a repository.
+  const assets = all.filter((a) => withPersonal || a.visibility === "public");
+  const missing = assets.filter((a) => a.fileMissing);
+  // Files go in as base64, four characters for every three bytes.
+  const size = assets
+    .filter((a) => !a.fileMissing)
+    .reduce((sum, a) => sum + Math.ceil(a.size / 3) * 4, 0);
+  return (
+    [
+      missing.length > 0
+        ? `Without ${filesNamed(missing.map((a) => a.title))}, missing from the server`
+        : "",
+      size > MOST_IMPORTED
+        ? "Over 20 MB with its images and PDFs, so Lapillos can't import it again"
+        : "",
+    ]
+      .filter(Boolean)
+      .join(". ") || undefined
+  );
+};
 
 /** A screen with no room for anything beside the card, such as a phone's: the card fills it. */
 const isSmall = () => innerWidth < 720 || innerHeight < 500;
@@ -250,9 +272,7 @@ function JourneyMap({
     missing: missingFiles,
     look: lookForAssets,
   } = useJourneyFiles(saved.id, saved.publicToken);
-  // Someone else's personal Assets are in no export the reader can make, nor in one for a repository.
-  const missingPublic =
-    missingFiles && missingFiles.filter((a) => a.visibility === "public");
+
   /** The Concept whose deletion is being asked about. */
   const [deletingId, setDeletingId] = useState<string | null>(null);
   /** The Concept being merged with another, as it was: it may be the one that goes. */
@@ -1630,7 +1650,7 @@ function JourneyMap({
                   label: "Export journey",
                   apart: true,
                   download: exportUrl(journey.id),
-                  note: withoutFiles(isOwner ? missingFiles : missingPublic),
+                  note: exportNote(assets, missingFiles !== null, isOwner),
                   title: isOwner
                     ? "Download it all, text and sources included, as one JSON file"
                     : "Download it as one JSON file, without the owner's own Sources' text",
@@ -1638,7 +1658,7 @@ function JourneyMap({
                 {
                   label: "Export for a repository",
                   download: `${exportUrl(journey.id)}?for=repository`,
-                  note: withoutFiles(missingPublic),
+                  note: exportNote(assets, missingFiles !== null, false),
                   title:
                     "A file to commit beside the code: no personal text, and nothing about who read it",
                 },

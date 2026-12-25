@@ -2503,6 +2503,8 @@ export interface JourneyAsset {
   id: string;
   title: string;
   url: string;
+  /** Of its file, or of a Diagram's text, in bytes. */
+  size: number;
   /** Its image or PDF is gone from the server. The rest of it still works. */
   fileMissing?: boolean;
   visibility: Visibility;
