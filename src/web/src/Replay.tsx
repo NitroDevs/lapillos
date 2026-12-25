@@ -13,10 +13,15 @@ export function useReplay(
   /** Called with the Concept a step is about, for every step but the first. */
   onStep: (conceptId: string) => void,
 ) {
-  const [story, setStory] = useState<{
+  const [told, setStory] = useState<{
     history: JourneyHistory;
     moments: Moment[];
   } | null>(null);
+  // One of its Concepts may be deleted or merged away elsewhere while it plays: then it can't go on.
+  const story =
+    told?.moments.every((m) => journey.concepts[m.conceptId]) === true
+      ? told
+      : null;
   const [step, setStep] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [error, setError] = useState<string | null>(null);

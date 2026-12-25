@@ -9,7 +9,7 @@ import type {
   VersionView,
   Visibility,
 } from "./ai";
-import type { Asking } from "./journey";
+import type { Asking, MergeWriting } from "./journey";
 
 // In its own file so that hot reloading a component doesn't replace the context.
 export type CardTab = "read" | "sources" | "assets";
@@ -67,6 +67,12 @@ export interface StoneActions {
   removePage: (conceptId: string, pageId: number) => Promise<void>;
   /** Asks before deleting a Concept and everything that grew from it. */
   deleteConcept: (id: string) => void;
+  /** Asks which other Concept is the same topic, and merges the two. Missing where the reader can't, or there is none. */
+  mergeConcept?: (id: string) => void;
+  /** The merge just done, said on the card of the Concept that stayed. */
+  merged: { conceptId: string; name: string; nothingToAdd: boolean } | null;
+  /** Asks the AI again for what a merge left to be written. */
+  writeMerged: (id: string, writing: MergeWriting) => void;
   open: (id: string) => void;
   exploreInBackground: (id: string) => void;
   setCursor: (id: string) => void;

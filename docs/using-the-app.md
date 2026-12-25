@@ -620,8 +620,7 @@ In the web app:
 ## Merging two Concepts
 
 A journey can hold the same topic twice, under two names. Its owner can merge one into the other for good, and chooses
-which is kept. The server does this; the app has no button for it yet. The kept Concept keeps its name, its summary and its
-place, and takes in everything kept at the other:
+which is kept. The kept Concept keeps its name, its summary and its place, and takes in everything kept at the other:
 
 - the other's Sections, after its own, the first headed by the other's name, with their citations, highlights and media,
   and the other's earlier versions after its own, which come back personal if they are brought back;
@@ -647,6 +646,20 @@ explored, it becomes so with the other's text.
 
 A refused merge says why by its `code`: `mergeSame` (400), and `mergeNothingWritten`, `mergeNameTaken`, `mergeOnBridge`,
 `mergeBridgeBetween`, `mergeTooMuch` and `conceptBusy` (409). `ownerOnly` and the Lock's refusals are as elsewhere.
+
+In the web app:
+
+- **Merge with another Concept…**, in the menu of an explored Concept's card, is for the journey's owner. A dialog asks which
+  other one, from a list of every Concept and Related Topic on the map, which of the two names and places to keep, and what to
+  do with the text: **Keep both texts**, **Add a Section** or **Write it all afresh**. It says what goes, and that it can't be undone.
+- **A refused merge** says why in the dialog, where the reader can keep the other one instead, or choose another.
+- **Once merged**, the kept Concept opens and says so. Then the AI writes, if the reader asked for that. When merging brought
+  no new link, there is no Section to add, and the card says that too.
+- **If the writing fails**, or a writing limit or a cap refuses it, the card says that the two are merged all the same, and
+  offers the writing again until something else is asked for there or the page is left.
+- **Other pages the journey is open on** follow within a few seconds. Whoever was reading the one that went is at the one
+  it went into. After a delete, they are at the nearest Concept above it that is left.
+- **A Replay** shows each Concept in its place now, and a Bridge's stones, unexplored, from when the Bridge was made.
 
 ## Pages added to a topic
 

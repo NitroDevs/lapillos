@@ -1,7 +1,6 @@
 # Merging two Concepts
 
-Accepted, 25 December 2026. The server's side is built, as [Merging two Concepts](../using-the-app.md#merging-two-concepts)
-describes; the app's is to come (issue 148).
+Accepted, 25 December 2026. [Merging two Concepts](../using-the-app.md#merging-two-concepts) describes it as built.
 
 A journey can hold one topic twice, under names that differ a little, such as "Big" and "Big (1988 film)". The map compares
 names as they are written, so neither it nor the model saw that they were one. The owner can now merge one into the other,

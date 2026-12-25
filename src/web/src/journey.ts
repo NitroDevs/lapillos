@@ -17,6 +17,7 @@ import {
   writeTheBridge,
   type BridgeWriteEvent,
   type ConceptEvent,
+  type ConceptMerge,
   type ConceptView,
   type CrossLink,
   type Details,
@@ -24,13 +25,27 @@ import {
   type RequestKind,
   type SectionView,
 } from "./ai";
+import {
+  caughtUp,
+  conceptFrom,
+  NO_FAILURE,
+  standing,
+  withCrossLinks,
+} from "./caughtUp.ts";
 
 export type { CrossLink, ExplorationStatus } from "./ai";
 
 /** What can be asked about a Concept that has been written. */
 export type Asking = Exclude<RequestKind, "explore">;
 export const addsText = (asking: Asking | "refresh" | null) =>
-  asking === "tellMeMore" || asking === "question";
+  asking === "tellMeMore" || asking === "question" || asking === "tieTogether";
+
+/** What the AI is to do with the text once two Concepts are merged: add a Section on the new links, or make it one text. */
+export interface MergeWriting {
+  how: "section" | "afresh";
+  /** The Concepts that merging joined it to. */
+  joined: string[];
+}
 
 /** An Unexplored Concept is a Related Topic: it has a name and a reason, but no text. */
 export interface Concept extends ConceptView {
@@ -48,10 +63,9 @@ export interface Concept extends ConceptView {
   outOfQuota?: boolean;
   /** The last request failed because a Daily cap was reached, so what is said of it changes once writing starts again. */
   dailyCap?: boolean;
+  /** The last request failed, and was to write what a merge left to be written, so it can be asked for again. */
+  unwritten?: MergeWriting | null;
 }
-
-/** What a Concept keeps of its last request once another starts, or its text arrives. */
-const NO_FAILURE = { error: null, outOfQuota: false, dailyCap: false };
 
 /** What a Concept keeps of a request that failed. */
 const failureOf = (error: unknown) => ({
@@ -59,6 +73,7 @@ const failureOf = (error: unknown) => ({
     error instanceof ConceptError ? error.message : "Something went wrong.",
   outOfQuota: error instanceof OutOfQuotaError,
   dailyCap: error instanceof DailyCapError,
+  unwritten: null,
 });
 
 export interface KnowledgeJourney {
@@ -66,6 +81,8 @@ export interface KnowledgeJourney {
   rootId: string;
   concepts: Record<string, Concept>;
   crossLinks: CrossLink[];
+  /** For each Concept that has gone since the journey was opened, the one that stands in for it. */
+  heirs: Record<string, string>;
 }
 
 /** How often to ask after text that is being written without us listening, after a reload for example. */
@@ -73,60 +90,8 @@ const FOLLOW_EVERY = 2000;
 /** How often an open journey asks whether an agent, or another reader, changed it. Only while the page is in view. */
 const LIVE_EVERY = 8000;
 
-const conceptFrom = (view: ConceptView): Concept => ({
-  ...view,
-  sections: view.status === "Reading" ? null : [],
-  busy: view.writing && view.status === "Reading" ? "moreTopics" : null,
-  ...NO_FAILURE,
-});
-
-const withCrossLinks = (known: CrossLink[], found: CrossLink[]) => [
-  ...known,
-  ...found.filter((l) => !known.some((k) => k.id === l.id)),
-];
-
 export const childrenOf = (journey: KnowledgeJourney, id: string) =>
   Object.values(journey.concepts).filter((c) => c.parentId === id);
-
-const samePages = (a: ConceptView["pages"], b: ConceptView["pages"]): boolean =>
-  (a ?? []).map((p) => p.id).join() === (b ?? []).map((p) => p.id).join();
-
-/** The journey as the server has it, except for Concepts we are hearing about right now. */
-function caughtUp(
-  journey: KnowledgeJourney,
-  view: JourneyView,
-  listening: Set<string>,
-): KnowledgeJourney {
-  const concepts = { ...journey.concepts };
-  for (const found of view.concepts) {
-    const known: (typeof concepts)[string] | undefined = concepts[found.id];
-    if (
-      known &&
-      (listening.has(found.id) ||
-        (known.status === found.status &&
-          known.writing === found.writing &&
-          known.name === found.name &&
-          known.why === found.why &&
-          known.summary === found.summary &&
-          samePages(known.pages, found.pages)))
-    )
-      continue;
-    const next = conceptFrom(found);
-    // Text already on screen stays there until the saved text replaces it.
-    const sections =
-      known?.status === "Reading" ? known.sections : next.sections;
-    concepts[found.id] = {
-      ...next,
-      sections,
-      opened: found.opened || (known?.opened ?? false),
-    };
-  }
-  return {
-    ...journey,
-    concepts,
-    crossLinks: withCrossLinks(journey.crossLinks, view.crossLinks),
-  };
-}
 
 /** @param onOutOfQuota Told when writing fails because the provider writing is out of credit or quota. */
 export function useJourney(
@@ -151,9 +116,16 @@ export function useJourney(
         saved.concepts.map((c) => [c.id, conceptFrom(c)]),
       ),
       crossLinks: saved.crossLinks,
+      heirs: {},
     };
   }
   const [journey, setJourney] = useState(ref.current);
+  /** The number of the last time the server was asked for the journey, and the last one whose answer still counts. */
+  const looks = useRef({ asked: 0, counts: 0 });
+  /** Concepts have gone from the map, so an answer already on its way would bring them back. */
+  const outdate = useCallback(() => {
+    looks.current.counts = ++looks.current.asked;
+  }, []);
 
   const update = useCallback(
     (change: (j: KnowledgeJourney) => KnowledgeJourney) => {
@@ -165,13 +137,18 @@ export function useJourney(
 
   const patch = useCallback(
     (id: string, change: (c: Concept) => Partial<Concept>) =>
-      update((j) => ({
-        ...j,
-        concepts: {
-          ...j.concepts,
-          [id]: { ...j.concepts[id], ...change(j.concepts[id]) },
-        },
-      })),
+      update((j) =>
+        // It may have been deleted or merged away elsewhere meanwhile.
+        j.concepts[id]
+          ? {
+              ...j,
+              concepts: {
+                ...j.concepts,
+                [id]: { ...j.concepts[id], ...change(j.concepts[id]) },
+              },
+            }
+          : j,
+      ),
     [update],
   );
 
@@ -192,18 +169,44 @@ export function useJourney(
     [listening, patch, publicToken],
   );
 
+  /** Reads again the text on screen, or read before, of each Concept there was, unless it is being written. */
+  const readAgain = useCallback(
+    (before: Record<string, Concept>) => {
+      for (const c of Object.values(ref.current.concepts))
+        if (
+          before[c.id] &&
+          c.status === "Reading" &&
+          c.sections?.length &&
+          !c.busy &&
+          !c.writing
+        )
+          void loadText(c.id, true);
+    },
+    [loadText],
+  );
+
   /** Loads the journey again, and takes in what changed elsewhere. Returns it as the server has it now. */
   const catchUp = useCallback(async () => {
-    const view = await fetchJourney(ref.current.id);
-    if (abort.signal.aborted) return view;
-    const before = ref.current.concepts;
-    update((j) => caughtUp(j, view, listening));
-    for (const c of Object.values(ref.current.concepts)) {
-      if (before[c.id]?.writing && !c.writing && c.sections?.length)
-        void loadText(c.id, true);
+    for (;;) {
+      const asked = ref.current;
+      const look = ++looks.current.asked;
+      const view = await fetchJourney(asked.id);
+      if (abort.signal.aborted) return view;
+      if (look < looks.current.counts) continue;
+      looks.current.counts = look;
+      const before = ref.current.concepts;
+      update((j) => caughtUp(j, view, listening, asked));
+      const now = ref.current.concepts;
+      // Text that led to one that has gone leads elsewhere, or nowhere.
+      if (Object.keys(before).some((id) => !now[id])) readAgain(before);
+      else
+        for (const c of Object.values(now)) {
+          if (before[c.id]?.writing && !c.writing && c.sections?.length)
+            void loadText(c.id, true);
+        }
+      return view;
     }
-    return view;
-  }, [abort, listening, loadText, update]);
+  }, [abort, listening, loadText, readAgain, update]);
 
   const run = useCallback(
     /** Returns the Concepts it led to. */
@@ -321,6 +324,7 @@ export function useJourney(
               location.reload();
               return [];
             }
+            outdate();
             update((j) => {
               const { [id]: _merged, ...others } = j.concepts;
               // A Section or Highlight that became this topic leads to the existing Concept from now on.
@@ -371,6 +375,9 @@ export function useJourney(
           heardOutOfQuota.current?.(error, id);
         patch(id, (c) => ({
           ...failureOf(error),
+          ...(kind === "tieTogether" && {
+            unwritten: { how: "section", joined: details?.joined ?? [] },
+          }),
           // Text that never finished is dropped, and a Concept left without any goes back to Unexplored.
           ...(c.status === "Loading" && { status: "Unexplored", sections: [] }),
           ...(adding && { sections: c.sections!.slice(0, section) }),
@@ -382,7 +389,7 @@ export function useJourney(
       }
       return ledTo;
     },
-    [abort, listening, patch, update],
+    [abort, listening, outdate, patch, update],
   );
 
   /**
@@ -485,10 +492,11 @@ export function useJourney(
 
   /**
    * Writes the whole text afresh with the model chosen now. The text stays as it is until all of the new one is saved,
-   * and stays as it is if writing fails.
+   * and stays as it is if writing fails. After a merge, `joined` is what it joined the Concept to, and the texts of the
+   * two are made one.
    */
   const refresh = useCallback(
-    async (id: string) => {
+    async (id: string, joined?: string[]) => {
       const concept = ref.current.concepts[id];
       if (concept.status !== "Reading" || concept.busy || !concept.sections)
         return;
@@ -505,6 +513,7 @@ export function useJourney(
           ref.current.id,
           id,
           abort.signal,
+          joined,
         )) {
           if (event.type === "rewriting")
             patch(id, () => ({ rewriting: { part: event.section, of } }));
@@ -525,6 +534,7 @@ export function useJourney(
           return;
         }
         failed(id, error);
+        if (joined) patch(id, () => ({ unwritten: { how: "afresh", joined } }));
       } finally {
         listening.delete(id);
         if (ref.current.concepts[id] && !abort.signal.aborted) {
@@ -536,6 +546,36 @@ export function useJourney(
       }
     },
     [abort, failed, listening, loadText, patch],
+  );
+
+  /**
+   * Takes in a merge the server has done: the map as it is now, and the text of the Concept that stayed. Returns the
+   * journey as the server has it.
+   */
+  const takeMerge = useCallback(
+    async ({ conceptId, removed }: ConceptMerge) => {
+      outdate();
+      update((j) => ({
+        ...j,
+        heirs: { ...j.heirs, [removed[0]]: conceptId },
+      }));
+      const view = await catchUp();
+      await loadText(conceptId);
+      return view;
+    },
+    [catchUp, loadText, outdate, update],
+  );
+
+  /** Has the AI write what a merge left to be written. If that fails, it can be asked for again. */
+  const writeMerged = useCallback(
+    async (id: string, { how, joined }: MergeWriting) => {
+      if (!ref.current.concepts[id]?.sections) await loadText(id);
+      if (!ref.current.concepts[id]?.sections)
+        patch(id, () => ({ unwritten: { how, joined } }));
+      else if (how === "afresh") await refresh(id, joined);
+      else await ask(id, "tieTogether", { joined });
+    },
+    [ask, loadText, patch, refresh],
   );
 
   /** Brings back an earlier Version of the text, keeping the one it has now as another. */
@@ -562,6 +602,7 @@ export function useJourney(
   const drop = useCallback(
     (deleted: string[]) => {
       const gone = new Set(deleted);
+      outdate();
       update((j) => ({
         ...j,
         concepts: Object.fromEntries(
@@ -588,7 +629,7 @@ export function useJourney(
         ),
       }));
     },
-    [update],
+    [outdate, update],
   );
 
   /** Puts Concepts the server has saved on the map, such as a Bridge's stones, with any Cross-links it saved with them. */
@@ -631,28 +672,23 @@ export function useJourney(
     // The reader's own writing is heard as it happens; what it changes is asked about once it is done.
     if (listening.size) return;
     const known = etag.current;
-    const found = await fetchJourneyIfChanged(ref.current.id, known);
+    const asked = ref.current;
+    const look = ++looks.current.asked;
+    const found = await fetchJourneyIfChanged(asked.id, known);
     if (!found || abort.signal.aborted || listening.size) return;
+    if (look < looks.current.counts) return;
+    looks.current.counts = look;
     etag.current = found.etag;
     // Only a change to the journey itself reads text again: a new tag alone may come from something else the view
     // shows, such as a lock.
     const changed = found.view.updatedAt !== updatedAt.current;
     updatedAt.current = found.view.updatedAt ?? null;
     const before = ref.current.concepts;
-    update((j) => caughtUp(j, found.view, listening));
+    update((j) => caughtUp(j, found.view, listening, asked));
     heardLive.current?.(found.view);
-    if (!changed) return;
     // Text on screen may have gained a Section, or been revised: it is read again.
-    for (const c of Object.values(ref.current.concepts))
-      if (
-        before[c.id] &&
-        c.status === "Reading" &&
-        c.sections?.length &&
-        !c.busy &&
-        !c.writing
-      )
-        void loadText(c.id, true);
-  }, [abort, listening, loadText, update]);
+    if (changed) readAgain(before);
+  }, [abort, listening, readAgain, update]);
   useEffect(() => {
     if (publicToken) return;
     const ask = () => {
@@ -686,6 +722,8 @@ export function useJourney(
     writeBridge,
     ask,
     refresh,
+    takeMerge,
+    writeMerged,
     restore,
     versionsOf,
     markOpened,
@@ -696,7 +734,8 @@ export function useJourney(
   };
 }
 
-/** A Concept and everything that grew from it, the Concept first. */
+export { standing };
+
 /**
  * The Bridges none of whose stones is explored yet. Exploring any one cements its Bridge: from then on its stones are
  * Related Topics like any other, and the Bridge can't be swapped for another.
@@ -716,6 +755,7 @@ export function openBridges(concepts: Record<string, Concept>): Set<string> {
 export const onOpenBridge = (c: Concept, open: ReadonlySet<string>) =>
   !!c.bridgeId && open.has(c.bridgeId);
 
+/** A Concept and everything that grew from it, the Concept first. */
 export function branchOf(journey: KnowledgeJourney, id: string): Concept[] {
   const branch = [journey.concepts[id]];
   for (let i = 0; i < branch.length; i++)

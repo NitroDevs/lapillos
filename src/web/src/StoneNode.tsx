@@ -674,6 +674,18 @@ function CardFace({
             <button onClick={actions.dismissStaleDiagram}>Dismiss</button>
           </div>
         )}
+        {actions.merged?.conceptId === concept.id && (
+          <p className="notice good" role="status">
+            “{actions.merged.name}” is merged into this Concept.
+            {actions.merged.nothingToAdd &&
+              " It brought no new links to explored Concepts, so there was no Section to add."}
+          </p>
+        )}
+        {concept.busy === "tieTogether" && (
+          <p className="rewriting" role="status">
+            Adding a Section on its new links, at the end…
+          </p>
+        )}
         {concept.rewriting && (
           <p className="rewriting" role="status">
             Writing afresh: part {concept.rewriting.part + 1} of{" "}
@@ -737,12 +749,29 @@ function CardFace({
           <div className="failure" role="alert">
             <p>
               <strong>
-                {reading ? "That didn't work." : "This couldn't be written."}
+                {concept.unwritten
+                  ? "The Concepts are merged, but the AI’s writing failed."
+                  : reading
+                    ? "That didn't work."
+                    : "This couldn't be written."}
               </strong>{" "}
               {whyFailed(concept, capped)}
             </p>
-            {((!reading && !capped) || concept.outOfQuota) && (
+            {((!reading && !capped) ||
+              (concept.unwritten && !capped) ||
+              concept.outOfQuota) && (
               <div className="failure-actions">
+                {concept.unwritten && !capped && actions.canEdit && (
+                  <button
+                    onClick={() =>
+                      actions.writeMerged(concept.id, concept.unwritten!)
+                    }
+                  >
+                    {concept.unwritten.how === "section"
+                      ? "Add the Section again"
+                      : "Write it afresh again"}
+                  </button>
+                )}
                 {!reading && !capped && actions.canEdit && (
                   <button onClick={() => actions.open(concept.id)}>
                     Try again
@@ -971,11 +1000,21 @@ function TopicMenu({ concept }: { concept: Concept }) {
         actions.refresh(concept.id);
       },
     });
+  const { mergeConcept } = actions;
+  const undoable = items.length;
+  if (mergeConcept)
+    items.push({
+      label: "Merge with another Concept…",
+      apart: undoable > 0,
+      danger: true,
+      disabled: busy,
+      onSelect: () => mergeConcept(concept.id),
+    });
   // The starting Concept goes only with the whole journey.
   if (actions.isOwner && concept.parentId !== null)
     items.push({
       label: "Delete…",
-      apart: items.length > 0,
+      apart: undoable > 0 && !mergeConcept,
       danger: true,
       disabled: busy,
       onSelect: () => actions.deleteConcept(concept.id),

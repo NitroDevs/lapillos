@@ -21,7 +21,8 @@ export type RequestKind =
   | "moreTopics"
   | "question"
   | "ownTopic"
-  | "highlight";
+  | "highlight"
+  | "tieTogether";
 
 /** What some kinds of request need to say. */
 export interface Details {
@@ -35,6 +36,8 @@ export interface Details {
   start?: number;
   /** The journey’s PDFs to answer a 'question' from, by their Asset ids: three at most. */
   documents?: string[];
+  /** The Concepts that merging joined it to, for 'tieTogether'. */
+  joined?: string[];
 }
 
 /** The server takes no longer question than this. */
@@ -321,6 +324,8 @@ export interface JourneyHistory {
   }[];
   visits: { conceptId: string; at: string }[];
   crossLinks: { id: string; at: string }[];
+  /** When each stone of a Bridge came to the map, explored or not. */
+  bridged?: { conceptId: string; bridgeId: string; at: string }[];
 }
 
 /** An explored Concept that matches a search. */
@@ -1962,6 +1967,33 @@ export const deleteConcept = async (
     )
   ).json();
 
+/** What merging one Concept into another changed on the map. */
+export interface ConceptMerge {
+  /** The Concept that stayed, to open next. */
+  conceptId: string;
+  /** Every Concept that went: the merged one first, then Related Topics that both offered. */
+  removed: string[];
+  /** The explored Concepts it is joined to now and wasn't before. */
+  joined: string[];
+}
+
+/** Merges one Concept into another, for good. Its owner only. Nothing is written, and the AI isn't asked. */
+export const mergeConcepts = async (
+  journeyId: string,
+  keptId: string,
+  mergedId: string,
+): Promise<ConceptMerge> =>
+  (
+    await answer(
+      `/api/journeys/${encodeURIComponent(journeyId)}/concepts/${encodeURIComponent(keptId)}/merge`,
+      { method: "POST", json: { conceptId: mergedId } },
+    )
+  ).json();
+
+/** The Concepts that merging joined one to, as writing after it is told of them. */
+const joinedTo = (joined: string[] | undefined) =>
+  joined ? `?joined=${joined.map(encodeURIComponent).join()}` : "";
+
 export const fetchSections = async (
   journeyId: string,
   conceptId: string,
@@ -1980,11 +2012,15 @@ export async function* askAbout(
   signal: AbortSignal,
   details?: Details,
 ): AsyncGenerator<ConceptEvent> {
-  const response = await call(`/${journeyId}/concepts/${conceptId}/${kind}`, {
-    method: "POST",
-    signal,
-    json: details,
-  });
+  const { joined, ...said } = details ?? {};
+  const response = await call(
+    `/${journeyId}/concepts/${conceptId}/${kind}${joinedTo(joined)}`,
+    {
+      method: "POST",
+      signal,
+      json: details && !joined ? said : undefined,
+    },
+  );
   yield* eventsOf(response, signal) as AsyncGenerator<ConceptEvent>;
 }
 
@@ -1996,11 +2032,13 @@ export async function* writeAfresh(
   journeyId: string,
   conceptId: string,
   signal: AbortSignal,
+  /** After a merge, the Concepts it joined this one to, none among them, for its texts to be made one. */
+  joined?: string[],
 ): AsyncGenerator<RefreshEvent> {
-  const response = await call(`/${journeyId}/concepts/${conceptId}/refresh`, {
-    method: "POST",
-    signal,
-  });
+  const response = await call(
+    `/${journeyId}/concepts/${conceptId}/refresh${joinedTo(joined)}`,
+    { method: "POST", signal },
+  );
   yield* eventsOf(response, signal) as AsyncGenerator<RefreshEvent>;
 }
 
