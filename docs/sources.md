@@ -410,7 +410,7 @@ status and cast from [TVmaze](https://www.tvmaze.com/). It needs no key and cost
 `Sources:FilmsTv:Enabled` to `true`. Then the start page offers **Films and TV** to everyone.
 
 It gives facts and few words: Wikidata has no plots. Tick **Use Wikipedia** beside it for a film's story and what was
-said of it. See [ADR 0028](adr/0028-films-and-tv-from-open-data.md).
+said of it. See [ADR 0029](adr/0029-films-and-tv-from-open-data.md).
 
 ### What a Concept gets
 
