@@ -12,6 +12,7 @@ public class CitationFilterTests
     [InlineData("Green.[ 7 ] Next.", "Green. Next.")]
     [InlineData("Green, as noted,[2] and wet.", "Green, as noted,[2] and wet.")]
     [InlineData("Green [7][2] and wet [7][8].", "Green [2] and wet.")]
+    [InlineData("Green [7]and wet [7][8]too, **so [7]**.", "Green and wet too, **so**.")]
     public void Keeps_only_issued_numbers(string written, string expected) =>
         Assert.Equal(expected, Filter(written, [1, 2]));
 
@@ -44,6 +45,7 @@ public class CitationFilterTests
     [InlineData("Ends with a space then a citation [7]")]
     [InlineData("Many spaces before      [7] and   [1].")]
     [InlineData("One after another   [7][8][1][7][2] and [7][8].")]
+    [InlineData("Close up [7]to [7][8]words.")]
     public void Streaming_gives_the_same_text_as_all_at_once(string written)
     {
         string whole = Filter(written, [1, 2]);

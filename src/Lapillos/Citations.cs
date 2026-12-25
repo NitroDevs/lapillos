@@ -165,6 +165,12 @@ public partial class CitationFilter
             return;
         }
 
+        // The words on either side of a citation that went stay apart.
+        if (_spaceLeft.Length > 0 && char.IsLetterOrDigit(text[0]))
+        {
+            output.Append(_spaceLeft);
+        }
+
         output.Append(text);
         _before = text[^1];
         _spaceLeft = "";
