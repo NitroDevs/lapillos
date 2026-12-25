@@ -179,7 +179,8 @@ button:disabled {
 .seed .add-picture:hover {
   color: var(--ink);
 }
-.start p {
+/* Not in a dialog opened from here, which has its own. */
+.start p:where(:not(dialog *)) {
   margin: 24px 0 44px;
   font-size: 18px;
   color: var(--ink-soft);
@@ -289,7 +290,7 @@ button:disabled {
   font-size: 15px;
   color: var(--ink-soft);
 }
-.start small {
+.start small:where(:not(dialog *)) {
   display: block;
   margin-top: 40px;
   font-size: 14px;
@@ -1605,6 +1606,11 @@ figure.picture img {
   gap: 10px;
   padding: 12px 54px 24px;
 }
+.asks > .capped {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 0.875rem;
+}
 .question {
   position: relative;
   flex: 1 1 100%;
@@ -1754,6 +1760,52 @@ figure.picture img {
 .asks > button:disabled {
   color: #6b746f;
   background: #ecefe8;
+}
+
+.pdf-choice {
+  flex: 1 1 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 16px 12px;
+  border: 0;
+  border-radius: 18px 20px 16px 19px;
+  background: #e1e5dc;
+  font-size: 15px;
+}
+.pdf-choice legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 6px;
+  font-weight: 620;
+}
+.pdf-choice ul {
+  clear: both;
+  max-height: 150px;
+  margin: 0 0 6px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.pdf-choice label {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 4px 0;
+  overflow-wrap: anywhere;
+}
+.pdf-choice small {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+.pdf-choice li small {
+  padding-left: 24px;
+}
+.pdf-choice .link {
+  padding: 0;
+  color: var(--link);
+  font: inherit;
+  text-decoration: underline;
 }
 
 .title-from-afar {
@@ -3108,6 +3160,14 @@ figure.picture img {
 .masthead .site-menu li .danger {
   color: var(--ember);
 }
+.masthead .site-menu li small {
+  display: block;
+  max-width: 260px;
+  padding: 0 12px 8px;
+  color: var(--ink-soft);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
 
 .masthead .brand {
   display: flex;
@@ -3274,7 +3334,11 @@ figure.picture img {
 .versions p {
   margin: 0 !important;
 }
-.versions .link {
+.left-out .link {
+  padding: 0;
+}
+.versions .link,
+.left-out .link {
   color: var(--link);
   font: inherit;
   text-decoration: underline;

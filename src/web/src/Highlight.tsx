@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, useState, type RefObject } from "react";
 import { StoneActionsContext } from "./actions";
+import { useDailyCap } from "./dailyCap";
 import { countCharacters } from "./highlights";
 
 /** The server takes no longer highlight than this. */
@@ -41,6 +42,7 @@ function highlightIn(body: HTMLElement): Highlighted | null {
   const section = first?.closest(".text > section");
   if (!section || !body.contains(section) || first!.closest(NOT_TEXT))
     return null;
+  if (section.hasAttribute("data-no-topics")) return null;
   // Selecting a whole paragraph often ends at the start of whatever comes after it.
   if (!section.contains(range.endContainer))
     range.setEnd(section, section.childNodes.length);
@@ -125,6 +127,7 @@ export function HighlightButton({
     };
   }, [body]);
 
+  const capped = useDailyCap();
   if (!highlighted) return null;
 
   const explore = async (inBackground: boolean) => {
@@ -157,7 +160,9 @@ export function HighlightButton({
       onMouseDown={(e) => e.preventDefault()}
     >
       <button
-        disabled={busy || state === "naming"}
+        disabled={
+          busy || state === "naming" || (state === "failed" && !!capped)
+        }
         aria-label={
           state === "offered"
             ? `Explore “${highlighted.words}” as its own topic`
@@ -168,7 +173,11 @@ export function HighlightButton({
         {state === "naming" ? (
           "Finding its name…"
         ) : state === "failed" ? (
-          "That didn't work. Try again"
+          capped ? (
+            "That didn't work"
+          ) : (
+            "That didn't work. Try again"
+          )
         ) : (
           <>
             Explore <span>“{highlighted.words}”</span>

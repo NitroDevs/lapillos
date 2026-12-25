@@ -165,5 +165,11 @@ export function ago(date: string) {
   });
 }
 
+/** Titles of files, the first few by name, such as "2 files: Lava flow, Field notes". */
+export function filesNamed(titles: string[], most = 3): string {
+  const more = titles.length - most;
+  return `${titles.length === 1 ? "1 file" : `${titles.length} files`}: ${titles.slice(0, most).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+}
+
 export const conceptCount = (n: number) =>
   `${n} ${n === 1 ? "concept" : "concepts"}`;
