@@ -19,6 +19,7 @@ src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept
   Readers             The rules for a reader's name
   LapillosApp         The whole server, built from configuration, so that tests can run it
   WritingLimit        How much the model may be asked to write, at once and in an hour, by everyone and by each Person
+  DailyCap            What writing may cost in a day, for everyone and for each Person, if it is set
   WebApp              Serves the built web app, when there is one
   ILanguageModel      The seam to the AI provider
   LanguageModels      The providers with a key, from the settings

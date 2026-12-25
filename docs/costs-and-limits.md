@@ -25,6 +25,38 @@ Change the limits in `WritingLimit` in `src/Lapillos/appsettings.json`, or with 
 `--WritingLimit:AtOnce`, `--WritingLimit:PerPerson:PerHour` and `--WritingLimit:PerPerson:AtOnce`. Each must be at
 least 1, or the server won't start.
 
+## A daily cap
+
+Set an amount in US dollars, and writing stops for the day once what the day has cost reaches it. There are two, and
+neither is set unless you set it:
+
+| Setting | What it caps |
+| --- | --- |
+| `WritingLimit:DollarsPerDay` | What everyone together may spend in a day |
+| `WritingLimit:PerPerson:DollarsPerDay` | What each Person may spend in a day, admins included |
+
+In environment variables they are `WritingLimit__DollarsPerDay=5` and `WritingLimit__PerPerson__DollarsPerDay=1`. Each
+must be above 0, or the server won't start; leave one out, or empty, for no cap. Changing one takes a restart, and what
+the day has cost so far still counts.
+
+The day's cost is what [Costs](#knowing-what-it-costs) has recorded since midnight UTC, and writing starts again at the
+next midnight UTC. Checks of a provider out of credit count towards it too.
+
+Once a cap is reached, every request that would ask the AI is refused before anything is written, with 429, `code`
+`personDailyCap` (the Person's own, checked first) or `appDailyCap` (everyone's), a `message` that says so, and
+`Retry-After` in seconds until midnight UTC. A request refused this way doesn't count against the writing limit.
+Everything else goes on: reading, searching, starting a journey by name, adding a page, importing and exporting, and
+agents building journeys over MCP, which don't use the app's AI.
+
+What is being written when a cap is reached is finished and saved, so a day can end over its cap by what the requests in
+progress cost, which the writing limit keeps to a few. Write the bridge stops before its next stone, with an `error`
+event that has the same `code`, and the stones already written stay.
+
+Costs are estimates by the prices set, so keep a spend limit at the provider too. A model with no price would never
+reach a cap, so with a cap set the server won't start until every model it may ask has one: each provider with a key,
+and the model [trusted websites](sources.md#trusted-websites) are searched with. For a free tier, set its prices to 0.
+[ADR 0028](adr/0028-a-daily-cap-on-what-writing-costs.md) gives the reasons.
+
 ## Long Chat replies
 
 A reply in a Chat can be the dearest call the app makes. It is given the Concept, what is near it, the Chat so far, up to
@@ -51,8 +83,8 @@ remembers less of a long Chat, and fewer passages that it has less to cite.
 ## A spend limit at the provider
 
 **Before the first deploy, also set a spend limit with the provider.** Give Lapillos its own project and key, such as
-an OpenAI project with a monthly budget, and test that it stops requests with a tiny amount first. The app's limit
-counts requests, not money, and cannot stop a key used somewhere else.
+an OpenAI project with a monthly budget, and test that it stops requests with a tiny amount first. The app's
+limits count requests and estimated costs, and cannot stop a key used somewhere else.
 
 When a provider stops because the account is out of credit, the app says so and offers the others: see
 [When a provider runs out of credit](ai-providers.md#when-a-provider-runs-out-of-credit).
@@ -93,14 +125,20 @@ out of credit, "Check again", is counted for the app and the admin who asked, bu
 | Request | What it returns |
 | --- | --- |
 | `GET /api/journeys/{id}/costs` | The journey's `total`, each Concept's in `concepts` (for every request made at it), each model's in `models` and each kind of request's in `kinds` |
-| `GET /api/me/costs` | What the signed-in Person's own requests have cost, `total` and `thisMonth`, in every journey |
+| `GET /api/me/costs` | What the signed-in Person's own requests have cost, `total`, `thisMonth` and `today`, in every journey, and their `dailyCap` |
 | `GET /api/me/overview` | The same `total` and `thisMonth`, with each of the past 12 months, by kind, by model, and by journey, as in [A Person's overview](using-the-app.md#a-persons-overview) |
-| `GET /api/admin/costs` | Admins only. The whole app's `total` and `thisMonth` (since the 1st, in UTC), each model's in `models`, and each Person's share in `people`, deleted journeys and checks included. It was `GET /api/costs` |
+| `GET /api/admin/costs` | Admins only. The whole app's `total`, `thisMonth` (since the 1st, in UTC) and `today` (since midnight, in UTC), the `dailyCap`, each model's in `models`, and each Person's share in `people`, deleted journeys and checks included. It was `GET /api/costs` |
 
 Each cost has `cost` in US dollars, `inputTokens`, `outputTokens`, `calls` and `unpriced`, the calls whose model had
 no price. Deleting a journey keeps what it cost in the app's totals. Each of `people` is `{ id, name, removed, total,
-thisMonth }`, for each Person who has asked for anything, removed People included, the dearest this month first.
+thisMonth, today }`, for each Person who has asked for anything, removed People included, the dearest this month first.
 `GET /api/admin/people` gives each Person's `costThisMonth` too.
+
+`dailyCap` is null when the server has no [daily cap](#a-daily-cap). In `GET /api/me/costs` it is
+`{ amount, reached, resetsAt }`: `amount` is the Person's own cap, or null when only the whole app has one, and
+`reached` is the `code` their next request that writes would be refused with, or null while they may write. In
+`GET /api/admin/costs` it is `{ amount, perPerson, reached, resetsAt }`: the app's cap and each Person's, either of them
+null when not set, with `reached` true once the app's is. `resetsAt` is the next midnight UTC.
 
 Each of `kinds` is `{ kind, cost }`, the dearest first. `kind` is what was asked for: `explore`, `tellMeMore`,
 `moreTopics`, `question`, `ownTopic`, `highlight`, `refresh`, `picture` (naming the Start from a picture), `chat` (a

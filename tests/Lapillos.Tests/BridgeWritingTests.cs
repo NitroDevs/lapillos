@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -329,6 +330,32 @@ public sealed class BridgeWritingTests : IDisposable
     }
 
     [Fact]
+    public async Task A_Daily_cap_reached_by_one_stone_stops_the_next_and_keeps_what_is_written()
+    {
+        // Each Concept costs $2, so Lava and Tephra bring the day to its $4.
+        var model = new Model { Usage = new("Scripted", "scripted", 0, 1_000_000) };
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Scripted:Prices:Input"] = "1",
+            ["Scripted:Prices:Output"] = "2",
+        }).Build();
+        var factory = services.GetRequiredService<IServiceScopeFactory>();
+        var writer = Writer(
+            model, new Spending(factory, ModelPrices.Read(config), TimeProvider.System, NullLogger<Spending>.Instance),
+            new DailyCap(new DailyCapSettings(null, 4m), factory, TimeProvider.System));
+        var (id, tephra, magma) = await BridgedAsync(writer);
+
+        var events = await Finish(await writer.WriteBridgeAsync(id, People.Owner, BridgeOf(writer, id), "Ada"));
+
+        Assert.Equal(WritingLimitCodes.PersonDailyCap, Assert.IsType<FailedEvent>(events[^1]).Code);
+        Assert.Equal([$"c{tephra}"], events.OfType<StoneWrittenEvent>().Select(e => e.ConceptId));
+        Assert.Equal([$"c{tephra}"], events.OfType<StoneWritingEvent>().Select(e => e.ConceptId));
+        var journey = (await writer.FindAsync(id, People.Owner))!;
+        Assert.Equal(ExplorationStatus.Unexplored, journey.Concepts.Single(c => c.Id == magma).Status);
+        Assert.False(journey.Bridges.Single().IsWriting);
+    }
+
+    [Fact]
     public async Task An_unknown_Bridge_is_not_found()
     {
         var writer = Writer(new Model());
@@ -376,9 +403,9 @@ public sealed class BridgeWritingTests : IDisposable
 
     private static Guid BridgeOf(JourneyWriter writer, Guid id) => writer.FindAsync(id, People.Owner).Result!.Bridges.Single().Id;
 
-    private JourneyWriter Writer(Model model) => new(
+    private JourneyWriter Writer(Model model, Spending? spending = null, DailyCap? cap = null) => new(
         services.GetRequiredService<IServiceScopeFactory>(), new ConceptGenerator(model, new ScriptedWikipedia()), model,
-        NullLogger<JourneyWriter>.Instance);
+        NullLogger<JourneyWriter>.Instance, spending, dailyCap: cap);
 
     private static async Task<List<JourneyEvent>> Finish(JourneyWriter.Answer answer) => await Finish(answer.Events!);
 
@@ -413,8 +440,18 @@ public sealed class BridgeWritingTests : IDisposable
         public Task Gate { get; set; } = Task.CompletedTask;
         public string? FailOn { get; init; }
         public List<string> Inputs { get; } = [];
+        /// <summary>What each request is said to have used, if anything.</summary>
+        public ModelUsage? Usage { get; init; }
 
-        public ILanguageModel ForRequest(Action<ModelUsage>? used = null) => this;
+        public ILanguageModel ForRequest(Action<ModelUsage>? used = null)
+        {
+            if (Usage is not null)
+            {
+                used?.Invoke(Usage);
+            }
+
+            return this;
+        }
 
         public async IAsyncEnumerable<string> StreamTextAsync(
             string instructions, string input, [EnumeratorCancellation] CancellationToken ct)

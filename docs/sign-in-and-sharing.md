@@ -624,6 +624,9 @@ A request counts against the Person who asks, whoever owns the journey, and so d
 everyone is the one Person, only the app-wide limit applies. The new app-wide defaults come in with the per-Person
 limit, in slice 4. The 429 says which limit was reached, as `code`: `personLimit` or `appLimit`.
 
+What each Person, and everyone together, may spend in a day can be capped too, in dollars, as in
+[A daily cap](costs-and-limits.md#a-daily-cap). Its codes are `personDailyCap` and `appDailyCap`, also 429.
+
 ## Public links
 
 - **Turning one on** makes a token and returns the link. The owner can copy it again at any time. Turning it off
@@ -656,7 +659,7 @@ limit, in slice 4. The 429 says which limit was reached, as `code`: `personLimit
 Every error is JSON with `code` and `message`, as the api's are now. New codes: `nameInvalid`, `emailInvalid`,
 `roleInvalid`, `daysInvalid`, `noteInvalid` (400), `signedOut` (401), `notInvited`, `adminOnly`, `requestRefused`
 (403), `linkUnknown` (404), `linkUsed`, `linkExpired`, `linkRevoked` (410), `lastAdmin`, `emailTaken`, `notInThisMode`
-(409), `personLimit`, `appLimit`, `tooManyEmails`, `publicLimit` (429), and for passkeys `passkeyRefused` (400), `signInAgain` (403), `tooManyPasskeys`, `passkeysUnavailable` (409) and `passkeyLimit` (429).
+(409), `personLimit`, `appLimit`, `personDailyCap`, `appDailyCap`, `tooManyEmails`, `publicLimit` (429), and for passkeys `passkeyRefused` (400), `signInAgain` (403), `tooManyPasskeys`, `passkeysUnavailable` (409) and `passkeyLimit` (429).
 
 ### Signing in
 
@@ -844,8 +847,8 @@ Sean agreed to each of these on 13 December 2026:
 10. **This design has its own page**, linked from [Ideas](ideas.md#inviting-others), though the repo keeps plans in
     `docs/ideas.md`, as it is long. It becomes how things work as slices land.
 11. **Higher writing limits**: 120 an hour and 3 at once for each Person, and 300 an hour and 6 at once for the app, all
-    settings, as in [Writing limits](#writing-limits). A daily spend cap is noted in [Ideas](ideas.md#a-daily-spend-cap)
-    for later.
+    settings, as in [Writing limits](#writing-limits). A cap in dollars came later, as in
+    [A daily cap](costs-and-limits.md#a-daily-cap).
 
 ## Terms for CONTEXT.md, once built
 

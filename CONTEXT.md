@@ -237,3 +237,8 @@ several. Kept when its journey is deleted, so the app's totals still count it.
 **Cost**:
 What Model Calls cost by the prices set for their models, in US dollars. An estimate: the provider's bill is what
 counts.
+
+**Daily cap**:
+The Cost at which writing stops for the rest of the day, in UTC, for the whole app or for each Person. Set by whoever
+runs the server, or not at all.
+_Avoid_: budget, quota (the provider's)

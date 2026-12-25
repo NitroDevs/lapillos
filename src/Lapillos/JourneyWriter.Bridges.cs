@@ -780,7 +780,8 @@ public partial class JourneyWriter
     /// Write the bridge: explores a Bridge's Unexplored stones in order, from the first to its Loose topic, one at a time,
     /// so that each is written with the one before it already written. Each is explored as any Concept is, its costs
     /// counted at it, and its text keeps its neighbours on the Bridge in mind. Writing carries on, and is saved, after the
-    /// reader leaves, and a stone written stays written if a later one fails. Stones already explored are skipped.
+    /// reader leaves, and a stone written stays written if a later one fails, or a Daily cap stops the rest. Stones
+    /// already explored are skipped.
     /// </summary>
     /// <param name="reader">Who asks, named on the topics the stones' writing makes.</param>
     /// <param name="grant">The Sources and items the one who asks may write from. Everything when left out.</param>
@@ -831,6 +832,13 @@ public partial class JourneyWriter
         {
             foreach (int stone in stones)
             {
+                // Each stone is a request of its own, so a Daily cap reached by the ones before it stops here.
+                if (dailyCap is not null && await dailyCap.ReachedAsync(personId) is { } reached)
+                {
+                    last = new FailedEvent(reached.Message, reached.Code);
+                    break;
+                }
+
                 var answer = await AskAsync(journeyId, personId, stone, RequestKind.Explore, reader: reader, grant: grant);
                 if (!answer.Found)
                 {

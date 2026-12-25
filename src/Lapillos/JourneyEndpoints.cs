@@ -243,7 +243,11 @@ public record StoneWrittenEvent(string ConceptId) : JourneyEvent;
 public record CapReachedEvent(decimal Spent, decimal More) : JourneyEvent;
 /// <summary>Always last when nothing failed, so the browser can tell a finished stream from a dropped one.</summary>
 public record FinishedEvent : JourneyEvent;
-/// <param name="Code">What kind of failure, when the reader can do something about it, such as <see cref="OutOfQuota"/>.</param>
+/// <param name="Code">
+/// What kind of failure, when the reader can do something about it, such as <see cref="OutOfQuota"/>, or, when a Daily cap
+/// stopped Write the bridge between stones, <see cref="WritingLimitCodes.PersonDailyCap"/> or
+/// <see cref="WritingLimitCodes.AppDailyCap"/>.
+/// </param>
 /// <param name="Provider">The provider that failed.</param>
 public record FailedEvent(string Message, string? Code = null, string? Provider = null) : JourneyEvent
 {
