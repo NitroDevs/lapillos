@@ -106,13 +106,18 @@ async function expectWellDrawn(page: Page, name: string) {
         .evaluate((library) => library.scrollWidth - library.clientWidth),
     ).toBe(0);
     // What can be done with a journey never covers what is said of it.
+    const journeys = page
+      .getByRole("listitem")
+      .or(page.locator(".journey-list tbody tr"))
+      .filter({ has: page.getByRole("button", { name: /^Overview of/ }) });
+    expect(await journeys.count()).toBeGreaterThan(0);
     expect(
-      await page.locator(".journey-list tbody tr").evaluateAll((rows) =>
+      await journeys.evaluateAll((rows) =>
         rows.flatMap((row) => {
           const boxes = (of: string) =>
             [...row.querySelectorAll(of)].map((e) => e.getBoundingClientRect());
           return boxes(".actions button").flatMap((b) =>
-            boxes("th a, td:not(.actions, :empty)").filter(
+            boxes("th a, td:not(.actions, :empty), a > :not(.pebble)").filter(
               (f) =>
                 f.left < b.right &&
                 b.left < f.right &&
@@ -215,6 +220,50 @@ test("long names fit, and a deleted journey is no longer named by the others", a
     .click();
   await expect(page.getByText(/Started from/)).toHaveCount(0);
   await expect(page.getByText("Lee Harvey Oswald")).toBeVisible();
+});
+
+test("a page on its way when a journey is deleted is asked for again", async ({
+  page,
+}) => {
+  const asked: number[] = [];
+  let answerLate = () => {};
+  const late = new Promise<void>((resolve) => (answerLate = resolve));
+  await page.route(/\/api\/journeys\?/, async (route) => {
+    const skip = Number(
+      new URL(route.request().url()).searchParams.get("skip"),
+    );
+    asked.push(skip);
+    // The one asked for before the delete still counts and names the journey, and comes after it.
+    if (skip === 2) await late;
+    const gone = skip === 1;
+    await route
+      .fulfill({
+        json: {
+          total: gone ? 2 : 3,
+          subjects: [{ subject: "History", count: gone ? 2 : 3 }],
+          journeys: skip
+            ? [{ ...mine[2], startedFrom: gone ? null : mine[1] }]
+            : mine.slice(0, 2),
+          archived: 0,
+        },
+      })
+      .catch(() => {});
+  });
+  await page.route(`**/api/journeys/${id(2)}`, (route) =>
+    route.fulfill({ status: 204 }),
+  );
+  await page.goto("/journeys");
+  await expect.poll(() => asked.at(-1)).toBe(2);
+  await page.getByRole("button", { name: "Delete Jfk assassination" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Delete/ })
+    .click();
+  await expect.poll(() => asked.at(-1)).toBe(1);
+  await expect(page.getByRole("link", { name: /^Sourdough/ })).toBeVisible();
+  answerLate();
+  await expect(page.getByText("2 journeys", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Jfk assassination/)).toHaveCount(0);
 });
 
 test("the list orders by its headings, keeps every action, and is remembered", async ({

@@ -72,7 +72,7 @@ public static class JourneyLinks
             where EF.Property<Guid>(root, "JourneyId") == l.FromJourneyId && EF.Property<int?>(root, "ParentId") == null
             from otherRoot in db.Set<Concept>()
             where EF.Property<Guid>(otherRoot, "JourneyId") == l.ToJourneyId && EF.Property<int?>(otherRoot, "ParentId") == null
-            orderby l.Id
+            orderby l.At, l.Id
             select new { From = new JourneyName(l.FromJourneyId, root.Name), To = new JourneyName(l.ToJourneyId, otherRoot.Name) })
             .ToListAsync(ct);
         return (links.ToDictionary(l => l.To.Id, l => l.From), links.ToLookup(l => l.From.Id, l => l.To));

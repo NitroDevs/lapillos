@@ -452,9 +452,12 @@ function useJourneys({ subject, age, sort, whose, archived }: LibraryView) {
   const [pageError, setPageError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const asked = useRef<AbortController>(null);
+  /** Where the page on its way starts, or null when none is. */
+  const coming = useRef<number>(null);
 
   const load = (skip: number) => {
     asked.current?.abort();
+    coming.current = skip;
     const abort = (asked.current = new AbortController());
     setPageError(null);
     setLoadingMore(skip > 0);
@@ -464,6 +467,7 @@ function useJourneys({ subject, age, sort, whose, archived }: LibraryView) {
     ).then(
       (next) => {
         if (abort.signal.aborted) return;
+        coming.current = null;
         setLoadingMore(false);
         setPage((shown) => {
           if (skip === 0 || !shown) return next;
@@ -480,6 +484,7 @@ function useJourneys({ subject, age, sort, whose, archived }: LibraryView) {
       },
       (e) => {
         if (abort.signal.aborted) return;
+        coming.current = null;
         setLoadingMore(false);
         setPageError(messageOf(e));
       },
@@ -496,7 +501,9 @@ function useJourneys({ subject, age, sort, whose, archived }: LibraryView) {
    * Takes a journey off the shelves: brought back from the archived ones, or deleted, when the others no longer name it
    * either.
    */
-  const remove = (gone: JourneySummary, deleted = false) =>
+  const remove = (gone: JourneySummary, deleted = false) => {
+    // A page on its way was made before this, so it may still count or name the journey: it is asked for again.
+    if (coming.current !== null) load(Math.max(0, coming.current - 1));
     setPage(
       (shown) =>
         shown && {
@@ -513,6 +520,7 @@ function useJourneys({ subject, age, sort, whose, archived }: LibraryView) {
               : shown.archived,
         },
     );
+  };
 
   return {
     page,

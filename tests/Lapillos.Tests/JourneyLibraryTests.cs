@@ -184,8 +184,10 @@ public sealed class JourneyLibraryTests : IDisposable
         shown.Share(Sharing.Read, Now);
         db.AddRange(ada, hidden, shown);
         await db.SaveChangesAsync();
+        // Saved in the other order than they were made: the first made is named first.
+        Link(algebra, jazz, minutes: 1);
+        await db.SaveChangesAsync();
         Link(algebra, basalt);
-        Link(algebra, jazz);
         Link(algebra, hidden);
         Link(basalt, shown);
         Link(hidden, algebra);
@@ -202,13 +204,13 @@ public sealed class JourneyLibraryTests : IDisposable
         // Not asked for, they aren't given: an agent's list has none.
         Assert.All((await Find()).Journeys, j => Assert.Equal((null, null), (j.StartedFrom, j.LedTo)));
 
-        void Link(KnowledgeJourney from, KnowledgeJourney to) => db.JourneyLinks.Add(new()
+        void Link(KnowledgeJourney from, KnowledgeJourney to, int minutes = 0) => db.JourneyLinks.Add(new()
         {
             FromJourneyId = from.Id,
             FromConceptId = from.Root.Id,
             ToJourneyId = to.Id,
             PersonId = to.OwnerId,
-            At = Now,
+            At = Now.AddMinutes(minutes),
         });
     }
 
