@@ -24,7 +24,8 @@ server may have 512 MB of memory.
 - **Personal at first.** An answer written from a PDF starts personal, whether or not it cites it and even if the PDF is
   public, and only the journey's owner makes it public. Its Passages stay personal after that: where text is kept back,
   as on a public link, one says neither its words, its page nor which PDF it is from. Text written later at the Concept
-  for everyone isn't given a personal answer to go on from, so it can't repeat it.
+  for everyone isn't given a personal answer to go on from, so it can't repeat it, and no topic is named from one, as the
+  map shows its name and reason. Written afresh, an answer from a PDF is personal again, even once the PDF has gone.
 - **Read on request, and not stored.** The text of the last few PDFs stays in memory. The database and the journey file
   need no new version, and a better reader later serves every PDF already kept. Cited Passages are saved with the answer,
   as any are, so they outlive the PDF.
@@ -48,6 +49,8 @@ server may have 512 MB of memory.
 ## What it means
 
 - The first question of a PDF waits a second or two while it is read.
+- Writing an answer afresh reads the PDFs it cites, not every one that was chosen: only what is cited is saved. One that
+  was cited nowhere had nothing the answer used.
 - A long PDF is read up to 500 pages or a million characters, and the api says how many pages that was.
 - Words are matched, not meaning, so a question in other words than the PDF's may be given only its start and near misses.
   The model is told it has parts, not the whole, and to say when they don't answer.

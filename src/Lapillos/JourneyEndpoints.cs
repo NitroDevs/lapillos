@@ -213,7 +213,8 @@ public record RewrittenEvent(
     IReadOnlyList<SectionSource>? Sources = null, IReadOnlyList<AssetView>? Media = null) : JourneyEvent;
 /// <summary>The new text is saved, and is the Concept's text now. The text it replaced is kept as an earlier Version.</summary>
 /// <param name="Version">The new text's Version.</param>
-public record RefreshedEvent(int Version, DateTime WrittenAt) : JourneyEvent;
+/// <param name="Summary">The Concept's new summary, or null when it is as it was.</param>
+public record RefreshedEvent(int Version, DateTime WrittenAt, string? Summary = null) : JourneyEvent;
 /// <summary>What making a Bridge is doing now, in words for the reader.</summary>
 /// <param name="Spent">What the Bridge has cost so far, in US dollars, by the prices set. Calls with no price count as nothing.</param>
 public record BridgeStepEvent(string Text, decimal Spent = 0) : JourneyEvent;
@@ -336,6 +337,11 @@ public static class View
             Title = SuppliedDocuments.KeptBackTitle,
             Heading = null,
             Locator = null,
+            // This server gives a PDF's neither, but an agent or an imported file may.
+            Byline = null,
+            Handle = null,
+            Reference = null,
+            CitationKey = null,
             AssetId = null,
             Page = null,
         };
@@ -761,6 +767,12 @@ public static class JourneyEndpoints
     /// <summary>Streams one JSON event per line: 404 when nothing was found, and 409 when it can't be answered now.</summary>
     internal static async Task StreamAsync(JourneyWriter.Answer answer, HttpResponse response, CancellationToken ct)
     {
+        if (answer.FromDocuments)
+        {
+            await SignIn.RefuseAsync(response.HttpContext, StatusCodes.Status409Conflict, DocumentCodes.Personal, DocumentCodes.PersonalMessage);
+            return;
+        }
+
         if (answer.Events is null)
         {
             response.StatusCode = answer.Found ? StatusCodes.Status409Conflict : StatusCodes.Status404NotFound;

@@ -80,7 +80,7 @@ public static partial class SuppliedDocuments
         return new(passages);
     }
 
-    [GeneratedRegex("^p[1-9][0-9]{0,4}$")]
+    [GeneratedRegex(@"\Ap[1-9][0-9]{0,4}\z")]
     private static partial Regex Page();
 }
 
@@ -136,7 +136,7 @@ public sealed record DocumentReading(DocumentText? Text, DocumentProblem? Proble
 /// the database. One is read at a time, as the server may have little memory, and the last few read are kept in memory, for
 /// the next question about them.
 /// </summary>
-public sealed partial class DocumentTexts(AssetStore store, ILogger<DocumentTexts> log)
+public sealed partial class DocumentTexts(AssetStore store, ILogger<DocumentTexts> log, TimeProvider? time = null)
 {
     /// <summary>Fewer letters and digits than this in all is no text to cite: a scan may hold a stamp or a page number.</summary>
     public const int LeastText = 200;
@@ -147,11 +147,18 @@ public sealed partial class DocumentTexts(AssetStore store, ILogger<DocumentText
     /// <summary>How long to wait for other PDFs to be read.</summary>
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// How long one that couldn't be read is said to be so before it is tried again: it may have been the server that was
+    /// busy, but one made to take long mustn't be read for every request.
+    /// </summary>
+    public static readonly TimeSpan TryAgainAfter = TimeSpan.FromMinutes(5);
+
+    private readonly TimeProvider clock = time ?? TimeProvider.System;
     private readonly SemaphoreSlim oneAtATime = new(1);
     private readonly Lock gate = new();
 
     /// <summary>What was read, the most recently used last. An Asset's file never changes, so its id is enough.</summary>
-    private readonly List<(Guid Id, Read Found)> kept = [];
+    private readonly List<(Guid Id, Read Found, DateTimeOffset At)> kept = [];
 
     private sealed record Read(DocumentProblem? Problem, int Pages, int PagesRead, IReadOnlyList<DocumentPart> Parts);
 
@@ -222,6 +229,11 @@ public sealed partial class DocumentTexts(AssetStore store, ILogger<DocumentText
 
             var found = kept[at];
             kept.RemoveAt(at);
+            if (found.Found.Problem == DocumentProblem.Unreadable && clock.GetUtcNow() - found.At >= TryAgainAfter)
+            {
+                return null;
+            }
+
             kept.Add(found);
             return found.Found;
         }
@@ -231,7 +243,7 @@ public sealed partial class DocumentTexts(AssetStore store, ILogger<DocumentText
     {
         lock (gate)
         {
-            kept.Add((id, read));
+            kept.Add((id, read, clock.GetUtcNow()));
             if (kept.Count > Kept)
             {
                 kept.RemoveAt(0);
@@ -259,6 +271,12 @@ public static class DocumentCodes
 
     /// <summary>503: the server is reading other PDFs.</summary>
     public const string Busy = "documentBusy";
+
+    /// <summary>409: a topic can't be named from a personal answer written from PDFs.</summary>
+    public const string Personal = "documentPersonal";
+
+    public const string PersonalMessage =
+        "This answer is personal, as it was written from a PDF, and a topic made from it would show on the map. The journey's owner can make the answer public first.";
 
     public static string Of(DocumentProblem problem) => problem switch
     {

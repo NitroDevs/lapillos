@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -60,8 +61,9 @@ public static partial class PdfText
         {
             return null;
         }
-        catch (JsonException)
+        catch (Exception e) when (e is JsonException or IOException or Win32Exception)
         {
+            // What it wrote was cut short, the file couldn't be read, or no process could be started.
             return null;
         }
     }

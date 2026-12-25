@@ -83,7 +83,8 @@ can carry them. The server treats each as something a stranger made:
 - **A PDF's text is read apart.** When a question is asked of a PDF, or an agent searches it, another project's code reads
   the words on its pages, in a process of its own, without the server's keys and settings, one at a time, with its .NET
   heap held to 96 MB, for at most 40 seconds. Only text comes back, at most a million characters. It reaches the model
-  marked as untrusted, as every Passage does, and only its start and the parts closest to the question.
+  marked as untrusted, as every Passage does, and only its start and the parts closest to the question. One that couldn't be
+  read isn't tried again for 5 minutes.
 - **Limits.** 5 MB a file, 50 Assets and 12 MB a journey, and `Assets:TotalMegabytes` (200) for the server.
 - **Kept apart.** Files are stored under ids the server makes, in a folder beside the database, never under a name
   someone gave.

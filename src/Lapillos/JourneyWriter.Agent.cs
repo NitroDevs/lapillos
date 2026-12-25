@@ -18,6 +18,8 @@ public enum AgentChange
     PersonalText,
     /// <summary>It would make public what is personal, and only the journey's owner may.</summary>
     OwnerOnly,
+    /// <summary>It cites a PDF that the journey doesn't keep.</summary>
+    DocumentNotFound,
 }
 
 /// <param name="Concept">The Concept that was added or changed, saved, when it was.</param>
@@ -58,11 +60,17 @@ public partial class JourneyWriter
     {
         var personId = rights.PersonId;
         AgentResult result = new(AgentChange.NotFound);
-        await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
+        await ChangeAsync(journeyId, personId, conceptId, async (db, journey, concept) =>
         {
             if (_writing.ContainsKey(concept.Id))
             {
                 result = new(AgentChange.Busy);
+                return;
+            }
+
+            if (!await KeepsDocumentsAsync(db, journeyId, section, []))
+            {
+                result = new(AgentChange.DocumentNotFound);
                 return;
             }
 
@@ -96,6 +104,18 @@ public partial class JourneyWriter
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Whether the journey keeps every PDF a Section cites, other than those cited already: a citation leads to the
+    /// journey's own copy, so one of another journey's would lead nowhere.
+    /// </summary>
+    private static async Task<bool> KeepsDocumentsAsync(LapillosDb db, Guid journeyId, Section section, IEnumerable<Passage> already)
+    {
+        var cited = section.Passages.Select(SuppliedDocuments.AssetOf).OfType<Guid>().Distinct()
+            .Except(already.Select(SuppliedDocuments.AssetOf).OfType<Guid>()).ToList();
+        return cited.Count == 0 || await db.Assets.CountAsync(
+            a => a.JourneyId == journeyId && a.Kind == AssetKind.Document && cited.Contains(a.Id)) == cited.Count;
     }
 
     /// <summary>Joins two Concepts with a Cross-link, unless a Connection or another Cross-link already does.</summary>
@@ -146,6 +166,13 @@ public partial class JourneyWriter
             }
 
             await LoadPassagesAsync(db, concept.Sections);
+            // One it cites already may have been deleted since.
+            if (!await KeepsDocumentsAsync(db, journeyId, section, old.Passages))
+            {
+                result = new(AgentChange.DocumentNotFound);
+                return;
+            }
+
             bool publishes = (section.Visibility == Visibility.Public && (old.Visibility == Visibility.Personal || section.DrawsOnDocuments))
                 || section.Passages.Exists(p => p.Visibility == Visibility.Public
                     && old.Passages.Exists(q => q.Visibility == Visibility.Personal && q.IsSame(p)));

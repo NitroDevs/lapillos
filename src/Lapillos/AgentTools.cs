@@ -566,6 +566,8 @@ public static class AgentTools
             "These Concepts are already joined, by a Connection or a Cross-link, or are one."),
         { Change: AgentChange.PersonalText } => PersonalText(),
         { Change: AgentChange.OwnerOnly } => OwnerOnly(),
+        { Change: AgentChange.DocumentNotFound } => Refused(StatusCodes.Status404NotFound, DocumentCodes.NotFound,
+            "This journey keeps no such PDF as a Passage cites. Search one of its own, or leave out itemKey."),
         { Change: AgentChange.Full } => Refused(StatusCodes.Status409Conflict, "tooManySections",
             $"This Concept has {JourneyWriter.MostSections} Sections, as many as one may."),
         _ => NotFound(),

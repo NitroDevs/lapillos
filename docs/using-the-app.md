@@ -246,13 +246,15 @@ may be worth writing again.
 
 A Concept explored a while ago, or with another model or other Sources, can be written again with what is known now.
 **Write afresh**, below an explored Concept's text, rewrites it with the model chosen now and the Sources the journey
-uses, Section by Section, keeping each heading and question as it was. Its map, summary, topics and Cross-links stay as
-they are. The text stays on the card, dimmed, while the new one is written, and is replaced only once all of it is
+uses, Section by Section, keeping each heading and question as it was. Its topics and Cross-links stay as
+they are, and its summary, the line under its name, is written again from the new text, but never from a part kept off
+public links. The text stays on the card, dimmed, while the new one is written, and is replaced only once all of it is
 written and saved; if anything fails, the text stays as it was. Each Section counts against the
 [writing limit](costs-and-limits.md).
 
 The text it had is kept as an earlier version. **Earlier versions**, beside Write afresh, lists every version with when
-it was written and by which model, and **Bring back** makes one the text again, keeping the one shown now. Highlights
+it was written and by which model, and **Bring back** makes one the text again, keeping the one shown now. The summary stays
+as it is then. Highlights
 stay with the version they were made in, and "Tell me more" and questions add to whichever version is current. An
 export holds only the text as it is now.
 
@@ -260,7 +262,7 @@ The web app uses these endpoints:
 
 | Request | What it does |
 | --- | --- |
-| `POST /api/journeys/{id}/concepts/{conceptId}/refresh` | Writes the Concept afresh, streamed as one JSON event per line: `rewriting` (the Section's position) before each Section, `text` and `pictured` as when exploring, `rewritten` after each (its Sources, passages, picture and `media`), then `refreshed` (the new version and when) and `done`, or `failed`, which leaves the text as it was. `409` when the Concept is unexplored or being written, `429` over the writing limit. |
+| `POST /api/journeys/{id}/concepts/{conceptId}/refresh` | Writes the Concept afresh, streamed as one JSON event per line: `rewriting` (the Section's position) before each Section, `text` and `pictured` as when exploring, `rewritten` after each (its Sources, passages, picture and `media`), then `refreshed` (the new version, when, and the new `summary`, or `null` when it is as it was) and `done`, or `failed`, which leaves the text as it was. `409` when the Concept is unexplored or being written, `429` over the writing limit. |
 | `GET /api/journeys/{id}/concepts/{conceptId}/versions` | Every version of its text, newest first: `version`, `current`, how many `sections`, when it was written, and its `writers` (model and provider). |
 | `GET /api/journeys/{id}/concepts/{conceptId}/versions/{version}/sections` | That version's Sections, as `sections` gives the current ones. |
 | `POST /api/journeys/{id}/concepts/{conceptId}/versions/{version}/restore` | Brings that version back, keeping the current one as another. Returns the versions. `409` while the Concept is being written. |
@@ -417,16 +419,20 @@ page. The server and agents have this now. The app's way to choose one is to com
   an export without personal text until the journey's owner makes it public. Its citations then show there as "A PDF kept
   with this journey", without the PDF's title, page or words. "Tell me more" and later questions aren't given a personal
   answer to go on from, unless they are asked of a PDF too. A [Chat](#chatting-about-a-concept), which only you see, is.
-- **Written afresh**, such an answer is written from the same PDFs again, and is personal again, as its owner has yet to
-  read the new text. Where the PDF has been deleted or can't be read now, it is written without it.
+- **Topics.** While an answer from a PDF is personal, it can't be explored as its own topic, nor words highlighted in it,
+  as the map would show a name taken from it. Its owner can make it public first.
+- **Written afresh**, such an answer is written from the PDFs it cites, and is personal again, as its owner has yet to
+  read the new text. Where the PDF has been deleted or can't be read now, it is written without it, and is still personal.
 - **A deleted PDF** leaves the answers that cite it as they are, with the words they cite.
 - **No text to read.** A scan is pictures of pages. The question is refused before anything is written or spent, and
   the message says why. The PDF stays with the journey, to open and link. Lapillos doesn't read words from pictures.
-- **Limits.** The first 500 pages or a million characters of a PDF are read, one PDF at a time.
+- **Limits.** The first 500 pages or a million characters of a PDF are read, one PDF at a time. One that couldn't be read
+  is tried again after 5 minutes.
 
 | Request | What it does |
 | --- | --- |
 | `POST /api/journeys/{id}/concepts/{conceptId}/question` | Takes `documents`, the PDFs' Asset ids, beside `question`. Refused, with `code` and a `message` for the reader, before anything is written: `400` `documentsTooMany`, `404` `documentNotFound`, `422` `documentNoText` or `documentUnreadable`, `503` `documentBusy` |
+| `POST /api/journeys/{id}/concepts/{conceptId}/ownTopic` and `…/highlight` | Refused with `409` `documentPersonal` and a `message` at a personal answer from a PDF |
 | `GET /api/journeys/{id}/assets/{assetId}/text` | Whether a PDF can be cited: `{ citable, pages, pagesRead }`, with `code` and `message` as above when it can't. `pagesRead` is fewer than `pages` for a very long one. The first time takes a second or two. For anyone who may change the journey |
 
 A Passage from a PDF has `sourceId` `documents`, the PDF's title, `heading` such as "Page 3", and its `assetId` and `page`,

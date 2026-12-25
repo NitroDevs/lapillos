@@ -25,6 +25,8 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
 
     private readonly LogRecorder logs = new();
     private readonly ConcurrentQueue<string> prompts = new();
+    /// <summary>What the model was asked to name or sum up.</summary>
+    private readonly ConcurrentQueue<string> named = new();
     private readonly List<IDisposable> https = [];
     private readonly List<IAsyncDisposable> running = [];
 
@@ -106,6 +108,31 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
         var two = SuppliedDocuments.Find([text, text with { AssetId = Guid.CreateVersion7(), Title = "Other" }], "basalt", 4_000);
         Assert.Equal(Enumerable.Range(1, two.Passages.Count), two.Passages.Select(p => p.Number));
         Assert.Equal(["Survey", "Other"], two.Passages.Select(p => p.Title).Distinct());
+    }
+
+    [Fact]
+    public async Task One_that_couldnt_be_read_is_tried_again_after_a_while()
+    {
+        string folder = Directory.CreateTempSubdirectory("lapillos-pdf").FullName;
+        try
+        {
+            var clock = new Clock();
+            var store = new AssetStore(folder);
+            var texts = new DocumentTexts(store, NullLogger<DocumentTexts>.Instance, clock);
+            var asset = new JourneyAsset { Id = Guid.CreateVersion7(), JourneyId = Guid.CreateVersion7(), Title = "Survey", Kind = AssetKind.Document };
+            Assert.Equal(DocumentProblem.Unreadable, (await texts.ReadAsync(asset, CancellationToken.None)).Problem);
+
+            string path = store.PathOf(asset.JourneyId, asset.Id);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllBytesAsync(path, Survey());
+            Assert.Equal(DocumentProblem.Unreadable, (await texts.ReadAsync(asset, CancellationToken.None)).Problem);
+            clock.Now += DocumentTexts.TryAgainAfter;
+            Assert.Equal(4, (await texts.ReadAsync(asset, CancellationToken.None)).Text?.Pages);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 
     // A Question.
@@ -306,6 +333,7 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
         foreach (string wrong in new[]
         {
             file.Replace("\"locator\": \"p1\"", "\"locator\": \"p1#javascript\"", StringComparison.Ordinal),
+            file.Replace("\"locator\": \"p1\"", "\"locator\": \"p1\\n\"", StringComparison.Ordinal),
             file.Replace($"\"itemKey\": \"{Guid.Parse(pdf):N}\"", "\"itemKey\": \"../../etc\"", StringComparison.Ordinal),
         })
         {
@@ -325,23 +353,62 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
         int section = (await SectionsAsync(app.Client, id, root))[1].GetProperty("id").GetInt32();
         await JsonAsync(app.Client, HttpMethod.Put, $"/api/journeys/{id}/sections/{section}/visibility", new { visibility = "public" });
         prompts.Clear();
+        named.Clear();
 
         Assert.Contains("\"type\":\"done\"", await PostAsync(app.Client, $"/api/journeys/{id}/concepts/{root}/refresh", null), StringComparison.Ordinal);
 
         // Only the answer that cited it is given it, and the public one after isn't told what that says.
+        // Nor is the summary, which a public link shows.
         string[] given = [.. prompts];
+        Assert.DoesNotContain("How did the basalt cool", Assert.Single(named), StringComparison.Ordinal);
+        Assert.Contains("And what else", named.Single(), StringComparison.Ordinal);
         Assert.Equal([false, true, false], given.Select(p => p.Contains("PDF \"Survey\", page 1", StringComparison.Ordinal)));
         Assert.DoesNotContain("How did the basalt cool", given[2], StringComparison.Ordinal);
         var sections = await SectionsAsync(app.Client, id, root);
         Assert.Equal(["public", "personal", "public"], sections.Select(s => s.GetProperty("visibility").GetString()));
         Assert.Equal(Guid.Parse(pdf), sections[1].GetProperty("passages")[0].GetProperty("assetId").GetGuid());
 
-        // With the PDF gone it is written without it, and stays personal.
+        // With the PDF gone it is written without it, twice, and is personal even though its owner had made it public. It is
+        // still known to be from a PDF, so what is written for everyone after it isn't told what it says.
         await app.Client.DeleteAsync($"/api/journeys/{id}/assets/{pdf}");
-        await PostAsync(app.Client, $"/api/journeys/{id}/concepts/{root}/refresh", null);
-        sections = await SectionsAsync(app.Client, id, root);
-        Assert.Equal("personal", sections[1].GetProperty("visibility").GetString());
-        Assert.Equal(0, sections[1].GetProperty("passages").GetArrayLength());
+        for (int i = 0; i < 2; i++)
+        {
+            section = sections[1].GetProperty("id").GetInt32();
+            await JsonAsync(app.Client, HttpMethod.Put, $"/api/journeys/{id}/sections/{section}/visibility", new { visibility = "public" });
+            prompts.Clear();
+            named.Clear();
+            await PostAsync(app.Client, $"/api/journeys/{id}/concepts/{root}/refresh", null);
+            Assert.All(prompts.Skip(2).Concat(named), p => Assert.DoesNotContain("How did the basalt cool", p, StringComparison.Ordinal));
+            sections = await SectionsAsync(app.Client, id, root);
+            Assert.Equal(["public", "personal", "public"], sections.Select(s => s.GetProperty("visibility").GetString()));
+            Assert.Equal(0, sections[1].GetProperty("passages").GetArrayLength());
+        }
+    }
+
+    [Fact]
+    public async Task A_personal_answer_names_no_topic_until_its_owner_makes_it_public()
+    {
+        var app = await StartAsync();
+        var (id, root) = await StartJourneyAsync(app.Client);
+        string pdf = await SupplyAsync(app.Client, id, Survey(), "Survey");
+        await AskAsync(app.Client, id, root, "How did the basalt cool?", pdf);
+        int asked = named.Count;
+
+        foreach (var (address, body) in new (string, object)[]
+        {
+            ("ownTopic", new { section = 1 }), ("highlight", new { highlight = "scripted model", section = 1, start = 4 }),
+        })
+        {
+            var refused = await app.Client.PostAsJsonAsync($"/api/journeys/{id}/concepts/{root}/{address}", body);
+            Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+            Assert.Equal("documentPersonal", (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        }
+
+        Assert.Equal(asked, named.Count);
+        int section = (await LastSectionAsync(app.Client, id, root)).GetProperty("id").GetInt32();
+        await JsonAsync(app.Client, HttpMethod.Put, $"/api/journeys/{id}/sections/{section}/visibility", new { visibility = "public" });
+        Assert.Contains("\"type\":\"done\"",
+            await PostAsync(app.Client, $"/api/journeys/{id}/concepts/{root}/ownTopic", new { section = 1 }), StringComparison.Ordinal);
     }
 
     // Agents.
@@ -391,6 +458,34 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
         Assert.DoesNotContain("Larkspur", read, StringComparison.Ordinal);
         Assert.Contains("Larkspur", Text(await personal.CallToolAsync("read_concept", Args(new { journeyId = id, conceptId = root }))), StringComparison.Ordinal);
 
+        // Nor who it says the PDF is by, or a name for it, when it gives those itself.
+        static object Own(string journey, string concept, string itemKey) => new
+        {
+            journeyId = journey,
+            conceptId = concept,
+            section = new
+            {
+                text = "Each took 412 years.[1]",
+                model = "claude",
+                visibility = "public",
+                passages = new[]
+                {
+                    new
+                    {
+                        number = 1, source = "documents", title = "Larkspur", heading = "Page 3", locator = "p3", itemKey,
+                        text = "Larkspur says 412 years.", visibility = "personal", byline = "Larkspur, 1974", handle = "larkspur1974",
+                    },
+                },
+            },
+        };
+        string key = Guid.Parse(pdf).ToString("N");
+        Json(await personal.CallToolAsync("add_section", Args(Own(id, root, key))));
+        Assert.DoesNotContain("larkspur", Text(await plain.CallToolAsync("read_concept", Args(new { journeyId = id, conceptId = root }))), StringComparison.OrdinalIgnoreCase);
+
+        // Another journey doesn't keep it, so nothing there may cite it, by ref or by its key.
+        var (other, otherRoot) = await StartJourneyAsync(app.Client);
+        Assert.Equal((404, "documentNotFound"), Refusal(await personal.CallToolAsync("add_section", Args(Own(other, otherRoot, key)))));
+
         // Someone else's agent, though it may read the PDF, may add only a personal one.
         await app.Client.PutAsJsonAsync($"/api/journeys/{id}/sharing", new { sharing = "edit" });
         var grace = await AddPersonAsync(app, "Grace", "grace@example.com");
@@ -414,7 +509,7 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
             s =>
             {
                 s.AddSingleton<ILoggerProvider>(logs);
-                s.AddSingleton<ILanguageModel>(new Prompted(new ScriptedLanguageModel(), prompts));
+                s.AddSingleton<ILanguageModel>(new Prompted(new ScriptedLanguageModel(), prompts, named));
             },
             [.. settings, "--SignIn:Mode", "Links", "--SignIn:PublicUrl", "http://127.0.0.1", "--Logging:LogLevel:Lapillos", "Information"]);
         running.Add(app);
@@ -547,5 +642,12 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
         Assert.True(result.IsError == true, Text(result));
         var refusal = JsonSerializer.Deserialize<JsonElement>(Text(result));
         return (refusal.GetProperty("status").GetInt32(), refusal.GetProperty("code").GetString()!);
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = DateTimeOffset.UtcNow;
+
+        public override DateTimeOffset GetUtcNow() => Now;
     }
 }
