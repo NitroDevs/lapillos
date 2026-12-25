@@ -22,11 +22,14 @@ services that need no key: Wikidata, and TVmaze for TV shows. It is a public Sou
   the server waits, so that what arrived is used. Each step after the first can fail alone: without the query service
   films are still found by name, without TVmaze shows still have their facts.
 - **Well within what each service allows**: one request at a time to each of Wikidata's two addresses, and at most half,
-  a quarter and three quarters of the published rates. The limits are kept in `OpenDataHttp`, which also stops asking for
+  a quarter and three quarters of the published rates. Wikimedia counts an app's requests to all its sites as one, so
+  Wikipedia's client and Wikidata's share an allowance (`RequestWindow`). The limits are kept in `OpenDataHttp`, which also stops asking for
   as long as a service says, and never tries again within the same Section: a reader is waiting, and the text can do
   without.
 - **Keys name the service**: `wikidata:Q644987` with the revision as the locator, and `tvmaze:show/82`. Links are built
   from them, each part checked, so an imported passage links only to those two sites or nowhere.
+- **A film's own passage says what ties it to the topic.** That a film is a film noir is stated on the film's item, not the
+  genre's, so a list of films under the genre would have cited a page that doesn't hold it.
 - **No pictures and no database change.**
 
 ## Considered

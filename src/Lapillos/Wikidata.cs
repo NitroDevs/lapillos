@@ -64,7 +64,8 @@ public interface IWikidata
 /// Reads Wikidata through its Action API and its query service, only at the two addresses here. Every address and query is
 /// built from ids checked to be Wikidata's, and a name is only ever a search's words. Wikimedia lets an app that says who
 /// it is make 200 requests a minute, with three under way at once at most, across all its sites, so Lapillos asks each of
-/// the two for one thing at a time, beside Wikipedia's one, and for far less in all. What was read is remembered a while.
+/// the two for one thing at a time, beside Wikipedia's one, and shares one allowance for a minute with it. What was read
+/// is remembered a while.
 /// </summary>
 public sealed partial class WikidataClient : IWikidata, IDisposable
 {
@@ -82,10 +83,16 @@ public sealed partial class WikidataClient : IWikidata, IDisposable
     /// <summary>The most items asked for in one request, as Wikidata allows.</summary>
     public const int MaxAtATime = 50;
     private const int Candidates = 10;
-    private const int MaxTies = 100;
+    /// <summary>The most films and shows asked for that are tied to one item.</summary>
+    private const int MaxTies = 50;
+    /// <summary>
+    /// How many of the items asked about may be a topic films are tied to, the first ones. Any may be a film itself. Each
+    /// makes the query longer, which is part of an address.
+    /// </summary>
+    private const int MaxTopics = 4;
     private const int MaxName = 200;
     private const int MaxDescription = 300;
-    private const int MaxValues = 30;
+    private const int MaxValues = 200;
 
     private static readonly OpenDataLimits ApiLimits = new("Wikidata", new($"https://{Host}/"), 1, 100, TimeSpan.FromMinutes(1), MaxAnswer);
     private static readonly OpenDataLimits QueryLimits =
@@ -106,10 +113,11 @@ public sealed partial class WikidataClient : IWikidata, IDisposable
     private readonly MemoryCache remembered = new(new MemoryCacheOptions { SizeLimit = 10_000 });
     private readonly TimeProvider time;
 
-    public WikidataClient(string contact, HttpMessageHandler? handler = null, TimeProvider? time = null)
+    /// <param name="wikimedia">What Wikimedia's sites may be asked in all, shared with Wikipedia's client.</param>
+    public WikidataClient(string contact, HttpMessageHandler? handler = null, TimeProvider? time = null, RequestWindow? wikimedia = null)
     {
         this.time = time ?? TimeProvider.System;
-        api = new(ApiLimits, contact, handler, time);
+        api = new(ApiLimits, contact, handler, time, wikimedia);
         queries = new(QueryLimits, contact, handler, time);
     }
 
@@ -147,7 +155,7 @@ public sealed partial class WikidataClient : IWikidata, IDisposable
 
         return await RememberAsync($"ties {string.Join(' ', ids)}", KeepItems, async () =>
         {
-            using var answer = await queries.JsonAsync($"sparql?timeout=4s&query={Uri.EscapeDataString(TiesQuery(ids))}", ct)
+            using var answer = await queries.JsonAsync($"sparql?timeout=3s&query={Uri.EscapeDataString(TiesQuery(ids))}", ct)
                 ?? throw new HttpRequestException("Wikidata's query service wasn't found.", null, HttpStatusCode.NotFound);
             return (IReadOnlyList<WikidataTie>)[.. Root(answer).Get("results").Get("bindings").Items()
                 .Select(row => (
@@ -209,32 +217,47 @@ public sealed partial class WikidataClient : IWikidata, IDisposable
     /// video games. What an item is itself comes first, then what it directed or created, so that a few well-known
     /// namesakes or walk-on parts can't crowd those out.
     /// </summary>
-    internal static string TiesQuery(IReadOnlyList<string> ids) => $$"""
-        SELECT ?topic ?work ?workLabel ?tie ?links WHERE {
-          { SELECT DISTINCT ?topic ?work ?tie ?links WHERE {
-            VALUES ?topic { {{string.Join(' ', ids.Select(id => $"wd:{id}"))}} }
-            { ?work {{TiedBy}} ?topic . BIND({{(int)WikidataTieKind.Of}} AS ?tie) }
-            UNION { ?work wdt:P57|wdt:P170 ?topic . BIND({{(int)WikidataTieKind.MadeBy}} AS ?tie) }
-            UNION { ?topic wdt:P345 ?own . BIND(?topic AS ?work) BIND({{(int)WikidataTieKind.Itself}} AS ?tie) }
+    public static string TiesQuery(IReadOnlyList<string> ids)
+    {
+        const string IsWork = $$"""
             ?work wdt:P345 ?imdb ; wikibase:sitelinks ?links .
             FILTER(STRSTARTS(?imdb, "tt") && ?links > 0)
-            FILTER NOT EXISTS { ?work wdt:P31 wd:Q7889 }
-          } ORDER BY DESC(?tie) DESC(?links) LIMIT {{MaxTies}} }
-          SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul" . }
-        }
-        """;
+            FILTER NOT EXISTS { ?work wdt:P31 wd:{{FilmFacts.VideoGame}} }
+            """;
+        // Each item's best-known works are picked apart, so that one with thousands leaves its namesakes theirs.
+        var tied = ids.Take(MaxTopics).Select(id => $$"""
+            UNION
+            { SELECT DISTINCT ?topic ?work ?tie ?links WHERE {
+            VALUES ?topic { wd:{{id}} }
+            { ?work {{TiedBy}} ?topic . BIND({{(int)WikidataTieKind.Of}} AS ?tie) }
+            UNION { ?work wdt:P57|wdt:P170 ?topic . BIND({{(int)WikidataTieKind.MadeBy}} AS ?tie) }
+            {{IsWork}}
+            } ORDER BY DESC(?tie) DESC(?links) LIMIT {{MaxTies}} }
+            """);
+        return $$"""
+            SELECT ?topic ?work ?workLabel ?tie ?links WHERE {
+            { SELECT DISTINCT ?topic ?work ?tie ?links WHERE {
+            VALUES ?topic { {{string.Join(' ', ids.Select(id => $"wd:{id}"))}} }
+            BIND(?topic AS ?work) BIND({{(int)WikidataTieKind.Itself}} AS ?tie)
+            {{IsWork}}
+            } }
+            {{string.Join('\n', tied)}}
+            SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul" . }
+            }
+            """;
+    }
 
     private async Task<JsonDocument> AskAsync(string query, CancellationToken ct)
     {
-        var answer = await api.JsonAsync($"w/api.php?{query}&format=json&formatversion=2", ct)
+        var answer = await api.JsonAsync($"w/api.php?{query}&format=json&formatversion=2", ct,
+            answer => ((JsonElement?)answer).Get("error").Get("code").Text() is "ratelimited" or "maxlag")
             ?? throw new HttpRequestException("Wikidata's API wasn't found.", null, HttpStatusCode.NotFound);
         // The Action API reports its errors in an answer that says 200.
         if (Root(answer).Get("error") is { } error)
         {
             string? code = Line(((JsonElement?)error).Get("code").Text(), 100);
             answer.Dispose();
-            throw new HttpRequestException(
-                $"Wikidata answered with the error {code}.", null, code is "ratelimited" or "maxlag" ? HttpStatusCode.TooManyRequests : null);
+            throw new HttpRequestException($"Wikidata answered with the error {code}.");
         }
 
         return answer;

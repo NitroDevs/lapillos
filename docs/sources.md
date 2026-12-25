@@ -423,7 +423,8 @@ have films or shows tied to them, and reads the ones it picked. Each is a passag
 - **A genre, movement, award, person, company or series**, such as "Film noir" or "Agnès Varda": what it is, then up to
   five of its best-known films and shows. Best known means the ones with the most pages across Wikipedia's languages and its sister sites. For
   a person, what they directed or created comes before what they had another part in. A film the reader's question or the
-  journey's goal names comes first.
+  journey's goal names comes first. Each film says what ties it to the topic, such as its genre or director, so that its
+  citation bears that out.
 - **Anything else**, such as "Photosynthesis": nothing, and the last line says that nothing suitable was found.
 
 ```text
@@ -451,6 +452,10 @@ dotnet user-secrets set "Sources:FilmsTv:Enabled" "true" --id lapillos
 
 In Docker or on Fly, set `Sources__FilmsTv__Enabled=true`.
 
+**Not yet for readers.** The web app doesn't show links to these two sites or their credit until
+[#142](https://github.com/NitroDevs/lapillos/issues/142) is built, and TVmaze's licence asks for both. Until then, turn it
+on only to try it.
+
 | Setting | What it is |
 | --- | --- |
 | `Sources:FilmsTv:Enabled` | `true` offers the Source. Off when left out |
@@ -462,9 +467,9 @@ In Docker or on Fly, set `Sources__FilmsTv__Enabled=true`.
 Wikidata's data is [CC0](https://creativecommons.org/publicdomain/zero/1.0/). TVmaze's is
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), which asks for a link back and for the same licence on
 what is shared. So every passage links to the page it was read from: the item on `www.wikidata.org` at the revision that
-was read, or the show on `www.tvmaze.com`. The server builds both links from an id it checked, never from text.
-The Source's `credit` names both licences, and an export says which Source each passage is from. No pictures are read:
-the ones these services have are posters and photos others own.
+was read, or the show on `www.tvmaze.com`. The server builds both links from an id it checked, never from text. Each
+passage carries its `licence` too, in the app's api and in an export, and the Source's `credit` names both. No pictures
+are read: the ones these services have are posters and photos others own.
 
 It is a public Source: anyone who can read the journey sees its passages, and exports always hold them.
 
@@ -475,11 +480,11 @@ Both are free services that ask apps to go easy, and Lapillos says who it is as 
 
 | Service | What it allows (December 2026) | What Lapillos does |
 | --- | --- | --- |
-| Wikimedia's sites, Wikidata's API among them | 200 requests a minute for an app that says who it is, three at once | One at a time to Wikidata's API and at most 100 a minute, beside Wikipedia's one at a time |
-| Wikidata's query service | About 240 queries a minute, each at most 60 seconds | One at a time, at most 60 a minute, each at most 4 seconds |
+| Wikimedia's sites, Wikidata's API among them | 200 requests a minute for an app that says who it is, three at once | One at a time to Wikidata's API and one to Wikipedia's. At most 100 a minute to Wikidata, and 180 to both together |
+| Wikidata's query service | About 240 queries a minute, each at most 60 seconds | One at a time, at most 60 a minute, each at most 3 seconds |
 | TVmaze | At least 20 requests in 10 seconds | Two at once, at most 15 in 10 seconds |
 
-When a service says it is asked too much, the server asks it nothing for as long as it says, or 5 seconds when it doesn't
+When a service says it is asked too much, the server asks it nothing for as long as it says, a day at most, or 5 seconds when it doesn't
 say. Meanwhile the text is written without it. What was read is kept in memory for an hour, and names for a day, so a
 journey that returns to a film asks again for little. No redirect is followed, and an answer over 8 MB is refused.
 

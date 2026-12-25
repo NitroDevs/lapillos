@@ -37,7 +37,6 @@ public class FilmsTvSourceTests
         Assert.Equal(
             """
             Kind: Film genre
-            Best-known films and shows: Casablanca (1942); Chinatown (1974)
             Description: film genre about crime
             Wikipedia article: Film noir
             """, found.Passages[0].Text, ignoreLineEndingDifferences: true);
@@ -99,7 +98,23 @@ public class FilmsTvSourceTests
 
         Assert.Equal(["Agnès Varda", "Cléo from 5 to 7", "Last Tango in Paris"], found.Passages.Select(p => p.Title));
         Assert.Equal(("Person", "film director, screenwriter"), (found.Passages[0].Heading, found.Passages[0].Byline));
-        Assert.Contains("Best-known films and shows: Cléo from 5 to 7 (1962, director); Last Tango in Paris (1972, writer)", found.Passages[0].Text);
+        // Each work says, where its own citation leads, what ties the person to it.
+        Assert.Contains("Directed by: Agnès Varda", found.Passages[1].Text);
+        Assert.Contains("Written by: Agnès Varda", found.Passages[2].Text);
+    }
+
+    [Fact]
+    public async Task A_work_always_names_what_ties_it_to_the_topic_however_many_others_there_are()
+    {
+        var web = OpenData.FilmNoir();
+        web.Items["Q644987"] = OpenData.Item("Chinatown", 13, null,
+            [("P31", "Q11424"), ("P345", "tt0071315"), .. Enumerable.Range(1, 60).Select(i => ("P136", $"Q{9000 + i}")), ("P136", "Q185867"), ("P272", "Q185867"), ("P162", "Q51552")]);
+
+        var chinatown = (await Source(web).FindAsync(Noir, CancellationToken.None)).Passages[2];
+
+        Assert.Contains("Genres: film noir", chinatown.Text);
+        Assert.Contains("Production company: film noir", chinatown.Text);
+        Assert.DoesNotContain("Produced by", chinatown.Text);
     }
 
     [Fact]
@@ -137,6 +152,8 @@ public class FilmsTvSourceTests
             Starring: Peter Dinklage, Kit Harington
             Summary: Based on A Song of Ice and Fire & more, this HBO drama is a story of duplicity. You either win or you die.
             """, found.Passages[1].Text, ignoreLineEndingDifferences: true);
+        // TVmaze's licence asks to be named where its text goes, in the app and in an export.
+        Assert.Equal(["CC0 1.0", "CC BY-SA 4.0"], found.Passages.Select(p => JourneyExport.PassagePart.From(p).Licence));
         // The lookup answers with a redirect: its number is taken from it, and the show is asked for at an address made here.
         Assert.Equal(
             ["/lookup/shows?imdb=tt0944947", "/shows/82?embed[]=cast&embed[]=seasons"],
@@ -234,12 +251,52 @@ public class FilmsTvSourceTests
     {
         var web = OpenData.GameOfThrones();
         web.Down.Add("query-next.wikidata.org");
-        web.Search = [("Q83495", "Game of Thrones", "board game"), .. web.Search];
+        web.Search = [("Q83495", "Game of Thrones", "board game"), ("Q3987586", "Game of Thrones", "video game"), .. web.Search];
         web.Items["Q83495"] = OpenData.Item("Game of Thrones", 9, null, ("P31", "Q131436"));
+        // A video game has an IMDb title id too.
+        web.Items["Q3987586"] = OpenData.Item("Game of Thrones", 9, null, ("P31", "Q7889"), ("P345", "tt2231444"));
 
         var found = await Source(web).FindAsync(Noir with { Concept = "Game of Thrones" }, CancellationToken.None);
 
         Assert.Equal(["Television series", "TV show"], found.Passages.Select(p => p.Heading));
+    }
+
+    [Fact]
+    public void Each_topic_asked_about_is_given_its_own_share_and_any_item_may_be_a_film()
+    {
+        string query = WikidataClient.TiesQuery([.. Enumerable.Range(1, 10).Select(i => $"Q{i}")]);
+
+        Assert.Contains("VALUES ?topic { wd:Q1 wd:Q2 wd:Q3 wd:Q4 wd:Q5 wd:Q6 wd:Q7 wd:Q8 wd:Q9 wd:Q10 }", query);
+        Assert.Equal(4, query.Split("LIMIT 50").Length - 1);
+        // It goes in an address, which services cut or refuse when it is much longer than this.
+        Assert.InRange(Uri.EscapeDataString(query).Length, 1, 6_000);
+    }
+
+    [Fact]
+    public async Task When_the_query_service_hangs_there_is_time_left_to_read_a_film_by_name()
+    {
+        var web = OpenData.GameOfThrones();
+        web.Hangs.Add("query-next.wikidata.org");
+        var source = new FilmsTvSource(new WikidataClient(Contact, web), null, NullLogger<FilmsTvSource>.Instance, TimeSpan.FromSeconds(2));
+
+        var found = await source.FindAsync(Noir with { Concept = "Game of Thrones" }, CancellationToken.None);
+
+        Assert.Equal("Television series", Assert.Single(found.Passages).Heading);
+    }
+
+    [Theory]
+    [InlineData("query-next.wikidata.org")]
+    [InlineData("api.tvmaze.com")]
+    public async Task Finding_nothing_while_a_service_is_down_says_so_rather_than_that_nothing_suits(string down)
+    {
+        var web = OpenData.FilmNoir();
+        web.Down.Add(down);
+        // The genre is no film, so without its ties there is nothing to give; and a show only TVmaze has needs TVmaze.
+        var concept = down == "api.tvmaze.com" ? Noir with { Concept = "A small show" } : Noir;
+
+        var found = await Source(web).FindAsync(concept, CancellationToken.None);
+
+        Assert.Equal((0, SourceUse.Unreachable), (found.Passages.Count, found.Failure));
     }
 
     [Fact]
@@ -270,6 +327,42 @@ public class FilmsTvSourceTests
 
         clock.Now += TimeSpan.FromSeconds(1);
         Assert.Equal(3, (await source.FindAsync(Noir, CancellationToken.None)).Passages.Count);
+    }
+
+    [Theory]
+    [InlineData("ratelimited")]
+    [InlineData("maxlag")]
+    public async Task Told_to_slow_down_in_an_answer_that_says_200_it_rests_too(string code)
+    {
+        var clock = new Clock();
+        bool busy = true;
+        var web = new OpenData { Always = () => OpenData.Json(busy ? $$$"""{"error":{"code":"{{{code}}}"}}""" : """{"search":[]}""")() };
+        var source = Source(web, tvmaze: false, clock: clock);
+
+        Assert.Equal(SourceUse.Limited, (await source.FindAsync(Noir, CancellationToken.None)).Failure);
+        busy = false;
+        Assert.Equal(SourceUse.Limited, (await source.FindAsync(Noir, CancellationToken.None)).Failure);
+        Assert.Single(web.Asked);
+
+        clock.Now += OpenDataHttp.ShortestRest;
+        Assert.Null((await source.FindAsync(Noir, CancellationToken.None)).Failure);
+    }
+
+    [Fact]
+    public async Task Wikipedia_and_wikidata_share_one_allowance()
+    {
+        var clock = new Clock();
+        var shared = new RequestWindow(1, TimeSpan.FromMinutes(1), clock);
+        var web = new OpenData();
+        using var wikidata = new WikidataClient(Contact, web, clock, shared);
+        using var wikipedia = new WikipediaClient(Contact, NullLogger<WikipediaClient>.Instance, web, shared);
+        await wikidata.SearchAsync("Film noir", CancellationToken.None);
+
+        Assert.Equal(SourceUse.Limited, (await wikipedia.FindAsync("Film noir", null, null, CancellationToken.None)).Failure);
+        Assert.Single(web.Asked);
+        clock.Now += TimeSpan.FromMinutes(1);
+        await wikipedia.FindAsync("Film noir", null, null, CancellationToken.None);
+        Assert.Equal(2, web.Asked.Count);
     }
 
     [Fact]
@@ -433,7 +526,8 @@ public class FilmsTvSourceTests
         Assert.Equal("https://www.wikidata.org/w/index.php?title=Q900000000001&oldid=1", links[0]);
 
         var export = await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{id}/export?personalText=false");
-        Assert.DoesNotContain("\"textKeptBack\":true", export.GetRawText());
+        Assert.DoesNotMatch("\"textKeptBack\":\\s*true", export.GetRawText());
+        Assert.Matches("\"licence\":\\s*\"CC0 1.0\"", export.GetRawText());
         var imported = await (await ImportAsync(app, export.GetRawText())).Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(links, await LinksAsync(app, imported.GetProperty("id").GetString(), imported.GetProperty("rootId").GetString()));
         var refused = await ImportAsync(app, export.GetRawText().Replace("wikidata:Q900000000001", "wikidata:../x"));

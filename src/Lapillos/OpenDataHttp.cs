@@ -12,6 +12,41 @@ namespace Lapillos;
 /// <param name="MaxAnswer">The most bytes one answer may hold.</param>
 public sealed record OpenDataLimits(string Name, Uri Base, int AtOnce, int Most, TimeSpan Per, int MaxAnswer);
 
+/// <summary>So many requests in any stretch of time, at most, for one client or for several that share an allowance.</summary>
+public sealed class RequestWindow(int most, TimeSpan per, TimeProvider? time = null)
+{
+    private readonly TimeProvider time = time ?? TimeProvider.System;
+    private readonly Queue<DateTimeOffset> made = new();
+    private readonly Lock _lock = new();
+
+    /// <summary>
+    /// What Wikipedia and Wikidata may be asked in a minute, both together: Wikimedia counts an app's requests to all its
+    /// sites as one, and allows 200.
+    /// </summary>
+    public static RequestWindow ForWikimedia(TimeProvider? time = null) => new(180, TimeSpan.FromMinutes(1), time);
+
+    /// <summary>Counts a request, unless there were as many as may be lately.</summary>
+    public bool TryTake()
+    {
+        lock (_lock)
+        {
+            var now = time.GetUtcNow();
+            while (made.TryPeek(out var oldest) && now - oldest >= per)
+            {
+                made.Dequeue();
+            }
+
+            if (made.Count >= most)
+            {
+                return false;
+            }
+
+            made.Enqueue(now);
+            return true;
+        }
+    }
+}
+
 /// <summary>
 /// Reads JSON from one free, public service within what it asks: it says who is asking, keeps to so many requests at
 /// once and in a while, and after being told to slow down asks nothing more until the time it was given has passed. No
@@ -22,21 +57,26 @@ public sealed class OpenDataHttp : IDisposable
     /// <summary>How long to leave a service alone that says to slow down without saying for how long, as Wikimedia asks.</summary>
     public static readonly TimeSpan ShortestRest = TimeSpan.FromSeconds(5);
     /// <summary>The longest a service is left alone on its word, so that a wrong date doesn't switch it off for good.</summary>
-    public static readonly TimeSpan LongestRest = TimeSpan.FromHours(1);
+    public static readonly TimeSpan LongestRest = TimeSpan.FromDays(1);
 
     private readonly OpenDataLimits limits;
     private readonly TimeProvider time;
     private readonly HttpClient http;
     private readonly SemaphoreSlim turns;
-    private readonly Queue<DateTimeOffset> made = new();
+    private readonly RequestWindow window;
+    private readonly RequestWindow? shared;
     private readonly Lock _lock = new();
     private DateTimeOffset restingUntil = DateTimeOffset.MinValue;
 
     /// <param name="contact">A web page or address where whoever runs this app can be reached, as Wikimedia asks for.</param>
-    public OpenDataHttp(OpenDataLimits limits, string contact, HttpMessageHandler? handler = null, TimeProvider? time = null)
+    /// <param name="shared">An allowance this service counts against beside its own, with other clients.</param>
+    public OpenDataHttp(
+        OpenDataLimits limits, string contact, HttpMessageHandler? handler = null, TimeProvider? time = null, RequestWindow? shared = null)
     {
         this.limits = limits;
         this.time = time ?? TimeProvider.System;
+        this.shared = shared;
+        window = new(limits.Most, limits.Per, time);
         turns = new(limits.AtOnce);
         http = new HttpClient(handler ?? new SocketsHttpHandler
         {
@@ -53,11 +93,12 @@ public sealed class OpenDataHttp : IDisposable
     }
 
     /// <summary>The JSON at a path of the service, or nothing when it says there is none (404).</summary>
+    /// <param name="slowDown">Whether an answer that says 200 asks to slow down in its text.</param>
     /// <exception cref="HttpRequestException">
     /// It couldn't be reached, answered with an error, a redirect or something that isn't JSON, or is asked too much, with
     /// <see cref="HttpStatusCode.TooManyRequests"/>.
     /// </exception>
-    public async Task<JsonDocument?> JsonAsync(string path, CancellationToken ct)
+    public async Task<JsonDocument?> JsonAsync(string path, CancellationToken ct, Func<JsonElement, bool>? slowDown = null)
     {
         await turns.WaitAsync(ct);
         try
@@ -73,7 +114,14 @@ public sealed class OpenDataHttp : IDisposable
                 throw new HttpRequestException($"{limits.Name} answered {(int)response.StatusCode}.", null, response.StatusCode);
             }
 
-            return await ReadAsync(response, ct);
+            var answer = await ReadAsync(response, ct);
+            if (slowDown?.Invoke(answer.RootElement) == true)
+            {
+                answer.Dispose();
+                throw SlowedDown(response);
+            }
+
+            return answer;
         }
         finally
         {
@@ -115,38 +163,42 @@ public sealed class OpenDataHttp : IDisposable
         var response = await http.GetAsync(path, HttpCompletionOption.ResponseHeadersRead, ct);
         if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)
         {
-            var rest = Rest(response.Headers.RetryAfter);
-            response.Dispose();
-            throw new HttpRequestException(
-                $"{limits.Name} asked the app to slow down, so it isn't asked again for {rest.TotalSeconds:0} seconds.", null,
-                HttpStatusCode.TooManyRequests);
+            using (response)
+            {
+                throw SlowedDown(response);
+            }
         }
 
         return response;
     }
+
+    private HttpRequestException SlowedDown(HttpResponseMessage response) => new(
+        $"{limits.Name} asked the app to slow down, so it isn't asked again for {Rest(response.Headers.RetryAfter).TotalSeconds:0} seconds.",
+        null, HttpStatusCode.TooManyRequests);
 
     /// <summary>Counts a request, or refuses it when the service is being left alone or was asked enough lately.</summary>
     private void TakeTurn()
     {
         lock (_lock)
         {
-            var now = time.GetUtcNow();
-            while (made.TryPeek(out var oldest) && now - oldest >= limits.Per)
+            if (time.GetUtcNow() < restingUntil)
             {
-                made.Dequeue();
+                throw Refused($"{limits.Name} asked the app to slow down, and that time isn't over.");
             }
-
-            if (now < restingUntil || made.Count >= limits.Most)
-            {
-                throw new HttpRequestException(
-                    now < restingUntil
-                        ? $"{limits.Name} asked the app to slow down, and that time isn't over."
-                        : $"{limits.Name} was asked {limits.Most} times in the last {limits.Per.TotalSeconds:0} seconds, as many as Lapillos allows itself.",
-                    null, HttpStatusCode.TooManyRequests);
-            }
-
-            made.Enqueue(now);
         }
+
+        if (!window.TryTake())
+        {
+            throw Refused(
+                $"{limits.Name} was asked {limits.Most} times in the last {limits.Per.TotalSeconds:0} seconds, as many as Lapillos allows itself.");
+        }
+
+        if (shared?.TryTake() == false)
+        {
+            throw Refused($"{limits.Name} and the services it shares an allowance with were asked as often as Lapillos allows itself.");
+        }
+
+        static HttpRequestException Refused(string why) => new(why, null, HttpStatusCode.TooManyRequests);
     }
 
     private TimeSpan Rest(RetryConditionHeaderValue? retryAfter)
