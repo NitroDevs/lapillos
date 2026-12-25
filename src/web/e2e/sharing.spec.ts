@@ -84,6 +84,38 @@ test("a journey shared to read can be read, and nothing more", async ({
     await expect(menu(page).getByText(name, { exact: true })).toHaveCount(0);
 });
 
+test("someone who may only read is told of their daily cap before they chat", async ({
+  page,
+}) => {
+  await startJourney(page, `Basalt ${unique()}`);
+  await asAdas(page, "read");
+  const none = {
+    cost: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    calls: 0,
+    unpriced: 0,
+  };
+  await page.route("**/api/me/costs", (route) =>
+    route.fulfill({
+      json: {
+        total: none,
+        thisMonth: none,
+        today: none,
+        dailyCap: {
+          amount: 1,
+          reached: "personDailyCap",
+          resetsAt: new Date(Date.now() + 3_600_000).toISOString(),
+        },
+      },
+    }),
+  );
+  await page.reload();
+  await expect(
+    card(page).getByText(/^You've reached your daily cap for AI writing\./),
+  ).toBeVisible();
+});
+
 test("a journey shared to edit can be added to, but not shared or deleted", async ({
   page,
 }) => {
