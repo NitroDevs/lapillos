@@ -94,7 +94,16 @@ public partial class JourneyWriter
             try
             {
                 // Paid for even when the answer was no use, and counted before the next check asks whether the cap is reached.
-                await RecordAsync(personId, journeyId, MergedInto(conceptId) ?? conceptId, kind, used);
+                // Nothing is merged meanwhile, which would leave the cost at a Concept that has gone.
+                await changing.WaitAsync();
+                try
+                {
+                    await RecordAsync(personId, journeyId, MergedInto(conceptId) ?? conceptId, kind, used);
+                }
+                finally
+                {
+                    changing.Release();
+                }
             }
             finally
             {
@@ -144,10 +153,8 @@ public partial class JourneyWriter
         {
             var all = concept.Sections.Concat(concept.EarlierSections).ToList();
             var copies = SectionCopies.Of([.. all.Select(s => (s.Id, s.CarriedFromId))]);
-            // How much comes before the text in each: nothing, or the heading.
-            var sections = all.Where(s => copies.Of(s.Id) == copies.Of(sectionId))
-                .Select(s => (Section: s, Heading: s.Text == was ? "" : $"{ConceptGenerator.HeadingOf(s.Text)}\n\n"))
-                .Where(s => s.Section.Text == s.Heading + was).ToDictionary(s => s.Section, s => s.Heading);
+            var sections = all.Where(s => copies.Of(s.Id) == copies.Of(sectionId) && HeadingsBefore(was, s.Text) is not null)
+                .ToDictionary(s => s, s => HeadingsBefore(was, s.Text)!);
             await LoadPassagesAsync(db, sections.Keys);
             foreach (var (section, heading) in sections)
             {
@@ -166,5 +173,31 @@ public partial class JourneyWriter
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// What a text has before another that is otherwise the same: nothing, or a heading from each merge that moved it. Null
+    /// when anything else about it differs.
+    /// </summary>
+    private static string? HeadingsBefore(string was, string text)
+    {
+        if (!text.EndsWith(was, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        string before = text[..^was.Length];
+        for (string rest = before; rest.Length > 0;)
+        {
+            string heading = $"{ConceptGenerator.HeadingOf(rest)}\n\n";
+            if (heading.Length == 2 || !rest.StartsWith(heading, StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            rest = rest[heading.Length..];
+        }
+
+        return before;
     }
 }

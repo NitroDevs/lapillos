@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace Lapillos;
@@ -193,22 +194,33 @@ public static class CitationCheck
     /// this way, so a quote may start or end anywhere in them.
     /// </summary>
     private static bool IsOneWord(char left, char right) =>
-        char.IsLetterOrDigit(left) && char.IsLetterOrDigit(right) && !IsUnspaced(left) && !IsUnspaced(right);
+        IsInWord(left) && IsInWord(right) && !IsUnspaced(left) && !IsUnspaced(right);
+
+    /// <summary>Whether it is a letter, a digit, or a mark on one, such as a vowel in Hindi.</summary>
+    private static bool IsInWord(char c) => char.IsLetterOrDigit(c)
+        || char.GetUnicodeCategory(c) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark;
 
     /// <summary>Whether it is Thai, Lao, Burmese, Khmer, Japanese or Chinese, which put no space between words.</summary>
     private static bool IsUnspaced(char c) =>
         c is (>= '\u0e00' and <= '\u0eff') or (>= '\u1000' and <= '\u109f') or (>= '\u1780' and <= '\u17ff')
             or (>= '\u3040' and <= '\u30ff') or (>= '\u3400' and <= '\u9fff') or (>= '\uf900' and <= '\ufaff');
 
-    /// <summary>A text's letters and digits, in lower case, with one space for whatever comes between them.</summary>
+    /// <summary>
+    /// A text's letters, with their marks, and digits, in lower case, with one space for whatever comes between them. What
+    /// only says how letters join or where a word may break isn't between them.
+    /// </summary>
     private static string Words(string text)
     {
         var words = new StringBuilder(text.Length);
         foreach (char c in text.Normalize(NormalizationForm.FormKC))
         {
-            if (char.IsLetterOrDigit(c))
+            if (IsInWord(c))
             {
                 words.Append(char.ToLowerInvariant(c));
+            }
+            else if (c is '\u200c' or '\u200d' or '\u00ad')
+            {
+                continue;
             }
             else if (words.Length > 0 && words[^1] != ' ')
             {

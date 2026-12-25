@@ -94,6 +94,9 @@ public sealed class CitationCheckTests : IAsyncDisposable
     [InlineData("Đường rất dà", "Đường rất dài.", false)]
     [InlineData("埃菲尔铁塔建于一八八九", "巴黎的埃菲尔铁塔建于一八八九年。", true)]
     [InlineData("น้ำดื่มสะอาด", "ที่นี่มีน้ำดื่มสะอาดเสมอ", true)]
+    [InlineData("विधा के बारे में जानकारी उपलब्ध है", "यह सुविधा के बारे में जानकारी उपलब्ध है।", false)]
+    [InlineData("सुविधा के बारे में जानकारी उपलब्ध है", "यह सुविधा के बारे में जानकारी उपलब्ध है।", true)]
+    [InlineData("a hyphenated word", "It is a hyphen\u00adated word.", true)]
     [InlineData("ბილი წყალი", "თბილი წყალი", false)]
     [InlineData("안전한 식수입니다", "불안전한 식수입니다", false)]
     [InlineData("안전한 식수입니다", "이것은 안전한 식수입니다.", true)]
@@ -363,6 +366,43 @@ public sealed class CitationCheckTests : IAsyncDisposable
         var kept = await db.Assets.Where(a => a.FromSectionId == moved.GetProperty("id").GetInt32()).SingleAsync();
         Assert.Equal(MermaidFences.Find(moved.GetProperty("text").GetString()!).Single().At, kept.Derivation!.At);
         Assert.All(await db.ModelCalls.ToListAsync(), c => Assert.Equal((Guid.Parse(id), int.Parse(root[1..])), (c.JourneyId, c.ConceptId)));
+    }
+
+    [Fact]
+    public async Task Text_merged_twice_while_it_was_checked_is_put_right_under_both_headings()
+    {
+        var gate = new TaskCompletionSource();
+        var model = new Judge(_ => Answers((1, "")), "One.[1]", gate.Task);
+        var app = await StartAsync(model);
+        var (id, root) = await ExploreAsync(app);
+        var topics = (await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{id}")).GetProperty("concepts").EnumerateArray()
+            .Where(c => c.GetProperty("id").GetString() != root).Take(2)
+            .Select(c => (Id: c.GetProperty("id").GetString()!, Name: c.GetProperty("name").GetString()!)).ToList();
+        foreach (var (topic, _) in topics)
+        {
+            await PostAsync(app, $"/api/journeys/{id}/concepts/{topic}/explore");
+        }
+
+        await model.Asked;
+        // An agent adds to the first one's text and changes that, so an earlier Version has a copy of what is being checked.
+        var writer = app.Services.GetRequiredService<JourneyWriter>();
+        var rights = new AgentRights(People.Owner, IncludesPersonal: true);
+        var agent = new AgentWriter("Agent", People.Owner, "Ada");
+        await writer.AddSectionByAgentAsync(Guid.Parse(id), rights, int.Parse(topics[0].Id[1..]), new Section(0, "Theirs.", "m", DateTime.UtcNow), agent);
+        int theirs = (await SectionAsync(app, id, topics[0].Id, 1)).GetProperty("id").GetInt32();
+        await writer.ReviseSectionByAgentAsync(Guid.Parse(id), rights, theirs, new Section(0, "Again.", "m", DateTime.UtcNow), agent);
+        await MergeAsync(root, topics[0].Id);
+        // That copy, headed by its name, is brought back as the first of the text that is merged next.
+        await PostAsync(app, $"/api/journeys/{id}/concepts/{root}/versions/2/restore");
+        await MergeAsync(topics[1].Id, root);
+
+        gate.SetResult();
+        await app.Services.GetRequiredService<BackgroundWork>().EndedAsync();
+
+        Assert.Equal($"### Lava\n\n### {topics[0].Name}\n\nOne.", (await SectionAsync(app, id, topics[1].Id, 1)).GetProperty("text").GetString());
+
+        async Task MergeAsync(string kept, string merged) =>
+            Assert.Null((await writer.MergeConceptsAsync(Guid.Parse(id), People.Owner, int.Parse(kept[1..]), int.Parse(merged[1..]))).Refused);
     }
 
     [Fact]
