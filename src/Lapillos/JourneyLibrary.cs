@@ -23,7 +23,9 @@ public record JourneySummary(
     OwnerView? Owner = null,
     [property: JsonConverter(typeof(CamelCaseEnum<JourneyAccess>))] JourneyAccess Access = JourneyAccess.Owner,
     [property: JsonConverter(typeof(CamelCaseEnum<Sharing>))] Sharing Sharing = Sharing.Private, DateTime? ArchivedAt = null,
-    string? Goal = null, JourneyName? StartedFrom = null, IReadOnlyList<JourneyName>? LedTo = null);
+    string? Goal = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JourneyName? StartedFrom = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<JourneyName>? LedTo = null);
 
 /// <param name="Name">Its Start's.</param>
 public record JourneyName(Guid Id, string Name);

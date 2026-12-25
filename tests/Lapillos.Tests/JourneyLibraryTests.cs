@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using Microsoft.EntityFrameworkCore;
 
 namespace Lapillos.Tests;
@@ -202,7 +204,12 @@ public sealed class JourneyLibraryTests : IDisposable
         Assert.Equal([new JourneyName(shown.Id, "Shown")], found["Basalt"].LedTo!);
         Assert.Empty(found["Jazz"].LedTo!);
         // Not asked for, they aren't given: an agent's list has none.
-        Assert.All((await Find()).Journeys, j => Assert.Equal((null, null), (j.StartedFrom, j.LedTo)));
+        Assert.All((await Find()).Journeys, j =>
+        {
+            string said = JsonSerializer.Serialize(j, JsonSerializerOptions.Web);
+            Assert.DoesNotContain("startedFrom", said);
+            Assert.DoesNotContain("ledTo", said);
+        });
 
         void Link(KnowledgeJourney from, KnowledgeJourney to, int minutes = 0) => db.JourneyLinks.Add(new()
         {
