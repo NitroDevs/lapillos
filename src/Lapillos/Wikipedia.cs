@@ -99,10 +99,13 @@ public sealed partial class WikipediaClient : IWikipedia, IDisposable
     private readonly HttpClient http;
     private readonly ILogger<WikipediaClient> _log;
     private readonly SemaphoreSlim oneAtATime = new(1);
+    private readonly RequestWindow? wikimedia;
 
     /// <param name="contact">A web page or address where Wikimedia can reach whoever runs this app.</param>
-    public WikipediaClient(string contact, ILogger<WikipediaClient> log, HttpMessageHandler? handler = null)
+    /// <param name="wikimedia">What Wikimedia's sites may be asked in all, shared with Wikidata's client.</param>
+    public WikipediaClient(string contact, ILogger<WikipediaClient> log, HttpMessageHandler? handler = null, RequestWindow? wikimedia = null)
     {
+        this.wikimedia = wikimedia;
         _log = log;
         http = new HttpClient(handler ?? new SocketsHttpHandler
         {
@@ -492,6 +495,12 @@ public sealed partial class WikipediaClient : IWikipedia, IDisposable
         await oneAtATime.WaitAsync(ct);
         try
         {
+            if (wikimedia?.TryTake() == false)
+            {
+                throw new HttpRequestException(
+                    "Wikipedia and Wikidata were asked as often as Lapillos allows itself.", null, HttpStatusCode.TooManyRequests);
+            }
+
             using var response = await http.GetAsync(new Uri(Api, $"?{query}"), ct);
             response.EnsureSuccessStatusCode();
             var json = await response.Content.ReadFromJsonAsync<JsonElement>(ct);

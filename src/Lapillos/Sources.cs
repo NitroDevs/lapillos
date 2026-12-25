@@ -73,6 +73,12 @@ public record SourceManifest(
     public Func<Passage, string?> Link { get; init; } = _ => null;
 
     /// <summary>
+    /// The licence a Passage's text is under, for a Source whose licence has to go with it: shown beside its link, and kept
+    /// in an export. Null where nothing asks for that.
+    /// </summary>
+    public Func<Passage, string?> Licence { get; init; } = _ => null;
+
+    /// <summary>
     /// What the model is told about citing this Source's passages, beside the citing rules every Source shares, when a
     /// Section is given some of them. Null for nothing more.
     /// </summary>
@@ -267,8 +273,8 @@ public static partial class SourceCatalog
     public static IReadOnlyList<SourceManifest> All { get; } =
         [
             WikipediaSource.Manifest, ZoteroSource.Manifest, KenticoDocsSource.Manifest, GitRepositorySource.Manifest,
-            TrustedWebsitesSource.Manifest, TrustedMcpServersSource.Manifest, PlexSource.Manifest,
-            GivenPages.Manifest, SuppliedDocuments.Manifest,
+            TrustedWebsitesSource.Manifest, TrustedMcpServersSource.Manifest, FilmsTvSource.Manifest,
+            PlexSource.Manifest, GivenPages.Manifest, SuppliedDocuments.Manifest,
         ];
 
     public static SourceManifest? Find(string? id) => All.FirstOrDefault(m => m.Id == id);
@@ -346,6 +352,8 @@ public static class SourceEndpoints
     /// </summary>
     public static IServiceCollection AddSources(this IServiceCollection services, IConfiguration config)
     {
+        // Films and TV reads Wikidata, one of Wikimedia's sites too, and they count an app's requests to all of them as one.
+        var wikimedia = RequestWindow.ForWikimedia();
         if (config.GetValue<bool>("Wikipedia:Scripted"))
         {
             services.AddSingleton<IWikipedia, ScriptedWikipedia>();
@@ -353,7 +361,7 @@ public static class SourceEndpoints
         else
         {
             services.AddSingleton<IWikipedia>(s => new WikipediaClient(
-                config["Wikipedia:Contact"]!, s.GetRequiredService<ILogger<WikipediaClient>>()));
+                config["Wikipedia:Contact"]!, s.GetRequiredService<ILogger<WikipediaClient>>(), wikimedia: wikimedia));
         }
 
         services.AddSingleton<ISource>(s => new WikipediaSource(s.GetRequiredService<IWikipedia>()));
@@ -411,6 +419,19 @@ public static class SourceEndpoints
                     ? new ScriptedMcpServer(server)
                     : new McpTools(server.Url, new HashSet<string> { server.Tool }, s.GetRequiredService<ILoggerFactory>(), token: server.Token),
                 s.GetRequiredService<ILogger<TrustedMcpServersSource>>()));
+        }
+
+        if (FilmsTvSettings.From(config) is { } films)
+        {
+            string contact = config["Wikipedia:Contact"]!;
+            services.AddSingleton<IWikidata>(_ => films.Scripted ? new ScriptedWikidata() : new WikidataClient(contact, wikimedia: wikimedia));
+            if (films.Tvmaze)
+            {
+                services.AddSingleton<ITvmaze>(_ => films.Scripted ? new ScriptedTvmaze() : new TvmazeClient(contact));
+            }
+
+            services.AddSingleton<ISource>(s => new FilmsTvSource(
+                s.GetRequiredService<IWikidata>(), s.GetService<ITvmaze>(), s.GetRequiredService<ILogger<FilmsTvSource>>()));
         }
 
         if (PlexSettings.From(config) is { } plex)

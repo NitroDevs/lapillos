@@ -136,7 +136,7 @@ public record TopicView(string Id, string Name);
 /// </summary>
 /// <param name="ArticleUrl">Wikipedia's article, or another Source's link, for the web app as it is now.</param>
 /// <param name="RevisionUrl">Wikipedia only: the revision that was read, as <paramref name="Link"/> is.</param>
-/// <param name="Licence">Wikipedia only.</param>
+/// <param name="Licence">The licence its text is under, for Wikipedia and for films and TV.</param>
 /// <param name="Source">The name the web app knows the Source by today: Wikipedia, Zotero, or else the Source's id.</param>
 /// <param name="Reference">The same as <paramref name="Byline"/>, for the web app as it is now.</param>
 /// <param name="CitationKey">The same as <paramref name="Handle"/>, for the web app as it is now.</param>
@@ -324,7 +324,7 @@ public static class View
         bool wikipedia = p.SourceId == WikipediaSource.Id;
         return new(
             p.Number, p.Title, p.Heading, p.Text, wikipedia ? WikipediaClient.ArticleUrl(p.Title) : link, wikipedia ? link : null,
-            wikipedia ? WikipediaClient.Licence : null, SourceCatalog.LegacyNameOf(p.SourceId), p.Byline, p.Handle, p.SourceId,
+            SourceCatalog.Find(p.SourceId)?.Licence(p), SourceCatalog.LegacyNameOf(p.SourceId), p.Byline, p.Handle, p.SourceId,
             p.Presentation, link, p.Byline, p.Handle, p.Locator, Visibility: p.Visibility,
             AssetId: SuppliedDocuments.AssetOf(p), Page: SuppliedDocuments.PageOf(p));
     }

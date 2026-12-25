@@ -6,6 +6,21 @@ are starting points.
 
 ## Sources
 
+### More from films and TV
+
+Films and TV as a Source is built ([Sources](sources.md#films-and-tv)). Left from the plan:
+
+- **Exploring**: start a journey from a film, show or person, and tie Related Topics to them, as Plex does. Wikidata's ties
+  (same director, same movement, based on) are the neighbours.
+- **A film in your Plex library is the same film here**: both know its IMDb id, so a Concept tied to a Plex item could be
+  written from its open data too, and a passage here could offer **Open in Plex** to those who may.
+- **A show's episodes**, from TVmaze, for a Concept that is one episode.
+- **Better picks for a genre**: they are ordered by how widely known a film is, so a famous film with ten genres comes before
+  a classic of one. Counting each film's genres in the same query would put it right, if it stays quick enough.
+- **Pictures** are left out: posters belong to the studios, and TVmaze's licence covers its data. Wikimedia Commons has free
+  photos of people, as [Wikipedia's](#wikipedias-images-through-the-server) are.
+- **TMDB** was ruled out in December 2026: its terms bar use with a language model.
+
 ### More from Plex
 
 Plex as a Source is built ([Sources](sources.md#plex)). Left from the plan:
