@@ -303,6 +303,8 @@ public partial class ConceptChat(
     {
         JourneyEvent last = new FinishedEvent();
         var used = new ConcurrentQueue<ModelUsage>();
+        // Where the Chat is: another Concept, once this one has been merged into it.
+        int at = conceptId;
         try
         {
             using var limit = work.Within(TimeLimit);
@@ -338,7 +340,7 @@ public partial class ConceptChat(
             }
 
             PassageView[] cited = [.. passages.Where(p => citations.Cited.Contains(p.Number)).Select(View.Of)];
-            var (question, answer) = await SaveAsync(journeyId, personId, conceptId, new ChatEntry(ChatSpeaker.Reader, message, said),
+            (var question, var answer, at) = await SaveAsync(journeyId, personId, conceptId, new ChatEntry(ChatSpeaker.Reader, message, said),
                 new ChatEntry(ChatSpeaker.Model, reply, DateTime.UtcNow)
                 {
                     Model = replier.Name,
@@ -352,7 +354,7 @@ public partial class ConceptChat(
             last = Failed(e);
         }
 
-        await RecordAsync(personId, journeyId, conceptId, used);
+        await RecordAsync(personId, journeyId, at, used);
         // Free the Chat first, so that the reader can say more as soon as they hear.
         replying.TryRemove((personId, conceptId), out _);
         events.TryWrite(last);
@@ -384,8 +386,12 @@ public partial class ConceptChat(
             """;
     }
 
-    /// <summary>Saves both messages, in a Chat made now if the Person had none at this Concept.</summary>
-    private async Task<(ChatEntry Said, ChatEntry Reply)> SaveAsync(
+    /// <summary>
+    /// Saves both messages, in a Chat made now if the Person had none at this Concept. Where the Concept was merged into
+    /// another while the reply was being written, they go in the Person's Chat there.
+    /// </summary>
+    /// <returns>Both as saved, and the Concept they are at.</returns>
+    private async Task<(ChatEntry Said, ChatEntry Reply, int ConceptId)> SaveAsync(
         Guid journeyId, Guid personId, int conceptId, ChatEntry said, ChatEntry reply)
     {
         await using var scope = scopes.CreateAsyncScope();
@@ -403,12 +409,16 @@ public partial class ConceptChat(
         {
             await db.SaveChangesAsync();
         }
+        catch (DbUpdateException) when (writer.MergedInto(conceptId) is not null)
+        {
+            return await SaveAsync(journeyId, personId, writer.MergedInto(conceptId)!.Value, said, reply);
+        }
         catch (DbUpdateException e)
         {
             throw new LanguageModelException("This Concept was deleted while the reply was being written.", e);
         }
 
-        return (said, reply);
+        return (said, reply, conceptId);
     }
 
     /// <summary>

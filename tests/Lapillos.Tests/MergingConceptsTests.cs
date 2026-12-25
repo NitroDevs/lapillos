@@ -150,6 +150,102 @@ public sealed class MergingConceptsTests : IAsyncDisposable
     }
 
     [Fact]
+    public void A_Bridge_keeps_its_end_when_another_link_joins_the_same_two()
+    {
+        var journey = Hanks();
+        var (hanks, big, film) = (journey.Root, Named(journey, "Big"), Named(journey, "Big (1988 film)"));
+        var bridge = new Bridge(BridgeReach.Close, Now) { From = hanks, To = film };
+        journey.AddBridgeBetween(bridge, [new("Body swap", "played with", "w"), new("Big (1988 film)", "gave us", "w")], Now);
+        journey.LinkByAgent(big, "is about", journey.StonesOf(bridge)[0], Now);
+
+        journey.Merge(big, film, Now);
+
+        Assert.Equal(big, bridge.To);
+        Assert.Equal("gave us", Assert.Single(journey.CrossLinks).Label);
+        Assert.NotNull(journey.ClosingLinkOf(bridge));
+    }
+
+    [Fact]
+    public void A_parent_nobody_explored_still_leads_to_the_kept_one()
+    {
+        var journey = Hanks();
+        var parent = journey.AddByAgent(journey.Root, "Comedies", "w", Now, null, People.Owner);
+        var twin = Explored(journey, parent, "Big, a comedy", 5);
+
+        journey.Merge(Named(journey, "Big"), twin, Now);
+
+        Assert.Equal((parent, Named(journey, "Big")), (Assert.Single(journey.CrossLinks).From, journey.CrossLinks[0].To));
+    }
+
+    [Fact]
+    public async Task A_reply_being_written_in_a_Chat_at_the_other_is_saved_at_the_kept_one()
+    {
+        app = await RunningApp.StartAsync();
+        var journey = Hanks();
+        await SaveAsync(journey);
+        var (big, film) = (Named(journey, "Big"), Named(journey, "Big (1988 film)"));
+        var writer = app.Services.GetRequiredService<JourneyWriter>();
+        var gate = new TaskCompletionSource();
+        var model = new Listening { Gate = gate.Task };
+        var chat = new ConceptChat(
+            app.Services.GetRequiredService<IServiceScopeFactory>(), model, new ConceptGenerator(model, new SourceRegistry([])), writer,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ConceptChat>.Instance);
+        var reply = await chat.SendAsync(journey.Id, People.Owner, film.Id, "Who directed it?");
+
+        Assert.Null((await writer.MergeConceptsAsync(journey.Id, People.Owner, big.Id, film.Id)).Refused);
+        gate.SetResult();
+        var events = await reply.Events!.ReadAllAsync().ToListAsync();
+
+        Assert.IsType<FinishedEvent>(events[^1]);
+        await UseAsync(async db =>
+        {
+            var kept = await db.Chats.Include(c => c.Messages.OrderBy(m => m.Id)).SingleAsync();
+            Assert.Equal((big.Id, "Who directed it?", "Written."), (kept.ConceptId, kept.Messages[0].Text, kept.Messages[1].Text));
+        });
+    }
+
+    [Fact]
+    public async Task While_a_stone_of_a_Bridge_that_ends_at_one_is_being_written_they_are_not_merged()
+    {
+        app = await RunningApp.StartAsync();
+        var journey = Hanks();
+        var (big, film) = (Named(journey, "Big"), Named(journey, "Big (1988 film)"));
+        var bridge = new Bridge(BridgeReach.Close, Now) { From = big, To = film };
+        journey.AddBridgeBetween(bridge, [new("Body swap", "played with", "w"), new("Big (1988 film)", "gave us", "w")], Now);
+        var stone = journey.StonesOf(bridge)[0];
+        await SaveAsync(journey);
+        var gate = new TaskCompletionSource();
+        var model = new Listening { Gate = gate.Task };
+        var writer = new JourneyWriter(
+            app.Services.GetRequiredService<IServiceScopeFactory>(), new ConceptGenerator(model, new SourceRegistry([])), model,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<JourneyWriter>.Instance);
+        var writing = await writer.AskAsync(journey.Id, People.Owner, stone.Id, RequestKind.Explore);
+
+        Assert.Equal(MergeRefusal.Busy, (await writer.MergeConceptsAsync(journey.Id, People.Owner, big.Id, film.Id)).Refused);
+        gate.SetResult();
+        await writing.Events!.ReadAllAsync().ToListAsync();
+        // Its text was written before the rest failed, so the Bridge is part of the map now.
+        Assert.Null((await writer.MergeConceptsAsync(journey.Id, People.Owner, big.Id, film.Id)).Refused);
+    }
+
+    [Theory]
+    [InlineData("AT&amp;T *Big*", "### AT\\&amp;T \\*Big\\*\n\n### Its own\n\nThe film.")]
+    [InlineData("Its own", "### Its own\n\nThe film.")]
+    public async Task The_others_name_heads_its_text_once_and_shows_as_it_is(string name, string expected)
+    {
+        app = await RunningApp.StartAsync();
+        var journey = Hanks();
+        var twin = Explored(journey, journey.Root, name, 5, "### Its own\n\nThe film.");
+        await SaveAsync(journey);
+        var big = Named(journey, "Big");
+
+        await app.Services.GetRequiredService<JourneyWriter>().MergeConceptsAsync(journey.Id, People.Owner, big.Id, twin.Id);
+
+        var sections = await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{journey.Id}/concepts/c{big.Id}/sections");
+        Assert.Equal(expected, sections[1].GetProperty("text").GetString());
+    }
+
+    [Fact]
     public void What_cannot_be_merged_is_said()
     {
         var journey = Hanks();
@@ -403,11 +499,12 @@ public sealed class MergingConceptsTests : IAsyncDisposable
     {
         public string Name => "listening";
         public string Input { get; private set; } = "";
+        public Task Gate { get; init; } = Task.CompletedTask;
 
         public async IAsyncEnumerable<string> StreamTextAsync(
             string instructions, string input, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
         {
-            await Task.CompletedTask;
+            await Gate;
             Input = input;
             yield return "Written.";
         }

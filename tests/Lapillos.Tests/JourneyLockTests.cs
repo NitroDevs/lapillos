@@ -49,6 +49,8 @@ public sealed class JourneyLockTests : IAsyncDisposable
         new(HttpMethod.Post, $"/api/journeys/{id}/concepts/{root}/refresh", null),
         new(HttpMethod.Post, $"/api/journeys/{id}/assets/diagrams", new { sectionId = 1, at = 0, text = "flowchart LR\nA --> B" }),
         new(HttpMethod.Put, $"/api/journeys/{id}/goal", new { goal = "How it formed" }, OwnerOnly: true),
+        new(HttpMethod.Post, $"/api/journeys/{id}/concepts/{root}/tieTogether", null),
+        new(HttpMethod.Post, $"/api/journeys/{id}/concepts/{root}/merge", new { conceptId = "c2" }, OwnerOnly: true),
         new(HttpMethod.Delete, $"/api/journeys/{id}/concepts/{root}", null, OwnerOnly: true),
     ];
 

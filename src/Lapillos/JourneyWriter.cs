@@ -467,7 +467,7 @@ public partial class JourneyWriter(
     /// </param>
     /// <param name="joined">
     /// For <see cref="RequestKind.TieTogether"/>, the Concepts that merging joined it to. Those it isn't joined to are left
-    /// out, and nothing is written when none is left.
+    /// out, and nothing is written when none is left, or the text has as many Sections as it may.
     /// </param>
     public async Task<Answer> AskAsync(
         Guid journeyId, Guid personId, int conceptId, RequestKind kind,
@@ -532,7 +532,7 @@ public partial class JourneyWriter(
             }
 
             var merge = joined is null ? null : new MergeContext(journey.LinksTo(concept, joined), [.. concept.OtherNames]);
-            if (kind == RequestKind.TieTogether && merge is not { Links.Count: > 0 })
+            if (kind == RequestKind.TieTogether && (merge is not { Links.Count: > 0 } || concept.Sections.Count >= MostSections))
             {
                 return;
             }

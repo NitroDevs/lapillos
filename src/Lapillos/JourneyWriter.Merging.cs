@@ -1,9 +1,29 @@
+using System.Collections.Concurrent;
+
 using Microsoft.EntityFrameworkCore;
 
 namespace Lapillos;
 
 public partial class JourneyWriter
 {
+    /// <summary>
+    /// The Concept that each one merged away since the server started went into, for what was under way there and is saved
+    /// after, such as a Chat's reply.
+    /// </summary>
+    private readonly ConcurrentDictionary<int, int> mergedInto = [];
+
+    /// <summary>The Concept that one that has gone was merged into, or nothing when it wasn't since the server started.</summary>
+    public int? MergedInto(int conceptId)
+    {
+        int? into = null;
+        while (mergedInto.TryGetValue(into ?? conceptId, out int next))
+        {
+            into = next;
+        }
+
+        return into;
+    }
+
     /// <param name="Removed">Every Concept that went, the merged one first, then Related Topics both offered.</param>
     /// <param name="Joined">The explored Concepts the kept one is joined to now and wasn't before.</param>
     public record ConceptMerge(MergeRefusal? Refused, IReadOnlyList<int>? Removed = null, IReadOnlyList<int>? Joined = null);
@@ -29,14 +49,14 @@ public partial class JourneyWriter
                 return new(MergeRefusal.NotFound);
             }
 
-            if (journey.WhyNotMerge(kept, merged) is { } refused)
-            {
-                return new(refused);
-            }
-
             if (IsBusy(journey, kept, merged))
             {
                 return new(MergeRefusal.Busy);
+            }
+
+            if (journey.WhyNotMerge(kept, merged) is { } refused)
+            {
+                return new(refused);
             }
 
             int[] both = [keptId, mergedId];
@@ -71,6 +91,11 @@ public partial class JourneyWriter
             // Read with a query of its own, as the Concept counts as loaded with the text it was asked for with, which was none.
             await db.Set<Section>().Where(s => EF.Property<int?>(s, "ConceptId") == keptId).LoadAsync();
             await db.IndexAsync(kept);
+            foreach (var (gone, into) in done.Folded)
+            {
+                mergedInto[gone.Id] = into.Id;
+            }
+
             await transaction.CommitAsync();
             return new(null, removed, [.. done.Joined.Select(c => c.Id)]);
         }
@@ -82,14 +107,15 @@ public partial class JourneyWriter
 
     /// <summary>
     /// Whether either Concept is being written or a Bridge is being made from or to it, or a Bridge that starts, ends or
-    /// passes there is being written, whose next stone may start at any moment.
+    /// passes there is being written, whose next stone may start at any moment, or any stone of it is, which counts as
+    /// cemented only if that ends well.
     /// </summary>
     private bool IsBusy(KnowledgeJourney journey, Concept kept, Concept merged)
     {
         Concept[] both = [kept, merged];
         return both.Any(c => _writing.ContainsKey(c.Id) || _bridging.Values.Contains(c.Id) || _bridgingTo.Values.Contains(c.Id))
-            || journey.Bridges.Exists(b => _bridgeWriting.ContainsKey(b.Id)
-                && (both.Contains(b.From) || both.Contains(b.To) || kept.BridgeId == b.Id));
+            || journey.Bridges.Exists(b => (both.Contains(b.From) || both.Contains(b.To) || kept.BridgeId == b.Id)
+                && (_bridgeWriting.ContainsKey(b.Id) || journey.StonesOf(b).Exists(s => _writing.ContainsKey(s.Id))));
     }
 
     /// <summary>
@@ -114,7 +140,7 @@ public partial class JourneyWriter
             return;
         }
 
-        if (first is not null && ConceptGenerator.HeadingOf(first.Text) is null)
+        if (first is not null && ConceptGenerator.HeadingOf(first.Text) != ConceptGenerator.MergedHeading(from.Name))
         {
             var copies = (await SectionCopies.OfConceptAsync(db, from.Id)).With(first.Id);
             string heading = $"{ConceptGenerator.MergedHeading(from.Name)}\n\n";

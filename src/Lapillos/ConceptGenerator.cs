@@ -747,8 +747,11 @@ public partial class ConceptGenerator(
     private static bool IsMergedName(ConceptRequest request) =>
         request.Merge is { } merge && HeadingOf(request.Earlier) is { } heading && merge.Names.Any(n => heading == MergedHeading(n));
 
-    /// <summary>What heads the first Section of a Concept merged into another.</summary>
-    internal static string MergedHeading(string name) => $"### {AsPlainText(name)}";
+    /// <summary>
+    /// What heads the first Section of a Concept merged into another: its name, which shows just as it is, so that how much
+    /// it moves the text after it is known. So nothing in it is read as an entity, such as "AT&amp;amp;T".
+    /// </summary>
+    internal static string MergedHeading(string name) => $"### {AsPlainText(name).Replace("&", "\\&", StringComparison.Ordinal)}";
 
     private static string ConnectingTask(ConceptRequest request, string text, int count) => $"""
         Concept: {request.Concept}

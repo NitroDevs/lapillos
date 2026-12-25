@@ -170,6 +170,7 @@ public sealed class DailyCapTests : IAsyncDisposable
             ($"{concept}/explore", null), ($"{concept}/tellMeMore", null), ($"{concept}/moreTopics", null),
             ($"{concept}/question", new { question = "Why is it hot?" }), ($"{concept}/ownTopic", new { section = 0 }),
             ($"{concept}/highlight", new { highlight = "Nothing in this text", section = 0, start = 0 }), ($"{concept}/refresh", null),
+            ($"{concept}/tieTogether", null),
             ($"{concept}/chat", new { message = "Hello" }), ($"{concept}/chat/topic", new { entry = "m1", words = "ash" }),
             ($"{concept}/chat/journey", new { entry = "m1", words = "ash" }), ($"{concept}/journey", new { }),
             ($"/api/journeys/{id}/loose-topics/{Guid.NewGuid()}/bridge", new { }),

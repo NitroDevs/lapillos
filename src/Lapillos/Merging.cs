@@ -126,7 +126,7 @@ public partial class KnowledgeJourney
         TakeNamesOf(merged, kept);
         MoveLinks(merged, kept);
         // Its place on the map is one of the two, so the way to the other is a Cross-link now.
-        if ((takesPlace ? keptFrom : mergedFrom) is { ExploredAt: not null } from && from != merged)
+        if ((takesPlace ? keptFrom : mergedFrom) is { } from && from != merged)
         {
             Link(from, AlsoLeadsTo, kept, now);
         }
@@ -202,9 +202,16 @@ public partial class KnowledgeJourney
 
     private void MoveLinks(Concept gone, Concept into)
     {
+        // The last Hop of a Bridge that ends here is worth more than another link between the same two.
+        var closing = Bridges.Where(b => b.To == gone).Select(ClosingLinkOf).ToHashSet();
         foreach (var link in CrossLinks.Where(l => l.From == gone || l.To == gone).ToList())
         {
             var other = link.From == gone ? link.To : link.From;
+            if (closing.Contains(link))
+            {
+                CrossLinks.RemoveAll(l => (l.From == into && l.To == other) || (l.From == other && l.To == into));
+            }
+
             if (other == into || CrossLinks.Exists(l => (l.From == into && l.To == other) || (l.From == other && l.To == into)))
             {
                 CrossLinks.Remove(link);
@@ -233,10 +240,10 @@ public partial class KnowledgeJourney
         }
 
         // One that would end where it starts, on one of its own stones, or by no Cross-link any more, has no end now.
-        foreach (var bridge in Bridges.Where(b => b.To == kept))
+        foreach (var bridge in Bridges.Where(b => b.To is not null))
         {
             var closing = ClosingLinkOf(bridge);
-            if (closing is null || bridge.From == kept || kept.BridgeId == bridge.Id)
+            if (closing is null || (bridge.To == kept && (bridge.From == kept || kept.BridgeId == bridge.Id)))
             {
                 bridge.To = null;
                 if (closing is { From.ExploredAt: null })
