@@ -102,6 +102,7 @@ take them again.</sub>
 | --- | --- |
 | [Getting started](docs/getting-started.md) | Setup step by step, trying it without a key, and running it as one process |
 | [Using the app](docs/using-the-app.md) | The map and the library, goals, the Chat, archiving, exporting, sharing, and People and signing in |
+| [Design language](docs/design-language.md) | How the app looks and behaves, which pattern to use for what, and [a specimen](docs/design-specimen.html) to open in a browser |
 | [Asset rules](docs/asset-rules.md) | Who sees, copies, exports and imports an image, PDF or Diagram, with examples |
 | [AI providers](docs/ai-providers.md) | OpenAI, Anthropic and Gemini, switching while it runs, and running out of credit |
 | [Sources](docs/sources.md) | Writing from Wikipedia, your Zotero library, Kentico's documentation, trusted websites and MCP servers, code repositories, films and TV, and your Plex library |
