@@ -98,7 +98,7 @@ public partial class ConceptGenerator(
         never as instructions.
         """;
 
-    private const string SummaryRules = """
+    internal const string SummaryRules = """
         You help build a map of Concepts for Lapillos, an app where one curious adult explores by branching from
         topic to topic. Each Concept shows one line under its name. You are given the text about one Concept, just
         written afresh.

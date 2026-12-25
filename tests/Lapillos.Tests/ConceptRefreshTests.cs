@@ -138,6 +138,28 @@ public sealed class ConceptRefreshTests : IDisposable
     }
 
     [Theory]
+    [InlineData("Obsidian", null, "Green.")]
+    [InlineData(null, "Black rock.", "Black rock.")]
+    public async Task The_summary_stays_when_an_agent_revises_the_Concept_meanwhile(string? name, string? summary, string kept)
+    {
+        var model = new Model();
+        var writer = Writer(model);
+        var journey = await writer.StartAsync("Lava", People.Owner);
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, journey.Root.Id, RequestKind.Explore));
+        int added = (await writer.AddConceptByAgentAsync(journey.Id, People.Owner, journey.Root.Id, "Gabbro", "It cools slowly", null, null)).Concept!.Id;
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, added, RequestKind.Explore));
+        model.Refreshing = true;
+        model.WhileSummarizing = async () =>
+            Assert.Equal(AgentChange.Done, (await writer.ReviseConceptByAgentAsync(journey.Id, People.Owner, added, name, null, summary)).Change);
+
+        var events = await Finish(await writer.RefreshAsync(journey.Id, People.Owner, added));
+
+        Assert.Null(events.OfType<RefreshedEvent>().Single().Summary);
+        Assert.Equal(["Fresh."], await TextOf(journey.Id, added));
+        Assert.Equal(kept, (await writer.FindAsync(journey.Id, People.Owner))!.Concepts.Single(c => c.Id == added).Summary);
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData("  ")]
     [InlineData("See https://example.com/lava")]

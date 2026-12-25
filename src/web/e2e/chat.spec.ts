@@ -224,7 +224,11 @@ test("a page pasted in a Chat is read, added to the topic, and read again for a 
     .evaluate((reply) => {
       const code = document.createElement("pre");
       code.textContent = `GET https://example.com/${"detective".repeat(12)}`;
-      reply.prepend(code);
+      const table = document.createElement("table");
+      const link = document.createElement("a");
+      link.textContent = `https://example.com/${"detective".repeat(12)}`;
+      table.insertRow().insertCell().append(link);
+      reply.prepend(code, table);
     });
   for (const [width, height] of [
     [1280, 720],

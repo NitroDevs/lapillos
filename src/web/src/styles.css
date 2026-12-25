@@ -4130,6 +4130,10 @@ figure.picture img {
   /* A pasted link is one long word. */
   overflow-wrap: break-word;
 }
+/* In a table's cell too, whose column is otherwise as wide as its longest word. */
+.said a {
+  overflow-wrap: anywhere;
+}
 .said p {
   margin: 0 0 0.6em;
 }

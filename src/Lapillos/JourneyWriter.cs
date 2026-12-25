@@ -740,6 +740,7 @@ public partial class JourneyWriter(
         int? before = null;
         int? far = null;
         List<EarlierSection> earlier = [];
+        (string Name, string Summary) was = default;
         bool found = await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
         {
             if (concept.Status != ExplorationStatus.Reading || _writing.ContainsKey(concept.Id))
@@ -753,6 +754,7 @@ public partial class JourneyWriter(
             far = FarOf(journey, concept, basis);
             earlier = [.. concept.Sections.OrderBy(s => s.Position)
                 .Select(s => new EarlierSection(s.Text, s.Visibility, KnowledgeJourney.PagesFor(concept, s.Position)))];
+            was = (concept.Name, concept.Summary);
         });
         if (basis is null)
         {
@@ -775,7 +777,7 @@ public partial class JourneyWriter(
         }
 
         var events = Channel.CreateUnbounded<JourneyEvent>();
-        _ = Task.Run(() => RewriteAsync(journeyId, personId, conceptId, basis, earlier, events.Writer));
+        _ = Task.Run(() => RewriteAsync(journeyId, personId, conceptId, basis, earlier, was, events.Writer));
         return new(true, events.Reader);
     }
 
@@ -784,7 +786,8 @@ public partial class JourneyWriter(
     private sealed record EarlierSection(string Text, Visibility Visibility, IReadOnlyList<string>? Pages);
 
     private async Task RewriteAsync(
-        Guid journeyId, Guid personId, int conceptId, ConceptRequest basis, List<EarlierSection> earlier, ChannelWriter<JourneyEvent> events)
+        Guid journeyId, Guid personId, int conceptId, ConceptRequest basis, List<EarlierSection> earlier,
+        (string Name, string Summary) was, ChannelWriter<JourneyEvent> events)
     {
         JourneyEvent last;
         // What each Section's calls used, recorded as it goes, as for any other writing.
@@ -838,8 +841,9 @@ public partial class JourneyWriter(
                 await LoadPassagesAsync(db, concept.Sections);
                 version = journey.Refresh(concept, rewritten, refreshedAt);
                 fresh = version > 0 ? [.. concept.Sections.OrderBy(s => s.Position)] : [];
-                // One of them may have been marked personal while the text was written.
-                if (summary is null || version == 0
+                // While the text was written, one of them may have been marked personal, or an agent may have given the Concept
+                // another name or summary.
+                if (summary is null || version == 0 || was != (concept.Name, concept.Summary)
                     || shown.Any(r => fresh[r.Index].Visibility == Visibility.Personal || fresh[r.Index].Passages.Any(p => p.KeptBack())))
                 {
                     summary = null;
