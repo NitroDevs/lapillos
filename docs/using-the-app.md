@@ -53,7 +53,7 @@ browser can't read, such as an iPhone's HEIC in some browsers, is refused: save 
   Esc to leave. Click a stone to open it.
 - On the whole map, Esc or a click on the ground lets go, so that the map shows evenly again.
 - A small number after a sentence is a citation, in a journey that uses Wikipedia or your Zotero library. Select it for
-  a look at what the sentence draws on. Sources, below the text, lists every article, reference and passage cited. See
+  a look at what the sentence draws on. **Sources**, beside Read, lists every article, reference and passage cited. See
   [Sources](sources.md).
 - Chat, beside Tell me more and More topics, opens a conversation about the open Concept on the right of the map,
   which only you see. See [Chatting about a Concept](#chatting-about-a-concept).
@@ -63,11 +63,11 @@ browser can't read, such as an iPhone's HEIC in some browsers, is refused: save 
 ### A Concept's card
 
 An explored Concept's card has three tabs. **Read** is its text, then its Related Topics and Cross-links. **Sources** is
-what it cites and the pages added to it. **Assets** is what it keeps. The arrow keys go between the tabs, and Escape
+what it cites and the pages added to it, and isn't there in a journey without Sources. **Assets** is what it keeps. The arrow keys go between the tabs, and Escape
 goes back to Read before it goes back to the map. Asking a question or for more goes to Read, where the answer is
-written. What can be done with one Section is in the row below it, and what can be done with the whole topic is in the
-card's menu (**…**). **Full height** makes the card as tall as the window, and the browser remembers it. Tooltips
-show on hover and on keyboard focus, and Escape puts one away.
+written. What can be done with one Section is in the row below it, and what can be done with the whole Concept is in the
+card's menu (**…**). **Full height** makes the card as tall as the window, in place of the toolbar, and the browser
+remembers it. Tooltips show on hover and on keyboard focus, and Escape puts one away.
 
 ## The library
 
@@ -332,12 +332,14 @@ are, only when a question is [asked of it](#citing-a-pdf).
 
 The **Assets** tab of a Concept's card holds its images, PDFs and Diagrams, and counts them. On the map, its stone
 carries a small picture mark with the same number. **Whole journey** also shows Assets linked to other
-Concepts and those with no links left. Choose an Asset to see its title, who supplied it when known and which
-Concepts it supports. Open the image itself to see it at full size.
+Concepts and those with no links left. **Assets**, with their number, in the journey's menu goes straight there. Choose
+an Asset to see its title, who supplied it when known and which Concepts it supports. Open the image itself to see it at
+full size.
 
-Choose **Add an image or PDF** to link a file to the current Concept. **Save as Asset** keeps it personal.
+**Add an image or PDF** opens the file picker. Choose a file, change its title if you like, and **Save** it with the
+current Concept. It starts personal.
 
-A PDF up to 5 MB stays in its original form. Choose **Open PDF in a new tab** to read it. Before making it public,
+A PDF up to 5 MB stays in its original form. Choose **Open the PDF** to read it in a new tab. Before making it public,
 check the whole file, including annotations and metadata. Uploading a PDF leaves the Concept text unchanged and
 does not send the document to AI or build a Bridge.
 
@@ -345,9 +347,10 @@ For images, the browser saves a still WebP
 (or PNG if WebP encoding is unavailable), keeping transparency and removing photo metadata. It resizes the
 longest side to at most 1,536 pixels. Animations lose their motion. Give the image a title or use its file name.
 
-To reuse it, choose another Concept and **Link**. **Unlink** removes just that Association. **Delete image…** or **Delete PDF…**
-lists the affected Concepts before permanent deletion. The owner can choose **Make public** or **Make personal**.
-On a public link, the **Assets** tab shows only public Assets associated with Concepts visible there.
+To reuse it, choose another Concept and **Link**. **Unlink** removes just that Association. **Delete…** lists the
+affected Concepts before permanent deletion. The owner can choose **Make public** or **Make personal**.
+On a public link, the **Assets** tab shows only public Assets associated with Concepts visible there, and isn't there
+when there are none.
 
 - **Supplying one.** Anyone who may add to the journey, and isn't kept out by another reader's lock. The server reads
   the file's own bytes to find what it is and its size, whatever its name or type says, and refuses anything else,
@@ -473,7 +476,7 @@ Section, its Versions and the map stay exactly as they were, and no AI is asked.
 When you can edit a journey, choose **Save as Asset** beside **Diagram source** on a rendered Diagram.
 The saved copy opens immediately. You can expand it, see where it came from and link it to other Concepts.
 Saving the same occurrence again opens that copy. To find it later, open the **Assets** tab of the Concept's card.
-**Delete diagram…** removes the saved copy and leaves the original Section intact. Public links show the Mermaid
+**Delete…** removes the saved copy and leaves the original Section intact. Public links show the Mermaid
 source without the original Section’s details.
 
 Under **Menu → You → Diagrams**, turn on **Automatically save diagrams as Assets** to keep supported Diagrams
@@ -753,7 +756,7 @@ journey doesn't stop it. The differences:
 - **What it costs:** writing the Start, which counts once against the [writing limit](costs-and-limits.md) and is costed in the new journey as
   exploring a Concept is.
 
-In the web app, the menu of an explored topic's card has **Start a journey from this topic…**, for anyone
+In the web app, the menu of an explored topic's card has **Start a journey from here…**, for anyone
 but a reader of a public link. It opens a form:
 
 - **Starts with**, the topic's name, to change.
@@ -1030,9 +1033,9 @@ carries an **Agent** mark on the map, as a topic you thought of carries Yours. A
 anyone's name.
 
 The journey's owner decides what a public link leaves out. A Section marked personal shows **Personal** above it, and
-below each Section an eye does **Hide section from public links** or **Show section on public links**. This also affects
+below each Section is **Make personal** or **Make public**. This also affects
 repository exports and agents without access to personal text. A Passage's note ends with
-**Keep it personal** or **Make it public**: a public link keeps a personal Passage's title, not its text. A Passage from
+**Make personal** or **Make public**: a public link keeps a personal Passage's title, not its text. A Passage from
 your own library is personal whatever it is marked, and its note says so. An agent marks each Section and Passage it
 writes; one it marks personal stays so until you, or your own agent with access to personal text, make it public.
 

@@ -136,7 +136,7 @@ export function TopicJourney({
             if (name.trim()) void start();
           }}
         >
-          <h2 id="topic-journey-title">Start a journey from this topic</h2>
+          <h2 id="topic-journey-title">Start a journey from here</h2>
           <p className="goal-note">
             A journey of your own, for a tangent or another goal. This journey
             stays as it is.

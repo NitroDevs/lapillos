@@ -4,13 +4,12 @@ import { journeyAssets, type JourneyAsset } from "./ai";
 const NONE: JourneyAsset[] = [];
 
 /** A journey's Assets, and those whose files are gone from the server, which an export can't hold. */
-export function useJourneyFiles(journeyId: string, isPublic: boolean) {
+export function useJourneyFiles(journeyId: string, publicToken?: string) {
   const [assets, setAssets] = useState(NONE);
   const [failed, setFailed] = useState(false);
-  /** Looks again, as when an Asset may have been added. Never through a public link, which has neither use for them. */
+  /** Looks again, as when an Asset may have been added. */
   const look = useCallback(() => {
-    if (isPublic) return;
-    journeyAssets(journeyId)
+    journeyAssets(journeyId, publicToken)
       .list(AbortSignal.timeout(10_000))
       .then((found) => {
         setAssets(found);
@@ -20,7 +19,7 @@ export function useJourneyFiles(journeyId: string, isPublic: boolean) {
         console.warn(e);
         setFailed(true);
       });
-  }, [journeyId, isPublic]);
+  }, [journeyId, publicToken]);
   useEffect(look, [look]);
   return useMemo(
     () => ({

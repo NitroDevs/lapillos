@@ -284,7 +284,8 @@ export function BuildBridge({
           className="close"
           onClick={onClose}
           aria-label="Close Build a bridge"
-          data-tip="Escape"
+          data-tip="Close Build a bridge"
+          data-key="Esc"
         >
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path d="M3.5 3.5l9 9m0-9l-9 9" />

@@ -98,6 +98,9 @@ const NO_BRIDGES: BridgeView[] = [];
 /** How long each stone of a new Bridge takes to appear after the one before. */
 const HOP_PACE = 560;
 const ignoreJourney = () => {};
+let openings = 0;
+/** Tells one opening of the card's Assets from the next. */
+const opening = () => ++openings;
 /** Says under an export which files it can't hold, if any. */
 const withoutFiles = (missing: JourneyAsset[] | null) =>
   !missing
@@ -136,8 +139,13 @@ const margins = () =>
   isSmall()
     ? { top: 48, bottom: 70 }
     : full
-      ? { top: 14, bottom: 14 }
+      ? {
+          top: (mapWidth() - cardWidth().w) / 2 < MASTHEAD_ROOM ? 62 : 14,
+          bottom: 14,
+        }
       : { top: 62, bottom: 70 };
+/** At full height the card still leaves the masthead in sight, unless it is clear of it on both sides. */
+const MASTHEAD_ROOM = 320;
 /** The furthest out the map still reads on a small screen, which shows a part of it rather than all of it. */
 const SMALL_MAP_ZOOM = 0.5;
 /** How much more room the Replay's controls take than the toolbar they stand in for. */
@@ -163,7 +171,11 @@ const cardSize = () => {
     : {
         small: false,
         ...cardWidth(),
-        h: Math.round(Math.max(380, full ? room : Math.min(1000, room))),
+        // Shorter than the window by default, so that full height is worth having.
+        h: Math.max(
+          380,
+          full ? room : Math.min(room, Math.round(innerHeight * 0.84), 1000),
+        ),
       };
 };
 /** On a narrow map the card gives up width, and the stones beside it come closer, so that they stay in sight. */
@@ -231,11 +243,13 @@ function JourneyMap({
   const [changingGoal, setChangingGoal] = useState(false);
   const [staleDiagram, setStaleDiagram] = useState<string | null>(null);
   const [panel, setPanel] = useState<CardPanel | null>(null);
+  const usesSources =
+    (saved.sources?.length ?? 0) > 0 || saved.useWikipedia || !!saved.useZotero;
   const {
     assets,
     missing: missingFiles,
     look: lookForAssets,
-  } = useJourneyFiles(saved.id, isPublic);
+  } = useJourneyFiles(saved.id, saved.publicToken);
   // Someone else's personal Assets are in no export the reader can make, nor in one for a repository.
   const missingPublic =
     missingFiles && missingFiles.filter((a) => a.visibility === "public");
@@ -1149,6 +1163,7 @@ function JourneyMap({
       panel,
       showPanel: (conceptId, tab) =>
         setPanel(tab === "read" ? null : { conceptId, tab }),
+      usesSources,
       tall: card.small ? undefined : tall,
       toggleTall: () => {
         setTall(!tall);
@@ -1176,7 +1191,12 @@ function JourneyMap({
         setStaleDiagram(null);
         try {
           const asset = await journeyAssets(saved.id).extract(occurrence);
-          setPanel({ conceptId, tab: "assets", savedId: asset.id });
+          setPanel({
+            conceptId,
+            tab: "assets",
+            savedId: asset.id,
+            opened: opening(),
+          });
           lookForAssets();
         } catch (error) {
           if (
@@ -1243,6 +1263,7 @@ function JourneyMap({
       saved.publicToken,
       assets,
       lookForAssets,
+      usesSources,
       panel,
       tall,
       card.small,
@@ -1343,7 +1364,8 @@ function JourneyMap({
         data-chatting={besidePanel || undefined}
         data-small={card.small || undefined}
         data-narrow={card.narrow || undefined}
-        data-full={(fullHeight && !card.small) || undefined}
+        // Away from the text, the toolbar has the way back to it.
+        data-full={(fullHeight && !card.small && !strayed) || undefined}
         style={
           {
             "--zoom": zoom,
@@ -1461,6 +1483,26 @@ function JourneyMap({
                       onSelect: () => setShowingOverview(true),
                     },
                   ]),
+              ...(assets.length > 0
+                ? [
+                    {
+                      label: `Assets (${assets.length})`,
+                      onSelect: () => {
+                        const id =
+                          active.status === "Reading"
+                            ? active.id
+                            : journey.rootId;
+                        show(id);
+                        setPanel({
+                          conceptId: id,
+                          tab: "assets",
+                          whole: true,
+                          opened: opening(),
+                        });
+                      },
+                    },
+                  ]
+                : []),
               ...(isOwner
                 ? [
                     { label: "Share…", onSelect: () => setShowingShare(true) },
@@ -1700,11 +1742,7 @@ function JourneyMap({
           <ChatPanel
             journeyId={journey.id}
             concept={active}
-            hasSources={
-              (saved.sources?.length ?? 0) > 0 ||
-              saved.useWikipedia ||
-              !!saved.useZotero
-            }
+            hasSources={usesSources}
             canAdd={canEdit}
             onAdded={async () => {
               await catchUp();
@@ -1724,7 +1762,12 @@ function JourneyMap({
             }}
             onShowAsset={(savedId) => {
               if (!isOpen) show(active.id);
-              setPanel({ conceptId: active.id, tab: "assets", savedId });
+              setPanel({
+                conceptId: active.id,
+                tab: "assets",
+                savedId,
+                opened: opening(),
+              });
               lookForAssets();
             }}
             onKeptLoose={(loose) =>
@@ -1841,7 +1884,8 @@ function JourneyMap({
           <button
             onClick={back}
             disabled={!previousConcept}
-            data-tip="Backspace"
+            data-tip="Back to the Concept read before"
+            data-key="Backspace"
             aria-keyshortcuts="Backspace"
           >
             {/* A small screen's toolbar has no room for the name once the map is showing. */}
@@ -1860,7 +1904,8 @@ function JourneyMap({
             (isOpen || !card.small) && (
               <button
                 onClick={showWholeMap}
-                data-tip="F or Escape"
+                data-tip="Show the whole map"
+                data-key="F"
                 aria-keyshortcuts="F"
               >
                 {card.small ? "Map" : "Whole map"}
@@ -1890,7 +1935,7 @@ function JourneyMap({
               )}
             </button>
           )}
-          <label data-tip="C">
+          <label data-tip="Show or hide Cross-links" data-key="C">
             <input
               type="checkbox"
               aria-keyshortcuts="C"
@@ -1899,7 +1944,10 @@ function JourneyMap({
             />
             Cross-links{crossLinks.length > 0 && ` (${crossLinks.length})`}
           </label>
-          <label data-tip="A. Shows how long ago each Concept was explored">
+          <label
+            data-tip="Show how long ago each Concept was explored"
+            data-key="A"
+          >
             <input
               type="checkbox"
               aria-keyshortcuts="A"

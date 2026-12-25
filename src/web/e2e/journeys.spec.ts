@@ -935,7 +935,7 @@ test.describe("on a phone", () => {
     await note.getByRole("button", { name: "Close the note" }).tap();
 
     // A finger scrolls the text, not the map.
-    const text = card(page).locator(".text");
+    const text = card(page).locator(".text:not([hidden])");
     const before = (await card(page).boundingBox())!;
     const touch = await page.context().newCDPSession(page);
     await touch.send("Input.dispatchTouchEvent", {
@@ -1094,7 +1094,9 @@ test("a map bookmark survives reading elsewhere and Back resumes that reading", 
 }) => {
   const root = `Volcano ${unique()}`;
   await startJourney(page, root);
-  const rootId = await card(page).locator(".text").getAttribute("data-stone");
+  const rootId = await card(page)
+    .locator(".text:not([hidden])")
+    .getAttribute("data-stone");
   const siblings = await page
     .locator("button.topic")
     .evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-stone")));
@@ -1237,7 +1239,7 @@ test("the topic panel keeps its Sources and actions apart from the text, and can
   );
   await expect(panel.locator("details[open]")).toHaveCount(1);
   await page.screenshot({ path: test.info().outputPath("sources.png") });
-  await panel.getByRole("button", { name: "Show where it is cited" }).click();
+  await panel.getByRole("button", { name: "Show in the text" }).click();
   await expect(
     panel.getByRole("button", { name: "Wikipedia passage 1" }),
   ).toBeFocused();
@@ -1253,19 +1255,34 @@ test("the topic panel keeps its Sources and actions apart from the text, and can
   );
   await expect(panel.locator(".text:visible")).toBeFocused();
 
-  await panel.getByRole("button", { name: "More for this topic" }).click();
-  await expect(
-    panel.getByRole("button", { name: "Write afresh" }),
-  ).toBeVisible();
+  // The menu's arrow keys go between its choices, and it closes as the focus leaves it.
+  const more = panel.getByRole("button", { name: "More for this Concept" });
+  const afresh = panel.getByRole("button", { name: "Write afresh" });
+  await more.click();
+  await expect(afresh).toBeVisible();
   await page.waitForTimeout(250);
   await page.screenshot({ path: test.info().outputPath("menu.png") });
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("ArrowDown");
+  await expect(
+    panel.getByRole("button", { name: "Start a journey from here…" }),
+  ).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(afresh).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(afresh).toBeHidden();
+
+  // A Section's buttons are reached by the keyboard, and come forward with it.
+  const tray = panel.getByRole("button", { name: "Make personal" }).first();
+  const fill = () => tray.evaluate((e) => getComputedStyle(e).backgroundColor);
+  await panel.getByRole("tab", { name: "Read" }).hover();
+  expect(await fill()).toBe("rgba(0, 0, 0, 0)");
+  await tray.focus();
+  await expect.poll(fill).toBe("rgb(230, 233, 226)");
 
   // A tooltip shows on hover, over the page, and goes with the pointer.
-  const eye = panel.getByRole("button", { name: /^Hide section/ }).first();
-  await eye.hover();
+  await tray.hover();
   const tip = page.getByRole("tooltip");
-  await expect(tip).toContainText("Hide section from public links");
+  await expect(tip).toContainText("Leaves this Section out of public links");
   await page.screenshot({ path: test.info().outputPath("tip.png") });
   await panel.getByRole("heading", { level: 1 }).hover();
   await expect(tip).toBeHidden();

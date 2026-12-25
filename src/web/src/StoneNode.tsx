@@ -224,11 +224,6 @@ function TopicFace({ concept, folded, alreadyOnMap }: StoneData) {
       tabIndex={folded ? -1 : 0}
       // Still reached by the arrow keys, to read what it is about.
       aria-disabled={!actions.canEdit || undefined}
-      data-tip={
-        actions.canEdit
-          ? "Click to explore. Ctrl-click to explore it without leaving this one."
-          : "Not explored yet. This journey is shared with you to read."
-      }
       onFocus={() => actions.setCursor(concept.id)}
       onClick={(e) =>
         e.ctrlKey || e.metaKey
@@ -403,6 +398,7 @@ function PebbleFace({
               className="asset-mark"
               role="img"
               aria-label={`${kept} Asset${kept > 1 ? "s" : ""}`}
+              data-tip={`${kept} Asset${kept > 1 ? "s" : ""} kept with it`}
             >
               <svg viewBox="0 0 16 16" aria-hidden="true">
                 <rect x="2" y="3" width="12" height="10" rx="2" />
@@ -483,12 +479,19 @@ function CardFace({
   );
   const panel =
     reading && actions.panel?.conceptId === concept.id ? actions.panel : null;
-  const tab = panel?.tab ?? "read";
+  const sourceCount = articles.length + (concept.pages?.length ?? 0);
+  // A tab that could only ever be empty isn't offered.
+  const tabs = TABS.filter(
+    ({ id }) =>
+      (id !== "sources" || sourceCount > 0 || actions.usesSources) &&
+      (id !== "assets" || !actions.isPublic || actions.assets.length > 0),
+  );
+  const tab = tabs.find((t) => t.id === panel?.tab)?.id ?? "read";
   const panelId = useId();
   const sourcesPanel = useRef<HTMLDivElement>(null);
   const counts: Record<CardTab, number> = {
     read: 0,
-    sources: articles.length,
+    sources: sourceCount,
     assets: actions.assets.filter((a) =>
       a.concepts.some((c) => c.id === concept.id),
     ).length,
@@ -566,12 +569,14 @@ function CardFace({
             </p>
           )}
         </div>
-        <span className="status" role="status">
-          {concept.status}
+        {/* Text that is there to read says so itself. */}
+        <span className={reading ? "unseen" : "status"} role="status">
+          {!reading && concept.error ? "Not written" : concept.status}
         </span>
         <div className="card-tools">
           {actions.tall !== undefined && (
             <button
+              className="icon-button"
               aria-label={actions.tall ? "Shorter panel" : "Full height"}
               data-tip={actions.tall ? "Shorter panel" : "Full height"}
               onClick={actions.toggleTall}
@@ -599,20 +604,26 @@ function CardFace({
         <div
           className="card-tabs"
           role="tablist"
-          aria-label="Parts of this topic"
+          aria-label="Parts of this Concept"
           onKeyDown={(e) => {
-            const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-            if (!step) return;
+            const at = tabs.findIndex((t) => t.id === tab);
+            const to = {
+              ArrowLeft: at - 1,
+              ArrowRight: at + 1,
+              Home: 0,
+              End: tabs.length - 1,
+            }[e.key];
+            if (to === undefined) return;
             // The map would go to the next stone.
             e.nativeEvent.stopPropagation();
+            e.preventDefault();
             const all = [...e.currentTarget.children] as HTMLElement[];
-            const at = TABS.findIndex((t) => t.id === tab);
-            const next = (at + step + TABS.length) % TABS.length;
-            actions.showPanel(concept.id, TABS[next].id);
+            const next = (to + tabs.length) % tabs.length;
+            actions.showPanel(concept.id, tabs[next].id);
             all[next].focus();
           }}
         >
-          {TABS.map((t) => (
+          {tabs.map((t) => (
             <button
               key={t.id}
               id={`${panelId}-${t.id}-tab`}
@@ -791,8 +802,10 @@ function CardFace({
               </div>
             )}
             <JourneyLinks concept={concept} />
-            <p className="source">{sourceLabel(sections)}</p>
-            <p className="written">{writtenLabel(sections)}</p>
+            <p className="provenance">
+              <span className="source">{sourceLabel(sections)}</span>{" "}
+              <span className="written">{writtenLabel(sections)}</span>
+            </p>
             {!actions.isPublic && (
               <TextVersions concept={concept} isOpen={isOpen} />
             )}
@@ -819,7 +832,7 @@ function CardFace({
             {articles.length > 0 ? (
               <SourceList articles={articles} onShowInText={backToText} />
             ) : (
-              <p>Nothing is cited here yet. {sourceLabel(sections)}</p>
+              <p>Nothing is cited in the text yet. {sourceLabel(sections)}</p>
             )}
           </div>
         </div>
@@ -836,16 +849,18 @@ function CardFace({
         >
           <div className="card-panel">
             <JourneyAssets
-              key={panel?.savedId}
+              key={panel?.opened}
               concept={concept}
               savedId={panel?.savedId}
+              whole={panel?.whole}
             />
           </div>
         </div>
       )}
 
       {actions.canEdit ? (
-        <div className="asks">
+        // Kept while another tab shows, with a question half typed in it.
+        <div className="asks" hidden={tab !== "read"}>
           {capped && !(concept.error && concept.dailyCap) && (
             <p className="capped" role="status">
               {dailyCapMessage(capped)}
@@ -882,7 +897,7 @@ function CardFace({
           {actions.canChat && <ChatButton disabled={!reading} />}
         </div>
       ) : (
-        <div className="asks read-only">
+        <div className="asks read-only" hidden={tab !== "read"}>
           <p>
             {actions.isPublic
               ? "Shared by its link, to read."
@@ -913,7 +928,7 @@ function journeysAt(links: JourneyLinkView[], conceptId: string) {
   return { out, in: back };
 }
 
-/** What can be done with the whole topic, apart from reading it and asking for more. */
+/** What can be done with the whole Concept, apart from reading it and asking for more. */
 function TopicMenu({ concept }: { concept: Concept }) {
   const actions = useContext(StoneActionsContext);
   const { startJourneyFrom, bridgeFrom } = actions;
@@ -921,19 +936,19 @@ function TopicMenu({ concept }: { concept: Concept }) {
   const items: MenuItem[] = [];
   if (startJourneyFrom)
     items.push({
-      label: "Start a journey from this topic…",
+      label: "Start a journey from here…",
       onSelect: () => startJourneyFrom(concept.id),
     });
   if (bridgeFrom)
     items.push({
       label: "Another way to…",
-      note: "Pick another explored topic, and the AI finds a way there the map doesn’t show.",
+      note: "Finds a way to another Concept that the map doesn’t show.",
       onSelect: () => bridgeFrom(concept.id),
     });
   if (actions.canEdit)
     items.push({
       label: "Write afresh",
-      note: "Writes each part again, with the model chosen now. The text it has now is kept, and can be brought back.",
+      note: "The text it has now is kept, to bring back.",
       disabled: busy,
       onSelect: () => {
         actions.showPanel(concept.id, "read");
@@ -944,14 +959,14 @@ function TopicMenu({ concept }: { concept: Concept }) {
   if (actions.isOwner && concept.parentId !== null)
     items.push({
       label: "Delete…",
-      note: "With everything that grew from it. Asks first.",
+      apart: items.length > 0,
       danger: true,
       disabled: busy,
       onSelect: () => actions.deleteConcept(concept.id),
     });
   if (!items.length) return null;
   return (
-    <Menu label="More for this topic" className="topic-menu" items={items}>
+    <Menu label="More for this Concept" className="topic-menu" items={items}>
       <svg viewBox="0 0 16 16" aria-hidden="true">
         <circle cx="3" cy="8" r="1.5" />
         <circle cx="8" cy="8" r="1.5" />
@@ -1038,7 +1053,7 @@ function TextVersions({
   return (
     <div className="versions">
       <button
-        className="link"
+        className="button plain small"
         aria-expanded={showing}
         onClick={() => setShowing((s) => !s)}
       >
@@ -1062,7 +1077,7 @@ function TextVersions({
                 <em>Showing now</em>
               ) : !actions.canEdit ? null : (
                 <button
-                  className="link"
+                  className="button plain small"
                   disabled={busy}
                   onClick={() => actions.restore(concept.id, v.version)}
                 >
@@ -1448,9 +1463,10 @@ const Section = memo(function Section({
       </NoteContext.Provider>
       {((onOwnTopic && !arriving && (!ownersTopics || section.topic)) ||
         canMark) && (
-        <div className="section-tools">
+        <div className="section-tray">
           {onOwnTopic && !arriving && (!ownersTopics || section.topic) && (
             <button
+              className={section.topic ? "link" : undefined}
               disabled={busy && !section.topic}
               onClick={() => {
                 setNaming(!section.topic);
@@ -1470,31 +1486,31 @@ const Section = memo(function Section({
           )}
           {canMark && (
             <button
-              className="section-visibility"
               disabled={marking}
-              aria-label={
-                personal
-                  ? "Show section on public links"
-                  : "Hide section from public links"
-              }
               data-tip={
                 personal
-                  ? "Show section on public links: they, repository exports and agents can then read it."
-                  : "Hide section from public links: they, repository exports and agents without personal access leave it out."
+                  ? "Lets public links, repository exports and agents read this Section."
+                  : "Leaves this Section out of public links, repository exports, and agents without access to personal text."
               }
               onClick={() => void mark(personal ? "public" : "personal")}
             >
               <svg viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M1.5 8S4 3.8 8 3.8 14.5 8 14.5 8 12 12.2 8 12.2 1.5 8 1.5 8z" />
-                <circle cx="8" cy="8" r="1.9" />
-                {personal && <path d="M3 13.5L13 2.5" />}
+                <rect x="3.5" y="7" width="9" height="6.5" rx="1.5" />
+                <path
+                  d={
+                    personal
+                      ? "M5.5 7V4.5a2.5 2.5 0 0 1 4.8-1"
+                      : "M5.5 7V5a2.5 2.5 0 0 1 5 0v2"
+                  }
+                />
               </svg>
+              {personal ? "Make public" : "Make personal"}
             </button>
           )}
         </div>
       )}
       {markProblem && (
-        <p className="section-problem" role="alert">
+        <p className="notice problem" role="alert">
           {markProblem}
         </p>
       )}

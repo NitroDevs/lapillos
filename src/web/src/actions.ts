@@ -19,13 +19,17 @@ export interface CardPanel {
   tab: CardTab;
   /** The Asset just saved, to open on. */
   savedId?: string;
+  /** Opens on the whole journey’s Assets, not only this Concept’s. */
+  whole?: boolean;
+  /** A new number each time something outside the card opens it, so that Assets starts again where it was asked to. */
+  opened?: number;
 }
 
 export interface StoneActions {
   journeyId: string;
   /** Set when the journey is shown through its public link. */
   publicToken?: string;
-  /** The journey’s Assets. Empty through a public link, which looks them up only when they are asked for. */
+  /** The journey’s Assets, as far as the reader may see them. */
   assets: JourneyAsset[];
   /** Looks the Assets up again, once one has changed. */
   assetsChanged: () => void;
@@ -34,6 +38,8 @@ export interface StoneActions {
   /** The tab the open card is on, when not Read. */
   panel: CardPanel | null;
   showPanel: (conceptId: string, tab: CardTab) => void;
+  /** The journey is written from Sources, so a Concept without any may still gain some. */
+  usesSources: boolean;
   /** The card is as tall as the window. Missing on a small screen, where it is already. */
   tall?: boolean;
   toggleTall: () => void;

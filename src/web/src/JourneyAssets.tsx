@@ -1,5 +1,6 @@
 import { Diagram } from "./Diagram";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { StoneActionsContext } from "./actions";
 import {
   AssetInUse,
@@ -14,11 +15,30 @@ interface Props {
   concept: AssetUse;
   /** The Asset just saved, to open on. */
   savedId?: string;
+  /** Opens on the whole journey’s. */
+  whole?: boolean;
 }
 
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+const KIND = { Image: "Image", Document: "PDF", Diagram: "Diagram" };
+
+const isPdf = (file: File) =>
+  file.type === "application/pdf" || (!file.type && /\.pdf$/i.test(file.name));
+
+/** Why a file can’t be kept, as far as can be told before sending it. */
+const whyNot = (file: File) =>
+  isPdf(file)
+    ? file.size > 5 * 1024 * 1024
+      ? "Choose a PDF no larger than 5 MB."
+      : ""
+    : IMAGE_TYPES.includes(file.type)
+      ? ""
+      : "Choose a PDF or a JPEG, PNG, GIF or WebP image.";
+
 /** The Assets tab of a Concept’s card: those linked with it, and all of the journey’s. */
-export function JourneyAssets({ concept, savedId }: Props) {
+export function JourneyAssets({ concept, savedId, whole }: Props) {
   const {
+    open,
     journeyId,
     publicToken,
     allConcepts,
@@ -33,9 +53,13 @@ export function JourneyAssets({ concept, savedId }: Props) {
   );
   const root = useRef<HTMLDivElement>(null);
   const [items, setItems] = useState<JourneyAsset[]>();
-  const [all, setAll] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+  const [all, setAll] = useState(!!whole);
   const [selected, setSelected] = useState(savedId);
-  const [adding, setAdding] = useState(false);
+  /** The Asset saved just now, which says so. */
+  const [saved, setSaved] = useState(savedId);
+  /** The file chosen to be added, once it has been. */
+  const [file, setFile] = useState<File>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [deleting, setDeleting] = useState<AssetUse[]>();
@@ -60,15 +84,33 @@ export function JourneyAssets({ concept, savedId }: Props) {
   }, [api]);
 
   function show(id?: string) {
-    setError("");
-    setDeleting(undefined);
-    setMissing(false);
-    setSelected(id);
-    setAdding(false);
-    // What was chosen is gone from the page, and the focus with it.
+    const left = selected;
+    flushSync(() => {
+      setError("");
+      setDeleting(undefined);
+      setMissing(false);
+      setSelected(id);
+      setFile(undefined);
+    });
+    // What was chosen is gone from the page, and the focus with it. It goes to the heading, and back to the tile.
     const panel = root.current?.closest<HTMLElement>(".text");
-    panel?.scrollTo(0, 0);
-    panel?.focus({ preventScroll: true });
+    if (!panel) return;
+    const next = panel.querySelector<HTMLElement>(
+      id ? "h2" : `[data-asset="${left}"]`,
+    );
+    if (id) panel.scrollTo(0, 0);
+    (next ?? panel).focus({ preventScroll: !!id || !next });
+  }
+  function choose(chosen: File | undefined) {
+    // Closing the picker with nothing chosen changes nothing.
+    if (!chosen) return;
+    const problem = whyNot(chosen);
+    setError(problem);
+    setFile(problem ? undefined : chosen);
+  }
+  function askToDelete(uses: AssetUse[]) {
+    flushSync(() => setDeleting(uses));
+    root.current?.querySelector<HTMLElement>("[data-keep]")?.focus();
   }
   async function change(operation: () => Promise<JourneyAsset | undefined>) {
     setBusy(true);
@@ -115,95 +157,113 @@ export function JourneyAssets({ concept, savedId }: Props) {
       return undefined;
     });
   }
+  const addButton = canEdit && (
+    <button className="button small" onClick={() => picker.current!.click()}>
+      Add an image or PDF
+    </button>
+  );
   return (
     <div
       ref={root}
       className="journey-assets"
       onKeyDown={(e) => {
         // From an Asset, back to the list of them. From a field, or an enlarged Diagram, it does what it does there.
-        if (e.key !== "Escape" || !item || busy) return;
+        if (e.key !== "Escape" || !(item || file) || busy) return;
         if ((e.target as HTMLElement).closest("select, input, dialog")) return;
         e.nativeEvent.stopPropagation();
         e.stopPropagation();
         show();
       }}
     >
-      {(item || adding) && <h2>{item ? item.title : "Add an image or PDF"}</h2>}
-      {savedId && item?.id === savedId && (
-        <p role="status">Saved as an Asset</p>
+      {canEdit && (
+        <input
+          ref={picker}
+          type="file"
+          hidden
+          aria-label="Image or PDF"
+          accept={`${IMAGE_TYPES.join()},application/pdf,.pdf`}
+          onChange={(e) => {
+            choose(e.currentTarget.files?.[0]);
+            // So that the same file can be chosen again, once it has been put right.
+            e.currentTarget.value = "";
+          }}
+        />
       )}
-      {lockedBy && <p>{lockedBy} has locked this journey for editing.</p>}
+      {lockedBy && (
+        <p className="notice">
+          {lockedBy} has locked this journey for editing.
+        </p>
+      )}
       <fieldset disabled={busy}>
-        {(item || adding) && (
-          <button className="quiet" onClick={() => show()}>
-            ← Back to Assets
-          </button>
-        )}
-        {adding && canEdit ? (
+        {file && canEdit ? (
           <form
             className="asset-upload"
             onSubmit={(event) => {
               event.preventDefault();
-              const form = new FormData(event.currentTarget);
-              const file = form.get("file");
-              const title = form.get("title");
-              if (!(file instanceof File)) return;
+              const title = new FormData(event.currentTarget).get("title");
               void change(async () => {
-                const pdf =
-                  file.type === "application/pdf" ||
-                  (!file.type && /\.pdf$/i.test(file.name));
-                if (pdf && file.size > 5 * 1024 * 1024)
-                  throw new ConceptError("Choose a PDF no larger than 5 MB.");
-                if (
-                  !pdf &&
-                  ![
-                    "image/jpeg",
-                    "image/png",
-                    "image/gif",
-                    "image/webp",
-                  ].includes(file.type)
-                )
-                  throw new ConceptError(
-                    "Choose a PDF or a JPEG, PNG, GIF or WebP image.",
-                  );
-                return api.add(
-                  pdf ? file : await assetImage(file),
+                const added = await api.add(
+                  isPdf(file) ? file : await assetImage(file),
                   typeof title === "string" ? title : "",
                   concept.id,
                 );
+                setSaved(added.id);
+                return added;
               });
             }}
           >
-            <p>
-              Link an image or PDF to <strong>{concept.name}</strong>. Both
-              start personal and stay off public links.
+            <h2>Add to {concept.name}</h2>
+            <p className="asset-file">
+              {file.name}
+              <button
+                type="button"
+                className="button small"
+                onClick={() => picker.current!.click()}
+              >
+                Choose another…
+              </button>
             </p>
-            <label>
-              Image or PDF
+            <label className="field">
+              Title
               <input
-                name="file"
-                type="file"
-                accept="image/jpeg,image/png,image/gif,image/webp,application/pdf,.pdf"
-                required
+                key={file.name}
+                name="title"
+                maxLength={120}
+                defaultValue={file.name.replace(/\.[^.]+$/, "").slice(0, 120)}
+                autoFocus
               />
             </label>
             <small>
-              Images are saved as stills without photo metadata and resized if
-              large. PDFs up to 5 MB keep the original file, including metadata.
-              Uploading a PDF won’t send it to AI.
+              {isPdf(file)
+                ? "It starts personal. The original file is kept, including metadata. It isn’t sent to the AI unless you ask a question of it."
+                : "It starts personal. It is kept as a still, without the photo’s metadata."}
             </small>
-            <label>
-              Title (optional)
-              <input
-                name="title"
-                maxLength={120}
-                placeholder="Use the file name"
-              />
-            </label>
-            <button>Save as Asset</button>
+            <div className="asset-actions">
+              <button className="button primary">
+                {busy ? "Saving…" : "Save"}
+              </button>
+              <button type="button" className="button" onClick={() => show()}>
+                Cancel
+              </button>
+            </div>
           </form>
         ) : item ? (
           <>
+            <button
+              className="button plain small asset-back"
+              onClick={() => show()}
+            >
+              <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M9.5 3.5L5 8l4.5 4.5" />
+              </svg>
+              All Assets
+            </button>
+            {item.id === saved && (
+              <p className="notice good" role="status">
+                Saved as an Asset.
+              </p>
+            )}
+            <h2 tabIndex={-1}>{item.title}</h2>
             {item.kind === "Diagram" && item.text ? (
               <SavedDiagram
                 item={item}
@@ -211,14 +271,14 @@ export function JourneyAssets({ concept, savedId }: Props) {
                 isPublic={!!publicToken}
               />
             ) : item.fileMissing ? (
-              <p role="status">
+              <p className="notice" role="status">
                 This {item.kind === "Document" ? "PDF" : "image"}’s file is
                 missing from the server.
               </p>
             ) : item.kind === "Document" ? (
               <p>
                 <a href={item.url} target="_blank" rel="noreferrer">
-                  Open PDF in a new tab
+                  Open the PDF
                 </a>
                 {isOwner && canEdit && item.visibility === "personal" && (
                   <small>
@@ -229,7 +289,9 @@ export function JourneyAssets({ concept, savedId }: Props) {
                 )}
               </p>
             ) : missing ? (
-              <p role="alert">This image is unavailable.</p>
+              <p className="notice problem" role="alert">
+                This image is unavailable.
+              </p>
             ) : (
               <a href={item.url} target="_blank" rel="noreferrer">
                 <img
@@ -248,28 +310,36 @@ export function JourneyAssets({ concept, savedId }: Props) {
               </p>
             )}
             {deleting && canEdit ? (
-              <div role="alert">
+              <div className="confirm-here" role="alert">
                 <p>
-                  Delete “{item.title}” from this journey? This can’t be undone.
+                  <strong>Delete “{item.title}” for good?</strong>{" "}
+                  {deleting.length > 0 &&
+                    `It is used by ${deleting.map((c) => c.name).join(", ")}. `}
+                  This can’t be undone.
                 </p>
-                {deleting.length > 0 && (
-                  <p>Used by {deleting.map((c) => c.name).join(", ")}.</p>
-                )}
-                <button
-                  className="danger"
-                  onClick={() => remove(item.id, deleting)}
-                >
-                  Delete permanently
-                </button>
-                <button
-                  className="quiet"
-                  onClick={() => {
-                    setDeleting(undefined);
-                    setError("");
-                  }}
-                >
-                  Cancel
-                </button>
+                <div className="asset-actions">
+                  <button
+                    className="button destroy small"
+                    onClick={() => remove(item.id, deleting)}
+                  >
+                    Delete {KIND[item.kind]}
+                  </button>
+                  <button
+                    className="button small"
+                    data-keep
+                    onClick={() => {
+                      flushSync(() => {
+                        setDeleting(undefined);
+                        setError("");
+                      });
+                      root.current
+                        ?.querySelector<HTMLElement>("[data-delete]")
+                        ?.focus();
+                    }}
+                  >
+                    Keep it
+                  </button>
+                </div>
               </div>
             ) : (
               <>
@@ -277,25 +347,37 @@ export function JourneyAssets({ concept, savedId }: Props) {
                 {!item.concepts.length && (
                   <p>No links yet. This Asset stays in the journey.</p>
                 )}
-                {item.concepts.map((c) => (
-                  <div className="asset-row" key={c.id}>
-                    <span>{c.name}</span>
-                    {canEdit && (
-                      <button
-                        className="quiet"
-                        aria-label={`Unlink ${c.name}`}
-                        onClick={() =>
-                          void change(() => api.associate(item.id, c.id, false))
-                        }
-                      >
-                        Unlink
-                      </button>
-                    )}
-                  </div>
-                ))}
+                <ul className="rows">
+                  {item.concepts.map((c) => (
+                    <li key={c.id}>
+                      <span className="what">
+                        {c.id === concept.id ? (
+                          c.name
+                        ) : (
+                          <button className="link" onClick={() => open(c.id)}>
+                            {c.name}
+                          </button>
+                        )}
+                      </span>
+                      {canEdit && (
+                        <button
+                          className="button plain small"
+                          aria-label={`Unlink ${c.name}`}
+                          onClick={() =>
+                            void change(() =>
+                              api.associate(item.id, c.id, false),
+                            )
+                          }
+                        >
+                          Unlink
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
                 {canEdit && available.length > 0 && (
                   <form
-                    className="asset-row"
+                    className="asset-link field"
                     onSubmit={(event) => {
                       event.preventDefault();
                       const id = new FormData(event.currentTarget).get(
@@ -321,13 +403,14 @@ export function JourneyAssets({ concept, savedId }: Props) {
                         </option>
                       ))}
                     </select>
-                    <button>Link</button>
+                    <button className="button">Link</button>
                   </form>
                 )}
                 {canEdit && (
                   <div className="asset-actions">
                     {isOwner && (
                       <button
+                        className="button"
                         onClick={() =>
                           void change(() =>
                             api.visibility(
@@ -345,14 +428,11 @@ export function JourneyAssets({ concept, savedId }: Props) {
                       </button>
                     )}
                     <button
-                      className="quiet danger"
-                      onClick={() => setDeleting(item.concepts)}
+                      className="button plain danger"
+                      data-delete
+                      onClick={() => askToDelete(item.concepts)}
                     >
-                      {item.kind === "Diagram"
-                        ? "Delete diagram…"
-                        : item.kind === "Document"
-                          ? "Delete PDF…"
-                          : "Delete image…"}
+                      Delete…
                     </button>
                   </div>
                 )}
@@ -361,59 +441,88 @@ export function JourneyAssets({ concept, savedId }: Props) {
           </>
         ) : items && shown ? (
           <>
-            <div className="asset-tabs">
-              <button aria-pressed={!all} onClick={() => setAll(false)}>
-                {concept.name} ({linked?.length})
-              </button>
-              <button aria-pressed={all} onClick={() => setAll(true)}>
-                Whole journey ({items.length})
-              </button>
-            </div>
-            {shown.length === 0 ? (
-              <p>
-                {all
-                  ? "No Assets in this journey yet."
-                  : "No Assets linked to this Concept yet."}
-              </p>
+            {items.length > 0 && (
+              <div className="assets-head">
+                <div
+                  className="segments"
+                  role="group"
+                  aria-label="Which Assets"
+                >
+                  <button aria-pressed={!all} onClick={() => setAll(false)}>
+                    This Concept ({linked?.length})
+                  </button>
+                  <button aria-pressed={all} onClick={() => setAll(true)}>
+                    Whole journey ({items.length})
+                  </button>
+                </div>
+                {addButton}
+              </div>
+            )}
+            {items.length === 0 ? (
+              <div className="asset-none">
+                <p>
+                  No Assets here yet.
+                  {canEdit &&
+                    " Keep an image, a PDF, or a Diagram from the text or the Chat."}
+                </p>
+                {addButton}
+              </div>
+            ) : shown.length === 0 ? (
+              <div className="asset-none">
+                <p>
+                  Nothing is linked here yet. This journey keeps {items.length}.
+                </p>
+                <button className="button small" onClick={() => setAll(true)}>
+                  Show the whole journey
+                </button>
+              </div>
             ) : (
               <div className="asset-grid">
                 {shown.map((a) => (
-                  <button key={a.id} onClick={() => show(a.id)}>
-                    {a.fileMissing ? (
-                      <span className="asset-tile">
-                        {a.kind === "Document"
-                          ? "PDF missing"
-                          : "Image missing"}
-                      </span>
-                    ) : a.kind !== "Image" ? (
-                      <span className="asset-tile">
-                        {a.kind === "Document" ? "PDF" : "Diagram"}
-                      </span>
-                    ) : (
+                  <button
+                    key={a.id}
+                    data-asset={a.id}
+                    onClick={() => show(a.id)}
+                  >
+                    {a.kind === "Image" && !a.fileMissing ? (
                       <img loading="lazy" alt="" src={a.url} />
+                    ) : (
+                      <span className="asset-tile" aria-hidden="true">
+                        {KIND[a.kind]}
+                      </span>
                     )}
                     <span>{a.title}</span>
+                    <small>
+                      {[
+                        KIND[a.kind],
+                        a.fileMissing && "File missing",
+                        !publicToken && a.visibility === "personal"
+                          ? "Personal"
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </small>
                   </button>
                 ))}
               </div>
-            )}
-            {canEdit && (
-              <button
-                onClick={() => {
-                  setError("");
-                  setAdding(true);
-                }}
-              >
-                Add an image or PDF
-              </button>
             )}
           </>
         ) : (
           !error && <p role="status">Loading Assets…</p>
         )}
       </fieldset>
-      {busy && <p role="status">Saving…</p>}
-      {error && <p role="alert">{error}</p>}
+      {busy && (
+        // A button that was pressed to save says so itself.
+        <p className={file ? "unseen" : "asset-credit"} role="status">
+          Saving…
+        </p>
+      )}
+      {error && (
+        <p className="notice problem" role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

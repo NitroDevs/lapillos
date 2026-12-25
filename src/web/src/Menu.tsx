@@ -11,6 +11,8 @@ export interface MenuItem {
   title?: string;
   /** What to know before choosing it, shown under it. */
   note?: string;
+  /** Starts a new group, with a line above it. */
+  apart?: boolean;
   danger?: boolean;
   disabled?: boolean;
   /** Offered to admins only, as the server refuses it to readers. */
@@ -27,7 +29,10 @@ interface Props {
   children?: React.ReactNode;
 }
 
-/** Opens below its button, and closes on a choice, on Escape, or on a press anywhere else. */
+/**
+ * Opens below its button. Up, Down, Home and End go between its choices. A choice, Escape, or a press or the focus going
+ * anywhere else closes it.
+ */
 export function Menu({ label, className, items, onOpen, children }: Props) {
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
@@ -41,10 +46,29 @@ export function Menu({ label, className, items, onOpen, children }: Props) {
     };
     // Before the map hears it: Escape here closes the menu, and goes no further.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setOpen(false);
+        button.current?.focus();
+        return;
+      }
+      if (!menu.current?.contains(e.target as Node)) return;
+      const choices = [
+        ...menu.current.querySelectorAll<HTMLElement>(
+          "ul :is(a, button:not(:disabled))",
+        ),
+      ];
+      const at = choices.indexOf(e.target as HTMLElement);
+      const to = {
+        ArrowDown: at + 1,
+        ArrowUp: at < 0 ? choices.length - 1 : at - 1,
+        Home: 0,
+        End: choices.length - 1,
+      }[e.key];
+      if (to === undefined || !choices.length) return;
       e.stopPropagation();
-      setOpen(false);
-      button.current?.focus();
+      e.preventDefault();
+      choices[(to + choices.length) % choices.length].focus();
     };
     document.addEventListener("pointerdown", onPress, true);
     document.addEventListener("keydown", onKey, true);
@@ -55,9 +79,17 @@ export function Menu({ label, className, items, onOpen, children }: Props) {
   }, [open]);
 
   return (
-    <div className={className} ref={menu}>
+    <div
+      className={className}
+      ref={menu}
+      onBlur={(e) => {
+        const to = e.relatedTarget;
+        if (to && !e.currentTarget.contains(to)) setOpen(false);
+      }}
+    >
       <button
         ref={button}
+        className={children ? "icon-button" : undefined}
         aria-expanded={open}
         aria-controls={id}
         aria-label={children ? label : undefined}
@@ -71,7 +103,7 @@ export function Menu({ label, className, items, onOpen, children }: Props) {
       </button>
       <ul id={id} className="menu-list" hidden={!open} aria-label={label}>
         {items.map((item) => (
-          <li key={item.label}>
+          <li key={item.label} className={item.apart ? "apart" : undefined}>
             {item.href ? (
               <a
                 href={item.href}
@@ -98,6 +130,8 @@ export function Menu({ label, className, items, onOpen, children }: Props) {
                 disabled={item.disabled}
                 onClick={() => {
                   setOpen(false);
+                  // Hidden with the menu, it would drop the focus. What it opens may take it from there.
+                  button.current?.focus();
                   item.onSelect?.();
                 }}
               >

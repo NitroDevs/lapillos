@@ -165,15 +165,10 @@ test("what an agent writes is marked as its own, and the owner marks it personal
   await expect(card).toContainText("by Claude Code (claude-opus-5-5)");
 
   // The owner makes the personal part public.
-  await parts
-    .nth(1)
-    .getByRole("button", { name: "Show section on public links" })
-    .click();
+  await parts.nth(1).getByRole("button", { name: "Make public" }).click();
   await expect(parts.nth(1).locator(".personal-mark")).toHaveCount(0);
   await expect(
-    parts
-      .nth(1)
-      .getByRole("button", { name: "Hide section from public links" }),
+    parts.nth(1).getByRole("button", { name: "Make personal" }),
   ).toBeVisible();
 
   // And keeps one Passage of the other part personal, from its note.
@@ -182,11 +177,9 @@ test("what an agent writes is marked as its own, and the owner marks it personal
     .getByRole("button", { name: "Wikipedia passage 1" })
     .click();
   const note = page.getByRole("complementary", { name: "Wikipedia passage 1" });
-  await note.getByRole("button", { name: "Keep it personal" }).click();
+  await note.getByRole("button", { name: "Make personal" }).click();
   await expect(note).toContainText("Personal: a public link shows its title");
-  await expect(
-    note.getByRole("button", { name: "Make it public" }),
-  ).toBeVisible();
+  await expect(note.getByRole("button", { name: "Make public" })).toBeVisible();
 
   await request.delete(`/api/me/agent-tokens/${tokenId}`);
 });
@@ -562,11 +555,9 @@ test("a reader can save, revisit and unlink a Diagram without changing the Secti
   await assets.getByRole("button", { name: "Make public" }).click();
   await expect(assets.getByRole("alert")).toContainText("personal Section");
   await close.click();
-  await page
-    .getByRole("button", { name: "Show section on public links" })
-    .click();
+  await page.getByRole("button", { name: "Make public" }).click();
   await expect(
-    page.getByRole("button", { name: "Hide section from public links" }),
+    page.getByRole("button", { name: "Make personal" }),
   ).toBeVisible();
   await page.getByRole("tab", { name: /^Assets/ }).click();
   await assets.getByRole("button", { name: /Flowchart from/ }).click();
@@ -585,7 +576,7 @@ test("a reader can save, revisit and unlink a Diagram without changing the Secti
   );
   await expect(publicAssets).not.toContainText("Diagram author");
   await expect(
-    publicAssets.getByRole("button", { name: "Delete diagram…" }),
+    publicAssets.getByRole("button", { name: "Delete…" }),
   ).toHaveCount(0);
   await visitor.close();
   await assets.getByRole("button", { name: `Unlink ${name}` }).click();

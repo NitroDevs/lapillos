@@ -5,7 +5,7 @@ export const turnTo = (card: Locator, tab: "Read" | "Sources" | "Assets") =>
   card.getByRole("tab", { name: new RegExp(`^${tab}`) }).click();
 
 export const openTopicMenu = (card: Locator) =>
-  card.getByRole("button", { name: "More for this topic" }).click();
+  card.getByRole("button", { name: "More for this Concept" }).click();
 
 /** Chooses something from the open card's own menu. */
 export async function chooseInTopic(card: Locator, name: string) {

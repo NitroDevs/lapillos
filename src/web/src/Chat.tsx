@@ -322,7 +322,8 @@ export function ChatPanel({
           className="close"
           onClick={onClose}
           aria-label="Close the chat"
-          data-tip="Escape"
+          data-tip="Close the chat"
+          data-key="Esc"
         >
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path d="M3.5 3.5l9 9m0-9l-9 9" />

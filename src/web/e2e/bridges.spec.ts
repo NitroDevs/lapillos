@@ -189,7 +189,7 @@ test("Write the bridge explores each of its topics in turn, and the bar goes onc
   await expect(page.locator(".stone[data-bridge]")).toHaveCount(0);
   await page.locator(".stone", { hasText: name }).click();
   await expect(card(page).getByRole("status")).toHaveText("Reading");
-  await expect(card(page).locator(".text")).not.toBeEmpty();
+  await expect(card(page).locator(".text:not([hidden])")).not.toBeEmpty();
 
   // After a reload too.
   await page.reload();
@@ -210,7 +210,7 @@ test("a try that spends its cap asks once to think more, and one more try finds 
   // With no price set for the scripted model, the estimate is only the cap.
   await expect(
     topics(page).getByRole("button", { name: "Bridge it" }),
-  ).toHaveAttribute("title", /up to 10¢\.$/);
+  ).toHaveAttribute("data-tip", /up to 10¢\.$/);
   await topics(page).getByRole("button", { name: "Bridge it" }).click();
 
   const more = topics(page).getByRole("group", {

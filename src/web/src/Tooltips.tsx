@@ -8,8 +8,8 @@ const LINGER = 150;
 
 /**
  * One tooltip for the page, for whatever has a `data-tip`, in place of the browser's own, which are small, slow and never
- * shown for the keyboard. It shows on hover and on keyboard focus, over any dialog. Nothing may be said only in one, as
- * a touch screen shows none.
+ * shown for the keyboard. A `data-key` follows the words in a box of its own: the key that does the same. It shows on
+ * hover and on keyboard focus, over any dialog. Nothing may be said only in one, as a touch screen shows none.
  */
 export function Tooltips() {
   const box = useRef<HTMLDivElement>(null);
@@ -17,6 +17,7 @@ export function Tooltips() {
     const tip = box.current!;
     let target: HTMLElement | null = null;
     let timer = 0;
+    let lastKey = "";
 
     const hide = () => {
       clearTimeout(timer);
@@ -30,6 +31,11 @@ export function Tooltips() {
       if (!text || !on.isConnected) return;
       target = on;
       tip.textContent = text;
+      if (on.dataset.key) {
+        const key = document.createElement("kbd");
+        key.textContent = on.dataset.key;
+        tip.append(" ", key);
+      }
       // Again each time, so that it is above a dialog opened since.
       tip.showPopover();
       const at = on.getBoundingClientRect();
@@ -66,9 +72,12 @@ export function Tooltips() {
     const onFocus = (e: FocusEvent) => {
       hide();
       const on = tipped(e);
+      // Only as the reader goes from one thing to the next: not when a dialog opens or a menu closes on it.
+      if (!/^(Tab|Arrow|Home|End)/.test(lastKey)) return;
       if (on && on === e.target && on.matches(":focus-visible")) show(on);
     };
     const onKey = (e: KeyboardEvent) => {
+      lastKey = e.key;
       if (e.key === "Escape" || e.key === "Enter" || e.key === " ") hide();
     };
 

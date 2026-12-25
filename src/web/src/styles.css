@@ -3,15 +3,63 @@
   ember = Loading, blue = cross-link, stone tint = which main branch you are on.
 */
 :root {
+  /* What each is for: docs/design-language.md. */
   --library-width: 1400px;
   --ash: #ced2cb;
   --paper: #f8f9f5;
-  --basalt: #2b3230;
+  --quiet: #e6e9e2;
+  --quiet-hover: #d9dfd4;
+  --rule: #d5dad2;
   --ink: #252b29;
   --ink-soft: #4d5652;
+  --edge: #6d7671;
   --line: #8d9690;
-  --ember: #b8461b;
+  --basalt: #2b3230;
+  --basalt-raised: #444d4a;
+  --on-basalt: #f1f3ee;
+  --on-basalt-soft: #c9d0ca;
+  --link-on-basalt: #bcd3f2;
+  --danger-on-basalt: #f4c7b8;
   --link: #2c5590;
+  --link-soft: #e2e9f2;
+  --ember: #b8461b;
+  --ember-ink: #8f3412;
+  --danger: #a1341f;
+  --danger-soft: #f3e3da;
+  --ok: #27583a;
+  --found: #e8d9a8;
+  --text-s: 13px;
+  --text-m: 15px;
+  --text-l: 16px;
+  --text-read: 18px;
+  --title-s: 20px;
+  --title-m: 24px;
+  --title-l: 33px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --round-mark: 8px 9px 7px 8px;
+  --round-s: 11px 13px 10px 12px;
+  --round-m: 14px 16px 13px 15px;
+  --round-l: 20px 24px 18px 22px;
+  --round-xl: 26px 22px 28px 24px;
+  --round-panel: 30px 36px 28px 34px / 34px 28px 36px 30px;
+  --round-pill: 23px 21px 24px 20px;
+  --lift-1: 0 10px 18px -13px rgb(37 43 41 / 0.7);
+  --lift-2: 0 16px 34px -14px rgb(37 43 41 / 0.6);
+  --lift-3: 0 30px 60px -34px rgb(37 43 41 / 0.65);
+  --fast: 160ms;
+  --base: 240ms;
+  --slow: 420ms;
+  --z-tools: 5;
+  --z-side: 30;
+  --z-alert: 100;
+  --control: 44px;
+  --control-s: 36px;
   --sans: "Schibsted Grotesk Variable", system-ui, sans-serif;
   --serif: "Literata Variable", Georgia, serif;
   --settle: cubic-bezier(0.2, 0.75, 0.25, 1);
@@ -45,8 +93,236 @@ button:disabled {
   cursor: default;
 }
 :focus-visible {
-  outline: 3px solid var(--link);
-  outline-offset: 3px;
+  outline: 3px solid var(--basalt);
+  outline-offset: 2px;
+}
+
+/* ---- Patterns: docs/design-language.md ------------------------------------------------------- */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--control);
+  padding: 0 20px;
+  border-radius: var(--round-pill);
+  background: var(--quiet);
+  color: var(--ink);
+  font: 600 var(--text-m) / 1.2 var(--sans);
+  text-decoration: none;
+  transition: background var(--fast);
+}
+.button:hover {
+  background: var(--quiet-hover);
+}
+.button:is(.primary, [aria-pressed="true"]) {
+  background: var(--basalt);
+  color: var(--on-basalt);
+}
+.button:is(.primary, [aria-pressed="true"]):hover {
+  background: var(--basalt-raised);
+}
+.button.plain {
+  padding: 0 12px;
+  background: none;
+}
+.button.plain:hover {
+  background: var(--quiet);
+}
+.button.danger {
+  color: var(--danger);
+}
+.button.destroy {
+  background: var(--danger);
+  color: #fff;
+}
+.button.destroy:hover {
+  background: #86291a;
+}
+.button.small {
+  min-height: var(--control-s);
+  padding: 0 14px;
+}
+.button.small.plain {
+  padding: 0 12px;
+}
+.button:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.icon-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--control-s);
+  height: var(--control-s);
+  padding: 0;
+  border-radius: 50%;
+  color: var(--ink);
+  transition: background var(--fast);
+}
+.icon-button:is(:hover, [aria-expanded="true"]) {
+  background: var(--quiet);
+}
+.link {
+  padding: 0;
+  color: var(--link);
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.segments {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 15px;
+  background: var(--quiet);
+}
+.segments button {
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 12px;
+  font: 400 var(--text-m) / 1.2 var(--sans);
+  white-space: nowrap;
+}
+.segments button[aria-pressed="true"] {
+  background: var(--paper);
+  font-weight: 600;
+  box-shadow: var(--lift-1);
+}
+span.count {
+  display: inline-block;
+  min-width: 20px;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: var(--round-mark);
+  background: var(--quiet);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+span.mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink-soft);
+  font: 600 var(--text-s) / 1.3 var(--sans);
+}
+span.mark.filled {
+  padding: 1px 8px;
+  border-radius: var(--round-mark);
+  background: var(--quiet);
+  color: var(--ink);
+}
+.field {
+  display: grid;
+  gap: 6px;
+  font: 600 var(--text-m) / 1.4 var(--sans);
+}
+.field :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control);
+  padding: 0 14px;
+  border: 1.5px solid var(--edge);
+  border-radius: var(--round-m);
+  background: var(--paper);
+  color: var(--ink);
+  /* Smaller, and an iPhone zooms in when it is tapped. */
+  font: 400 var(--text-l) var(--sans);
+}
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rows > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--rule);
+}
+.rows > li:first-child {
+  border-top: 0;
+}
+/* In a Concept's card, whose text has lists of its own. */
+.text .rows {
+  margin: 0;
+  padding: 0;
+}
+.text .rows > li {
+  margin: 0;
+  padding: var(--space-2) 0;
+}
+.rows .what {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.notice {
+  margin: 0 0 var(--space-3);
+  padding: 12px var(--space-4);
+  border-radius: var(--round-m);
+  background: var(--quiet);
+  color: var(--ink);
+  font: 400 var(--text-m) / 1.45 var(--sans);
+}
+.notice.good {
+  background: var(--link-soft);
+}
+.notice.problem {
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-weight: 600;
+}
+/* Asks before something goes, in the place of what goes. */
+.confirm-here {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--round-m);
+  background: var(--danger-soft);
+  font: 400 var(--text-m) / 1.45 var(--sans);
+}
+.confirm-here .button:not(.destroy) {
+  background: var(--paper);
+}
+.dialog {
+  width: min(480px, 94vw);
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 28px 30px 26px;
+  border: 0;
+  border-radius: var(--round-xl);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--lift-3);
+}
+@media (pointer: coarse) {
+  .button.small,
+  .segments button {
+    min-height: var(--control);
+  }
+  .icon-button {
+    width: var(--control);
+    height: var(--control);
+  }
 }
 
 /* ---- Ground ---------------------------------------------------------------------------------- */
@@ -1000,6 +1276,13 @@ button:disabled {
 .stone[data-tone="0"] :is(.journey-mark, .asset-mark) {
   color: #a9c3e8;
 }
+/* Kept here, not a way to somewhere else, which is what blue is for. */
+.stone .asset-mark {
+  color: var(--ink-soft);
+}
+.stone[data-tone="0"] .asset-mark {
+  color: var(--on-basalt-soft);
+}
 :is(.journey-mark, .asset-mark) svg {
   width: 1.1em;
   fill: none;
@@ -1056,16 +1339,20 @@ button:disabled {
     opacity: 0;
   }
 }
+.card {
+  /* What everything in the card lines up on. */
+  --gutter: 54px;
+}
 .card > header {
   display: flex;
   align-items: baseline;
   gap: 16px;
-  padding: 34px 30px 14px 54px;
+  padding: 28px 24px 12px var(--gutter);
 }
 .card h1 {
   flex: 1;
   margin: 0;
-  font: 600 33px / 1.12 var(--serif);
+  font: 600 var(--title-l) / 1.12 var(--serif);
   letter-spacing: -0.018em;
   text-wrap: balance;
 }
@@ -1106,19 +1393,7 @@ button:disabled {
   align-self: flex-start;
   gap: 2px;
 }
-.card-tools > button:not(.close),
-.topic-menu > button {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border-radius: 50%;
-}
-.card-tools > button:hover,
-.topic-menu > button:is(:hover, [aria-expanded="true"]) {
-  background: #e6e9e2;
-}
+
 .topic-menu {
   position: relative;
   z-index: 4;
@@ -1128,7 +1403,8 @@ button:disabled {
   stroke: none;
 }
 .topic-menu .menu-list {
-  width: 290px;
+  width: 270px;
+  max-height: calc(var(--card-h) - 90px);
 }
 .menu-list button:disabled {
   opacity: 0.5;
@@ -1138,8 +1414,8 @@ button:disabled {
 .card-tabs {
   display: flex;
   gap: 4px;
-  margin: 0 54px;
-  border-bottom: 1.5px solid #dfe3da;
+  margin: 0 var(--gutter);
+  border-bottom: 1.5px solid var(--rule);
 }
 .card-tabs button {
   position: relative;
@@ -1152,7 +1428,7 @@ button:disabled {
   margin-left: -14px;
 }
 .card-tabs button:hover {
-  background: #eceee8;
+  background: var(--quiet);
 }
 .card-tabs button[aria-selected="true"] {
   color: var(--ink);
@@ -1165,20 +1441,10 @@ button:disabled {
   border-radius: 3px;
   background: var(--basalt);
 }
-.card-tabs .count {
-  display: inline-block;
-  min-width: 20px;
-  margin-left: 6px;
-  padding: 1px 6px;
-  border-radius: 9px;
-  background: #e1e5dc;
-  font-size: 12px;
-  text-align: center;
-}
 .card-panel {
   padding-top: 14px;
-  font: 400 16px / 1.5 var(--sans);
-  animation: appear 200ms;
+  font: 400 var(--text-l) / 1.5 var(--sans);
+  animation: appear var(--base);
 }
 .card-panel > .sources {
   margin-top: 0;
@@ -1192,13 +1458,22 @@ button:disabled {
   margin: 0;
   padding: 8px 13px 9px;
   border: 0;
-  border-radius: 13px 15px 12px 14px;
+  border-radius: var(--round-s);
   background: var(--basalt);
-  color: #f1f3ee;
-  font: 500 14.5px / 1.4 var(--sans);
+  color: var(--on-basalt);
+  font: 500 var(--text-m) / 1.4 var(--sans);
   text-align: left;
   overflow-wrap: anywhere;
-  box-shadow: 0 10px 24px -10px rgb(37 43 41 / 0.7);
+  box-shadow: var(--lift-2);
+}
+.tip kbd {
+  margin-left: 4px;
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  font: 600 12px var(--sans);
+  white-space: nowrap;
+  opacity: 0.85;
 }
 .tip:popover-open {
   animation: appear 120ms;
@@ -1211,13 +1486,20 @@ button:disabled {
 
 .card .close {
   align-self: flex-start;
-  width: 36px;
-  height: 36px;
+  width: var(--control-s);
+  height: var(--control-s);
   padding: 9px;
   border-radius: 50%;
 }
 .card .close:hover {
-  background: #e6e9e2;
+  background: var(--quiet);
+}
+@media (pointer: coarse) {
+  .card .close {
+    width: var(--control);
+    height: var(--control);
+    padding: 13px;
+  }
 }
 .close svg {
   display: block;
@@ -1228,20 +1510,14 @@ button:disabled {
 
 /* Set by the map when it has little room beside the card, which is then narrower: less of it goes to margins. */
 [data-narrow] {
+  .card {
+    --gutter: 34px;
+  }
   .card > header {
-    padding: 28px 20px 12px 34px;
+    padding-right: 18px;
   }
   .card h1 {
     font-size: 28px;
-  }
-  .text {
-    padding-inline: 34px;
-  }
-  .card-tabs {
-    margin-inline: 34px;
-  }
-  .asks {
-    padding-inline: 34px;
   }
 }
 
@@ -1252,18 +1528,14 @@ button:disabled {
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
-  padding: 4px 54px 26px;
+  padding: 14px var(--gutter) 26px;
   outline: 0;
-  font: 400 18px / 1.62 var(--serif);
+  font: 400 var(--text-read) / 1.62 var(--serif);
   font-optical-sizing: auto;
   scrollbar-width: thin;
   scrollbar-color: #b9c0b9 transparent;
-  mask-image: linear-gradient(
-    transparent,
-    #000 14px,
-    #000 calc(100% - 26px),
-    transparent
-  );
+  /* Only at the foot: at the top it would dissolve the words under the tabs. */
+  mask-image: linear-gradient(#000 calc(100% - 26px), transparent);
 }
 .text p,
 .text ul,
@@ -1551,11 +1823,7 @@ button:disabled {
   font-size: 15.5px;
   line-height: 1.5;
 }
-.sources h2 {
-  margin: 0 0 8px;
-  font-size: 17px;
-  font-weight: 680;
-}
+
 .text .sources > ul {
   margin: 0;
   padding: 0;
@@ -1674,14 +1942,12 @@ figure.picture img {
     margin: 6px 0 16px;
   }
 }
-.source,
-.written {
-  margin: 18px 0 0 !important;
-  font-size: 13px;
-  color: #626b66;
-}
-.written {
-  margin-top: 4px !important;
+.text .provenance {
+  margin: 22px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+  color: var(--ink-soft);
+  font: 400 var(--text-s) / 1.45 var(--sans);
 }
 
 .failure {
@@ -1716,7 +1982,10 @@ figure.picture img {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  padding: 12px 54px 24px;
+  padding: 12px var(--gutter) 24px;
+}
+.asks[hidden] {
+  display: none;
 }
 .asks > .capped {
   flex: 1 1 100%;
@@ -1732,7 +2001,7 @@ figure.picture img {
   width: 100%;
   height: 44px;
   padding: 0 48px 0 18px;
-  border: 1.5px solid #a9b2ab;
+  border: 1.5px solid var(--edge);
   border-radius: 21px 24px 20px 23px;
   background: none;
   color: var(--ink);
@@ -1740,7 +2009,7 @@ figure.picture img {
   font: 400 16px var(--sans);
 }
 .question input::placeholder {
-  color: #626b66;
+  color: var(--ink-soft);
 }
 .question input:focus {
   border-color: var(--basalt);
@@ -1773,39 +2042,44 @@ figure.picture img {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-/* What can be done with one Section, quiet beside its text. */
-.section-tools {
+/* What can be done with one Section, under it. It keeps quiet until the reader is in that Section, so that a long text
+   doesn't read as a list of buttons. Each button's own padding is outside the text's edge, its words on it. */
+.section-tray {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin: -4px 0 22px;
+  gap: 4px;
+  margin: -8px 0 20px -10px;
 }
-.section-tools button {
+.section-tray button {
   display: inline-flex;
   align-items: center;
   gap: 7px;
   min-height: 32px;
-  padding: 4px 13px 4px 10px;
+  padding: 4px 11px 4px 10px;
   border-radius: 16px 17px 15px 16px;
-  background: #eceee8;
   color: var(--ink-soft);
-  font: 600 13.5px / 1.3 var(--sans);
+  font: 600 var(--text-s) / 1.3 var(--sans);
   text-align: left;
-  transition: background 160ms;
+  transition:
+    background var(--fast),
+    color var(--fast);
 }
-.section-tools button:not(:disabled):hover {
-  background: #dce2d8;
+.text section:is(:hover, :focus-within) .section-tray button {
+  background: var(--quiet);
+}
+.text section .section-tray button:not(:disabled):hover {
+  background: var(--quiet-hover);
   color: var(--ink);
 }
-.section-tools button:disabled {
-  color: #626b66;
+.section-tray button:disabled {
+  opacity: 0.6;
 }
-.section-tools .section-visibility {
-  width: 36px;
-  padding: 0;
-  justify-content: center;
+/* It goes there, where the others do something here. */
+.text section .section-tray button.link {
+  background: none;
+  color: var(--link);
 }
-.section-tools svg,
+.section-tray svg,
 .card-tools svg {
   flex: none;
   width: 16px;
@@ -1817,11 +2091,13 @@ figure.picture img {
   stroke-linejoin: round;
 }
 @media (pointer: coarse) {
-  .section-tools button {
-    min-height: 40px;
+  .section-tray {
+    gap: 8px;
+    margin: 0 0 22px;
   }
-  .section-tools .section-visibility {
-    width: 44px;
+  .section-tray button {
+    min-height: var(--control);
+    background: var(--quiet);
   }
 }
 /* Below the selected words, starting near where they end, and always within the text. */
@@ -3041,17 +3317,15 @@ figure.picture img {
   .replay strong {
     min-height: 2.6em;
   }
+  .card {
+    --gutter: 22px;
+  }
   .card > header {
     gap: 10px;
-    padding: 20px 10px 10px 22px;
+    padding: 20px 10px 6px var(--gutter);
   }
   .card h1 {
-    font-size: 27px;
-  }
-  /* Only worth its room while something is happening. */
-  .stone[data-status="Reading"] .status {
-    position: absolute;
-    opacity: 0;
+    font-size: var(--title-m);
   }
   .card .close {
     width: 44px;
@@ -3060,11 +3334,7 @@ figure.picture img {
     padding: 13px;
   }
   .text {
-    padding-inline: 22px;
     scrollbar-gutter: auto;
-  }
-  .card-tabs {
-    margin-inline: 22px;
   }
   .card-tabs button {
     min-height: 44px;
@@ -3079,11 +3349,13 @@ figure.picture img {
     overflow-x: auto;
   }
   .asks {
-    padding: 10px 22px 18px;
+    gap: 8px;
+    padding-block: 10px 18px;
   }
+  /* Each as wide as its words, so that the three stay on one line. */
   .asks > button {
-    flex: 1;
-    padding: 0 10px;
+    flex: 1 1 auto;
+    padding: 0 8px;
   }
   .title-from-afar {
     font-size: 40px;
@@ -3156,6 +3428,7 @@ figure.picture img {
   }
   .stone:not([data-open]),
   .stone + .for-later,
+  .stone ~ .drop-topic,
   .connections,
   .link-label {
     visibility: hidden;
@@ -3316,11 +3589,16 @@ figure.picture img {
   text-align: left;
   text-decoration: none;
 }
-:is(.masthead, .card) .menu-list li :is(a, button):hover {
-  background: var(--ash);
+:is(.masthead, .card) .menu-list li :is(a, button):is(:hover, :focus-visible) {
+  background: var(--quiet);
 }
 :is(.masthead, .card) .menu-list li .danger {
-  color: var(--ember);
+  color: var(--danger);
+}
+.menu-list li.apart {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--rule);
 }
 :is(.masthead, .card) .menu-list li small {
   display: block;
@@ -3489,9 +3767,13 @@ figure.picture img {
   color: var(--ink);
 }
 .versions {
-  margin-top: 10px;
-  font-size: 13px;
-  color: #626b66;
+  margin-top: 6px;
+  font-size: var(--text-s);
+  color: var(--ink-soft);
+}
+/* Its words line up with the text above, its padding outside. */
+.versions > .button {
+  margin-left: -12px;
 }
 .versions p {
   margin: 0 !important;
@@ -3499,28 +3781,22 @@ figure.picture img {
 .left-out .link {
   padding: 0;
 }
-.versions .link,
 .left-out .link {
-  color: var(--link);
   font: inherit;
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
-.versions .link:disabled {
-  color: #8d9690;
-  text-decoration: none;
-}
-.versions ol {
+.text .versions ol {
   margin: 8px 0 0;
   padding: 0;
   list-style: none;
 }
-.versions li {
+.text .versions li {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
+  margin: 0;
   padding: 6px 0;
-  border-top: 1px solid rgb(141 150 144 / 0.3);
+  border-top: 1px solid var(--rule);
 }
 .versions em {
   font-style: normal;
@@ -4478,9 +4754,6 @@ figure.picture img {
 }
 
 /* Deleting. */
-.versions .link.danger {
-  color: var(--ember);
-}
 /* On the edge of a Related Topic, at the end away from the card, for its journey's owner. */
 .stone ~ .drop-topic {
   scale: clamp(0, (var(--zoom) - 0.7) * 40, 1);
@@ -4519,7 +4792,7 @@ figure.picture img {
 }
 
 /* Sound, film and documents, under the picture. */
-.media {
+.text .media {
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -5153,15 +5426,11 @@ figure.picture img {
   display: inline-flex;
   align-items: center;
   padding: 1px 8px;
-  border-radius: 9px 10px 8px 10px;
-  background: var(--ash);
+  border-radius: var(--round-mark);
+  background: var(--quiet);
+  color: var(--ink);
 }
-.section-problem {
-  margin: -10px 0 18px;
-  color: var(--ember);
-  font-size: 14.5px;
-  font-weight: 600;
-}
+
 .note-visibility {
   display: flex;
   flex-wrap: wrap;
@@ -5665,30 +5934,21 @@ i.key-line.tree-cross {
 /* Journey Assets, shared across the Concepts of one journey. */
 .journey-assets {
   overflow-wrap: anywhere;
-  font-size: 16px;
+  font-size: var(--text-l);
   line-height: 1.45;
 }
 .journey-assets h2 {
   margin: 0 0 12px;
-  font: 500 24px / 1.2 var(--serif);
+  font: 500 var(--title-m) / 1.2 var(--serif);
 }
-.journey-assets [role="alert"] {
-  color: var(--ember);
-  font-weight: 600;
+.journey-assets p {
+  margin: 0 0 12px;
 }
-.journey-assets button {
-  padding: 0 18px;
-  border-radius: 21px 19px 22px 20px;
-  background: var(--basalt);
-  color: var(--paper);
-  font-weight: 600;
+.journey-assets > .notice {
+  margin-top: 12px;
 }
-.journey-assets button.quiet {
-  background: #e6e9e2;
-  color: var(--ink);
-}
-.journey-assets button:disabled {
-  opacity: 0.5;
+.confirm-here p {
+  margin: 0;
 }
 .journey-assets fieldset {
   min-width: 0;
@@ -5697,120 +5957,92 @@ i.key-line.tree-cross {
   border: 0;
 }
 .journey-assets h3 {
-  font: 600 17px var(--serif);
-  margin: 18px 0 8px;
+  margin: 20px 0 4px;
+  font: 600 var(--text-l) / 1.3 var(--sans);
 }
-.journey-assets button {
-  margin: 0;
-  height: auto;
-  min-height: 40px;
+.asset-back {
+  margin: 0 0 10px -12px;
 }
-.asset-tabs,
-.asset-actions,
-.asset-row {
+.assets-head,
+.asset-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+.assets-head {
   justify-content: space-between;
-}
-.asset-tabs,
-.asset-actions {
-  flex-wrap: wrap;
-}
-.asset-tabs {
-  justify-content: flex-start;
   margin-bottom: 18px;
-}
-.asset-tabs button {
-  padding: 8px 14px;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-.asset-tabs [aria-pressed="false"] {
-  background: transparent;
-  color: var(--ink);
-  border: 1px solid var(--ash);
 }
 .asset-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(148px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr));
   gap: 16px;
-  margin: 0 0 20px;
 }
 .asset-grid button {
-  padding: 0;
-  background: none;
-  color: var(--ink);
-  text-align: left;
   align-self: start;
-  border-radius: 12px;
+  padding: 0;
+  border-radius: var(--round-m);
+  text-align: left;
+  font: 600 var(--text-m) / 1.35 var(--sans);
 }
 .asset-grid img {
   display: block;
   width: 100%;
   aspect-ratio: 4/3;
   object-fit: contain;
-  background: #e6e9e2;
-  border-radius: 12px;
-  margin-bottom: 6px;
+  background: var(--quiet);
+  border-radius: var(--round-m);
+  margin-bottom: 8px;
+  transition: background var(--fast);
 }
-.asset-grid button:hover span {
-  text-decoration: underline;
+.asset-grid button:hover :is(img, .asset-tile) {
+  background: var(--quiet-hover);
+}
+.asset-grid small {
+  display: block;
+  color: var(--ink-soft);
+  font-size: var(--text-s);
+  font-weight: 400;
 }
 .asset-upload {
   display: grid;
   gap: 14px;
-  justify-items: start;
 }
-.asset-upload label {
-  display: grid;
-  gap: 6px;
-  width: 100%;
-  min-width: 0;
-  font-weight: 600;
+.asset-upload :is(h2, p) {
+  margin: 0;
+}
+.asset-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 .asset-upload small,
 .asset-credit {
   color: var(--ink-soft);
-  font-size: 14px;
-}
-.journey-assets input,
-.asset-row select {
-  min-width: 0;
-  width: 100%;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  font: 400 16px var(--sans);
-  color: var(--ink);
-  background: var(--paper);
+  font-size: var(--text-s);
 }
 .asset-preview {
   display: block;
   width: 100%;
   max-height: 40dvh;
   object-fit: contain;
-  border-radius: 12px;
-  margin-top: 12px;
-  background: #e6e9e2;
+  border-radius: var(--round-m);
+  margin-bottom: 12px;
+  background: var(--quiet);
 }
-.asset-row button {
-  flex-shrink: 0;
+.asset-link {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
 }
-.asset-row {
-  padding: 6px 0;
-  border-top: 1px solid var(--ash);
+.asset-link .button {
+  flex: none;
 }
-.asset-actions {
-  margin-top: 16px;
-}
-.journey-assets button.danger {
-  color: #9b3520;
-  background: transparent;
-}
-.journey-assets button.quiet:hover,
-.journey-assets button.danger:hover {
-  background: #e6e9e2;
+.journey-assets fieldset > .asset-actions {
+  margin-top: 20px;
 }
 
 .person-overview {
@@ -5886,10 +6118,12 @@ i.key-line.tree-cross {
   display: grid;
   place-items: center;
   aspect-ratio: 4/3;
-  margin-bottom: 6px;
-  border-radius: 12px;
-  background: #d6e9e8;
+  margin-bottom: 8px;
+  border-radius: var(--round-m);
+  background: var(--quiet);
+  color: var(--ink-soft);
   font: 600 1rem var(--serif);
+  transition: background var(--fast);
 }
 .asset-mermaid {
   overflow: auto;

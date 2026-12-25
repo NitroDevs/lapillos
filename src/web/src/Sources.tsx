@@ -213,7 +213,7 @@ export function CitationNote({
                   );
                 }}
               >
-                {personal ? "Make it public" : "Keep it personal"}
+                {personal ? "Make public" : "Make personal"}
               </button>
             </>
           )}
@@ -250,7 +250,6 @@ export function SourceList({
     );
   return (
     <section className="sources" aria-label="Sources">
-      <h2>Sources</h2>
       <ul>
         {articles.map((article) => (
           <li key={article.key}>
@@ -324,7 +323,7 @@ export function SourceList({
                 )}
                 <div className="next">
                   <button onClick={() => onShowInText(numbers[0])}>
-                    Show where it is cited
+                    Show in the text
                   </button>
                   {safeLink(passage.revisionUrl) && (
                     <a
