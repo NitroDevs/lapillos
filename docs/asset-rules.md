@@ -18,6 +18,19 @@ An Asset starts personal. Only the journey's owner can make it public, in the ap
 Seeing a personal Asset isn't permission to take it along. A Person whom a journey is shared with sees its personal
 Assets in the app, but no export of theirs holds them.
 
+### Text written from a PDF
+
+A question can be answered [from a PDF](using-the-app.md#citing-a-pdf). The answer is a Section, not an Asset, with rules of
+its own:
+
+| | Until the owner makes the answer public | Once it is public |
+| --- | --- | --- |
+| Anyone who may open the journey in the app | The answer, and what it cites with its page | The same |
+| An agent whose token includes personal text | The same | The same |
+| A public link, an agent whose token doesn't, and an export that isn't the owner's, is for a repository or leaves out personal text | Nothing | The answer. Its citations say "A PDF kept with this journey", not which PDF, page or words |
+
+Making the PDF itself public changes none of this.
+
 ## Which export holds it
 
 | Export | In the app | Through MCP | Assets it holds | Images and PDFs |

@@ -53,7 +53,7 @@ public sealed class ServerRestart(IHostApplicationLifetime lifetime, BackgroundW
 }
 
 /// <summary>
-/// Puts a backup back from the running app (ADR 0026). The backup is unpacked, checked and upgraded in a folder beside the
+/// Puts a backup back from the running app (ADR 0027). The backup is unpacked, checked and upgraded in a folder beside the
 /// database, which goes on being used. Once an admin confirms, the folder is named ready and the server starts again, which
 /// moves the backup into place before anything opens the database. What it replaces is kept beside it.
 /// </summary>

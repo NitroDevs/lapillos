@@ -14,7 +14,7 @@ using Microsoft.Extensions.Logging;
 namespace Lapillos.Tests;
 
 /// <summary>
-/// Putting a backup back from the running app (ADR 0026): it is checked first and changes nothing, and once it is confirmed
+/// Putting a backup back from the running app (ADR 0027): it is checked first and changes nothing, and once it is confirmed
 /// the server starts again in the same process with the backup in the database's place.
 /// </summary>
 public sealed class DatabaseRestoreTests : IAsyncDisposable

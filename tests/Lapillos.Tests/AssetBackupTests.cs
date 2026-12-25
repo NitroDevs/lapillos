@@ -157,6 +157,35 @@ public sealed class AssetBackupTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Files_are_kept_and_counted_while_others_go()
+    {
+        // As when a backup ends, and the deletes it held back go while a reader adds an image.
+        var store = new AssetStore(Path.Combine(work, "busy"));
+        var journey = Guid.CreateVersion7();
+        byte[] bytes = new byte[10];
+        using var ending = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        await Task.WhenAll(Task.Run(ChangeAsync), Task.Run(ChangeAsync), Task.Run(() =>
+        {
+            while (!ending.IsCancellationRequested)
+            {
+                Assert.True(store.UsedBytes() >= 0);
+            }
+        }));
+        Assert.Equal(0, store.UsedBytes());
+
+        async Task ChangeAsync()
+        {
+            while (!ending.IsCancellationRequested)
+            {
+                var id = Guid.CreateVersion7();
+                await store.SaveAsync(journey, id, bytes, CancellationToken.None);
+                Assert.True(store.Has(journey, id, bytes.Length));
+                store.Delete(journey, id);
+            }
+        }
+    }
+
+    [Fact]
     public async Task A_file_goes_in_the_bucket_once_however_many_copies_need_it()
     {
         var app = await StartAsync("data", bucket: true);

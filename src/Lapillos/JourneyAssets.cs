@@ -659,7 +659,6 @@ public sealed class AssetStore(string folder, long totalBytes = AssetSettings.De
     public async Task SaveAsync(Guid journeyId, Guid assetId, byte[] bytes, CancellationToken ct)
     {
         string path = PathOf(journeyId, assetId);
-        MakeFolderOf(path);
         string temporary = path + ".saving";
         var options = new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write, Share = FileShare.None };
         if (!OperatingSystem.IsWindows())
@@ -669,7 +668,7 @@ public sealed class AssetStore(string folder, long totalBytes = AssetSettings.De
 
         try
         {
-            await using (var file = new FileStream(temporary, options))
+            await using (var file = Begin(Path.GetDirectoryName(path)!, temporary, options))
             {
                 await file.WriteAsync(bytes, ct);
             }
@@ -690,13 +689,15 @@ public sealed class AssetStore(string folder, long totalBytes = AssetSettings.De
     public void Take(string from, Guid journeyId, Guid assetId)
     {
         string path = PathOf(journeyId, assetId);
-        MakeFolderOf(path);
-        File.Move(from, path, overwrite: true);
+        lock (holding)
+        {
+            MakeFolder(Path.GetDirectoryName(path)!);
+            File.Move(from, path, overwrite: true);
+        }
     }
 
-    private void MakeFolderOf(string path)
+    private void MakeFolder(string journeyFolder)
     {
-        string journeyFolder = Path.GetDirectoryName(path)!;
         if (OperatingSystem.IsWindows())
         {
             Directory.CreateDirectory(journeyFolder);
@@ -705,6 +706,19 @@ public sealed class AssetStore(string folder, long totalBytes = AssetSettings.De
         {
             Directory.CreateDirectory(Folder, OwnerOnly);
             Directory.CreateDirectory(journeyFolder, OwnerOnly);
+        }
+    }
+
+    /// <summary>
+    /// Makes a journey's folder and the first file in it as one, so that the folder isn't deleted for being empty in
+    /// between, as when the journey's last file goes just then.
+    /// </summary>
+    private FileStream Begin(string journeyFolder, string file, FileStreamOptions options)
+    {
+        lock (holding)
+        {
+            MakeFolder(journeyFolder);
+            return new FileStream(file, options);
         }
     }
 
@@ -726,12 +740,28 @@ public sealed class AssetStore(string folder, long totalBytes = AssetSettings.De
     /// What every file in the folder takes, whether or not a row still points at it. A backup's, which nobody has put back
     /// yet, don't count.
     /// </summary>
-    public long UsedBytes() =>
-        Directory.Exists(Folder)
+    public long UsedBytes()
+    {
+        string unpacked = Path.GetFullPath(Unpacked) + Path.DirectorySeparatorChar;
+        return Directory.Exists(Folder)
             ? new DirectoryInfo(Folder).EnumerateFiles("*", SearchOption.AllDirectories)
-                .Where(f => !f.FullName.StartsWith(Path.GetFullPath(Unpacked) + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-                .Sum(f => f.Length)
+                .Where(f => !f.FullName.StartsWith(unpacked, StringComparison.Ordinal))
+                .Sum(LengthOf)
             : 0;
+
+        // One may go while they are counted, as when a backup ends and lets go of the deletes it held back.
+        static long LengthOf(FileInfo file)
+        {
+            try
+            {
+                return file.Length;
+            }
+            catch (FileNotFoundException)
+            {
+                return 0;
+            }
+        }
+    }
 
     /// <summary>The whole file, or nothing when it isn't there.</summary>
     public async Task<byte[]?> ReadAsync(Guid journeyId, Guid assetId, CancellationToken ct)

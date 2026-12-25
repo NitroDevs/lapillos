@@ -129,7 +129,7 @@ then put a backup back from the new one. When Lapillos doesn't start at all, use
 | `POST /api/admin/database/restore/replaced` | Checks one of those, given its `name`, as above |
 | `POST /api/admin/database/restore/{id}` | Puts back the one checked last. `202`, and the server starts again. `GET /api/database` then has the `id` under `restored`, with `done` `false` if it couldn't be put in place |
 
-They are for admins only. The reasons are in [ADR 0026](adr/0026-putting-a-backup-back-from-the-app.md).
+They are for admins only. The reasons are in [ADR 0027](adr/0027-putting-a-backup-back-from-the-app.md).
 
 ## Putting a copy back on the disk
 
