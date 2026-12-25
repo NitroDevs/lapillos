@@ -56,6 +56,29 @@ public record ChatJourneyView(JourneyLinkView Link, bool Started);
 public static class JourneyLinks
 {
     /// <summary>
+    /// The journeys these were started from, and those started from them, by these journeys' ids, where the Person may read
+    /// the journey at the other end. They may read these. Asked for all at once, for the Library.
+    /// </summary>
+    public static async Task<(IReadOnlyDictionary<Guid, JourneyName> From, ILookup<Guid, JourneyName> To)> OfAsync(
+        LapillosDb db, IReadOnlyList<Guid> journeyIds, Guid personId, CancellationToken ct)
+    {
+        var readable = db.Journeys.ReadableBy(personId).Select(j => j.Id);
+        var links = await db.JourneyLinks.AsNoTracking()
+            .Where(l => (journeyIds.Contains(l.ToJourneyId) && readable.Contains(l.FromJourneyId))
+                || (journeyIds.Contains(l.FromJourneyId) && readable.Contains(l.ToJourneyId)))
+            .OrderBy(l => l.Id)
+            .Select(l => new { l.FromJourneyId, l.ToJourneyId })
+            .ToListAsync(ct);
+        Guid[] ends = [.. links.SelectMany(l => new[] { l.FromJourneyId, l.ToJourneyId }).Distinct()];
+        var names = await db.Set<Concept>()
+            .Where(c => ends.Contains(EF.Property<Guid>(c, "JourneyId")) && EF.Property<int?>(c, "ParentId") == null)
+            .Select(c => new JourneyName(EF.Property<Guid>(c, "JourneyId"), c.Name))
+            .ToDictionaryAsync(n => n.Id, ct);
+        return (links.ToDictionary(l => l.ToJourneyId, l => names[l.FromJourneyId]),
+            links.ToLookup(l => l.FromJourneyId, l => names[l.ToJourneyId]));
+    }
+
+    /// <summary>
     /// The links to and from a journey, where the Person may read the journey at the other end. Empty when there are none.
     /// </summary>
     public static async Task<IReadOnlyList<JourneyLinkView>> ViewAsync(LapillosDb db, Guid journeyId, Guid personId, CancellationToken ct)

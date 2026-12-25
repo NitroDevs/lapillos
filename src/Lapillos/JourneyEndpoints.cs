@@ -430,7 +430,7 @@ public static class JourneyEndpoints
             Enum.TryParse(whose ?? nameof(Whose.Mine), ignoreCase: true, out Whose which) && Enum.IsDefined(which)
                 ? Results.Json(await JourneyLibrary.FindAsync(
                     db, me.Id, DateTime.UtcNow, subject, age, sort ?? JourneySort.Latest, skip ?? 0, take ?? JourneyLibrary.MaxTake, ct,
-                    which, archived), Json)
+                    which, archived, links: true), Json)
                 : SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.WhoseInvalid, "Ask for whose=mine or whose=shared."));
 
         journeys.MapGet("{id:guid}", async (

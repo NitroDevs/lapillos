@@ -1,6 +1,6 @@
 import { PersonOverview } from "./PersonOverview";
 import { useEffect, useRef, useState } from "react";
-import { addressOf } from "./address";
+import { addressOf, follow } from "./address";
 import {
   archiveJourney,
   ConceptError,
@@ -15,6 +15,7 @@ import {
   type Whose,
 } from "./ai";
 import { DeleteJourney } from "./DeleteJourney";
+import { Shelves } from "./JourneyShelf";
 import { Masthead } from "./Masthead";
 import { Costs } from "./Costs";
 import { Overview } from "./Overview";
@@ -22,11 +23,13 @@ import { Models } from "./Models";
 import {
   AGES,
   ago,
-  byPeriod,
   conceptCount,
+  keepLayout,
+  keptLayout,
   SORTS,
   SUBJECTS,
   WHOLE_LIBRARY,
+  type LibraryLayout,
   type LibraryView,
 } from "./shelf";
 import { excerptParts } from "./search";
@@ -75,6 +78,7 @@ export function Library({
       setBringBackError(messageOf(error));
     }
   };
+  const [layout, setLayout] = useState(keptLayout);
   const [importing, setImporting] = useState(false);
   const [choosingModel, setChoosingModel] = useState(false);
   const [personOverview, setPersonOverview] = useState(false);
@@ -268,6 +272,27 @@ export function Library({
               onChange={(sort) => change({ sort: sort ?? "Latest" })}
             />
           )}
+          {!searching && (
+            <div className="layouts" role="group" aria-label="Show as">
+              {(
+                [
+                  ["cards", "Cards"],
+                  ["list", "List"],
+                ] as [LibraryLayout, string][]
+              ).map(([which, label]) => (
+                <button
+                  key={which}
+                  aria-pressed={layout === which}
+                  onClick={() => {
+                    setLayout(which);
+                    keepLayout(which);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         {problem && <p role="alert">{problem}</p>}
 
@@ -283,7 +308,9 @@ export function Library({
           : page && (
               <Shelves
                 view={view}
+                layout={layout}
                 journeys={page.journeys}
+                onSort={(sort) => change({ sort })}
                 onOpen={onOpen}
                 onDelete={setDeleting}
                 onOverview={setOverviewOf}
@@ -382,137 +409,6 @@ function Choice<K extends string>({
       </select>
     </label>
   );
-}
-
-interface ShelvesProps {
-  view: LibraryView;
-  journeys: JourneySummary[];
-  onOpen: (journeyId: string) => void;
-  onDelete: (journey: JourneySummary) => void;
-  onOverview: (journey: JourneySummary) => void;
-  /** Puts an archived journey in the main list again. */
-  onBringBack: (journey: JourneySummary) => void;
-}
-
-/** Journeys in order, under the stretch of time they belong to when the order is by date. */
-function Shelves({
-  view,
-  journeys,
-  onOpen,
-  onDelete,
-  onOverview,
-  onBringBack,
-}: ShelvesProps) {
-  if (journeys.length === 0) {
-    return (
-      <p>
-        {view.subject || view.age
-          ? "No journeys here."
-          : view.archived
-            ? "No archived journeys."
-            : view.whose === "shared"
-              ? "Nobody has shared a journey yet. Shared ones are listed here."
-              : "No journeys yet. Start one, and it is kept here."}
-      </p>
-    );
-  }
-  const dated = view.sort === "Latest" || view.sort === "Oldest";
-  const groups = dated
-    ? byPeriod(journeys, new Date())
-    : [{ period: null, journeys }];
-  return groups.map((group) => (
-    <section key={group.period} aria-label={group.period ?? SORTS[view.sort]}>
-      {group.period && <h2>{group.period}</h2>}
-      <ul>
-        {group.journeys.map((j) => (
-          <li key={j.id}>
-            <a
-              href={addressOf(j.id)}
-              onClick={(e) => follow(e, () => onOpen(j.id))}
-            >
-              <Pebble journey={j} />
-              <strong>{j.name}</strong>
-              {j.summary && <p>{j.summary}</p>}
-              {j.goal && <p className="goal">Goal: {j.goal}</p>}
-              {j.includes.length > 0 && (
-                <p className="includes">{includes(j)}</p>
-              )}
-              <small>
-                {j.explored === 0
-                  ? "Not written yet"
-                  : conceptCount(j.explored)}
-                , {ago(j.updatedAt)}
-                {j.subject && !view.subject && `, ${SUBJECTS[j.subject]}`}
-              </small>
-              {(j.access === "read" || j.access === "edit") && (
-                <small className="whose">
-                  {ownerName(j.owner ?? undefined)}’s,{" "}
-                  {j.access === "read" ? "to read" : "to read and add to"}
-                </small>
-              )}
-              {j.access === "owner" && j.sharing && j.sharing !== "private" && (
-                <small className="whose">
-                  Shared with everyone
-                  {j.sharing === "read" ? " to read" : " to add to"}
-                </small>
-              )}
-            </a>
-            {j.archivedAt && (
-              <button
-                className="bring-back"
-                onClick={() => onBringBack(j)}
-                aria-label={`Bring back ${j.name}`}
-                title="Put it in the main list again"
-              >
-                Bring back
-              </button>
-            )}
-            <button
-              className="overview-open"
-              onClick={() => onOverview(j)}
-              aria-label={`Overview of ${j.name}`}
-              title="Overview"
-            >
-              <svg viewBox="0 0 16 16" aria-hidden="true">
-                <circle cx="8" cy="8" r="5.6" />
-                <path d="M8 7.4v3.4M8 5.2v.1" />
-              </svg>
-            </button>
-            {(j.access ?? "owner") === "owner" && (
-              <button
-                className="delete"
-                onClick={() => onDelete(j)}
-                aria-label={`Delete ${j.name}`}
-                title="Delete"
-              >
-                <svg viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5M6.8 7v3.8M9.2 7v3.8" />
-                </svg>
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
-    </section>
-  ));
-}
-
-/** Coloured by Subject, and larger the more has been explored. */
-function Pebble({ journey }: { journey: JourneySummary }) {
-  const size = Math.min(44, 12 + 6 * Math.log2(journey.explored + 1));
-  return (
-    <span className="pebble" aria-hidden="true">
-      <i
-        data-subject={journey.subject ?? undefined}
-        style={{ width: size, height: size * 0.86 }}
-      />
-    </span>
-  );
-}
-
-function includes({ includes: names, explored }: JourneySummary) {
-  const others = explored - 1 - names.length;
-  return `With ${names.join(", ")}${others > 0 ? ` and ${others} more` : ""}`;
 }
 
 /** Fetches the next page as it comes into view. After a failure it waits to be pressed. */
@@ -691,11 +587,4 @@ function Found({ text, narrowed, results, onOpen }: FoundProps) {
       ))}
     </ul>
   );
-}
-
-/** Follows a link within the app, unless it is being opened in a new tab or window. */
-export function follow(e: React.MouseEvent, open: () => void) {
-  if (e.ctrlKey || e.metaKey || e.shiftKey) return;
-  e.preventDefault();
-  open();
 }

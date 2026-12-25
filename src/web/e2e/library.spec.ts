@@ -1,0 +1,207 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+// How the library shows journeys: as cards and as a list. The journeys are made up, so that each kind of fact is there.
+
+const hours = (n: number) => new Date(Date.now() - n * 3_600_000).toISOString();
+const id = (n: number) => `01a27121-0000-7000-8000-00000000000${n}`;
+const me = { id: "00000000-0000-0000-0000-000000000001", name: "Sam" };
+
+const mine = [
+  {
+    id: id(1),
+    name: "Lee Harvey Oswald",
+    summary: "The man arrested for shooting President Kennedy.",
+    subject: "History",
+    updatedAt: hours(2),
+    explored: 34,
+    includes: ["Dealey Plaza", "Jack Ruby"],
+    owner: me,
+    access: "owner",
+    sharing: "read",
+    goal: "Understand what the Warren Commission left open",
+    startedFrom: { id: id(2), name: "Jfk assassination" },
+    ledTo: [],
+  },
+  {
+    id: id(2),
+    name: "Jfk assassination",
+    summary: "The killing of the US president in Dallas in 1963.",
+    subject: "History",
+    updatedAt: hours(30),
+    explored: 12,
+    includes: ["Zapruder film"],
+    owner: me,
+    access: "owner",
+    sharing: "private",
+    startedFrom: null,
+    ledTo: [
+      { id: id(1), name: "Lee Harvey Oswald" },
+      { id: id(3), name: "Sourdough" },
+    ],
+  },
+  {
+    id: id(3),
+    name: "Sourdough",
+    summary: "",
+    subject: null,
+    updatedAt: hours(900),
+    explored: 1,
+    includes: [],
+    owner: me,
+    access: "owner",
+    sharing: "private",
+    ledTo: [],
+  },
+];
+
+const theirs = [
+  {
+    ...mine[2],
+    id: id(4),
+    name: "Pumice",
+    subject: "EarthAndSpace",
+    owner: { id: id(9), name: "Ada" },
+    access: "edit",
+    sharing: "edit",
+  },
+];
+
+async function openLibrary(page: Page) {
+  await page.route(/\/api\/journeys\?/, (route) => {
+    const shared = route.request().url().includes("whose=shared");
+    const journeys = shared ? theirs : mine;
+    return route.fulfill({
+      json: {
+        total: journeys.length,
+        subjects: shared
+          ? [{ subject: "EarthAndSpace", count: 1 }]
+          : [
+              { subject: "History", count: 2 },
+              { subject: null, count: 1 },
+            ],
+        journeys,
+        archived: 0,
+      },
+    });
+  });
+  await page.goto("/journeys");
+}
+
+const showAs = (page: Page, layout: string) =>
+  page
+    .getByRole("group", { name: "Show as" })
+    .getByRole("button", { name: layout });
+
+async function expectWellDrawn(page: Page, name: string) {
+  for (const [width, height] of [
+    [1440, 900],
+    [1000, 800],
+    [375, 812],
+  ]) {
+    await page.setViewportSize({ width, height });
+    expect(
+      await page
+        .locator("main.library")
+        .evaluate((library) => library.scrollWidth - library.clientWidth),
+    ).toBe(0);
+    // What can be done with a journey never covers what is said of it.
+    expect(
+      await page.locator(".journey-list tbody tr").evaluateAll((rows) =>
+        rows.flatMap((row) => {
+          const boxes = (of: string) =>
+            [...row.querySelectorAll(of)].map((e) => e.getBoundingClientRect());
+          return boxes(".actions button").flatMap((b) =>
+            boxes("th a, td:not(.actions, :empty)").filter(
+              (f) =>
+                f.left < b.right &&
+                b.left < f.right &&
+                f.top < b.bottom - 6 &&
+                b.top + 6 < f.bottom,
+            ),
+          );
+        }),
+      ),
+    ).toEqual([]);
+    await page.screenshot({
+      path: test.info().outputPath(`${name}-${width}.png`),
+    });
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+  expect(violations.map((v) => v.id)).toEqual([]);
+}
+
+test("a card tells its goal, subject, size, age, sharing and links apart", async ({
+  page,
+}) => {
+  await openLibrary(page);
+  const oswald = page
+    .getByRole("listitem")
+    .filter({ hasText: "Lee Harvey Oswald" });
+  await expect(oswald.locator(".goal")).toHaveText(
+    "Goal: Understand what the Warren Commission left open",
+  );
+  await expect(oswald.locator(".facts > *")).toHaveText([
+    "History",
+    "34 concepts",
+    "2 hours ago",
+  ]);
+  await expect(oswald.locator(".shared-pill")).toHaveText("Everyone can read");
+  await expect(oswald.locator(".linked")).toHaveText(
+    "Started from Jfk assassination",
+  );
+  // Nothing is said of a private journey's sharing.
+  const jfk = page
+    .getByRole("listitem")
+    .filter({ hasText: "The killing of the US president" });
+  await expect(jfk.locator(".shared-pill")).toHaveCount(0);
+  await expect(jfk.locator(".linked")).toHaveText("Led to 2 journeys");
+  await expectWellDrawn(page, "cards");
+});
+
+test("the list orders by its headings, keeps every action, and is remembered", async ({
+  page,
+}) => {
+  await openLibrary(page);
+  await showAs(page, "List").click();
+  const list = page.getByRole("table", { name: "Journeys" });
+  await expect(list.getByRole("row")).toHaveCount(4);
+  await expect(
+    list.getByRole("columnheader", { name: "Last added to" }),
+  ).toHaveAttribute("aria-sort", "descending");
+  await expectWellDrawn(page, "list");
+
+  await list.getByRole("button", { name: "Concepts" }).click();
+  await expect(page).toHaveURL(/sort=Largest/);
+  await expect(page.getByLabel("Order")).toHaveValue("Largest");
+  await list.getByRole("button", { name: "Name", exact: true }).click();
+  await expect(page).toHaveURL(/sort=Name/);
+  await list.getByRole("button", { name: "Last added to" }).click();
+  await expect(page).not.toHaveURL(/sort=/);
+  await list.getByRole("button", { name: "Last added to" }).click();
+  await expect(page).toHaveURL(/sort=Oldest/);
+
+  await page.reload();
+  await expect(showAs(page, "List")).toHaveAttribute("aria-pressed", "true");
+  await list.getByRole("button", { name: "Delete Sourdough" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Sourdough");
+  await page.keyboard.press("Escape");
+  await expect(
+    list.getByRole("button", { name: "Overview of Sourdough" }),
+  ).toBeVisible();
+
+  // Someone else's still says whose it is, and can't be deleted.
+  await page.getByRole("button", { name: "Shared with me" }).click();
+  await expect(list.getByRole("row", { name: /Pumice/ })).toContainText(
+    "Ada’s, to read and add to",
+  );
+  await expect(page.getByRole("button", { name: /^Delete/ })).toHaveCount(0);
+
+  await showAs(page, "Cards").click();
+  await page.reload();
+  await expect(showAs(page, "Cards")).toHaveAttribute("aria-pressed", "true");
+  await expect(list).toHaveCount(0);
+});

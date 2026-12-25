@@ -16,12 +16,17 @@ public enum JourneyAge { PastWeek, PastMonth, PastYear, Older }
 /// <param name="Sharing">Who else may read it: <c>private</c>, <c>read</c> or <c>edit</c>, with every Person.</param>
 /// <param name="ArchivedAt">When the reader archived it, in their own library only. Empty while it isn't archived.</param>
 /// <param name="Goal">What its owner wants it to help them understand. Empty for an organic journey.</param>
+/// <param name="StartedFrom">The journey it was started from, when the Person may read it and links were asked for.</param>
+/// <param name="LedTo">The journeys started from it that the Person may read, oldest first. Empty as above.</param>
 public record JourneySummary(
     Guid Id, string Name, string Summary, Subject? Subject, DateTime UpdatedAt, int Explored, IReadOnlyList<string> Includes,
     OwnerView? Owner = null,
     [property: JsonConverter(typeof(CamelCaseEnum<JourneyAccess>))] JourneyAccess Access = JourneyAccess.Owner,
     [property: JsonConverter(typeof(CamelCaseEnum<Sharing>))] Sharing Sharing = Sharing.Private, DateTime? ArchivedAt = null,
-    string? Goal = null);
+    string? Goal = null, JourneyName? StartedFrom = null, IReadOnlyList<JourneyName>? LedTo = null);
+
+/// <param name="Name">Its Start's.</param>
+public record JourneyName(Guid Id, string Name);
 
 /// <param name="Subject">Null for journeys that have none yet.</param>
 public record SubjectCount(Subject? Subject, int Count);
@@ -42,10 +47,11 @@ public static class JourneyLibrary
     public const int MaxTake = 60;
     private const int MaxIncludes = 4;
 
+    /// <param name="links">Whether to say which journeys each is linked to.</param>
     public static async Task<LibraryPage> FindAsync(
         LapillosDb db, Guid personId, DateTime now, Subject? subject = null, JourneyAge? age = null,
         JourneySort sort = JourneySort.Latest, int skip = 0, int take = MaxTake, CancellationToken ct = default,
-        Whose whose = Whose.Mine, bool archived = false)
+        Whose whose = Whose.Mine, bool archived = false, bool links = false)
     {
         var (from, to) = SpanOf(age, now);
         var theirs = whose == Whose.Shared
@@ -85,7 +91,9 @@ public static class JourneyLibrary
                     JourneyAccess.Owner,
                     Sharing.Private,
                     own ? j.ArchivedAt : null,
-                    j.Goal),
+                    j.Goal,
+                    null,
+                    null),
                 j.OwnerId,
                 j.Sharing,
             })
@@ -97,6 +105,11 @@ public static class JourneyLibrary
             Access = JourneyAccessRules.Of(f.OwnerId, f.Sharing, personId),
             Sharing = f.Sharing,
         }).ToList();
+        if (links)
+        {
+            var (startedFrom, ledTo) = await JourneyLinks.OfAsync(db, [.. journeys.Select(j => j.Id)], personId, ct);
+            journeys = [.. journeys.Select(j => j with { StartedFrom = startedFrom.GetValueOrDefault(j.Id), LedTo = [.. ledTo[j.Id]] })];
+        }
 
         return new(subjects.Where(s => subject is null || s.Subject == subject).Sum(s => s.Count), subjects, journeys, archivedCount);
     }

@@ -126,7 +126,8 @@ What the routes do, for the web app:
   `sharing`, is 400 `sharingInvalid`. `SharedAt` is when it last widened.
 - `GET /api/journeys` takes `whose`, `mine` (the default) or `shared`, in any case, else 400 `whoseInvalid`. `shared`
   lists other People's journeys shared with everyone, removed People's included, with the same filters, sorting,
-  paging and Subject counts as `mine`. Each summary gains `owner`, `access` and `sharing`.
+  paging and Subject counts as `mine`. Each summary gains `owner`, `access` and `sharing`, and `startedFrom` and
+  `ledTo`, the journeys it is linked to (`id` and `name`) that the Person asking may read.
 - `GET /api/search` searches the Person's own journeys and those others shared, and each result gains `whose` (`mine`
   or `shared`) and `owner`.
 - `PUT /api/journeys/{id}/last-read` and the Replay are each Person's own, for anyone who can read the journey: each
