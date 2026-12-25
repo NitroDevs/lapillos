@@ -45,7 +45,7 @@ export function LinkedPages({
               <span>{new URL(p.url).host}</span>
               {canEdit && (
                 <button
-                  className="link"
+                  className="button inline"
                   disabled={removing !== null}
                   aria-label={`Remove ${p.title}`}
                   onClick={() => void remove(p.id)}

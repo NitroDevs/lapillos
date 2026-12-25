@@ -56,6 +56,9 @@ test("a Chat beside the map replies, keeps what was said, and can be cleared", a
   // Nothing said joins the Concept's text.
   await expect(card(page).getByText("Why does it glow?")).toHaveCount(0);
 
+  // It is saved only once the reply has ended, which is when it can be cleared.
+  await expect(chat.getByRole("button", { name: "Clear chat…" })).toBeVisible();
+
   // Escape closes it and goes back to the text. The Chat is kept.
   await box.press("Escape");
   await expect(chat).toHaveCount(0);

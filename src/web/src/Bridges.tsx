@@ -355,7 +355,10 @@ export function BuildBridge({
             />
           </label>
           <div className="tray-actions">
-            <button disabled={!name.trim() || saving}>
+            <button
+              className="button primary small"
+              disabled={!name.trim() || saving}
+            >
               {saving ? "Adding…" : "Add and bridge it"}
             </button>
           </div>
@@ -375,7 +378,7 @@ export function BuildBridge({
           {looseTopics.length === 0 && (
             <p className="tray-empty">
               No topics are waiting for a bridge.{" "}
-              <button className="link" onClick={() => show("new")}>
+              <button className="button inline" onClick={() => show("new")}>
                 Name one
               </button>
             </p>
@@ -424,10 +427,14 @@ export function BuildBridge({
                     >
                       <p>{moreQuestion(busy.capReached.more)}</p>
                       <div className="tray-actions">
-                        <button disabled={!!capped} onClick={onMore}>
+                        <button
+                          className="button primary small"
+                          disabled={!!capped}
+                          onClick={onMore}
+                        >
                           Let it
                         </button>
-                        <button className="link" onClick={onNoMore}>
+                        <button className="button small" onClick={onNoMore}>
                           No
                         </button>
                       </div>
@@ -469,6 +476,7 @@ export function BuildBridge({
                       <div className="tray-actions">
                         {busy && "noBridge" in busy && further(busy.reach) && (
                           <button
+                            className="button primary small"
                             disabled={!!capped}
                             onClick={() =>
                               onBridge(loose, further(busy.reach)!, busy.from)
@@ -479,7 +487,9 @@ export function BuildBridge({
                         )}
                         <button
                           className={
-                            busy && "noBridge" in busy ? "link" : undefined
+                            busy && "noBridge" in busy
+                              ? "button small"
+                              : "button primary small"
                           }
                           disabled={!!capped}
                           onClick={() => setChoosing(loose.id)}
@@ -488,7 +498,7 @@ export function BuildBridge({
                         </button>
                         {(isOwner || !theirs) && (
                           <button
-                            className="link"
+                            className="button plain danger small"
                             aria-label={`Remove ${loose.name}`}
                             onClick={() => void remove(loose)}
                           >
@@ -575,12 +585,13 @@ function BridgePanel({
       <ReachChoice reach={reach} onChange={setReach} />
       <div className="tray-actions">
         <button
+          className="button primary small"
           disabled={waiting}
           data-tip={`Planning a Bridge asks the AI, which thinks harder than when writing: ${cost}.`}
         >
           Bridge it
         </button>
-        <button type="button" className="link" onClick={onCancel}>
+        <button type="button" className="button small" onClick={onCancel}>
           Cancel
         </button>
       </div>
@@ -808,10 +819,15 @@ function BetweenPanel({
         >
           <p>{moreQuestion(busy.capReached.more)}</p>
           <div className="tray-actions">
-            <button type="button" disabled={!!capped} onClick={onMore}>
+            <button
+              type="button"
+              className="button primary small"
+              disabled={!!capped}
+              onClick={onMore}
+            >
               Let it
             </button>
-            <button type="button" className="link" onClick={onNoMore}>
+            <button type="button" className="button small" onClick={onNoMore}>
               No
             </button>
           </div>
@@ -835,6 +851,7 @@ function BetweenPanel({
             {busy && "noBridge" in busy && further(busy.reach) && (
               <button
                 type="button"
+                className="button primary small"
                 disabled={locked || !!capped}
                 onClick={() => {
                   onChoice({ reach: further(busy.reach)! });
@@ -845,7 +862,11 @@ function BetweenPanel({
               </button>
             )}
             <button
-              className={busy && "noBridge" in busy ? "link" : undefined}
+              className={
+                busy && "noBridge" in busy
+                  ? "button small"
+                  : "button primary small"
+              }
               disabled={!to || to === from || locked || !!capped}
               data-tip={`Planning a Bridge asks the AI, which thinks harder than when writing: ${cost}.`}
             >
