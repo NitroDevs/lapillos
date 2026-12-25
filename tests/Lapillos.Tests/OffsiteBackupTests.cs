@@ -39,8 +39,10 @@ public sealed class OffsiteBackupTests : IAsyncDisposable
 
         var next = await Backup(app).RunAsync(CancellationToken.None);
 
-        var (key, copy) = Assert.Single(storage.Files);
-        Assert.Equal($"lapillos/lapillos-{clock.Now:yyyyMMdd-HHmmss}Z.db.gz", key);
+        Assert.Equal(
+            [$"lapillos/lapillos-{clock.Now:yyyyMMdd-HHmmss}Z.db.gz", $"lapillos/lapillos-{clock.Now:yyyyMMdd-HHmmss}Z.files.sha256"],
+            storage.Files.Keys);
+        byte[] copy = Assert.Single(storage.Copies).Value;
         Assert.Equal(TimeSpan.FromDays(1), next);
         Assert.Equal(1L, await CountJourneysAsync(copy));
     }
@@ -52,7 +54,7 @@ public sealed class OffsiteBackupTests : IAsyncDisposable
 
         await Backup(app).RunAsync(CancellationToken.None);
 
-        Assert.Equal(DataVersion.Current, await ReadAsync(Assert.Single(storage.Files).Value, "PRAGMA user_version"));
+        Assert.Equal(DataVersion.Current, await ReadAsync(Assert.Single(storage.Copies).Value, "PRAGMA user_version"));
     }
 
     [Fact]
@@ -98,11 +100,11 @@ public sealed class OffsiteBackupTests : IAsyncDisposable
         // As after a restart: the newest copy is found in the bucket.
         var wait = await Backup(app).RunAsync(CancellationToken.None);
         Assert.Equal(TimeSpan.FromHours(4), wait);
-        Assert.Single(storage.Files);
+        Assert.Single(storage.Copies);
 
         clock.Now += wait;
         await Backup(app).RunAsync(CancellationToken.None);
-        Assert.Equal(2, storage.Files.Count);
+        Assert.Equal(2, storage.Copies.Count());
     }
 
     [Fact]
@@ -114,6 +116,9 @@ public sealed class OffsiteBackupTests : IAsyncDisposable
         storage.Files["elsewhere/lapillos-20200101-000000Z.db.gz"] = [3];
         var app = await StartAsync("--Backup:Keep", "2");
 
+        // A list left by a copy that was cut off before its database was put.
+        storage.Files["lapillos/lapillos-20261201-000000Z.files.sha256"] = [];
+
         var made = new List<string>();
         for (int i = 0; i < 4; i++)
         {
@@ -123,7 +128,8 @@ public sealed class OffsiteBackupTests : IAsyncDisposable
         }
 
         Assert.Equal(
-            ["elsewhere/lapillos-20200101-000000Z.db.gz", .. made[2..], "lapillos/lapillos-before.db.gz", "lapillos/notes.txt"],
+            ["elsewhere/lapillos-20200101-000000Z.db.gz", .. made[2..].SelectMany(m => new[] { m, m.Replace(".db.gz", ".files.sha256", StringComparison.Ordinal) }),
+                "lapillos/lapillos-before.db.gz", "lapillos/notes.txt"],
             storage.Files.Keys.Order(StringComparer.Ordinal));
     }
 
@@ -136,7 +142,7 @@ public sealed class OffsiteBackupTests : IAsyncDisposable
         clock.Now += TimeSpan.FromDays(1);
 
         Assert.Equal(TimeSpan.FromDays(1), await Backup(app).RunAsync(CancellationToken.None));
-        Assert.Equal(2, storage.Files.Count);
+        Assert.Equal(2, storage.Copies.Count());
     }
 
     [Fact]
@@ -159,7 +165,7 @@ public sealed class OffsiteBackupTests : IAsyncDisposable
 
         await Backup(app).RunAsync(CancellationToken.None);
 
-        Assert.Equal(["GET", "PUT"], storage.Requests.Select(r => r.Method));
+        Assert.Equal(["GET", "PUT", "PUT"], storage.Requests.Select(r => r.Method));
         foreach (var request in storage.Requests)
         {
             Assert.StartsWith($"{Endpoint}/{Bucket}", request.Address);
@@ -296,17 +302,23 @@ public sealed class OffsiteBackupTests : IAsyncDisposable
         }
     }
 
-    private sealed class Clock : TimeProvider
+    internal sealed class Clock : TimeProvider
     {
         public DateTimeOffset Now { get; set; } = new(2026, 12, 13, 4, 52, 54, TimeSpan.Zero);
         public override DateTimeOffset GetUtcNow() => Now;
     }
 
     /// <summary>A bucket in memory, answering path-style requests as S3's API does.</summary>
-    private sealed class FakeStorage : HttpMessageHandler
+    internal sealed class FakeStorage : HttpMessageHandler
     {
         public SortedDictionary<string, byte[]> Files { get; } = [with(StringComparer.Ordinal)];
         public List<(string Method, string Address, byte[] Body, string ContentHash, string Authorization)> Requests { get; } = [];
+        /// <summary>The copies of the database.</summary>
+        public IEnumerable<KeyValuePair<string, byte[]>> Copies => Files.Where(f => f.Key.EndsWith(".db.gz", StringComparison.Ordinal));
+        /// <summary>The Assets' files.</summary>
+        public IEnumerable<KeyValuePair<string, byte[]>> Assets => Files.Where(f => f.Key.StartsWith("lapillos/assets/", StringComparison.Ordinal));
+        /// <summary>What happens to a request before it is answered, by its method and key, such as a connection cut off.</summary>
+        public Action<string, string>? Before { get; set; }
         public int PageSize { get; set; } = 1000;
         public string? Refuse { get; set; }
         public bool RefuseDeletes { get; set; }
@@ -325,6 +337,14 @@ public sealed class OffsiteBackupTests : IAsyncDisposable
             string path = request.RequestUri.AbsolutePath;
             Assert.StartsWith($"/{Bucket}", path);
             string key = Uri.UnescapeDataString(path[(Bucket.Length + 1)..].TrimStart('/'));
+
+            Before?.Invoke(request.Method.Method, key);
+            if (request.Method == HttpMethod.Get && key.Length > 0)
+            {
+                return Files.TryGetValue(key, out byte[]? file)
+                    ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(file) }
+                    : Error(HttpStatusCode.NotFound, "NoSuchKey");
+            }
 
             if (request.Method == HttpMethod.Put)
             {

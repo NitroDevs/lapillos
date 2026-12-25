@@ -948,6 +948,37 @@ public sealed class McpServerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task An_image_whose_file_is_cut_short_or_missing_is_named_but_never_sent_or_referred_to()
+    {
+        var app = await StartAsync();
+        var (id, _) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        var owner = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+        string image = Json(await owner.CallToolAsync("add_image", Args(new { journeyId = id, title = "Night flow", data = Convert.ToBase64String(Images.Png) })))
+            .GetProperty("id").GetString()!;
+        string file = app.Services.GetRequiredService<AssetStore>().PathOf(Guid.Parse(id), Guid.Parse(image));
+
+        await File.WriteAllBytesAsync(file, [1, 2, 3]);
+        await IsNamedOnlyAsync();
+        File.Delete(file);
+        await IsNamedOnlyAsync();
+
+        async Task IsNamedOnlyAsync()
+        {
+            Assert.Contains("\"fileMissing\":true", Assert.IsType<TextContentBlock>(
+                Assert.Single((await owner.CallToolAsync("get_asset", Args(new { journeyId = id, assetId = image }))).Content)).Text);
+            foreach (bool withFiles in new[] { false, true })
+            {
+                var without = JsonSerializer.Deserialize<JsonElement>(Text(await owner.CallToolAsync("export_journey", Args(new { journeyId = id, withFiles }))));
+                var lost = Assert.Single(without.GetProperty("assets").EnumerateArray());
+                Assert.Equal(("Night flow", JsonValueKind.Null, false),
+                    (lost.GetProperty("title").GetString(), lost.GetProperty("data").ValueKind, lost.TryGetProperty("reference", out _)));
+                var imported = JsonSerializer.Deserialize<JsonElement>(Text(await owner.CallToolAsync("import_journey", Args(new { journey = without }))));
+                Assert.Equal(["Night flow"], imported.GetProperty("assetsLeftOut").EnumerateArray().Select(t => t.GetString()));
+            }
+        }
+    }
+
+    [Fact]
     public async Task An_export_that_cant_open_a_file_closes_those_it_opened()
     {
         var app = await StartAsync();
@@ -962,11 +993,11 @@ public sealed class McpServerTests : IAsyncDisposable
             paths.Add(store.PathOf(Guid.Parse(id), Guid.Parse(asset)));
         }
 
-        // A folder where the second file was can't be opened as one.
-        File.Delete(paths[1]);
-        Directory.CreateDirectory(paths[1]);
-
-        Assert.True((await writer.CallToolAsync("export_journey", Args(new { journeyId = id, withFiles = true }))).IsError);
+        // There, but held by someone who shares it with nobody.
+        await using (new FileStream(paths[1], FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.True((await writer.CallToolAsync("export_journey", Args(new { journeyId = id, withFiles = true }))).IsError);
+        }
 
         // Opened by nobody else, or this would be refused.
         await using var alone = new FileStream(paths[0], FileMode.Open, FileAccess.Read, FileShare.None);

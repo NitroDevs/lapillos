@@ -110,7 +110,7 @@ take them again.</sub>
 | [Deploying](docs/deploying.md) | One container on Fly.io, behind Cloudflare's proxy with invite-only sign-in, or through a tunnel and Access |
 | [Hosting at home](docs/hosting-at-home.md) | Docker Compose on a home network, copies by hand, and upgrades |
 | [Database versions](docs/database-versions.md) | What the server does with a database from another version, and the setting for servers with nobody to ask |
-| [Copies of the database](docs/backups.md) | Daily copies in Cloudflare R2 or other S3-compatible storage, and putting one back |
+| [Copies of the database](docs/backups.md) | Daily copies of it and the images and PDFs in Cloudflare R2 or other S3-compatible storage, and putting one back |
 | [Development](docs/development.md) | The code's layout, the database, tests, screenshots and the rules for packages |
 | [Lapillos as an MCP server](docs/mcp-server.md) | Agent tokens, and the tools agents use to read journeys and build them |
 | [Sign-in and sharing](docs/sign-in-and-sharing.md) | Sign-in modes, invites, roles, links, passkeys, email, sharing, public links and locking |

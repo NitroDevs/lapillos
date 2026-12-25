@@ -177,7 +177,8 @@ and imports an Asset](asset-rules.md) has the rules for the app and agents toget
 - **Diagrams** whole: their Mermaid `text` and where each was found, as the app's export carries them.
 - **Images and PDFs** by reference, not their bytes, which would fill an agent's context: `data` is null, and
   `reference` gives `journeyId`, `assetId`, `size`, `sha256` and `retrieve`, the tool that gives the bytes
-  (`get_asset`). A reference works only on this server, while the original is there and unchanged.
+  (`get_asset`). A reference works only on this server, while the original is there and unchanged. One whose file is
+  missing from the server is there by its title, with neither.
 - **`withFiles`** puts each image's and PDF's bytes in `data`, in base64, instead of a reference: the same file as the
   app's **Export journey**. It can be 20 MB, so it is for an agent that saves it to a file rather than reads it.
 - **Personal Assets** only for the journey's owner, through a token that includes personal text, as with personal text.
@@ -193,7 +194,8 @@ personal Asset must be theirs, as that journey's owner (through a token with per
 must still be those the reference gives, checked as any supplied file is. Nothing else is fetched. When any file can't be
 read, nothing is imported, and the answer names each one (`$.assets[n]`) and says to export from the app or with
 `withFiles`, whose file carries every file, or to give each its bytes in `data`. A file with its bytes inside is often too large for an agent to
-send, so import it in the app.
+send, so import it in the app. An image or PDF with neither `data` nor `reference`, as its file was missing where the
+journey was exported, is left out, and named in the answer under `assetsLeftOut`.
 
 Searching the Sources the app holds, with any token while `Mcp:Sources` is on. Without it they aren't listed, and
 calling one is refused with 403 `sourcesRefused`:

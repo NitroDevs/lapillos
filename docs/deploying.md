@@ -193,7 +193,7 @@ rename it. To keep a renamed database, or one set aside by an upgrade, take it o
 
 Fly keeps a daily snapshot of the disk for 5 days, which is not a backup kept anywhere else. It holds the database and
 the Asset files together; [Putting everything back from a Fly snapshot](backups.md#putting-everything-back-from-a-fly-snapshot)
-says how to use one, and to take one before you deploy. To keep copies off Fly too, see
+says how to use one, and to take one before you deploy. To keep copies of both off Fly too, see
 [Copies of the database](backups.md).
 
 Not yet tested: the whole path through the tunnel and Access, the server's check of a real Access token, and whether

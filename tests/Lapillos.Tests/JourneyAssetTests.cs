@@ -438,7 +438,7 @@ public sealed class JourneyAssetTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task An_Asset_whose_file_is_missing_is_exported_without_it_and_left_out_on_import()
+    public async Task An_Asset_whose_file_is_missing_says_so_is_exported_without_it_and_is_named_when_an_import_leaves_it_out()
     {
         var app = await StartWithAdminAsync();
         var (id, root) = await StartJourneyAsync(app.Client, "Lava");
@@ -446,6 +446,11 @@ public sealed class JourneyAssetTests : IAsyncDisposable
         string lost = await AddAsync(app.Client, id, Images.Gif, "Lost", [root]);
         File.Delete(app.Services.GetRequiredService<AssetStore>().PathOf(Guid.Parse(id), Guid.Parse(lost)));
         Assert.Equal(HttpStatusCode.NotFound, (await app.Client.GetAsync($"/api/journeys/{id}/assets/{lost}/file")).StatusCode);
+
+        var listed = await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets");
+        Assert.False(listed[0].TryGetProperty("fileMissing", out _));
+        Assert.True(listed[1].GetProperty("fileMissing").GetBoolean());
+        Assert.True((await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets/{lost}")).GetProperty("fileMissing").GetBoolean());
 
         byte[] file = await app.Client.GetByteArrayAsync($"/api/journeys/{id}/export");
         using (var document = JsonDocument.Parse(file))
@@ -457,9 +462,16 @@ public sealed class JourneyAssetTests : IAsyncDisposable
 
         var imported = await app.Client.PostAsync("/api/journeys/import", new ByteArrayContent(file));
         Assert.Equal(HttpStatusCode.OK, imported.StatusCode);
-        string copy = (await imported.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+        var answer = await imported.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(["Lost"], answer.GetProperty("assetsLeftOut").EnumerateArray().Select(t => t.GetString()));
+        string copy = answer.GetProperty("id").GetString()!;
         Assert.Equal(["Kept"], (await GetJsonAsync(app.Client, $"/api/journeys/{copy}/assets")).EnumerateArray().Select(a => a.GetProperty("title").GetString()));
         Assert.NotEqual(kept, (await GetJsonAsync(app.Client, $"/api/journeys/{copy}/assets"))[0].GetProperty("id").GetString());
+
+        // One cut short, as by a full disk, is as good as missing: its export still imports.
+        await File.WriteAllBytesAsync(app.Services.GetRequiredService<AssetStore>().PathOf(Guid.Parse(id), Guid.Parse(kept)), Images.Png[..20]);
+        var cut = await app.Client.PostAsync("/api/journeys/import", new ByteArrayContent(await app.Client.GetByteArrayAsync($"/api/journeys/{id}/export")));
+        Assert.Equal(["Kept", "Lost"], (await cut.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("assetsLeftOut").EnumerateArray().Select(t => t.GetString()));
     }
 
     [Fact]

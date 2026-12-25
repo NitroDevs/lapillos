@@ -1,3 +1,4 @@
+using System.Formats.Tar;
 using System.IO.Compression;
 using System.Net;
 using System.Text.Json;
@@ -11,8 +12,9 @@ using Microsoft.Extensions.Logging;
 namespace Lapillos.Tests;
 
 /// <summary>
-/// The backup an admin downloads from the running app: a compressed copy of the database, checked by SQLite, that the
-/// server puts back when it is left in the database's folder as <c>restore.db.gz</c>.
+/// The backup an admin downloads from the running app: a compressed copy of the database, checked by SQLite, in one file with
+/// the files of its Assets (<see cref="AssetBackupTests"/>), that the server puts back when it is left in the database's
+/// folder as <c>restore.tar</c>.
 /// </summary>
 public sealed partial class DatabaseBackupTests : IAsyncDisposable
 {
@@ -47,7 +49,7 @@ public sealed partial class DatabaseBackupTests : IAsyncDisposable
         Directory.Delete(work, recursive: true);
     }
 
-    [GeneratedRegex(@"^lapillos-[0-9a-f-]+-v(\d+)-(\d{8}-\d{6})Z\.db\.gz$")]
+    [GeneratedRegex(@"^lapillos-[0-9a-f-]+-v(\d+)-(\d{8}-\d{6})Z\.tar$")]
     private static partial Regex BackupName();
 
     [Fact]
@@ -61,7 +63,7 @@ public sealed partial class DatabaseBackupTests : IAsyncDisposable
         byte[] backup = await response.Content.ReadAsByteArrayAsync();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("application/gzip", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("application/x-tar", response.Content.Headers.ContentType?.MediaType);
         Assert.True(response.Headers.CacheControl?.NoStore);
         var name = BackupName().Match(response.Content.Headers.ContentDisposition?.FileNameStar ?? "");
         Assert.True(name.Success, response.Content.Headers.ContentDisposition?.ToString());
@@ -135,6 +137,31 @@ public sealed partial class DatabaseBackupTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task What_a_server_that_was_killed_left_is_deleted_a_day_later()
+    {
+        var app = await StartAsync();
+        string old = Path.Combine(work, $"lapillos-copy-{Guid.NewGuid():N}");
+        string oldDownload = Path.Combine(work, $"lapillos-download-{Guid.NewGuid():N}.tar");
+        string recent = Path.Combine(work, $"lapillos-copy-{Guid.NewGuid():N}");
+        string other = Path.Combine(work, "lapillos-copy-of-mine");
+        Directory.CreateDirectory(old);
+        await File.WriteAllTextAsync(Path.Combine(old, "lapillos.db"), "left");
+        await File.WriteAllTextAsync(oldDownload, "left");
+        Directory.CreateDirectory(recent);
+        Directory.CreateDirectory(other);
+        foreach (string path in new[] { old, oldDownload, other })
+        {
+            Directory.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-2));
+        }
+
+        app.Services.GetRequiredService<DatabaseCopy>().NewFolder().Delete();
+
+        Assert.Equal(new[] { recent, other }.Order(), Directory.GetFileSystemEntries(work).Order());
+        Directory.Delete(recent);
+        Directory.Delete(other);
+    }
+
+    [Fact]
     public async Task A_backup_is_readable_by_the_servers_user_only()
     {
         // Windows has no Unix file modes.
@@ -144,9 +171,9 @@ public sealed partial class DatabaseBackupTests : IAsyncDisposable
         }
 
         var app = await StartAsync();
-        string made = Path.Combine(work, "backup.db.gz");
+        string made = Path.Combine(work, "backup.tar");
 
-        await app.Services.GetRequiredService<DatabaseCopy>().MakeAsync(made, CancellationToken.None);
+        await app.Services.GetRequiredService<BackupArchive>().MakeAsync(made, CancellationToken.None);
 
         Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(made));
         File.Delete(made);
@@ -173,7 +200,7 @@ public sealed partial class DatabaseBackupTests : IAsyncDisposable
         Assert.Equal("adminOnly", (await byReader.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
         Assert.Equal(HttpStatusCode.Unauthorized, byNobody.StatusCode);
         Assert.Equal(HttpStatusCode.OK, byAdmin.StatusCode);
-        Assert.Equal("application/gzip", byAdmin.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("application/x-tar", byAdmin.Content.Headers.ContentType?.MediaType);
         await LeftNothingAsync();
     }
 
@@ -194,7 +221,7 @@ public sealed partial class DatabaseBackupTests : IAsyncDisposable
         using var response = await app.Client.GetAsync(Backup);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.NotEqual("application/gzip", response.Content.Headers.ContentType?.MediaType);
+        Assert.NotEqual("application/x-tar", response.Content.Headers.ContentType?.MediaType);
         Assert.Empty(Directory.GetFileSystemEntries(work));
     }
 
@@ -244,7 +271,7 @@ public sealed partial class DatabaseBackupTests : IAsyncDisposable
             counted = journeys;
         }
 
-        // Put back as the server's start does with restore.db.gz: the file, decompressed, as the database.
+        // Put back as the server's start does with restore.tar: the database in it, decompressed, as the database.
         string restored = await DecompressAsync(backups[^1]);
         var fromBackup = await StartAsync(null, "--Database:Path", restored);
         var listed = await fromBackup.Client.GetFromJsonAsync<JsonElement>("/api/journeys");
@@ -294,12 +321,16 @@ public sealed partial class DatabaseBackupTests : IAsyncDisposable
         Assert.Empty(Directory.GetFileSystemEntries(work));
     }
 
-    private async Task<string> DecompressAsync(byte[] compressed)
+    /// <summary>The database in a backup, decompressed into a file of its own.</summary>
+    private async Task<string> DecompressAsync(byte[] backup)
     {
+        await using var tar = new TarReader(new MemoryStream(backup));
+        var entry = (await tar.GetNextEntryAsync())!;
+        Assert.Equal("lapillos.db.gz", entry.Name);
         string file = Path.Combine(Path.GetTempPath(), $"lapillos-restored-{Guid.NewGuid()}.db");
         files.Add(file);
         await using var target = File.Create(file);
-        await using var gzip = new GZipStream(new MemoryStream(compressed), CompressionMode.Decompress);
+        await using var gzip = new GZipStream(entry.DataStream!, CompressionMode.Decompress);
         await gzip.CopyToAsync(target);
         return file;
     }
