@@ -184,7 +184,9 @@ function KeepDiagram({ at, text }: { at: number; text: string }) {
       {saved && (
         <p className="save-diagram saved" role="status">
           Saved to {conceptName}.{" "}
-          <button onClick={() => show(saved)}>Open it</button>
+          <button className="button inline" onClick={() => show(saved)}>
+            Open it
+          </button>
         </p>
       )}
     </>
@@ -211,7 +213,7 @@ function SaveButton({ save: keep }: { save: () => Promise<void> }) {
   };
   return (
     <div className="save-diagram">
-      <button disabled={saving} onClick={save}>
+      <button className="button small" disabled={saving} onClick={save}>
         {saving ? "Saving…" : "Save as Asset"}
       </button>
       {problem && <p role="alert">{problem}</p>}

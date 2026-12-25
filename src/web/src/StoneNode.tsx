@@ -744,12 +744,18 @@ function CardFace({
             {((!reading && !capped) || concept.outOfQuota) && (
               <div className="failure-actions">
                 {!reading && !capped && actions.canEdit && (
-                  <button onClick={() => actions.open(concept.id)}>
+                  <button
+                    className="button small"
+                    onClick={() => actions.open(concept.id)}
+                  >
                     Try again
                   </button>
                 )}
                 {concept.outOfQuota && (
-                  <button onClick={actions.chooseModel}>
+                  <button
+                    className="button small"
+                    onClick={actions.chooseModel}
+                  >
                     Choose another model
                   </button>
                 )}

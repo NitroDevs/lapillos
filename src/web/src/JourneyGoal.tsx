@@ -53,20 +53,28 @@ export function JourneyGoal({ journeyId, goal, onSaved, onClose }: Props) {
         <p className="goal-note">This shapes what is written from now on.</p>
         {error && <p role="alert">{error}</p>}
         <div>
-          <button disabled={saving || !text.trim() || text.trim() === goal}>
+          <button
+            className="button primary"
+            disabled={saving || !text.trim() || text.trim() === goal}
+          >
             {saving ? "Saving…" : "Save"}
           </button>
           {goal && (
             <button
               type="button"
-              className="danger"
+              className="button"
               disabled={saving}
               onClick={() => void save("")}
             >
               Clear goal
             </button>
           )}
-          <button type="button" onClick={onClose} disabled={saving}>
+          <button
+            type="button"
+            className="button"
+            onClick={onClose}
+            disabled={saving}
+          >
             Cancel
           </button>
         </div>

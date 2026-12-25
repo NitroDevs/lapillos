@@ -475,7 +475,7 @@ function Start({
         {goal === null ? (
           <button
             type="button"
-            className="link give-goal"
+            className="button small give-goal"
             onClick={() => setGoal("")}
           >
             Give it a goal (optional)
@@ -487,7 +487,7 @@ function Start({
               Left empty, the journey explores wherever its topics lead.{" "}
               <button
                 type="button"
-                className="link"
+                className="button inline"
                 onClick={() => setGoal(null)}
               >
                 No goal
@@ -533,7 +533,7 @@ function Start({
                   {source.roles?.includes("Explorable") && (
                     <button
                       type="button"
-                      className="link start-from-open"
+                      className="button inline start-from-open"
                       onClick={() => setBrowsing(source.id)}
                     >
                       Start from something in {wordsFor(source.id).name}
@@ -552,7 +552,7 @@ function Start({
               (defaults !== null || chosen.length > 0) && (
                 <button
                   type="button"
-                  className="link make-defaults"
+                  className="button small make-defaults"
                   disabled={savingDefaults}
                   onClick={() => void saveDefaults()}
                 >
@@ -663,7 +663,7 @@ function Includes({ names }: { names: string[] }) {
           {names.slice(0, NAMED).join(", ")} and{" "}
           <button
             type="button"
-            className="link"
+            className="button inline"
             onClick={() => setAll(true)}
             aria-label={`Show all ${names.length}`}
           >

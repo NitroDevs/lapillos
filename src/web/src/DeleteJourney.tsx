@@ -77,10 +77,19 @@ export function DeleteJourney({
       )}
       {error && <p role="alert">{error}</p>}
       <div>
-        <button className="danger" onClick={confirm} disabled={deleting}>
+        <button
+          className="button destroy"
+          onClick={confirm}
+          disabled={deleting}
+        >
           {deleting ? "Deleting…" : "Delete journey"}
         </button>
-        <button onClick={onCancel} disabled={deleting} autoFocus>
+        <button
+          className="button"
+          onClick={onCancel}
+          disabled={deleting}
+          autoFocus
+        >
           Keep it
         </button>
       </div>

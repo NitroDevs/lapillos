@@ -132,10 +132,19 @@ export function ShareJourney({
           </p>
           {error && <p role="alert">{error}</p>}
           <div>
-            <button className="danger" onClick={confirm} disabled={saving}>
+            <button
+              className="button destroy"
+              onClick={confirm}
+              disabled={saving}
+            >
               {saving ? "Turning off…" : "Turn off"}
             </button>
-            <button onClick={() => setAsking(null)} disabled={saving} autoFocus>
+            <button
+              className="button"
+              onClick={() => setAsking(null)}
+              disabled={saving}
+              autoFocus
+            >
               Keep it on
             </button>
           </div>
@@ -154,14 +163,23 @@ export function ShareJourney({
           </p>
           {error && <p role="alert">{error}</p>}
           <div>
-            <button className="danger" onClick={confirm} disabled={saving}>
+            <button
+              className="button destroy"
+              onClick={confirm}
+              disabled={saving}
+            >
               {saving
                 ? "Sharing…"
                 : asking === "read"
                   ? "Share to read"
                   : "Share to add to"}
             </button>
-            <button onClick={() => setAsking(null)} disabled={saving} autoFocus>
+            <button
+              className="button"
+              onClick={() => setAsking(null)}
+              disabled={saving}
+              autoFocus
+            >
               Not now
             </button>
           </div>
@@ -216,10 +234,11 @@ export function ShareJourney({
             <div>
               {publicLink ? (
                 <>
-                  <button onClick={copy} disabled={saving}>
+                  <button className="button" onClick={copy} disabled={saving}>
                     {copied ? "Copied" : "Copy link"}
                   </button>
                   <button
+                    className="button plain danger"
                     onClick={() => setAsking("linkOff")}
                     disabled={saving}
                   >
@@ -227,7 +246,7 @@ export function ShareJourney({
                   </button>
                 </>
               ) : (
-                <button onClick={linkOn} disabled={saving}>
+                <button className="button" onClick={linkOn} disabled={saving}>
                   Turn on the public link
                 </button>
               )}
@@ -236,7 +255,11 @@ export function ShareJourney({
           {error && <p role="alert">{error}</p>}
           <div>
             {WIDER[sharing].map((wider) => (
-              <button key={wider} onClick={() => setAsking(wider)}>
+              <button
+                key={wider}
+                className="button danger"
+                onClick={() => setAsking(wider)}
+              >
                 {SAYS[wider]}…
               </button>
             ))}

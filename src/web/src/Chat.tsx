@@ -503,18 +503,24 @@ export function ChatPanel({
           {confirmingClear ? (
             <p className="chat-clear">
               Clear this chat for good?{" "}
-              <button className="link danger" onClick={() => void clear()}>
+              <button
+                className="button destroy small"
+                onClick={() => void clear()}
+              >
                 Clear
               </button>{" "}
               <button
-                className="link"
+                className="button small"
                 onClick={() => setConfirmingClear(false)}
               >
                 Keep it
               </button>
             </p>
           ) : (
-            <button className="link" onClick={() => setConfirmingClear(true)}>
+            <button
+              className="button plain danger small"
+              onClick={() => setConfirmingClear(true)}
+            >
               Clear chat…
             </button>
           )}
@@ -558,7 +564,10 @@ function MadeNote({
     return (
       <p className="chat-made" role="status">
         Kept <strong>{made.kept.name}</strong> in Build a bridge.{" "}
-        <button className="link" onClick={() => onBridgeLoose(made.kept.id)}>
+        <button
+          className="button inline"
+          onClick={() => onBridgeLoose(made.kept.id)}
+        >
           Bridge it now
         </button>
       </p>
@@ -625,7 +634,10 @@ function MadeNote({
           <strong>{topic.name}</strong> is on the map already.
         </>
       )}{" "}
-      <button className="link" onClick={() => onOpen(topic.id)}>
+      <button
+        className={topic.status === "Unexplored" ? "button inline" : "link"}
+        onClick={() => onOpen(topic.id)}
+      >
         {topic.status === "Unexplored" ? "Explore it now" : "Open it"}
       </button>
     </p>

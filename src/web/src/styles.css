@@ -147,9 +147,32 @@ button:disabled {
 .button.small.plain {
   padding: 0 12px;
 }
+/* An action in the middle of a sentence. */
+.button.inline {
+  position: relative;
+  min-height: 0;
+  padding: 1px 9px;
+  border-radius: var(--round-mark);
+  font: inherit;
+  font-weight: 600;
+}
+@media (pointer: coarse) {
+  .button.inline::after {
+    content: "";
+    position: absolute;
+    inset: -11px -4px;
+  }
+}
 .button:disabled {
   opacity: 0.5;
   pointer-events: none;
+}
+/* Quiet is too close to ash to be seen on it, and to the notices' tints. */
+:is(.start, .keys, .failure) .button:is(.inline, .small) {
+  background: var(--paper);
+}
+:is(.start, .keys, .failure) .button:is(.inline, .small):hover {
+  background: var(--quiet);
 }
 .icon {
   flex: none;
@@ -682,6 +705,7 @@ span.mark.filled {
   align-items: center;
   height: 88px;
   padding: 0 16px 0 40px;
+  border: 1.5px solid var(--edge);
   border-radius: 46px 40px 48px 42px / 44px 48px 40px 46px;
   background: var(--paper);
   box-shadow:
@@ -912,7 +936,7 @@ span.mark.filled {
   min-width: 0;
   height: 52px;
   padding: 0 24px;
-  border: 0;
+  border: 1.5px solid var(--edge);
   border-radius: 27px 24px 28px 25px;
   background: var(--paper);
   font-size: 17px;
@@ -1080,7 +1104,7 @@ span.mark.filled {
 .sorting select {
   height: 40px;
   padding: 0 10px;
-  border: 0;
+  border: 1.5px solid var(--edge);
   border-radius: 14px;
   background: var(--paper);
   color: var(--ink);
@@ -1671,12 +1695,14 @@ span.mark.filled {
   border-radius: 50%;
   background: #71803a;
 }
-[data-status="Failed"] .status,
 [data-status="Loading"] .status {
   color: var(--ember);
 }
+[data-status="Failed"] .status {
+  color: var(--danger);
+}
 [data-status="Failed"] .status::before {
-  background: var(--ember);
+  background: var(--danger);
 }
 [data-status="Loading"] .status::before {
   background: var(--ember);
@@ -2266,18 +2292,11 @@ figure.picture img {
 .failure-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 22px;
-}
-.failure button {
-  margin-top: 8px;
-  padding: 0;
-  font-weight: 650;
-  color: var(--ember);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
 }
 .topic[data-failed] .why {
-  color: var(--ember);
+  color: var(--danger);
 }
 .asks {
   display: flex;
@@ -2529,12 +2548,6 @@ figure.picture img {
 .pdf-choice li small {
   padding-left: 24px;
 }
-.pdf-choice .link {
-  padding: 0;
-  color: var(--link);
-  font: inherit;
-  text-decoration: underline;
-}
 
 .title-from-afar {
   display: none;
@@ -2762,30 +2775,22 @@ figure.picture img {
 }
 .tray-new :is(input, textarea) {
   padding: 10px 14px;
-  border: 1.5px solid var(--line);
+  border: 1.5px solid var(--edge);
   border-radius: 14px;
   background: #fff;
   font: inherit;
 }
 .tray-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: var(--space-2);
   margin-top: 10px;
 }
 .tray-actions > button {
   white-space: nowrap;
 }
-.tray-actions > button:not(.link) {
-  padding: 7px 18px;
-  border-radius: 16px;
-  background: var(--basalt);
-  color: var(--paper);
-  font-weight: 560;
-}
-.tray-actions > button:disabled {
-  opacity: 0.5;
-}
+
 .loose {
   margin-top: 16px;
 }
@@ -2829,7 +2834,7 @@ figure.picture img {
 }
 .bridge-none {
   margin: 10px 0 0;
-  color: #7a3b14;
+  color: var(--danger);
   font-size: 15px;
 }
 .bridge-panel {
@@ -2875,7 +2880,7 @@ figure.picture img {
 .bridge-between :is(select, input) {
   min-width: 0;
   padding: 9px 12px;
-  border: 1.5px solid var(--line);
+  border: 1.5px solid var(--edge);
   border-radius: 12px;
   background: #fff;
   color: var(--ink);
@@ -3142,7 +3147,12 @@ figure.picture img {
 }
 .share .public-link input {
   width: 100%;
+  min-height: var(--control);
   margin-bottom: 10px;
+  padding: 0 14px;
+  border: 1.5px solid var(--edge);
+  border-radius: var(--round-m);
+  background: none;
   font: 13px var(--mono, monospace);
 }
 .kept-back {
@@ -3207,26 +3217,12 @@ figure.picture img {
   color: var(--ink-soft);
 }
 .confirm [role="alert"] {
-  color: var(--ember);
+  color: var(--danger);
   font-weight: 600;
 }
 .confirm div {
   display: flex;
   gap: 10px;
-}
-.confirm button {
-  height: 44px;
-  padding: 0 20px;
-  border-radius: 23px 21px 24px 22px;
-  background: var(--ash);
-  font-weight: 600;
-}
-.confirm .danger {
-  background: var(--ember);
-  color: #fff;
-}
-.confirm button:disabled {
-  opacity: 0.5;
 }
 /* The AI providers, and which one writes. Shaped like the confirmation dialog. */
 .models {
@@ -3256,7 +3252,7 @@ figure.picture img {
   color: var(--ink);
 }
 .models [role="alert"] {
-  color: var(--ember);
+  color: var(--danger);
   font-weight: 600;
 }
 .models code {
@@ -3472,8 +3468,6 @@ figure.picture img {
 }
 .keys button {
   pointer-events: auto;
-  font: inherit;
-  color: inherit;
 }
 .shortcuts table {
   width: 100%;
@@ -3732,7 +3726,7 @@ figure.picture img {
   background: #dce2d8;
 }
 .topics b {
-  color: var(--ember);
+  color: var(--ember-ink);
 }
 .topics strong {
   display: block;
@@ -4174,7 +4168,7 @@ figure.picture img {
   color: var(--ink-soft);
 }
 .gate-card [role="alert"] {
-  color: var(--ember);
+  color: var(--danger);
   font-weight: 600;
 }
 .gate-card dl {
@@ -4240,7 +4234,7 @@ figure.picture img {
   color: var(--paper);
 }
 .gate-card button.danger {
-  background: var(--ember);
+  background: var(--danger);
   color: var(--paper);
 }
 .gate-card button:disabled {
@@ -4314,7 +4308,7 @@ figure.picture img {
 .gate-card input {
   height: 44px;
   padding: 0 16px;
-  border: 1.5px solid var(--ash);
+  border: 1.5px solid var(--edge);
   border-radius: 14px 16px 13px 15px;
   background: var(--paper);
   color: var(--ink);
@@ -4391,7 +4385,7 @@ figure.picture img {
 .goal-field input {
   width: 100%;
   padding: 10px 14px;
-  border: 1.5px solid var(--line);
+  border: 1.5px solid var(--edge);
   border-radius: 14px;
   background: var(--paper);
   color: var(--ink);
@@ -4411,15 +4405,6 @@ figure.picture img {
 .start .give-goal,
 .start .make-defaults {
   margin-top: 14px;
-  padding: 0;
-  color: var(--link);
-  font: 15px var(--sans);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.start .make-defaults:disabled {
-  color: var(--line);
-  text-decoration: none;
 }
 .start-goal {
   width: min(560px, 100%);
@@ -4779,7 +4764,7 @@ figure.picture img {
   }
 }
 .drop-topic:hover {
-  color: var(--ember);
+  color: var(--danger);
 }
 .drop-topic svg {
   display: block;
@@ -4956,7 +4941,7 @@ figure.picture img {
 .chat-error {
   margin: 0;
   padding: 8px 24px;
-  color: #9b2c1f;
+  color: var(--danger);
   font-size: 14px;
 }
 .chat-say {
@@ -4971,7 +4956,7 @@ figure.picture img {
   width: 100%;
   max-height: 30vh;
   padding: 10px 48px 10px 16px;
-  border: 1.5px solid #a9b2ab;
+  border: 1.5px solid var(--edge);
   border-radius: 20px 22px 19px 21px;
   background: none;
   color: var(--ink);
@@ -5107,7 +5092,7 @@ figure.picture img {
   margin-left: 8px;
 }
 :is(.pages-given, .linked-pages) [role="alert"] {
-  color: #9b2c1f;
+  color: var(--danger);
 }
 .chat-explore {
   display: block;
@@ -5138,10 +5123,14 @@ figure.picture img {
   font: 400 14px / 1.45 var(--sans);
 }
 .chat-made.error {
-  color: #9b2c1f;
+  color: var(--danger);
 }
 .chat-clear {
   margin: 0;
+}
+/* Its words line up with the box above, its padding outside. */
+.chat footer > .button {
+  margin-left: -12px;
 }
 .asks > .chat-toggle[aria-pressed="true"] {
   background: var(--basalt);
@@ -5217,8 +5206,6 @@ figure.picture img {
 }
 
 /* Starting from an item of an explorable Source, and how its items were read. */
-.start .start-from-open,
-.plex-status .link,
 .start-from .link {
   padding: 0;
   color: var(--link);
@@ -5229,11 +5216,8 @@ figure.picture img {
 .start .start-from-open {
   font-size: 13px;
 }
-.plex-status .link:disabled {
-  color: var(--line);
-}
 .plex-problem {
-  color: var(--ember);
+  color: var(--danger);
 }
 .start-from {
   width: min(620px, 92vw);
@@ -5385,7 +5369,7 @@ figure.picture img {
 }
 .topic-journey-name input {
   padding: 10px 14px;
-  border: 1.5px solid var(--line);
+  border: 1.5px solid var(--edge);
   border-radius: 14px;
   background: var(--paper);
   color: var(--ink);
@@ -5977,21 +5961,15 @@ i.key-line.tree-cross {
 
 .save-diagram {
   float: right;
-  font: 600 0.85rem var(--sans);
-  color: var(--link);
-}
-.save-diagram button {
-  padding: 0.25rem;
+  margin-bottom: var(--space-2);
+  font: 400 var(--text-s) / 1.4 var(--sans);
 }
 .save-diagram.saved {
   clear: right;
   margin: 0;
 }
-.save-diagram button:hover {
-  text-decoration: underline;
-}
 .save-diagram [role="alert"] {
-  color: var(--ember);
+  color: var(--danger);
 }
 .inline-diagram {
   display: flow-root;
