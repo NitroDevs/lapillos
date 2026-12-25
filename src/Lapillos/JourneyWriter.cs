@@ -940,8 +940,9 @@ public partial class JourneyWriter(
                                 !old.FromDocuments || request.DrawsOnDocuments ? complete.Sources
                                     : [new(SuppliedDocuments.Id, SourceUse.Unreachable), .. complete.Sources],
                                 complete.Cited, complete.Asset, complete.Media,
-                                // Its owner has yet to read the new text, so one they had made public is personal again.
-                                Visibility: old.FromDocuments ? Visibility.Personal : null));
+                                // Its owner has yet to read the new text, so one they had made public is personal again. One that
+                                // was personal was told what others that are say, so it stays so even if made public meanwhile.
+                                Visibility: old.FromDocuments || old.Visibility == Visibility.Personal ? Visibility.Personal : null));
                             events.TryWrite(new RewrittenEvent(
                                 position, complete.Wikipedia, [.. complete.Cited.Select(View.Of)],
                                 complete.Asset is null ? null : View.Of(complete.Asset), complete.Zotero, complete.Sources,
