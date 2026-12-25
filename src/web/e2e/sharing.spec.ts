@@ -1,3 +1,5 @@
+import { readdir, readFile, rm } from "node:fs/promises";
+import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 // Sharing, from the page's side. With no sign-in there is one Person, who owns everything, so another Person's journey
@@ -495,4 +497,173 @@ test("a PDF keeps its bytes and opens separately from the Concept", async ({
   expect((await (await api.get(restored[0].url)).body()).equals(buffer)).toBe(
     true,
   );
+});
+
+test("an Asset whose file is missing says so, as do an export and an import without it", async ({
+  page,
+}) => {
+  const name = `Tuff ${unique()}`;
+  await startJourney(page, name);
+  await page.getByRole("button", { name: "Show Assets" }).click();
+  const dialog = page.locator("dialog.journey-assets");
+  await dialog.getByRole("button", { name: "Add an image or PDF" }).click();
+  const paper = await page.context().newPage();
+  await paper.setContent(`<h1>Field notes ${unique()}</h1>`);
+  const buffer = await paper.pdf();
+  await paper.close();
+  await dialog.locator('input[type="file"]').setInputFiles({
+    name: "Field notes.pdf",
+    mimeType: "application/pdf",
+    buffer,
+  });
+  await dialog.getByRole("button", { name: "Save as Asset" }).click();
+  await expect(
+    dialog.getByRole("link", { name: "Open PDF in a new tab" }),
+  ).toBeVisible();
+
+  // The file goes from the server, as after putting back a database without its files.
+  const folder = process.env.LAPILLOS_E2E_DB!.replace(/\.db$/, "-assets");
+  for (const entry of await readdir(folder, {
+    recursive: true,
+    withFileTypes: true,
+  })) {
+    const path = join(entry.parentPath, entry.name);
+    if (entry.isFile() && (await readFile(path)).equals(buffer)) await rm(path);
+  }
+
+  await page.reload();
+  await page.getByRole("button", { name: "Show Assets" }).click();
+  await dialog.getByRole("button", { name: "PDF missing Field notes" }).click();
+  await expect(dialog.getByRole("status")).toHaveText(
+    "This PDF’s file is missing from the server.",
+  );
+  await expect(
+    dialog.getByRole("link", { name: "Open PDF in a new tab" }),
+  ).toHaveCount(0);
+  await expect(
+    dialog.getByRole("button", { name: "Delete PDF…" }),
+  ).toBeVisible();
+  // Changing it doesn't bring the file back.
+  await dialog.getByRole("button", { name: /^Unlink / }).click();
+  await expect(dialog.getByText("No links yet.")).toBeVisible();
+  await expect(dialog.getByRole("status")).toHaveText(
+    "This PDF’s file is missing from the server.",
+  );
+  await dialog.getByRole("button", { name: "Close dialog" }).click();
+
+  // An export says so before the download. It is personal, so an export for a repository has nothing to leave out.
+  await page.getByRole("button", { name: "Menu" }).click();
+  const menu = page.getByRole("list", { name: "Menu" });
+  await expect(menu.getByText(/^Without /)).toHaveText(
+    "Without 1 file: Field notes, missing from the server",
+  );
+  const downloading = page.waitForEvent("download");
+  await menu.getByRole("link", { name: "Export journey" }).click();
+  const exported = await (await downloading).path();
+
+  await page.goto("/journeys");
+  await page.getByLabel("Import journey").setInputFiles(exported);
+  const said = page.getByRole("status").filter({ hasText: "Imported" });
+  await expect(said).toContainText("without 1 file: Field notes, already");
+  // The shelves show it beside the one it was exported from.
+  await expect(page.getByRole("link", { name })).toHaveCount(2);
+  await said.getByRole("button", { name: "Open the journey" }).click();
+  await expect(card(page).getByRole("status")).toHaveText("Reading");
+});
+
+test("a question is answered from a PDF kept with the journey, cited by its page and personal at first", async ({
+  page,
+  browser,
+}) => {
+  await startJourney(page, `Lahar ${unique()}`);
+  const base = `/api${new URL(page.url()).pathname}`;
+  const paper = await page.context().newPage();
+  const keep = async (name: string, html: string) => {
+    await paper.setContent(html);
+    const kept = await page.request.post(`${base}/assets`, {
+      multipart: {
+        file: {
+          name: `${name}.pdf`,
+          mimeType: "application/pdf",
+          buffer: await paper.pdf(),
+        },
+      },
+    });
+    expect(kept.status()).toBe(201);
+  };
+  await keep(
+    "Field notes",
+    `<h1>Lahars</h1>${"<p>The lahar in the valley took nine hours to cool, as the river ran over it all night.</p>".repeat(12)}`,
+  );
+  await keep(
+    "Scan",
+    '<svg width="300" height="300"><circle cx="150" cy="150" r="99" /></svg>',
+  );
+  await paper.close();
+  await page.reload();
+
+  await card(page).getByRole("button", { name: "Answer from a PDF" }).click();
+  const choice = card(page).getByRole("group", { name: /^Answer from up to/ });
+  // One with no text to read says why, and isn't chosen.
+  await choice.getByLabel("Scan").click();
+  await expect(choice.getByRole("status")).toContainText(/scan|text/);
+  await expect(choice.getByLabel("Scan")).not.toBeChecked();
+  await choice.getByLabel("Field notes").check();
+  await expect(
+    card(page).getByRole("button", { name: "From 1 PDF" }),
+  ).toBeVisible();
+  await expect(choice.getByText("Checking that it can be read…")).toHaveCount(
+    0,
+  );
+  await expect(choice.getByLabel("Field notes")).toBeChecked();
+  await page.screenshot({ path: test.info().outputPath("choice.png") });
+
+  await card(page)
+    .getByRole("textbox", { name: "Ask a question about this" })
+    .fill("How long did the lahar take to cool?");
+  await card(page).getByRole("button", { name: "Ask", exact: true }).click();
+  const answer = card(page).locator(".text > section").nth(1);
+  await expect(answer.getByText("Personal", { exact: true })).toBeVisible();
+  // The choice was for that question only, and is out of the way of the answer.
+  await expect(choice).toHaveCount(0);
+  await expect(
+    card(page).getByRole("button", { name: "Answer from a PDF" }),
+  ).toBeVisible();
+
+  await answer
+    .getByRole("button", { name: /^PDFs kept with this journey passage/ })
+    .first()
+    .click();
+  const note = answer.getByRole("complementary");
+  await expect(note).toContainText("Field notes, Page 1");
+  await expect(
+    note.getByRole("link", { name: "Open the PDF at this page" }),
+  ).toHaveAttribute(
+    "href",
+    /^\/api\/journeys\/[^/]+\/assets\/[^/]+\/file#page=1$/,
+  );
+  await page.screenshot({ path: test.info().outputPath("cited.png") });
+
+  const { link } = await (await page.request.put(`${base}/public`)).json();
+  const visitor = await browser.newPage();
+  await visitor.goto(link);
+  await expect(card(visitor).getByRole("status")).toHaveText("Reading");
+  await expect(card(visitor).locator(".text > section")).toHaveCount(1);
+
+  // Shown there by its owner, it says that a PDF was drawn on, and not which.
+  await page.keyboard.press("Escape");
+  await answer
+    .getByRole("button", { name: "Show section on public links" })
+    .click();
+  await expect(
+    answer.getByRole("button", { name: "Hide section from public links" }),
+  ).toBeVisible();
+  await visitor.reload();
+  await expect(card(visitor).locator(".text > section")).toHaveCount(2);
+  await expect(card(visitor)).toContainText("A PDF kept with this journey");
+  await expect(card(visitor)).not.toContainText("Field notes");
+  await expect(
+    card(visitor).getByRole("link", { name: "Open the PDF at this page" }),
+  ).toHaveCount(0);
+  await visitor.close();
 });

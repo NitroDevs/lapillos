@@ -1,4 +1,5 @@
 import { PersonOverview } from "./PersonOverview";
+import { releaseLink } from "./release";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { DatabaseBackup } from "./DatabaseBackup";
@@ -12,7 +13,11 @@ export interface MenuItem {
   onSelect?: () => void;
   /** A download, in place of an action. */
   download?: string;
+  /** A page elsewhere, opened in a new tab, in place of an action. */
+  href?: string;
   title?: string;
+  /** What to know before choosing it, shown under it. */
+  note?: string;
   danger?: boolean;
   /** Offered to admins only, as the server refuses it to readers. */
   adminOnly?: boolean;
@@ -22,6 +27,8 @@ interface Props {
   /** Goes to All journeys, keeping the library's last place where the page knows it. */
   onHome: () => void;
   items: MenuItem[];
+  /** Called as the Menu opens, to look up what its items' notes say. */
+  onMenu?: () => void;
   /** A line below the Menu, such as whose journey this is. */
   note?: string | null;
   /** More lines below it, such as the journey's goal. */
@@ -32,7 +39,7 @@ interface Props {
  * The same on every page: the mark and the name, which lead to All journeys, as on most sites, and a Menu of what can
  * be done from here.
  */
-export function Masthead({ onHome, items, note, children }: Props) {
+export function Masthead({ onHome, items, onMenu, note, children }: Props) {
   const signedIn = useSignedIn();
   const isAdmin = useIsAdmin();
   const [personOverview, setPersonOverview] = useState(false);
@@ -64,6 +71,7 @@ export function Masthead({ onHome, items, note, children }: Props) {
     ...(signedIn?.status.mode === "links"
       ? [{ label: "Sign out", onSelect: () => void signOutHere() }]
       : []),
+    releaseLink(import.meta.env.RELEASE),
   ];
   return (
     // A div, so that styles for the library's list of subjects, a nav, leave it alone.
@@ -84,7 +92,7 @@ export function Masthead({ onHome, items, note, children }: Props) {
         <Logo />
         <strong>Lapillos</strong>
       </a>
-      <Menu items={all} />
+      <Menu items={all} onOpen={onMenu} />
       {note && <p className="whose-journey">{note}</p>}
       {children}
       {/* Outside the masthead, whose styles aren't meant for a dialog. */}
@@ -113,7 +121,7 @@ export function Masthead({ onHome, items, note, children }: Props) {
 }
 
 /** Opens below its button, and closes on a choice, on Escape, or on a press anywhere else. */
-function Menu({ items }: { items: MenuItem[] }) {
+function Menu({ items, onOpen }: { items: MenuItem[]; onOpen?: () => void }) {
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -145,14 +153,27 @@ function Menu({ items }: { items: MenuItem[] }) {
         ref={button}
         aria-expanded={open}
         aria-controls={id}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          if (!open) onOpen?.();
+          setOpen(!open);
+        }}
       >
         Menu
       </button>
       <ul id={id} hidden={!open} aria-label="Menu">
         {items.map((item) => (
           <li key={item.label}>
-            {item.download ? (
+            {item.href ? (
+              <a
+                href={item.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={item.title}
+                onClick={() => setOpen(false)}
+              >
+                {item.label}
+              </a>
+            ) : item.download ? (
               <a
                 href={item.download}
                 download
@@ -173,6 +194,7 @@ function Menu({ items }: { items: MenuItem[] }) {
                 {item.label}
               </button>
             )}
+            {item.note && <small>{item.note}</small>}
           </li>
         ))}
       </ul>
