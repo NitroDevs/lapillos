@@ -123,7 +123,15 @@ test("when the server doesn't say how a restore went, the old page can't be used
   const replace = () =>
     backup.getByRole("button", { name: "Put this backup back" }).click();
 
+  const leave = () => page.evaluate(() => history.back());
+  const comeFromAnotherPage = () =>
+    page.evaluate(() => {
+      history.replaceState(null, "", "/journeys/another");
+      history.pushState(null, "", "/");
+    });
+
   // The answer to confirming is lost, and the backup is put back all the same.
+  await comeFromAnotherPage();
   restored = { id: preview.id, done: true };
   await replace();
   await expect(async () => {
@@ -132,18 +140,20 @@ test("when the server doesn't say how a restore went, the old page can't be used
       backup.getByRole("button", { name: "Open Lapillos" }),
     ).toBeVisible({ timeout: 500 });
   }).toPass();
+  // Back would leave for a page that still shows the database replaced.
+  await leave();
+  await expect(page).toHaveURL("/");
+  await expect(
+    backup.getByRole("button", { name: "Open Lapillos" }),
+  ).toBeVisible();
 
   // It never says.
   restored = undefined;
   backup = await chooseBackup(page);
-  await page.evaluate(() => {
-    history.replaceState(null, "", "/journeys/another");
-    history.pushState(null, "", "/");
-  });
+  await comeFromAnotherPage();
   await replace();
   await expect(backup.getByText(/Putting the backup back/)).toBeVisible();
-  // Nor does Back leave for a page of the database being replaced.
-  await page.evaluate(() => history.back());
+  await leave();
   await expect(page).toHaveURL("/");
   await expect(backup.getByText(/Putting the backup back/)).toBeVisible();
   await expect(async () => {

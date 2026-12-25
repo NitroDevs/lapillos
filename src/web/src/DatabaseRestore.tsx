@@ -77,7 +77,8 @@ export function DatabaseRestore({
     };
   }, []);
 
-  const left = step.name === "restoring" || step.name === "unsure";
+  const left =
+    step.name === "restoring" || step.name === "unsure" || step.name === "done";
   useEffect(() => {
     if (!left) return;
     // Back would show a page from the database being replaced, and take this dialog with it.

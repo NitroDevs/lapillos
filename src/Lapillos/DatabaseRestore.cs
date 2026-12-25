@@ -237,9 +237,11 @@ public sealed partial class DatabaseRestore(
         // Before another restore, which waits for it: what the database in use needs is read here.
         work.Run(async () =>
         {
+            await one.WaitAsync();
             try
             {
-                if (!await KeepFilesAsync(CancellationToken.None))
+                // One confirmed already has said what it needs, and starts the server again, which clears these then.
+                if (Directory.Exists(Ready) || !await KeepFilesAsync(CancellationToken.None))
                 {
                     return;
                 }
@@ -253,6 +255,10 @@ public sealed partial class DatabaseRestore(
             catch (Exception e)
             {
                 log.LogWarning(e, "Files kept for a database that has been deleted couldn't all be deleted");
+            }
+            finally
+            {
+                one.Release();
             }
         });
     }
@@ -292,9 +298,9 @@ public sealed partial class DatabaseRestore(
             await File.WriteAllTextAsync(Path.Combine(Staging, About),
                 JsonSerializer.Serialize(new Confirmed(id, gate.NameForReplaced())), ct);
             var needed = (await AssetFiles.NamedByAsync(Path.Combine(Staging, Database), ct)).Select(f => (f.JourneyId, f.AssetId));
+            Directory.Move(Staging, Ready);
             staged = null;
             expiry?.Dispose();
-            Directory.Move(Staging, Ready);
             // Files deleted while it waited go now, as the next start knows nothing of them, but for those the backup needs.
             store.Kept = store.Kept.Concat(needed).ToHashSet();
             held?.Dispose();
@@ -328,7 +334,8 @@ public sealed partial class DatabaseRestore(
         {
             confirmed = JsonSerializer.Deserialize<Confirmed>(await File.ReadAllTextAsync(about, ct))!;
         }
-        catch (JsonException e)
+        // With the database moved aside already, starting would make an empty one: the error stops the server instead.
+        catch (JsonException e) when (File.Exists(file.Path))
         {
             log.LogError(e, "The backup to put back wasn't whole on the disk, so the database is as it was");
             Delete(Ready);
