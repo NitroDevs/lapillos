@@ -68,7 +68,8 @@ public partial class JourneyWriter
             List<int> removed = [.. done.Folded.Select(f => f.Gone.Id)];
             await db.RemoveFromSearchAsync(removed);
             await db.Set<Concept>().Where(c => removed.Contains(c.Id)).ExecuteDeleteAsync();
-            await db.Entry(kept).Collection(c => c.Sections).LoadAsync();
+            // Read with a query of its own, as the Concept counts as loaded with the text it was asked for with, which was none.
+            await db.Set<Section>().Where(s => EF.Property<int?>(s, "ConceptId") == keptId).LoadAsync();
             await db.IndexAsync(kept);
             await transaction.CommitAsync();
             return new(null, removed, [.. done.Joined.Select(c => c.Id)]);

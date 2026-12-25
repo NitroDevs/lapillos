@@ -706,7 +706,7 @@ public partial class ConceptGenerator(
             {Fenced(CitationFilter.Strip(Body(earlier)))}
             </earlier>
 
-            Write it afresh, covering the same ground at about the same length. Do not copy its wording, and do not take
+            Write it afresh, {(request.Merge is null ? "covering the same ground at about the same length" : "at most as long as it is")}. Do not copy its wording, and do not take
             it on trust: it may be out of date or wrong, so where the passages or what you know disagree with it, follow
             them. {form}{BroughtTogether(request)}
             """;
@@ -722,11 +722,13 @@ public partial class ConceptGenerator(
         The reader has just merged another topic, which was the same as this one, into it, so the parts of this text were
         written apart and may go over the same ground. Make them read as one text: leave out of this part what is already
         written afresh, even if it becomes shorter, and give the room to what it alone says.{(merge.Links.Count == 0 ? "" : $"""
-         The merging joined this Concept to these others on the reader's map:
+
+        The merging joined this Concept to these others on the reader's map:
         {Links(request)}
         Say how it bears on one of them where this part's own ground touches it, once in the whole text, and leave out a
         link that doesn't hold.
-        """)} Do not mention the merging or the map.
+        """)}
+        Do not mention the merging or the map.
         """;
 
     /// <summary>What merging joined a Concept to, fenced as material, since names and labels are the model's and readers' words.</summary>

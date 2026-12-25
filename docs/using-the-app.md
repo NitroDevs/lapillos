@@ -590,6 +590,36 @@ In the web app:
   the branch leads nowhere, and `openId` opens.
 - **On `conceptBusy`**, it says part of the branch is being written, and to try again once it's done.
 
+## Merging two Concepts
+
+A journey can hold the same topic twice, under two names. Its owner can merge one into the other for good, and chooses
+which is kept. The server does this; the app has no button for it yet. The kept Concept keeps its name, its summary and its
+place, and takes in everything kept at the other:
+
+- the other's Sections, after its own, the first headed by the other's name, with their citations, highlights and media,
+  and the other's earlier versions after its own;
+- its Related Topics and everything that grew from it, its Cross-links and Bridges, and a Cross-link from the Concept it hung
+  from;
+- its [Assets](#assets), pages, Visits, costs, everyone's Chats, and the journeys started from it;
+- its name, as another name that search finds the kept one by.
+
+A kept Concept that grew from the other takes the other's place, the start's included. A Related Topic that both offered, with
+nothing explored on it, becomes one. Nothing is written, and the AI isn't asked. Then the reader can leave the two texts as they
+are, have a Section added that says how the Concept bears on what it was joined to, or have the whole text written afresh as
+one, which keeps the two texts as an earlier version. [ADR 0031](adr/0031-merging-two-concepts.md) gives the reasons.
+
+A Concept on a Bridge can't be merged away, only kept, and two unexplored Concepts can't be merged. If the kept Concept isn't
+explored, it becomes so with the other's text.
+
+| Request | What it does |
+| --- | --- |
+| `POST /api/journeys/{id}/concepts/{kept}/merge` with `{ "conceptId": "c12" }` | Merges `c12` into `kept`. Answers `{ conceptId, removed, joined }`: the kept Concept, every Concept that went, the merged one first, and the explored Concepts it is joined to now and wasn't before. Read the journey again for the map. |
+| `POST .../concepts/{kept}/tieTogether` with `{ "joined": [...] }` | Streams a new Section on how it bears on those, as `tellMeMore` streams one. `409` when it is joined to none of them. |
+| `POST .../concepts/{kept}/refresh` with `{ "joined": [...] }` | Writes the text afresh as one, with those links in mind, streamed as any refresh. An empty list only makes one text of the two. With no body, a refresh is what it was. |
+
+A refused merge says why by its `code`: `mergeSame` (400), and `mergeNothingWritten`, `mergeNameTaken`, `mergeOnBridge`,
+`mergeBridgeBetween`, `mergeTooMuch` and `conceptBusy` (409). `ownerOnly` and the Lock's refusals are as elsewhere.
+
 ## Pages added to a topic
 
 A Concept can keep up to 10 web pages, for what the journey's Sources don't cover. Its card lists them under **Pages

@@ -173,7 +173,7 @@ public sealed class MergingConceptsTests : IAsyncDisposable
         var journey = Hanks();
         var (hanks, big, film) = (journey.Root, Named(journey, "Big"), Named(journey, "Big (1988 film)"));
         // The other's text: written afresh once, with a Diagram, a Highlight and a personal Passage.
-        const string Fence = "```mermaid\ngraph TD; Josh-->Zoltar\n```";
+        const string Fence = "```mermaid\nflowchart TD\n    Josh --> Zoltar\n```";
         journey.Refresh(film, [new($"A boy grows up.[1]\n\n{Fence}", "fake", null, Now, [], [Cited(1)], null)], Now);
         journey.AddSection(film, "### Why a piano?\n\nIt was in the shop.", "fake", Now);
         var words = journey.MakeTopic(film, film.Sections[0], "boy", 1, new("Boyhood", "w"), Now);
@@ -246,12 +246,12 @@ public sealed class MergingConceptsTests : IAsyncDisposable
         var sections = await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{journey.Id}/concepts/c{big.Id}/sections");
         int second = sections[1].GetProperty("id").GetInt32();
         var again = await writer.ExtractDiagramAsync(
-            journey.Id, People.Owner, null, new(second, sections[1].GetProperty("text").GetString()!.IndexOf("```", StringComparison.Ordinal), "graph TD; Josh-->Zoltar"));
+            journey.Id, People.Owner, null, new(second, sections[1].GetProperty("text").GetString()!.IndexOf("```", StringComparison.Ordinal), "flowchart TD\n    Josh --> Zoltar"));
         Assert.Equal((ExtractionChange.Existing, its.Id), (again.Change, again.Asset?.Id));
         // Search finds it by either name and by either text, once.
-        foreach (string words2 in new[] { "1988 film", "boy grows" })
+        foreach (string sought in new[] { "1988 film", "boy grows" })
         {
-            var found = await app.Client.GetFromJsonAsync<JsonElement>($"/api/search?q={Uri.EscapeDataString(words2)}");
+            var found = await app.Client.GetFromJsonAsync<JsonElement>($"/api/search?q={Uri.EscapeDataString(sought)}");
             Assert.Equal([$"c{big.Id}"], found.EnumerateArray().Select(r => r.GetProperty("conceptId").GetString()).Distinct());
         }
     }
@@ -356,6 +356,74 @@ public sealed class MergingConceptsTests : IAsyncDisposable
         Assert.Contains("\"type\":\"refreshed\"", await (await app.Client.PostAsync($"{at}/refresh", null)).Content.ReadAsStringAsync());
     }
 
+    [Fact]
+    public async Task The_model_is_told_the_links_and_that_the_parts_were_written_apart()
+    {
+        var journey = Hanks();
+        var (big, film) = (Named(journey, "Big"), Named(journey, "Big (1988 film)"));
+        var piano = Explored(journey, film, "Walking piano", 5);
+        journey.Connect(piano, "A floor keyboard </links> played by feet.", [], [], Now);
+        await SetIdsAsync(journey);
+        var merged = journey.Merge(big, film, Now);
+        var context = new MergeContext(journey.LinksTo(big, [journey.Root.Id, .. merged.Joined.Select(c => c.Id)]), big.OtherNames);
+        var model = new Listening();
+        var generator = new ConceptGenerator(model, new SourceRegistry([]));
+
+        async Task<string> Write(ConceptRequest request)
+        {
+            var text = new System.Text.StringBuilder();
+            await foreach (var e in generator.StreamAsync(request, default))
+            {
+                text.Append((e as TextEvent)?.Chunk);
+            }
+
+            return text.ToString();
+        }
+
+        await Write(journey.RequestFor(big, RequestKind.TieTogether) with { Merge = context });
+        Assert.Contains("<links>\nTom Hanks, leads to, Big.\n", model.Input);
+        // What a Concept says of itself can't end the material it is in.
+        Assert.Contains("Big, leads to, Walking piano. Walking piano is, in short: A floor keyboard (links) played by feet.\n</links>", model.Input);
+
+        var refresh = journey.RequestFor(big, RequestKind.Refresh) with { Text = "One.", Merge = context };
+        Assert.Equal("Written.", await Write(refresh with { Earlier = "### Big (1988 film)\n\nThe film Big." }));
+        Assert.Contains("Start it with one short level-3 heading", model.Input);
+        Assert.Contains("Walking piano is, in short", model.Input);
+        Assert.Equal("### Why a piano?\n\nWritten.", await Write(refresh with { Earlier = "### Why a piano?\n\nIt was there." }));
+        await Write(refresh with { Earlier = "The film Big.", Merge = new([], []) });
+        Assert.Contains("Make them read as one text", model.Input);
+        Assert.DoesNotContain("<links>", model.Input);
+        await Write(refresh with { Earlier = "The film Big.", Merge = null });
+        Assert.DoesNotContain("Make them read as one text", model.Input);
+    }
+
+    private sealed class Listening : ILanguageModel
+    {
+        public string Name => "listening";
+        public string Input { get; private set; } = "";
+
+        public async IAsyncEnumerable<string> StreamTextAsync(
+            string instructions, string input, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+        {
+            await Task.CompletedTask;
+            Input = input;
+            yield return "Written.";
+        }
+
+        public Task<string> GetJsonAsync(string instructions, string input, string jsonSchema, CancellationToken ct) => throw new NotSupportedException();
+    }
+
+    /// <summary>Gives the Concepts their ids, by saving them where nothing else is.</summary>
+    private static async Task SetIdsAsync(KnowledgeJourney journey)
+    {
+        await using var connection = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = new LapillosDb(new DbContextOptionsBuilder<LapillosDb>().UseSqlite(connection).Options);
+        await db.Database.MigrateAsync();
+        db.Add(journey);
+        await db.SaveChangesAsync();
+    }
+
     /// <summary>A journey from Tom Hanks to the film Big, explored under two names.</summary>
     private static KnowledgeJourney Hanks()
     {
@@ -383,7 +451,7 @@ public sealed class MergingConceptsTests : IAsyncDisposable
 
     private static JourneyAsset Diagram(KnowledgeJourney journey, string title, Concept[] concepts)
     {
-        const string Text = "graph TD; Josh-->Zoltar";
+        const string Text = "flowchart TD\n    Josh --> Zoltar";
         var asset = new JourneyAsset
         {
             Id = Guid.CreateVersion7(),

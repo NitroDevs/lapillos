@@ -283,7 +283,7 @@ public partial class KnowledgeJourney
     {
         var given = concepts.ToHashSet();
         var placed = new HashSet<Concept>();
-        List<Concept> ordered = new(concepts.Count);
+        List<Concept> ordered = [];
         var above = new Stack<Concept>();
         foreach (var concept in concepts)
         {
