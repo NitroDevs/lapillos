@@ -13,6 +13,7 @@ and choose which stays.
   writing can be asked for again. Neither is needed: both texts can stay as they are, one after the other.
 - **The kept Concept keeps its name, its text first, its summary and its place on the map.** If it grew from the other,
   that place would be cut off, so it takes the other's: even the Start's, and the journey then goes by its name.
+  It is written from the same item of a Source as before. Where none narrowed that, it takes the item the other is tied to.
 - **Nothing written is lost.** The other's Sections follow the kept one's, with their Passages, media, Highlights and
   marks of what is personal. The first is headed by the other's name, so that the two can be told apart. Its earlier
   Versions follow the kept one's, and its name becomes another name that search finds the kept one by. Its Linked pages,

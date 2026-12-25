@@ -393,6 +393,8 @@ public static class JourneyEndpoints
             "One of these topics is being written. Try again once it's done."),
         MergeRefusal.TooManySections => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.MergeTooMuch,
             $"Together these topics have more than {JourneyWriter.MostSections} sections, the most one may have."),
+        MergeRefusal.TooLong => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.MergeTooMuch,
+            "A section of the topic that would go is too long to be headed by its name."),
         MergeRefusal.TooManyPages => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.MergeTooMuch,
             $"Together these topics have more than {LinkedPage.Most} pages, the most one may have. Remove some first."),
         _ => Results.NotFound(),

@@ -73,7 +73,7 @@ public static class JourneyAccessCodes
     /// <summary>409: a Bridge with nothing explored on it yet joins the two.</summary>
     public const string MergeBridgeBetween = "mergeBridgeBetween";
 
-    /// <summary>409: together the two have more Sections, or more Linked pages, than one Concept may.</summary>
+    /// <summary>409: together the two have more Sections, or more Linked pages, or a longer Section, than one Concept may.</summary>
     public const string MergeTooMuch = "mergeTooMuch";
 
     /// <summary>409: the journey is shared more widely than asked for, and sharing never narrows.</summary>

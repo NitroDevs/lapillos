@@ -65,6 +65,13 @@ public partial class JourneyWriter
                 return new(MergeRefusal.TooManySections);
             }
 
+            int heading = ConceptGenerator.MergedHeading(merged.Name).Length + 2;
+            if (await db.Set<Section>().AnyAsync(s => s.Text.Length + heading > JourneyImport.Long
+                && (EF.Property<int?>(s, "ConceptId") == mergedId || EF.Property<int?>(s, "EarlierConceptId") == mergedId)))
+            {
+                return new(MergeRefusal.TooLong);
+            }
+
             if (kept.Pages.Concat(merged.Pages).DistinctBy(p => p.Url, StringComparer.Ordinal).Count() > LinkedPage.Most)
             {
                 return new(MergeRefusal.TooManyPages);
@@ -91,12 +98,22 @@ public partial class JourneyWriter
             // Read with a query of its own, as the Concept counts as loaded with the text it was asked for with, which was none.
             await db.Set<Section>().Where(s => EF.Property<int?>(s, "ConceptId") == keptId).LoadAsync();
             await db.IndexAsync(kept);
+            // Known before it is saved, so that nothing finds a Concept gone and not where to, and unknown again if that fails.
             foreach (var (gone, into) in done.Folded)
             {
                 mergedInto[gone.Id] = into.Id;
             }
 
-            await transaction.CommitAsync();
+            try
+            {
+                await transaction.CommitAsync();
+            }
+            catch
+            {
+                removed.ForEach(id => mergedInto.TryRemove(id, out _));
+                throw;
+            }
+
             return new(null, removed, [.. done.Joined.Select(c => c.Id)]);
         }
         finally

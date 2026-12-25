@@ -22,6 +22,8 @@ public enum MergeRefusal
     Busy,
     /// <summary>Together they have more Sections than a Concept may.</summary>
     TooManySections,
+    /// <summary>The heading that names the one that would go would make its first Section longer than a file may hold.</summary>
+    TooLong,
     /// <summary>Together they have more Linked pages than a Concept may.</summary>
     TooManyPages,
 }
@@ -95,6 +97,7 @@ public partial class KnowledgeJourney
         List<(Concept Gone, Concept Into)> folded = [(merged, kept)];
         var (keptFrom, mergedFrom) = (kept.Parent, merged.Parent);
         bool takesPlace = IsAbove(merged, kept);
+        var scope = ScopeOf(kept);
         var moving = ChildrenOf(merged).Where(c => c != kept).ToList();
         if (takesPlace)
         {
@@ -118,7 +121,8 @@ public partial class KnowledgeJourney
         kept.ExploredAt = Earlier(kept.ExploredAt, merged.ExploredAt);
         kept.OpenedAt = Earlier(kept.OpenedAt, merged.OpenedAt);
         kept.Summary = kept.Summary.Length > 0 ? kept.Summary : merged.Summary;
-        if (kept.Anchor is null)
+        // Its own Anchor is what it and what grows from it are written from. One that had another's scope keeps that.
+        if (kept.Anchor is null && (scope is null || scope == merged.Anchor))
         {
             (kept.AnchorSourceId, kept.AnchorKey) = (merged.AnchorSourceId, merged.AnchorKey);
         }
@@ -202,17 +206,19 @@ public partial class KnowledgeJourney
 
     private void MoveLinks(Concept gone, Concept into)
     {
-        // The last Hop of a Bridge that ends here is worth more than another link between the same two.
-        var closing = Bridges.Where(b => b.To == gone).Select(ClosingLinkOf).ToHashSet();
+        // The last Hop of a Bridge is worth more than another link between the same two, and is kept beside one, as the Bridge
+        // would have no end without it.
+        var closing = Bridges.Select(ClosingLinkOf).OfType<CrossLink>().ToHashSet();
         foreach (var link in CrossLinks.Where(l => l.From == gone || l.To == gone).ToList())
         {
             var other = link.From == gone ? link.To : link.From;
+            bool Joins(CrossLink l) => (l.From == into && l.To == other) || (l.From == other && l.To == into);
             if (closing.Contains(link))
             {
-                CrossLinks.RemoveAll(l => (l.From == into && l.To == other) || (l.From == other && l.To == into));
+                CrossLinks.RemoveAll(l => Joins(l) && !closing.Contains(l));
             }
 
-            if (other == into || CrossLinks.Exists(l => (l.From == into && l.To == other) || (l.From == other && l.To == into)))
+            if (other == into || (!closing.Contains(link) && CrossLinks.Exists(Joins)))
             {
                 CrossLinks.Remove(link);
             }
@@ -227,9 +233,10 @@ public partial class KnowledgeJourney
         }
 
         // A Connection says already that two are joined.
-        CrossLinks.RemoveAll(l => (l.From == into && l.To.Parent == into) || (l.To == into && l.From.Parent == into)
-            || (l.From == into && into.Parent == l.To) || (l.To == into && into.Parent == l.From));
+        CrossLinks.RemoveAll(l => !closing.Contains(l) && (l.From == into || l.To == into) && IsConnection(l));
     }
+
+    private static bool IsConnection(CrossLink link) => link.From.Parent == link.To || link.To.Parent == link.From;
 
     private void MoveBridges(Concept merged, Concept kept)
     {
@@ -246,7 +253,7 @@ public partial class KnowledgeJourney
             if (closing is null || (bridge.To == kept && (bridge.From == kept || kept.BridgeId == bridge.Id)))
             {
                 bridge.To = null;
-                if (closing is { From.ExploredAt: null })
+                if (closing is { From.ExploredAt: null } || (closing is not null && IsConnection(closing)))
                 {
                     CrossLinks.Remove(closing);
                 }

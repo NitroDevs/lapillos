@@ -129,6 +129,16 @@ public partial class ConceptChat(
     /// <summary>The Chats a reply is being written in, by Person and Concept: one reply at a time in each.</summary>
     private readonly ConcurrentDictionary<(Guid Person, int Concept), byte> replying = [];
 
+    /// <summary>One at a time, as replies begun at two Concepts since merged go in one Chat, which only the first can make.</summary>
+    private readonly SemaphoreSlim saving = new(1, 1);
+
+    /// <summary>
+    /// Whether a reply is being written that will go in the Person's Chat at a Concept: one begun there, or at a Concept
+    /// merged into it since.
+    /// </summary>
+    private bool IsReplying(Guid personId, int conceptId) =>
+        replying.Keys.Any(r => r.Person == personId && (r.Concept == conceptId || writer.MergedInto(r.Concept) == conceptId));
+
     private const string ChatRules = """
         You chat with a curious adult in Lapillos, an app where they explore Concepts on a map. This chat sits beside
         one Concept, for asking about it, going deeper, or wandering off wherever the reader leads.
@@ -234,7 +244,7 @@ public partial class ConceptChat(
             return Cleared.NotFound;
         }
 
-        if (replying.ContainsKey((personId, conceptId)))
+        if (IsReplying(personId, conceptId))
         {
             return Cleared.Busy;
         }
@@ -262,7 +272,7 @@ public partial class ConceptChat(
                 return new(false, null);
             }
 
-            if (concept.ExploredAt is null || !replying.TryAdd((personId, conceptId), 0))
+            if (concept.ExploredAt is null || IsReplying(personId, conceptId) || !replying.TryAdd((personId, conceptId), 0))
             {
                 return new(true, null);
             }
@@ -394,6 +404,20 @@ public partial class ConceptChat(
     private async Task<(ChatEntry Said, ChatEntry Reply, int ConceptId)> SaveAsync(
         Guid journeyId, Guid personId, int conceptId, ChatEntry said, ChatEntry reply)
     {
+        await saving.WaitAsync();
+        try
+        {
+            return await SaveOnceAsync(journeyId, personId, conceptId, said, reply);
+        }
+        finally
+        {
+            saving.Release();
+        }
+    }
+
+    private async Task<(ChatEntry Said, ChatEntry Reply, int ConceptId)> SaveOnceAsync(
+        Guid journeyId, Guid personId, int conceptId, ChatEntry said, ChatEntry reply)
+    {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
         var chat = await Own(db, journeyId, personId, conceptId).SingleOrDefaultAsync();
@@ -411,7 +435,7 @@ public partial class ConceptChat(
         }
         catch (DbUpdateException) when (writer.MergedInto(conceptId) is not null)
         {
-            return await SaveAsync(journeyId, personId, writer.MergedInto(conceptId)!.Value, said, reply);
+            return await SaveOnceAsync(journeyId, personId, writer.MergedInto(conceptId)!.Value, said, reply);
         }
         catch (DbUpdateException e)
         {

@@ -166,6 +166,44 @@ public sealed class MergingConceptsTests : IAsyncDisposable
     }
 
     [Fact]
+    public void Two_Bridges_that_close_between_the_same_two_both_keep_their_ends()
+    {
+        var journey = Hanks();
+        var film = Named(journey, "Big (1988 film)");
+        // S ends a Bridge to the film, and K one to S. K takes in the film.
+        var toFilm = new Bridge(BridgeReach.Close, Now) { From = journey.Root, To = film };
+        journey.AddBridgeBetween(toFilm, [new("Body swap", "played with", "w"), new("Big (1988 film)", "gave us", "w")], Now);
+        var s = journey.StonesOf(toFilm)[0];
+        var toStone = new Bridge(BridgeReach.Close, Now) { From = Named(journey, "Big"), To = s };
+        journey.AddBridgeBetween(toStone, [new("Wishes", "come from", "w"), new("Body swap", "lead to", "w")], Now);
+        var k = journey.StonesOf(toStone)[0];
+
+        journey.Merge(k, film, Now);
+
+        Assert.Equal((k, s), (toFilm.To, toStone.To));
+        Assert.Equal(("gave us", "lead to"), (journey.ClosingLinkOf(toFilm)!.Label, journey.ClosingLinkOf(toStone)!.Label));
+    }
+
+    [Fact]
+    public void The_kept_one_is_written_from_what_it_was_unless_nothing_narrowed_that()
+    {
+        var (book, other) = (new ConceptAnchor("test", "a"), new ConceptAnchor("test", "b"));
+        Concept Kept(ConceptAnchor? above)
+        {
+            var journey = Hanks();
+            var parent = journey.AddByAgent(journey.Root, "Films", "w", Now, null, People.Owner, above);
+            var kept = Explored(journey, parent, "The film", 3);
+            var merged = journey.AddByAgent(journey.Root, "A film", "w", Now, null, People.Owner, book);
+            journey.AddSection(merged, "Its text.", "fake", Now);
+            journey.Merge(kept, merged, Now);
+            return kept;
+        }
+
+        Assert.Equal(book, KnowledgeJourney.ScopeOf(Kept(null)));
+        Assert.Equal(other, KnowledgeJourney.ScopeOf(Kept(other)));
+    }
+
+    [Fact]
     public void A_parent_nobody_explored_still_leads_to_the_kept_one()
     {
         var journey = Hanks();
@@ -191,17 +229,43 @@ public sealed class MergingConceptsTests : IAsyncDisposable
             app.Services.GetRequiredService<IServiceScopeFactory>(), model, new ConceptGenerator(model, new SourceRegistry([])), writer,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<ConceptChat>.Instance);
         var reply = await chat.SendAsync(journey.Id, People.Owner, film.Id, "Who directed it?");
+        var other = await chat.SendAsync(journey.Id, People.Owner, big.Id, "Who wrote it?");
 
         Assert.Null((await writer.MergeConceptsAsync(journey.Id, People.Owner, big.Id, film.Id)).Refused);
         gate.SetResult();
-        var events = await reply.Events!.ReadAllAsync().ToListAsync();
+        // Both are the first in a Chat that is one now, and each makes it if it isn't there.
+        Assert.IsType<FinishedEvent>((await reply.Events!.ReadAllAsync().ToListAsync())[^1]);
+        Assert.IsType<FinishedEvent>((await other.Events!.ReadAllAsync().ToListAsync())[^1]);
 
-        Assert.IsType<FinishedEvent>(events[^1]);
         await UseAsync(async db =>
         {
             var kept = await db.Chats.Include(c => c.Messages.OrderBy(m => m.Id)).SingleAsync();
-            Assert.Equal((big.Id, "Who directed it?", "Written."), (kept.ConceptId, kept.Messages[0].Text, kept.Messages[1].Text));
+            Assert.Equal((big.Id, 4), (kept.ConceptId, kept.Messages.Count));
+            Assert.All([0, 2], i => Assert.Equal((ChatSpeaker.Reader, "Written."), (kept.Messages[i].Speaker, kept.Messages[i + 1].Text)));
         });
+    }
+
+    [Fact]
+    public async Task A_Chat_is_busy_while_a_reply_begun_at_a_Concept_merged_into_it_is_being_written()
+    {
+        app = await RunningApp.StartAsync();
+        var journey = Hanks();
+        await SaveAsync(journey);
+        var (big, film) = (Named(journey, "Big"), Named(journey, "Big (1988 film)"));
+        var writer = app.Services.GetRequiredService<JourneyWriter>();
+        var gate = new TaskCompletionSource();
+        var model = new Listening { Gate = gate.Task };
+        var chat = new ConceptChat(
+            app.Services.GetRequiredService<IServiceScopeFactory>(), model, new ConceptGenerator(model, new SourceRegistry([])), writer,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ConceptChat>.Instance);
+        var reply = await chat.SendAsync(journey.Id, People.Owner, film.Id, "Who directed it?");
+        Assert.Null((await writer.MergeConceptsAsync(journey.Id, People.Owner, big.Id, film.Id)).Refused);
+
+        Assert.Equal(ConceptChat.Cleared.Busy, await chat.ClearAsync(journey.Id, People.Owner, big.Id, default));
+        Assert.Null((await chat.SendAsync(journey.Id, People.Owner, big.Id, "And who wrote it?")).Events);
+        gate.SetResult();
+        await reply.Events!.ReadAllAsync().ToListAsync();
+        Assert.Equal(ConceptChat.Cleared.Done, await chat.ClearAsync(journey.Id, People.Owner, big.Id, default));
     }
 
     [Fact]
@@ -595,6 +659,20 @@ public sealed class MergingConceptsTests : IAsyncDisposable
         Assert.DoesNotContain("<links>", model.Input);
         await Write(refresh with { Earlier = "The film Big.", Merge = null });
         Assert.DoesNotContain("Make them read as one text", model.Input);
+    }
+
+    [Fact]
+    public async Task A_text_too_long_to_be_headed_by_its_name_is_refused()
+    {
+        app = await RunningApp.StartAsync();
+        var journey = Hanks();
+        var big = Named(journey, "Big");
+        var tome = Explored(journey, journey.Root, "Tome", 5, new string('a', 199_995));
+        await SaveAsync(journey);
+
+        var answer = await app.Client.PostAsJsonAsync($"/api/journeys/{journey.Id}/concepts/c{big.Id}/merge", new { conceptId = $"c{tome.Id}" });
+
+        Assert.Equal((HttpStatusCode.Conflict, "mergeTooMuch"), (answer.StatusCode, await CodeOf(answer)));
     }
 
     private sealed class Listening : ILanguageModel
