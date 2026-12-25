@@ -59,8 +59,10 @@ export interface MyCostsView {
   total: CostView;
   /** Since the 1st of this month, in UTC, as providers bill. */
   thisMonth: CostView;
-  /** Since midnight, in UTC: what a Daily cap counts. */
+  /** Since midnight in `timeZone`: what a Daily cap counts. */
   today?: CostView;
+  /** The IANA name of the time zone whose midnight today started at. UTC when missing. */
+  timeZone?: string;
   /** What the reader may spend in a day. Null when the server has no Daily cap. */
   dailyCap?: {
     /** In US dollars. Null when only the whole app has a cap. */
