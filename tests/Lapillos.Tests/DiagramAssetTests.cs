@@ -133,7 +133,15 @@ public sealed class DiagramAssetTests : IAsyncDisposable
         // The request itself is held to a size: room for the longest text with every character escaped, and no more.
         var escaped = await ExtractAsync(app.Client, id, section, fences[0].At, new string('<', AssetLimits.MaxDiagramText));
         Assert.Equal((HttpStatusCode.Conflict, "diagramStale"), (escaped.StatusCode, await CodeAsync(escaped)));
-        var huge = await ExtractAsync(app.Client, id, section, fences[0].At, new string('A', AssetLimits.MaxDiagramRequestBytes));
+        // Sent once the server says it may be, as it closes the connection on one that is too large while it still comes.
+        using var tooMuch = new HttpRequestMessage(HttpMethod.Post, $"/api/journeys/{id}/assets/diagrams")
+        {
+            Content = new StringContent(
+                JsonSerializer.Serialize(new { sectionId = section, at = fences[0].At, text = new string('A', AssetLimits.MaxDiagramRequestBytes) }),
+                Encoding.UTF8, "application/json"),
+        };
+        tooMuch.Headers.ExpectContinue = true;
+        var huge = await app.Client.SendAsync(tooMuch);
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, huge.StatusCode);
         var titled = await ExtractAsync(app.Client, id, section, fences[0].At, Flowchart, "See https://example.com");
         Assert.Equal((HttpStatusCode.BadRequest, "assetTitleInvalid"), (titled.StatusCode, await CodeAsync(titled)));
@@ -188,6 +196,8 @@ public sealed class DiagramAssetTests : IAsyncDisposable
         await SetVisibilityAsync(app.Client, id, section, "personal");
         string personal = (await (await ExtractAsync(app.Client, id, section, fences[0].At, Flowchart)).Content.ReadFromJsonAsync<JsonElement>())
             .GetProperty("id").GetString()!;
+        string other = (await (await ExtractAsync(app.Client, id, section, fences[1].At, Flowchart)).Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("id").GetString()!;
         string link = (await GetJsonAsync(app.Client, $"/api/journeys/{id}/public", method: HttpMethod.Put)).GetProperty("link").GetString()!;
         string token = link[(link.LastIndexOf('/') + 1)..];
         var anyone = Anyone(app);
@@ -209,6 +219,38 @@ public sealed class DiagramAssetTests : IAsyncDisposable
         Assert.False(shown.TryGetProperty("derivation", out _));
         Assert.Equal("Flowchart from Lava", shown.GetProperty("title").GetString());
         Assert.Equal(Flowchart, await anyone.GetStringAsync(shown.GetProperty("url").GetString()));
+
+        // Once other text has taken the Section's place, being public in an earlier Version doesn't say it for the other.
+        var refreshed = await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/refresh", null);
+        Assert.Contains("\"type\":\"done\"", await refreshed.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        refused = await app.Client.PutAsJsonAsync($"/api/journeys/{id}/assets/{other}/visibility", new { visibility = "public" });
+        Assert.Equal((HttpStatusCode.Conflict, "assetPersonalSource"), (refused.StatusCode, await CodeAsync(refused)));
+    }
+
+    [Fact]
+    public async Task A_Diagram_from_an_earlier_copy_is_as_personal_as_the_Section_is_now()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        int earlier = await WriteAsync(app, id, root, Text);
+        var refreshed = await app.Client.PostAsync($"/api/journeys/{id}/concepts/{root}/refresh", null);
+        Assert.Contains("\"type\":\"done\"", await refreshed.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        int current = await WriteAsync(app, id, root, Text);
+        // The current text holds a copy of the earlier Section, marked apart from it, as before copies were marked together.
+        using (var scope = app.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<LapillosDb>().Set<Section>().Where(s => s.Id == current)
+                .ExecuteUpdateAsync(u => u.SetProperty(s => s.CarriedFromId, earlier).SetProperty(s => s.Visibility, Visibility.Personal));
+        }
+
+        var kept = await ExtractAsync(app.Client, id, earlier, MermaidFences.Find(Text)[0].At, Flowchart);
+        Assert.Equal(HttpStatusCode.Created, kept.StatusCode);
+        string asset = (await kept.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+        var refused = await app.Client.PutAsJsonAsync($"/api/journeys/{id}/assets/{asset}/visibility", new { visibility = "public" });
+        Assert.Equal((HttpStatusCode.Conflict, "assetPersonalSource"), (refused.StatusCode, await CodeAsync(refused)));
+
+        await SetVisibilityAsync(app.Client, id, current, "public");
+        await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets/{asset}/visibility", new { visibility = "public" }, HttpMethod.Put);
     }
 
     [Fact]

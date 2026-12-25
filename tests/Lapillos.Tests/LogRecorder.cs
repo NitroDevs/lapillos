@@ -15,6 +15,10 @@ public sealed class LogRecorder : ILoggerProvider
     public string? Newest(string name) => entries.Reverse()
         .SelectMany(e => e).Where(p => p.Key == name).Select(p => p.Value?.ToString()).FirstOrDefault();
 
+    /// <summary>Whether any value logged holds this text.</summary>
+    public bool Holds(string text) => entries.SelectMany(e => e)
+        .Any(p => p.Value?.ToString()?.Contains(text, StringComparison.Ordinal) == true);
+
     public ILogger CreateLogger(string categoryName) => new Logger(this);
 
     public void Dispose() { }

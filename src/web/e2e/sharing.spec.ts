@@ -243,6 +243,10 @@ test("journey Assets on a phone survive unlinking, respect visibility and confir
   await button("Add an image or PDF").click();
   await expect(dialog).toContainText("Both start personal");
   const file = dialog.locator('input[type="file"]');
+  // Closing the file picker with nothing chosen leaves the dialog open, with what was typed.
+  await dialog.getByLabel("Title (optional)").fill("Kept");
+  await file.dispatchEvent("cancel", { bubbles: true });
+  await expect(dialog.getByLabel("Title (optional)")).toHaveValue("Kept");
   await file.setInputFiles({
     name: "bad.png",
     mimeType: "image/png",

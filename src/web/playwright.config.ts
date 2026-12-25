@@ -43,6 +43,8 @@ export default defineConfig({
         Scripted__Spare: "true",
         // Fixed passages, so that journeys using Wikipedia never go online.
         Wikipedia__Scripted: "true",
+        // Made-up pages for any address a reader gives.
+        Sources__Pages__Scripted: "true",
         // A made-up Zotero library, so that the choice is offered and nothing goes online.
         Zotero__Scripted: "true",
         // A small made-up Plex server: films, music and home videos.

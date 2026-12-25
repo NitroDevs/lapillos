@@ -57,6 +57,7 @@ public enum RequestKind
 /// For the Start of a journey started from a topic in another, when the reader chose that it knows where it came from:
 /// that topic, which its text keeps in mind so as to say how the two connect. Empty otherwise.
 /// </param>
+/// <param name="Pages">Web pages the reader gave, to read beside the Sources, the first of them first.</param>
 public record ConceptRequest(
     RequestKind Kind,
     string Concept,
@@ -73,7 +74,8 @@ public record ConceptRequest(
     SourceGrant? Grant = null,
     string? Goal = null,
     BridgeNeighbours? Bridge = null,
-    CameFrom? From = null);
+    CameFrom? From = null,
+    IReadOnlyList<string>? Pages = null);
 
 /// <summary>The topic in another journey that a journey was started from, for its Start's text to keep in mind.</summary>
 /// <param name="Topic">The topic's name.</param>

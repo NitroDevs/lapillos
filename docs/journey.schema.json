@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/NitroDevs/lapillos/main/docs/journey.schema.json",
-  "title": "Lapillos journey, version 34",
-  "description": "A Knowledge Journey exported from Lapillos, or written for it. Files of version 5 to 34 are read.",
+  "title": "Lapillos journey, version 36",
+  "description": "A Knowledge Journey exported from Lapillos, or written for it. Files of version 5 to 36 are read.",
   "type": "object",
   "properties": {
     "format": {
@@ -687,6 +687,40 @@
               "null"
             ],
             "default": null
+          },
+          "pages": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "reader": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "addedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "url",
+                "title",
+                "reader",
+                "addedAt"
+              ]
+            },
+            "default": null
           }
         },
         "required": [
@@ -880,7 +914,8 @@
           "origin": {
             "enum": [
               "Upload",
-              "Extraction"
+              "Extraction",
+              "Chat"
             ]
           },
           "title": {

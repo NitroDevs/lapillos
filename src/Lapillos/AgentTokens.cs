@@ -71,6 +71,9 @@ public static class AgentTokenCodes
 
     /// <summary>403: <c>/mcp</c> over plain HTTP, which only <c>SignIn:AllowHttp</c> or <c>localhost</c> allow.</summary>
     public const string HttpsNeeded = "httpsNeeded";
+
+    /// <summary>429: as many calls that hold a whole file are under way as may be, and none ended in time.</summary>
+    public const string LargeCallLimit = "largeCallLimit";
 }
 
 /// <summary>

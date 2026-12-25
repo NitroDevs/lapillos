@@ -226,6 +226,28 @@ public sealed class AutomaticDiagramExtractionTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Diagrams_that_cant_be_saved_leave_the_writing_and_none_of_them()
+    {
+        var hook = new DatabaseHook();
+        var app = await RunningApp.StartAsync(s =>
+        {
+            s.AddSingleton<ILanguageModel>(new Diagrammed(new ScriptedLanguageModel(), $"{Fenced}\n```mermaid\n{Timeline}\n```\n"));
+            hook.In(s);
+        });
+        apps.Add(app);
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava");
+        await TurnAsync(app.Client, true);
+        int before = (await SectionsAsync(app.Client, id, root)).Count;
+
+        hook.FailAsset(2);
+        string done = await WriteAsync(app.Client, $"/api/journeys/{id}/concepts/{root}/tellMeMore");
+
+        Assert.DoesNotContain("\"type\":\"error\"", done, StringComparison.Ordinal);
+        Assert.Equal(before + 1, (await SectionsAsync(app.Client, id, root)).Count);
+        Assert.Empty(await AssetsAsync(app.Client, id));
+    }
+
+    [Fact]
     public async Task Once_the_journey_is_full_the_rest_of_the_writings_Diagrams_wait_to_be_saved_by_hand()
     {
         var app = await StartAsync(new Diagrammed(new ScriptedLanguageModel(), $"{Fenced}\n```mermaid\n{Timeline}\n```\n"));

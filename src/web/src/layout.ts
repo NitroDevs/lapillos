@@ -36,7 +36,8 @@ export function layOut(
   journey: KnowledgeJourney,
   options: {
     openId: string | null;
-    card: { w: number; h: number };
+    /** The open card's size, and the gap between it and the stones beside it. */
+    card: { w: number; h: number; gap: number };
     /** Concepts whose Related Topics are unfolded. */
     unfolded: Set<string>;
     anchorId: string;
@@ -68,7 +69,7 @@ export function layOut(
     const p = stones.get(parent.id)!;
     let top = p.y - stack(list) / 2;
     const reach =
-      parent.id === openId || list.some((c) => c.id === openId) ? 54 : 84;
+      parent.id === openId || list.some((c) => c.id === openId) ? card.gap : 84;
     // Neighbours of the open card line up with its middle, where they peek out above and below it.
     const besideCard = list.some((c) => c.id === openId);
     for (const c of list) {

@@ -491,9 +491,9 @@ public sealed class WebPages(string contact, HttpMessageHandler? handler = null)
             {
                 encoding = Encoding.GetEncoding(charset.Trim('"'));
             }
-            catch (ArgumentException)
+            catch (Exception e) when (e is ArgumentException or NotSupportedException)
             {
-                // A character set .NET doesn't know: UTF-8 reads most pages well enough.
+                // A character set .NET doesn't know, or won't read, as UTF-7: UTF-8 reads most pages well enough.
             }
         }
         return encoding.GetString(bytes, 0, read);

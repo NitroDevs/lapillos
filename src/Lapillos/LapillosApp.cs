@@ -21,7 +21,7 @@ public static class LapillosApp
         builder.Services.AddSources(builder.Configuration);
         builder.Services.AddSingleton(s => new ConceptGenerator(
             s.GetRequiredService<ILanguageModel>(), s.GetRequiredService<SourceRegistry>(),
-            log: s.GetRequiredService<ILogger<ConceptGenerator>>()));
+            log: s.GetRequiredService<ILogger<ConceptGenerator>>(), pages: s.GetRequiredService<GivenPages>()));
         builder.Services.AddSingleton(ModelPrices.Read(builder.Configuration));
         builder.Services.AddSingleton<Spending>();
         builder.Services.AddSingleton(BridgeSettings.Read(builder.Configuration));
@@ -93,6 +93,7 @@ public static class LapillosApp
         app.MapPost("/api/diagrams", Diagrams.PreviewAsync)
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(32_768));
         app.MapChats();
+        app.MapLinkedPages();
         app.MapTopicJourneys();
         app.MapBridges();
         app.MapAssets();

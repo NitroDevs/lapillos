@@ -15,6 +15,12 @@ public static class AssetEndpoints
     /// <summary>What a form may hold besides its file: its title and the Concepts it is linked with.</summary>
     private const int FormMargin = 64 * 1024;
 
+    /// <summary>
+    /// The number an <see cref="IOException"/> has when code makes one itself, as the form's reader does for a form that ends
+    /// before its last boundary. One from the disk, where a form waits while it is read, has the system's own number.
+    /// </summary>
+    private const int FormCutShort = unchecked((int)0x80131620);
+
     public static void MapAssets(this IEndpointRouteBuilder app)
     {
         // Whether the reader's own new writing keeps its Inline Diagrams as Assets as it is written (issue 58). Off until
@@ -76,6 +82,12 @@ public static class AssetEndpoints
         // Keeps an Inline Diagram from a stored Section as a Diagram Asset: 201 with a new one, 200 with the one this
         // occurrence became before. The Section stays as it is.
         journeys.MapPost("{id:guid}/assets/diagrams", ExtractAsync)
+            .RequireJourney(JourneyAccess.Edit)
+            .WithMetadata(new RequestSizeLimitAttribute(AssetLimits.MaxDiagramRequestBytes));
+
+        // Keeps a Diagram from a reply in the Person's own Chat at a Concept as an Asset linked with that Concept: 201 with a
+        // new one, 200 with the one it became before. Nothing else said in the Chat goes with it.
+        journeys.MapPost("{id:guid}/concepts/{conceptId}/chat/diagram", KeepFromChatAsync)
             .RequireJourney(JourneyAccess.Edit)
             .WithMetadata(new RequestSizeLimitAttribute(AssetLimits.MaxDiagramRequestBytes));
 
@@ -145,7 +157,9 @@ public static class AssetEndpoints
     private static async Task<IResult> UploadAsync(
         Guid id, HttpRequest request, JourneyWriter writer, CurrentPerson me, CancellationToken ct)
     {
-        if (!request.HasFormContentType)
+        // A form that doesn't say its boundary has no parts to read.
+        if (!request.HasFormContentType || !MediaTypeHeaderValue.TryParse(request.ContentType, out var type)
+            || HeaderUtilities.RemoveQuotes(type.Boundary).Length == 0)
         {
             return FileMissing();
         }
@@ -159,6 +173,10 @@ public static class AssetEndpoints
             || (e is BadHttpRequestException bad && bad.StatusCode == StatusCodes.Status413PayloadTooLarge))
         {
             return TooLarge();
+        }
+        catch (IOException e) when (e is not BadHttpRequestException && e.HResult == FormCutShort)
+        {
+            return FileMissing();
         }
 
         if (form.Files is not [{ Name: "file" } file])
@@ -215,33 +233,61 @@ public static class AssetEndpoints
                 $"Say which Diagram: the Section's sectionId, where its fence starts as at, and its text, of at most {AssetLimits.MaxDiagramText} characters.");
         }
 
-        string? title = null;
-        if (request.Title is not null)
+        if (!TitleOf(request.Title, out string? title))
         {
-            if (string.IsNullOrWhiteSpace(request.Title) || AssetTitles.From(request.Title, null) is not { } line)
-            {
-                return TitleInvalid();
-            }
-
-            title = line;
+            return TitleInvalid();
         }
 
-        var result = await writer.ExtractDiagramAsync(id, me.Id, me.ReaderName, new(sectionId, at, text, title), ct: ct);
-        return result switch
+        return Answer(id, await writer.ExtractDiagramAsync(id, me.Id, me.ReaderName, new(sectionId, at, text, title), ct: ct),
+            "The Section has no completed Mermaid Diagram there with that text now. Read the Section again and choose the Diagram again.",
+            SignIn.Problem(StatusCodes.Status404NotFound, AssetCodes.SectionNotFound, "There is no such Section in this journey."));
+    }
+
+    private static async Task<IResult> KeepFromChatAsync(
+        Guid id, string conceptId, ChatDiagramRequest? request, JourneyWriter writer, CurrentPerson me, CancellationToken ct)
+    {
+        if (request is not { Entry: ['m', .. var number], At: { } at and >= 0, Text: { Length: > 0 and <= AssetLimits.MaxDiagramText } text }
+            || !int.TryParse(number, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int entry))
+        {
+            return SignIn.Problem(StatusCodes.Status400BadRequest, AssetCodes.DiagramRequestInvalid,
+                $"Say which Diagram: the reply's id as entry, where its fence starts as at, and its text, of at most {AssetLimits.MaxDiagramText} characters.");
+        }
+
+        if (!TitleOf(request.Title, out string? title))
+        {
+            return TitleInvalid();
+        }
+
+        return Answer(id, await writer.KeepChatDiagramAsync(
+                id, me.Id, me.ReaderName, JourneyEndpoints.IdOf(conceptId), entry, at, text, title, ct),
+            "The reply has no completed Mermaid Diagram there with that text. Open the Chat again and choose the Diagram again.",
+            SignIn.Problem(StatusCodes.Status404NotFound, AssetCodes.ReplyNotFound, "That reply isn't in your Chat here now."));
+    }
+
+    /// <summary>The title a Diagram is given, or none when nothing was sent. False when what was sent won't do.</summary>
+    private static bool TitleOf(string? sent, out string? title)
+    {
+        title = string.IsNullOrWhiteSpace(sent) ? null : AssetTitles.From(sent, null);
+        return sent is null || title is not null;
+    }
+
+    /// <summary>What became of a request to keep one Diagram.</summary>
+    /// <param name="stale">What to say when the Diagram isn't there as it was read.</param>
+    /// <param name="notFound">The answer when what holds it isn't there.</param>
+    private static IResult Answer(Guid id, ExtractionResult result, string stale, IResult notFound) =>
+        result switch
         {
             { Change: ExtractionChange.Created, Asset: { } asset } => Results.Json(
                 JourneyAssetView.Of(asset, JourneyAssetView.UrlOf(id, asset.Id)), JourneyEndpoints.Json,
                 statusCode: StatusCodes.Status201Created),
             { Change: ExtractionChange.Existing, Asset: { } asset } => Results.Json(
                 JourneyAssetView.Of(asset, JourneyAssetView.UrlOf(id, asset.Id)), JourneyEndpoints.Json),
-            { Change: ExtractionChange.Stale } => SignIn.Problem(StatusCodes.Status409Conflict, AssetCodes.DiagramStale,
-                "The Section has no completed Mermaid Diagram there with that text now. Read the Section again and choose the Diagram again."),
+            { Change: ExtractionChange.Stale } => SignIn.Problem(StatusCodes.Status409Conflict, AssetCodes.DiagramStale, stale),
             { Change: ExtractionChange.NotSupported } => SignIn.Problem(StatusCodes.Status400BadRequest, AssetCodes.DiagramNotSupported,
                 "This Diagram isn't one Lapillos can draw, so it isn't kept as an Asset."),
             { Change: ExtractionChange.Full } => Refused(AssetChange.Full),
-            _ => SignIn.Problem(StatusCodes.Status404NotFound, AssetCodes.SectionNotFound, "There is no such Section in this journey."),
+            _ => notFound,
         };
-    }
 
     /// <summary>Whether the reader's new writing keeps its Inline Diagrams as Assets as it is written.</summary>
     public record AutomaticExtractionView(bool Enabled);
@@ -252,6 +298,13 @@ public static class AssetEndpoints
     /// <param name="Text">The Diagram's text as it was read, without its fences.</param>
     /// <param name="Title">What to call it, one line. Named for its kind and Concept when left out.</param>
     public record DiagramRequest(int? SectionId, int? At, string? Text, string? Title = null);
+
+    /// <summary>Which Diagram in the Person's own Chat to keep as an Asset.</summary>
+    /// <param name="Entry">The reply's id, such as m12.</param>
+    /// <param name="At">Where the Diagram's opening fence starts in the reply, in UTF-16 code units.</param>
+    /// <param name="Text">The Diagram's text as it was read, without its fences.</param>
+    /// <param name="Title">What to call it, one line. Named for its kind and Concept when left out.</param>
+    public record ChatDiagramRequest(string? Entry, int? At, string? Text, string? Title = null);
 
     /// <summary>The journey's Assets, oldest first, with the Concepts each supports, or those that support one Concept.</summary>
     internal static Task<List<JourneyAsset>> ListAsync(LapillosDb db, Guid journeyId, int? conceptId, CancellationToken ct)

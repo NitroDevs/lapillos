@@ -46,7 +46,8 @@ What the reader asks about the open Concept. It heads the Section that answers i
 **Chat**:
 A conversation beside the map about one Concept, private to the Person who has it: each Person has their own at each
 Concept. Unlike a Question, nothing said in it joins the Concept's text, and it stays out of the journey file, the public
-link and search. Each of its messages is a Chat Entry, said by the reader or by the model.
+link and search. Each of its messages is a Chat Entry, said by the reader or by the model. A Diagram in a reply can be
+kept as an Asset of the Concept, which takes nothing else said with it.
 
 **Journey Link**:
 Where a journey was started from: a Concept in another journey, from words in a reply in a Person's Chat there, or from
@@ -197,6 +198,11 @@ _Avoid_: Snippet
 A paper, book or other item in the reader's Zotero library, known by its citation key, such as smith2024concrete.
 Its abstract, and with full text on, parts of its PDF, are Passages. The reader's notes and annotations are never read.
 _Avoid_: Item (Zotero's word, which also covers notes and attachments)
+
+**Linked page**:
+A web page a reader added to a Concept, by its address. The server reads it again for whatever is written there, and its
+parts are Passages. Only its address and title are kept.
+_Avoid_: Reference (an item in the reader's Zotero library)
 
 **Asset**:
 Material kept with a Knowledge Journey that can support one or more Concepts. A Section can show a freely usable

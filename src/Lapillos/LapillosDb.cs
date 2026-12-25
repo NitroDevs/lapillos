@@ -49,6 +49,8 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
                     || s.Highlights.Any(h => EF.Property<int>(h, "TopicId") == withTextOf))
                 .OrderBy(s => s.Version).ThenBy(s => s.Position))
             .ThenInclude(s => s.Highlights.OrderBy(h => h.Id))
+            .Include(j => j.Concepts)
+            .ThenInclude(c => c.Pages.OrderBy(p => p.Id))
             .Include(j => j.Visits.Where(v => v.PersonId == personId).OrderByDescending(v => v.Id).Take(1))
             .Include(j => j.Readings.Where(r => r.PersonId == personId))
             .Include(j => j.CrossLinks.OrderBy(l => l.Id))
@@ -123,6 +125,7 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             // A Section belongs to its Concept's text now, or to an earlier Version of it, and moves between the two.
             concept.HasMany(c => c.Sections).WithOne().HasForeignKey("ConceptId").OnDelete(DeleteBehavior.Cascade);
             concept.HasMany(c => c.EarlierSections).WithOne().HasForeignKey("EarlierConceptId").OnDelete(DeleteBehavior.Cascade);
+            concept.HasMany(c => c.Pages).WithOne().HasForeignKey("ConceptId").IsRequired().OnDelete(DeleteBehavior.Cascade);
             concept.Property(c => c.Origin).HasConversion<string>();
             concept.Property(c => c.Reader).HasMaxLength(Readers.MaxName);
             concept.HasOne<Person>().WithMany().HasForeignKey(c => c.ReaderId).OnDelete(DeleteBehavior.Restrict);
@@ -145,6 +148,16 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             concept.HasOne<LooseTopic>().WithMany().HasForeignKey(c => c.LooseTopicId).OnDelete(DeleteBehavior.NoAction);
             // A Loose topic joins the map once at most.
             concept.HasIndex(c => c.LooseTopicId).IsUnique().HasFilter("LooseTopicId IS NOT NULL");
+        });
+        model.Entity<LinkedPage>(page =>
+        {
+            page.ToTable("LinkedPages");
+            page.Property(p => p.Url).HasMaxLength(MapLimits.ItemKey);
+            page.Property(p => p.Title).HasMaxLength(200);
+            page.Property(p => p.Reader).HasMaxLength(Readers.MaxName);
+            page.HasIndex("ConceptId", nameof(LinkedPage.Url)).IsUnique();
+            // People are never deleted, only removed, so what they added stays theirs.
+            page.HasOne<Person>().WithMany().HasForeignKey(p => p.PersonId).OnDelete(DeleteBehavior.Restrict);
         });
         model.Entity<LooseTopic>(loose =>
         {

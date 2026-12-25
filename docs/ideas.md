@@ -509,12 +509,13 @@ Built at data version 31, as [Diagram Assets](using-the-app.md#diagram-assets) d
   (#57) may want any completed Mermaid fence instead.
 - **A Diagram from a personal Section stays personal** until that Section is public, and for good once it has gone.
 
-The same operation, `JourneyWriter.ExtractDiagramAsync`, is meant to serve #57 and #58, which add who extracts it.
+The same operation, `JourneyWriter.ExtractDiagramsAsync`, serves #57 and #58, which add who extracts it. It keeps a batch
+in one change (#89): the Sections, what was kept before and the room left are read once, however many Diagrams there are.
 
 ### Extraction by agents (#57)
 
 Built as two MCP tools, `list_diagrams` and `extract_diagrams`, as [Extracting Diagrams](mcp-server.md#extracting-diagrams)
-describes, through `JourneyWriter.ExtractDiagramAsync` with the token's name as the agent. No change to what is stored.
+describes, through `JourneyWriter.ExtractDiagramsAsync` with the token's name as the agent. No change to what is stored.
 Chosen there, for Sean to confirm or change:
 
 - **A token that includes personal text**, for keeping: every kept Diagram starts personal, and a token without personal
@@ -531,7 +532,8 @@ applies to their writing and their agents'. Chosen there, and kept by Sean on 20
 
 - **Kept as each piece of writing finishes, before the reader hears it has**, so a Diagram is there when the text is,
   at the cost of a moment's delay. No Model Call, by the same operation as Save as Asset.
-- **Failures are only logged**: a full journey, or an error, stops keeping that writing's Diagrams, and the writing stays.
+- **Failures are only logged**: a full journey keeps those that fit, an error keeps none of that writing's Diagrams, and
+  the writing stays.
   The reader isn't told; Save as Asset still works once there is room.
 - **Writing a Concept afresh counts as new writing** for each of its Sections, as the issue lists rewriting. Bringing
   back a Version doesn't.

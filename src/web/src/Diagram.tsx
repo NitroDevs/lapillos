@@ -19,21 +19,64 @@ export const CompletedSection = createContext<{
   sectionId?: number;
 } | null>(null);
 
-export function SectionCode({
+export function SectionCode(props: ComponentProps<"pre"> & ExtraProps) {
+  const section = useContext(CompletedSection);
+  return (
+    <Code
+      {...props}
+      markdown={section?.markdown}
+      within={section?.sectionId}
+      renderControls={(at, text) => <SaveDiagram at={at} text={text} />}
+    />
+  );
+}
+
+/** A whole reply in the reader's own Chat, whose Diagrams are drawn and can be kept with the Concept it is about. */
+export const CompletedReply = createContext<{
+  markdown: string;
+  entry: string;
+  conceptName: string;
+  /** Keeps the Diagram, and gives its Asset's id. Null for a reader who can't change the journey. */
+  save: ((at: number, text: string) => Promise<string>) | null;
+  show: (assetId: string) => void;
+} | null>(null);
+
+export function ReplyCode(props: ComponentProps<"pre"> & ExtraProps) {
+  const reply = useContext(CompletedReply);
+  return (
+    <Code
+      {...props}
+      markdown={reply?.markdown}
+      within={reply?.entry}
+      renderControls={(at, text) => <KeepDiagram at={at} text={text} />}
+    />
+  );
+}
+
+/** A code block, drawn when it is a completed Mermaid fence. */
+function Code({
   node,
   children,
+  markdown,
+  within,
+  renderControls,
   ...props
-}: ComponentProps<"pre"> & ExtraProps) {
-  const section = useContext(CompletedSection);
-  const markdown = section?.markdown;
+}: ComponentProps<"pre"> &
+  ExtraProps & {
+    markdown?: string;
+    /** What the text belongs to, so that the same Diagram elsewhere is another. */
+    within?: string | number;
+    renderControls: (at: number, text: string) => React.ReactNode;
+  }) {
   const text = node && markdown ? completedMermaid(markdown, node) : null;
   const source = <pre {...props}>{children}</pre>;
   if (text === null) return source;
+  const at = node?.position?.start.offset;
   return (
     <Diagram
-      key={`${section?.sectionId}:${node?.position?.start.offset}:${text}`}
+      key={`${within}:${at}:${text}`}
       text={text}
-      at={node?.position?.start.offset}
+      controls={at !== undefined && renderControls(at, text)}
     >
       {source}
     </Diagram>
@@ -41,12 +84,13 @@ export function SectionCode({
 }
 
 export function Diagram({
-  at,
   text,
+  controls,
   children,
 }: {
-  at?: number;
   text: string;
+  /** What can be done with it, shown beside its source. */
+  controls?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const [image, setImage] = useState("");
@@ -92,7 +136,7 @@ export function Diagram({
         </span>
       </button>
       {/* Highlights count only the text of the Markdown, so the controls' own words are left out of selections. */}
-      {at !== undefined && <SaveDiagram at={at} text={text} />}
+      {controls}
       <details>
         <summary>Diagram source</summary>
         <div id={sourceId}>{children}</div>
@@ -118,15 +162,43 @@ export function Diagram({
 function SaveDiagram({ at, text }: { at: number; text: string }) {
   const section = useContext(CompletedSection);
   const actions = useContext(StoneActionsContext);
-  const [saving, setSaving] = useState(false);
-  const [problem, setProblem] = useState("");
   if (section?.sectionId === undefined) return null;
   const { conceptId, sectionId } = section;
+  return (
+    <SaveButton
+      save={() => actions.saveDiagram(conceptId, { sectionId, at, text })}
+    />
+  );
+}
+
+/** Saves a Chat's Diagram without leaving the Chat, so that the reader can go on with it. */
+function KeepDiagram({ at, text }: { at: number; text: string }) {
+  const reply = useContext(CompletedReply);
+  const [saved, setSaved] = useState<string | null>(null);
+  if (!reply?.save) return null;
+  const { save, show, conceptName } = reply;
+  // Saving stays possible, as the Asset may since have been deleted or unlinked. Saving it again finds it if not.
+  return (
+    <>
+      <SaveButton save={async () => setSaved(await save(at, text))} />
+      {saved && (
+        <p className="save-diagram saved" role="status">
+          Saved to {conceptName}.{" "}
+          <button onClick={() => show(saved)}>Open it</button>
+        </p>
+      )}
+    </>
+  );
+}
+
+function SaveButton({ save: keep }: { save: () => Promise<void> }) {
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState("");
   const save = async () => {
     setSaving(true);
     setProblem("");
     try {
-      await actions.saveDiagram(conceptId, { sectionId, at, text });
+      await keep();
     } catch (e) {
       setProblem(
         e instanceof ConceptError

@@ -97,7 +97,7 @@ public static partial class JourneyImport
             var export = Read(file);
             var (journey, lastRead) = Build(
                 export, me.Id, DateTime.UtcNow, [.. sources.All.Select(s => s.Manifest.Id).Where(grant.MayUse)],
-                (id, key) => sources.Find(id) is ISettingsLinkedSource linked && linked.MayLinkTo(key));
+                MayLink(sources));
             // In the app a Person reads their own journeys' personal Assets.
             await ReadReferencedAsync(journey, db, store, me.Id, personal: true, ct);
             await writer.ImportAsync(journey, lastRead);
@@ -125,6 +125,14 @@ public static partial class JourneyImport
     public static IReadOnlyList<string>? LeftOut(JourneyExport file) =>
         file.Assets?.Where(Fileless).Select(a => MapLimits.Line(a.Title, AssetLimits.Title) ?? "An Asset with no title").ToList() is { Count: > 0 } titles
             ? titles : null;
+
+    /// <summary>
+    /// Which links a whole journey's Passages keep: those this server's settings allow, and those to a page a reader gave,
+    /// on the public web.
+    /// </summary>
+    internal static Func<string, string?, bool> MayLink(SourceRegistry sources) => (id, key) => id == GivenPages.Id
+        ? key is not null && GivenPages.AddressOf(key) == key
+        : sources.Find(id) is ISettingsLinkedSource linked && linked.MayLinkTo(key);
 
     /// <summary>Reads at most <see cref="MaxBytes"/>, whatever the request said its length was.</summary>
     private static async Task<byte[]> ReadAsync(Stream body, CancellationToken ct)
@@ -160,8 +168,15 @@ public static partial class JourneyImport
             {
                 throw new ImportException(NotAnExport);
             }
+
+            // No list in an export holds null, which the shape below can't say.
+            if (version is >= JourneyExport.OldestReadable and <= JourneyExport.CurrentVersion && NullIn(top) is { } path)
+            {
+                throw new ImportException($"{Damaged} The problem is at ${path}.", $"${path}");
+            }
         }
-        catch (JsonException)
+        // Invalid text, such as half of a character, is only found when it is read.
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
             throw new ImportException(NotAnExport);
         }
@@ -190,6 +205,17 @@ public static partial class JourneyImport
                 : new ImportException(Damaged);
         }
     }
+
+    /// <summary>Where a list in the file holds null, or nothing when none does.</summary>
+    private static string? NullIn(JsonElement element) => element.ValueKind switch
+    {
+        JsonValueKind.Object => element.EnumerateObject()
+            .Select(p => NullIn(p.Value) is { } within ? $".{p.Name}{within}" : null).FirstOrDefault(p => p is not null),
+        JsonValueKind.Array => element.EnumerateArray()
+            .Select((e, i) => e.ValueKind == JsonValueKind.Null ? $"[{i}]" : NullIn(e) is { } within ? $"[{i}]{within}" : null)
+            .FirstOrDefault(p => p is not null),
+        _ => null,
+    };
 
     /// <summary>
     /// A new journey with everything in the export, not yet saved, and where its reader's reading last stopped. The
@@ -402,6 +428,7 @@ public static partial class JourneyImport
         string title = Line(part.Title ?? "", AssetLimits.Title, "An Asset's title", required: true);
         Require(part.Kind is AssetKind.Image or AssetKind.Document or AssetKind.Diagram && Enum.IsDefined(part.Origin) && Enum.IsDefined(part.Visibility),
             $"The Asset \"{title}\" is of a kind, origin or visibility Lapillos doesn't know.");
+        Require(part.Origin != AssetOrigin.Chat || part.Kind == AssetKind.Diagram, $"The Asset \"{title}\" is said to be from a Chat, which gives only Diagrams.");
         if (part.Kind == AssetKind.Diagram)
         {
             return DiagramFrom(part, title, journey, concepts, sections);
@@ -548,7 +575,7 @@ public static partial class JourneyImport
             string count = problems.Count == 1 ? "1 Asset's file" : $"{problems.Count} Assets' files";
             throw new ImportException(
                 $"{count} aren't in this file and can't be read here, so nothing was imported. Export the journey from the app, " +
-                "whose file carries each file, or give each of those Assets its file, in base64, as data.", problems[0].Path)
+                "or by export_journey with withFiles, whose file carries each file, or give each of those Assets its file, in base64, as data.", problems[0].Path)
             { Problems = problems };
         }
     }
@@ -685,8 +712,25 @@ public static partial class JourneyImport
             AnchorKey = part.Anchor?.ItemKey,
             OtherNames = OtherNamesOf(part.OtherNames, name),
         };
+        concept.Pages.AddRange(PagesOf(part, name));
         concepts[part.Id] = concept;
         journey.Concepts.Add(concept);
+    }
+
+    private static IEnumerable<LinkedPage> PagesOf(JourneyExport.ConceptPart part, string name)
+    {
+        var pages = part.Pages ?? [];
+        Require(pages.Count <= LinkedPage.Most, $"The Concept \"{name}\" has more than {LinkedPage.Most} pages.");
+        Require(pages.Count == 0 || part.Status == ExplorationStatus.Reading, $"The Concept \"{name}\" has pages, and isn't explored.");
+        Require(pages.All(p => p?.Url is { } url && GivenPages.AddressOf(url) == url) && pages.DistinctBy(p => p.Url).Count() == pages.Count,
+            $"The Concept \"{name}\" has a page whose address Lapillos can't use, or has it twice.");
+        // A page without a title of its own has its host as one, which may look like an address.
+        return pages.Select(p => new LinkedPage(
+            p.Url, p.Title == new Uri(p.Url).Host ? p.Title : Line(p.Title, GivenPages.MaxTitle, $"The title of a page of \"{name}\"", required: true),
+            Utc(p.AddedAt))
+        {
+            Reader = ReaderOf(p.Reader),
+        });
     }
 
     private static Dictionary<string, LooseTopic> LooseTopicsFrom(IReadOnlyList<JourneyExport.LooseTopicPart>? parts, KnowledgeJourney journey)
@@ -874,11 +918,14 @@ public static partial class JourneyImport
 
     /// <summary>
     /// The agent the file says wrote a Section, as the file's claim. Who it wrote for stays a name: the Person it names
-    /// is someone on the server it came from.
+    /// is someone on the server it came from. Its name is kept as a token's is when it is made, so that every export of an
+    /// agent's writing can be imported.
     /// </summary>
     private static AgentWriter? AgentOf(AgentWriter? agent, string about) => agent is null
         ? null
-        : new(Line(agent.Name ?? "", AgentTokenLimits.MaxName, $"The agent that wrote {about}", required: true), null, ReaderOf(agent.Reader));
+        : AgentOf(agent.Name) is { } name
+            ? new(name, null, ReaderOf(agent.Reader))
+            : throw new ImportException($"The agent that wrote {about} is empty.");
 
     /// <summary>
     /// Only an image of Wikimedia's, as the server itself would have found it. Its file page's address is built again

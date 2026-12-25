@@ -102,6 +102,7 @@ take them again.</sub>
 | --- | --- |
 | [Getting started](docs/getting-started.md) | Setup step by step, trying it without a key, and running it as one process |
 | [Using the app](docs/using-the-app.md) | The map and the library, goals, the Chat, archiving, exporting, sharing, and People and signing in |
+| [Asset rules](docs/asset-rules.md) | Who sees, copies, exports and imports an image, PDF or Diagram, with examples |
 | [AI providers](docs/ai-providers.md) | OpenAI, Anthropic and Gemini, switching while it runs, and running out of credit |
 | [Sources](docs/sources.md) | Writing from Wikipedia, your Zotero library, Kentico's documentation, trusted websites and MCP servers, code repositories, and your Plex library |
 | [Costs and limits](docs/costs-and-limits.md) | The writing limit, spend limits at the provider, and what each call cost |

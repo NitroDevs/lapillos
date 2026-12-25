@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ContextType } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
   addChatTopic,
+  addPage,
   addLooseTopic,
   chatAbout,
   clearChat,
   ConceptError,
   RefusedError,
   fetchChat,
+  keepChatDiagram,
   LONGEST_CHAT_MESSAGE,
   LONGEST_CHAT_WORDS,
   setChatSources,
@@ -20,7 +22,8 @@ import {
   type LooseTopicView,
   type PassageView,
 } from "./ai";
-import { remarkCitations, safeLink } from "./citations";
+import { linkOf, readableUrl, remarkCitations, sourceIdOf } from "./citations";
+import { CompletedReply, ReplyCode } from "./Diagram";
 import type { Concept } from "./journey";
 
 interface ChatPanelProps {
@@ -37,6 +40,10 @@ interface ChatPanelProps {
   onStartedJourney: (link: JourneyLinkView) => void;
   /** Opens another journey at one of its Concepts. */
   onOpenJourney: (journeyId: string, conceptId: string) => void;
+  /** Told once a page a reply drew on is added to the Concept, to show it there. */
+  onAddedPage: () => Promise<void>;
+  /** Opens an Asset kept from a reply, among the Concept's Assets. */
+  onShowAsset: (assetId: string) => void;
   /** Told once words from a reply are kept as a Loose topic, to put it in Build a bridge. */
   onKeptLoose: (loose: LooseTopicView) => void;
   /** Opens Build a bridge on a Loose topic, ready to bridge it. */
@@ -82,6 +89,8 @@ export function ChatPanel({
   onAdded,
   onStartedJourney,
   onOpenJourney,
+  onAddedPage,
+  onShowAsset,
   onKeptLoose,
   onBridgeLoose,
   onOpen,
@@ -350,18 +359,44 @@ export function ChatPanel({
             Ask about {concept.name}, go deeper, or wander off somewhere else.
             Nothing said here joins its text.
             {canAdd
-              ? " Select words in a reply to explore them as a Concept of their own, keep them to bridge to later, or start a journey from them."
+              ? " Select words in a reply to explore them as a Concept of their own, keep them to bridge to later, or start a journey from them. Ask for a diagram, and save the one you like as an Asset. Paste a link to have the page read, and add it to the topic."
               : " Select words in a reply to start a journey of your own from them."}
           </p>
         ) : null}
-        {messages?.map((m) => (
+        {messages?.map((m, i) => (
           <Said
             key={m.id}
             entry={m.id}
             speaker={m.speaker}
             text={m.text}
             passages={m.passages}
+            diagrams={{
+              conceptName: concept.name,
+              save: canAdd
+                ? async (at, text) =>
+                    (
+                      await keepChatDiagram(journeyId, concept.id, m.id, {
+                        at,
+                        text,
+                      })
+                    ).id
+                : null,
+              show: onShowAsset,
+            }}
           >
+            {canAdd && (
+              <PagesGiven
+                passages={m.passages ?? []}
+                asked={
+                  m.speaker === "model" ? (messages[i - 1]?.pages ?? []) : []
+                }
+                concept={concept}
+                add={async (url) => {
+                  await addPage(journeyId, concept.id, url);
+                  await onAddedPage();
+                }}
+              />
+            )}
             {picked?.entry === m.id && (
               <div className="chat-picked">
                 {canAdd && (
@@ -590,11 +625,15 @@ function MadeNote({
   );
 }
 
+/** Kept apart, so that a drawn Diagram isn't made again each time the Chat changes. */
+const REPLY_PARTS = { pre: ReplyCode };
+
 function Said({
   entry,
   speaker,
   text,
   passages,
+  diagrams,
   arriving = false,
   children,
 }: {
@@ -602,6 +641,11 @@ function Said({
   speaker: ChatEntryView["speaker"];
   text: string;
   passages?: PassageView[] | null;
+  /** What can be done with a whole reply's Diagrams. None are drawn while it arrives. */
+  diagrams?: Omit<
+    NonNullable<ContextType<typeof CompletedReply>>,
+    "markdown" | "entry"
+  >;
   arriving?: boolean;
   children?: React.ReactNode;
 }) {
@@ -619,14 +663,21 @@ function Said({
     >
       {text ? (
         // Links and images never render from what the model wrote.
-        <Markdown
-          remarkPlugins={[remarkGfm, remarkCitations]}
-          disallowedElements={["img", "a"]}
-          unwrapDisallowed
-          skipHtml
+        <CompletedReply.Provider
+          value={
+            entry && diagrams ? { ...diagrams, markdown: text, entry } : null
+          }
         >
-          {text}
-        </Markdown>
+          <Markdown
+            remarkPlugins={[remarkGfm, remarkCitations]}
+            disallowedElements={["img", "a"]}
+            unwrapDisallowed
+            skipHtml
+            components={REPLY_PARTS}
+          >
+            {text}
+          </Markdown>
+        </CompletedReply.Provider>
       ) : (
         <span className="chat-thinking" aria-label="Writing">
           <i /> <i /> <i />
@@ -635,6 +686,67 @@ function Said({
       {!!passages?.length && <Cited passages={passages} />}
       {children}
     </div>
+  );
+}
+
+/** The pages a reply drew on, each to add to the Concept, so that what is written there later draws on it too. */
+function PagesGiven({
+  passages,
+  asked,
+  concept,
+  add,
+}: {
+  passages: PassageView[];
+  /** The pages in the message replied to: the reply may not have cited them. */
+  asked: string[];
+  concept: Concept;
+  add: (url: string) => Promise<void>;
+}) {
+  const [adding, setAdding] = useState<string | null>(null);
+  const [problem, setProblem] = useState("");
+  const given = new Map(
+    passages
+      .filter((p) => sourceIdOf(p) === "pages")
+      .flatMap((p) => {
+        const link = linkOf(p);
+        return link ? [[link, p.title] as const] : [];
+      }),
+  );
+  for (const url of asked)
+    if (!given.has(url)) given.set(url, readableUrl(url));
+  if (!given.size) return null;
+  return (
+    <ul className="pages-given">
+      {[...given].map(([url, title]) => (
+        <li key={url}>
+          <cite>{title}</cite>{" "}
+          {concept.pages?.some((p) => p.url === url) ? (
+            <span role="status">Added to {concept.name}</span>
+          ) : (
+            <button
+              className="link"
+              disabled={adding !== null}
+              onClick={() => {
+                setAdding(url);
+                setProblem("");
+                void add(url)
+                  .catch((e: unknown) =>
+                    setProblem(
+                      e instanceof ConceptError
+                        ? e.message
+                        : "That page couldn't be added.",
+                    ),
+                  )
+                  .finally(() => setAdding(null));
+              }}
+            >
+              Add to topic
+            </button>
+          )}
+        </li>
+      ))}
+      {problem && <li role="alert">{problem}</li>}
+    </ul>
   );
 }
 
@@ -648,7 +760,7 @@ function Cited({ passages }: { passages: PassageView[] }) {
       </summary>
       <ol>
         {passages.map((p) => {
-          const link = safeLink(p.revisionUrl) ?? safeLink(p.articleUrl);
+          const link = linkOf(p);
           return (
             <li key={p.number} value={p.number}>
               <cite>{p.title}</cite>

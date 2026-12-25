@@ -105,7 +105,8 @@ public static class JourneyLocks
             .ExecuteUpdateAsync(s => s.SetProperty(j => j.LockedUntil, until), ct);
     }
 
-    private static async Task<Held?> FindAsync(LapillosDb db, Guid journeyId, DateTime now, CancellationToken ct)
+    /// <summary>The lock that holds on the journey at this time, if any, as the database has it now.</summary>
+    internal static async Task<Held?> FindAsync(LapillosDb db, Guid journeyId, DateTime now, CancellationToken ct)
     {
         var found = await db.Journeys.AsNoTracking().Where(j => j.Id == journeyId)
             .Select(j => new { j.LockedById, j.LockedAt, j.LockedUntil }).FirstOrDefaultAsync(ct);

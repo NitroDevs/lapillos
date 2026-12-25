@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -21,11 +22,11 @@ public static class ExportPurposes
 /// </summary>
 /// <param name="Format">Says what the file is, for anyone who finds it later.</param>
 /// <param name="Version">The <see cref="DataVersion"/> of the build that exported it.</param>
-public record JourneyExport(
+public sealed record JourneyExport(
     string Format, int Version, DateTime ExportedAt, JourneyExport.JourneyPart Journey,
     IReadOnlyList<JourneyExport.ConceptPart> Concepts, IReadOnlyList<JourneyExport.CrossLinkPart> CrossLinks,
     IReadOnlyList<JourneyExport.VisitPart> Visits, IReadOnlyList<JourneyExport.LooseTopicPart>? LooseTopics = null,
-    IReadOnlyList<JourneyExport.BridgePart>? Bridges = null, IReadOnlyList<JourneyExport.AssetPart>? Assets = null)
+    IReadOnlyList<JourneyExport.BridgePart>? Bridges = null, IReadOnlyList<JourneyExport.AssetPart>? Assets = null) : IDisposable
 {
     public const string FormatName = "lapillos-journey";
     /// <summary>The version a file is exported with: the same number as the database's.</summary>
@@ -51,10 +52,40 @@ public record JourneyExport(
         Converters = { new JsonStringEnumConverter() },
         WriteIndented = true,
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { DataFromFiles } },
     };
+
+    /// <summary>
+    /// Writes each Asset's <c>data</c> from its file as its turn comes, so that however many a journey has, one of them is
+    /// in memory at a time: a small server has too little for a journey's files as text (issue 104).
+    /// </summary>
+    private static void DataFromFiles(JsonTypeInfo type)
+    {
+        if (type.Type != typeof(AssetPart))
+        {
+            return;
+        }
+
+        var written = type.Properties.Single(p => p.Name == "data");
+        var bytes = type.CreateJsonPropertyInfo(typeof(byte[]), written.Name);
+        bytes.Get = part => ((AssetPart)part).Bytes();
+        type.Properties[type.Properties.IndexOf(written)] = bytes;
+    }
 
     /// <summary>The file's content, as UTF-8 JSON.</summary>
     public byte[] ToJson() => JsonSerializer.SerializeToUtf8Bytes(this, Json);
+
+    /// <summary>Writes the file's content, as UTF-8 JSON, without holding it whole.</summary>
+    public Task WriteAsync(Stream to, CancellationToken ct) => JsonSerializer.SerializeAsync(to, this, Json, ct);
+
+    /// <summary>Closes the Assets' files, which stay open until then so that one deleted meanwhile still goes in whole.</summary>
+    public void Dispose()
+    {
+        foreach (var asset in Assets ?? [])
+        {
+            asset.File?.Dispose();
+        }
+    }
 
     /// <param name="Name">The starting Concept's name.</param>
     /// <param name="Subject">The broad field it belongs to. Empty until its starting Concept has been written.</param>
@@ -76,13 +107,20 @@ public record JourneyExport(
     /// <param name="BridgeId">The Bridge it is a stone of, if it is one. Not before version 26.</param>
     /// <param name="HopLabel">How the Concept above it leads to it, on a Bridge. Not before version 26.</param>
     /// <param name="LooseTopicId">The Loose topic it is, at the end of its Bridge. Not before version 26.</param>
+    /// <param name="Pages">Web pages readers added to it. Left out without personal text. Not before version 36.</param>
     public record ConceptPart(
         string Id, string Name, string Why, string? ParentId, ConceptOrigin Origin, int Side, int Tone, ExplorationStatus Status, string Summary,
         DateTime SuggestedAt, DateTime? ExploredAt, DateTime? OpenedAt, IReadOnlyList<SectionPart> Sections, string? Reader = null,
         ConceptAnchor? Anchor = null, IReadOnlyList<string>? OtherNames = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BridgeId = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? HopLabel = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LooseTopicId = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LooseTopicId = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LinkedPagePart>? Pages = null);
+
+    /// <summary>A web page a reader added to a Concept, for what is written there to draw on. Not before version 36.</summary>
+    /// <param name="Url">Its address, over https.</param>
+    /// <param name="Reader">The reader who added it, when one was named.</param>
+    public record LinkedPagePart(string Url, string Title, string? Reader, DateTime AddedAt);
 
     /// <summary>A topic named apart from the map: in the tray, or the Concept that points at it. Not before version 26.</summary>
     /// <param name="Reader">The reader who named it, when one was named.</param>
@@ -124,7 +162,24 @@ public record JourneyExport(
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Agent = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Text = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DerivationPart? Derivation = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ReferencePart? Reference = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ReferencePart? Reference = null)
+    {
+        /// <summary>In an export, its file, open to read, which goes in the journey's file as <see cref="Data"/>.</summary>
+        internal FileStream? File { get; init; }
+
+        internal byte[]? Bytes()
+        {
+            if (File is null)
+            {
+                return Data is null ? null : Convert.FromBase64String(Data);
+            }
+
+            byte[] bytes = new byte[File.Length];
+            File.Position = 0;
+            File.ReadExactly(bytes);
+            return bytes;
+        }
+    }
 
     /// <summary>
     /// Where an image's or PDF's file is, in a file that names it rather than carrying it, as an agent's export does: the
@@ -248,21 +303,21 @@ public record JourneyExport(
     /// Assets. An Asset whose file is missing goes in with no data, and no reference, so that the file says so.
     /// </param>
     /// <param name="assetReferences">
-    /// True for an agent's export: each image and PDF goes in as a reference to where its file is, not its bytes, and each
-    /// Diagram whole.
+    /// True for what an agent reads on this server, unless it asks for the files: each image and PDF goes in as a reference
+    /// to where its file is, not its bytes, and each Diagram whole. Never for a repository, whose file must be read where
+    /// this server isn't.
     /// </param>
-    /// <remarks>
-    /// A file for a repository carries only public Diagrams, never an image's or PDF's file or a reference to one.
-    /// </remarks>
     public static async Task<JourneyExport?> FindAsync(
         LapillosDb db, Guid journeyId, Guid personId, DateTime now, CancellationToken ct = default, bool personalText = true,
         bool forRepository = false, AssetStore? assets = null, bool assetReferences = false)
     {
+        assetReferences &= !forRepository;
         var journey = await db.Journeys.ReadableBy(personId)
             .Include(j => j.Concepts.OrderBy(c => c.Id))
             .ThenInclude(c => c.Sections.OrderBy(s => s.Position))
             .ThenInclude(s => s.Passages.OrderBy(p => p.Number))
             .Include(j => j.Concepts).ThenInclude(c => c.Sections).ThenInclude(s => s.Highlights)
+            .Include(j => j.Concepts).ThenInclude(c => c.Pages)
             .Include(j => j.Visits.Where(v => v.PersonId == personId))
             .Include(j => j.Readings.Where(r => r.PersonId == personId))
             .Include(j => j.CrossLinks.OrderBy(l => l.Id))
@@ -275,31 +330,38 @@ public record JourneyExport(
             return null;
         }
 
-        var files = new Dictionary<Guid, byte[]?>();
         var missing = new HashSet<Guid>();
         if (assets is not null || assetReferences)
         {
             bool personal = personalText && !forRepository;
-            foreach (var asset in await AssetEndpoints.ListAsync(db, journeyId, null, ct))
-            {
-                if ((personal || asset.Visibility == Visibility.Public) && (!(forRepository && assetReferences) || asset.Kind == AssetKind.Diagram))
-                {
-                    journey.Assets.Add(asset);
-                    // A Diagram is its text, which goes in the file with it: it has no file of its own. A reference names
-                    // where the file is instead of carrying it.
-                    if (asset.Text is null && assets?.Has(journeyId, asset.Id, asset.Size) == false)
-                    {
-                        // One cut short is as good as missing: an import would refuse the whole journey for it.
-                        missing.Add(asset.Id);
-                    }
-
-                    files[asset.Id] = asset.Text is null && !assetReferences && !missing.Contains(asset.Id)
-                        ? await assets!.ReadAsync(journeyId, asset.Id, ct) : null;
-                }
-            }
+            journey.Assets.AddRange((await AssetEndpoints.ListAsync(db, journeyId, null, ct)).Where(a => personal || a.Visibility == Visibility.Public));
+            // One cut short is as good as missing: an import would refuse the whole journey for it.
+            missing.UnionWith(journey.Assets.Where(a => a.Text is null && assets?.Has(journeyId, a.Id, a.Size) == false).Select(a => a.Id));
         }
 
-        return Of(journey, now, personalText, personId, forRepository, files, await CarriedToAsync(db, journey, ct), assetReferences, missing);
+        var carriedTo = await CarriedToAsync(db, journey, ct);
+        var files = new Dictionary<Guid, FileStream?>();
+        try
+        {
+            // A Diagram is its text, which goes in the file with it: it has no file of its own. A reference names where the
+            // file is instead of carrying it.
+            foreach (var asset in journey.Assets)
+            {
+                files[asset.Id] = asset.Text is null && !assetReferences && !missing.Contains(asset.Id) ? assets!.Open(journeyId, asset.Id) : null;
+            }
+
+            return Of(journey, now, personalText, personId, forRepository, files, carriedTo, assetReferences, missing);
+        }
+        catch
+        {
+            // Nobody has the export yet to close them.
+            foreach (var file in files.Values.OfType<FileStream>())
+            {
+                await file.DisposeAsync();
+            }
+
+            throw;
+        }
     }
 
     /// <summary>
@@ -335,7 +397,7 @@ public record JourneyExport(
 
     /// <param name="personId">Whose Visits and place go in the file: the owner's when left out.</param>
     /// <param name="assetFiles">
-    /// The journey's Assets that go in the file, by Asset, with their files, or null for one whose file is missing. Those not
+    /// The journey's Assets that go in the file, by Asset, with their open files, or null for one whose file is missing. Those not
     /// here stay out.
     /// </param>
     /// <param name="carriedTo">
@@ -345,11 +407,15 @@ public record JourneyExport(
     /// <param name="missing">Those whose file is missing, which get no reference: there is nothing to refer to.</param>
     public static JourneyExport Of(
         KnowledgeJourney journey, DateTime now, bool personalText = true, Guid? personId = null, bool forRepository = false,
-        IReadOnlyDictionary<Guid, byte[]?>? assetFiles = null, IReadOnlyDictionary<Guid, int>? carriedTo = null,
+        IReadOnlyDictionary<Guid, FileStream?>? assetFiles = null, IReadOnlyDictionary<Guid, int>? carriedTo = null,
         bool assetReferences = false, IReadOnlySet<Guid>? missing = null)
     {
         personalText &= !forRepository;
         var whose = personId ?? journey.OwnerId;
+        // A Concept whose whole text stays out is one the reader of the file has yet to explore, and no Bridge ends on it.
+        var untold = personalText
+            ? []
+            : journey.Concepts.Where(c => c.ExploredAt is not null && c.Sections.TrueForAll(s => s.Visibility == Visibility.Personal)).ToHashSet();
         return new(
             FormatName, CurrentVersion, forRepository ? journey.UpdatedAt : now,
             new(journey.Id, journey.Root.Name, journey.StartedAt, journey.UpdatedAt, journey.Subject, journey.UseWikipedia,
@@ -357,8 +423,8 @@ public record JourneyExport(
                 journey.Goal),
             [.. journey.Concepts.Select(c => new ConceptPart(
                 View.Id(c), c.Name, c.Why, c.Parent is null ? null : View.Id(c.Parent), c.Origin, c.Side, c.Tone,
-                c.ExploredAt is null ? ExplorationStatus.Unexplored : ExplorationStatus.Reading, c.Summary,
-                c.SuggestedAt, c.ExploredAt, c.OpenedAt,
+                c.ExploredAt is null || untold.Contains(c) ? ExplorationStatus.Unexplored : ExplorationStatus.Reading, c.Summary,
+                c.SuggestedAt, untold.Contains(c) ? null : c.ExploredAt, c.OpenedAt,
                 [.. c.Sections.Where(s => personalText || s.Visibility == Visibility.Public)
                     .OrderBy(s => s.Position)
                     .Select((s, position) => new SectionPart(
@@ -374,11 +440,13 @@ public record JourneyExport(
                     s.Agent is { } agent && forRepository ? agent with { ReaderId = null, Reader = null } : s.Agent,
                     s.Visibility))],
                 forRepository ? null : c.Reader,
-                c.Anchor,
+                personalText || c.Anchor is not { } item || !SourceCatalog.IsPersonal(item.SourceId, item.ItemKey) ? c.Anchor : null,
                 c.OtherNames.Count == 0 ? null : c.OtherNames,
                 c.BridgeId is { } bridgeId ? $"b{bridgeId:N}" : null,
                 c.HopLabel,
-                c.LooseTopicId is { } looseId ? $"t{looseId:N}" : null))],
+                c.LooseTopicId is { } looseId ? $"t{looseId:N}" : null,
+                !personalText || c.Pages.Count == 0 ? null
+                    : [.. c.Pages.OrderBy(p => p.Id).Select(p => new LinkedPagePart(p.Url, p.Title, p.Reader, p.AddedAt))]))],
             [.. journey.CrossLinks.Select(l => new CrossLinkPart(
                 $"l{l.Id}", View.Id(l.From), View.Id(l.To), l.Label, $"{l.From.Name} {l.Label} {l.To.Name}", l.CreatedAt))],
             forRepository ? [] : [.. journey.Visits.Where(v => v.PersonId == whose).OrderBy(v => v.Id).Select(v => new VisitPart(View.Id(v.Concept), v.At))],
@@ -387,13 +455,13 @@ public record JourneyExport(
             [.. journey.Bridges.OrderBy(b => b.CreatedAt).ThenBy(b => b.Id)
                 .Select(b => new BridgePart(
                     $"b{b.Id:N}", View.Id(b.From), b.Reach, forRepository ? null : b.Reader, b.CreatedAt,
-                    b.To is { } to ? View.Id(to) : null, b.Why))],
+                    b.To is { } to && !untold.Contains(to) ? View.Id(to) : null, b.Why))],
             [.. journey.Assets.OrderBy(a => a.AddedAt).ThenBy(a => a.Id)
                 .Where(a => (personalText || a.Visibility == Visibility.Public) && assetFiles?.ContainsKey(a.Id) == true)
                 .Select(a => new AssetPart(
                     $"a{a.Id:N}", a.Kind, a.Origin, a.Title, a.MediaType, a.Width, a.Height, a.AddedAt,
                     [.. a.Associations.OrderBy(x => x.Id).Select(x => View.Id(x.Concept))],
-                    assetFiles![a.Id] is { } bytes ? Convert.ToBase64String(bytes) : null,
+                    null,
                     a.Visibility, forRepository ? null : a.Reader, a.AgentName, a.Text,
                     a.Derivation is { } from
                         ? new DerivationPart(
@@ -401,7 +469,8 @@ public record JourneyExport(
                             carriedTo?.TryGetValue(a.Id, out int copy) == true ? copy : a.FromSectionId, from.At,
                             from.Version, from.Model, from.Provider, from.Agent, from.WrittenAt, from.Personal)
                         : null,
-                    assetReferences && a.Text is null && missing?.Contains(a.Id) != true ? new ReferencePart(journey.Id, a.Id, a.Size, a.Sha256) : null))]);
+                    assetReferences && a.Text is null && missing?.Contains(a.Id) != true ? new ReferencePart(journey.Id, a.Id, a.Size, a.Sha256) : null)
+                { File = assetFiles![a.Id] })]);
     }
 
     /// <summary>
