@@ -227,6 +227,66 @@ public sealed class DatabaseRestoreTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_file_deleted_while_a_backup_waits_goes_once_it_is_confirmed_unless_the_backup_needs_it()
+    {
+        await StartAsync();
+        string kept = await JourneyAsync("Lava");
+        string keptAsset = await AddAsync(kept, Images.Png);
+        byte[] whole = await client.GetByteArrayAsync(Backup);
+        string gone = await JourneyAsync("Basalt");
+        string goneAsset = await AddAsync(gone, Images.Png);
+        var store = app!.Services.GetRequiredService<AssetStore>();
+        long used = store.UsedBytes();
+
+        await StageAsync(whole);
+        // What was unpacked takes nothing from what may be added meanwhile.
+        Assert.Equal(used, store.UsedBytes());
+        var preview = await StageAsync(await DatabaseInAsync(whole));
+        foreach (string journey in new[] { kept, gone })
+        {
+            Assert.True((await client.DeleteAsync($"/api/journeys/{journey}")).IsSuccessStatusCode);
+        }
+
+        await ConfirmAsync(preview.Id);
+
+        Assert.True(File.Exists(store.PathOf(Guid.Parse(kept), Guid.Parse(keptAsset))));
+        Assert.False(File.Exists(store.PathOf(Guid.Parse(gone), Guid.Parse(goneAsset))));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_backup_that_cant_be_put_in_place_leaves_the_database_as_it_was(bool damaged)
+    {
+        await StartAsync();
+        await AddAsync(await JourneyAsync("Lava"), Images.Png);
+        var preview = await StageAsync(await client.GetByteArrayAsync(Backup));
+        await JourneyAsync("Basalt");
+        string kept = await ConfirmAndCutOffAsync(preview.Id);
+        if (damaged)
+        {
+            await File.WriteAllTextAsync(Path.Combine(DatabasePath + ".restore-ready", "restore.json"), "{");
+        }
+        else
+        {
+            // Something else has the name the database is to be kept under.
+            Directory.CreateDirectory(Path.Combine(work, "data", kept));
+        }
+
+        await StartAsync();
+
+        Assert.Equal(["Basalt", "Lava"], await JourneysAsync());
+        Assert.Empty(await ReplacedAsync());
+        Assert.False(Directory.Exists(DatabasePath + ".restore-ready"));
+        NothingUnpacked();
+        if (!damaged)
+        {
+            var restored = (await client.GetFromJsonAsync<JsonElement>("/api/database")).GetProperty("restored");
+            Assert.Equal((preview.Id, false), (restored.GetProperty("id").GetGuid(), restored.GetProperty("done").GetBoolean()));
+        }
+    }
+
+    [Fact]
     public async Task A_backup_no_admin_could_sign_in_to_is_refused()
     {
         // Passkeys need a name, not a number.
@@ -251,10 +311,30 @@ public sealed class DatabaseRestoreTests : IAsyncDisposable
 
         await ChangeAsync(db =>
         {
-            db.Add(new Passkey { Id = Guid.NewGuid(), PersonId = bea.Id, CredentialId = [1], PublicKey = [2] });
+            db.Add(Made("https://elsewhere.example", 1));
+            return Task.CompletedTask;
+        });
+        // A passkey works only at the host it was made at.
+        using (var refused = await client.PostAsync(Restore, new ByteArrayContent(await File.ReadAllBytesAsync(other))))
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        }
+
+        await ChangeAsync(db =>
+        {
+            db.Add(Made("http://localhost", 2));
             return Task.CompletedTask;
         });
         Assert.False((await StageAsync(await File.ReadAllBytesAsync(other))).StaysAdmin);
+
+        Passkey Made(string origin, byte id) => new()
+        {
+            Id = Guid.NewGuid(),
+            PersonId = bea.Id,
+            CredentialId = [id],
+            PublicKey = [2],
+            ClientDataJson = JsonSerializer.SerializeToUtf8Bytes(new { type = "webauthn.create", origin }),
+        };
 
         async Task ChangeAsync(Func<LapillosDb, Task> change)
         {
@@ -302,17 +382,8 @@ public sealed class DatabaseRestoreTests : IAsyncDisposable
         await JourneyAsync("Lava");
         var preview = await StageAsync(await client.GetByteArrayAsync(Backup));
         await JourneyAsync("Basalt");
-        // Confirmed, and then the power goes, before the server starts again.
-        await using (var scope = app!.Services.CreateAsyncScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
-            await app.Services.GetRequiredService<DatabaseRestore>().ConfirmAsync(
-                preview.Id, await SignIn.OwnerAsync(db, CancellationToken.None), db, CancellationToken.None);
-        }
-
-        await StopAsync();
+        string kept = await ConfirmAndCutOffAsync(preview.Id);
         string ready = DatabasePath + ".restore-ready";
-        string kept = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(ready, "restore.json"))).RootElement.GetProperty("KeptAs").GetString()!;
         if (movedAside)
         {
             foreach (string part in new[] { "", "-wal", "-shm" }.Where(part => File.Exists(DatabasePath + part)))
@@ -326,6 +397,22 @@ public sealed class DatabaseRestoreTests : IAsyncDisposable
         Assert.Equal(["Lava"], await JourneysAsync());
         Assert.Equal(kept, (await ReplacedAsync()).Single().Name);
         Assert.False(Directory.Exists(ready));
+    }
+
+    /// <summary>Confirms a backup, and then the power goes, before the server starts again.</summary>
+    /// <returns>The name the database is to be kept under.</returns>
+    private async Task<string> ConfirmAndCutOffAsync(Guid id)
+    {
+        await using (var scope = app!.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            await app.Services.GetRequiredService<DatabaseRestore>().ConfirmAsync(
+                id, await SignIn.OwnerAsync(db, CancellationToken.None), db, CancellationToken.None);
+        }
+
+        await StopAsync();
+        using var about = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(DatabasePath + ".restore-ready", "restore.json")));
+        return about.RootElement.GetProperty("KeptAs").GetString()!;
     }
 
     private async Task StartAsync(params string[] settings)

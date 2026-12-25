@@ -136,7 +136,15 @@ test("when the server doesn't say how a restore went, the old page can't be used
   // It never says.
   restored = undefined;
   backup = await chooseBackup(page);
+  await page.evaluate(() => {
+    history.replaceState(null, "", "/journeys/another");
+    history.pushState(null, "", "/");
+  });
   await replace();
+  await expect(backup.getByText(/Putting the backup back/)).toBeVisible();
+  // Nor does Back leave for a page of the database being replaced.
+  await page.evaluate(() => history.back());
+  await expect(page).toHaveURL("/");
   await expect(backup.getByText(/Putting the backup back/)).toBeVisible();
   await expect(async () => {
     await page.clock.fastForward(130_000);

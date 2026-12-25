@@ -119,7 +119,7 @@ public sealed partial class DatabaseRestore(
             throw new RestoreRefusedException("That database isn't there any more.");
         }
 
-        foreach (string part in new[] { "", "-wal" })
+        foreach (string part in new[] { "", "-wal", "-journal" })
         {
             string from = Path.Combine(Path.GetDirectoryName(file.Path)!, name) + part;
             if (File.Exists(from))
@@ -291,9 +291,14 @@ public sealed partial class DatabaseRestore(
             // Named now, so that a start cut off halfway goes on with the same name.
             await File.WriteAllTextAsync(Path.Combine(Staging, About),
                 JsonSerializer.Serialize(new Confirmed(id, gate.NameForReplaced())), ct);
+            var needed = (await AssetFiles.NamedByAsync(Path.Combine(Staging, Database), ct)).Select(f => (f.JourneyId, f.AssetId));
             staged = null;
             expiry?.Dispose();
             Directory.Move(Staging, Ready);
+            // Files deleted while it waited go now, as the next start knows nothing of them, but for those the backup needs.
+            store.Kept = store.Kept.Concat(needed).ToHashSet();
+            held?.Dispose();
+            held = null;
             log.LogWarning("{Person} is putting a backup of version {Version} back. Lapillos starts again to do it", me.Id, found.Preview.Version);
         }
         finally
@@ -464,8 +469,9 @@ public sealed partial class DatabaseRestore(
         }
 
         // The list names every file in the backup, each with the hash its bytes must have.
+        // Its length is checked first, as splitting one of many short lines would take far more memory than the list.
         string listed = System.Text.Encoding.UTF8.GetString(list ?? throw new InvalidDataException("The backup has no list of its files."));
-        if (!listed.Split('\n', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal)
+        if (listed.Length != hashes.Sum(h => h.Value.Length + h.Key.Length + 3) || !listed.Split('\n', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal)
             .SequenceEqual(hashes.Select(h => $"{h.Value}  {h.Key}").Order(StringComparer.Ordinal), StringComparer.Ordinal))
         {
             throw new InvalidDataException("The backup's files aren't those its list names.");
@@ -607,9 +613,14 @@ public sealed partial class DatabaseRestore(
             return true;
         }
 
-        return signIn.Mode == SignInMode.Access
-            ? access.Emails.Count == 0 || emails.Exists(access.Emails.Contains)
-            : email.Enabled || (Passkeys.Usable(signIn) && await admins.AnyAsync(p => db.Passkeys.Any(k => k.PersonId == p.Id), ct));
+        if (signIn.Mode == SignInMode.Access)
+        {
+            return access.Emails.Count == 0 || emails.Exists(access.Emails.Contains);
+        }
+
+        return email.Enabled || (Passkeys.Usable(signIn)
+            && (await db.Passkeys.AsNoTracking().Where(k => admins.Any(p => p.Id == k.PersonId)).ToListAsync(ct))
+                .Exists(k => Passkeys.IsFor(signIn, k)));
     }
 
     private static async Task<object?> RunAsync(SqliteConnection connection, string pragma, CancellationToken ct)

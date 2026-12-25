@@ -19,11 +19,8 @@ const messageOf = (error: unknown) =>
 const counted = (n: number, one: string, many: string) =>
   `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
-const at = (time: string) =>
-  new Date(time).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
+const at = (time: string, timeStyle: "short" | "medium" = "short") =>
+  new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle });
 
 const pause = (ms: number) =>
   new Promise((resolve) => {
@@ -79,6 +76,20 @@ export function DatabaseRestore({
       discard();
     };
   }, []);
+
+  const left = step.name === "restoring" || step.name === "unsure";
+  useEffect(() => {
+    if (!left) return;
+    // Back would show a page from the database being replaced, and take this dialog with it.
+    const address = window.location.href;
+    const stay = (e: PopStateEvent) => {
+      e.stopImmediatePropagation();
+      history.pushState(null, "", address);
+    };
+    window.addEventListener("popstate", stay, { capture: true });
+    return () =>
+      window.removeEventListener("popstate", stay, { capture: true });
+  }, [left]);
 
   const check = async (
     ask: (signal: AbortSignal) => Promise<RestorePreview>,
@@ -175,6 +186,7 @@ export function DatabaseRestore({
                     <span>The database replaced {at(r.at)}</span>
                     <button
                       className="quiet"
+                      aria-label={`Put it back… The database replaced ${at(r.at, "medium")}`}
                       onClick={() =>
                         void check((signal) =>
                           checkReplacedDatabase(r.name, signal),
