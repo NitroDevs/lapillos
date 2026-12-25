@@ -71,6 +71,12 @@ export interface CitedArticle {
   passages: { numbers: number[]; passage: PassageView }[];
 }
 
+/** A Wikidata record's address, whichever revision of it was read. */
+const withoutRevision = (url: string) =>
+  url.startsWith("https://www.wikidata.org/")
+    ? url.replace(/&oldid=\d+/, "")
+    : url;
+
 /** Sources whose items are told apart by their address, as two films may share a name. */
 const BY_ADDRESS = new Set(["pages", "films-tv"]);
 
@@ -78,7 +84,7 @@ const keyOf = (p: PassageView) =>
   isFromZotero(p)
     ? `zotero ${p.citationKey ?? p.reference ?? ""} ${p.title}`
     : BY_ADDRESS.has(sourceIdOf(p)) && p.articleUrl
-      ? `${sourceIdOf(p)} ${p.articleUrl}`
+      ? `${sourceIdOf(p)} ${withoutRevision(p.articleUrl)}`
       : `${sourceIdOf(p)} ${p.reference ?? ""} ${p.title}`;
 
 /** Everything a Concept cites, by article, in the order first cited. A Passage two Sections cite is listed once. */
