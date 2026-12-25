@@ -129,6 +129,16 @@ public partial class ConceptChat(
     /// <summary>The Chats a reply is being written in, by Person and Concept: one reply at a time in each.</summary>
     private readonly ConcurrentDictionary<(Guid Person, int Concept), byte> replying = [];
 
+    /// <summary>One at a time, as replies begun at two Concepts since merged go in one Chat, which only the first can make.</summary>
+    private readonly SemaphoreSlim saving = new(1, 1);
+
+    /// <summary>
+    /// Whether a reply is being written that will go in the Person's Chat at a Concept: one begun there, or at a Concept
+    /// merged into it since.
+    /// </summary>
+    private bool IsReplying(Guid personId, int conceptId) =>
+        replying.Keys.Any(r => r.Person == personId && (r.Concept == conceptId || writer.MergedInto(r.Concept) == conceptId));
+
     private const string ChatRules = """
         You chat with a curious adult in Lapillos, an app where they explore Concepts on a map. This chat sits beside
         one Concept, for asking about it, going deeper, or wandering off wherever the reader leads.
@@ -234,7 +244,7 @@ public partial class ConceptChat(
             return Cleared.NotFound;
         }
 
-        if (replying.ContainsKey((personId, conceptId)))
+        if (IsReplying(personId, conceptId))
         {
             return Cleared.Busy;
         }
@@ -262,7 +272,7 @@ public partial class ConceptChat(
                 return new(false, null);
             }
 
-            if (concept.ExploredAt is null || !replying.TryAdd((personId, conceptId), 0))
+            if (concept.ExploredAt is null || IsReplying(personId, conceptId) || !replying.TryAdd((personId, conceptId), 0))
             {
                 return new(true, null);
             }
@@ -303,6 +313,8 @@ public partial class ConceptChat(
     {
         JourneyEvent last = new FinishedEvent();
         var used = new ConcurrentQueue<ModelUsage>();
+        // Where the Chat is: another Concept, once this one has been merged into it.
+        int at = conceptId;
         try
         {
             using var limit = work.Within(TimeLimit);
@@ -338,7 +350,7 @@ public partial class ConceptChat(
             }
 
             PassageView[] cited = [.. passages.Where(p => citations.Cited.Contains(p.Number)).Select(View.Of)];
-            var (question, answer) = await SaveAsync(journeyId, personId, conceptId, new ChatEntry(ChatSpeaker.Reader, message, said),
+            (var question, var answer, at) = await SaveAsync(journeyId, personId, conceptId, new ChatEntry(ChatSpeaker.Reader, message, said),
                 new ChatEntry(ChatSpeaker.Model, reply, DateTime.UtcNow)
                 {
                     Model = replier.Name,
@@ -352,7 +364,7 @@ public partial class ConceptChat(
             last = Failed(e);
         }
 
-        await RecordAsync(personId, journeyId, conceptId, used);
+        await RecordAsync(personId, journeyId, at, used);
         // Free the Chat first, so that the reader can say more as soon as they hear.
         replying.TryRemove((personId, conceptId), out _);
         events.TryWrite(last);
@@ -384,8 +396,26 @@ public partial class ConceptChat(
             """;
     }
 
-    /// <summary>Saves both messages, in a Chat made now if the Person had none at this Concept.</summary>
-    private async Task<(ChatEntry Said, ChatEntry Reply)> SaveAsync(
+    /// <summary>
+    /// Saves both messages, in a Chat made now if the Person had none at this Concept. Where the Concept was merged into
+    /// another while the reply was being written, they go in the Person's Chat there.
+    /// </summary>
+    /// <returns>Both as saved, and the Concept they are at.</returns>
+    private async Task<(ChatEntry Said, ChatEntry Reply, int ConceptId)> SaveAsync(
+        Guid journeyId, Guid personId, int conceptId, ChatEntry said, ChatEntry reply)
+    {
+        await saving.WaitAsync();
+        try
+        {
+            return await SaveOnceAsync(journeyId, personId, conceptId, said, reply);
+        }
+        finally
+        {
+            saving.Release();
+        }
+    }
+
+    private async Task<(ChatEntry Said, ChatEntry Reply, int ConceptId)> SaveOnceAsync(
         Guid journeyId, Guid personId, int conceptId, ChatEntry said, ChatEntry reply)
     {
         await using var scope = scopes.CreateAsyncScope();
@@ -403,12 +433,16 @@ public partial class ConceptChat(
         {
             await db.SaveChangesAsync();
         }
+        catch (DbUpdateException) when (writer.MergedInto(conceptId) is not null)
+        {
+            return await SaveOnceAsync(journeyId, personId, writer.MergedInto(conceptId)!.Value, said, reply);
+        }
         catch (DbUpdateException e)
         {
             throw new LanguageModelException("This Concept was deleted while the reply was being written.", e);
         }
 
-        return (said, reply);
+        return (said, reply, conceptId);
     }
 
     /// <summary>
@@ -533,7 +567,7 @@ public partial class ConceptChat(
         var link = new JourneyLink
         {
             FromJourneyId = journeyId,
-            FromConceptId = conceptId,
+            FromConceptId = writer.MergedInto(conceptId) ?? conceptId,
             ToJourneyId = started.Id,
             PersonId = personId,
             At = DateTime.UtcNow,
@@ -557,7 +591,7 @@ public partial class ConceptChat(
         await TopicJourneys.WriteStartAsync(writer, started, personId, reader, grant);
 
         return new ChatJourneyView(new JourneyLinkView(
-            JourneyLinkWay.Started, View.Id(conceptId), started.Id, View.Id(started.Root), started.Root.Name, link.At, started.Root.Name), true);
+            JourneyLinkWay.Started, View.Id(link.FromConceptId), started.Id, View.Id(started.Root), started.Root.Name, link.At, started.Root.Name), true);
     }
 
     /// <summary>

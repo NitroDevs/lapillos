@@ -363,7 +363,7 @@ One exception floats over everything: "Your sign-in has run out."
 | A word or a sentence    | At the selection, or the number     | Explore it; the citation's note                                                            |
 | A Section               | The tray under it                   | Explore this as its own topic, Make personal                                               |
 | A Concept, to read on   | The foot of the card, on Read       | Ask a question, Tell me more, More topics, Chat                                            |
-| A Concept, for the rest | The three dots in the card's header | Start a journey from here…, Another way to…, Write afresh, Delete…                         |
+| A Concept, for the rest | The three dots in the card's header | Start a journey from here…, Another way to…, Write afresh, Merge…, Delete…                 |
 | An Asset                | Its own view, in the Assets tab     | Link, Make public, Delete…                                                                 |
 | The map                 | The toolbar                         | Back, Whole map, Replay, Build a bridge, Cross-links, Age                                  |
 | A journey               | **Journey**, beside Menu            | Overview, Assets, Share…, goal, lock, exports, Costs, Archive, Delete…                     |
@@ -475,7 +475,8 @@ If neither applies, there is no tray.
 1. Start a journey from here…
 2. Another way to… _Finds a way to another Concept that the map doesn’t show._
 3. Write afresh _The text it has now is kept, to bring back._ Goes to Read. Off while anything is being written.
-4. A line, then Delete…, in red. Not for the starting Concept.
+4. A line, then what can't be undone, in red: Merge with another Concept…, and Delete…, which the starting Concept
+   doesn't have.
 
 Each keeps today's rule for who sees it. If nothing is left, as on a public link, there is no menu. It opens inside the
 card, 270 wide, and is never taller than the card.

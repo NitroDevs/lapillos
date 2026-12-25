@@ -175,10 +175,10 @@ null when not set, with `reached` true once the app's is. `resetsAt` is the next
 
 Each of `kinds` is `{ kind, cost }`, the dearest first. `kind` is what was asked for: `explore`, `tellMeMore`,
 `moreTopics`, `question`, `ownTopic`, `highlight`, `refresh`, `picture` (naming the Start from a picture), `chat` (a
-Chat's reply), `chatTopic` (naming a topic, or a new journey's Start, from words in a Chat's reply) or `bridge` (planning
-a Bridge to a Loose topic, counted at the stone it starts from, or at the Start when it found none). It is empty for
-calls recorded without one. Calls made before 15 December 2026 to name a topic from a Chat are counted as `chat`.
+Chat's reply), `chatTopic` (naming a topic, or a new journey's Start, from words in a Chat's reply) `bridge` (planning
+a Bridge to a Loose topic, counted at the stone it starts from, or at the Start when it found none) or `tieTogether` (a
+Section on the links that merging two Concepts brought). It is empty for calls recorded without one. Calls made before 15 December 2026 to name a topic from a Chat are counted as `chat`.
 
 In the web app, the journey's Costs can show `kinds` beside its dearest topics and its models, one line for each,
 in words: Explore, Tell me more, More topics, Questions, Topics of their own, Highlights, Writing afresh, Pictures,
-Chat replies, Topics named from a Chat and Bridges.
+Chat replies, Topics named from a Chat, Bridges and Tying merged topics together.

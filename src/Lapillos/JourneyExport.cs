@@ -429,7 +429,8 @@ public sealed record JourneyExport(
             new(journey.Id, journey.Root.Name, journey.StartedAt, journey.UpdatedAt, journey.Subject, journey.UseWikipedia,
                 !forRepository && journey.LastReadBy(whose) is { } id ? View.Id(id) : null, journey.UseZotero, journey.Sources,
                 journey.Goal),
-            [.. journey.Concepts.Select(c => new ConceptPart(
+            // A file has each Concept after the one it grew from.
+            [.. KnowledgeJourney.ParentsFirst(journey.Concepts).Select(c => new ConceptPart(
                 View.Id(c), c.Name, c.Why, c.Parent is null ? null : View.Id(c.Parent), c.Origin, c.Side, c.Tone,
                 c.ExploredAt is null || untold.Contains(c) ? ExplorationStatus.Unexplored : ExplorationStatus.Reading, c.Summary,
                 c.SuggestedAt, untold.Contains(c) ? null : c.ExploredAt, c.OpenedAt,

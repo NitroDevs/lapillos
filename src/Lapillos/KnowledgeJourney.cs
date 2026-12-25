@@ -440,7 +440,8 @@ public partial class KnowledgeJourney
     /// <param name="documents">The PDFs kept with the journey to answer a Question from.</param>
     /// <remarks>
     /// Text written from the journey's PDFs is left out while it is personal, unless what is asked for stays personal too, as
-    /// a Chat and another answer from PDFs do: what is written otherwise is public, and could repeat it.
+    /// a Chat and another answer from PDFs do: what is written otherwise is public, and could repeat it. No personal text at
+    /// all is given to tie merged topics together, as drawing on the text is what that asks for.
     /// </remarks>
     public ConceptRequest RequestFor(
         Concept concept, RequestKind kind, string? question = null, Section? section = null, string? highlight = null,
@@ -451,7 +452,9 @@ public partial class KnowledgeJourney
         [.. Concepts.Where(c => c != concept && c.Status != ExplorationStatus.Unexplored).Select(c => c.Name)],
         [.. ChildrenOf(concept).Select(c => c.Name)],
         section?.Text ?? string.Join("\n\n", concept.Sections
-            .Where(s => kind == RequestKind.Chat || documents is { Count: > 0 } || !s.IsPersonalFromDocuments).Select(s => s.Text)),
+            .Where(s => kind == RequestKind.Chat || documents is { Count: > 0 }
+                || (kind == RequestKind.TieTogether ? s.Visibility != Visibility.Personal : !s.IsPersonalFromDocuments))
+            .Select(s => s.Text)),
         Sources,
         question,
         highlight,
@@ -468,15 +471,17 @@ public partial class KnowledgeJourney
     /// were made from the Section, or from words highlighted in it. What the reader found out there may be what the Section
     /// couldn't say. Highlights stay with the Version they were made in, so every Version's Section in that place counts,
     /// when it has the same heading: writing afresh keeps that word for word, and bringing a Version back can put another
-    /// Section there.
+    /// Section there. An earlier one that a merge moved here has the place it had in the other Concept's text, so it counts
+    /// by its heading alone, where only one Section now has that.
     /// Needs the Concept's Sections loaded, with the earlier ones.
     /// </summary>
     /// <returns>Their addresses, the newest first of each, as only so many are read. Null when there are none.</returns>
     public static IReadOnlyList<string>? PagesFor(Concept concept, int position)
     {
         string? heading = ConceptGenerator.HeadingOf(concept.Sections.Find(s => s.Position == position)?.Text);
+        bool only = heading is not null && concept.Sections.Count(s => ConceptGenerator.HeadingOf(s.Text) == heading) == 1;
         var ledTo = concept.Sections.Concat(concept.EarlierSections)
-            .Where(s => s.Position == position && ConceptGenerator.HeadingOf(s.Text) == heading)
+            .Where(s => (s.Position == position || only) && ConceptGenerator.HeadingOf(s.Text) == heading)
             .SelectMany(s => s.Highlights.Select(h => h.Topic).Append(s.Topic))
             .OfType<Concept>()
             .Distinct();
@@ -573,7 +578,7 @@ public partial class KnowledgeJourney
     /// <summary>
     /// Brings back an earlier Version of a Concept's text, and keeps the text it had as an earlier Version in its turn.
     /// Bringing text back publishes nothing: a Section comes back personal where it counts as personal now
-    /// (<see cref="SectionMarks"/>) or the one it takes the place of is, and so does a Passage the text it replaces keeps
+    /// (<see cref="SectionMarks"/>) or the one it takes the place of is, or was where there is none now, and so does a Passage the text it replaces keeps
     /// personal, with every copy of that Section. Needs the Concept's earlier Sections loaded, and all the Passages.
     /// </summary>
     /// <returns>False when the Concept has no such Version.</returns>
@@ -592,6 +597,8 @@ public partial class KnowledgeJourney
 
         var replaced = concept.Sections.ToList();
         var personal = replaced.Where(s => s.Visibility == Visibility.Personal).Select(s => s.Position).ToHashSet();
+        // A place the text has no Section in now, as after bringing back a shorter Version, says what any Version's there does.
+        personal.UnionWith(concept.EarlierSections.Where(s => s.Position >= replaced.Count && s.Visibility == Visibility.Personal).Select(s => s.Position));
         var marks = SectionMarks.Of(concept);
         SetAside(concept);
         var copies = SectionCopies.Of([.. concept.EarlierSections.Select(s => (s.Id, s.CarriedFromId))]);
@@ -839,12 +846,13 @@ public class Concept(string name, string why, DateTime suggestedAt)
     /// <summary>What makes two names the same Concept.</summary>
     public string NameKey { get; private set; } = KeyOf(name);
     public string Why { get; private set; } = why;
-    public Concept? Parent { get; init; }
-    public ConceptOrigin Origin { get; init; }
+    /// <summary>Set once, but for merging Concepts, which moves what grew from the one that goes.</summary>
+    public Concept? Parent { get; internal set; }
+    public ConceptOrigin Origin { get; internal set; }
     /// <summary>Which side of the root this branch grows on: 1 is right, -1 is left.</summary>
-    public int Side { get; init; }
+    public int Side { get; internal set; }
     /// <summary>Stone colour, shared by everything on one main branch. 0 is the root.</summary>
-    public int Tone { get; init; }
+    public int Tone { get; internal set; }
     public string Summary { get; set; } = "";
     /// <summary>
     /// Other names people know it by, such as a synonym, an older name or an abbreviation, which the model gives with
@@ -855,19 +863,19 @@ public class Concept(string name, string why, DateTime suggestedAt)
     /// The reader who thought of it, for a Concept that is <see cref="IsReaders">the reader's</see>. Empty when nothing
     /// named them, or when the AI suggested it.
     /// </summary>
-    public string? Reader { get; init; }
+    public string? Reader { get; internal set; }
     /// <summary>
     /// The Person who thought of it, beside <see cref="Reader"/>. Empty when the AI suggested it, and in a journey imported
     /// from a file, which keeps only the names.
     /// </summary>
-    public Guid? ReaderId { get; init; }
+    public Guid? ReaderId { get; internal set; }
     /// <summary>
     /// The explorable Source whose item it is tied to, such as a project or a dependency in a repository, by the Source's
     /// id. Empty for a Concept tied to nothing, which most are.
     /// </summary>
-    public string? AnchorSourceId { get; init; }
+    public string? AnchorSourceId { get; internal set; }
     /// <summary>The item it is tied to, as that Source knows it.</summary>
-    public string? AnchorKey { get; init; }
+    public string? AnchorKey { get; internal set; }
     /// <summary>
     /// The <see cref="Bridge"/> it is on, for a stone the model put there and for the Loose topic at its end. Empty for
     /// every other Concept.
@@ -1128,8 +1136,8 @@ public class CrossLink(string label, DateTime createdAt)
 #pragma warning disable S1144 // EF Core sets it.
     public int Id { get; private set; }
 #pragma warning restore S1144
-    public Concept From { get; init; } = null!;
-    public Concept To { get; init; } = null!;
+    public Concept From { get; internal set; } = null!;
+    public Concept To { get; internal set; } = null!;
     public string Label { get; private set; } = label;
     public DateTime CreatedAt { get; private set; } = createdAt;
 }

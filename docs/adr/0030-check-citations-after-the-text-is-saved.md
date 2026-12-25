@@ -30,6 +30,8 @@ open it, can be misled by one that only shares the sentence's subject.
 - **A Section is then as if it had never cited the Passage.** The Passage goes, its Source is `NothingSuitable` when none of
   its others is cited, and so does a picture or recording of an item no longer cited. An answer from a PDF stays known as one,
   and personal. No Version is made, since the words are the same.
+- **Merging Concepts doesn't escape it.** Text moved to another Concept while it was checked (ADR 0031) is put right there, under
+  the heading it was given. What the model writes after a merge, one text or a Section on what is joined, is checked as any other.
 - **Nothing new is stored.** Quotes are used once, never saved or logged, so the database and journey file keep their version.
   The cost is counted with the kind of writing it checked: a kind of its own would be a value that an earlier build, going
   back to it, couldn't read.

@@ -93,6 +93,7 @@ public class CrossSiteRequestTests
     [InlineData("ownTopic")]
     [InlineData("highlight")]
     [InlineData("refresh")]
+    [InlineData("tieTogether")]
     [InlineData("versions/1/restore")]
     public async Task Another_site_cant_ask_for_writing_and_its_tries_cost_nothing_of_the_limit(string ask)
     {

@@ -333,6 +333,39 @@ public sealed class CitationCheckTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Text_merged_into_another_Concept_while_it_was_checked_is_put_right_there()
+    {
+        const string diagram = "```mermaid\nflowchart LR\nA[Lava] --> B[Pumice]\n```\n";
+        var gate = new TaskCompletionSource();
+        var model = new Judge(_ => Answers((1, "")), $"One.[1]\n\n{diagram}", gate.Task);
+        var app = await StartAsync(model, Priced);
+        Assert.True((await app.Client.PutAsJsonAsync("/api/me/automatic-diagram-extraction", new { enabled = true })).IsSuccessStatusCode);
+        var (id, root) = await ExploreAsync(app);
+        var topic = (await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{id}")).GetProperty("concepts").EnumerateArray()
+            .First(c => c.GetProperty("id").GetString() != root);
+        string merged = topic.GetProperty("id").GetString()!, name = topic.GetProperty("name").GetString()!;
+        await PostAsync(app, $"/api/journeys/{id}/concepts/{merged}/explore");
+        await model.Asked;
+        var done = await app.Services.GetRequiredService<JourneyWriter>()
+            .MergeConceptsAsync(Guid.Parse(id), People.Owner, int.Parse(root[1..]), int.Parse(merged[1..]));
+        Assert.Null(done.Refused);
+
+        gate.SetResult();
+        await app.Services.GetRequiredService<BackgroundWork>().EndedAsync();
+
+        Assert.Equal($"One.\n\n{diagram}", (await SectionAsync(app, id, root)).GetProperty("text").GetString());
+        var moved = await SectionAsync(app, id, root, 1);
+        Assert.Equal($"### {name}\n\nOne.\n\n{diagram}", moved.GetProperty("text").GetString());
+        Assert.Empty(moved.GetProperty("passages").EnumerateArray());
+        // The Diagrams kept from both are still found where they start, and all it cost is still the journey's.
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+        var kept = await db.Assets.Where(a => a.FromSectionId == moved.GetProperty("id").GetInt32()).SingleAsync();
+        Assert.Equal(MermaidFences.Find(moved.GetProperty("text").GetString()!).Single().At, kept.Derivation!.At);
+        Assert.All(await db.ModelCalls.ToListAsync(), c => Assert.Equal((Guid.Parse(id), int.Parse(root[1..])), (c.JourneyId, c.ConceptId)));
+    }
+
+    [Fact]
     public async Task The_scripted_model_shows_both_outcomes()
     {
         var app = await RunningApp.StartAsync(On);

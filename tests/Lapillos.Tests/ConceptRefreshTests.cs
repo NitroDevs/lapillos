@@ -32,6 +32,70 @@ public sealed class ConceptRefreshTests : IDisposable
     }
 
     [Fact]
+    public async Task A_Section_marked_personal_while_it_is_written_afresh_keeps_those_after_it_personal()
+    {
+        var model = new Model();
+        var writer = Writer(model);
+        var journey = await writer.StartAsync("Lava", People.Owner, [WikipediaSource.Id]);
+        int lava = journey.Root.Id;
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Explore));
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Question, "Why is it hot?"));
+        int first = (await SectionsOf(journey.Id, lava, 1))[0].Id;
+        model.Refreshing = true;
+        model.WhileSummarizing = () => writer.SetSectionVisibilityAsync(journey.Id, first, Visibility.Personal);
+
+        await Finish(await writer.RefreshAsync(journey.Id, People.Owner, lava));
+
+        Assert.All(await SectionsOf(journey.Id, lava, 2), s => Assert.Equal(Visibility.Personal, s.Visibility));
+    }
+
+    [Fact]
+    public async Task A_personal_Section_made_public_while_it_is_written_afresh_comes_back_personal()
+    {
+        var model = new Model();
+        var writer = Writer(model);
+        var journey = await writer.StartAsync("Lava", People.Owner, [WikipediaSource.Id]);
+        int lava = journey.Root.Id;
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Explore));
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Question, "Why is it hot?"));
+        var sections = await SectionsOf(journey.Id, lava, 1);
+        foreach (var section in sections)
+        {
+            await writer.SetSectionVisibilityAsync(journey.Id, section.Id, Visibility.Personal);
+        }
+
+        model.Refreshing = true;
+        var gate = new TaskCompletionSource();
+        model.Gate = gate.Task;
+        var writing = await writer.RefreshAsync(journey.Id, People.Owner, lava);
+        // Its new text was told what the first one's says, which stays personal.
+        await writer.SetSectionVisibilityAsync(journey.Id, sections[1].Id, Visibility.Public);
+        gate.SetResult();
+        await Finish(writing);
+
+        Assert.All(await SectionsOf(journey.Id, lava, 2), s => Assert.Equal(Visibility.Personal, s.Visibility));
+    }
+
+    [Fact]
+    public async Task A_public_Section_written_afresh_is_not_told_what_a_personal_one_says()
+    {
+        var model = new Model();
+        var writer = Writer(model);
+        var journey = await writer.StartAsync("Lava", People.Owner, [WikipediaSource.Id]);
+        int lava = journey.Root.Id;
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Explore));
+        await Finish(await writer.AskAsync(journey.Id, People.Owner, lava, RequestKind.Question, "Why is it hot?"));
+        int first = (await SectionsOf(journey.Id, lava, 1))[0].Id;
+        Assert.Equal(VisibilityChange.Done, await writer.SetSectionVisibilityAsync(journey.Id, first, Visibility.Personal));
+        model.Refreshing = true;
+
+        await Finish(await writer.RefreshAsync(journey.Id, People.Owner, lava));
+
+        Assert.All(model.Inputs, input => Assert.DoesNotContain("Already written afresh", input));
+        Assert.Equal([Visibility.Personal, Visibility.Public], (await SectionsOf(journey.Id, lava, 2)).Select(s => s.Visibility));
+    }
+
+    [Fact]
     public async Task Every_Section_is_written_afresh_and_the_old_text_is_kept_as_an_earlier_Version()
     {
         var model = new Model();

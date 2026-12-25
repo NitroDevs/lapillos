@@ -307,7 +307,7 @@ out the numbers that fail. It is off by default, as it is [one more paid call](c
 each Section that cites anything.
 
 - **What is checked:** what the app writes at a Concept: its first text, Tell me more, answers to questions, from PDFs too,
-  text written afresh, and Write the bridge. A Chat's replies aren't, nor what an agent writes, nor anything written before it
+  text written afresh, what ties merged topics together, and Write the bridge. A Chat's replies aren't, nor what an agent writes, nor anything written before it
   was turned on, imported or brought back.
 - **How:** once the text is saved, the model that wrote it is asked for the exact words in each cited passage that support
   the sentence. The server checks that those words are in the passage. A citation with none goes, and the passage goes from
@@ -640,6 +640,50 @@ In the web app:
 - **After deleting**, the `deleted` Concepts and their Cross-links leave the map, a Section or highlight that led into
   the branch leads nowhere, and `openId` opens.
 - **On `conceptBusy`**, it says part of the branch is being written, and to try again once it's done.
+
+## Merging two Concepts
+
+A journey can hold the same topic twice, under two names. Its owner can merge one into the other for good, and chooses
+which is kept. The kept Concept keeps its name, its summary and its place, and takes in everything kept at the other:
+
+- the other's Sections, after its own, the first headed by the other's name, with their citations, highlights and media,
+  and the other's earlier versions after its own, which come back personal if they are brought back;
+- its Related Topics and everything that grew from it, its Cross-links and Bridges, and a Cross-link from the Concept it hung
+  from;
+- its [Assets](#assets), pages, Visits, costs, everyone's Chats, and the journeys started from it;
+- its name, as another name that search finds the kept one by.
+
+A kept Concept that grew from the other takes the other's place, the start's included. A Related Topic that both offered, with
+nothing explored on it, becomes one. Nothing is written, and the AI isn't asked. Then the reader can leave the two texts as they
+are, have a Section added that says how the Concept bears on what it was joined to, or have the whole text written afresh as
+one, which keeps the two texts as an earlier version. A Section added that way draws on no text marked personal, as it is
+public itself. [ADR 0031](adr/0031-merging-two-concepts.md) gives the reasons.
+
+A Concept on a Bridge can't be merged away, only kept, and two unexplored Concepts can't be merged. If the kept Concept isn't
+explored, it becomes so with the other's text.
+
+| Request | What it does |
+| --- | --- |
+| `POST /api/journeys/{id}/concepts/{kept}/merge` with `{ "conceptId": "c12" }` | Merges `c12` into `kept`. Answers `{ conceptId, removed, joined }`: the kept Concept, every Concept that went, the merged one first, and the explored Concepts it is joined to now and wasn't before. Read the journey again for the map. |
+| `POST .../concepts/{kept}/tieTogether?joined=c5,c7` | Streams a new Section on how it bears on those, as `tellMeMore` streams one. `409` when it is joined to none of them. |
+| `POST .../concepts/{kept}/refresh?joined=c5,c7` | Writes the text afresh as one, with those links in mind, streamed as any refresh. An empty `joined=` only makes one text of the two. Without `joined`, a refresh is what it was. |
+
+A refused merge says why by its `code`: `mergeSame` (400), and `mergeNothingWritten`, `mergeNameTaken`, `mergeOnBridge`,
+`mergeBridgeBetween`, `mergeTooMuch` and `conceptBusy` (409). `ownerOnly` and the Lock's refusals are as elsewhere.
+
+In the web app:
+
+- **Merge with another Concept…**, in the menu of an explored Concept's card, is for the journey's owner. A dialog asks which
+  other one, from a list of every Concept and Related Topic on the map, which of the two names and places to keep, and what to
+  do with the text: **Keep both texts**, **Add a Section** or **Write it all afresh**. It says what goes, and that it can't be undone.
+- **A refused merge** says why in the dialog, where the reader can keep the other one instead, or choose another.
+- **Once merged**, the kept Concept opens and says so. Then the AI writes, if the reader asked for that. When merging brought
+  no new link, there is no Section to add, and the card says that too.
+- **If the writing fails**, or a writing limit or a cap refuses it, the card says that the two are merged all the same, and
+  offers the writing again until something else is asked for there or the page is left.
+- **Other pages the journey is open on** follow within a few seconds. Whoever was reading the one that went is at the one
+  it went into. After a delete, they are at the nearest Concept above it that is left.
+- **A Replay** shows each Concept in its place now, and a Bridge's stones, unexplored, from when the Bridge was made.
 
 ## Pages added to a topic
 
