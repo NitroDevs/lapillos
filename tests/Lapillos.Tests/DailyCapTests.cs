@@ -229,6 +229,7 @@ public sealed class DailyCapTests : IAsyncDisposable
     {
         var problem = await Assert.ThrowsAsync<SettingsException>(() => RunningApp.StartAsync(App, "5"));
 
+        Assert.Contains("Set Prices:scripted:Input", problem.Message);
         Assert.Contains("Scripted:Prices:Input", problem.Message);
     }
 

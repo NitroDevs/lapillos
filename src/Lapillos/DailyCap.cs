@@ -36,7 +36,8 @@ public sealed record DailyCapSettings(decimal? App, decimal? PerPerson)
             ? []
             : models.Distinct().Where(m => prices.For(m.Provider, m.Model, now) is null).Select(m =>
                 $"{(App is not null ? AppKey : PersonKey)} is set, but {m.Provider}'s model {m.Model} has no price, so what it costs " +
-                $"can't be counted. Set {m.Provider}:Prices:Input and {m.Provider}:Prices:Output, in US dollars for a million tokens.");
+                $"can't be counted. Set Prices:{m.Model}:Input and Prices:{m.Model}:Output, in US dollars for a million tokens, or " +
+                $"{m.Provider}:Prices:Input and {m.Provider}:Prices:Output, which price every model of {m.Provider}'s alike.");
 
     private static decimal? AmountIn(IConfiguration config, string key, List<string> problems)
     {

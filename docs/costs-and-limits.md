@@ -46,15 +46,20 @@ Once a cap is reached, every request that would ask the AI is refused before any
 `personDailyCap` (the Person's own, checked first) or `appDailyCap` (everyone's), a `message` that says so, and
 `Retry-After` in seconds until midnight UTC. A request refused this way doesn't count against the writing limit.
 Everything else goes on: reading, searching, starting a journey by name, adding a page, importing and exporting, and
-agents building journeys over MCP, which don't use the app's AI.
+agents building journeys over MCP, which don't use the app's AI. The refusal goes by what is asked for, as the writing
+limit does: exploring a topic that turns out to be on the map already waits for the next day too.
 
 What is being written when a cap is reached is finished and saved, so a day can end over its cap by what the requests in
-progress cost, which the writing limit keeps to a few. Write the bridge stops before its next stone, with an `error`
-event that has the same `code`, and the stones already written stay.
+progress cost. That is usually a few. Writing that goes on after its request was answered, such as a new journey's Start,
+or after the reader left, no longer holds a place among those at once, so what bounds a burst is the hour's allowance.
+Write the bridge stops before its next stone, with an `error` event that has the same `code`, and the stones already
+written stay.
 
 Costs are estimates by the prices set, so keep a spend limit at the provider too. A model with no price would never
 reach a cap, so with a cap set the server won't start until every model it may ask has one: each provider with a key,
 and the model [trusted websites](sources.md#trusted-websites) are searched with. For a free tier, set its prices to 0.
+Price a model by its name, in `Prices`, where you can: `{Provider}:Prices` prices every model of that provider alike, so
+a cheaper model's price there would count the dearer ones for too little.
 [ADR 0028](adr/0028-a-daily-cap-on-what-writing-costs.md) gives the reasons.
 
 ## Long Chat replies
