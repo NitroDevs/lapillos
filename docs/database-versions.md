@@ -81,6 +81,14 @@ the choice below is never deleted this way, as its name doesn't end in `-before-
 [Backups](backups.md), are the longer guard: a wrong upgrade may show only days later. An admin can also download a
 backup from the app's Menu just before deploying an upgrade.
 
+An upgrade needs free space for a second copy of the database, and more while it runs: a step that makes a large table
+again writes that table anew beside the old one, inside the copy. Room for three times the database is plenty.
+
+If the server stops between the last two moves, there is no database under its own name for a moment, only the finished
+copy and the one kept from before. The next start puts the copy in place, and says so in the logs. When there is only a
+`-before-upgrade` database, as after someone deleted the other by hand, the server starts a new one and the logs name the
+one that is there: to use it, stop the server and rename it to `lapillos.db`.
+
 If a step fails, the copy is deleted and the database is left as it was. The server then waits, as for a database it
 can't use, whatever `Database:WhenUnsupported` says: the database is one a build with the step fixed can read. The
 status says which step failed and why, under `upgradeFailure`, and the logs say the whole error. A restart tries

@@ -406,6 +406,47 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task An_upgrade_that_stopped_between_its_last_two_moves_is_finished_when_the_server_starts()
+    {
+        string kept = $"lapillos-v{Behind}-20261213-054634Z-before-upgrade.db";
+        await MakeAndStopAsync();
+        SqliteConnection.ClearAllPools();
+        Change(Database, "CREATE TABLE Upgraded (Text TEXT)");
+        File.Move(Database, Database + ".upgrading");
+        File.Copy(Database + ".upgrading", Path.Combine(folder, kept));
+        SetUserVersion(Path.Combine(folder, kept), Behind);
+        string before = Hash(Path.Combine(folder, kept));
+        // Stopped before the old database's own log was moved after it.
+        await File.WriteAllTextAsync(Database + "-wal", "the old log");
+
+        var app = await StartAsync();
+
+        Assert.Equal("ready", (await StatusAsync(app)).GetProperty("state").GetString());
+        Assert.Equal([kept, kept + "-wal", "lapillos.db"], Files());
+        Assert.Equal(before, Hash(Path.Combine(folder, kept)));
+        Assert.Equal("the old log", await File.ReadAllTextAsync(Path.Combine(folder, kept + "-wal")));
+        Change(Database, "INSERT INTO Upgraded VALUES ('still here')");
+    }
+
+    [Fact]
+    public async Task A_copy_whose_upgrade_isnt_whole_never_takes_the_databases_place()
+    {
+        string kept = $"lapillos-v{Behind}-20261213-054634Z-before-upgrade.db";
+        await MakeAndStopAsync();
+        SqliteConnection.ClearAllPools();
+        SetUserVersion(Database, Behind);
+        File.Move(Database, Path.Combine(folder, kept));
+        await File.WriteAllTextAsync(Database + ".upgrading", "half a copy");
+        string before = Hash(Path.Combine(folder, kept));
+
+        var app = await StartAsync();
+
+        Assert.Equal("ready", (await StatusAsync(app)).GetProperty("state").GetString());
+        Assert.Equal(before, Hash(Path.Combine(folder, kept)));
+        Assert.Equal("half a copy", await File.ReadAllTextAsync(Database + ".upgrading"));
+    }
+
+    [Fact]
     public async Task Each_step_is_stamped_as_it_commits_and_its_changes_are_kept()
     {
         await MakeAndStopAsync();
