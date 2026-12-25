@@ -603,9 +603,9 @@ public partial class ConceptGenerator(
     /// Keeps a passage, or text written before, from closing the tags around it, and so from passing for the task's own
     /// words.
     /// </summary>
-    private static string Fenced(string text) => MaterialTag().Replace(text, m => $"({m.Groups[1].Value.ToLowerInvariant()})");
+    internal static string Fenced(string text) => MaterialTag().Replace(text, m => $"({m.Groups[1].Value.ToLowerInvariant()})");
 
-    [GeneratedRegex(@"<\s*/?\s*(passages|earlier|goal|bridge|from)\b[^>]*>", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"<\s*/?\s*(passages|earlier|goal|bridge|from|written)\b[^>]*>", RegexOptions.IgnoreCase)]
     private static partial Regex MaterialTag();
 
     /// <summary>
@@ -622,7 +622,7 @@ public partial class ConceptGenerator(
     /// <summary>A heading's words, as the reader reads them.</summary>
     private static string Unheaded(string heading) => Regex.Replace(heading[4..].Trim(), @"\\(.)", "$1");
 
-    private static string Heading(Passage p) => SourceCatalog.Find(p.SourceId)?.PromptLabel(p) ?? p.Title;
+    internal static string Heading(Passage p) => SourceCatalog.Find(p.SourceId)?.PromptLabel(p) ?? p.Title;
 
     private static string WritingTask(ConceptRequest request) => request.Kind switch
     {
@@ -837,7 +837,7 @@ public partial class ConceptGenerator(
     /// Reads the model's JSON. A provider guarantees valid JSON at most, so an answer that can't be read is the AI's
     /// failure, told to the reader, and a stray markdown fence around it is ignored.
     /// </summary>
-    private static T ReadJson<T>(string json) where T : class
+    internal static T ReadJson<T>(string json) where T : class
     {
         string trimmed = Regex.Replace(json.Trim(), @"\A```(?:json)?\s*(.*?)\s*```\z", "$1", RegexOptions.Singleline, RegexWait);
         try

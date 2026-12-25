@@ -9,16 +9,49 @@ namespace Lapillos;
 /// that might still turn out to be a citation is held back until it is clear, so the reader never sees a number
 /// that is later taken away.
 /// </summary>
-public partial class CitationFilter(IReadOnlyCollection<int> issued)
+public partial class CitationFilter
 {
     /// <summary>Longer than any citation the model could write, such as "[12, 13, 14]".</summary>
     private const int MaxHeld = 40;
 
-    private readonly HashSet<int> _issued = [.. issued];
+    private readonly Func<int, bool> _issued;
+    private readonly Func<int, string> _written;
     private readonly StringBuilder _held = new();
+    /// <summary>The space before a citation that was just taken out, for another straight after it that stays.</summary>
+    private string _spaceLeft = "";
     private char _before = '\n';
     private bool inCode;
     private bool inFence;
+
+    /// <param name="issued">The numbers of the Passages the model was given.</param>
+    public CitationFilter(IReadOnlyCollection<int> issued)
+        : this(new HashSet<int>(issued).Contains, n => $"[{n}]")
+    {
+    }
+
+    private CitationFilter(Func<int, bool> issued, Func<int, string> written) => (_issued, _written) = (issued, written);
+
+    /// <summary>
+    /// The text with something else written in place of each number it cites, one by one in order, such as nothing for a
+    /// citation to take out. Everything else stays as it is, code that looks like a citation included.
+    /// </summary>
+    public static string Rewrite(string text, Func<int, string> written)
+    {
+        var filter = new CitationFilter(_ => true, written);
+        return filter.Add(text) + filter.Finish();
+    }
+
+    /// <summary>The numbers a text cites.</summary>
+    public static SortedSet<int> NumbersIn(string text)
+    {
+        SortedSet<int> numbers = [];
+        Rewrite(text, n =>
+        {
+            numbers.Add(n);
+            return "";
+        });
+        return numbers;
+    }
 
     /// <summary>The issued numbers the text has cited so far.</summary>
     public SortedSet<int> Cited { get; } = [];
@@ -84,19 +117,27 @@ public partial class CitationFilter(IReadOnlyCollection<int> issued)
             bool spaced = i > start;
             if (i == text.Length && !final)
             { i = start; break; }
-            if (i < text.Length && text[i] == '[' && (spaced || CanPrecede(_before)))
+            if (i < text.Length && text[i] == '[' && (spaced || _spaceLeft.Length > 0 || CanPrecede(_before)))
             {
                 var (state, numbers, end) = Parse(text, i);
                 if (state == Citation.Unfinished && !final && text.Length - start < MaxHeld)
                 { i = start; break; }
                 if (state == Citation.Complete)
                 {
-                    var kept = numbers.Where(_issued.Contains).Distinct().ToList();
+                    var kept = numbers.Where(_issued).Distinct().ToList();
                     Cited.UnionWith(kept);
-                    // A citation that keeps nothing goes with the space before it.
-                    if (kept.Count > 0)
+                    string citation = string.Concat(kept.Select(_written));
+                    string space = spaced ? text[start..i] : _spaceLeft;
+                    // A citation that keeps nothing goes with the space before it, unless another straight after it stays.
+                    if (citation.Length > 0)
                     {
-                        Emit(output, text.AsSpan(start, i - start).ToString() + string.Concat(kept.Select(n => $"[{n}]")));
+                        Emit(output, space + citation);
+                        // Whatever was written, another citation may follow it.
+                        _before = ']';
+                    }
+                    else
+                    {
+                        _spaceLeft = space;
                     }
 
                     i = end;
@@ -126,6 +167,7 @@ public partial class CitationFilter(IReadOnlyCollection<int> issued)
 
         output.Append(text);
         _before = text[^1];
+        _spaceLeft = "";
     }
 
     private enum Citation { NotOne, Unfinished, Complete }

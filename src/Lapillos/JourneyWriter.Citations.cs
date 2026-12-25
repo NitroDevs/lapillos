@@ -1,0 +1,149 @@
+using System.Collections.Concurrent;
+
+using Microsoft.EntityFrameworkCore;
+
+namespace Lapillos;
+
+public partial class JourneyWriter
+{
+    /// <summary>The longest one check may take. Without an answer by then, the citations stay as they are.</summary>
+    private static readonly TimeSpan CheckTimeLimit = TimeSpan.FromMinutes(1);
+
+    /// <summary>The longest a check waits for others before it is given up.</summary>
+    private static readonly TimeSpan CheckWait = TimeSpan.FromMinutes(10);
+
+    /// <summary>Checks come after the writing and hold no place among those at once, so only a few run together.</summary>
+    private readonly SemaphoreSlim checking = new(3);
+
+    /// <summary>
+    /// Has the citations of Sections just saved checked, when the server is set to (ADR 0030). Nothing waits for it: the
+    /// text is there to read meanwhile, and the Concept is free for more. Whatever stops a check, the text stays as it was
+    /// written.
+    /// </summary>
+    /// <param name="kind">What the Sections were written for, which the check's cost is counted with.</param>
+    /// <param name="writer">The model that wrote them, which has seen their Passages already.</param>
+    private void CheckCitationsLater(
+        Guid journeyId, Guid personId, int conceptId, RequestKind kind, ILanguageModel writer, IReadOnlyList<int> sectionIds)
+    {
+        if (citationCheck is not { On: true } || sectionIds.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            work.Run(async () =>
+            {
+                try
+                {
+                    foreach (int id in sectionIds)
+                    {
+                        await CheckCitationsAsync(journeyId, personId, conceptId, kind, writer, id);
+                    }
+                }
+                catch (Exception e)
+                {
+                    log.LogWarning(e, "The citations of new writing in the journey {Journey} couldn't be checked, so they stay", journeyId);
+                }
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            // The server is about to start again.
+        }
+    }
+
+    private async Task CheckCitationsAsync(
+        Guid journeyId, Guid personId, int conceptId, RequestKind kind, ILanguageModel writer, int sectionId)
+    {
+        using (var wait = work.Within(CheckWait))
+        {
+            await checking.WaitAsync(wait.Token);
+        }
+
+        string text;
+        CitationCheck.Result? result;
+        var used = new ConcurrentQueue<ModelUsage>();
+        try
+        {
+            if (dailyCap is not null && await dailyCap.ReachedAsync(personId) is not null)
+            {
+                log.LogInformation("The day's cap is reached, so the citations of Section {Section} aren't checked", sectionId);
+                return;
+            }
+
+            await using var scope = scopes.CreateAsyncScope();
+            if (await scope.ServiceProvider.GetRequiredService<LapillosDb>().Set<Section>().AsNoTracking().Include(s => s.Passages)
+                    .SingleOrDefaultAsync(s => s.Id == sectionId) is not { } section)
+            {
+                return;
+            }
+
+            text = section.Text;
+            using var limit = work.Within(CheckTimeLimit);
+            result = await CitationCheck.CheckAsync(writer.ForRequest(used.Enqueue), text, section.Passages, limit.Token);
+        }
+        catch (Exception e)
+        {
+            log.LogWarning(e, "The citations of Section {Section} couldn't be checked, so they stay", sectionId);
+            return;
+        }
+        finally
+        {
+            checking.Release();
+            // Paid for even when the answer was no use.
+            await RecordAsync(personId, journeyId, conceptId, kind, used);
+        }
+
+        if (result is null)
+        {
+            return;
+        }
+
+        // Counts only: what was cited, and what was quoted from it, may be the reader's own.
+        log.LogInformation(
+            "Checked {Citations} citations of Section {Section} ({Kind}): {Unsupported} had no support, {Misquoted} were misquoted, {Unjudged} weren't judged",
+            result.Citations, sectionId, kind, result.Unsupported, result.Misquoted, result.Unjudged);
+        if (result.Removed > 0)
+        {
+            await RemoveCitationsAsync(journeyId, personId, conceptId, sectionId, text, result.Text);
+        }
+    }
+
+    /// <summary>
+    /// Saves a Section's text without the citations that failed, unless the text has changed since it was read. It may have
+    /// become an earlier Version's meanwhile, and a copy of it carried into the new one is the same text.
+    /// </summary>
+    private Task RemoveCitationsAsync(Guid journeyId, Guid personId, int conceptId, int sectionId, string was, string text)
+    {
+        // Diagrams are known by where their fence starts, which moves up as citations before it go.
+        var before = MermaidFences.Find(was).ToList();
+        var after = MermaidFences.Find(text).ToList();
+        if (!before.Select(f => f.Text).SequenceEqual(after.Select(f => f.Text)))
+        {
+            log.LogWarning("Taking citations out of Section {Section} would change a Diagram in it, so they stay", sectionId);
+            return Task.CompletedTask;
+        }
+
+        return ChangeAsync(journeyId, personId, conceptId, async (db, journey, concept) =>
+        {
+            var sections = concept.Sections.Concat(concept.EarlierSections)
+                .Where(s => (s.Id == sectionId || s.CarriedFromId == sectionId) && s.Text == was).ToList();
+            await LoadPassagesAsync(db, sections);
+            foreach (var section in sections)
+            {
+                journey.RemoveCitations(section, text, DateTime.UtcNow);
+            }
+
+            var ids = sections.Select(s => s.Id).ToList();
+            foreach (var asset in before.Count == 0 ? []
+                : await db.Assets.Where(a => a.JourneyId == journeyId && a.FromSectionId != null && ids.Contains(a.FromSectionId.Value)).ToListAsync())
+            {
+                if (asset.Derivation is { } found && before.FindIndex(f => f.At == found.At) is >= 0 and var i)
+                {
+                    asset.Derivation = found with { At = after[i].At };
+                }
+            }
+        });
+    }
+}

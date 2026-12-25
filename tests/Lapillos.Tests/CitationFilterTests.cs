@@ -11,6 +11,7 @@ public class CitationFilterTests
     [InlineData("Green.[1][1]", "Green.[1][1]")]
     [InlineData("Green.[ 7 ] Next.", "Green. Next.")]
     [InlineData("Green, as noted,[2] and wet.", "Green, as noted,[2] and wet.")]
+    [InlineData("Green [7][2] and wet [7][8].", "Green [2] and wet.")]
     public void Keeps_only_issued_numbers(string written, string expected) =>
         Assert.Equal(expected, Filter(written, [1, 2]));
 
@@ -25,6 +26,16 @@ public class CitationFilterTests
         Assert.Equal(written, Filter(written, [1, 2]));
 
     [Fact]
+    public void One_citation_of_several_can_be_taken_out()
+    {
+        int at = 0;
+
+        Assert.Equal("Green.[1] Wet [2]. `a [1]`", CitationFilter.Rewrite("Green.[1] Wet [1][2].[2] `a [1]`", n => ++at is 2 or 4 ? "" : $"[{n}]"));
+        Assert.Equal(4, at);
+        Assert.Equal([1, 2], CitationFilter.NumbersIn("Green.[2][1] `a [3]`"));
+    }
+
+    [Fact]
     public void Without_passages_every_citation_goes() =>
         Assert.Equal("Green. Roots grow.", Filter("Green.[1] Roots grow [2].", []));
 
@@ -32,6 +43,7 @@ public class CitationFilterTests
     [InlineData("Leaves are green.[1] Roots grow [7]. Stems hold,[2, 9] and `a[7]` stays.[9]\n\n```\n[7]\n```")]
     [InlineData("Ends with a space then a citation [7]")]
     [InlineData("Many spaces before      [7] and   [1].")]
+    [InlineData("One after another   [7][8][1][7][2] and [7][8].")]
     public void Streaming_gives_the_same_text_as_all_at_once(string written)
     {
         string whole = Filter(written, [1, 2]);
