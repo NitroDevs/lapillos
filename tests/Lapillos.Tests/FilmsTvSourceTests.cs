@@ -108,7 +108,7 @@ public class FilmsTvSourceTests
     {
         var web = OpenData.FilmNoir();
         web.Items["Q644987"] = OpenData.Item("Chinatown", 13, null,
-            [("P31", "Q11424"), ("P345", "tt0071315"), .. Enumerable.Range(1, 60).Select(i => ("P136", $"Q{9000 + i}")), ("P136", "Q185867"), ("P272", "Q185867"), ("P162", "Q51552")]);
+            [("P31", "Q11424"), ("P345", "tt0071315"), .. Enumerable.Range(1, 250).Select(i => ("P136", $"Q{9000 + i}")), ("P136", "Q185867"), ("P272", "Q185867"), ("P162", "Q51552")]);
 
         var chinatown = (await Source(web).FindAsync(Noir, CancellationToken.None)).Passages[2];
 
@@ -297,6 +297,19 @@ public class FilmsTvSourceTests
         var found = await Source(web).FindAsync(concept, CancellationToken.None);
 
         Assert.Equal((0, SourceUse.Unreachable), (found.Passages.Count, found.Failure));
+    }
+
+    [Fact]
+    public async Task When_the_query_service_is_down_at_most_two_namesakes_are_given_too()
+    {
+        var web = new OpenData { Search = [("Q2", "Solaris", null), ("Q3", "Solaris", null), ("Q4", "Solaris", null)] };
+        web.Down.Add("query-next.wikidata.org");
+        foreach (var (id, _, _) in web.Search)
+        {
+            web.Items[id] = OpenData.Item("Solaris", 9, null, ("P31", "Q11424"), ("P345", "tt0069293"));
+        }
+
+        Assert.Equal(2, (await Source(web).FindAsync(Noir with { Concept = "Solaris" }, CancellationToken.None)).Passages.Count);
     }
 
     [Fact]

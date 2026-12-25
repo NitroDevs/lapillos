@@ -217,6 +217,12 @@ public sealed partial class FilmsTvSource(
         // An item is kept only when it is a film or show, as the query service would have said had it answered.
         var works = chosen.Works.Select(id => items.GetValueOrDefault(id)).OfType<WikidataItem>().Where(IsWork).ToList();
         var topic = chosen.Topic is { } id ? items.GetValueOrDefault(id) : null;
+        if (topic is null)
+        {
+            // All of them namesakes, and not yet limited when the query service couldn't say which were films.
+            works = [.. works.Take(MaxNamesakes)];
+        }
+
         if (works.Count == 0 && topic is null)
         {
             return await ShowNamedAsync(name, look);

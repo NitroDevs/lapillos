@@ -92,7 +92,6 @@ public sealed partial class WikidataClient : IWikidata, IDisposable
     private const int MaxTopics = 4;
     private const int MaxName = 200;
     private const int MaxDescription = 300;
-    private const int MaxValues = 200;
 
     private static readonly OpenDataLimits ApiLimits = new("Wikidata", new($"https://{Host}/"), 1, 100, TimeSpan.FromMinutes(1), MaxAnswer);
     private static readonly OpenDataLimits QueryLimits =
@@ -324,8 +323,9 @@ public sealed partial class WikidataClient : IWikidata, IDisposable
             var statements = claims.Get(property).Items().ToList();
             // As Wikidata's own queries do: the preferred values where there are any, and never the deprecated ones.
             string rank = statements.Any(s => s.Get("rank").Text() == "preferred") ? "preferred" : "normal";
+            // All of them, which the size of an answer bounds: a show's cast may run to hundreds, and any one may be the topic.
             var read = statements.Where(s => s.Get("rank").Text() == rank).Select(s => ValueOf(s.Get("mainsnak").Get("datavalue")))
-                .OfType<string>().Distinct().Take(MaxValues).ToList();
+                .OfType<string>().Distinct().ToList();
             if (read.Count > 0)
             {
                 values[property] = read;
