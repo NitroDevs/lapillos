@@ -17,7 +17,6 @@ test("an admin downloads a backup of the whole database, told it holds private j
 }) => {
   const backup = await openBackup(page);
   await expect(backup.getByText(/private ones too/)).toBeVisible();
-  await expect(backup.getByText("restore.tar")).toBeVisible();
 
   const downloading = page.waitForEvent("download");
   await backup
@@ -55,4 +54,203 @@ test("a backup that can't be made says why in the dialog", async ({ page }) => {
   await expect(
     backup.getByRole("button", { name: "Download database backup" }),
   ).toBeEnabled();
+});
+
+const preview = {
+  id: "01a27121-0000-7000-8000-000000000001",
+  version: 36,
+  journeys: 3,
+  people: 1,
+  lastChanged: null,
+  files: 0,
+  filesMissing: 0,
+  staysAdmin: true,
+  signsOut: false,
+};
+
+/** Has the server take any file as a good backup, without a real one being put back. */
+async function chooseBackup(page: Page) {
+  await page.route("**/api/admin/database/restore", (route) =>
+    route.fulfill({
+      json: route.request().method() === "POST" ? preview : [],
+    }),
+  );
+  const backup = await openBackup(page);
+  await backup.getByLabel("Backup to put back").setInputFiles({
+    name: "lapillos.tar",
+    mimeType: "application/x-tar",
+    buffer: Buffer.from("A backup"),
+  });
+  await expect(backup.getByText(/It holds 3 journeys/)).toBeVisible();
+  // With no sign-in, nobody has to sign in again.
+  await expect(backup.getByText(/sign in again/)).toHaveCount(0);
+  return backup;
+}
+
+test("a backup not wanted after all is dropped from the server", async ({
+  page,
+}) => {
+  const dropped: string[] = [];
+  await page.route(`**/api/admin/database/restore/${preview.id}`, (route) => {
+    dropped.push(route.request().method());
+    return route.fulfill({ status: 204 });
+  });
+  const backup = await chooseBackup(page);
+  await backup.getByRole("button", { name: "Cancel" }).click();
+  await expect(
+    backup.getByRole("button", { name: "Choose a backup…" }),
+  ).toBeVisible();
+  await expect.poll(() => dropped).toEqual(["DELETE"]);
+
+  await chooseBackup(page);
+  await page.keyboard.press("Escape");
+  await expect.poll(() => dropped).toEqual(["DELETE", "DELETE"]);
+});
+
+test("when the server doesn't say how a restore went, the old page can't be used", async ({
+  page,
+}) => {
+  await page.clock.install();
+  let restored: { id: string; done: boolean } | undefined;
+  await page.route(`**/api/admin/database/restore/${preview.id}`, (route) =>
+    route.abort(),
+  );
+  await page.route("**/api/database", async (route) => {
+    const answer = await route.fetch();
+    return route.fulfill({ json: { ...(await answer.json()), restored } });
+  });
+  let backup = await chooseBackup(page);
+  const replace = () =>
+    backup.getByRole("button", { name: "Put this backup back" }).click();
+
+  const leave = () => page.evaluate(() => history.back());
+  const comeFromAnotherPage = () =>
+    page.evaluate(() => {
+      history.replaceState(null, "", "/journeys/another");
+      history.pushState(null, "", "/");
+    });
+
+  // The answer to confirming is lost, and the backup is put back all the same.
+  await comeFromAnotherPage();
+  restored = { id: preview.id, done: true };
+  await replace();
+  await expect(async () => {
+    await page.clock.runFor(1000);
+    await expect(
+      backup.getByRole("button", { name: "Open Lapillos" }),
+    ).toBeVisible({ timeout: 500 });
+  }).toPass();
+  // Back would leave for a page that still shows the database replaced.
+  await leave();
+  await expect(page).toHaveURL("/");
+  await expect(
+    backup.getByRole("button", { name: "Open Lapillos" }),
+  ).toBeVisible();
+
+  // It never says.
+  restored = undefined;
+  backup = await chooseBackup(page);
+  await comeFromAnotherPage();
+  await replace();
+  await expect(backup.getByText(/Putting the backup back/)).toBeVisible();
+  await leave();
+  await expect(page).toHaveURL("/");
+  await expect(backup.getByText(/Putting the backup back/)).toBeVisible();
+  // Some browsers close a dialog on a second Escape without asking.
+  await backup.evaluate((dialog: HTMLDialogElement) => dialog.close());
+  await expect(backup.getByText(/Putting the backup back/)).toBeVisible();
+  await expect(async () => {
+    await page.clock.fastForward(130_000);
+    await expect(
+      backup.getByRole("button", { name: "Load the page again" }),
+    ).toBeVisible({ timeout: 500 });
+  }).toPass();
+  await page.keyboard.press("Escape");
+  await expect(backup).toBeVisible();
+  await expect(
+    backup.getByRole("button", { name: "Close dialog" }),
+  ).toHaveCount(0);
+});
+
+test("someone who is no longer an admin is told so, and nothing has changed", async ({
+  page,
+}) => {
+  await page.route(`**/api/admin/database/restore/${preview.id}`, (route) =>
+    route.fulfill({
+      status: 403,
+      json: { code: "adminOnly", message: "Only an admin can do that." },
+    }),
+  );
+  const backup = await chooseBackup(page);
+  await backup.getByRole("button", { name: "Put this backup back" }).click();
+  await expect(backup.getByRole("alert")).toHaveText(
+    "Only an admin can do that.",
+  );
+  await backup.getByRole("button", { name: "Close dialog" }).click();
+  await expect(backup).toHaveCount(0);
+});
+
+test("a backup is checked, put back, and undone, all in the app", async ({
+  page,
+}) => {
+  const id = Date.now().toString(36);
+  const add = (concept: string) =>
+    page.request.post("/api/journeys", {
+      data: { concept },
+      headers: { "X-Requested-With": "XMLHttpRequest" },
+    });
+  const names = async () => (await page.request.get("/api/journeys")).text();
+  await add(`Before ${id}`);
+  const made = await page.request.get("/api/admin/database/backup");
+  await add(`After ${id}`);
+
+  let backup = await openBackup(page);
+  await backup.getByLabel("Backup to put back").setInputFiles({
+    name: "notes.tar",
+    mimeType: "application/x-tar",
+    buffer: Buffer.from("Not a backup"),
+  });
+  await expect(backup.getByRole("alert")).toContainText(
+    "isn't a whole Lapillos backup",
+  );
+
+  await backup.getByLabel("Backup to put back").setInputFiles({
+    name: "lapillos.tar",
+    mimeType: "application/x-tar",
+    buffer: await made.body(),
+  });
+  const replace = backup.getByRole("button", {
+    name: "Put this backup back",
+  });
+  await expect(replace).toBeVisible();
+  await expect(backup.getByText(/It holds \d+ journeys?/)).toBeVisible();
+  for (const [width, height] of [
+    [1280, 720],
+    [375, 760],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await replace.scrollIntoViewIfNeeded();
+    expect(await backup.evaluate((d) => d.scrollWidth - d.clientWidth)).toBe(0);
+    await page.screenshot({
+      path: test.info().outputPath(`restore-${width}.png`),
+    });
+  }
+  expect(await names()).toContain(`After ${id}`);
+
+  await replace.click();
+  await backup
+    .getByRole("button", { name: "Open Lapillos" })
+    .click({ timeout: 60_000 });
+  await expect(page.locator(".masthead")).toBeVisible();
+  expect(await names()).toContain(`Before ${id}`);
+  expect(await names()).not.toContain(`After ${id}`);
+
+  // The database it replaced is kept, and goes back the same way.
+  backup = await openBackup(page);
+  await backup.getByRole("button", { name: "Put it back…" }).first().click();
+  await replace.click();
+  await expect(
+    backup.getByRole("button", { name: "Open Lapillos" }),
+  ).toBeVisible({ timeout: 60_000 });
+  expect(await names()).toContain(`After ${id}`);
 });

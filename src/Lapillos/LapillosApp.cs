@@ -7,6 +7,30 @@ namespace Lapillos;
 /// <summary>The whole server, built from configuration, so that tests can run the real thing.</summary>
 public static class LapillosApp
 {
+    /// <summary>Runs the server until it is stopped, starting it again when it asks to be (<see cref="ServerRestart"/>).</summary>
+    /// <param name="services">As for <see cref="BuildAsync"/>.</param>
+    /// <param name="started">Told of the server each time it has started.</param>
+    public static async Task RunAsync(string[] args, Action<IServiceCollection>? services = null, Action<WebApplication>? started = null)
+    {
+        bool again;
+        do
+        {
+            await using var app = await BuildAsync(args, services);
+            var restart = app.Services.GetRequiredService<ServerRestart>();
+            var work = app.Services.GetRequiredService<BackgroundWork>();
+            app.Lifetime.ApplicationStarted.Register(() => started?.Invoke(app));
+            // Not RunAsync, which disposes the services that writing still being ended needs.
+            await app.StartAsync();
+            await app.WaitForShutdownAsync();
+            again = restart.Asked;
+            if (again)
+            {
+                await work.EndedAsync();
+            }
+        }
+        while (again);
+    }
+
     /// <param name="services">Changes to the services, made last, such as tests replacing what reaches outside.</param>
     public static async Task<WebApplication> BuildAsync(string[] args, Action<IServiceCollection>? services = null)
     {
@@ -48,6 +72,9 @@ public static class LapillosApp
         builder.Services.AddSingleton<DatabaseGate>();
         builder.Services.AddSingleton<DatabaseCopy>();
         builder.Services.AddSingleton<BackupArchive>();
+        builder.Services.AddSingleton<DatabaseRestore>();
+        builder.Services.AddSingleton<ServerRestart>();
+        builder.Services.AddSingleton<BackgroundWork>();
         builder.Services.AddOffsiteBackup(builder.Configuration.BackupSettings());
         builder.Services.AddHostedService<AssetFileCheck>();
         builder.Services.AddSingleton(new ModelChoiceFile(Path.ChangeExtension(databasePath, ".model-choice.json")));
@@ -59,12 +86,17 @@ public static class LapillosApp
         var app = builder.Build();
         CheckPricesForDailyCap(app.Services, TrustedWebsitesSettings.From(builder.Configuration));
 
+        // A backup an admin confirmed goes into place first, while nothing has the database open.
+        var restore = app.Services.GetRequiredService<DatabaseRestore>();
+        await restore.FinishAsync(default);
         // Opens the database only if its version is one this build reads, and holds the api if not.
         var gate = app.Services.GetRequiredService<DatabaseGate>();
         await gate.OpenAsync(builder.Configuration.WhenUnsupportedSetting(), default);
+        // Before anything can be deleted: a database a restore replaced needs its files for the undo.
+        await restore.KeepFilesAsync(default);
         // Once the server has started, the databases older upgrades set aside, past the newest few, go: the disk may be small.
         int keepBeforeUpgrade = builder.Configuration.KeepBeforeUpgradeSetting();
-        app.Lifetime.ApplicationStarted.Register(() => gate.ClearOldCopies(keepBeforeUpgrade));
+        app.Lifetime.ApplicationStarted.Register(() => restore.ClearOldCopies(keepBeforeUpgrade));
         // While it is held, nobody can be looked up, so its choices need a code from the log; otherwise the sign-in is
         // got ready, and the setup link made if no admin can sign in.
         if (gate.IsHeld)
@@ -88,6 +120,7 @@ public static class LapillosApp
         app.UseMcpServer();
         app.MapDatabase();
         app.MapBackup();
+        app.MapRestore();
         app.MapSignIn();
         app.MapPeople();
         app.MapJourneys();

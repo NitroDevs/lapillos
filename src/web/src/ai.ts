@@ -548,6 +548,8 @@ export interface DatabaseStatus {
   message: string | null;
   size: number | null;
   modifiedAt: string | null;
+  /** How the restore the server started again for went, if that is why it started. */
+  restored?: { id: string; done: boolean } | null;
   /** What was done since the server started, if anything. */
   replaced: {
     action: "deleted" | "renamed";
@@ -586,8 +588,10 @@ export function onDatabaseHeld(
   return () => databaseHeld.removeEventListener("held", heard);
 }
 
-export const fetchDatabase = async (): Promise<DatabaseStatus> =>
-  (await request("/api/database")).json();
+export const fetchDatabase = async (
+  signal?: AbortSignal,
+): Promise<DatabaseStatus> =>
+  (await request("/api/database", { signal })).json();
 
 /** The held database as it is, zipped, to keep before it is replaced. With sign-in on, it needs the server's code. */
 export const databaseCopyUrl = (code?: string) =>
@@ -1226,6 +1230,89 @@ export async function downloadDatabaseBackup(
   };
 }
 
+/** What is in a backup that is ready to be put back, for the admin to confirm. */
+export interface RestorePreview {
+  id: string;
+  /** The data version it was made with. */
+  version: number;
+  journeys: number;
+  people: number;
+  /** When a journey in it last changed. Null when it has none. */
+  lastChanged: string | null;
+  /** How many images and PDFs its journeys have, and how many of those are neither in it nor on the server. */
+  files: number;
+  filesMissing: number;
+  /** Whether the reader is an admin in it too. */
+  staysAdmin: boolean;
+  /** Whether everyone else has to sign in again. */
+  signsOut: boolean;
+}
+
+/** A database a restore replaced, kept beside the one in use. */
+export interface ReplacedDatabase {
+  name: string;
+  at: string;
+  size: number;
+}
+
+const restorePath = "/api/admin/database/restore";
+
+export const fetchReplacedDatabases = async (): Promise<ReplacedDatabase[]> =>
+  (await request(restorePath)).json();
+
+/** Sends a backup to be checked. Nothing changes until it is confirmed with `restoreBackup`. */
+export const checkBackup = async (
+  file: File,
+  signal: AbortSignal,
+): Promise<RestorePreview> => {
+  const response = await send(restorePath, {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: file,
+    signal,
+  });
+  // Lapillos takes a file of any size, so this is a proxy in front of it, such as Cloudflare's.
+  if (response.status === 413)
+    throw new ConceptError(
+      "That backup is larger than the proxy in front of Lapillos lets through, so it can't be sent from here. The backups guide says how to put it back on the server.",
+    );
+  return (await answered(response)).json();
+};
+
+export const checkReplacedDatabase = async (
+  name: string,
+  signal: AbortSignal,
+): Promise<RestorePreview> =>
+  (
+    await request(`${restorePath}/replaced`, {
+      method: "POST",
+      json: { name },
+      signal,
+    })
+  ).json();
+
+/** Puts back the backup checked last. The server starts again to do it, and `fetchDatabase` then says how it went. */
+export const restoreBackup = async (
+  id: string,
+  signal: AbortSignal,
+): Promise<void> => {
+  const response = await send(`${restorePath}/${id}`, {
+    method: "POST",
+    signal,
+  });
+  // Refused for certain, so nothing changes: 403 when the reader is no longer an admin.
+  if (response.status === 422 || response.status === 403) {
+    const said = await response.json().catch(() => null);
+    if (said?.code) throw new RefusedError(said.message, said.code);
+  }
+  await answered(response);
+};
+
+/** Drops a backup that was checked and isn't wanted after all. */
+export const discardBackup = async (id: string): Promise<void> => {
+  await request(`${restorePath}/${id}`, { method: "DELETE" });
+};
+
 /** What the signed-in Person's own requests have cost. */
 export const fetchMyCosts = async (): Promise<MyCostsView> =>
   (await request("/api/me/costs")).json();
@@ -1244,6 +1331,11 @@ async function request(url: string, init?: CallOptions): Promise<Response> {
       body: JSON.stringify(json),
     }),
   });
+  return answered(response);
+}
+
+/** The answer when it is a good one, or else why it isn't, for the reader. */
+async function answered(response: Response): Promise<Response> {
   if (response.status === 409)
     throw new LostTouchError("This is already being written.");
   if (response.status === 404)

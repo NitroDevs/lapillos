@@ -208,6 +208,23 @@ public static class Passkeys
         && url.HostNameType == UriHostNameType.Dns
         && (url.Scheme == Uri.UriSchemeHttps || url.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>Whether a passkey was made at this address's host, as it works at no other. A backup may be from another.</summary>
+    public static bool IsFor(SignInSettings settings, Passkey passkey)
+    {
+        try
+        {
+            using var made = JsonDocument.Parse(passkey.ClientDataJson);
+            return made.RootElement.TryGetProperty("origin", out var origin)
+                && Uri.TryCreate(origin.GetString(), UriKind.Absolute, out var from)
+                && Uri.TryCreate(settings.PublicUrl, UriKind.Absolute, out var here)
+                && from.Host.Equals(here.Host, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
     public static IServiceCollection AddPasskeys(this IServiceCollection services, SignInSettings settings)
     {
         services.AddIdentityCore<Person>();

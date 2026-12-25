@@ -41,6 +41,8 @@ src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept
   McpTools            A small MCP client that calls only the tools a Source allows
   CloudflareAccess    Checks Access's token on every request, and says when the reader has to sign in again
   DatabaseBackup      The copy of the database every backup begins with, and the backup an admin downloads
+  DatabaseRestore     Putting a backup back from the app, which starts the server again in its own process
+  BackgroundWork      Writing that goes on without its reader, and is stopped before the server starts again
   OffsiteBackup       Copies of the database and Asset files, kept in S3-compatible storage such as R2
   AssetFiles          Which files the database's Assets need, and the check for missing ones when the server starts
   StorageBucket       Just enough of S3's API for those copies, signed with Signature Version 4

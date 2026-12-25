@@ -73,7 +73,8 @@ on a copy of the database, `lapillos.db.upgrading`, each in a transaction that a
 once all have worked does the copy take the database's place. The database as it was is kept beside it, as
 `lapillos-v<version>-<date>-<time>Z-before-upgrade.db`, such as `lapillos-v28-20261220-091502Z-before-upgrade.db`.
 
-When the server has started, it deletes all but the newest three of those, with their `-wal` and `-shm` files. The
+When the server has started, it deletes all but the newest three of those, with their `-wal` and `-shm` files, and of
+those named `-before-restore`, which [a backup put back from the app](backups.md#putting-one-back-from-the-app) replaced. The
 setting `Database:KeepBeforeUpgrade` (`Database__KeepBeforeUpgrade`) keeps another number, at least 2, as the server
 won't start with fewer: an upgrade needs room for two databases on the disk, and Fly's is 1 GB. A database renamed by
 the choice below is never deleted this way, as its name doesn't end in `-before-upgrade`. Backups off the server, as in
