@@ -554,7 +554,9 @@ test("a reader can save, revisit and unlink a Diagram without changing the Secti
       await request.get(`${base}/concepts/${journey.rootId}/versions`)
     ).json(),
   ).toHaveLength(1);
+  // The tab is as it was left, on the Diagram, and the list is one step back.
   await page.getByRole("tab", { name: /^Assets/ }).click();
+  await assets.getByRole("button", { name: "All Assets" }).click();
   await assets.getByRole("button", { name: /Flowchart from/ }).click();
   await assets.getByRole("button", { name: "Make public" }).click();
   await expect(assets.getByRole("alert")).toContainText("personal Section");
@@ -564,7 +566,6 @@ test("a reader can save, revisit and unlink a Diagram without changing the Secti
     page.getByRole("button", { name: "Make personal" }),
   ).toBeVisible();
   await page.getByRole("tab", { name: /^Assets/ }).click();
-  await assets.getByRole("button", { name: /Flowchart from/ }).click();
   await assets.getByRole("button", { name: "Make public" }).click();
   await expect(
     assets.getByRole("button", { name: "Make personal" }),
