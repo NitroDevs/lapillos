@@ -112,7 +112,7 @@ public partial class JourneyWriter
 
     /// <summary>
     /// Saves a Section's text without the citations that failed, unless the text has changed since it was read. It may have
-    /// become an earlier Version's meanwhile, and a copy of it carried into the new one is the same text.
+    /// become an earlier Version's meanwhile, and every copy of it carried into a new one is the same text.
     /// </summary>
     private Task RemoveCitationsAsync(Guid journeyId, Guid personId, int conceptId, int sectionId, string was, string text)
     {
@@ -127,8 +127,9 @@ public partial class JourneyWriter
 
         return ChangeAsync(journeyId, personId, conceptId, async (db, journey, concept) =>
         {
-            var sections = concept.Sections.Concat(concept.EarlierSections)
-                .Where(s => (s.Id == sectionId || s.CarriedFromId == sectionId) && s.Text == was).ToList();
+            var all = concept.Sections.Concat(concept.EarlierSections).ToList();
+            var copies = SectionCopies.Of([.. all.Select(s => (s.Id, s.CarriedFromId))]);
+            var sections = all.Where(s => copies.Of(s.Id) == copies.Of(sectionId) && s.Text == was).ToList();
             await LoadPassagesAsync(db, sections);
             foreach (var section in sections)
             {

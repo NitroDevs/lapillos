@@ -86,6 +86,16 @@ public sealed class CitationCheckTests : IAsyncDisposable
     public void A_quote_is_found_whatever_its_punctuation_and_case_but_not_when_it_says_too_little(string quote, bool found) =>
         Assert.Equal(found, CitationCheck.IsIn(quote, Eiffel));
 
+    [Theory]
+    [InlineData("safe to drink", "The water is unsafe to drink.", false)]
+    [InlineData("777 km long", "It is 1777 km long.", false)]
+    [InlineData("It is 177", "It is 1777 km long.", false)]
+    [InlineData("safe to drink", "Not unsafe to drinkers, and safe to drink.", true)]
+    [InlineData("Đường rất dà", "Đường rất dài.", false)]
+    [InlineData("埃菲尔铁塔建于一八八九", "巴黎的埃菲尔铁塔建于一八八九年。", true)]
+    public void A_quote_must_be_whole_words_where_the_script_shows_them(string quote, string passage, bool found) =>
+        Assert.Equal(found, CitationCheck.IsIn(quote, passage));
+
     [Fact]
     public void A_Passage_shorter_than_a_quote_must_be_can_be_quoted_whole()
     {
@@ -267,6 +277,36 @@ public sealed class CitationCheckTests : IAsyncDisposable
         Assert.Equal("Afresh.[1]", (await SectionAsync(app, id, root)).GetProperty("text").GetString());
         await PostAsync(app, $"/api/journeys/{id}/concepts/{root}/versions/1/restore");
         Assert.Equal("One.", (await SectionAsync(app, id, root)).GetProperty("text").GetString());
+    }
+
+    [Fact]
+    public async Task Every_copy_carried_on_while_the_check_was_under_way_is_put_right()
+    {
+        var gate = new TaskCompletionSource();
+        var model = new Judge(_ => Answers((1, "")), "One.[1]", gate.Task);
+        var app = await StartAsync(model);
+        var (id, root) = await ExploreAsync(app);
+        await model.Asked;
+        // An agent adds a Section and writes it again twice, and the one being checked is carried into each new Version.
+        var writer = app.Services.GetRequiredService<JourneyWriter>();
+        var rights = new AgentRights(People.Owner, IncludesPersonal: true);
+        var agent = new AgentWriter("Agent", People.Owner, "Ada");
+        var added = await writer.AddSectionByAgentAsync(Guid.Parse(id), rights, int.Parse(root[1..]), new Section(0, "Theirs.", "m", DateTime.UtcNow), agent);
+        Assert.Equal(AgentChange.Done, added.Change);
+        for (int i = 0; i < 2; i++)
+        {
+            int theirs = (await SectionAsync(app, id, root, 1)).GetProperty("id").GetInt32();
+            var revised = await writer.ReviseSectionByAgentAsync(Guid.Parse(id), rights, theirs, new Section(0, $"Again {i}.", "m", DateTime.UtcNow), agent);
+            Assert.Equal(AgentChange.Done, revised.Change);
+        }
+
+        gate.SetResult();
+        await UntilAsync(app, id, root, "One.");
+        foreach (int version in new[] { 1, 2 })
+        {
+            await PostAsync(app, $"/api/journeys/{id}/concepts/{root}/versions/{version}/restore");
+            Assert.Equal("One.", (await SectionAsync(app, id, root)).GetProperty("text").GetString());
+        }
     }
 
     [Fact]

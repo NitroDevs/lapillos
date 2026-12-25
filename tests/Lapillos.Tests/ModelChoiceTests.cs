@@ -118,6 +118,24 @@ public class ModelChoiceTests
     }
 
     [Fact]
+    public async Task What_one_request_goes_on_to_ask_apart_is_told_apart_and_stays_with_its_provider()
+    {
+        var spare = new FakeProvider("OpenAI");
+        var choice = new ModelChoice([new ScriptedLanguageModel(), spare]);
+        await choice.CheckAllAsync(CancellationToken.None);
+        List<ModelUsage> writing = [], after = [];
+        var request = choice.ForRequest(writing.Add);
+        Assert.True(await choice.SwitchAsync(spare, CancellationToken.None));
+
+        var apart = request.ForRequest(after.Add);
+        await apart.GetJsonAsync("rules", "input", "{}", CancellationToken.None);
+
+        Assert.Empty(writing);
+        Assert.Equal("Scripted", Assert.Single(after).Provider);
+        Assert.Equal("Scripted", Assert.IsAssignableFrom<IProviderModel>(apart).Provider);
+    }
+
+    [Fact]
     public async Task A_provider_busy_while_writing_stays_ready()
     {
         var gemini = new FakeProvider("Gemini") { WritingFails = Busy };

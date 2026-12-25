@@ -163,15 +163,39 @@ public static class CitationCheck
 
     /// <summary>
     /// Whether a quote is in a Passage, comparing only letters and digits, whatever their case, since models change quotation
-    /// marks, dashes, spaces and markdown as they copy.
+    /// marks, dashes, spaces and markdown as they copy. It must be whole words and numbers of the Passage's: "safe to drink"
+    /// isn't in "unsafe to drink", nor "777 km" in "1777 km".
     /// </summary>
     public static bool IsIn(string quote, string passage)
     {
         string wanted = Words(quote);
         string all = Words(passage);
         return wanted.Length > 0 && wanted.Count(char.IsLetterOrDigit) >= Math.Min(LeastQuote, all.Count(char.IsLetterOrDigit))
-            && all.Contains(wanted, StringComparison.Ordinal);
+            && IsWholeIn(wanted, all);
     }
+
+    private static bool IsWholeIn(string wanted, string all)
+    {
+        for (int at = all.IndexOf(wanted, StringComparison.Ordinal); at >= 0; at = all.IndexOf(wanted, at + 1, StringComparison.Ordinal))
+        {
+            int end = at + wanted.Length;
+            if ((at == 0 || !IsOneWord(all[at - 1], all[at])) && (end == all.Length || !IsOneWord(all[end - 1], all[end])))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether two characters side by side are inside one word. Thai, Chinese, Japanese and others that put no space between
+    /// words can't be told apart this way, so a quote may start or end anywhere in them.
+    /// </summary>
+    private static bool IsOneWord(char left, char right) => IsSpaced(left) && IsSpaced(right);
+
+    /// <summary>Whether it is a letter or digit of a script that puts spaces between words.</summary>
+    private static bool IsSpaced(char c) => char.IsLetterOrDigit(c) && c is < '\u0e00' or (>= '\u1e00' and < '\u2000');
 
     /// <summary>A text's letters and digits, in lower case, with one space for whatever comes between them.</summary>
     private static string Words(string text)

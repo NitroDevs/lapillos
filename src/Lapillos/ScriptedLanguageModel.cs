@@ -145,7 +145,7 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
             checks = Regex.Matches(input, @"^(\d+): passage \[(\d+)\]\r?$", RegexOptions.Multiline, TimeSpan.FromSeconds(1)).Select(m => new
             {
                 citation = int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture),
-                quote = unsupported ? "" : Regex.Match(input, $@"^\[{m.Groups[2].Value}\] .*\n(.{{1,60}})", RegexOptions.Multiline, TimeSpan.FromSeconds(1)).Groups[1].Value,
+                quote = unsupported ? "" : Regex.Match(input, $@"^\[{m.Groups[2].Value}\] .*\n(.{{1,60}})(?!\w)", RegexOptions.Multiline, TimeSpan.FromSeconds(1)).Groups[1].Value,
             }),
         }, JsonSerializerOptions.Web);
     }
