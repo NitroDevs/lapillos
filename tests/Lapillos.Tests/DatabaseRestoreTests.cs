@@ -386,10 +386,7 @@ public sealed class DatabaseRestoreTests : IAsyncDisposable
         string ready = DatabasePath + ".restore-ready";
         if (movedAside)
         {
-            foreach (string part in new[] { "", "-wal", "-shm" }.Where(part => File.Exists(DatabasePath + part)))
-            {
-                File.Move(DatabasePath + part, Path.Combine(work, "data", kept) + part);
-            }
+            MoveAside(Path.Combine(work, "data", kept));
         }
 
         await StartAsync();
@@ -397,6 +394,33 @@ public sealed class DatabaseRestoreTests : IAsyncDisposable
         Assert.Equal(["Lava"], await JourneysAsync());
         Assert.Equal(kept, (await ReplacedAsync()).Single().Name);
         Assert.False(Directory.Exists(ready));
+    }
+
+    [Fact]
+    public async Task With_the_database_moved_aside_and_the_way_on_damaged_the_server_doesnt_start_with_an_empty_one()
+    {
+        await StartAsync();
+        await JourneyAsync("Lava");
+        string kept = Path.Combine(work, "data", await ConfirmAndCutOffAsync((await StageAsync(await client.GetByteArrayAsync(Backup))).Id));
+        MoveAside(kept);
+        string ready = DatabasePath + ".restore-ready";
+        await File.WriteAllTextAsync(Path.Combine(ready, "restore.json"), "{");
+
+        await Assert.ThrowsAnyAsync<JsonException>(() => StartAsync());
+
+        running = Task.CompletedTask;
+        Assert.False(File.Exists(DatabasePath));
+        Assert.True(File.Exists(kept));
+        Assert.True(File.Exists(Path.Combine(ready, "lapillos.db")));
+    }
+
+    /// <summary>As the start does before it puts the backup in place.</summary>
+    private void MoveAside(string kept)
+    {
+        foreach (string part in new[] { "", "-wal", "-shm" }.Where(part => File.Exists(DatabasePath + part)))
+        {
+            File.Move(DatabasePath + part, kept + part);
+        }
     }
 
     /// <summary>Confirms a backup, and then the power goes, before the server starts again.</summary>
