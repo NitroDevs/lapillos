@@ -1,3 +1,5 @@
+import type { DailyCapCode } from "./dailyCap";
+
 /** What some calls to the AI cost. */
 export interface CostView {
   /** In US dollars, an estimate from the server's price list. Leaves out calls to models with no price set. */
@@ -59,6 +61,16 @@ export interface MyCostsView {
   total: CostView;
   /** Since the 1st of this month, in UTC, as providers bill. */
   thisMonth: CostView;
+  /** Since midnight, in UTC: what a Daily cap counts. */
+  today?: CostView;
+  /** What the reader may spend in a day. Null when the server has no Daily cap. */
+  dailyCap?: {
+    /** In US dollars. Null when only the whole app has a cap. */
+    amount: number | null;
+    /** The code that would refuse their next request, or null while they may write. */
+    reached: DailyCapCode | null;
+    resetsAt: string;
+  } | null;
 }
 
 /** One Person's share of what the AI has cost the app, theirs to keep once removed. */
@@ -68,10 +80,19 @@ export interface PersonCostView {
   removed: boolean;
   total: CostView;
   thisMonth: CostView;
+  today?: CostView;
 }
 
 /** What the AI has cost the whole app, deleted journeys and checks included. */
-export interface SpendingView extends MyCostsView {
+export interface SpendingView extends Omit<MyCostsView, "dailyCap"> {
+  /** What everyone together, and each Person, may spend in a day. Null when the server has no Daily cap. */
+  dailyCap?: {
+    amount: number | null;
+    perPerson: number | null;
+    /** Whether the whole app has reached its cap. */
+    reached: boolean;
+    resetsAt: string;
+  } | null;
   models: ModelCostView[];
   /** Each Person who has asked for anything, the dearest this month first. */
   people: PersonCostView[];

@@ -1,5 +1,6 @@
 import { CompletedSection, SectionCode } from "./Diagram";
 import { LinkedPages } from "./LinkedPages";
+import { PdfChoice } from "./PdfChoice";
 import { CloseButton } from "./CloseButton";
 import {
   createContext,
@@ -28,12 +29,14 @@ import {
 import {
   citedArticles,
   dayOf,
+  isPersonalFromPdf,
   numberOffsets,
   remarkCitations,
   sourceLabel,
   writerLabel,
   writtenLabel,
 } from "./citations";
+import { dailyCapMessage, useDailyCap, type DailyCapReached } from "./dailyCap";
 import { HighlightButton, HighlightLink } from "./Highlight";
 import { rehypeHighlights } from "./highlights";
 import { pick } from "./layout";
@@ -207,6 +210,7 @@ function StoneName({ name, topic = false }: { name: string; topic?: boolean }) {
 }
 
 function TopicFace({ concept, folded, alreadyOnMap }: StoneData) {
+  const capped = useDailyCap();
   const actions = useContext(StoneActionsContext);
   return (
     <button
@@ -231,7 +235,9 @@ function TopicFace({ concept, folded, alreadyOnMap }: StoneData) {
       <StoneName name={concept.name} topic />
       <span className="why">
         {concept.error
-          ? "Couldn't be written. Click to try again."
+          ? capped
+            ? "Couldn't be written."
+            : "Couldn't be written. Click to try again."
           : alreadyOnMap
             ? "Already on your map"
             : concept.why}
@@ -256,9 +262,20 @@ function ForLater({ concept }: { concept: Concept }) {
   );
 }
 
+/** Why a Concept's last request failed. After a Daily cap, only while the cap still holds. */
+const whyFailed = (concept: Concept, capped: DailyCapReached | null) =>
+  !concept.dailyCap
+    ? concept.error
+    : capped
+      ? dailyCapMessage(capped)
+      : "The daily cap for AI writing was reached. You can write again now.";
+
 /** What a Related Topic listed in the card says about itself. */
-function aboutTopic(topic: Concept) {
-  if (topic.error) return "Couldn't be written. Choose it to try again.";
+function aboutTopic(topic: Concept, capped: boolean) {
+  if (topic.error)
+    return capped
+      ? "Couldn't be written."
+      : "Couldn't be written. Choose it to try again.";
   if (topic.status === "Unexplored") return topic.why;
   if (topic.status === "Loading") return "Being written…";
   return topic.opened ? topic.summary : <b>Ready to read</b>;
@@ -423,6 +440,7 @@ function CardFace({
   readerId,
 }: StoneData) {
   const actions = useContext(StoneActionsContext);
+  const capped = useDailyCap();
   const body = useRef<HTMLDivElement>(null);
   /** The position of the Section the reader asked for, while it should be brought into view. */
   const follow = useRef<number | null>(null);
@@ -580,11 +598,11 @@ function CardFace({
               <strong>
                 {reading ? "That didn't work." : "This couldn't be written."}
               </strong>{" "}
-              {concept.error}
+              {whyFailed(concept, capped)}
             </p>
-            {(!reading || concept.outOfQuota) && (
+            {((!reading && !capped) || concept.outOfQuota) && (
               <div className="failure-actions">
-                {!reading && actions.canEdit && (
+                {!reading && !capped && actions.canEdit && (
                   <button onClick={() => actions.open(concept.id)}>
                     Try again
                   </button>
@@ -613,7 +631,7 @@ function CardFace({
                       }
                     >
                       <strong>{t.name}</strong>
-                      <span>{aboutTopic(t)}</span>
+                      <span>{aboutTopic(t, !!capped)}</span>
                     </button>
                     {t.status === "Unexplored" && <ForLater concept={t} />}
                   </div>
@@ -673,13 +691,22 @@ function CardFace({
 
       {actions.canEdit ? (
         <div className="asks">
+          {capped && !(concept.error && concept.dailyCap) && (
+            <p className="capped" role="status">
+              {dailyCapMessage(capped)}
+            </p>
+          )}
           <QuestionBox
             asking={concept.busy === "question"}
             failed={concept.error !== null}
             disabled={!reading || !!concept.busy}
-            onAsk={(question) => {
+            conceptId={concept.id}
+            onAsk={(question, documents) => {
               follow.current = sections.length;
-              actions.ask(concept.id, "question", { question });
+              actions.ask(concept.id, "question", {
+                question,
+                ...(documents.length > 0 && { documents }),
+              });
             }}
           />
           <button
@@ -1038,46 +1065,75 @@ interface QuestionBoxProps {
   asking: boolean;
   failed: boolean;
   disabled: boolean;
-  onAsk: (question: string) => void;
+  conceptId: string;
+  /** With the PDFs to answer it from, by their Asset ids. */
+  onAsk: (question: string, documents: string[]) => void;
 }
 
 /** Keeps the question until it is answered, so that a failure does not lose it. */
-function QuestionBox({ asking, failed, disabled, onAsk }: QuestionBoxProps) {
+function QuestionBox({
+  asking,
+  failed,
+  disabled,
+  conceptId,
+  onAsk,
+}: QuestionBoxProps) {
+  const { journeyId, pdfs } = useContext(StoneActionsContext);
+  const [picked, setDocuments] = useState<string[]>([]);
+  // One may have been deleted from the journey since it was chosen.
+  const documents = picked.filter((id) => pdfs.some((a) => a.id === id));
+  const [choosing, setChoosing] = useState(false);
   const [question, setQuestion] = useState("");
   const wasAsking = useRef(false);
   useEffect(() => {
-    if (wasAsking.current && !asking && !failed) setQuestion("");
+    if (wasAsking.current && !asking && !failed) {
+      setQuestion("");
+      setDocuments([]);
+    }
     wasAsking.current = asking;
   }, [asking, failed]);
   return (
-    <form
-      className="question"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (disabled || !question.trim()) return;
-        // Puts a phone's keyboard away, which would cover the answer.
-        if (matchMedia("(pointer: coarse)").matches)
-          (document.activeElement as HTMLElement).blur();
-        onAsk(question);
-      }}
-    >
-      <input
-        type="text"
-        value={question}
-        onChange={(e) => setQuestion(e.target.value)}
-        readOnly={asking}
-        maxLength={LONGEST_QUESTION}
-        placeholder="Ask a question"
-        aria-label="Ask a question about this"
-        autoComplete="off"
-        enterKeyHint="send"
+    <>
+      <form
+        className="question"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (disabled || !question.trim()) return;
+          // Puts a phone's keyboard away, which would cover the answer.
+          if (matchMedia("(pointer: coarse)").matches)
+            (document.activeElement as HTMLElement).blur();
+          setChoosing(false);
+          onAsk(question, documents);
+        }}
+      >
+        <input
+          type="text"
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+          readOnly={asking}
+          maxLength={LONGEST_QUESTION}
+          placeholder="Ask a question"
+          aria-label="Ask a question about this"
+          autoComplete="off"
+          enterKeyHint="send"
+        />
+        <button disabled={disabled || !question.trim()} aria-label="Ask">
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M8 13V3.5M3.8 7.5L8 3.2l4.2 4.3" />
+          </svg>
+        </button>
+      </form>
+      <PdfChoice
+        journeyId={journeyId}
+        conceptId={conceptId}
+        pdfs={pdfs}
+        chosen={documents}
+        onChange={setDocuments}
+        open={choosing}
+        onOpen={setChoosing}
+        disabled={disabled}
       />
-      <button disabled={disabled || !question.trim()} aria-label="Ask">
-        <svg viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M8 13V3.5M3.8 7.5L8 3.2l4.2 4.3" />
-        </svg>
-      </button>
-    </form>
+    </>
   );
 }
 
@@ -1110,6 +1166,8 @@ const Section = memo(function Section({
 }: SectionProps) {
   const actions = useContext(StoneActionsContext);
   const personal = section.visibility === "personal";
+  // A topic it has already may still be opened.
+  const ownersTopics = !actions.isOwner && isPersonalFromPdf(section);
   // The owner marks what a public link leaves out. A Section being written has no id yet.
   const sectionId = section.id;
   const canMark = actions.isOwner && sectionId !== undefined && !arriving;
@@ -1194,6 +1252,7 @@ const Section = memo(function Section({
     <section
       className={arriving ? "arriving" : undefined}
       data-personal={(personal && !actions.isPublic) || undefined}
+      data-no-topics={ownersTopics || undefined}
     >
       {(agent || (personal && !actions.isPublic)) && (
         <p className="section-marks">
@@ -1238,7 +1297,7 @@ const Section = memo(function Section({
           </Markdown>
         </CompletedSection.Provider>
       </NoteContext.Provider>
-      {onOwnTopic && !arriving && (
+      {onOwnTopic && !arriving && (!ownersTopics || section.topic) && (
         <button
           className="own-topic"
           disabled={busy && !section.topic}
