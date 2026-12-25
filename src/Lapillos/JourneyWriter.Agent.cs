@@ -173,7 +173,7 @@ public partial class JourneyWriter
                 return;
             }
 
-            bool publishes = (section.Visibility == Visibility.Public && (old.Visibility == Visibility.Personal || section.DrawsOnDocuments))
+            bool publishes = (section.Visibility == Visibility.Public && (old.Visibility == Visibility.Personal || old.DrawsOnDocuments || section.DrawsOnDocuments))
                 || section.Passages.Exists(p => p.Visibility == Visibility.Public
                     && old.Passages.Exists(q => q.Visibility == Visibility.Personal && q.IsSame(p)));
             if (publishes && rights.MayNotPublish(journey) is { } refused)

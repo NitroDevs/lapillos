@@ -611,12 +611,12 @@ public partial class ConceptChat(
     }
 
     /// <summary>
-    /// Whether a reply was written when the Concept had an answer from the journey's PDFs, which a Chat is given, and the
-    /// owner still keeps one personal. The reply doesn't say what it drew on, so one that didn't repeat it counts too.
+    /// Whether a reply was written after an answer from the journey's PDFs that is still personal, in this Version of the
+    /// text or an earlier one, as a Chat is given it. The reply doesn't say what it drew on, so one that didn't repeat it
+    /// counts too.
     /// </summary>
     private static bool MayRepeatPersonalAnswer(Concept concept, ChatEntry reply) =>
-        concept.Sections.Exists(s => s.IsPersonalFromDocuments)
-        && concept.Sections.Concat(concept.EarlierSections).Any(s => s.DrawsOnDocuments && s.WrittenAt <= reply.At);
+        concept.Sections.Concat(concept.EarlierSections).Any(s => s.IsPersonalFromDocuments && s.WrittenAt <= reply.At);
 
     /// <summary>Asks the model what the words name, and where on the map it fits.</summary>
     private async Task<(RelatedTopic Named, Concept Under)> PlaceAsync(

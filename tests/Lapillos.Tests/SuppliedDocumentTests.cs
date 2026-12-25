@@ -404,6 +404,7 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
         var grace = await AddPersonAsync(app, "Grace", "grace@example.com");
         string at = $"/api/journeys/{id}/concepts/{root}";
         object before = await TopicAsync("lava before");
+        await PostAsync(app.Client, $"{at}/refresh", null);
         await AskAsync(app.Client, id, root, "How did the basalt cool?", pdf);
         object after = await TopicAsync("lava after");
         var own = new { section = 1 };
@@ -421,6 +422,10 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
         // A reply from before the answer can't repeat it. The owner may choose to.
         Assert.NotEqual(HttpStatusCode.Conflict, (await grace.PostAsJsonAsync($"{at}/chat/topic", before)).StatusCode);
         Assert.Contains("\"type\":\"done\"", await PostAsync(app.Client, $"{at}/highlight", highlight), StringComparison.Ordinal);
+        // Bringing back the text from before the answer doesn't make what the Chat was told of it anyone's.
+        await JsonAsync(grace, HttpMethod.Post, $"{at}/versions/1/restore");
+        Assert.Equal(HttpStatusCode.Conflict, (await grace.PostAsJsonAsync($"{at}/chat/topic", after)).StatusCode);
+        await JsonAsync(app.Client, HttpMethod.Post, $"{at}/versions/2/restore");
         int section = (await LastSectionAsync(app.Client, id, root)).GetProperty("id").GetInt32();
         await JsonAsync(app.Client, HttpMethod.Put, $"/api/journeys/{id}/sections/{section}/visibility", new { visibility = "public" });
         Assert.Contains("\"type\":\"done\"", await PostAsync(grace, $"{at}/ownTopic", own), StringComparison.Ordinal);
@@ -516,7 +521,15 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
         reference = Json(await hers.CallToolAsync("search_document", Args(new { journeyId = id, assetId = pdf, query = "basalt" })))
             .GetProperty("passages")[0].GetProperty("ref").GetString()!;
         Assert.Equal((403, "ownerOnly"), Refusal(await hers.CallToolAsync("add_section", Args(Section("public")))));
-        Json(await hers.CallToolAsync("add_section", Args(Section("personal"))));
+        int written = Json(await hers.CallToolAsync("add_section", Args(Section("personal")))).GetProperty("section").GetProperty("id").GetInt32();
+        // Nor may she publish other words in its place once the owner has made it public, even with no PDF cited.
+        await JsonAsync(app.Client, HttpMethod.Put, $"/api/journeys/{id}/sections/{written}/visibility", new { visibility = "public" });
+        Assert.Equal((403, "ownerOnly"), Refusal(await hers.CallToolAsync("revise_section", Args(new
+        {
+            journeyId = id,
+            sectionId = written,
+            section = new { text = "Other words.", model = "claude", visibility = "public", passages = Array.Empty<object>() },
+        }))));
         // And it reads the text of what is cited, as she does in the app.
         Assert.Contains("Larkspur", Text(await hers.CallToolAsync("read_concept", Args(new { journeyId = id, conceptId = root }))), StringComparison.Ordinal);
     }
