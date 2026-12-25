@@ -359,6 +359,8 @@ On a public link, **Show Assets** shows only public Assets associated with Conce
   `data` null, and an import leaves it out and names it in its answer, under `assetsLeftOut`. The MCP server's `export_journey` gives
   the same file with `withFiles`, and otherwise names each image and PDF by a `reference`, which an import follows only
   where the Person may read it. [Who sees, copies, exports and imports an Asset](asset-rules.md) has the rules, with examples.
+  The app says so too: Assets names the file as missing in place of the picture or PDF, the Menu says under each export which
+  files it goes without, and the library names what an import left out before the journey is opened.
 
 | Request | What it does |
 | --- | --- |

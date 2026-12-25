@@ -24,6 +24,7 @@ import {
   AGES,
   ago,
   conceptCount,
+  filesNamed,
   keepLayout,
   keptLayout,
   SORTS,
@@ -84,12 +85,22 @@ export function Library({
   const [personOverview, setPersonOverview] = useState(false);
   const [showingCosts, setShowingCosts] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
+  /** A journey imported without some of its files, and their titles, to say so before it is opened. */
+  const [leftOut, setLeftOut] = useState<{
+    id: string;
+    name: string;
+    files: string[];
+  } | null>(null);
   const importFile = async (file: File | undefined) => {
     if (!file) return;
     setImporting(true);
     setImportError(null);
+    setLeftOut(null);
     try {
-      onOpen((await importJourney(file)).id);
+      const { id, rootId, concepts, assetsLeftOut } = await importJourney(file);
+      const name = concepts.find((c) => c.id === rootId)?.name ?? "it";
+      if (assetsLeftOut?.length) setLeftOut({ id, name, files: assetsLeftOut });
+      else onOpen(id);
     } catch (error) {
       setImportError(messageOf(error));
     } finally {
@@ -295,6 +306,16 @@ export function Library({
           )}
         </div>
         {problem && <p role="alert">{problem}</p>}
+        {leftOut && (
+          <p className="left-out" role="status">
+            Imported “{leftOut.name}” without{" "}
+            {filesNamed(leftOut.files, leftOut.files.length)}, already missing
+            where it was exported.{" "}
+            <button className="link" onClick={() => onOpen(leftOut.id)}>
+              Open the journey
+            </button>
+          </p>
+        )}
 
         {searching
           ? found && (

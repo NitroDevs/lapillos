@@ -1,3 +1,5 @@
+import { readdir, readFile, rm } from "node:fs/promises";
+import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 // Sharing, from the page's side. With no sign-in there is one Person, who owns everything, so another Person's journey
@@ -495,4 +497,67 @@ test("a PDF keeps its bytes and opens separately from the Concept", async ({
   expect((await (await api.get(restored[0].url)).body()).equals(buffer)).toBe(
     true,
   );
+});
+
+test("an Asset whose file is missing says so, as do an export and an import without it", async ({
+  page,
+}) => {
+  await startJourney(page, `Tuff ${unique()}`);
+  await page.getByRole("button", { name: "Show Assets" }).click();
+  const dialog = page.locator("dialog.journey-assets");
+  await dialog.getByRole("button", { name: "Add an image or PDF" }).click();
+  const paper = await page.context().newPage();
+  await paper.setContent(`<h1>Field notes ${unique()}</h1>`);
+  const buffer = await paper.pdf();
+  await paper.close();
+  await dialog.locator('input[type="file"]').setInputFiles({
+    name: "Field notes.pdf",
+    mimeType: "application/pdf",
+    buffer,
+  });
+  await dialog.getByRole("button", { name: "Save as Asset" }).click();
+  await expect(
+    dialog.getByRole("link", { name: "Open PDF in a new tab" }),
+  ).toBeVisible();
+
+  // The file goes from the server, as after putting back a database without its files.
+  const folder = process.env.LAPILLOS_E2E_DB!.replace(/\.db$/, "-assets");
+  for (const entry of await readdir(folder, {
+    recursive: true,
+    withFileTypes: true,
+  })) {
+    const path = join(entry.parentPath, entry.name);
+    if (entry.isFile() && (await readFile(path)).equals(buffer)) await rm(path);
+  }
+
+  await page.reload();
+  await page.getByRole("button", { name: "Show Assets" }).click();
+  await dialog.getByRole("button", { name: "PDF missing Field notes" }).click();
+  await expect(dialog.getByRole("status")).toHaveText(
+    "This PDF’s file is missing from the server.",
+  );
+  await expect(
+    dialog.getByRole("link", { name: "Open PDF in a new tab" }),
+  ).toHaveCount(0);
+  await expect(
+    dialog.getByRole("button", { name: "Delete PDF…" }),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "Close dialog" }).click();
+
+  // An export says so before the download. It is personal, so an export for a repository has nothing to leave out.
+  await page.getByRole("button", { name: "Menu" }).click();
+  const menu = page.getByRole("list", { name: "Menu" });
+  await expect(menu.getByText(/^Without /)).toHaveText(
+    "Without 1 file: Field notes, missing from the server",
+  );
+  const downloading = page.waitForEvent("download");
+  await menu.getByRole("link", { name: "Export journey" }).click();
+  const exported = await (await downloading).path();
+
+  await page.goto("/journeys");
+  await page.getByLabel("Import journey").setInputFiles(exported);
+  const said = page.getByRole("status").filter({ hasText: "Imported" });
+  await expect(said).toContainText("without 1 file: Field notes, already");
+  await said.getByRole("button", { name: "Open the journey" }).click();
+  await expect(card(page).getByRole("status")).toHaveText("Reading");
 });

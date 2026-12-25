@@ -3114,6 +3114,14 @@ figure.picture img {
 .masthead .site-menu li .danger {
   color: var(--ember);
 }
+.masthead .site-menu li small {
+  display: block;
+  max-width: 260px;
+  padding: 0 12px 8px;
+  color: var(--ink-soft);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
 
 .masthead .brand {
   display: flex;
@@ -3280,7 +3288,11 @@ figure.picture img {
 .versions p {
   margin: 0 !important;
 }
-.versions .link {
+.left-out .link {
+  padding: 0;
+}
+.versions .link,
+.left-out .link {
   color: var(--link);
   font: inherit;
   text-decoration: underline;

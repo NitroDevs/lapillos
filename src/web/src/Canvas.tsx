@@ -39,6 +39,7 @@ import {
   type ConceptDeletion,
   type ConceptView,
   type CrossLink as CrossLinkView,
+  type JourneyAsset,
   type JourneyLinkView,
   type JourneyLock,
   type JourneyView,
@@ -81,6 +82,7 @@ import { Shortcuts } from "./Shortcuts";
 import { Models, type RanOut } from "./Models";
 import { prefersReducedMotion, useSettling } from "./motion";
 import { ReplayBar, useReplay } from "./Replay";
+import { filesNamed } from "./shelf";
 import { StoneNode, type CardLink, type StoneNodeType } from "./StoneNode";
 
 const nodeTypes = { stone: StoneNode };
@@ -92,6 +94,11 @@ const NO_BRIDGES: BridgeView[] = [];
 /** How long each stone of a new Bridge takes to appear after the one before. */
 const HOP_PACE = 560;
 const ignoreJourney = () => {};
+/** Says under an export which files it can't hold, if any. */
+const withoutFiles = (missing: JourneyAsset[]) =>
+  missing.length > 0
+    ? `Without ${filesNamed(missing.map((a) => a.title))}, missing from the server`
+    : undefined;
 
 /** A screen with no room for anything beside the card, such as a phone's: the card fills it. */
 const isSmall = () => innerWidth < 720 || innerHeight < 500;
@@ -198,6 +205,13 @@ function JourneyMap({
     conceptId: string;
     savedId?: string;
   } | null>(null);
+  /** Assets whose files are gone from the server, so that an export can't hold them. Looked up as the Menu opens. */
+  const [missingFiles, setMissingFiles] = useState<JourneyAsset[]>([]);
+  const lookForMissingFiles = () =>
+    void journeyAssets(saved.id)
+      .list(AbortSignal.timeout(10_000))
+      .then((assets) => setMissingFiles(assets.filter((a) => a.fileMissing)))
+      .catch(console.warn);
   /** The Concept whose deletion is being asked about. */
   const [deletingId, setDeletingId] = useState<string | null>(null);
   /** The topic a journey of the reader's own is being started from. */
@@ -1355,6 +1369,7 @@ function JourneyMap({
         ) : (
           <Masthead
             onHome={onLeave}
+            onMenu={lookForMissingFiles}
             note={
               isOwner
                 ? sharing === "private"
@@ -1422,6 +1437,7 @@ function JourneyMap({
               {
                 label: "Export journey",
                 download: exportUrl(journey.id),
+                note: withoutFiles(missingFiles),
                 title: isOwner
                   ? "Download it all, text and sources included, as one JSON file"
                   : "Download it as one JSON file, without the owner's own Sources' text",
@@ -1429,6 +1445,9 @@ function JourneyMap({
               {
                 label: "Export for a repository",
                 download: `${exportUrl(journey.id)}?for=repository`,
+                note: withoutFiles(
+                  missingFiles.filter((a) => a.visibility === "public"),
+                ),
                 title:
                   "A file to commit beside the code: no personal text, and nothing about who read it",
               },

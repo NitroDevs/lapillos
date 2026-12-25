@@ -221,6 +221,11 @@ export function JourneyAssets({
                 text={item.text}
                 isPublic={!!publicToken}
               />
+            ) : item.fileMissing ? (
+              <p role="status">
+                This {item.kind === "Document" ? "PDF" : "image"}’s file is
+                missing from the server.
+              </p>
             ) : item.kind === "Document" ? (
               <p>
                 <a href={item.url} target="_blank" rel="noreferrer">
@@ -385,7 +390,13 @@ export function JourneyAssets({
               <div className="asset-grid">
                 {shown.map((a) => (
                   <button key={a.id} onClick={() => show(a.id)}>
-                    {a.kind !== "Image" ? (
+                    {a.fileMissing ? (
+                      <span className="asset-tile">
+                        {a.kind === "Document"
+                          ? "PDF missing"
+                          : "Image missing"}
+                      </span>
+                    ) : a.kind !== "Image" ? (
                       <span className="asset-tile">
                         {a.kind === "Document" ? "PDF" : "Diagram"}
                       </span>

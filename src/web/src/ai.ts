@@ -1599,7 +1599,12 @@ export const exportUrl = (id: string) =>
 const LARGEST_IMPORT = 20 * 1024 * 1024;
 
 /** Makes a new journey from a file another reader exported. Says why the server refused it, if it did. */
-export async function importJourney(file: File): Promise<JourneyView> {
+export async function importJourney(file: File): Promise<
+  JourneyView & {
+    /** Titles of the images and PDFs whose files were already missing where the journey was exported. */
+    assetsLeftOut?: string[];
+  }
+> {
   // The server would refuse it too, but the browser would only hear that the connection closed.
   if (file.size > LARGEST_IMPORT)
     throw new ConceptError(
@@ -2387,6 +2392,8 @@ export interface JourneyAsset {
   id: string;
   title: string;
   url: string;
+  /** Its image or PDF is gone from the server. The rest of it still works. */
+  fileMissing?: boolean;
   visibility: Visibility;
   reader?: string | null;
   agent?: string | null;
