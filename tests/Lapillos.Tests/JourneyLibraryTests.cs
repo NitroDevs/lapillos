@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using Microsoft.EntityFrameworkCore;
 
 namespace Lapillos.Tests;
@@ -168,6 +170,55 @@ public sealed class JourneyLibraryTests : IDisposable
         journey.Connect(journey.Root, "Green.", [], [], Now, Subject.Arts);
 
         Assert.Equal(Subject.LivingThings, journey.Subject);
+    }
+
+    [Fact]
+    public async Task Journeys_say_which_they_were_started_from_and_led_to_naming_only_those_the_Person_may_read()
+    {
+        await SaveThree();
+        var journeys = await db.Journeys.Include(j => j.Concepts).ToListAsync();
+        var algebra = journeys.Single(j => j.Root.Name == "Algebra");
+        var basalt = journeys.Single(j => j.Root.Name == "Basalt");
+        var jazz = journeys.Single(j => j.Root.Name == "Jazz");
+        var ada = new Person { Id = Guid.NewGuid(), Name = "Ada", Email = "ada@example.com" };
+        var hidden = KnowledgeJourney.Start("Hidden", ada.Id, Now);
+        var shown = KnowledgeJourney.Start("Shown", ada.Id, Now);
+        shown.Share(Sharing.Read, Now);
+        db.AddRange(ada, hidden, shown);
+        await db.SaveChangesAsync();
+        // Saved in the other order than they were made: the first made is named first.
+        Link(algebra, jazz, minutes: 1);
+        await db.SaveChangesAsync();
+        Link(algebra, basalt);
+        Link(algebra, hidden);
+        Link(basalt, shown);
+        Link(hidden, algebra);
+        await db.SaveChangesAsync();
+
+        var page = await JourneyLibrary.FindAsync(db, People.Owner, Now, links: true);
+
+        var found = page.Journeys.ToDictionary(j => j.Name);
+        Assert.Null(found["Algebra"].StartedFrom);
+        Assert.Equal(["Basalt", "Jazz"], found["Algebra"].LedTo!.Select(l => l.Name));
+        Assert.Equal(new JourneyName(algebra.Id, "Algebra"), found["Basalt"].StartedFrom);
+        Assert.Equal([new JourneyName(shown.Id, "Shown")], found["Basalt"].LedTo!);
+        Assert.Empty(found["Jazz"].LedTo!);
+        // Not asked for, they aren't given: an agent's list has none.
+        Assert.All((await Find()).Journeys, j =>
+        {
+            string said = JsonSerializer.Serialize(j, JsonSerializerOptions.Web);
+            Assert.DoesNotContain("startedFrom", said);
+            Assert.DoesNotContain("ledTo", said);
+        });
+
+        void Link(KnowledgeJourney from, KnowledgeJourney to, int minutes = 0) => db.JourneyLinks.Add(new()
+        {
+            FromJourneyId = from.Id,
+            FromConceptId = from.Root.Id,
+            ToJourneyId = to.Id,
+            PersonId = to.OwnerId,
+            At = Now.AddMinutes(minutes),
+        });
     }
 
     private async Task SaveThree()

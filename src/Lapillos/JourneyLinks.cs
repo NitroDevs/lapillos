@@ -56,6 +56,29 @@ public record ChatJourneyView(JourneyLinkView Link, bool Started);
 public static class JourneyLinks
 {
     /// <summary>
+    /// The journeys these were started from, and those started from them, by these journeys' ids, where the Person may read
+    /// the journey at the other end. They may read these. Asked for all at once, for the Library.
+    /// </summary>
+    public static async Task<(IReadOnlyDictionary<Guid, JourneyName> From, ILookup<Guid, JourneyName> To)> OfAsync(
+        LapillosDb db, IReadOnlyList<Guid> journeyIds, Guid personId, CancellationToken ct)
+    {
+        var readable = db.Journeys.ReadableBy(personId).Select(j => j.Id);
+        // Names and links in one query, as a journey may be deleted between two.
+        var links = await (
+            from l in db.JourneyLinks
+            where (journeyIds.Contains(l.ToJourneyId) && readable.Contains(l.FromJourneyId))
+                || (journeyIds.Contains(l.FromJourneyId) && readable.Contains(l.ToJourneyId))
+            from root in db.Set<Concept>()
+            where EF.Property<Guid>(root, "JourneyId") == l.FromJourneyId && EF.Property<int?>(root, "ParentId") == null
+            from otherRoot in db.Set<Concept>()
+            where EF.Property<Guid>(otherRoot, "JourneyId") == l.ToJourneyId && EF.Property<int?>(otherRoot, "ParentId") == null
+            orderby l.At, l.Id
+            select new { From = new JourneyName(l.FromJourneyId, root.Name), To = new JourneyName(l.ToJourneyId, otherRoot.Name) })
+            .ToListAsync(ct);
+        return (links.ToDictionary(l => l.To.Id, l => l.From), links.ToLookup(l => l.From.Id, l => l.To));
+    }
+
+    /// <summary>
     /// The links to and from a journey, where the Person may read the journey at the other end. Empty when there are none.
     /// </summary>
     public static async Task<IReadOnlyList<JourneyLinkView>> ViewAsync(LapillosDb db, Guid journeyId, Guid personId, CancellationToken ct)

@@ -364,6 +364,9 @@ export interface JourneySummary {
   /** When the reader archived it, in their own library only. */
   archivedAt?: string | null;
   goal?: string | null;
+  /** The journey it was started from, and those started from it, where the reader may read them. */
+  startedFrom?: { id: string; name: string } | null;
+  ledTo?: { id: string; name: string }[] | null;
 }
 
 export interface LibraryPage {

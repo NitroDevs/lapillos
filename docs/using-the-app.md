@@ -64,6 +64,12 @@ browser can't read, such as an iPhone's HEIC in some browsers, is refused: save 
 
 - The mark and the name, at the top left of every page, open the library, All journeys: every journey, by subject
   and by when you last added to it. The AI picks the subject from the starting Concept. The order "Longest untouched first" brings back what you may have forgotten.
+- Each journey shows its goal, its subject, how many Concepts it has, when you last added to it, who else can read or
+  add to it, and which journey it was started from or led to. Another Person's journey says whose it is. A journey you
+  can't open is never named.
+- Cards and List, beside Order, choose how journeys are shown, and this browser remembers it. The list has a row for
+  each journey, and its Name, Concepts and Last added to headings sort it. On a narrow screen each row folds up and
+  leaves out the goal.
 - To find something you read, search in the library. Each result is a Concept, and opens its journey there. Search
   matches whole words and the start of the last word typed, with English word endings.
 - Search also finds a Concept by its other names: up to five that the AI gives as it writes the Concept, such as a

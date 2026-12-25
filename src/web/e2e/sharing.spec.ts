@@ -132,7 +132,7 @@ test("the owner shares a journey a step at a time, asked each time", async ({
   await page.goto("/journeys");
   await expect(
     page.getByRole("link", { name: new RegExp(concept) }),
-  ).toContainText("Shared with everyone to read");
+  ).toContainText("Everyone can read");
 });
 
 test("the library lists journeys shared with you apart, with whose each is", async ({

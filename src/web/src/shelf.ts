@@ -53,6 +53,27 @@ export const WHOLE_LIBRARY: LibraryView = {
   archived: false,
 };
 
+/** How the Library shows journeys. It is this browser's choice, and no part of the address. */
+export type LibraryLayout = "cards" | "list";
+
+const LAYOUT_KEY = "lapillos.library-layout";
+
+export function keptLayout(): LibraryLayout {
+  try {
+    return localStorage.getItem(LAYOUT_KEY) === "list" ? "list" : "cards";
+  } catch {
+    return "cards";
+  }
+}
+
+export function keepLayout(layout: LibraryLayout) {
+  try {
+    localStorage.setItem(LAYOUT_KEY, layout);
+  } catch {
+    // Storage can be disabled. The choice then lasts as long as the page.
+  }
+}
+
 const oneOf = <K extends string>(
   known: Record<K, string>,
   value: string | null,
