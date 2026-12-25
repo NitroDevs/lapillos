@@ -243,7 +243,7 @@ public sealed record JourneyExport(
     /// Whoever exported it chose to leave the text of the reader's own Sources out of the file. Not before version 9.
     /// </param>
     /// <param name="RevisionId">Files before version 9 only: the Wikipedia revision, or the Zotero item's version.</param>
-    /// <param name="ArticleUrl">Wikipedia only, like <paramref name="RevisionUrl"/> and <paramref name="Licence"/>.</param>
+    /// <param name="ArticleUrl">Wikipedia only, like <paramref name="RevisionUrl"/>.</param>
     /// <param name="CitationKey">Files before version 9 only, where <paramref name="Handle"/> is now.</param>
     /// <param name="Reference">Files before version 9 only, where <paramref name="Byline"/> is now.</param>
     /// <param name="Visibility">
