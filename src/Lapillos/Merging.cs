@@ -18,6 +18,11 @@ public enum MergeRefusal
     OnBridge,
     /// <summary>A Bridge that isn't cemented yet joins the two, and would lead from a Concept to itself.</summary>
     BridgeBetween,
+    /// <summary>
+    /// The one to keep would leave its place for the other's, and with it the item of a Source that a Concept between the
+    /// two is tied to, which it is written from.
+    /// </summary>
+    LeavesItem,
     /// <summary>One of them, or a Bridge from or to one of them, is being written.</summary>
     Busy,
     /// <summary>Together they have more Sections than a Concept may.</summary>
@@ -89,6 +94,11 @@ public partial class KnowledgeJourney
             && Bridges.Exists(other => other.To == last && ClosingLinkOf(other)?.From == kept)))
         {
             return MergeRefusal.OnBridge;
+        }
+
+        if (LeavesItem(kept, merged))
+        {
+            return MergeRefusal.LeavesItem;
         }
 
         return Bridges.Exists(b => ((b.From == kept && b.To == merged) || (b.From == merged && b.To == kept)) && !IsCemented(b))
@@ -175,6 +185,15 @@ public partial class KnowledgeJourney
                 ? new(link.From.Name, link.Label, link.To.Name, other.Name, about)
                 : null;
     }
+
+    /// <summary>
+    /// Whether the kept Concept would no longer be written from the item it is written from now. In the other's place it has
+    /// the item the other has, or what is above that, but not one that a Concept between the two is tied to. Tying the kept
+    /// one to that item would say it is that item, which it isn't.
+    /// </summary>
+    private static bool LeavesItem(Concept kept, Concept merged) =>
+        kept.Anchor is null && IsAbove(merged, kept) && ScopeOf(kept) is { } scope && scope != merged.Anchor
+        && (merged.Parent is null || scope != ScopeOf(merged.Parent));
 
     private static bool IsAbove(Concept top, Concept concept)
     {

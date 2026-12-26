@@ -637,8 +637,9 @@ are, have a Section added that says how the Concept bears on what it was joined 
 one, which keeps the two texts as an earlier version. A Section added that way draws on no text marked personal, as it is
 public itself. [ADR 0031](adr/0031-merging-two-concepts.md) gives the reasons.
 
-A Concept on a Bridge can't be merged away, only kept, and two unexplored Concepts can't be merged. If the kept Concept isn't
-explored, it becomes so with the other's text.
+A Concept on a Bridge can't be merged away, only kept, and two unexplored Concepts can't be merged. Nor can a Concept be merged
+into one further down its own branch that is written from an item of a [Source](sources.md) tied to a Concept between them, as
+the kept one would be cut off from that item. If the kept Concept isn't explored, it becomes so with the other's text.
 
 | Request | What it does |
 | --- | --- |
@@ -647,7 +648,7 @@ explored, it becomes so with the other's text.
 | `POST .../concepts/{kept}/refresh?joined=c5,c7` | Writes the text afresh as one, with those links in mind, streamed as any refresh. An empty `joined=` only makes one text of the two. Without `joined`, a refresh is what it was. |
 
 A refused merge says why by its `code`: `mergeSame` (400), and `mergeNothingWritten`, `mergeNameTaken`, `mergeOnBridge`,
-`mergeBridgeBetween`, `mergeTooMuch` and `conceptBusy` (409). `ownerOnly` and the Lock's refusals are as elsewhere.
+`mergeLeavesItem`, `mergeBridgeBetween`, `mergeTooMuch` and `conceptBusy` (409). `ownerOnly` and the Lock's refusals are as elsewhere.
 
 In the web app:
 
@@ -998,6 +999,7 @@ on import.
 | Request | What it does |
 | --- | --- |
 | `POST /api/journeys` | Also takes `goal`, one line of at most 300 characters with no web address. Empty or left out for an organic journey. `400` with `goalInvalid` otherwise |
+| `POST /api/journeys` | `concept`, the name it starts with, is one line of at most 200 characters with no web address, as an import requires. A name such as `Node.js` is fine. `400` with `startNameInvalid` otherwise |
 | `PUT /api/journeys/{id}/goal` | `{"goal": "..."}` sets the goal, `{"goal": ""}` or `null` clears it. `204`; `400` with `goalInvalid`; owner only |
 
 A journey, opened, in the library or on its public link, has `goal`, empty for an organic journey.

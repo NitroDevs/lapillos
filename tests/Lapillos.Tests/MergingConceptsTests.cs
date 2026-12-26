@@ -521,6 +521,60 @@ public sealed class MergingConceptsTests : IAsyncDisposable
         Assert.Equal(other, KnowledgeJourney.ScopeOf(Kept(other)));
     }
 
+    [Theory]
+    // The item of the Concept above the other, the other, the one between them, and the kept one.
+    [InlineData(null, null, "a", null, true)]
+    [InlineData("b", null, "a", null, true)]
+    [InlineData(null, "b", "a", null, true)]
+    [InlineData(null, null, "a", "b", false)]
+    [InlineData(null, "a", "a", null, false)]
+    [InlineData("a", null, "a", null, false)]
+    [InlineData("a", null, null, null, false)]
+    [InlineData(null, "a", null, null, false)]
+    [InlineData(null, null, null, null, false)]
+    public void One_that_would_leave_the_item_it_is_written_from_is_not_kept(
+        string? above, string? other, string? between, string? own, bool refused)
+    {
+        var journey = Hanks();
+        Concept Under(Concept parent, string name, string? item)
+        {
+            var concept = journey.AddByAgent(parent, name, "w", Now, null, People.Owner, item is null ? null : new("test", item));
+            journey.AddSection(concept, "Its text.", "fake", Now);
+            return concept;
+        }
+
+        var top = Under(journey.Root, "Films", above);
+        var upper = Under(top, "Comedies", other);
+        var lower = Under(Under(upper, "The film", between), "Funny films", own);
+        var scope = KnowledgeJourney.ScopeOf(lower);
+
+        Assert.Equal(refused ? MergeRefusal.LeavesItem : null, journey.WhyNotMerge(lower, upper));
+        // The other way round, the kept one stays where it is.
+        Assert.Null(journey.WhyNotMerge(upper, lower));
+        if (!refused)
+        {
+            journey.Merge(lower, upper, Now);
+            Assert.Equal(scope, KnowledgeJourney.ScopeOf(lower));
+        }
+    }
+
+    [Fact]
+    public async Task A_merge_that_would_leave_an_item_is_refused_in_the_servers_words_and_changes_nothing()
+    {
+        app = await RunningApp.StartAsync();
+        var journey = Hanks();
+        var big = Named(journey, "Big");
+        var between = journey.AddByAgent(big, "Zoltar", "w", Now, null, People.Owner, new("test", "a"));
+        var kept = Explored(journey, between, "The film", 3);
+        await SaveAsync(journey);
+
+        var answer = await app.Client.PostAsJsonAsync($"/api/journeys/{journey.Id}/concepts/c{kept.Id}/merge", new { conceptId = $"c{big.Id}" });
+
+        Assert.Equal(HttpStatusCode.Conflict, answer.StatusCode);
+        Assert.Equal("mergeLeavesItem", (await answer.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        await UseAsync(async db => Assert.True(await db.Set<Concept>().AnyAsync(c => c.Id == big.Id)));
+    }
+
     [Fact]
     public void A_parent_nobody_explored_still_leads_to_the_kept_one()
     {
