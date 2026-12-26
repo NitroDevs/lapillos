@@ -1,6 +1,7 @@
 # Costs and limits
 
-Each explored Concept makes two paid API calls to the AI provider.
+Each explored Concept makes two paid API calls to the AI provider, and a third when [citations are
+checked](#checking-citations).
 
 ## The writing limit
 
@@ -65,6 +66,22 @@ and the model [trusted websites](sources.md#trusted-websites) are searched with.
 Price a model by its name, in `Prices`, where you can: `{Provider}:Prices` prices every model of that provider alike, so
 a cheaper model's price there would count the dearer ones for too little.
 [ADR 0028](adr/0028-a-daily-cap-on-what-writing-costs.md) gives the reasons.
+
+## Checking citations
+
+With `Citations:Check` set to `true`, each Section that cites anything is followed by one more call, which [checks its
+citations](using-the-app.md#checking-citations). It is off unless you set it. In an environment variable it is
+`Citations__Check=true`.
+
+It is estimated at about 1.3 cents a Section with `gpt-6.2-sol` or `claude-sonnet-5-5`, and 0.5 cents with
+`gemini-3.8-flash` at its price until 1 January 2027, for a Concept with 8 citations of 5 passages: about 2,200 tokens in,
+with the rules, the text and the cited passages, and 900 out, with the quotes and a little thinking. Passages at their
+longest, about 24,000 characters, would make it about 3 cents. No real model has been measured yet: compare a journey's
+Costs with it on and off.
+
+The call is counted in Costs with the kind of writing it checks, such as `explore`, and against a [daily cap](#a-daily-cap):
+once a cap is reached, nothing more is checked, and what was written keeps its citations. It takes nothing from the writing
+limit, and at most three checks run at once.
 
 ## Long Chat replies
 

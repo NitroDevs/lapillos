@@ -17,11 +17,15 @@ namespace Lapillos;
 /// <param name="time">The clock that a try at a Bridge, kept for one more, runs out by.</param>
 /// <param name="assets">Where journeys' Assets are kept. Without it, a journey can't be given one.</param>
 /// <param name="documents">Reads the PDFs among them again, for text written afresh. None are read without it.</param>
-/// <param name="dailyCap">What stops Write the bridge between stones once the day's money is spent. No cap without it.</param>
+/// <param name="dailyCap">
+/// What stops Write the bridge between stones, and a check of citations, once the day's money is spent. No cap without it.
+/// </param>
+/// <param name="citationCheck">Whether what is written has its citations checked. They aren't without it.</param>
 public partial class JourneyWriter(
     IServiceScopeFactory scopes, ConceptGenerator generator, ILanguageModel model, ILogger<JourneyWriter> log,
     Spending? spending = null, BridgeSettings? bridges = null, TimeProvider? time = null, AssetStore? assets = null,
-    DocumentTexts? documents = null, DailyCap? dailyCap = null, BackgroundWork? background = null)
+    DocumentTexts? documents = null, DailyCap? dailyCap = null, BackgroundWork? background = null,
+    CitationCheckSettings? citationCheck = null)
 {
     private readonly BackgroundWork work = background ?? new();
     private readonly BridgeSettings bridgeSettings = bridges ?? new();
@@ -604,10 +608,12 @@ public partial class JourneyWriter(
         try
         {
             using var limit = work.Within(TimeLimit);
+            // One model writes it all and checks its citations, even if the reader switches to another meanwhile.
+            var writer = model.ForRequest(used.Enqueue);
             var text = new StringBuilder();
             var about = new SummaryEvent("", null);
             IReadOnlyList<SuggestedCrossLink> links = [];
-            await foreach (var e in generator.StreamAsync(request, limit.Token, used: used.Enqueue))
+            await foreach (var e in generator.StreamAsync(request, limit.Token, writer, used.Enqueue))
             {
                 await RecordAsync(personId, journeyId, conceptId, request.Kind, used);
                 switch (e)
@@ -647,6 +653,11 @@ public partial class JourneyWriter(
                             writtenAt, complete.Wikipedia, [.. complete.Cited.Select(View.Of)],
                             complete.Asset is null ? null : View.Of(complete.Asset), complete.Zotero, complete.Model ?? model.Name,
                             complete.Provider, complete.Sources, View.Of(complete.Media), visibility));
+                        if (added is not null && complete.Cited.Count > 0)
+                        {
+                            CheckCitationsLater(journeyId, personId, conceptId, request.Kind, writer, [added.Id]);
+                        }
+
                         break;
                     case SummaryEvent s:
                         about = s;
@@ -998,6 +1009,8 @@ public partial class JourneyWriter(
             }))
             {
                 await KeepWrittenDiagramsAsync(journeyId, personId, [.. fresh.Select(s => s.Id)]);
+                CheckCitationsLater(
+                    journeyId, personId, conceptId, RequestKind.Refresh, writer, [.. fresh.Where(s => s.Passages.Count > 0).Select(s => s.Id)]);
             }
             last = version > 0
                 ? new RefreshedEvent(version, refreshedAt, summary)

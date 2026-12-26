@@ -49,6 +49,7 @@ public static class LapillosApp
         builder.Services.AddSingleton(ModelPrices.Read(builder.Configuration));
         builder.Services.AddSingleton<Spending>();
         builder.Services.AddSingleton(BridgeSettings.Read(builder.Configuration));
+        builder.Services.AddSingleton(CitationCheckSettings.Read(builder.Configuration));
         builder.Services.AddSingleton<JourneyWriter>();
         builder.Services.AddSingleton(ChatLimits.Read(builder.Configuration));
         builder.Services.AddSingleton<ConceptChat>();
