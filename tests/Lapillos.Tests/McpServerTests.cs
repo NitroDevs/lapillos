@@ -819,6 +819,31 @@ public sealed class McpServerTests : IAsyncDisposable
         }
 
         Assert.Equal((true, false), await TooLargeAsync());
+
+        // A public Asset that fits once and wouldn't twice.
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            string drawing = new('a', (int)(JourneyImport.MaxBytes * 6 / 10));
+            db.Assets.Add(new JourneyAsset
+            {
+                Id = Guid.CreateVersion7(),
+                JourneyId = Guid.Parse(id),
+                Kind = AssetKind.Diagram,
+                Origin = AssetOrigin.Extraction,
+                Title = "Large",
+                MediaType = DiagramTitles.MediaType,
+                Size = drawing.Length,
+                Sha256 = AssetStore.Hash(System.Text.Encoding.UTF8.GetBytes(drawing)),
+                Text = drawing,
+                Visibility = Visibility.Public,
+                PersonId = People.Owner,
+                AddedAt = DateTime.UtcNow,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal((true, false), await TooLargeAsync());
         await ExportWithAsync(0);
         Assert.Equal((false, false), await TooLargeAsync());
     }

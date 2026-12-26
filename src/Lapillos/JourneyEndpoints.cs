@@ -610,6 +610,8 @@ public static class JourneyEndpoints
         {
             async Task<bool?> TooLargeAsync(bool repository)
             {
+                // Read afresh, or the second export would get the first one's journey, with its Assets in it already.
+                db.ChangeTracker.Clear();
                 using var export = await JourneyExport.FindAsync(
                     db, id, me.Id, DateTime.UtcNow, ct, !repository && JourneyAccessRules.Found(http) == JourneyAccess.Owner, repository, assets);
                 if (export is null)
