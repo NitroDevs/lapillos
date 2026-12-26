@@ -11,7 +11,7 @@ import {
   LostTouchError,
   OutOfQuotaError,
   restoreVersion,
-  leadsTo,
+  nameOwners,
   saveLastRead,
   writeAfresh,
   writeTheBridge,
@@ -24,7 +24,6 @@ import {
   type JourneyView,
   type RequestKind,
   type SectionView,
-  sameName,
 } from "./ai";
 import {
   caughtUp,
@@ -423,24 +422,27 @@ export function useJourney(
 
   /**
    * Explores a Related Topic and returns the id of the Concept to show. If that name is already on the
-   * map, the server turns the topic into a Cross-link to the existing Concept instead of a second copy.
+   * map, the server turns the topic into a Cross-link to the existing Concept instead of a second copy. The existing one
+   * is explored too if it has no text, as after an import without its personal text.
    */
   const explore = useCallback(
-    (id: string): string => {
-      const concept = ref.current.concepts[id];
-      if (concept.status !== "Unexplored" || listening.has(id)) return id;
-      const known = Object.values(ref.current.concepts).filter((c) =>
-        leadsTo(concept.name, c),
-      );
-      const existing =
-        known.find((c) => sameName(c.name, concept.name)) ?? known[0];
-      if (!existing)
-        patch(id, () => ({
-          status: "Loading",
-          ...NO_FAILURE,
-        }));
-      void run(id, "explore");
-      return existing?.id ?? id;
+    (topicId: string): string => {
+      const ownerOf = nameOwners(Object.values(ref.current.concepts));
+      for (let id = topicId; ;) {
+        const concept = ref.current.concepts[id];
+        if (concept.status !== "Unexplored" || listening.has(id)) return id;
+        const owner = ownerOf(concept.name);
+        const leadsOn = !!owner && owner.id !== id;
+        if (!leadsOn)
+          patch(id, () => ({
+            status: "Loading",
+            ...NO_FAILURE,
+          }));
+        void run(id, "explore");
+        if (!leadsOn) return id;
+        // Its own name leads to itself or to an explored one, so this ends.
+        id = owner.id;
+      }
     },
     [listening, patch, run],
   );

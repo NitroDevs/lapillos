@@ -158,6 +158,35 @@ test("a suggestion left with the name of a merged topic opens the one that was k
   expect(await page.evaluate(() => document.body.dataset.same)).toBe("page");
 });
 
+test("a suggestion with a merged name explores the kept topic, when an import left that without its text", async ({
+  page,
+}) => {
+  await startJourney(page, `Lava ${unique()}`);
+  const from = /journeys?\/([0-9a-f-]{36})/.exec(page.url())![1];
+  const file = (await (
+    await page.request.get(`/api/journeys/${from}/export`)
+  ).json()) as {
+    concepts: { name: string; status: string; mergedNames?: string[] }[];
+  };
+  const [kept, left] = file.concepts.filter((c) => c.status === "Unexplored");
+  left.name = `Glass ${unique()}`;
+  kept.mergedNames = [left.name];
+  const imported = await page.request.post("/api/journeys/import", {
+    data: file,
+  });
+  expect(imported.ok()).toBe(true);
+  await page.goto(
+    `/journeys/${((await imported.json()) as { id: string }).id}`,
+  );
+
+  await page.evaluate(() => (document.body.dataset.same = "page"));
+  await stonesNamed(page, left.name).click();
+  await expect(heading(page)).toHaveText(kept.name);
+  await expect(card(page).getByRole("status")).toHaveText("Reading");
+  await expect(stonesNamed(page, left.name)).toHaveCount(0);
+  expect(await page.evaluate(() => document.body.dataset.same)).toBe("page");
+});
+
 test("the start is merged away, and a page already open follows", async ({
   page,
   context,

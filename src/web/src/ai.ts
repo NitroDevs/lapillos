@@ -1225,13 +1225,26 @@ export interface ModelsView {
   models: ModelView[];
 }
 
-export const sameName = (a: string, b: string) =>
-  a.trim().toLowerCase() === b.trim().toLowerCase();
+const keyOf = (name: string) => name.trim().toLowerCase();
 
-/** Whether a topic by this name leads to the Concept: by its own name, or one merged into it. */
-export const leadsTo = (name: string, concept: ConceptView) =>
-  concept.status !== "Unexplored" &&
-  [concept.name, ...(concept.mergedNames ?? [])].some((n) => sameName(n, name));
+export const sameName = (a: string, b: string) => keyOf(a) === keyOf(b);
+
+/**
+ * Finds the Concept a name leads to, as the server does: the explored one that has it, or else the one that others were
+ * merged into, by its own name or theirs. That one may be Unexplored, after an import without its personal text.
+ */
+export function nameOwners<T extends ConceptView>(concepts: T[]) {
+  const owners = new Map<string, T>();
+  const claim = (name: string, concept: T) => {
+    const key = keyOf(name);
+    if (!owners.has(key)) owners.set(key, concept);
+  };
+  for (const c of concepts) if (c.status !== "Unexplored") claim(c.name, c);
+  for (const c of concepts)
+    if (c.mergedNames?.length)
+      for (const name of [c.name, ...c.mergedNames]) claim(name, c);
+  return (name: string) => owners.get(keyOf(name));
+}
 
 type CallOptions = RequestInit & { json?: unknown };
 

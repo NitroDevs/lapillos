@@ -505,10 +505,11 @@ public partial class ConceptChat(
             throw new PersonalAnswerException();
         }
 
+        // The words themselves lead to it: its own name may lead to another, when it has only merged names of its own.
         var (named, under) = known is not null
-            ? (new RelatedTopic(known.Name, ""), concept)
+            ? (new RelatedTopic(words, ""), concept)
             : await PlaceAsync(journey, concept, explored, entry, words, personId, ct);
-        if (string.Equals(named.Name.Trim(), under.Name.Trim(), StringComparison.OrdinalIgnoreCase))
+        if (journey.FindOnMap(named.Name) == under)
         {
             throw new LanguageModelException($"The AI found no topic here apart from {under.Name} itself.");
         }
