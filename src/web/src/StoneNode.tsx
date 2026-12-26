@@ -1,4 +1,5 @@
 import { CompletedSection, SectionCode } from "./Diagram";
+import { mayHoldMermaid } from "./mermaidFence";
 import { JourneyAssets } from "./JourneyAssets";
 import { LinkedPages } from "./LinkedPages";
 import { Dots, Menu, type MenuItem } from "./Menu";
@@ -1577,7 +1578,7 @@ const Section = memo(function Section({
           {markProblem}
         </p>
       )}
-      {hidden && section.text.includes("```mermaid") && (
+      {hidden && mayHoldMermaid(section.text) && (
         <p className="notice" role="status">
           This Section is personal now. A Diagram saved from it as an Asset
           keeps its own setting: check it under Assets.

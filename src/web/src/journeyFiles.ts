@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { journeyAssets, type JourneyAsset } from "./ai";
+import {
+  exportsTooLarge,
+  journeyAssets,
+  type ExportsTooLarge,
+  type JourneyAsset,
+} from "./ai";
 
 const NONE: JourneyAsset[] = [];
 
@@ -21,13 +26,25 @@ export function useJourneyFiles(journeyId: string, publicToken?: string) {
       });
   }, [journeyId, publicToken]);
   useEffect(look, [look]);
+  const [tooLarge, setTooLarge] = useState<ExportsTooLarge | null>(null);
+  /** Finds out whether its exports are too large to import again. The server writes them to know, so only when asked. */
+  const measure = useCallback(() => {
+    exportsTooLarge(journeyId, AbortSignal.timeout(30_000))
+      .then(setTooLarge)
+      .catch((e: unknown) => {
+        console.warn(e);
+        setTooLarge(null);
+      });
+  }, [journeyId]);
   return useMemo(
     () => ({
       assets,
       /** Null when it couldn't be found out. */
       missing: failed ? null : assets.filter((a) => a.fileMissing),
       look,
+      tooLarge,
+      measure,
     }),
-    [assets, failed, look],
+    [assets, failed, look, tooLarge, measure],
   );
 }

@@ -382,7 +382,7 @@ when there are none.
   the same file with `withFiles`, and otherwise names each image and PDF by a `reference`, which an import follows only
   where the Person may read it. [Who sees, copies, exports and imports an Asset](asset-rules.md) has the rules, with examples.
   The app says so too: Assets names the file as missing in place of the picture or PDF, the Journey menu says under each export which
-  files it goes without, and when its files make it over 20 MB, more than an import takes. The library names what an import left out before the journey is opened.
+  files it goes without, and when it is over 20 MB, more than an import takes. The library names what an import left out before the journey is opened.
 
 | Request | What it does |
 | --- | --- |

@@ -802,6 +802,25 @@ public sealed class McpServerTests : IAsyncDisposable
         var refused = await ExportWithAsync(room + 64);
         Assert.Equal((413, "exportTooLarge"), Refusal(refused));
         Assert.False(JsonSerializer.Deserialize<JsonElement>(Text(refused)).TryGetProperty("journey", out _));
+
+        // The app says so before the download, for the export that holds the text and for the one for a repository.
+        async Task<(bool, bool)> TooLargeAsync()
+        {
+            var found = await GetJsonAsync(app.Client, $"/api/journeys/{id}/export/tooLarge");
+            return (found.GetProperty("journey").GetBoolean(), found.GetProperty("repository").GetBoolean());
+        }
+
+        await ExportWithAsync(room + 100_000);
+        Assert.Equal((true, true), await TooLargeAsync());
+        using (var scope = app.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<LapillosDb>().Set<Section>().Where(s => s.Id == section)
+                .ExecuteUpdateAsync(u => u.SetProperty(s => s.Visibility, Visibility.Personal));
+        }
+
+        Assert.Equal((true, false), await TooLargeAsync());
+        await ExportWithAsync(0);
+        Assert.Equal((false, false), await TooLargeAsync());
     }
 
     [Fact]

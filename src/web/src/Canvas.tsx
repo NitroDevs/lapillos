@@ -104,30 +104,24 @@ const ignoreJourney = () => {};
 let openings = 0;
 /** Tells one opening of the card's Assets from the next. */
 const opening = () => ++openings;
-/** The largest journey file the server imports, in bytes. */
-const MOST_IMPORTED = 20 * 1024 * 1024;
-/** Says under an export which files it can't hold, and whether those it holds make it too large to import. */
+/** Says under an export which files it can't hold, and whether it is too large to import again. */
 const exportNote = (
-  all: JourneyAsset[],
-  checked: boolean,
+  missing: JourneyAsset[] | null,
   withPersonal: boolean,
+  tooLarge = false,
 ) => {
-  if (!checked) return "Couldn't check whether any of its files are missing";
   // Someone else's personal Assets are in no export the reader can make, nor in one for a repository.
-  const assets = all.filter((a) => withPersonal || a.visibility === "public");
-  const missing = assets.filter((a) => a.fileMissing);
-  // Files go in as base64, four characters for every three bytes.
-  const size = assets
-    .filter((a) => !a.fileMissing)
-    .reduce((sum, a) => sum + Math.ceil(a.size / 3) * 4, 0);
+  const without = missing?.filter(
+    (a) => withPersonal || a.visibility === "public",
+  );
   return (
     [
-      missing.length > 0
-        ? `Without ${filesNamed(missing.map((a) => a.title))}, missing from the server`
-        : "",
-      size > MOST_IMPORTED
-        ? "Over 20 MB with its images and PDFs, so Lapillos can't import it again"
-        : "",
+      !without
+        ? "Couldn't check whether any of its files are missing"
+        : without.length > 0
+          ? `Without ${filesNamed(without.map((a) => a.title))}, missing from the server`
+          : "",
+      tooLarge ? "Over 20 MB, so Lapillos can't import it again" : "",
     ]
       .filter(Boolean)
       .join(". ") || undefined
@@ -271,8 +265,9 @@ function JourneyMap({
     assets,
     missing: missingFiles,
     look: lookForAssets,
+    tooLarge,
+    measure: measureExports,
   } = useJourneyFiles(saved.id, saved.publicToken);
-
   /** The Concept whose deletion is being asked about. */
   const [deletingId, setDeletingId] = useState<string | null>(null);
   /** The Concept being merged with another, as it was: it may be the one that goes. */
@@ -1563,7 +1558,10 @@ function JourneyMap({
         ) : (
           <Masthead
             onHome={onLeave}
-            onMenu={lookForAssets}
+            onMenu={() => {
+              lookForAssets();
+              measureExports();
+            }}
             note={
               isOwner
                 ? sharing === "private"
@@ -1650,7 +1648,7 @@ function JourneyMap({
                   label: "Export journey",
                   apart: true,
                   download: exportUrl(journey.id),
-                  note: exportNote(assets, missingFiles !== null, isOwner),
+                  note: exportNote(missingFiles, isOwner, tooLarge?.journey),
                   title: isOwner
                     ? "Download it all, text and sources included, as one JSON file"
                     : "Download it as one JSON file, without the owner's own Sources' text",
@@ -1658,7 +1656,7 @@ function JourneyMap({
                 {
                   label: "Export for a repository",
                   download: `${exportUrl(journey.id)}?for=repository`,
-                  note: exportNote(assets, missingFiles !== null, false),
+                  note: exportNote(missingFiles, false, tooLarge?.repository),
                   title:
                     "A file to commit beside the code: no personal text, and nothing about who read it",
                 },

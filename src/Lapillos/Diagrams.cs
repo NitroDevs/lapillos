@@ -134,6 +134,12 @@ public static partial class Diagrams
 
         try
         {
+            // Another request may have drawn it while this one waited.
+            if (Kept.TryGetValue(text, out kept))
+            {
+                return Results.Json(kept);
+            }
+
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
             limit.CancelAfter(TimeSpan.FromSeconds(5));
             string output = await RenderAsync(text, limit.Token);
