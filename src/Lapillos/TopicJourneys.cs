@@ -74,11 +74,10 @@ public static class TopicJourneys
                 return TopicGone();
             }
 
-            string name = string.IsNullOrWhiteSpace(request.Name) ? concept.Name : request.Name.Trim();
-            if (name.Length > MapLimits.StartName || name.Contains('\n') || name.Contains('\r'))
+            if (MapLimits.Line(string.IsNullOrWhiteSpace(request.Name) ? concept.Name : request.Name, MapLimits.StartName)
+                is not { Length: > 0 } name)
             {
-                return SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.StartNameInvalid,
-                    $"Give the Start's name as one line of at most {MapLimits.StartName} characters.");
+                return JourneyEndpoints.StartNameInvalid();
             }
 
             var log = logs.CreateLogger(typeof(TopicJourneys));

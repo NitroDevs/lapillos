@@ -13,6 +13,8 @@ and choose which stays.
 - **The kept Concept keeps its name, its text first, its summary and its place on the map.** If it grew from the other,
   that place would be cut off, so it takes the other's: even the Start's, and the journey then goes by its name.
   It is written from the same item of a Source as before. Where none narrowed that, it takes the item the other is tied to.
+  When taking the other's place would cut it off from the item of a Concept between the two, the merge is refused: tying
+  it to that item would say that it is that item, which it isn't. The other can be kept instead.
 - **Nothing written is lost.** The other's Sections follow the kept one's, with their Passages, media, Highlights and
   marks of what is personal. The first is headed by the other's name, so that the two can be told apart. Its earlier
   Versions follow the kept one's, and its name becomes another name that search finds the kept one by. Its Linked pages,

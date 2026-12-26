@@ -395,6 +395,9 @@ public static class JourneyEndpoints
             "The topic you're keeping isn't explored yet, and another one that is has its name. Merge into that one instead."),
         MergeRefusal.OnBridge => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.MergeOnBridge,
             "One of these topics is part of a Bridge, which this would cut. Try merging them the other way round."),
+        MergeRefusal.LeavesItem => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.MergeLeavesItem,
+            "The topic you're keeping is written from a source item that a topic between these two is tied to, and this would "
+            + "cut it off from that. Try keeping the other one."),
         MergeRefusal.BridgeBetween => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.MergeBridgeBetween,
             "An unexplored Bridge joins these topics. Remove it first."),
         MergeRefusal.Busy => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.ConceptBusy,
@@ -423,6 +426,9 @@ public static class JourneyEndpoints
 
     internal static IResult GoalInvalid() => SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.GoalInvalid,
         $"Give the goal as one line of at most {MapLimits.Goal} characters, with no web address.");
+
+    internal static IResult StartNameInvalid() => SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.StartNameInvalid,
+        $"Give the name a journey starts with as one line of at most {MapLimits.StartName} characters, with no web address.");
 
     public static void MapJourneys(this IEndpointRouteBuilder app)
     {
@@ -485,20 +491,21 @@ public static class JourneyEndpoints
 
                 if (string.IsNullOrWhiteSpace(name))
                 {
-                    name = MapLimits.Line(item.Name, MapLimits.StartName);
+                    name = item.Name;
                 }
 
                 chosen = [source.Manifest.Id, .. chosen.Where(id => id != source.Manifest.Id)];
             }
-            if (string.IsNullOrWhiteSpace(name) || name.Length > 200)
+            // As an import requires, so that what is exported can come back.
+            if (MapLimits.Line(name, MapLimits.StartName) is not { Length: > 0 } line)
             {
-                return Results.BadRequest();
+                return StartNameInvalid();
             }
 
             string? reader = me.ReaderName;
             var began = new JourneyBeginning(
                 StartWay.Home, request.Picture is not null ? HomeStart.Picture : request.Anchor is not null ? HomeStart.Item : HomeStart.Name);
-            var journey = await writer.StartAsync(name, me.Id, chosen, reader, request.Anchor, goal, began);
+            var journey = await writer.StartAsync(line, me.Id, chosen, reader, request.Anchor, goal, began);
             // What naming it cost goes with the starting Concept.
             await spending.RecordAsync(used, me.Id, journey.Id, journey.Root.Id, RequestKind.Picture);
             return Results.Json(View.Of(journey, me, new OwnerView(me.Id, me.Name)), Json);
