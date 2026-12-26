@@ -7,7 +7,7 @@
 # proposes new ones.
 
 # The web app, built to static files. .npmrc holds the rules for installing packages.
-FROM node:26.15.0-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS web
+FROM node:26.15.1-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS web
 WORKDIR /src/web
 COPY src/web/package.json src/web/package-lock.json src/web/.npmrc ./
 RUN npm ci
