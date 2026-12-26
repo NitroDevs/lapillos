@@ -63,39 +63,39 @@
       },
       "Meziantou.Framework.Charts": {
         "type": "Transitive",
-        "resolved": "1.0.11",
-        "contentHash": "HVH3ErM8xAvT4MZNOTbGo2G/cP0z+fluBCuEsT//aM36tSr+yUvJGmTg05x8FZzL2IlL0w8DATDW8VyXcrpEeA==",
+        "resolved": "1.0.13",
+        "contentHash": "v5xTTfL4HxGvHSH81N2z2Eqb7teHC/PziR2Gdx8q9kf9qgH/SuoOIbTOJvawvN2zw0cKBpOi3ApPiLE7p1L1pg==",
         "dependencies": {
-          "Meziantou.Framework.Geo": "1.0.7",
-          "Meziantou.Framework.VectorGraphics": "1.0.8"
+          "Meziantou.Framework.Geo": "1.0.8",
+          "Meziantou.Framework.VectorGraphics": "1.0.9"
         }
       },
       "Meziantou.Framework.Diagrams": {
         "type": "Transitive",
-        "resolved": "1.0.9",
-        "contentHash": "bK+k4BWo9FO7mtwQYho2zGXmQSRMJ4kVeM4fygw/lnEs8jqbPif39B53swgcr2M69wgv1NI7lq6e90k9QpwOFw==",
+        "resolved": "1.0.10",
+        "contentHash": "AvJXdfcDMWHL3i8z0kQF8NBYjrJ3Q6ZK5xGN0rHC+hz7dLZLmzCAUJn6YIlXNpS5by5KNQNa5vqu0ujRPRajnw==",
         "dependencies": {
-          "Meziantou.Framework.VectorGraphics": "1.0.8"
+          "Meziantou.Framework.VectorGraphics": "1.0.9"
         }
       },
       "Meziantou.Framework.Fonts": {
         "type": "Transitive",
-        "resolved": "1.0.17",
-        "contentHash": "eepE9LKlB834hiy33AgwaVBnZx1/m3PEKPoYKxbXy8dfg9w4P8shLkDfNvHtOSXdpuib8ze6TgGpUmxtc1Q1Kg==",
+        "resolved": "1.0.18",
+        "contentHash": "kEapzSKffYhPLTuJqgyx+JRE8aIzjP7uQX/x2Q+SetpGZcrnluAFX93BhjsJLAuPqiwhn06nR00abZ05wkKAhA==",
         "dependencies": {
-          "Meziantou.Framework.Hashing": "1.0.5",
+          "Meziantou.Framework.Hashing": "1.0.6",
           "Meziantou.Framework.Unicode": "2.0.19"
         }
       },
       "Meziantou.Framework.Geo": {
         "type": "Transitive",
-        "resolved": "1.0.7",
-        "contentHash": "cmQdRc6YiK+ZtJBRh7pn7swCx+/eCgLHkDoWSqt2zdArFuscW3sHcXRQTZ0MjujpF+mRJQsG30zSucfilyzxtA=="
+        "resolved": "1.0.8",
+        "contentHash": "y9r2ZcUGZCkZwR+sxMbUSIXMF+YJ11VOZCrIWB7ktjZ9+FkBZcfmqyGwMUPks2yyc9d44bxt1lXiH7UhZMoJHg=="
       },
       "Meziantou.Framework.Hashing": {
         "type": "Transitive",
-        "resolved": "1.0.5",
-        "contentHash": "OYMP37vKvxtvWU/rWUm3YQDFUVdl/749B9I2Jt7r+lW2SRvg7XKHIA87VHLwFZxQed7hfKRIL93l5vesUZaalg=="
+        "resolved": "1.0.6",
+        "contentHash": "ynq9BYEch0SilodtoLMaMh4SDv01KMu2g23u3hWvRUxz/6OTMnqmrmFBS+w4nHJ6husKCrEaGaSHbDBfv3H3vA=="
       },
       "Meziantou.Framework.Unicode": {
         "type": "Transitive",
@@ -104,16 +104,16 @@
       },
       "Meziantou.Framework.VectorGraphics": {
         "type": "Transitive",
-        "resolved": "1.0.8",
-        "contentHash": "3/xkcNKtITG7tBgmjkQvoIh9rxPjusmyP1jUwVJ1oKPeWHNzXtWUEEIPAbIxyu4Fz8tVSxkW5erEEtlJOMDQxw==",
+        "resolved": "1.0.9",
+        "contentHash": "Mm1CapeK85hBAdmtnKGcDUrW/pNKpVUVH7KrFIs+nDOSg8Rf/TEd0XE2N01Vy6Ey2SB9Y98MCAneK3KZB7jnZA==",
         "dependencies": {
-          "Meziantou.Framework.Fonts": "1.0.17"
+          "Meziantou.Framework.Fonts": "1.0.18"
         }
       },
       "Meziantou.Framework.Yaml": {
         "type": "Transitive",
-        "resolved": "2.0.21",
-        "contentHash": "8StJSreqgMSf6mBvHvYPa6mj6O7+vL7Sdl5mU8kWWaorjPoRAhYo+Bs54+RfRiJP5LYhGChADR+flCiQzfZk0A=="
+        "resolved": "2.0.23",
+        "contentHash": "waaV81PLjlBfq/84+ySTFUfR8OKahO5PgtKYBRBDWrGVXYvh7tGOfKTRwXKyFC3Zm1gwxHdtilqQd/da/SPYyw=="
       },
       "Microsoft.CodeCoverage": {
         "type": "Transitive",
@@ -230,17 +230,12 @@
           "Microsoft.TestPlatform.ObjectModel": "18.13.0"
         }
       },
-      "MimeTypes": {
-        "type": "Transitive",
-        "resolved": "2.5.2",
-        "contentHash": "vm4xrNt+i6OVRQ8vhfCcmDIUg3qvjyCTkSTNVTDFohsG6CXEpMaVFkidECL6yRYpHDnz4TqXhDoEQAcnHCu/tw=="
-      },
       "ModelContextProtocol": {
         "type": "Transitive",
-        "resolved": "2.4.1",
-        "contentHash": "12asNu6jYqePI7hYq6JaH4NkUhaX4PCYRPEzCTI7wb70NR85wTSlsVqyJVZ1meXgRyrliricRro9p4+QN9srMQ==",
+        "resolved": "2.5.0",
+        "contentHash": "hydlspxh+1M1DcSS0Ayag6XP2/91zi9dHvhlahilul0U1tRIsDGVHQeTappiY8+c+ICPBWha8k85nwCbKwGH7Q==",
         "dependencies": {
-          "ModelContextProtocol.Core": "[2.4.1]"
+          "ModelContextProtocol.Core": "[2.5.0]"
         }
       },
       "Newtonsoft.Json": {
@@ -352,50 +347,49 @@
       "lapillos": {
         "type": "Project",
         "dependencies": {
-          "Anthropic": "[13.20.0, )",
-          "Google.GenAI": "[2.5.0, )",
-          "Meziantou.Framework.Mermaid": "[1.0.14, )",
+          "Anthropic": "[13.23.0, )",
+          "Google.GenAI": "[2.7.0, )",
+          "Meziantou.Framework.Mermaid": "[1.0.17, )",
           "Microsoft.Bcl.Cryptography": "[11.0.1, )",
           "Microsoft.EntityFrameworkCore.Sqlite": "[11.0.1, )",
           "Microsoft.Extensions.AI.Abstractions": "[11.1.0, )",
           "Microsoft.Extensions.AI.OpenAI": "[11.1.0, )",
           "Microsoft.IdentityModel.JsonWebTokens": "[8.25.0, )",
           "Microsoft.IdentityModel.Protocols": "[8.25.0, )",
-          "ModelContextProtocol.AspNetCore": "[2.4.1, )",
-          "ModelContextProtocol.Core": "[2.4.1, )",
+          "ModelContextProtocol.AspNetCore": "[2.5.0, )",
+          "ModelContextProtocol.Core": "[2.5.0, )",
           "OpenAI": "[2.15.0, )",
           "PdfPig": "[0.1.16, )"
         }
       },
       "Anthropic": {
         "type": "CentralTransitive",
-        "requested": "[13.20.0, )",
-        "resolved": "13.20.0",
-        "contentHash": "Fb8J30eNlfLmGkoWeSm4qHLJcUwfHQqcr6NjZmZ88p6GgsKuTT83Q359g2Kf4xOGECqTVfgixoHEOPSvgvXMbQ==",
+        "requested": "[13.23.0, )",
+        "resolved": "13.23.0",
+        "contentHash": "0zwBBvF/v3C/2mAQPYt1fJIgUc2CMAaDbztCKqg2flL0JFqeOMOiXFtwhDxQlchiICNiIqGW+P4vHrynAqlENQ==",
         "dependencies": {
           "Microsoft.Extensions.AI.Abstractions": "10.5.1"
         }
       },
       "Google.GenAI": {
         "type": "CentralTransitive",
-        "requested": "[2.5.0, )",
-        "resolved": "2.5.0",
-        "contentHash": "vKO5TCEZaiM/qZI4PIaZNlJCv6IBGpLc+wRqGdFKROvoaltaKmxxQi2JzU9pTvUBM4O6UNycBq07AidO6Jlljw==",
+        "requested": "[2.7.0, )",
+        "resolved": "2.7.0",
+        "contentHash": "55+bimb2fXvrv2HgknbVwWaauV1Q3gx6+b9O1AmNIA8DlgDsYcFZBaqsTAZvJp2rS1oDjxLgYq/6zIs2aE0nOA==",
         "dependencies": {
           "Google.Apis.Auth": "1.69.0",
-          "Microsoft.Extensions.AI.Abstractions": "10.6.0",
-          "MimeTypes": "2.5.2"
+          "Microsoft.Extensions.AI.Abstractions": "10.6.0"
         }
       },
       "Meziantou.Framework.Mermaid": {
         "type": "CentralTransitive",
-        "requested": "[1.0.14, )",
-        "resolved": "1.0.14",
-        "contentHash": "Cab2OFJ4uwXpxHCBc4G8xFtj5dLidjXXsER0MXemPlwaaZSueNEXaSuH4Ts1nU196dOpRjjTKBAxo7Ee9xx8oA==",
+        "requested": "[1.0.17, )",
+        "resolved": "1.0.17",
+        "contentHash": "aXffOFETeLyphVe3ueYCM29PzFcyyTBbX4Ru8slwzg8KB0Iiv5HXhoTs5vRuGDGjaQwNLWU2b+M8z8qIvWF6Yw==",
         "dependencies": {
-          "Meziantou.Framework.Charts": "1.0.11",
-          "Meziantou.Framework.Diagrams": "1.0.9",
-          "Meziantou.Framework.Yaml": "2.0.21"
+          "Meziantou.Framework.Charts": "1.0.13",
+          "Meziantou.Framework.Diagrams": "1.0.10",
+          "Meziantou.Framework.Yaml": "2.0.23"
         }
       },
       "Microsoft.Bcl.Cryptography": {
@@ -454,20 +448,20 @@
       },
       "ModelContextProtocol.AspNetCore": {
         "type": "CentralTransitive",
-        "requested": "[2.4.1, )",
-        "resolved": "2.4.1",
-        "contentHash": "SS20clzKgS4bmKQi7J7dsYdZiVRjTSDafTR1Y8Fdlg4AQjcr5chCC6fNNMVsk/hdvoBsgTfZTvepMB1MjrydTA==",
+        "requested": "[2.5.0, )",
+        "resolved": "2.5.0",
+        "contentHash": "lRyNbh5CJ4Emyr8ddaAQQKIxnclpg+troV4+HRfwTpxhbBPwKJl8jLgT3RYX4tbFkJayQyz8+Pn/ComoBwtKuA==",
         "dependencies": {
-          "ModelContextProtocol": "[2.4.1]"
+          "ModelContextProtocol": "[2.5.0]"
         }
       },
       "ModelContextProtocol.Core": {
         "type": "CentralTransitive",
-        "requested": "[2.4.1, )",
-        "resolved": "2.4.1",
-        "contentHash": "wo7SzY5Ro6+YEPFpONnODZVz5rQQ/mKw0NziJr0iM6fvMpmbUAvlVBdK8DlXDeQS93YS3EmYCt4UueCxPSYzBg==",
+        "requested": "[2.5.0, )",
+        "resolved": "2.5.0",
+        "contentHash": "GoiMvkmhSmjaE8ZpxbVjCXvtbPV7iR8bqmNZ+GwtGA9t17MXzXv2lEsy6BW1JhivkXFAJYhJ5Ph8cd+rc11FTw==",
         "dependencies": {
-          "Microsoft.Extensions.AI.Abstractions": "10.11.0"
+          "Microsoft.Extensions.AI.Abstractions": "11.1.0"
         }
       },
       "OpenAI": {
