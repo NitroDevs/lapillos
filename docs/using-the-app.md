@@ -206,7 +206,7 @@ in the Library, without opening the map. It shows:
   - **What it was written from**: one bar split by Source, labelled with each Source's passages, and how many
     Sections cite nothing.
   - **What it has cost**, for the owner: the total ("Not priced" when no call had a price), how it grew, and the
-    dearest kinds of request.
+    most expensive kinds of request.
 - **What it has become**: facts such as how many topics are explored, the deepest branch, the topic that leads to
   the most, Cross-links and Bridges, words and passages, when you last read it, and your Highlights, questions and
   Chats. A fact that would be zero isn't shown.

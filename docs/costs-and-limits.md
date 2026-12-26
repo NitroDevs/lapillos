@@ -68,7 +68,7 @@ a cheaper model's price there would count the dearer ones for too little.
 
 ## Long Chat replies
 
-A reply in a Chat can be the dearest call the app makes. It is given the Concept, what is near it, the Chat so far, up to
+A reply in a Chat can be the most expensive call the app makes. It is given the Concept, what is near it, the Chat so far, up to
 about 24,000 characters, and, when the Chat draws on Sources, up to about 24,000 characters of passages shared between
 the journey's Sources. Most of that is sent again with the next message, so the providers that can keep it are told
 which part to keep:
@@ -100,11 +100,11 @@ When a provider stops because the account is out of credit, the app says so and 
 
 ## Knowing what it costs
 
-![What the AI has cost, for the Coffee journey: about 10 cents so far, its dearest topics, by model, and what you asked for this month](screenshots/costs.png)
+![What the AI has cost, for the Coffee journey: about 10 cents so far, its most expensive topics, by model, and what you asked for this month](screenshots/costs.png)
 
 **Costs**, in the Menu on every page (`/costs`), shows what the AI has cost: what you asked for, and for an admin every
 journey, today, this month and in all, model by model. On a map, **Costs of this journey** in the Journey menu shows its
-owner what it has cost so far, its dearest topics and each model's share. With a
+owner what it has cost so far, its most expensive topics and each model's share. With a
 [daily cap](#a-daily-cap), today shows against it, such as "$0.4200 of $1.00". Once a cap is reached, Costs and every open
 topic say whose it is and when writing starts again, by the reader's own clock.
 
@@ -162,6 +162,6 @@ Chat's reply), `chatTopic` (naming a topic, or a new journey's Start, from words
 a Bridge to a Loose topic, counted at the stone it starts from, or at the Start when it found none) or `tieTogether` (a
 Section on the links that merging two Concepts brought). It is empty for calls recorded without one. Calls made before 15 December 2026 to name a topic from a Chat are counted as `chat`.
 
-In the web app, the journey's Costs can show `kinds` beside its dearest topics and its models, one line for each,
+In the web app, the journey's Costs can show `kinds` beside its most expensive topics and its models, one line for each,
 in words: Explore, Tell me more, More topics, Questions, Topics of their own, Highlights, Writing afresh, Pictures,
 Chat replies, Topics named from a Chat, Bridges and Tying merged topics together.
