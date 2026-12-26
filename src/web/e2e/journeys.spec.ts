@@ -481,10 +481,10 @@ test("highlighted words become a topic, and Escape lets go of them", async ({
     "fixed list",
   ]);
   await page.screenshot({ path: test.info().outputPath("marked.png") });
-  // Pressing on marked words can still select them.
-  const marked = (await card(page)
-    .getByRole("link", { name: "fixed list" })
-    .boundingBox())!;
+  // Pressing on marked words can still select them. A wide name can wrap the text so that they start below what shows.
+  const link = card(page).getByRole("link", { name: "fixed list" });
+  await link.evaluate((e) => e.scrollIntoView({ block: "center" }));
+  const marked = (await link.boundingBox())!;
   await page.mouse.move(marked.x + 2, marked.y + marked.height / 2);
   await page.mouse.down();
   await page.mouse.move(
@@ -628,7 +628,7 @@ test("a journey is exported as one JSON file, with its text and the passages it 
   const file = JSON.parse(await readFile(await download.path(), "utf8"));
   expect(file).toMatchObject({
     format: "lapillos-journey",
-    version: 36,
+    version: 37,
     journey: {
       id: journeyId,
       name: root,

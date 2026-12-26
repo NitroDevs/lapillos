@@ -10,6 +10,7 @@ import {
   journeyAssets,
   onLockedOut,
   LostTouchError,
+  nameOwners,
   onDatabaseHeld,
   onSignInExpired,
   OutOfQuotaError,
@@ -303,4 +304,23 @@ test("a refused Asset write reports the lock once and keeps the server message",
   } finally {
     stop();
   }
+});
+
+test("a name leads to the explored Concept that has it, or the one it was merged into", () => {
+  const concept = (id, name, status, mergedNames) => ({
+    id,
+    name,
+    status,
+    mergedNames,
+  });
+  const ownerOf = nameOwners([
+    concept("kept", "Big", "Unexplored", ["Big (1988 film)", "Splash"]),
+    concept("splash", "Splash", "Reading"),
+    concept("left", "Big (1988 film)", "Unexplored"),
+    concept("plain", "Zoltar", "Unexplored"),
+  ]);
+  assert.equal(ownerOf(" big (1988 Film)").id, "kept");
+  assert.equal(ownerOf("Big").id, "kept");
+  assert.equal(ownerOf("Splash").id, "splash");
+  assert.equal(ownerOf("Zoltar"), undefined);
 });

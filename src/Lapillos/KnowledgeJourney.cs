@@ -402,15 +402,15 @@ public partial class KnowledgeJourney
             return topic;
         }
 
-        if (FindOnMap(topic.Name) is not { } existing)
+        if (FindOnMap(topic.Name) is not { } existing || existing == topic)
         {
             return topic;
         }
 
-        // A stone on a Bridge stays, since taking it away would cut off the stones after it. The reader is led to the
-        // Concept already explored by its name instead, and the stone stays Unexplored, as the map can't hold two explored
-        // Concepts of one name.
-        if (topic.BridgeId is not null)
+        // A stone on a Bridge stays, since taking it away would cut off the stones after it, and so does any other topic
+        // that something grew from, that others were merged into, or that has pages of its own. The reader is led to the Concept that has its name
+        // instead, and it stays Unexplored, as the map can't hold two explored Concepts of one name.
+        if (topic.BridgeId is not null || topic.MergedNames.Count > 0 || topic.Pages.Count > 0 || ChildrenOf(topic).Any())
         {
             return existing;
         }
@@ -428,6 +428,7 @@ public partial class KnowledgeJourney
                 highlight.Topic = existing;
             }
         }
+        MoveLinks(topic, existing);
         Concepts.Remove(topic);
         Link(parent, "also leads to", existing, now);
         UpdatedAt = now;
@@ -771,9 +772,20 @@ public partial class KnowledgeJourney
     /// <summary>The Concept on the map by this name, of any status, for an agent that would add another.</summary>
     public Concept? Named(string name) => Concepts.FirstOrDefault(c => c.NameKey == Concept.KeyOf(name));
 
-    /// <summary>The Concept already explored or skipped by this name.</summary>
-    public Concept? FindOnMap(string name) =>
-        Concepts.FirstOrDefault(c => c.Status != ExplorationStatus.Unexplored && c.NameKey == Concept.KeyOf(name));
+    /// <summary>
+    /// The Concept already explored or skipped by this name, or else the one that a Concept of this name was merged into, so
+    /// that a topic merged away doesn't come back beside it. Other names don't count: the model gives those, and one may
+    /// mean something else here.
+    /// </summary>
+    /// <remarks>
+    /// One that others were merged into may be Unexplored, in a journey imported from a file without its personal text.
+    /// </remarks>
+    public Concept? FindOnMap(string name)
+    {
+        string key = Concept.KeyOf(name);
+        return Concepts.Find(c => c.Status != ExplorationStatus.Unexplored && c.NameKey == key)
+            ?? Concepts.Find(c => c.HoldsNames && c.Keys.Contains(key));
+    }
 
     /// <summary>Names from the root down to the parent.</summary>
     private static IEnumerable<string> PathTo(Concept concept)
@@ -849,6 +861,18 @@ public class Concept(string name, string why, DateTime suggestedAt)
     /// its summary. Search finds the Concept by them too.
     /// </summary>
     public List<string> OtherNames { get; init; } = [];
+    /// <summary>
+    /// The names of the Concepts merged into it, the latest first. A topic by one of them is this one
+    /// (<see cref="KnowledgeJourney.FindOnMap"/>), which another name doesn't say.
+    /// </summary>
+    public List<string> MergedNames { get; init; } = [];
+    /// <summary>What a name's <see cref="KeyOf"/> may be to mean this Concept: its own, or one merged into it.</summary>
+    public IEnumerable<string> Keys => MergedNames.Select(KeyOf).Prepend(NameKey);
+    /// <summary>
+    /// Whether its <see cref="Keys"/> mean it and no other Concept: it is explored, or others were merged into it. A mere
+    /// suggestion shares its name with any other.
+    /// </summary>
+    public bool HoldsNames => ExploredAt is not null || MergedNames.Count > 0;
     /// <summary>
     /// The reader who thought of it, for a Concept that is <see cref="IsReaders">the reader's</see>. Empty when nothing
     /// named them, or when the AI suggested it.

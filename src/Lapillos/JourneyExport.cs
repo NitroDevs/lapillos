@@ -108,6 +108,7 @@ public sealed record JourneyExport(
     /// <param name="HopLabel">How the Concept above it leads to it, on a Bridge. Not before version 26.</param>
     /// <param name="LooseTopicId">The Loose topic it is, at the end of its Bridge. Not before version 26.</param>
     /// <param name="Pages">Web pages readers added to it. Left out without personal text. Not before version 36.</param>
+    /// <param name="MergedNames">The names of the Concepts merged into it, the latest first. Not before version 37.</param>
     public record ConceptPart(
         string Id, string Name, string Why, string? ParentId, ConceptOrigin Origin, int Side, int Tone, ExplorationStatus Status, string Summary,
         DateTime SuggestedAt, DateTime? ExploredAt, DateTime? OpenedAt, IReadOnlyList<SectionPart> Sections, string? Reader = null,
@@ -115,7 +116,8 @@ public sealed record JourneyExport(
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BridgeId = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? HopLabel = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LooseTopicId = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LinkedPagePart>? Pages = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LinkedPagePart>? Pages = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? MergedNames = null);
 
     /// <summary>A web page a reader added to a Concept, for what is written there to draw on. Not before version 36.</summary>
     /// <param name="Url">Its address, over https.</param>
@@ -462,7 +464,8 @@ public sealed record JourneyExport(
                 c.HopLabel,
                 c.LooseTopicId is { } looseId ? $"t{looseId:N}" : null,
                 !personalText || c.Pages.Count == 0 ? null
-                    : [.. c.Pages.OrderBy(p => p.Id).Select(p => new LinkedPagePart(p.Url, p.Title, p.Reader, p.AddedAt))]))],
+                    : [.. c.Pages.OrderBy(p => p.Id).Select(p => new LinkedPagePart(p.Url, p.Title, p.Reader, p.AddedAt))],
+                c.MergedNames.Count == 0 ? null : c.MergedNames))],
             [.. journey.CrossLinks.Select(l => new CrossLinkPart(
                 $"l{l.Id}", View.Id(l.From), View.Id(l.To), l.Label, $"{l.From.Name} {l.Label} {l.To.Name}", l.CreatedAt))],
             forRepository ? [] : [.. journey.Visits.Where(v => v.PersonId == whose).OrderBy(v => v.Id).Select(v => new VisitPart(View.Id(v.Concept), v.At))],

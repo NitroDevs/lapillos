@@ -201,7 +201,8 @@ public class Spending(IServiceScopeFactory scopes, ModelPrices prices, TimeProvi
     /// <summary>Records calls made for a reader's request at a Concept, or for a Retry when it names none.</summary>
     /// <param name="personId">The Person who asked.</param>
     public async Task RecordAsync(
-        IEnumerable<ModelUsage> calls, Guid? personId, Guid? journeyId = null, int? conceptId = null, RequestKind? kind = null)
+        IEnumerable<ModelUsage> calls, Guid? personId, Guid? journeyId = null, int? conceptId = null, RequestKind? kind = null,
+        Func<int, int?>? mergedInto = null)
     {
         var at = time.GetUtcNow().UtcDateTime;
         List<ModelCall> rows = [.. calls.Select(u => new ModelCall(
@@ -218,6 +219,11 @@ public class Spending(IServiceScopeFactory scopes, ModelPrices prices, TimeProvi
         try
         {
             await SaveAsync(rows);
+        }
+        catch (DbUpdateException) when (conceptId is { } gone && mergedInto?.Invoke(gone) is { } into)
+        {
+            // It was merged away as this was saved. Each merge leads on to a Concept that is still there or was merged in turn.
+            await RecordAsync(calls, personId, journeyId, into, kind, mergedInto);
         }
         catch (DbUpdateException)
         {

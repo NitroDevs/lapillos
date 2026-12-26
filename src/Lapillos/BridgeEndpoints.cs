@@ -217,7 +217,7 @@ public static class BridgeEndpoints
     {
         BridgeRefusal.AlreadyOnMap => Results.Json(
             new AlreadyOnMapProblem(BridgeCodes.AlreadyOnMap,
-                $"{name ?? "This topic"} is explored on the map already.", View.Id(conceptId ?? 0)),
+                $"{name ?? "This topic"} is on the map already.", View.Id(conceptId ?? 0)),
             JourneyEndpoints.Json, statusCode: StatusCodes.Status409Conflict),
         BridgeRefusal.TrayFull => SignIn.Problem(StatusCodes.Status409Conflict, BridgeCodes.TrayFull,
             $"The tray holds {LooseTopic.TrayLimit} loose topics already. Bridge or remove one first."),
