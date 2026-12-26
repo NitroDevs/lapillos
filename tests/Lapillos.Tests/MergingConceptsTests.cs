@@ -388,6 +388,44 @@ public sealed class MergingConceptsTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task What_is_kept_at_a_leftover_suggestion_moves_to_the_Concept_it_leads_to()
+    {
+        app = await RunningApp.StartAsync();
+        var (journey, started) = (Hanks(), Hanks());
+        var (hanks, big) = (journey.Root, Named(journey, "Big"));
+        var splash = Explored(journey, hanks, "Splash", 4);
+        journey.Connect(splash, "A film.", [], [new("Big", "w")], Now);
+        var (film, again) = (Named(journey, "Big (1988 film)"), journey.Concepts.Last(c => c.Name == "Big"));
+        journey.LinkByAgent(again, "is told in", film, Now);
+        var asset = Diagram(journey, "Plot", [again]);
+        await SaveAsync(journey, started);
+        await UseAsync(async db =>
+        {
+            db.JourneyLinks.Add(new JourneyLink
+            {
+                FromJourneyId = journey.Id,
+                FromConceptId = again.Id,
+                ToJourneyId = started.Id,
+                PersonId = People.Owner,
+                At = Now,
+            });
+            await db.SaveChangesAsync();
+        });
+
+        await app.Services.GetRequiredService<JourneyWriter>().AskAsync(journey.Id, People.Owner, again.Id, RequestKind.Explore);
+
+        await UseAsync(async db =>
+        {
+            Assert.False(await db.Set<Concept>().AnyAsync(c => c.Id == again.Id));
+            Assert.Equal(big.Id, (await db.JourneyLinks.SingleAsync()).FromConceptId);
+            Assert.Equal(big.Id, await db.Assets.Where(a => a.Id == asset.Id).SelectMany(a => a.Associations).Select(a => a.Concept.Id).SingleAsync());
+            var links = await db.Set<CrossLink>().Select(l => new { l.Label, From = l.From.Id, To = l.To.Id }).ToListAsync();
+            Assert.Contains(links, l => l is { Label: "is told in" } && l.From == big.Id && l.To == film.Id);
+            Assert.Contains(links, l => l is { Label: "also leads to" } && l.From == splash.Id && l.To == big.Id);
+        });
+    }
+
+    [Fact]
     public void Bridges_from_and_to_the_other_are_the_kept_ones()
     {
         var journey = Hanks();

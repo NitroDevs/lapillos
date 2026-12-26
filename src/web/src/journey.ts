@@ -377,11 +377,17 @@ export function useJourney(
                   },
                 ]),
               );
+              // Its own Cross-links lead to the existing Concept too. The server leaves out one that says nothing new,
+              // which the next look at the journey does here.
+              const led = (end: string) => (end === id ? existingId : end);
+              const moved = j.crossLinks
+                .map((l) => ({ ...l, from: led(l.from), to: led(l.to) }))
+                .filter((l) => l.from !== l.to);
               return {
                 ...j,
                 concepts,
                 crossLinks: withCrossLinks(
-                  j.crossLinks,
+                  moved,
                   event.crossLink ? [event.crossLink] : [],
                 ),
               };

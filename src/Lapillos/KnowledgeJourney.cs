@@ -408,9 +408,9 @@ public partial class KnowledgeJourney
         }
 
         // A stone on a Bridge stays, since taking it away would cut off the stones after it, and so does any other topic
-        // that something grew from, or that others were merged into. The reader is led to the Concept that has its name
+        // that something grew from, that others were merged into, or that has pages of its own. The reader is led to the Concept that has its name
         // instead, and it stays Unexplored, as the map can't hold two explored Concepts of one name.
-        if (topic.BridgeId is not null || topic.MergedNames.Count > 0 || ChildrenOf(topic).Any())
+        if (topic.BridgeId is not null || topic.MergedNames.Count > 0 || topic.Pages.Count > 0 || ChildrenOf(topic).Any())
         {
             return existing;
         }
@@ -428,6 +428,7 @@ public partial class KnowledgeJourney
                 highlight.Topic = existing;
             }
         }
+        MoveLinks(topic, existing);
         Concepts.Remove(topic);
         Link(parent, "also leads to", existing, now);
         UpdatedAt = now;

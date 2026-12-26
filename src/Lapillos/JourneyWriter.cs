@@ -403,7 +403,7 @@ public partial class JourneyWriter(
 
     /// <summary>A Person opens a Concept of a journey they may read: their own Visit, and their own place to pick up.</summary>
     public Task<bool> OpenAsync(Guid journeyId, Guid personId, int conceptId) =>
-        ChangeAsync(journeyId, personId, conceptId, (journey, concept) => journey.Open(concept, personId, DateTime.UtcNow), JourneyAccess.Read);
+        ChangeAsync(journeyId, personId, conceptId, (journey, concept) => journey.Open(concept, personId, DateTime.UtcNow), need: JourneyAccess.Read);
 
     /// <summary>Whether the Section at this position has already been made into a topic of its own.</summary>
     public async Task<bool> HasTopicAsync(Guid journeyId, Guid personId, int conceptId, int section)
@@ -522,13 +522,13 @@ public partial class JourneyWriter(
 
             if (kind == RequestKind.Explore)
             {
-                int linksBefore = journey.CrossLinks.Count;
+                var linksBefore = journey.CrossLinks.ToHashSet();
                 var shown = journey.Resolve(concept, DateTime.UtcNow);
                 if (shown != concept)
                 {
                     existing = shown;
                     stays = journey.Concepts.Contains(concept);
-                    link = journey.CrossLinks.Skip(linksBefore).SingleOrDefault();
+                    link = journey.CrossLinks.Find(l => !linksBefore.Contains(l));
                     return;
                 }
             }
@@ -545,7 +545,9 @@ public partial class JourneyWriter(
             request = journey.RequestFor(concept, kind, question, part, highlight, chosen) with { Merge = merge };
             before = BeforeOf(concept, request);
             far = FarOf(journey, concept, request);
-        });
+        },
+        // What the database keeps at a topic that goes, such as an Asset or a journey started from it, goes with it otherwise.
+        db => existing is null || stays ? Task.CompletedTask : MoveKeptAsync(db, conceptId, existing.Id));
 
         if (request is not null && grant is not null)
         {
@@ -1100,7 +1102,8 @@ public partial class JourneyWriter(
 
     /// <param name="need">What the Person must be allowed to do with the journey: to change it, unless said otherwise.</param>
     private async Task<bool> ChangeAsync(
-        Guid journeyId, Guid personId, int conceptId, Action<KnowledgeJourney, Concept> change, JourneyAccess need = JourneyAccess.Edit)
+        Guid journeyId, Guid personId, int conceptId, Action<KnowledgeJourney, Concept> change,
+        Func<LapillosDb, Task>? beforeSaving = null, JourneyAccess need = JourneyAccess.Edit)
     {
         await changing.WaitAsync();
         try
@@ -1115,6 +1118,11 @@ public partial class JourneyWriter(
 
             await using var transaction = await db.Database.BeginTransactionAsync();
             change(journey, concept);
+            if (beforeSaving is not null)
+            {
+                await beforeSaving(db);
+            }
+
             await db.SaveChangesAsync();
             await db.IndexAsync(concept);
             await transaction.CommitAsync();
