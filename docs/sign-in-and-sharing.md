@@ -92,7 +92,7 @@ What the routes do, for the web app:
   every call the signed-in Person asked for, in any journey, and the checks of a provider out of credit they asked
   for. Anyone signed in, in every mode.
 - `GET /api/admin/costs` answers what `GET /api/costs` did, `{ total, thisMonth, models }`, and `people`: `{ id, name,
-  removed, total, thisMonth }` for each Person who has asked for anything, removed People included, the dearest this
+  removed, total, thisMonth }` for each Person who has asked for anything, removed People included, the most expensive this
   month first. Admins only.
 - `GET /api/admin/people` gives each Person `costThisMonth`, a cost as above, all zero for someone who hasn't asked for
   anything this month.

@@ -143,7 +143,7 @@ out of credit, "Check again", is counted for the app and the admin who asked, bu
 
 Each cost has `cost` in US dollars, `inputTokens`, `outputTokens`, `calls` and `unpriced`, the calls whose model had
 no price. Deleting a journey keeps what it cost in the app's totals. Each of `people` is `{ id, name, removed, total,
-thisMonth, today }`, for each Person who has asked for anything, removed People included, the dearest this month first.
+thisMonth, today }`, for each Person who has asked for anything, removed People included, the most expensive this month first.
 `GET /api/admin/people` gives each Person's `costThisMonth` too.
 
 `timeZone` is the IANA name of the time zone whose midnight `today` started at: `UTC`, unless
@@ -156,7 +156,7 @@ thisMonth, today }`, for each Person who has asked for anything, removed People 
 null when not set, with `reached` true once the app's is. `resetsAt` is the next midnight in
 `timeZone`, as a moment in UTC.
 
-Each of `kinds` is `{ kind, cost }`, the dearest first. `kind` is what was asked for: `explore`, `tellMeMore`,
+Each of `kinds` is `{ kind, cost }`, the most expensive first. `kind` is what was asked for: `explore`, `tellMeMore`,
 `moreTopics`, `question`, `ownTopic`, `highlight`, `refresh`, `picture` (naming the Start from a picture), `chat` (a
 Chat's reply), `chatTopic` (naming a topic, or a new journey's Start, from words in a Chat's reply) `bridge` (planning
 a Bridge to a Loose topic, counted at the stone it starts from, or at the Start when it found none) or `tieTogether` (a
