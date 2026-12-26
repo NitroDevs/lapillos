@@ -283,6 +283,30 @@ public static partial class JourneyImport
             }
         }
 
+        // A name leads to one Concept: the explored one that has it, or the one that a Concept of that name was merged into.
+        var exploredNames = file.Concepts.Where(p => p.Status == ExplorationStatus.Reading && concepts.ContainsKey(p.Id))
+            .Select(p => concepts[p.Id]).DistinctBy(c => c.NameKey).ToDictionary(c => c.NameKey, StringComparer.Ordinal);
+        var mergedNames = new Dictionary<string, Concept>(StringComparer.Ordinal);
+        for (int index = 0; index < file.Concepts.Count; index++)
+        {
+            var part = file.Concepts[index];
+            if (!concepts.TryGetValue(part.Id, out var concept) || failed.Contains(part.Id))
+            {
+                continue;
+            }
+
+            Collect(problems, $"$.concepts[{index}].mergedNames", () =>
+            {
+                foreach (string name in concept.MergedNames)
+                {
+                    string key = Concept.KeyOf(name);
+                    Require((!exploredNames.TryGetValue(key, out var other) || other == concept)
+                        && (mergedNames.TryAdd(key, concept) || mergedNames[key] == concept),
+                        $"\"{name}\" was merged into \"{concept.Name}\" in the file, and is another Concept's name too.");
+                }
+            });
+        }
+
         // Sections next, as they lead to Concepts anywhere on the map.
         var sections = new Dictionary<int, Section?>();
         for (int index = 0; index < file.Concepts.Count; index++)
@@ -729,8 +753,8 @@ public static partial class JourneyImport
             OpenedAt = part.OpenedAt is { } opened ? Utc(opened) : null,
             AnchorSourceId = AnchorOf(part.Anchor, name)?.SourceId,
             AnchorKey = part.Anchor?.ItemKey,
-            OtherNames = NamesOf(part.OtherNames, name, "other", MapLimits.OtherNames),
-            MergedNames = NamesOf(part.MergedNames, name, "merged", MapLimits.MergedNames),
+            OtherNames = NamesOf(part.OtherNames, name, "other", MapLimits.OtherNames, MapLimits.Name),
+            MergedNames = NamesOf(part.MergedNames, name, "merged", MapLimits.MergedNames, MapLimits.StartName),
         };
         concept.Pages.AddRange(PagesOf(part, name));
         concepts[part.Id] = concept;
@@ -1029,10 +1053,10 @@ public static partial class JourneyImport
         return Text(value, max, what, required);
     }
 
-    private static List<string> NamesOf(IReadOnlyList<string>? names, string name, string which, int most)
+    private static List<string> NamesOf(IReadOnlyList<string>? names, string name, string which, int most, int longest)
     {
         Require((names?.Count ?? 0) <= most, $"The Concept \"{name}\" has more than {most} {which} names.");
-        return [.. (names ?? []).Select(n => Line(n ?? "", MapLimits.Name, $"Another name of \"{name}\"", required: true))];
+        return [.. (names ?? []).Select(n => Line(n ?? "", longest, $"Another name of \"{name}\"", required: true))];
     }
 
     private static string? Optional(string? value, int max, string what) => value is null ? null : Text(value, max, what);

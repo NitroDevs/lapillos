@@ -398,6 +398,8 @@ public static class JourneyEndpoints
             "A section of the topic that would go is too long to be headed by its name."),
         MergeRefusal.TooManyPages => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.MergeTooMuch,
             $"Together these topics have more than {LinkedPage.Most} pages, the most one may have. Remove some first."),
+        MergeRefusal.TooManyNames => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.MergeTooMuch,
+            $"More than {MapLimits.MergedNames} topics would have been merged into this one, the most it may remember."),
         _ => Results.NotFound(),
     };
 

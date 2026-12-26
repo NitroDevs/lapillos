@@ -144,6 +144,166 @@ public sealed class MergingConceptsTests : IAsyncDisposable
     }
 
     [Fact]
+    public void A_merged_name_leads_to_one_Concept_only()
+    {
+        var journey = Hanks();
+        var (hanks, big, film) = (journey.Root, Named(journey, "Big"), Named(journey, "Big (1988 film)"));
+        var splash = Explored(journey, hanks, "Splash", 4);
+        journey.Connect(splash, "A film.", [], [new("Big (1988 film)", "w"), new("Big", "w")], Now);
+        var (again, spare) = (journey.Concepts.Last(c => c.Name == film.Name), journey.Concepts.Last(c => c.Name == "Big"));
+        Forget(journey, journey.Merge(big, film, Now));
+
+        // Kept, the suggestion would bring the merged topic back.
+        Assert.Equal(MergeRefusal.NameTaken, journey.WhyNotMerge(again, splash));
+        Assert.Null(journey.WhyNotMerge(again, big));
+
+        // Merged into a third, suggestions by names that already mean another leave them that one's.
+        Forget(journey, journey.Merge(splash, spare, Now));
+        Assert.Empty(splash.MergedNames);
+        Assert.Equal(big, journey.FindOnMap("Big"));
+        if (journey.Concepts.Contains(again))
+        {
+            Forget(journey, journey.Merge(splash, again, Now));
+        }
+
+        Assert.Empty(splash.MergedNames);
+        Assert.Equal(big, journey.FindOnMap(film.Name));
+    }
+
+    [Fact]
+    public void A_long_Starts_name_is_remembered_and_no_name_is_ever_forgotten()
+    {
+        string name = $"Why {new string('a', 150)}";
+        var journey = KnowledgeJourney.Start(name, People.Owner, Now);
+        journey.AddSection(journey.Root, "Because.", "fake", Now);
+        var kept = Explored(journey, journey.Root, "Big", 1);
+        Forget(journey, journey.Merge(kept, journey.Root, Now));
+        Assert.Equal(kept, journey.FindOnMap(name));
+        Assert.Empty(kept.OtherNames);
+
+        for (int i = 1; i < MapLimits.MergedNames; i++)
+        {
+            Forget(journey, journey.Merge(kept, Explored(journey, kept, $"Topic {i}", i + 1), Now));
+        }
+
+        var last = Explored(journey, kept, "One too many", 80);
+        Assert.Equal(MergeRefusal.TooManyNames, journey.WhyNotMerge(kept, last));
+        Assert.Equal(kept, journey.FindOnMap(name));
+    }
+
+    [Fact]
+    public async Task An_agent_is_led_to_the_kept_one_and_cannot_take_a_merged_name()
+    {
+        app = await RunningApp.StartAsync();
+        var journey = Hanks();
+        var (big, film) = (Named(journey, "Big"), Named(journey, "Big (1988 film)"));
+        var splash = Explored(journey, journey.Root, "Splash", 4);
+        journey.Connect(splash, "A film.", [], [new(film.Name, "w")], Now);
+        await SaveAsync(journey);
+        var writer = app.Services.GetRequiredService<JourneyWriter>();
+        Assert.Null((await writer.MergeConceptsAsync(journey.Id, People.Owner, big.Id, film.Id)).Refused);
+
+        var added = await writer.AddConceptByAgentAsync(journey.Id, People.Owner, journey.Root.Id, film.Name, "w", null, null);
+        Assert.Equal((AgentChange.AlreadyThere, big.Id), (added.Change, added.Existing?.Id));
+        var renamed = await writer.ReviseConceptByAgentAsync(journey.Id, People.Owner, splash.Id, film.Name, null, null);
+        Assert.Equal((AgentChange.AlreadyThere, big.Id), (renamed.Change, renamed.Existing?.Id));
+    }
+
+    [Fact]
+    public async Task While_a_suggestion_by_the_others_name_is_being_explored_they_are_not_merged()
+    {
+        app = await RunningApp.StartAsync();
+        var journey = Hanks();
+        journey.Connect(journey.Root, "An actor.", [], [new("Zoltar", "w")], Now);
+        journey.Connect(Named(journey, "Big"), "A film.", [], [new("Zoltar", "w")], Now);
+        var zoltars = journey.Concepts.Where(c => c.Name == "Zoltar").ToList();
+        await SaveAsync(journey);
+        var gate = new TaskCompletionSource();
+        var model = new Listening { Gate = gate.Task };
+        var writer = new JourneyWriter(
+            app.Services.GetRequiredService<IServiceScopeFactory>(), new ConceptGenerator(model, new SourceRegistry([])), model,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<JourneyWriter>.Instance);
+        var film = Named(journey, "Big (1988 film)");
+        var writing = await writer.AskAsync(journey.Id, People.Owner, zoltars[1].Id, RequestKind.Explore);
+
+        Assert.Equal(MergeRefusal.Busy, (await writer.MergeConceptsAsync(journey.Id, People.Owner, film.Id, zoltars[0].Id)).Refused);
+        gate.SetResult();
+        await writing.Events!.ReadAllAsync().ToListAsync();
+        Assert.Null((await writer.MergeConceptsAsync(journey.Id, People.Owner, film.Id, zoltars[0].Id)).Refused);
+        await UseAsync(async db => Assert.Empty((await db.Set<Concept>().SingleAsync(c => c.Id == film.Id)).MergedNames));
+    }
+
+    [Fact]
+    public async Task A_cost_saved_as_its_Concept_is_merged_away_counts_at_the_kept_one()
+    {
+        app = await RunningApp.StartAsync();
+        var journey = Hanks();
+        await SaveAsync(journey);
+        var (big, film) = (Named(journey, "Big"), Named(journey, "Big (1988 film)"));
+        var writer = app.Services.GetRequiredService<JourneyWriter>();
+        Assert.Null((await writer.MergeConceptsAsync(journey.Id, People.Owner, big.Id, film.Id)).Refused);
+
+        // Where it was to count was looked up before the merge.
+        await app.Services.GetRequiredService<Spending>().RecordAsync(
+            [new ModelUsage("Scripted", "m", 10, 10)], People.Owner, journey.Id, film.Id, RequestKind.Chat, writer.MergedInto);
+
+        await UseAsync(async db =>
+        {
+            var call = await db.ModelCalls.SingleAsync();
+            Assert.Equal((journey.Id, big.Id), (call.JourneyId, call.ConceptId));
+        });
+    }
+
+    [Fact]
+    public async Task A_file_keeps_merged_names_of_a_Concept_without_its_text_and_cannot_give_one_name_to_two()
+    {
+        app = await RunningApp.StartAsync();
+        var journey = Hanks();
+        var (big, film) = (Named(journey, "Big"), Named(journey, "Big (1988 film)"));
+        var splash = Explored(journey, journey.Root, "Splash", 4);
+        journey.Connect(splash, "A film.", [], [new(film.Name, "w")], Now);
+        await SaveAsync(journey);
+        var writer = app.Services.GetRequiredService<JourneyWriter>();
+        Assert.Null((await writer.MergeConceptsAsync(journey.Id, People.Owner, big.Id, film.Id)).Refused);
+        await UseAsync(db => db.Set<Section>().Where(s => EF.Property<int?>(s, "ConceptId") == big.Id)
+            .ExecuteUpdateAsync(set => set.SetProperty(s => s.Visibility, Visibility.Personal)));
+        string file = await app.Client.GetStringAsync($"/api/journeys/{journey.Id}/export?personalText=false");
+
+        var imported = await ImportAsync(file);
+        Assert.True(imported.StatusCode == HttpStatusCode.OK, await imported.Content.ReadAsStringAsync());
+        var id = (await imported.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var copy = (await writer.FindAsync(id, People.Owner))!;
+        var kept = Named(copy, "Big");
+        Assert.Equal(ExplorationStatus.Unexplored, kept.Status);
+        Assert.Equal(kept, copy.Resolve(Named(copy, film.Name), Now));
+
+        var node = System.Text.Json.Nodes.JsonNode.Parse(file)!;
+        var other = node["concepts"]!.AsArray().Single(c => (string?)c!["name"] == "Splash")!;
+        foreach (string taken in new[] { film.Name, "Tom Hanks" })
+        {
+            other["mergedNames"] = new System.Text.Json.Nodes.JsonArray(taken);
+            var refused = await ImportAsync(node.ToJsonString());
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.Contains("another Concept", await refused.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        }
+
+        async Task<HttpResponseMessage> ImportAsync(string json)
+        {
+            using var body = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+            return await app.Client.PostAsync("/api/journeys/import", body);
+        }
+    }
+
+    /// <summary>Takes the Concepts that went off the map, as saving a merge does.</summary>
+    private static void Forget(KnowledgeJourney journey, Merged done)
+    {
+        foreach (var (gone, _) in done.Folded)
+        {
+            journey.Concepts.Remove(gone);
+        }
+    }
+
+    [Fact]
     public async Task A_journey_started_as_its_Concept_is_merged_away_is_linked_to_the_kept_one()
     {
         app = await RunningApp.StartAsync();

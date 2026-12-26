@@ -402,7 +402,7 @@ public partial class KnowledgeJourney
             return topic;
         }
 
-        if (FindOnMap(topic.Name) is not { } existing)
+        if (FindOnMap(topic.Name) is not { } existing || existing == topic)
         {
             return topic;
         }
@@ -428,6 +428,8 @@ public partial class KnowledgeJourney
                 highlight.Topic = existing;
             }
         }
+        // What was merged into it, in a journey imported without its text, is the existing one's now.
+        existing.MergedNames.AddRange(topic.MergedNames.Where(n => !existing.Keys.Contains(Concept.KeyOf(n))).ToList());
         Concepts.Remove(topic);
         Link(parent, "also leads to", existing, now);
         UpdatedAt = now;
@@ -776,11 +778,14 @@ public partial class KnowledgeJourney
     /// that a topic merged away doesn't come back beside it. Other names don't count: the model gives those, and one may
     /// mean something else here.
     /// </summary>
+    /// <remarks>
+    /// One that others were merged into may be Unexplored, in a journey imported from a file without its personal text.
+    /// </remarks>
     public Concept? FindOnMap(string name)
     {
         string key = Concept.KeyOf(name);
-        var onMap = Concepts.Where(c => c.Status != ExplorationStatus.Unexplored).ToList();
-        return onMap.Find(c => c.NameKey == key) ?? onMap.Find(c => c.Keys.Contains(key));
+        return Concepts.Find(c => c.Status != ExplorationStatus.Unexplored && c.NameKey == key)
+            ?? Concepts.Find(c => c.MergedNames.Exists(n => Concept.KeyOf(n) == key));
     }
 
     /// <summary>Names from the root down to the parent.</summary>

@@ -31,7 +31,9 @@ and choose which stays.
 - **A merged name is remembered, apart from the other names.** A topic by the merged one's name could still be suggested
   elsewhere, and exploring it brought the topic back. The kept one now keeps the names merged into it, and the map takes
   a topic by one of them for the kept one, as it does its own name. This came after the first release with merging, as
-  data version 37. Concepts merged before it aren't known so: their names can't be told from the model's.
+  data version 37. Concepts merged before it aren't known so: their names can't be told from the model's. A name leads to
+  one Concept only. One that a third Concept already has stays that one's, an import refuses a file that says otherwise,
+  and a merge that would leave more than 50 names to remember is refused rather than forgetting one.
 - **Merging itself needed no new data version.** It moves rows between Concepts. Two things that held until now no
   longer do, and what relied on them was changed: a Concept can be older than the one it grows from, so exports and public
   links put parents first, and a Replay never shows a Concept before its parent.

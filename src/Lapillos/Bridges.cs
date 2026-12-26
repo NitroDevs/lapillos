@@ -72,7 +72,7 @@ public partial class KnowledgeJourney
     public Concept? StoneOf(LooseTopic loose) => Concepts.Find(c => c.LooseTopicId == loose.Id);
 
     /// <summary>The explored Concept of this name, or nothing.</summary>
-    public Concept? FindExplored(string name) => FindOnMap(name);
+    public Concept? FindExplored(string name) => FindOnMap(name) is { ExploredAt: not null } explored ? explored : null;
 
     /// <summary>Puts a topic in the tray, already checked to fit <see cref="MapLimits"/>.</summary>
     /// <param name="reader">Who named it.</param>

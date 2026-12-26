@@ -26,6 +26,8 @@ public enum MergeRefusal
     TooLong,
     /// <summary>Together they have more Linked pages than a Concept may.</summary>
     TooManyPages,
+    /// <summary>The kept one would have more names of Concepts merged into it than it may remember.</summary>
+    TooManyNames,
 }
 
 /// <summary>What merging changed on the map.</summary>
@@ -67,9 +69,14 @@ public partial class KnowledgeJourney
             return MergeRefusal.NothingWritten;
         }
 
-        if (kept.ExploredAt is null && Concepts.Exists(c => c != merged && c.ExploredAt is not null && c.NameKey == kept.NameKey))
+        if (kept.ExploredAt is null && FindOnMap(kept.Name) is { } taken && taken != kept && taken != merged)
         {
             return MergeRefusal.NameTaken;
+        }
+
+        if (MergedNamesOf(kept, merged).Count > MapLimits.MergedNames)
+        {
+            return MergeRefusal.TooManyNames;
         }
 
         if (merged.BridgeId is not null || merged.LooseTopicId is not null || (kept.BridgeId is not null && IsAbove(merged, kept)))
@@ -203,23 +210,31 @@ public partial class KnowledgeJourney
     /// The merged Concept's name is another name of the kept one, so that search still finds it by either, and is
     /// remembered as merged, so that a topic by that name leads to the kept one.
     /// </summary>
-    private static void TakeNamesOf(Concept merged, Concept kept)
+    private void TakeNamesOf(Concept merged, Concept kept)
     {
-        Replace(kept.OtherNames, merged.OtherNames, MapLimits.OtherNames);
-        Replace(kept.MergedNames, merged.MergedNames, MapLimits.MergedNames);
-
-        void Replace(List<string> names, List<string> others, int most)
-        {
-            List<string> all =
-            [
-                .. new[] { merged.Name }.Concat(names).Concat(others)
-                    .Where(n => MapLimits.Fits(n, MapLimits.Name) && Concept.KeyOf(n) != kept.NameKey)
-                    .DistinctBy(Concept.KeyOf).Take(most),
-            ];
-            names.Clear();
-            names.AddRange(all);
-        }
+        var remembered = MergedNamesOf(kept, merged);
+        List<string> others = [.. NamesWithout(kept, [merged.Name, .. kept.OtherNames, .. merged.OtherNames], MapLimits.Name).Take(MapLimits.OtherNames)];
+        kept.MergedNames.Clear();
+        kept.MergedNames.AddRange(remembered);
+        kept.OtherNames.Clear();
+        kept.OtherNames.AddRange(others);
     }
+
+    /// <summary>
+    /// The names the kept Concept remembers as merged into it once the other is. One that already means a third Concept,
+    /// as when a suggestion by an explored Concept's name is merged elsewhere, stays that one's.
+    /// </summary>
+    private List<string> MergedNamesOf(Concept kept, Concept merged)
+    {
+        var taken = Concepts.Where(c => c != kept && c != merged)
+            .SelectMany(c => c.ExploredAt is null ? c.MergedNames.Select(Concept.KeyOf) : c.Keys).ToHashSet();
+        // A Start's name may be longer than a topic's.
+        return [.. NamesWithout(kept, [merged.Name, .. kept.MergedNames, .. merged.MergedNames], MapLimits.StartName)
+            .Where(n => !taken.Contains(Concept.KeyOf(n)))];
+    }
+
+    private static IEnumerable<string> NamesWithout(Concept kept, IEnumerable<string> names, int longest) =>
+        names.Where(n => MapLimits.Fits(n, longest) && Concept.KeyOf(n) != kept.NameKey).DistinctBy(Concept.KeyOf);
 
     private void MoveLinks(Concept gone, Concept into)
     {
@@ -295,6 +310,7 @@ public partial class KnowledgeJourney
             }
 
             if (topic.Status == ExplorationStatus.Unexplored && topic.BridgeId is null && topic.LooseTopicId is null
+                && topic.MergedNames.Count == 0
                 && !ChildrenOf(topic).Any())
             {
                 var into = first[topic.NameKey];

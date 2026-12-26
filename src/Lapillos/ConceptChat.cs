@@ -840,7 +840,7 @@ public partial class ConceptChat(
         try
         {
             // The Concept may have been merged into another meanwhile, whose costs these are now.
-            await spending.RecordAsync(calls, personId, journeyId, writer.MergedInto(conceptId) ?? conceptId, kind);
+            await spending.RecordAsync(calls, personId, journeyId, writer.MergedInto(conceptId) ?? conceptId, kind, writer.MergedInto);
         }
         catch (Exception e)
         {
