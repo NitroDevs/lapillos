@@ -11,7 +11,7 @@ import {
   LostTouchError,
   OutOfQuotaError,
   restoreVersion,
-  sameName,
+  leadsTo,
   saveLastRead,
   writeAfresh,
   writeTheBridge,
@@ -24,6 +24,7 @@ import {
   type JourneyView,
   type RequestKind,
   type SectionView,
+  sameName,
 } from "./ai";
 import {
   caughtUp,
@@ -351,6 +352,7 @@ export function useJourney(
               return [];
             }
             outdate();
+            if (event.stays) return [];
             update((j) => {
               const { [id]: _merged, ...others } = j.concepts;
               // A Section or Highlight that became this topic leads to the existing Concept from now on.
@@ -427,9 +429,11 @@ export function useJourney(
     (id: string): string => {
       const concept = ref.current.concepts[id];
       if (concept.status !== "Unexplored" || listening.has(id)) return id;
-      const existing = Object.values(ref.current.concepts).find(
-        (c) => c.status !== "Unexplored" && sameName(c.name, concept.name),
+      const known = Object.values(ref.current.concepts).filter((c) =>
+        leadsTo(concept.name, c),
       );
+      const existing =
+        known.find((c) => sameName(c.name, concept.name)) ?? known[0];
       if (!existing)
         patch(id, () => ({
           status: "Loading",

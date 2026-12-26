@@ -407,10 +407,10 @@ public partial class KnowledgeJourney
             return topic;
         }
 
-        // A stone on a Bridge stays, since taking it away would cut off the stones after it. The reader is led to the
-        // Concept already explored by its name instead, and the stone stays Unexplored, as the map can't hold two explored
-        // Concepts of one name.
-        if (topic.BridgeId is not null)
+        // A stone on a Bridge stays, since taking it away would cut off the stones after it, and so does any other topic
+        // that something grew from, or that others were merged into. The reader is led to the Concept that has its name
+        // instead, and it stays Unexplored, as the map can't hold two explored Concepts of one name.
+        if (topic.BridgeId is not null || topic.MergedNames.Count > 0 || ChildrenOf(topic).Any())
         {
             return existing;
         }
@@ -428,8 +428,6 @@ public partial class KnowledgeJourney
                 highlight.Topic = existing;
             }
         }
-        // What was merged into it, in a journey imported without its text, is the existing one's now.
-        existing.MergedNames.AddRange(topic.MergedNames.Where(n => !existing.Keys.Contains(Concept.KeyOf(n))).ToList());
         Concepts.Remove(topic);
         Link(parent, "also leads to", existing, now);
         UpdatedAt = now;
@@ -785,7 +783,7 @@ public partial class KnowledgeJourney
     {
         string key = Concept.KeyOf(name);
         return Concepts.Find(c => c.Status != ExplorationStatus.Unexplored && c.NameKey == key)
-            ?? Concepts.Find(c => c.MergedNames.Exists(n => Concept.KeyOf(n) == key));
+            ?? Concepts.Find(c => c.HoldsNames && c.Keys.Contains(key));
     }
 
     /// <summary>Names from the root down to the parent.</summary>
@@ -869,6 +867,11 @@ public class Concept(string name, string why, DateTime suggestedAt)
     public List<string> MergedNames { get; init; } = [];
     /// <summary>What a name's <see cref="KeyOf"/> may be to mean this Concept: its own, or one merged into it.</summary>
     public IEnumerable<string> Keys => MergedNames.Select(KeyOf).Prepend(NameKey);
+    /// <summary>
+    /// Whether its <see cref="Keys"/> mean it and no other Concept: it is explored, or others were merged into it. A mere
+    /// suggestion shares its name with any other.
+    /// </summary>
+    public bool HoldsNames => ExploredAt is not null || MergedNames.Count > 0;
     /// <summary>
     /// The reader who thought of it, for a Concept that is <see cref="IsReaders">the reader's</see>. Empty when nothing
     /// named them, or when the AI suggested it.

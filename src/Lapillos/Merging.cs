@@ -226,8 +226,7 @@ public partial class KnowledgeJourney
     /// </summary>
     private List<string> MergedNamesOf(Concept kept, Concept merged)
     {
-        var taken = Concepts.Where(c => c != kept && c != merged)
-            .SelectMany(c => c.ExploredAt is null ? c.MergedNames.Select(Concept.KeyOf) : c.Keys).ToHashSet();
+        var taken = Concepts.Where(c => c != kept && c != merged && c.HoldsNames).SelectMany(c => c.Keys).ToHashSet();
         // A Start's name may be longer than a topic's.
         return [.. NamesWithout(kept, [merged.Name, .. kept.MergedNames, .. merged.MergedNames], MapLimits.StartName)
             .Where(n => !taken.Contains(Concept.KeyOf(n)))];
@@ -301,7 +300,13 @@ public partial class KnowledgeJourney
     {
         List<(Concept, Concept)> folded = [];
         var offered = ChildrenOf(kept).Where(c => c != merged).OrderBy(c => c.ExploredAt is null).ToList();
-        var first = new Dictionary<string, Concept>(StringComparer.Ordinal) { [kept.NameKey] = kept, [merged.NameKey] = kept };
+        var first = new Dictionary<string, Concept>(StringComparer.Ordinal) { [kept.NameKey] = kept };
+        // The other's name may be a third Concept's, which a topic by it then leads to.
+        if (!Concepts.Exists(c => c != kept && c != merged && c.HoldsNames && c.Keys.Contains(merged.NameKey)))
+        {
+            first[merged.NameKey] = kept;
+        }
+
         foreach (var topic in offered)
         {
             if (first.TryAdd(topic.NameKey, topic))

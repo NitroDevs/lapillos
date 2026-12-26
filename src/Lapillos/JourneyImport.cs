@@ -283,9 +283,11 @@ public static partial class JourneyImport
             }
         }
 
-        // A name leads to one Concept: the explored one that has it, or the one that a Concept of that name was merged into.
-        var exploredNames = file.Concepts.Where(p => p.Status == ExplorationStatus.Reading && concepts.ContainsKey(p.Id))
-            .Select(p => concepts[p.Id]).DistinctBy(c => c.NameKey).ToDictionary(c => c.NameKey, StringComparer.Ordinal);
+        // A name leads to one Concept: one that has it and is explored or had others merged into it, or the one that a
+        // Concept of that name was merged into.
+        var holders = file.Concepts.Where(p => concepts.ContainsKey(p.Id)).Select(p => (Part: p, Concept: concepts[p.Id]))
+            .Where(c => c.Part.Status == ExplorationStatus.Reading || c.Concept.HoldsNames)
+            .ToLookup(c => c.Concept.NameKey, c => c.Concept, StringComparer.Ordinal);
         var mergedNames = new Dictionary<string, Concept>(StringComparer.Ordinal);
         for (int index = 0; index < file.Concepts.Count; index++)
         {
@@ -300,7 +302,7 @@ public static partial class JourneyImport
                 foreach (string name in concept.MergedNames)
                 {
                     string key = Concept.KeyOf(name);
-                    Require((!exploredNames.TryGetValue(key, out var other) || other == concept)
+                    Require(holders[key].All(c => c == concept)
                         && (mergedNames.TryAdd(key, concept) || mergedNames[key] == concept),
                         $"\"{name}\" was merged into \"{concept.Name}\" in the file, and is another Concept's name too.");
                 }

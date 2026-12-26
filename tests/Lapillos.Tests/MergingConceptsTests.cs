@@ -294,6 +294,63 @@ public sealed class MergingConceptsTests : IAsyncDisposable
         }
     }
 
+    [Fact]
+    public void What_grew_from_a_suggestion_stays_when_it_leads_to_the_kept_one()
+    {
+        var journey = Hanks();
+        var (hanks, big, film) = (journey.Root, Named(journey, "Big"), Named(journey, "Big (1988 film)"));
+        journey.Connect(hanks, "An actor.", [], [new(film.Name, "w")], Now);
+        var again = journey.Concepts.Last(c => c.Name == film.Name);
+        var grown = Explored(journey, again, "Zoltar", 5);
+        Forget(journey, journey.Merge(big, film, Now));
+
+        Assert.Equal(big, journey.Resolve(again, Now));
+        Assert.Equal(again, grown.Parent);
+        Assert.Contains(again, journey.Concepts);
+    }
+
+    [Fact]
+    public void One_with_merged_names_and_no_text_keeps_its_own_name_too()
+    {
+        // As in a journey imported from a file without its personal text.
+        var journey = Hanks();
+        journey.Connect(journey.Root, "An actor.", [], [new("Zoltar", "w"), new("Zoltar", "w")], Now);
+        var zoltars = journey.Concepts.Where(c => c.Name == "Zoltar").ToList();
+        zoltars[0].MergedNames.Add("Fortune teller");
+        var big = Named(journey, "Big");
+
+        Assert.Equal(zoltars[0], journey.FindOnMap("Zoltar"));
+        Assert.Equal(zoltars[0], journey.FindOnMap("Fortune teller"));
+        Assert.Equal(zoltars[0], journey.Resolve(zoltars[0], Now));
+        Forget(journey, journey.Merge(big, zoltars[1], Now));
+        Assert.Empty(big.MergedNames);
+        Hop[] hops = [new("Fortune teller", "starred", "w"), new("Toy pianos", "led to", "w")];
+        var loose = journey.AddLooseTopic("Toy pianos", null, Now, null, People.Owner);
+        Assert.True(BridgePlans.Problem(journey, journey.Root, hops, loose, new HashSet<int>())?.AskAgain);
+
+        // Another explored by its name takes nothing from it.
+        var other = Explored(journey, journey.Root, "Zoltar", 9);
+        Assert.Equal(other, journey.Resolve(zoltars[0], Now));
+        Assert.Equal(zoltars[0], journey.FindOnMap("Fortune teller"));
+    }
+
+    [Fact]
+    public void Topics_by_a_third_Concepts_merged_name_are_not_folded_into_the_kept_one()
+    {
+        var journey = Hanks();
+        var (big, film) = (Named(journey, "Big"), Named(journey, "Big (1988 film)"));
+        var splash = Explored(journey, journey.Root, "Splash", 4);
+        journey.Connect(splash, "A film.", [], [new(film.Name, "w")], Now);
+        journey.Connect(journey.Root, "An actor.", [], [new(film.Name, "w")], Now);
+        var (its, spare) = (journey.Concepts.Find(c => c.Parent == splash)!, journey.Concepts.Last(c => c.Name == film.Name));
+        Forget(journey, journey.Merge(big, film, Now));
+
+        var done = journey.Merge(splash, spare, Now);
+
+        Assert.Equal([(spare, splash)], done.Folded);
+        Assert.Equal(big, journey.Resolve(its, Now));
+    }
+
     /// <summary>Takes the Concepts that went off the map, as saving a merge does.</summary>
     private static void Forget(KnowledgeJourney journey, Merged done)
     {

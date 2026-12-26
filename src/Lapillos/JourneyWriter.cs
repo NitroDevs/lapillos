@@ -481,6 +481,7 @@ public partial class JourneyWriter(
         CrossLink? link = null;
         int? before = null;
         int? far = null;
+        bool stays = false;
         bool fromDocuments = false;
         using var starting = new Starting(_writing);
         bool found = await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
@@ -526,6 +527,7 @@ public partial class JourneyWriter(
                 if (shown != concept)
                 {
                     existing = shown;
+                    stays = journey.Concepts.Contains(concept);
                     link = journey.CrossLinks.Skip(linksBefore).SingleOrDefault();
                     return;
                 }
@@ -568,7 +570,7 @@ public partial class JourneyWriter(
         var events = Channel.CreateUnbounded<JourneyEvent>();
         if (existing is not null)
         {
-            events.Writer.TryWrite(new AlreadyOnMapEvent(View.Id(existing), link is null ? null : View.Of(link)));
+            events.Writer.TryWrite(new AlreadyOnMapEvent(View.Id(existing), link is null ? null : View.Of(link), stays));
             events.Writer.TryWrite(new FinishedEvent());
             events.Writer.Complete();
         }

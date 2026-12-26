@@ -104,6 +104,8 @@ export interface ConceptView {
   readerId?: string | null;
   /** Other names it is known by, such as a synonym or an older name, which search finds it by too. */
   otherNames?: string[] | null;
+  /** The names of Concepts merged into it: a topic by one of them leads to it. */
+  mergedNames?: string[] | null;
   /** The Bridge it is on: a stone the model put there, or the Loose topic at its end. */
   bridgeId?: string | null;
   /** How the stone before it on its Bridge leads to it, as "from label to". */
@@ -430,7 +432,13 @@ export type ConceptEvent =
       concepts: ConceptView[];
       crossLinks: CrossLink[];
     }
-  | { type: "alreadyOnMap"; conceptId: string; crossLink: CrossLink | null };
+  | {
+      type: "alreadyOnMap";
+      conceptId: string;
+      crossLink: CrossLink | null;
+      /** The topic is still on the map: it is on a Bridge, or something grew from it. */
+      stays?: boolean;
+    };
 
 /** What the server says while it writes a Concept afresh. Nothing is saved until 'refreshed'. */
 export type RefreshEvent =
@@ -1219,6 +1227,11 @@ export interface ModelsView {
 
 export const sameName = (a: string, b: string) =>
   a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Whether a topic by this name leads to the Concept: by its own name, or one merged into it. */
+export const leadsTo = (name: string, concept: ConceptView) =>
+  concept.status !== "Unexplored" &&
+  [concept.name, ...(concept.mergedNames ?? [])].some((n) => sameName(n, name));
 
 type CallOptions = RequestInit & { json?: unknown };
 

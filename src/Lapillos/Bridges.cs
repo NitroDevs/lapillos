@@ -71,8 +71,6 @@ public partial class KnowledgeJourney
     /// <summary>The Concept a Loose topic became, or nothing while it waits in the tray.</summary>
     public Concept? StoneOf(LooseTopic loose) => Concepts.Find(c => c.LooseTopicId == loose.Id);
 
-    /// <summary>The explored Concept of this name, or nothing.</summary>
-    public Concept? FindExplored(string name) => FindOnMap(name) is { ExploredAt: not null } explored ? explored : null;
 
     /// <summary>Puts a topic in the tray, already checked to fit <see cref="MapLimits"/>.</summary>
     /// <param name="reader">Who named it.</param>
@@ -622,7 +620,7 @@ public static partial class BridgePlans
             return new("The AI used one name twice on the bridge. Try again.", true);
         }
 
-        var taken = journey.Concepts.Where(c => c.ExploredAt is not null && !going.Contains(c.Id)).SelectMany(c => c.Keys).ToHashSet();
+        var taken = journey.Concepts.Where(c => c.HoldsNames && !going.Contains(c.Id)).SelectMany(c => c.Keys).ToHashSet();
         if (taken.Contains(loose.NameKey))
         {
             return new($"{loose.Name} is explored on the map now, so it needs no bridge.", false);

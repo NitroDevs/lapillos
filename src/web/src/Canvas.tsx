@@ -33,7 +33,7 @@ import {
   onLockedOut,
   ownerName,
   removeBridge,
-  sameName,
+  leadsTo,
   setPassageVisibility,
   setSectionVisibility,
   unlockJourney,
@@ -1409,12 +1409,7 @@ function JourneyMap({
                   c.status === "Unexplored" &&
                   stones.get(c.id)?.folded,
               ).length,
-          alreadyOnMap:
-            isTopic &&
-            all.some(
-              (c) =>
-                c.status !== "Unexplored" && sameName(c.name, concept.name),
-            ),
+          alreadyOnMap: isTopic && all.some((c) => leadsTo(concept.name, c)),
           links: id === activeId ? activeLinks : NO_LINKS,
           topics: id === activeId ? cardTopics : NO_TOPICS,
           crossLinks: showCrossLinks

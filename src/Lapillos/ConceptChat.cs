@@ -499,7 +499,7 @@ public partial class ConceptChat(
         }
 
         var explored = journey.Concepts.Where(c => c.ExploredAt is not null).ToList();
-        var known = journey.FindOnMap(words) is { ExploredAt: not null } onMap ? onMap : null;
+        var known = journey.FindOnMap(words);
         if (known is null && journey.OwnerId != personId && MayRepeatPersonalAnswer(concept, entry))
         {
             throw new PersonalAnswerException();
