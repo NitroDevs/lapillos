@@ -1654,6 +1654,18 @@ const query = (values: Record<string, string | number | null | undefined>) =>
 export const exportUrl = (id: string) =>
   `/api/journeys/${encodeURIComponent(id)}/export`;
 
+/** Whether each of a journey's exports is larger than an import takes. */
+export interface ExportsTooLarge {
+  journey: boolean;
+  repository: boolean;
+}
+
+export const exportsTooLarge = async (
+  id: string,
+  signal: AbortSignal,
+): Promise<ExportsTooLarge> =>
+  (await request(`${exportUrl(id)}/tooLarge`, { signal })).json();
+
 /** The largest journey file the server imports. */
 const LARGEST_IMPORT = 20 * 1024 * 1024;
 
@@ -2529,6 +2541,7 @@ export interface JourneyAsset {
   id: string;
   title: string;
   url: string;
+
   /** Its image or PDF is gone from the server. The rest of it still works. */
   fileMissing?: boolean;
   visibility: Visibility;

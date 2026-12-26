@@ -429,6 +429,16 @@ public partial class KnowledgeJourney
             }
         }
         MoveLinks(topic, existing);
+        foreach (var visit in Visits.Where(v => v.Concept == topic))
+        {
+            visit.Concept = existing;
+        }
+
+        foreach (var reading in Readings.Where(r => r.ConceptId == topic.Id))
+        {
+            reading.ConceptId = existing.Id;
+        }
+
         Concepts.Remove(topic);
         Link(parent, "also leads to", existing, now);
         UpdatedAt = now;
@@ -1103,7 +1113,7 @@ public class Visit(DateTime at)
 #pragma warning disable S1144 // EF Core sets it.
     public int Id { get; private set; }
 #pragma warning restore S1144
-    public Concept Concept { get; init; } = null!;
+    public Concept Concept { get; internal set; } = null!;
     /// <summary>Who opened it.</summary>
     public Guid PersonId { get; init; }
     public DateTime At { get; private set; } = at;

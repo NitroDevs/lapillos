@@ -104,13 +104,29 @@ const ignoreJourney = () => {};
 let openings = 0;
 /** Tells one opening of the card's Assets from the next. */
 const opening = () => ++openings;
-/** Says under an export which files it can't hold, if any. */
-const withoutFiles = (missing: JourneyAsset[] | null) =>
-  !missing
-    ? "Couldn't check whether any of its files are missing"
-    : missing.length > 0
-      ? `Without ${filesNamed(missing.map((a) => a.title))}, missing from the server`
-      : undefined;
+/** Says under an export which files it can't hold, and whether it is too large to import again. */
+const exportNote = (
+  missing: JourneyAsset[] | null,
+  withPersonal: boolean,
+  tooLarge = false,
+) => {
+  // Someone else's personal Assets are in no export the reader can make, nor in one for a repository.
+  const without = missing?.filter(
+    (a) => withPersonal || a.visibility === "public",
+  );
+  return (
+    [
+      !without
+        ? "Couldn't check whether any of its files are missing"
+        : without.length > 0
+          ? `Without ${filesNamed(without.map((a) => a.title))}, missing from the server`
+          : "",
+      tooLarge ? "Over 20 MB, so Lapillos can't import it again" : "",
+    ]
+      .filter(Boolean)
+      .join(". ") || undefined
+  );
+};
 
 /** A screen with no room for anything beside the card, such as a phone's: the card fills it. */
 const isSmall = () => innerWidth < 720 || innerHeight < 500;
@@ -249,10 +265,9 @@ function JourneyMap({
     assets,
     missing: missingFiles,
     look: lookForAssets,
+    tooLarge,
+    measure: measureExports,
   } = useJourneyFiles(saved.id, saved.publicToken);
-  // Someone else's personal Assets are in no export the reader can make, nor in one for a repository.
-  const missingPublic =
-    missingFiles && missingFiles.filter((a) => a.visibility === "public");
   /** The Concept whose deletion is being asked about. */
   const [deletingId, setDeletingId] = useState<string | null>(null);
   /** The Concept being merged with another, as it was: it may be the one that goes. */
@@ -1542,7 +1557,10 @@ function JourneyMap({
         ) : (
           <Masthead
             onHome={onLeave}
-            onMenu={lookForAssets}
+            onMenu={() => {
+              lookForAssets();
+              measureExports();
+            }}
             note={
               isOwner
                 ? sharing === "private"
@@ -1629,7 +1647,7 @@ function JourneyMap({
                   label: "Export journey",
                   apart: true,
                   download: exportUrl(journey.id),
-                  note: withoutFiles(isOwner ? missingFiles : missingPublic),
+                  note: exportNote(missingFiles, isOwner, tooLarge?.journey),
                   title: isOwner
                     ? "Download it all, text and sources included, as one JSON file"
                     : "Download it as one JSON file, without the owner's own Sources' text",
@@ -1637,7 +1655,7 @@ function JourneyMap({
                 {
                   label: "Export for a repository",
                   download: `${exportUrl(journey.id)}?for=repository`,
-                  note: withoutFiles(missingPublic),
+                  note: exportNote(missingFiles, false, tooLarge?.repository),
                   title:
                     "A file to commit beside the code: no personal text, and nothing about who read it",
                 },

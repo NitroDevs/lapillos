@@ -412,11 +412,17 @@ public sealed class MergingConceptsTests : IAsyncDisposable
             await db.SaveChangesAsync();
         });
 
-        await app.Services.GetRequiredService<JourneyWriter>().AskAsync(journey.Id, People.Owner, again.Id, RequestKind.Explore);
+        var writer = app.Services.GetRequiredService<JourneyWriter>();
+        // Opened before, as when writing it failed.
+        Assert.True(await writer.OpenAsync(journey.Id, People.Owner, again.Id));
+
+        await writer.AskAsync(journey.Id, People.Owner, again.Id, RequestKind.Explore);
 
         await UseAsync(async db =>
         {
             Assert.False(await db.Set<Concept>().AnyAsync(c => c.Id == again.Id));
+            Assert.Equal(big.Id, await db.Set<Visit>().Select(v => v.Concept.Id).SingleAsync());
+            Assert.Equal(big.Id, (await db.Set<JourneyReading>().SingleAsync()).ConceptId);
             Assert.Equal(big.Id, (await db.JourneyLinks.SingleAsync()).FromConceptId);
             Assert.Equal(big.Id, await db.Assets.Where(a => a.Id == asset.Id).SelectMany(a => a.Associations).Select(a => a.Concept.Id).SingleAsync());
             var links = await db.Set<CrossLink>().Select(l => new { l.Label, From = l.From.Id, To = l.To.Id }).ToListAsync();

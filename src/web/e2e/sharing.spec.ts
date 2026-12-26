@@ -600,6 +600,23 @@ test("an Asset whose file is missing says so, as do an export and an import with
     dialog.getByRole("link", { name: "Open the PDF" }),
   ).toBeVisible();
 
+  // An export too large to import again is said to be, before the download.
+  const measured = "**/api/journeys/*/export/tooLarge";
+  await page.route(measured, async (route) => {
+    const response = await route.fetch();
+    expect(await response.json()).toEqual({
+      journey: false,
+      repository: false,
+    });
+    await route.fulfill({ json: { journey: true, repository: false } });
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Journey", exact: true }).click();
+  await expect(
+    page.getByRole("list", { name: "Journey" }).getByText(/^Over 20 MB/),
+  ).toHaveCount(1);
+  await page.unroute(measured);
+
   // The file goes from the server, as after putting back a database without its files.
   const folder = process.env.LAPILLOS_E2E_DB!.replace(/\.db$/, "-assets");
   for (const entry of await readdir(folder, {

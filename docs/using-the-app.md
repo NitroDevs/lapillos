@@ -7,7 +7,8 @@ See [CONTEXT.md](../CONTEXT.md) for what the words used here mean.
 When a Section finishes, Lapillos can display a Mermaid flowchart, sequence diagram or timeline in place of
 a fenced code block. Choose **Expand diagram** to see it in a scrollable window. Close it with Escape or
 **Close**. **Diagram source** shows the original text. The text travels with the Section through earlier
-Versions and journey files. This preview neither creates an Asset nor calls the model.
+Versions and journey files. This preview neither creates an Asset nor calls the model. The server keeps the latest 100
+drawings in memory, so that opening a page again draws nothing anew.
 
 You can ask for one: a Question such as "show this as a diagram" adds a Section with it, and a
 [Chat](#chatting-about-a-concept) draws one without adding anything to the topic until you save it. The writer is told
@@ -381,7 +382,7 @@ when there are none.
   the same file with `withFiles`, and otherwise names each image and PDF by a `reference`, which an import follows only
   where the Person may read it. [Who sees, copies, exports and imports an Asset](asset-rules.md) has the rules, with examples.
   The app says so too: Assets names the file as missing in place of the picture or PDF, the Journey menu says under each export which
-  files it goes without, and the library names what an import left out before the journey is opened.
+  files it goes without, and when it is over 20 MB, more than an import takes. The library names what an import left out before the journey is opened.
 
 | Request | What it does |
 | --- | --- |

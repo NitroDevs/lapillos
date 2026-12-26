@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
 
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace Lapillos;
@@ -81,30 +80,10 @@ public record PersonOverview(
     public record TotalsPart(int Journeys, int Archived, int Explored, int SharedWithYou, int DaysReadOn);
 
     /// <summary>The overview of a Person's journeys, with days and months counted in the time zone.</summary>
-    public static async Task<PersonOverview> FindAsync(
-        LapillosDb db, Guid personId, TimeZoneInfo zone, DateTime now, CancellationToken ct = default)
-    {
-        // Every query reads one snapshot, so a call recorded meanwhile can't count in one part and not another. A deferred
-        // transaction only reads, and keeps no writer waiting.
-        await db.Database.OpenConnectionAsync(ct);
-        try
-        {
-            await using var snapshot = ((SqliteConnection)db.Database.GetDbConnection()).BeginTransaction(deferred: true);
-            await db.Database.UseTransactionAsync(snapshot, ct);
-            try
-            {
-                return await ReadAsync(db, personId, zone, now, ct);
-            }
-            finally
-            {
-                await db.Database.UseTransactionAsync(null, CancellationToken.None);
-            }
-        }
-        finally
-        {
-            await db.Database.CloseConnectionAsync();
-        }
-    }
+    public static Task<PersonOverview> FindAsync(
+        LapillosDb db, Guid personId, TimeZoneInfo zone, DateTime now, CancellationToken ct = default) =>
+        // A call recorded meanwhile can't count in one part and not another.
+        db.ReadTogetherAsync(() => ReadAsync(db, personId, zone, now, ct), ct);
 
     private static async Task<PersonOverview> ReadAsync(
         LapillosDb db, Guid personId, TimeZoneInfo zone, DateTime now, CancellationToken ct)

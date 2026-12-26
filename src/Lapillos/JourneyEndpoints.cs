@@ -118,6 +118,10 @@ public record ConceptView(
     IReadOnlyList<string>? OtherNames = null, Guid? BridgeId = null, string? HopLabel = null, Guid? LooseTopicId = null,
     IReadOnlyList<LinkedPageView>? Pages = null, IReadOnlyList<string>? MergedNames = null);
 public record CrossLinkView(string Id, string From, string To, string Label);
+/// <summary>Whether each of a journey's exports is larger than an import takes.</summary>
+/// <param name="Journey">The reader's own export.</param>
+/// <param name="Repository">The one for a repository.</param>
+public record ExportsTooLarge(bool Journey, bool Repository);
 /// <param name="Topic">The Concept it was made into, if it was.</param>
 /// <param name="Model">The model that wrote it, as its provider names it.</param>
 /// <param name="Provider">The provider that wrote it, where it was recorded.</param>
@@ -601,6 +605,33 @@ public static class JourneyEndpoints
             return Results.Stream(to => export.WriteAsync(to, ct), "application/json", repository
                 ? JourneyExport.RepositoryFileName(export.Journey.Name)
                 : JourneyExport.FileName(export.Journey.Name, export.ExportedAt));
+        }).RequireJourney(JourneyAccess.Read);
+
+        // Whether the reader's exports would be larger than an import takes, for the app to say before the download. Each is
+        // measured by writing it, as text and sources count as much as files. The one for a repository holds less than the
+        // reader's own, so it is measured only when that is too large.
+        journeys.MapGet("{id:guid}/export/tooLarge", async (
+            Guid id, LapillosDb db, AssetStore assets, CurrentPerson me, HttpContext http, CancellationToken ct) =>
+        {
+            async Task<bool?> TooLargeAsync(bool repository)
+            {
+                // Read afresh, or the second export would get the first one's journey, with its Assets in it already.
+                db.ChangeTracker.Clear();
+                using var export = await JourneyExport.FindAsync(
+                    db, id, me.Id, DateTime.UtcNow, ct, !repository && JourneyAccessRules.Found(http) == JourneyAccess.Owner, repository, assets);
+                if (export is null)
+                {
+                    return null;
+                }
+
+                await using var size = new CountingStream();
+                await export.WriteAsync(size, ct);
+                return size.Written > JourneyImport.MaxBytes;
+            }
+
+            return await TooLargeAsync(repository: false) is not { } whole
+                ? Results.NotFound()
+                : Results.Json(new ExportsTooLarge(whole, whole && await TooLargeAsync(repository: true) == true), Json);
         }).RequireJourney(JourneyAccess.Read);
 
         // Marks a Section of a Concept's text personal, so that a public link leaves it out, or public again.

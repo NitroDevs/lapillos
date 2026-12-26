@@ -1,4 +1,5 @@
 import { CompletedSection, SectionCode } from "./Diagram";
+import { mayHoldMermaid } from "./mermaidFence";
 import { JourneyAssets } from "./JourneyAssets";
 import { LinkedPages } from "./LinkedPages";
 import { Dots, Menu, type MenuItem } from "./Menu";
@@ -1396,10 +1397,13 @@ const Section = memo(function Section({
   const canMark = actions.isOwner && sectionId !== undefined && !arriving;
   const [marking, setMarking] = useState(false);
   const [markProblem, setMarkProblem] = useState<string | null>(null);
+  /** The reader has just made the whole Section personal, which leaves Diagrams kept from it as they were. */
+  const [hidden, setHidden] = useState(false);
   const mark = useCallback(
     async (visibility: Visibility, passage?: number) => {
       setMarking(true);
       setMarkProblem(null);
+      setHidden(false);
       const problem = await actions.setVisibility(
         conceptId,
         sectionId!,
@@ -1408,6 +1412,7 @@ const Section = memo(function Section({
       );
       setMarking(false);
       setMarkProblem(problem);
+      setHidden(!problem && passage === undefined && visibility === "personal");
       return problem;
     },
     [actions, conceptId, sectionId],
@@ -1571,6 +1576,12 @@ const Section = memo(function Section({
       {markProblem && (
         <p className="notice problem" role="alert">
           {markProblem}
+        </p>
+      )}
+      {hidden && personal && mayHoldMermaid(section.text) && (
+        <p className="notice" role="status">
+          This Section is personal now. A Diagram saved from it as an Asset
+          keeps its own setting: check it under Assets.
         </p>
       )}
       {noted && passage && (
