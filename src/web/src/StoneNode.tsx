@@ -1578,7 +1578,7 @@ const Section = memo(function Section({
           {markProblem}
         </p>
       )}
-      {hidden && mayHoldMermaid(section.text) && (
+      {hidden && personal && mayHoldMermaid(section.text) && (
         <p className="notice" role="status">
           This Section is personal now. A Diagram saved from it as an Asset
           keeps its own setting: check it under Assets.
