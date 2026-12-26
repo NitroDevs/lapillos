@@ -80,7 +80,7 @@ export function JourneyCosts({
           <Total label="So far" cost={costs.total} />
           {dearest && dearest.length > 0 && (
             <table>
-              <caption>Its dearest topics</caption>
+              <caption>Its most expensive topics</caption>
               <tbody>
                 {dearest.map((c) => (
                   <tr key={c.conceptId}>
