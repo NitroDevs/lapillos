@@ -33,7 +33,7 @@ import {
   onLockedOut,
   ownerName,
   removeBridge,
-  sameName,
+  nameOwners,
   setPassageVisibility,
   setSectionVisibility,
   unlockJourney,
@@ -1383,6 +1383,10 @@ function JourneyMap({
     [card.small, journey, activeId],
   );
   const all = Object.values(shown.concepts);
+  const ownerOf = useMemo(
+    () => nameOwners(Object.values(shown.concepts)),
+    [shown.concepts],
+  );
   const nodes: StoneNodeType[] = [...frame.entries()].flatMap(([id, s]) => {
     const concept = shown.concepts[id];
     if (!concept) return [];
@@ -1409,12 +1413,7 @@ function JourneyMap({
                   c.status === "Unexplored" &&
                   stones.get(c.id)?.folded,
               ).length,
-          alreadyOnMap:
-            isTopic &&
-            all.some(
-              (c) =>
-                c.status !== "Unexplored" && sameName(c.name, concept.name),
-            ),
+          alreadyOnMap: isTopic && (ownerOf(concept.name)?.id ?? id) !== id,
           links: id === activeId ? activeLinks : NO_LINKS,
           topics: id === activeId ? cardTopics : NO_TOPICS,
           crossLinks: showCrossLinks

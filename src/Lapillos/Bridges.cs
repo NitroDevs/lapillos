@@ -71,8 +71,6 @@ public partial class KnowledgeJourney
     /// <summary>The Concept a Loose topic became, or nothing while it waits in the tray.</summary>
     public Concept? StoneOf(LooseTopic loose) => Concepts.Find(c => c.LooseTopicId == loose.Id);
 
-    /// <summary>The explored Concept of this name, or nothing.</summary>
-    public Concept? FindExplored(string name) => FindOnMap(name);
 
     /// <summary>Puts a topic in the tray, already checked to fit <see cref="MapLimits"/>.</summary>
     /// <param name="reader">Who named it.</param>
@@ -605,7 +603,7 @@ public static partial class BridgePlans
 
     /// <summary>
     /// Why the Bridge can't join the map as it is now, or nothing when it can: its start is gone or not explored, or a
-    /// stone's name is the Loose topic's, its start's, another stone's, or a Concept's already explored.
+    /// stone's name is the Loose topic's, its start's, another stone's, or a Concept's already explored or merged into one.
     /// </summary>
     /// <param name="going">Concepts that go as it is saved, such as the Bridge it replaces, whose names don't count.</param>
     public static Unfit? Problem(KnowledgeJourney journey, Concept from, IReadOnlyList<Hop> hops, LooseTopic loose, IReadOnlySet<int> going)
@@ -616,13 +614,13 @@ public static partial class BridgePlans
         }
 
         var names = hops.SkipLast(1).Select(h => Concept.KeyOf(h.Name)).ToList();
-        if (names.Distinct().Count() != names.Count || names.Contains(from.NameKey)
+        if (names.Distinct().Count() != names.Count || names.Exists(from.Keys.Contains)
             || hops.SkipLast(1).Any(h => SameKey(h.Name) == SameKey(loose.Name)))
         {
             return new("The AI used one name twice on the bridge. Try again.", true);
         }
 
-        var taken = journey.Concepts.Where(c => c.ExploredAt is not null && !going.Contains(c.Id)).Select(c => c.NameKey).ToHashSet();
+        var taken = journey.Concepts.Where(c => c.HoldsNames && !going.Contains(c.Id)).SelectMany(c => c.Keys).ToHashSet();
         if (taken.Contains(loose.NameKey))
         {
             return new($"{loose.Name} is explored on the map now, so it needs no bridge.", false);
