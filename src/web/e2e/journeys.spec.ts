@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { turnTo } from "./card";
+import { serverUrl } from "./ports";
 
 // The server runs with the scripted model (see playwright.config.ts): every Concept gets the same few sentences,
 // which start with its name, and its Related Topics come from a fixed list that starts Obsidian, Pumice, Tephra.
@@ -1144,7 +1145,7 @@ test("a map bookmark survives reading elsewhere and Back resumes that reading", 
 });
 
 test.describe("Source pictures in the built app", () => {
-  test.use({ baseURL: "http://localhost:5180" });
+  test.use({ baseURL: serverUrl });
   test.beforeEach(async ({ request }) => {
     const response = await request.get("/");
     test.skip(

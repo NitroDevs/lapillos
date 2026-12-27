@@ -144,14 +144,32 @@ npm --prefix src/web exec -- playwright install chromium
 npm --prefix src/web run e2e
 ```
 
+To run them in four parts side by side, in less than half the time:
+
+```powershell
+npm --prefix src/web run e2e:parts
+```
+
+Each part has its own servers, databases and ports, from 10 to 40 above the usual ones, so the app may stay open at its
+own. It builds the server first, which Windows refuses while the server runs from the same checkout. Options for
+Playwright go after `--`. A part's own tests still run one at a time, and a file's tests stay together, in order.
+
 The test of the content security policy runs against the built web app, which the server on port 5180 serves. Run
 `npm --prefix src/web run build` first, or that test is skipped.
 
 GitHub Actions runs every check, these included, on each pull request, each push to `main`, and by hand from the Checks
-workflow's "Run workflow" button (`workflow_dispatch`), for a branch with no pull request. The `server`, `web` and
-`image` jobs run in parallel. The required `checks` job passes only when both `server` and `web` pass. Branch protection
-requires `image` separately. Playwright builds its own server in `web` and runs the tests with one worker because
-they share a database. Each run keeps the Playwright report and screenshots as an artifact named `playwright`.
+workflow's "Run workflow" button (`workflow_dispatch`), for a branch with no pull request. Its jobs run in parallel:
+
+- `server`, in two parts by the first letter of the test class: the second runs whatever the first leaves out;
+- `server-format`, the server's formatting and analyzers;
+- `web`, the web app's audit, unit tests, build, lint and formatting;
+- `browser`, the end-to-end tests in four parts, which Playwright divides by file. Each builds its own server and runs
+  its tests with one worker, because they share a database, and keeps its report and screenshots as an artifact named
+  `playwright-<part>`;
+- `image`, the deployable image.
+
+The required `checks` job passes only when every part of the first four passes. Branch protection requires `image`
+separately.
 
 ### Checking the writing by hand
 

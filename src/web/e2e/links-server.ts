@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, request, type APIRequestContext } from "@playwright/test";
+import { linksUrl } from "./ports";
 
 // The second server in playwright.config.ts, which signs people in with links and sends its email to Mailpit, a mail
 // server for tests that shows what it received through its api. In GitHub Actions Mailpit runs as a service container;
@@ -7,7 +8,7 @@ import { expect, request, type APIRequestContext } from "@playwright/test";
 //   docker run --rm -p 1025:1025 -p 8025:8025 axllent/mailpit
 // docs/sign-in-and-sharing.md, "Testing email with Mailpit", has more.
 
-export const server = "http://localhost:5181";
+export const server = linksUrl;
 export const mailpit = process.env.MAILPIT_URL ?? "http://localhost:8025";
 
 // Each test sends to its own addresses, so that no test reads another's mail, and asks from its own visitor's address,
@@ -64,7 +65,8 @@ export const mailpitUp = async () =>
     () => false,
   ));
 
-const adminEmail = "admin@example.test";
+// Parts of the tests side by side share a Mailpit.
+const adminEmail = `admin-${new URL(server).port}@example.test`;
 
 let signedIn: Promise<APIRequestContext> | null = null;
 
