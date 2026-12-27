@@ -136,7 +136,7 @@ Reading, with any token:
 | `export_journey` | `journeyId`, `forRepository`, `withFiles` | The whole journey as a file, with its Assets as [below](#assets-in-an-agents-export). `withFiles` puts each image's and PDF's bytes inside. `forRepository` gives the file to commit as `name.lapillos.json`. A file larger than an import takes (20 MB) is refused with `413` `exportTooLarge`, never cut short |
 | `get_schema` | | The journey JSON Schema, also at [journey.schema.json](journey.schema.json) |
 | `list_assets` | `journeyId`, `conceptId` | The journey's [Assets](using-the-app.md#assets), each with the Concepts it supports, or only those that support one Concept |
-| `get_asset` | `journeyId`, `assetId` | One Asset as JSON, then its file: an image as an image content block, a PDF as an embedded resource whose blob is the file in base64, `mimeType` `application/pdf`. A Diagram Asset is its Mermaid `text`, in the JSON, with nothing after it |
+| `get_asset` | `journeyId`, `assetId` | One Asset as JSON, then its file: an image as an image content block, a PDF as an embedded resource whose blob is the file in base64, `mimeType` `application/pdf`. A Diagram Asset is its Mermaid `text`, and a [Map Asset](using-the-app.md#map-assets) its `map`, with `mapUrl` to open it, in the JSON, with nothing after it |
 | `search_document` | `journeyId`, `assetId`, `query`, `maxCharacters` | Passages from a [PDF the journey keeps](using-the-app.md#citing-a-pdf): its start and the parts closest to the query, each with its page and a `ref` to cite it by, as for `search_sources` [below](#tools). `pages` and `pagesRead` say how much of it was searched. One with no text, such as a scan, is refused with 422 `documentNoText`, one that can't be read with 422 `documentUnreadable`, and while others are being read with 503 `documentBusy` |
 | `list_diagrams` | `journeyId`, `conceptId`, `skip` | The Inline Diagrams in a Concept's current text: each completed Mermaid fence's `sectionId`, `at`, `supported`, `kind` (when supported) and `text`, and `assetId` once kept |
 
@@ -155,6 +155,7 @@ Writing, with a write token while `Mcp:Write` is on. A read token doesn't list t
 | `set_visibility` | `journeyId`, `sectionId`, `visibility`, `passage` | Marks one of the agent's own Sections, or one Passage, public or personal. Making a personal one public needs a token that includes personal text (403 `personalTextNeeded`) of the journey's owner (403 `ownerOnly`) |
 | `add_image` | `journeyId`, `title`, `data`, `conceptIds` | Keeps an image, in base64, as an Asset the agent supplied, linked with the Concepts given. JPEG, PNG, GIF or WebP of at most 5 MB, checked by its bytes. It starts personal; only the owner makes it public, in the app |
 | `add_document` | `journeyId`, `title`, `data`, `conceptIds` | Keeps a PDF, in base64, as a [Document Asset](using-the-app.md#document-assets) the agent supplied, linked with the Concepts given. At most 5 MB, checked by its bytes: one damaged is refused with `documentInvalid`, one encrypted with `documentEncrypted`. Lapillos reads its text only when it is searched or a reader's question is asked of it. It starts personal; only the owner makes it public, in the app |
+| `add_map` | `journeyId`, `title`, `link` or `place`, `latitude`, `longitude`, `zoom` and `googlePlaceId`, `conceptIds` | Keeps a place, a point or an area as a [Map Asset](using-the-app.md#map-assets) the agent supplied, linked with the Concepts given. From a Google Maps link, or a place, coordinates or both. Refused with `mapInvalid`, `mapLinkInvalid`, `mapLinkShortened` or `mapLinkNotSupported` as [there](using-the-app.md#map-assets). Nothing is asked of Google, so the agent checks that the place is the one meant. It starts personal; only the owner makes it public, in the app |
 | `link_asset` | `journeyId`, `assetId`, `conceptId` | Links an Asset with a Concept of the same journey |
 | `unlink_asset` | `journeyId`, `assetId`, `conceptId` | Unlinks it. The Asset stays with the journey |
 | `extract_diagrams` | `journeyId`, `diagrams` or `conceptId` | Keeps Inline Diagrams as Diagram Assets, as [Extracting Diagrams](#extracting-diagrams) describes |
@@ -176,6 +177,7 @@ app's.
 and imports an Asset](asset-rules.md) has the rules for the app and agents together, with examples.
 
 - **Diagrams** whole: their Mermaid `text` and where each was found, as the app's export carries them.
+- **Maps** whole: their place or coordinates, as `map`. The link is built by the server that shows one, so none is in the file.
 - **Images and PDFs** by reference, not their bytes, which would fill an agent's context: `data` is null, and
   `reference` gives `journeyId`, `assetId`, `size`, `sha256` and `retrieve`, the tool that gives the bytes
   (`get_asset`). A reference works only on this server, while the original is there and unchanged. One whose file is

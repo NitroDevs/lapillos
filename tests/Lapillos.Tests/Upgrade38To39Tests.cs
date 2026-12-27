@@ -4,8 +4,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Lapillos.Tests;
 
 /// <summary>
-/// The step from version 38 to 39, beyond what <see cref="DatabaseVersionTests"/> checks of every step: a journey that had
-/// a public link keeps it, isn't on the Public list, and can be put there.
+/// The step from version 38 to 39, beyond what <see cref="DatabaseVersionTests"/> checks of every step: no Asset there is
+/// becomes a map, and a journey can keep one, with every part of it.
 /// </summary>
 public sealed class Upgrade38To39Tests : IDisposable
 {
@@ -21,45 +21,46 @@ public sealed class Upgrade38To39Tests : IDisposable
     }
 
     [Fact]
-    public async Task A_version_38_database_comes_up_to_39_with_its_public_links_unlisted_and_can_list_one()
+    public async Task A_version_38_database_comes_up_to_39_with_its_Assets_as_they_were_and_can_keep_a_map()
     {
         TestDatabases.Build(38, path);
-        string link = Tokens.New(), listed = Tokens.New();
-        await using (var connection = new SqliteConnection($"Data Source={path};Pooling=False"))
-        {
-            await connection.OpenAsync();
-            await using var command = connection.CreateCommand();
-            command.CommandText = "UPDATE Journeys SET PublicToken = $token, PublicSince = '2026-12-16 04:00:00'";
-            command.Parameters.AddWithValue("$token", link);
-            Assert.Equal(1, await command.ExecuteNonQueryAsync());
-        }
-
         await DatabaseUpgrades.BuiltIn.RunAsync(path, 38, _ => { }, default);
 
+        var map = new MapDefinition("Mount Etna, Sicily", 37.7510042, 14.9934349, 12, "ChIJaTe5DMzzFhMRR0XvLkQ0AAA");
+        Guid id;
         await using (var db = Open())
         {
             Assert.Empty(await db.Database.GetPendingMigrationsAsync());
-            var journey = await db.Journeys.SingleAsync();
-            Assert.Equal((link, null, null), (journey.PublicToken, journey.ListedToken, journey.ListedAt));
-            journey.PutOnPublicList(listed, new(2026, 12, 27, 23, 0, 0, DateTimeKind.Utc));
+            var assets = await db.Assets.ToListAsync();
+            Assert.Equal(4, assets.Count);
+            Assert.All(assets, a => Assert.Null(a.Map));
+            var added = new JourneyAsset
+            {
+                JourneyId = assets[0].JourneyId,
+                PersonId = assets[0].PersonId,
+                Kind = AssetKind.Map,
+                Title = "Mount Etna",
+                MediaType = MapDefinition.MediaType,
+                Map = map,
+            };
+            id = added.Id;
+            db.Assets.Add(added);
             await db.SaveChangesAsync();
         }
 
         await using var after = Open();
-        Assert.Equal(listed, (await after.Journeys.SingleAsync(j => j.ListedToken != null)).ListedToken);
+        Assert.Equal(map, (await after.Assets.SingleAsync(a => a.Id == id)).Map);
     }
 
     [Fact]
-    public async Task A_version_39_database_reads_its_listed_journey()
+    public async Task A_version_39_database_reads_its_map()
     {
         TestDatabases.Build(39, path);
         await DatabaseUpgrades.BuiltIn.RunAsync(path, 39, _ => { }, default);
 
         await using var db = Open();
-        var journey = await db.Journeys.Include(j => j.Concepts).SingleAsync(j => j.ListedToken != null);
-        Assert.Equal("Ash", journey.Root.Name);
-        Assert.NotEqual(journey.PublicToken, journey.ListedToken);
-        Assert.True(journey.ListedAt > journey.PublicSince);
+        var map = await db.Assets.SingleAsync(a => a.Kind == AssetKind.Map);
+        Assert.Equal(("Mount Etna", new MapDefinition("Mount Etna, Sicily", 37.7510042, 14.9934349, 12)), (map.Title, map.Map));
     }
 
     private LapillosDb Open() =>

@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Lapillos.Migrations;
 
 [DbContext(typeof(LapillosDb))]
-[Migration("20261227233316_Version39")]
-partial class _20261227233316_Version39
+[Migration("20261227225708_Version39")]
+partial class _20261227225708_Version39
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -474,6 +474,23 @@ partial class _20261227233316_Version39
                     .HasMaxLength(20)
                     .HasColumnType("TEXT");
 
+                b.Property<string>("MapGooglePlaceId")
+                    .HasMaxLength(255)
+                    .HasColumnType("TEXT");
+
+                b.Property<double?>("MapLatitude")
+                    .HasColumnType("REAL");
+
+                b.Property<double?>("MapLongitude")
+                    .HasColumnType("REAL");
+
+                b.Property<string>("MapPlace")
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("MapZoom")
+                    .HasColumnType("INTEGER");
+
                 b.Property<string>("MediaType")
                     .IsRequired()
                     .HasMaxLength(100)
@@ -594,13 +611,6 @@ partial class _20261227233316_Version39
                 b.Property<string>("Goal")
                     .HasColumnType("TEXT");
 
-                b.Property<DateTime?>("ListedAt")
-                    .HasColumnType("TEXT");
-
-                b.Property<string>("ListedToken")
-                    .HasMaxLength(43)
-                    .HasColumnType("TEXT");
-
                 b.Property<DateTime?>("LockedAt")
                     .HasColumnType("TEXT");
 
@@ -669,10 +679,6 @@ partial class _20261227233316_Version39
                     });
 
                 b.HasKey("Id");
-
-                b.HasIndex("ListedToken")
-                    .IsUnique()
-                    .HasFilter("ListedToken IS NOT NULL");
 
                 b.HasIndex("LockedById");
 

@@ -494,6 +494,7 @@ commit. Keep #13 open until its children are resolved. Move delivered behaviour 
 | [#91](https://github.com/NitroDevs/lapillos/issues/91) | #85 | Find a kept Diagram from a Section carried into a new Version (built, data version 33) |
 | [#59](https://github.com/NitroDevs/lapillos/issues/59) | #55 | Accept reader and agent supplied PDFs as journey Assets (server built, issue 92, data version 34; app to come) |
 | [#60](https://github.com/NitroDevs/lapillos/issues/60) | #59 | Use a supplied PDF as cited material when requested (built, as in [Citing a PDF](using-the-app.md#citing-a-pdf)) |
+| [#203](https://github.com/NitroDevs/lapillos/issues/203) | #55 | Keep a place with a journey, opened in Google Maps (server built, data version 39, as below; app to come) |
 
 The [renderer evaluation](../tools/MermaidEvaluation/README.md) and
 [Inline Diagrams](using-the-app.md#inline-diagrams) are built. See
@@ -559,6 +560,16 @@ applies to their writing and their agents'. Chosen there, and kept by Sean on 20
   The reader isn't told; Save as Asset still works once there is room.
 - **Writing a Concept afresh counts as new writing** for each of its Sections, as the issue lists rewriting. Bringing
   back a Version doesn't.
+
+### Map Assets (#203)
+
+Server built at data version 39, as [Map Assets](using-the-app.md#map-assets) describes and [ADR
+0033](adr/0033-a-place-is-kept-and-its-link-is-built.md) decides, with the app's part still to come. Later, from the same stored data:
+
+- **A live map in the app**, through the Maps Embed API, for servers whose admin sets a key: loaded only when the reader
+  asks, saying that Google then sees their address.
+- **Directions and Street View**, which need fields of their own.
+- **Places suggested by the AI** for a Concept, and one map of all a journey's places.
 
 ### Extraction and supplied material
 

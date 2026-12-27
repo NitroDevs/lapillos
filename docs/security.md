@@ -96,6 +96,10 @@ can carry them. The server treats each as something a stranger made:
   heap held to 96 MB, for at most 40 seconds. Only text comes back, at most a million characters. It reaches the model
   marked as untrusted, as every Passage does, and only its start and the parts closest to the question. One that couldn't be
   read isn't tried again for 5 minutes.
+- **A map is a place, not a link.** A [Map Asset](using-the-app.md#map-assets) keeps a place or coordinates. A pasted Google
+  Maps link is read for those and dropped, without being opened, so the server never follows an address someone gave. The
+  link a reader opens is built by the server, always on `www.google.com`, with the place escaped in it. The page loads
+  nothing from Google.
 - **Limits.** 5 MB a file, 50 Assets and 12 MB a journey, and `Assets:TotalMegabytes` (200) for the server.
 - **Kept apart.** Files are stored under ids the server makes, in a folder beside the database, or where `Assets:Folder` puts it,
   never under a name someone gave.

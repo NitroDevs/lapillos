@@ -18,8 +18,8 @@ public sealed record AssetFileName(Guid JourneyId, Guid AssetId, long Size, stri
 public static partial class AssetFiles
 {
     /// <summary>
-    /// The file of every image and PDF the database in <paramref name="database"/> holds a row for. A Diagram is its text, in
-    /// its row, and has none.
+    /// The file of every image and PDF the database in <paramref name="database"/> holds a row for. A Diagram and a Map are
+    /// whole in their rows, and have none (<see cref="AssetKinds.HasFile"/>).
     /// </summary>
     public static async Task<IReadOnlyList<AssetFileName>> NamedByAsync(string database, CancellationToken ct)
     {
@@ -31,7 +31,8 @@ public static partial class AssetFiles
         }.ToString());
         await connection.OpenAsync(ct);
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT JourneyId, Id, Size, Sha256 FROM JourneyAssets WHERE Text IS NULL ORDER BY Id";
+        // The kinds of AssetKinds.Defined, by the names the database keeps them by.
+        command.CommandText = "SELECT JourneyId, Id, Size, Sha256 FROM JourneyAssets WHERE Kind NOT IN ('Diagram', 'Map') ORDER BY Id";
         await using var rows = await command.ExecuteReaderAsync(ct);
         var files = new List<AssetFileName>();
         while (await rows.ReadAsync(ct))
