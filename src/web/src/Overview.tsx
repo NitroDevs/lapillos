@@ -222,18 +222,19 @@ function AsTable({
 
 /** Wider than a phone, so it scrolls there rather than shrinking its words. */
 function Scrolling({
-  fromMiddle = false,
+  from = "start",
   children,
 }: {
-  /** Starts at its middle, where a tree does. */
-  fromMiddle?: boolean;
+  /** Where it opens: a tree starts at its middle, and the latest days are at their end. */
+  from?: "start" | "middle" | "end";
   children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const { scrollWidth, clientWidth } = box.current!;
-    if (fromMiddle) box.current!.scrollLeft = (scrollWidth - clientWidth) / 2;
-  }, [fromMiddle]);
+    box.current!.scrollLeft =
+      (scrollWidth - clientWidth) * { start: 0, middle: 0.5, end: 1 }[from];
+  }, [from]);
   return (
     <div
       ref={box}
@@ -598,7 +599,7 @@ function Shape({ overview, topic }: PictureProps) {
       large={
         <>
           {key}
-          <Scrolling fromMiddle>{tree(inOrder)}</Scrolling>
+          <Scrolling from="middle">{tree(inOrder)}</Scrolling>
           <AsTable
             caption="The journey’s topics"
             columns={["Topic", "Steps from the start", "State"]}
@@ -667,7 +668,7 @@ function Attention({ overview, topic }: PictureProps) {
       large={
         <>
           <p className="overview-key">{key}</p>
-          <Scrolling fromMiddle>{tree(given)}</Scrolling>
+          <Scrolling from="middle">{tree(given)}</Scrolling>
           <AsTable
             caption="The topics you gave attention to"
             columns={["Topic", "Visits", "Highlights", "Questions"]}
@@ -720,7 +721,7 @@ function WhenRead({ overview }: { overview: View }) {
           <p className="overview-key">
             {note(WEEKS_LARGE)}. Darker for more topics opened.
           </p>
-          <Scrolling>{strip(WEEKS_LARGE, true)}</Scrolling>
+          <Scrolling from="end">{strip(WEEKS_LARGE, true)}</Scrolling>
           <AsTable
             caption="The days you read it"
             columns={["Day", "Topics opened"]}
@@ -836,7 +837,8 @@ function DayStrip({
       className="overview-days"
       role="img"
       aria-label={`${title}: on ${plural(daysReadOn, "day")}, at most ${plural(most, "topic")} opened in a day.`}
-      style={{ maxWidth: width * 2 }}
+      // Enlarged, a long one scrolls on a phone, so that its words can still be read.
+      style={{ maxWidth: width * 2, minWidth: large ? width * 1.4 : undefined }}
     >
       {months.map(({ week, date }) => (
         <text key={week} x={left + week * (cell + gap)} y={9}>

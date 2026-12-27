@@ -5557,9 +5557,7 @@ figure.picture img {
 .picture-scroll > .overview-growth {
   max-height: 60vh;
 }
-.picture-scroll > .overview-days {
-  min-width: 0;
-}
+
 .picture-scroll text {
   fill: var(--ink);
   font: 400 13px var(--sans);

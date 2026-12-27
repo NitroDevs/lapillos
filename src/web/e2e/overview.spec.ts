@@ -182,8 +182,10 @@ test("a journey's overview fits a phone, and one that isn't there says so", asyn
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
+  const old = large();
+  old.setup.startedAt = new Date(Date.now() - 400 * 864e5).toISOString();
   await page.route("**/api/journeys/tephra/overview?*", (route) =>
-    route.fulfill({ json: large() }),
+    route.fulfill({ json: old }),
   );
   await page.goto("/journeys/tephra/overview");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tephra");
@@ -200,6 +202,17 @@ test("a journey's overview fits a phone, and one that isn't there says so", asyn
     page.getByRole("dialog").locator("circle[data-tip^='Tephra:']"),
   ).toBeInViewport();
   await page.screenshot({ path: test.info().outputPath("phone-large.png") });
+  await page.keyboard.press("Escape");
+
+  // A year of reading scrolls rather than shrinking its words, and starts at the latest days.
+  await page
+    .getByRole("button", { name: "Enlarge “When you read it”" })
+    .click();
+  const year = page.getByRole("dialog", { name: "When you read it" });
+  const month = await year.locator("svg text").first().boundingBox();
+  expect(month!.height).toBeGreaterThan(10);
+  await expect(year.locator("rect").last()).toBeInViewport();
+  await page.screenshot({ path: test.info().outputPath("phone-year.png") });
 
   await page.goto("/journeys/00000000-0000-0000-0000-000000000000/overview");
   await expect(page.getByRole("alert")).toBeVisible();
