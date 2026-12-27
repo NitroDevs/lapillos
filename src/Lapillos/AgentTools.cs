@@ -380,12 +380,18 @@ public static class AgentTools
         [Description(Journey)] Guid journeyId,
         [Description(ConceptIdIs)] string conceptId,
         [Description("The Section: its text, the model that wrote it, its visibility and the Passages it cites.")] AgentSectionPart section,
+        [Description("For the first public Section, supply a public one-sentence description for the stone, including the starting Concept. At most 160 characters. Ignored on later Sections or when already set.")] string? summary = null,
         CancellationToken ct = default)
     {
         var (http, me) = Caller(accessor);
         if (await CheckAsync(http, me, journeyId, JourneyAccess.Edit, ct) is { } refused)
         {
             return refused;
+        }
+
+        if (Lines(("summary", summary, MapLimits.Summary, summary is not null)) is { } invalid)
+        {
+            return invalid;
         }
 
         Section checkedSection;
@@ -399,7 +405,7 @@ public static class AgentTools
         }
 
         return Written(await writer.AddSectionByAgentAsync(
-            journeyId, new(me.Person.Id, me.IncludesPersonal), JourneyEndpoints.IdOf(conceptId), checkedSection, me.Writer));
+            journeyId, new(me.Person.Id, me.IncludesPersonal), JourneyEndpoints.IdOf(conceptId), checkedSection, me.Writer, summary?.Trim()));
     }
 
     [McpServerTool(Name = "add_cross_link", Destructive = false)]

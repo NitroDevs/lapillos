@@ -1474,6 +1474,7 @@ function JourneyMap({
                 .length
             : 0,
           showAge: showAge && !isReplaying,
+          goal: concept.parentId === null ? goal : null,
           dimmed: !!foreground && !foreground.concepts.has(id),
           usesWikipedia: saved.useWikipedia,
           usesZotero: !!saved.useZotero,

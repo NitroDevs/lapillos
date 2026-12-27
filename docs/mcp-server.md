@@ -148,7 +148,7 @@ Writing, with a write token while `Mcp:Write` is on. A read token doesn't list t
 | `import_journey` | `journey` | Makes a new journey from a whole file, as Import does, reading each file named by reference as [below](#assets-in-an-agents-export) |
 | `start_journey` | `name`, `sources`, `goal` | Starts a journey with one unexplored Concept |
 | `add_concept` | `journeyId`, `parentId`, `name`, `why`, `anchor` | Adds a Concept, marked as an agent's. Refused with 409 `alreadyOnMap`, and the existing id, if the name is on the map |
-| `add_section` | `journeyId`, `conceptId`, `section` | Adds a Section, marked as written by the token's agent. The Section and each Passage it cites must give `visibility`. The first Section of a Concept is refused with 409 `alreadyOnMap`, and the other's id, if another Concept of its name is explored. One that cites a PDF must be personal, unless `set_visibility` would let it be made public, and the PDF must be one this journey keeps, or it is refused with 404 `documentNotFound` |
+| `add_section` | `journeyId`, `conceptId`, `section`, `summary` | Adds a Section, marked as written by the token's agent. The Section and each Passage it cites must give `visibility`. The first Section of a Concept is refused with 409 `alreadyOnMap`, and the other's id, if another Concept of its name is explored. One that cites a PDF must be personal, unless `set_visibility` would let it be made public, and the PDF must be one this journey keeps, or it is refused with 404 `documentNotFound` |
 | `add_cross_link` | `journeyId`, `fromId`, `toId`, `label` | Joins two Concepts. Refused with 409 `alreadyJoined` if they are |
 | `revise_section` | `journeyId`, `sectionId`, `section` | Writes one of the agent's own Sections again, as a new Version. Highlights stay with the earlier Version. A personal Section becomes public only as `set_visibility` allows |
 | `revise_concept` | `journeyId`, `conceptId`, `name`, `why`, `summary` | Changes a Concept the agent added |
@@ -158,6 +158,13 @@ Writing, with a write token while `Mcp:Write` is on. A read token doesn't list t
 | `link_asset` | `journeyId`, `assetId`, `conceptId` | Links an Asset with a Concept of the same journey |
 | `unlink_asset` | `journeyId`, `assetId`, `conceptId` | Unlinks it. The Asset stays with the journey |
 | `extract_diagrams` | `journeyId`, `diagrams` or `conceptId` | Keeps Inline Diagrams as Diagram Assets, as [Extracting Diagrams](#extracting-diagrams) describes |
+
+When writing a journey, give `add_section` a `summary` alongside `section` on the first call for each Concept,
+including the start. Write one public sentence for the stone, at most 160 characters without a web address.
+The server fills an empty summary only when the first Section is public. Later Sections and personal Sections
+leave it alone. The argument is optional. Check the summaries with `get_journey` before exporting.
+The shorter `why` invites the reader to explore. Where a summary is missing, the stone can show that invitation
+or, for the start, the Goal. Neither changes the saved summary.
 
 A Section is `{ text, model, visibility, passages, provider }`, and a Passage `{ number, source, title, text,
 visibility, heading, locator, itemKey, byline, handle, presentation, retrievedAt }`, in the shapes of the schema. Its

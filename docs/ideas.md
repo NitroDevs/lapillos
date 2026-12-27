@@ -133,7 +133,20 @@ Each gives a way to check the result. The reader can also choose how to group th
 - **Field overview.** Start at mathematics. Agree on the major areas using [MSC2020](https://msc2020.org/)
   as a reference. Check coverage against that selection and explain the primary relationships across branches.
 
-**In the app.** Preview the proposed map, coverage, estimated Cost and any conflicts before writing.
+**In the app.** First propose an editable plan from the starting Concept and Goal. Recommend grouping, depth,
+width, size and detail with reasons, reserving space for synthesis. Respect any limits the reader already set.
+Show the Cost of planning separately. Preview the proposed map, coverage, estimated Cost and any conflicts before writing.
+Let the reader adjust the plan and optional spending ceiling. Try fuller Sections with a concrete example and
+an explanation of how it bears on the Goal. Keep a short summary for every stone, including the start.
+
+After planning the branches, look for relationships across them. Keep a simple relationship as a Cross-link.
+When the explanation warrants its own Concept, offer it within the agreed limits. A reader could also explore
+an existing Cross-link as a Concept, with one parent and a link to the other endpoint.
+
+**Evidence from Agents.** In the thirteen colonies experiment, 45 paraphrases from 25 external pages kept their
+titles but lost the page URLs. Preserve URL checks. Distinguish paraphrases from excerpts, tell the Agent when
+a locator cannot be retained and verify provenance after export and import across the Sources actually used.
+
 Count depth from zero at the start, width as direct children per Concept, and intermediate groups toward the
 total Concept limit. Bound Cross-links separately. Treat limits as ceilings. If the inventory cannot fit,
 offer revised limits or narrower coverage. Respect the Daily cap and a per-run spending limit.
@@ -143,6 +156,17 @@ and resume without duplicating completed work. Defer Cross-links until both endp
 Count a full run as complete only when the agreed inventory is covered, each planned Concept has a finished
 Section, and the map passes the selected approach's checks. Report gaps and failed work explicitly.
 Review evidence and citations, then verify the journey can be reopened, explored and exported.
+
+### Navigating large maps
+
+For any journey, let readers collapse branches, see how many Concepts are hidden, and reveal a hidden Concept
+when following a link or search result. Keep the underlying map intact.
+
+### Historical Timeline
+
+Investigate separately as a priority for history and events. Show the events or durations a journey describes
+on a proportional time axis with zoom and navigation back to the Concepts. Replay already shows when the reader
+explored them. Try overlapping dates, uncertain dates and very short intervals alongside long ones.
 
 ### A side chat about a Concept
 

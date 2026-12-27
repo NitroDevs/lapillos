@@ -56,7 +56,7 @@ public partial class JourneyWriter
     /// </remarks>
     /// <param name="section">Checked by <see cref="JourneyImport.AgentSection"/>, and not yet saved.</param>
     public async Task<AgentResult> AddSectionByAgentAsync(
-        Guid journeyId, AgentRights rights, int conceptId, Section section, AgentWriter agent)
+        Guid journeyId, AgentRights rights, int conceptId, Section section, AgentWriter agent, string? summary = null)
     {
         var personId = rights.PersonId;
         AgentResult result = new(AgentChange.NotFound);
@@ -97,6 +97,11 @@ public partial class JourneyWriter
             journey.AddSection(
                 concept, section.Text, section.Model, DateTime.UtcNow, section.Sources, section.Passages, null, section.Provider,
                 null, agent, section.Visibility);
+            if (summary is not null && concept.Sections.Count == 1 && concept.Summary.Length == 0 && section.Visibility == Visibility.Public)
+            {
+                concept.Revise(null, null, summary);
+            }
+
             result = new(AgentChange.Done, concept, concept.Sections[^1]);
         });
         if (result is { Change: AgentChange.Done, Section: { } added })
