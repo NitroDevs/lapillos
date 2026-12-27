@@ -2,6 +2,7 @@ import { readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { openTopicMenu, turnTo } from "./card";
+import { webUrl } from "./ports";
 
 // Sharing, from the page's side. With no sign-in there is one Person, who owns everything, so another Person's journey
 // is made here by changing the server's answer about one: the server's own tests check who may do what.
@@ -230,7 +231,7 @@ test("a public link shows the journey to anyone, read only, until it is turned o
   await expect(share).toContainText("Off.");
   await share.getByRole("button", { name: "Turn on the public link" }).click();
   const address = await share.getByLabel("The public link").inputValue();
-  expect(address).toMatch(/^http:\/\/localhost:5183\/p\/[\w-]{43}$/);
+  expect(address).toMatch(new RegExp(`^${webUrl}/p/[\\w-]{43}$`));
 
   // Someone else, with no cookies of this app's.
   const stranger = await browser.newContext();

@@ -783,7 +783,7 @@ Sean's suggestion, 13 December 2026: the invite and sign-in emails are tested en
 [Mailpit](https://github.com/axllent/mailpit), a mail server for tests that keeps what it receives and shows it through
 a REST API. Its image is `axllent/mailpit`, with SMTP on port 1025 and the API on 8025 by default.
 
-- **In GitHub Actions**, the `checks` job starts Mailpit as a service container, its image pinned by digest as the
+- **In GitHub Actions**, the `browser` jobs start Mailpit as a service container, its image pinned by digest as the
   package rules say. Playwright starts a second server for these tests, in Links mode on port 5181 with its own database,
   `Email:Smtp:Host=localhost`, `Port=1025` and `Tls=None`, and keeps its log in a file, where the tests find the setup
   link to become the first admin.

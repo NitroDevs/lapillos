@@ -12,6 +12,7 @@
     "build": "tsc --noEmit && vite build",
     "test": "node --test \"src/**/*.test.mjs\"",
     "e2e": "playwright test",
+    "e2e:parts": "node e2e/parts.mjs",
     "screenshots": "node screenshots/screenshots.mjs",
     "lint": "oxlint --type-aware --deny-warnings --report-unused-disable-directives",
     "lint:fix": "oxlint --type-aware --fix",
