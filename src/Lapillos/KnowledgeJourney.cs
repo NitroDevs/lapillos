@@ -634,6 +634,16 @@ public partial class KnowledgeJourney
         return true;
     }
 
+    /// <summary>
+    /// Takes out of a Section the citations a check found its Passages don't support: it is given the same text without
+    /// them, and what only they cited goes too, as if the text had never cited it. Needs its Passages loaded.
+    /// </summary>
+    public void RemoveCitations(Section section, string text, DateTime now)
+    {
+        section.LoseCitations(text);
+        UpdatedAt = now;
+    }
+
     /// <summary>Marks personal each of these Passages that one of the Sections holds as personal.</summary>
     internal static void KeepPersonal(IReadOnlyList<Section> sections, IEnumerable<Passage> passages)
     {
@@ -984,7 +994,7 @@ public class Section(int position, string text, string model, DateTime writtenAt
     public SourceUse Zotero => Sources.UseOf(ZoteroSource.Id);
     /// <summary>The Passages the text cites, by their numbers in it. Only these are kept.</summary>
     public List<Passage> Passages { get; init; } = [];
-    public Asset? Asset { get; init; }
+    public Asset? Asset { get; set; }
     /// <summary>The most sound, film and documents one Section keeps.</summary>
     public const int MostMedia = 3;
     /// <summary>Sound, film and documents that go with its text, besides its picture, in its Source's order.</summary>
@@ -1019,6 +1029,30 @@ public class Section(int position, string text, string model, DateTime writtenAt
             AgentReader = value?.Reader;
         }
     }
+
+    /// <summary>
+    /// Makes this its text, the same without some of its citations. The Passages it no longer cites go, a Source left with
+    /// none counts as having nothing suitable, and a picture or media of an item it no longer cites goes with it.
+    /// </summary>
+    internal void LoseCitations(string text)
+    {
+        var numbers = CitationFilter.NumbersIn(Text);
+        numbers.ExceptWith(CitationFilter.NumbersIn(text));
+        var lost = Passages.Where(p => numbers.Contains(p.Number)).ToList();
+        Text = text;
+        Passages.RemoveAll(lost.Contains);
+        foreach (var source in Sources.Where(s => s.Use == SourceUse.Cited && lost.Exists(p => p.SourceId == s.SourceId)
+            && !Passages.Exists(p => p.SourceId == s.SourceId)))
+        {
+            source.Use = SourceUse.NothingSuitable;
+        }
+
+        bool Lost(Asset asset) => lost.Exists(p => p.SourceId == asset.SourceId && p.Title == asset.Title)
+            && !Passages.Exists(p => p.SourceId == asset.SourceId && p.Title == asset.Title);
+        Asset = Asset is { } picture && Lost(picture) ? null : Asset;
+        Media.RemoveAll(Lost);
+    }
+
     internal string? AgentName { get; private set; }
     internal Guid? AgentReaderId { get; private set; }
     internal string? AgentReader { get; private set; }
@@ -1039,7 +1073,10 @@ public record RewrittenSection(
 
 /// <summary>What one Source gave one Section.</summary>
 /// <param name="SourceId">The Source's id, as in <see cref="SourceManifest.Id"/>.</param>
-public record SectionSource(string SourceId, SourceUse Use);
+public record SectionSource(string SourceId, SourceUse Use)
+{
+    public SourceUse Use { get; set; } = Use;
+}
 
 public static class SectionSources
 {

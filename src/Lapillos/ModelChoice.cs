@@ -282,6 +282,9 @@ public class ModelChoice : ILanguageModel
         /// <summary>So that what it writes records its provider.</summary>
         public string Provider => provider.Provider;
 
+        /// <summary>The same provider, whoever writes now, telling another what its calls used.</summary>
+        public ILanguageModel ForRequest(Action<ModelUsage>? used = null) => new Watched(choice, provider, provider.ForRequest(used));
+
         public Task CheckKeyAsync(CancellationToken ct) => provider.CheckKeyAsync(ct);
 
         public Task CheckCreditAsync(Action<ModelUsage>? used, CancellationToken ct) => provider.CheckCreditAsync(used, ct);
