@@ -63,6 +63,8 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         [36] = "D34BB030E5050750B63C30C826F50100D8BA7968261519B404A76C70AC8C2240",
         // Concepts.MergedNames.
         [37] = "402A14A1F3E8F05CC78A0CAA9217AB9FF914AB278839DB86D24C91540988C51A",
+        // Journeys.ListedToken and ListedAt.
+        [38] = "BB9F9F8AD06EB371C810BE788082A83BA7C693D1225F1AA6D443CC27FA99A392",
     };
 
     private readonly string folder = Directory.CreateTempSubdirectory("lapillos-version-").FullName;
@@ -190,6 +192,7 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.Conflict, (await app.Client.PostAsJsonAsync("/api/journeys", new { concept = "Lava" })).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await app.Client.GetAsync("/api/models")).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await app.Client.GetAsync("/api/search?q=lava")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await app.Client.GetAsync("/api/public/journeys")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await app.Client.GetAsync("/api/database")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await app.Client.GetAsync("/")).StatusCode);
     }

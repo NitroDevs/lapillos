@@ -1,0 +1,260 @@
+using System.Net;
+using System.Text.Json;
+
+namespace Lapillos.Tests;
+
+/// <summary>
+/// The Public list: the owner puts a journey that has a public link on it, and anyone who visits sees it there, at an
+/// address of its own, with nothing the public link keeps back.
+/// </summary>
+public sealed partial class PublicLinkTests
+{
+    private const string PublicList = "/api/public/journeys";
+
+    [Fact]
+    public async Task A_journey_with_a_public_link_is_listed_only_once_its_owner_says_so()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        await ExploreAsync(app.Client, id, root);
+        await app.Client.PutAsJsonAsync($"/api/journeys/{id}/goal", new { goal = "How lava shapes islands" });
+        var on = await PutJsonAsync(app.Client, $"/api/journeys/{id}/public");
+        Assert.Equal(JsonValueKind.Null, on.GetProperty("listedAt").ValueKind);
+        var anyone = Anyone(app);
+        await AssertListedAsync(anyone);
+
+        var listed = await PutJsonAsync(app.Client, $"/api/journeys/{id}/public/listed");
+
+        string link = on.GetProperty("link").GetString()!;
+        Assert.Equal(link, listed.GetProperty("link").GetString());
+        var since = listed.GetProperty("listedAt").GetDateTime();
+        Assert.Equal(since, (await PutJsonAsync(app.Client, $"/api/journeys/{id}/public/listed")).GetProperty("listedAt").GetDateTime());
+        Assert.Equal(since, (await GetJsonAsync(app.Client, $"/api/journeys/{id}")).GetProperty("publicLink").GetProperty("listedAt").GetDateTime());
+
+        var page = await GetJsonAsync(anyone, PublicList);
+        Assert.Equal(1, page.GetProperty("total").GetInt32());
+        var entry = Assert.Single(page.GetProperty("journeys").EnumerateArray());
+        Assert.Equal(
+            ["link", "name", "summary", "subject", "goal", "startedAt", "updatedAt", "topics", "connections", "crossLinks"],
+            entry.EnumerateObject().Select(p => p.Name));
+        var own = await GetJsonAsync(app.Client, $"/api/journeys/{id}");
+        Assert.Equal(("Lava", "How lava shapes islands"), (entry.GetProperty("name").GetString(), entry.GetProperty("goal").GetString()));
+        Assert.Equal(own.GetProperty("concepts").EnumerateArray().First().GetProperty("summary").GetString(), entry.GetProperty("summary").GetString());
+        Assert.NotEmpty(entry.GetProperty("summary").GetString()!);
+        Assert.Equal(own.GetProperty("updatedAt").GetDateTime(), entry.GetProperty("updatedAt").GetDateTime());
+        Assert.InRange(entry.GetProperty("startedAt").GetDateTime(), DateTime.UtcNow.AddMinutes(-5), entry.GetProperty("updatedAt").GetDateTime());
+        // Nor the owner, nor the link that is theirs to give out.
+        Assert.DoesNotContain("Ada", page.GetRawText());
+        Assert.DoesNotContain(Token(link), page.GetRawText());
+    }
+
+    [Fact]
+    public async Task What_the_list_counts_is_what_the_public_map_shows()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        await ExploreAsync(app.Client, id, root);
+        string[] suggested = [.. (await GetJsonAsync(app.Client, $"/api/journeys/{id}")).GetProperty("concepts").EnumerateArray()
+            .Where(c => c.GetProperty("status").GetString() == "Unexplored").Select(c => c.GetProperty("id").GetString()!)];
+        Assert.True(suggested.Length > 1);
+        await PutJsonAsync(app.Client, $"/api/journeys/{id}/public");
+        await PutJsonAsync(app.Client, $"/api/journeys/{id}/public/listed");
+        var anyone = Anyone(app);
+
+        // Topics suggested and not explored are on the owner's map alone.
+        Assert.Equal((1, 0, 0), Counts(await EntryAsync(anyone)));
+        await ExploreAsync(app.Client, id, suggested[0]);
+
+        var entry = await EntryAsync(anyone);
+        var map = await GetJsonAsync(anyone, $"/api/public/{Token(entry.GetProperty("link").GetString()!)}");
+        Assert.Equal((2, 1, 0), Counts(entry));
+        Assert.Equal((map.GetProperty("concepts").GetArrayLength(), map.GetProperty("crossLinks").GetArrayLength()),
+            (entry.GetProperty("topics").GetInt32(), entry.GetProperty("crossLinks").GetInt32()));
+    }
+
+    [Fact]
+    public async Task The_lists_address_shows_what_the_public_link_shows_and_ends_with_the_listing()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, root) = await StartJourneyAsync(app.Client, "Lava");
+        await ExploreAsync(app.Client, id, root);
+        string link = Token((await PutJsonAsync(app.Client, $"/api/journeys/{id}/public")).GetProperty("link").GetString()!);
+        await PutJsonAsync(app.Client, $"/api/journeys/{id}/public/listed");
+        var anyone = Anyone(app);
+        string address = (await EntryAsync(anyone)).GetProperty("link").GetString()!;
+        Assert.StartsWith("http://127.0.0.1/p/", address);
+        string listed = Token(address);
+        Assert.NotEqual(link, listed);
+        foreach (string rest in new[] { "", $"/concepts/{root}/sections", "/assets" })
+        {
+            Assert.Equal(await anyone.GetStringAsync($"/api/public/{link}{rest}"), await anyone.GetStringAsync($"/api/public/{listed}{rest}"));
+        }
+
+        Assert.Equal(HttpStatusCode.NoContent, (await app.Client.DeleteAsync($"/api/journeys/{id}/public/listed")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await app.Client.DeleteAsync($"/api/journeys/{id}/public/listed")).StatusCode);
+
+        await AssertListedAsync(anyone);
+        var gone = await anyone.GetAsync($"/api/public/{listed}");
+        Assert.Equal((HttpStatusCode.NotFound, "linkUnknown"), (gone.StatusCode, await CodeAsync(gone)));
+        Assert.Equal(HttpStatusCode.OK, (await anyone.GetAsync($"/api/public/{link}")).StatusCode);
+
+        // Listed again, it has another address.
+        await PutJsonAsync(app.Client, $"/api/journeys/{id}/public/listed");
+        Assert.NotEqual(address, (await EntryAsync(anyone)).GetProperty("link").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, (await anyone.GetAsync($"/api/public/{listed}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Turning_the_link_off_or_archiving_takes_a_journey_off_the_list_for_good()
+    {
+        var app = await StartWithAdminAsync();
+        var (id, _) = await StartJourneyAsync(app.Client, "Lava");
+        var anyone = Anyone(app);
+
+        Assert.Equal((HttpStatusCode.Conflict, "publicLinkOff"), await ListAsync(app.Client, id));
+        await PutJsonAsync(app.Client, $"/api/journeys/{id}/public");
+        await PutJsonAsync(app.Client, $"/api/journeys/{id}/public/listed");
+        string listed = Token((await EntryAsync(anyone)).GetProperty("link").GetString()!);
+        await app.Client.DeleteAsync($"/api/journeys/{id}/public");
+        await AssertListedAsync(anyone);
+        Assert.Equal(HttpStatusCode.NotFound, (await anyone.GetAsync($"/api/public/{listed}")).StatusCode);
+
+        // Turned on again, the link is off the list until its owner says so.
+        string link = Token((await PutJsonAsync(app.Client, $"/api/journeys/{id}/public")).GetProperty("link").GetString()!);
+        await AssertListedAsync(anyone);
+        await PutJsonAsync(app.Client, $"/api/journeys/{id}/public/listed");
+        await AssertListedAsync(anyone, "Lava");
+
+        await app.Client.PutAsJsonAsync($"/api/journeys/{id}/archived", new { archived = true });
+        await AssertListedAsync(anyone);
+        Assert.Equal((HttpStatusCode.Conflict, "journeyArchived"), await ListAsync(app.Client, id));
+        Assert.Equal(HttpStatusCode.OK, (await anyone.GetAsync($"/api/public/{link}")).StatusCode);
+        await app.Client.PutAsJsonAsync($"/api/journeys/{id}/archived", new { archived = false });
+        await AssertListedAsync(anyone);
+    }
+
+    [Fact]
+    public async Task A_journey_deleted_or_whose_owner_is_removed_is_off_the_list()
+    {
+        var app = await StartWithAdminAsync();
+        var bea = await AddPersonAsync(app, "Bea", "bea@example.com");
+        var beaId = (await GetJsonAsync(bea, "/api/me")).GetProperty("id").GetGuid();
+        var (beas, _) = await StartJourneyAsync(bea, "Ash");
+        var (adas, _) = await StartJourneyAsync(app.Client, "Lava");
+        foreach (var (client, id) in new[] { (bea, beas), (app.Client, adas) })
+        {
+            await PutJsonAsync(client, $"/api/journeys/{id}/public");
+            await PutJsonAsync(client, $"/api/journeys/{id}/public/listed");
+        }
+        var anyone = Anyone(app);
+        await AssertListedAsync(anyone, "Lava", "Ash");
+
+        (await app.Client.DeleteAsync($"/api/admin/people/{beaId}")).EnsureSuccessStatusCode();
+        await AssertListedAsync(anyone, "Lava");
+        (await app.Client.DeleteAsync($"/api/journeys/{adas}")).EnsureSuccessStatusCode();
+        await AssertListedAsync(anyone);
+    }
+
+    [Fact]
+    public async Task Only_the_owner_lists_a_journey_or_takes_it_off()
+    {
+        var app = await StartWithAdminAsync();
+        var bea = await AddPersonAsync(app, "Bea", "bea@example.com", "admin");
+        var (id, _) = await StartJourneyAsync(app.Client, "Lava");
+        await PutJsonAsync(app.Client, $"/api/journeys/{id}/public");
+        string address = $"/api/journeys/{id}/public/listed";
+
+        Assert.Equal(HttpStatusCode.NotFound, (await bea.PutAsync(address, null)).StatusCode);
+        await ShareAsync(app.Client, id, "edit");
+        await PutJsonAsync(app.Client, address);
+        foreach (var refused in new[] { await bea.PutAsync(address, null), await bea.DeleteAsync(address) })
+        {
+            Assert.Equal((HttpStatusCode.Forbidden, "ownerOnly"), (refused.StatusCode, await CodeAsync(refused)));
+        }
+        var stranger = Anyone(app);
+        stranger.DefaultRequestHeaders.Add("X-Requested-With", "XMLHttpRequest");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await stranger.DeleteAsync(address)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await app.Client.PutAsync($"/api/journeys/{Guid.NewGuid()}/public/listed", null)).StatusCode);
+        await AssertListedAsync(Anyone(app), "Lava");
+    }
+
+    [Fact]
+    public async Task The_list_comes_a_page_at_a_time_the_latest_changed_first()
+    {
+        var app = await StartWithAdminAsync();
+        foreach (string name in new[] { "Lava", "Ash", "Basalt" })
+        {
+            var (id, _) = await StartJourneyAsync(app.Client, name);
+            await PutJsonAsync(app.Client, $"/api/journeys/{id}/public");
+            await PutJsonAsync(app.Client, $"/api/journeys/{id}/public/listed");
+        }
+        var anyone = Anyone(app);
+
+        Assert.Equal(["Basalt", "Ash", "Lava"], Names(await GetJsonAsync(anyone, PublicList)));
+        var second = await GetJsonAsync(anyone, $"{PublicList}?skip=1&take=1");
+        Assert.Equal(3, second.GetProperty("total").GetInt32());
+        Assert.Equal(["Ash"], Names(second));
+        Assert.Empty(Names(await GetJsonAsync(anyone, $"{PublicList}?skip=3")));
+        Assert.Equal(3, Names(await GetJsonAsync(anyone, $"{PublicList}?skip=-5&take=1000000")).Count());
+    }
+
+    [Fact]
+    public async Task The_list_has_the_public_links_headers_and_shares_their_limit()
+    {
+        var app = await StartWithAdminAsync("--PublicLinks:PerMinute", "4");
+        var (id, _) = await StartJourneyAsync(app.Client, "Lava");
+        await PutJsonAsync(app.Client, $"/api/journeys/{id}/public");
+        var anyone = Anyone(app);
+
+        var nothing = await anyone.GetAsync(PublicList);
+        Assert.Equal(HttpStatusCode.OK, nothing.StatusCode);
+        Assert.True(nothing.Headers.CacheControl is { Private: true, NoCache: true, NoStore: false });
+        Assert.Equal("no-referrer", nothing.Headers.GetValues("Referrer-Policy").Single());
+        Assert.Equal("noindex", nothing.Headers.GetValues("X-Robots-Tag").Single());
+        Assert.Equal(HttpStatusCode.NotModified, (await GetWithTagAsync(anyone, PublicList, nothing.Headers.ETag!.Tag)).StatusCode);
+
+        await PutJsonAsync(app.Client, $"/api/journeys/{id}/public/listed");
+        Assert.Equal(HttpStatusCode.OK, (await GetWithTagAsync(anyone, PublicList, nothing.Headers.ETag.Tag)).StatusCode);
+        string listed = Token((await EntryAsync(anyone)).GetProperty("link").GetString()!);
+        var refused = await anyone.GetAsync($"/api/public/{listed}");
+        Assert.Equal((HttpStatusCode.TooManyRequests, "publicLimit"), (refused.StatusCode, await CodeAsync(refused)));
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await anyone.GetAsync(PublicList)).StatusCode);
+    }
+
+    [Fact]
+    public async Task With_no_sign_in_the_lists_address_is_the_web_apps_own_path_and_an_import_isnt_listed()
+    {
+        var app = await RunningApp.StartAsync();
+        apps.Add(app);
+        var (id, _) = await StartJourneyAsync(app.Client, "Lava");
+        await PutJsonAsync(app.Client, $"/api/journeys/{id}/public");
+        await PutJsonAsync(app.Client, $"/api/journeys/{id}/public/listed");
+        Assert.Matches("^/p/[A-Za-z0-9_-]{43}$", (await EntryAsync(app.Client)).GetProperty("link").GetString()!);
+
+        string file = await app.Client.GetStringAsync($"/api/journeys/{id}/export");
+        Assert.DoesNotContain("listed", file, StringComparison.OrdinalIgnoreCase);
+        using var content = new StringContent(file, null, "application/json");
+        var copy = await (await app.Client.PostAsync("/api/journeys/import", content)).Content.ReadFromJsonAsync<JsonElement>();
+
+        Assert.Equal(JsonValueKind.Null, copy.GetProperty("publicLink").ValueKind);
+        await AssertListedAsync(app.Client, "Lava");
+    }
+
+    private static (int Topics, int Connections, int CrossLinks) Counts(JsonElement entry) =>
+        (entry.GetProperty("topics").GetInt32(), entry.GetProperty("connections").GetInt32(), entry.GetProperty("crossLinks").GetInt32());
+
+    private static IEnumerable<string?> Names(JsonElement page) =>
+        page.GetProperty("journeys").EnumerateArray().Select(j => j.GetProperty("name").GetString());
+
+    private static async Task<JsonElement> EntryAsync(HttpClient client) =>
+        Assert.Single((await GetJsonAsync(client, PublicList)).GetProperty("journeys").EnumerateArray());
+
+    private static async Task AssertListedAsync(HttpClient client, params string[] names) =>
+        Assert.Equal(names, Names(await GetJsonAsync(client, PublicList)));
+
+    private static async Task<(HttpStatusCode, string?)> ListAsync(HttpClient client, string id)
+    {
+        var response = await client.PutAsync($"/api/journeys/{id}/public/listed", null);
+        return (response.StatusCode, await CodeAsync(response));
+    }
+}

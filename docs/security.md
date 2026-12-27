@@ -33,6 +33,10 @@ client, and another for Assets' files, are never kept by shared caches (browsers
 indexed, and send no `Referer` on. With Access on, the server lets through only those paths and the web app's own files
 without a token. See [Sign-in and sharing](sign-in-and-sharing.md#public-links).
 
+The [Public list](sign-in-and-sharing.md#the-public-list), at `/api/public/journeys`, tells anyone which journeys their
+owners put on it, at an address each that stops when the journey is taken off. It never tells a public link, whose a
+journey is, or anything of its content that the public link keeps back.
+
 The limits per client tell visitors apart through a Cloudflare Tunnel or on the server's own port. Behind Fly's proxy every
 request comes from the proxy's address, so everyone shares each limit, unless `CloudflareProxy:Secret` is set. A rule in
 Cloudflare then adds the same secret to each request, in `X-Lapillos-Proxy-Secret`, and the server believes the visitor's
@@ -206,7 +210,7 @@ else can set it to dodge the limit. The SMTP password is a secret, kept as the k
 
 An admin can download a copy of the whole database, and the server can send one to your own storage each day, as in
 [Copies of the database](backups.md). A copy holds every Person's name and email address, every journey, private ones
-too, and the addresses of the public links that are on. Agent tokens are in it only as hashes. Anyone who has a copy can
+too, and the addresses of the public links that are on and of the journeys on the Public list. Agent tokens are in it only as hashes. Anyone who has a copy can
 read all of that, so keep it as carefully as the server. The log says which admin downloaded one.
 
 ## Deleting the database

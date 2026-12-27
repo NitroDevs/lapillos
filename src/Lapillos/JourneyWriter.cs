@@ -356,8 +356,8 @@ public partial class JourneyWriter(
     }
 
     /// <summary>Turns the journey's public link on, or keeps the one it has.</summary>
-    /// <returns>The link's token and when it was turned on, or null when the Person doesn't own such a journey.</returns>
-    public async Task<(string Token, DateTime Since)?> TurnPublicLinkOnAsync(Guid journeyId, Guid ownerId)
+    /// <returns>The link as it now is, or null when the Person doesn't own such a journey.</returns>
+    public async Task<PublicLink?> TurnPublicLinkOnAsync(Guid journeyId, Guid ownerId)
     {
         await changing.WaitAsync();
         try
@@ -373,7 +373,7 @@ public partial class JourneyWriter(
             {
                 await db.SaveChangesAsync();
             }
-            return (journey.PublicToken!, journey.PublicSince!.Value);
+            return PublicLink.Of(journey);
         }
         finally
         {
@@ -396,6 +396,66 @@ public partial class JourneyWriter(
             }
 
             journey.TurnPublicLinkOff();
+            await db.SaveChangesAsync();
+            return true;
+        }
+        finally
+        {
+            changing.Release();
+        }
+    }
+
+    public enum Listing { NotFound, NoPublicLink, Archived, Done }
+
+    /// <summary>Puts the journey on the Public list, if it has a public link and isn't archived, or keeps it there.</summary>
+    /// <returns>How it went, and the public link with when it was listed, once it is.</returns>
+    public async Task<(Listing Result, PublicLink? Link)> PutOnPublicListAsync(Guid journeyId, Guid ownerId)
+    {
+        await changing.WaitAsync();
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            if (await db.Journeys.Allowing(ownerId, JourneyAccess.Owner).SingleOrDefaultAsync(j => j.Id == journeyId) is not { } journey)
+            {
+                return (Listing.NotFound, null);
+            }
+
+            if (journey.PublicToken is null)
+            {
+                return (Listing.NoPublicLink, null);
+            }
+
+            if (journey.ArchivedAt is not null)
+            {
+                return (Listing.Archived, null);
+            }
+
+            journey.PutOnPublicList(Tokens.New(), DateTime.UtcNow);
+            await db.SaveChangesAsync();
+            return (Listing.Done, PublicLink.Of(journey));
+        }
+        finally
+        {
+            changing.Release();
+        }
+    }
+
+    /// <summary>Takes the journey off the Public list, if it is on it.</summary>
+    /// <returns>False when the Person doesn't own such a journey.</returns>
+    public async Task<bool> TakeOffPublicListAsync(Guid journeyId, Guid ownerId)
+    {
+        await changing.WaitAsync();
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            if (await db.Journeys.Allowing(ownerId, JourneyAccess.Owner).SingleOrDefaultAsync(j => j.Id == journeyId) is not { } journey)
+            {
+                return false;
+            }
+
+            journey.TakeOffPublicList();
             await db.SaveChangesAsync();
             return true;
         }

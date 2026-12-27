@@ -544,9 +544,9 @@ public static class JourneyEndpoints
                 Journeys = await JourneyLinks.ViewAsync(db, id, me.Id, ct),
             };
             // Only the owner sees the public link: it is theirs to give out or turn off.
-            if (journey.OwnerId == me.Id && journey is { PublicToken: { } token, PublicSince: { } since })
+            if (journey.OwnerId == me.Id && PublicLink.Of(journey) is { } link)
             {
-                view = view with { PublicLink = await PublicLinks.ViewAsync(db, id, token, since, settings, ct) };
+                view = view with { PublicLink = await PublicLinks.ViewAsync(db, id, link, settings, ct) };
             }
 
             // Tagged, so that a page with the journey open can ask again every few seconds, for an agent's writes, and is

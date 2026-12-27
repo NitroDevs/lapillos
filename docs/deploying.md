@@ -191,7 +191,8 @@ check, and nothing else.
 
 1. Under Access, Applications, add a second self-hosted application for the same hostname, named such as
    "Lapillos public links", with these paths, one per line of the application's destinations:
-   `p/*`, `api/public/*`, `assets/*` and `favicon.svg`.
+   `p/*`, `api/public/*`, `assets/*` and `favicon.svg`. To show the [Public list](sign-in-and-sharing.md#the-public-list)
+   to visitors, add `p` too, which `p/*` doesn't cover: without a sign-in they never reach the app's root.
 2. Give it one policy: action Bypass, Include, Everyone.
 3. Check it in a private window, signed out of Access: a public link opens the journey, and the address with nothing
    after it, or `/api/journeys`, still goes to Access's login page.

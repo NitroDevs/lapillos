@@ -194,6 +194,14 @@ public partial class KnowledgeJourney
     /// <summary>When the public link was turned on. Empty while it is off.</summary>
     public DateTime? PublicSince { get; private set; }
     /// <summary>
+    /// The token of the address the Public list gives out, which shows what the public link shows. It is another than
+    /// <see cref="PublicToken"/>, so that taking the journey off the list ends what the list gave out, and leaves the
+    /// owner's own link to those they sent it. Empty while it isn't listed, as always with no public link.
+    /// </summary>
+    public string? ListedToken { get; private set; }
+    /// <summary>When its owner put it on the Public list. Empty while it isn't listed.</summary>
+    public DateTime? ListedAt { get; private set; }
+    /// <summary>
     /// When its owner archived it, which takes it out of the library's main list and keeps everything in it. Empty while it
     /// isn't archived.
     /// </summary>
@@ -358,20 +366,58 @@ public partial class KnowledgeJourney
         return true;
     }
 
-    /// <summary>Turns the public link off. Its address answers as one never made, and turning it on again makes a new one.</summary>
+    /// <summary>
+    /// Turns the public link off, which takes the journey off the Public list too. Its address answers as one never made,
+    /// and turning it on again makes a new one.
+    /// </summary>
     public void TurnPublicLinkOff()
     {
         PublicToken = null;
         PublicSince = null;
+        TakeOffPublicList();
+    }
+
+    /// <summary>
+    /// Puts it on the Public list, at an address with this token, or keeps the one it has there. Only a journey with a
+    /// public link can be listed, and not while it is archived: ask <see cref="PublicToken"/> and <see cref="ArchivedAt"/>
+    /// first.
+    /// </summary>
+    public void PutOnPublicList(string token, DateTime now)
+    {
+        if (PublicToken is null || ArchivedAt is not null)
+        {
+            throw new InvalidOperationException("Only a journey with a public link that isn't archived can be listed.");
+        }
+
+        if (ListedToken is null)
+        {
+            ListedToken = token;
+            ListedAt = now;
+        }
+    }
+
+    /// <summary>
+    /// Takes it off the Public list. The address the list gave out answers as one never made, and listing it again makes a
+    /// new one. The public link stays as it is.
+    /// </summary>
+    public void TakeOffPublicList()
+    {
+        ListedToken = null;
+        ListedAt = null;
     }
 
     /// <summary>
     /// Takes it out of the library's main list, into the archived ones. Nothing in it changes, it opens as before, and it
-    /// doesn't count as changed. Archiving it again keeps when it was first archived.
+    /// doesn't count as changed. Archiving it again keeps when it was first archived. It goes off the Public list, and its
+    /// public link stays.
     /// </summary>
-    public void Archive(DateTime now) => ArchivedAt ??= now;
+    public void Archive(DateTime now)
+    {
+        ArchivedAt ??= now;
+        TakeOffPublicList();
+    }
 
-    /// <summary>Brings it back to the library's main list, where it was.</summary>
+    /// <summary>Brings it back to the library's main list, where it was, though not to the Public list.</summary>
     public void Unarchive() => ArchivedAt = null;
 
     public IEnumerable<Concept> ChildrenOf(Concept concept) => Concepts.Where(c => c.Parent == concept);

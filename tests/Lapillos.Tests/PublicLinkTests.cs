@@ -11,7 +11,7 @@ namespace Lapillos.Tests;
 /// Public links: the owner turns one on or off, and anyone with it reads the journey's public text, read-only, without a
 /// sign-in, without the AI, and within a limit per client.
 /// </summary>
-public sealed class PublicLinkTests : IAsyncDisposable
+public sealed partial class PublicLinkTests : IAsyncDisposable
 {
     private readonly LogRecorder logs = new();
     private readonly List<RunningApp> apps = [];
