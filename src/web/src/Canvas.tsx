@@ -83,6 +83,7 @@ import {
   type CrossLink,
 } from "./journey";
 import { boundsOf, GHOST, layOut, type Stone } from "./layout";
+import { MapOptions } from "./MapOptions";
 import { longRuns } from "./runs";
 import { JourneyCosts } from "./Costs";
 import { Shortcuts } from "./Shortcuts";
@@ -817,6 +818,8 @@ function JourneyMap({
               signal,
               more,
             );
+      // Shown once the request is over, as what it offers next is refused until then.
+      let answer: Bridging | null = null;
       for await (const e of events) {
         if (e.type === "step")
           setBridging((b) =>
@@ -825,16 +828,16 @@ function JourneyMap({
               : b,
           );
         else if (e.type === "noBridge")
-          setBridging({ ask, bridgeId, noBridge: e.reason, from, reach });
+          answer = { ask, bridgeId, noBridge: e.reason, from, reach };
         else if (e.type === "capReached")
-          setBridging({
+          answer = {
             bridgeId,
             ask,
             capReached: { spent: e.spent, more: e.more },
             from,
             reach,
             replacing,
-          });
+          };
         else {
           setBridging(null);
           setBarBridgeId(null);
@@ -862,6 +865,7 @@ function JourneyMap({
           void reload();
         }
       }
+      if (answer) setBridging(answer);
     } catch (e) {
       // Another reader explored it first: catch up, and the bar stays to say why.
       if (e instanceof RefusedError && e.code === "bridgeCemented")
@@ -1484,6 +1488,70 @@ function JourneyMap({
     !isPublic && all.filter((c) => c.status === "Reading").length > 1;
   const previousConcept = isOpen ? concepts[trail.at(-2) ?? ""] : active;
 
+  /** What the toolbar offers beside going back and out: a small screen has them behind one button. */
+  const options = (
+    <>
+      {!isOpen && canReplay && (
+        <button
+          onClick={() => void startReplay()}
+          data-tip="See how this map grew"
+        >
+          Replay
+        </button>
+      )}
+      {canEdit && !isPublic && (
+        <button
+          aria-pressed={building}
+          onClick={() => {
+            setChatting(false);
+            setBuilding((on) => !on);
+          }}
+          data-tip="Find a way from the map to a topic that isn't on it"
+        >
+          Build a bridge
+          {looseTopics.length > 0 && (
+            <span className="count">{looseTopics.length}</span>
+          )}
+        </button>
+      )}
+      <label data-tip="Show or hide Cross-links" data-key="C">
+        <input
+          type="checkbox"
+          aria-keyshortcuts="C"
+          checked={showCrossLinks}
+          onChange={(e) => setShowCrossLinks(e.target.checked)}
+        />
+        Cross-links{crossLinks.length > 0 && ` (${crossLinks.length})`}
+      </label>
+      <label
+        data-tip="Show how long ago each Concept was explored"
+        data-key="A"
+      >
+        <input
+          type="checkbox"
+          aria-keyshortcuts="A"
+          checked={showAge}
+          onChange={(e) => setShowAge(e.target.checked)}
+        />
+        Age
+      </label>
+      {canCompact && (
+        <label data-tip="Stack long runs of Concepts, for a narrower map">
+          <input
+            type="checkbox"
+            checked={compact}
+            onChange={(e) => {
+              setCompact(e.target.checked);
+              keepCompact(e.target.checked);
+              if (!isOpen) moveCamera("map");
+            }}
+          />
+          Compact
+        </label>
+      )}
+    </>
+  );
+
   return (
     <StoneActionsContext value={actions}>
       <div
@@ -2038,63 +2106,17 @@ function JourneyMap({
               </button>
             )
           )}
-          {!isOpen && canReplay && (
-            <button
-              onClick={() => void startReplay()}
-              data-tip="See how this map grew"
-            >
-              Replay
-            </button>
-          )}
-          {canEdit && !isPublic && (
-            <button
-              aria-pressed={building}
-              onClick={() => {
-                setChatting(false);
-                setBuilding((on) => !on);
-              }}
-              data-tip="Find a way from the map to a topic that isn't on it"
-            >
-              Build a bridge
-              {looseTopics.length > 0 && (
-                <span className="count">{looseTopics.length}</span>
+          {card.small ? (
+            <MapOptions
+              on={[showAge && "Age", compact && canCompact && "Compact"].filter(
+                (o) => o !== false,
               )}
-            </button>
-          )}
-          <label data-tip="Show or hide Cross-links" data-key="C">
-            <input
-              type="checkbox"
-              aria-keyshortcuts="C"
-              checked={showCrossLinks}
-              onChange={(e) => setShowCrossLinks(e.target.checked)}
-            />
-            Cross-links{crossLinks.length > 0 && ` (${crossLinks.length})`}
-          </label>
-          <label
-            data-tip="Show how long ago each Concept was explored"
-            data-key="A"
-          >
-            <input
-              type="checkbox"
-              aria-keyshortcuts="A"
-              checked={showAge}
-              onChange={(e) => setShowAge(e.target.checked)}
-            />
-            Age
-          </label>
-          {canCompact && (
-            <label data-tip="Stack long runs of Concepts, for a narrower map">
-              <input
-                type="checkbox"
-                checked={compact}
-                onChange={(e) => {
-                  setCompact(e.target.checked);
-                  keepCompact(e.target.checked);
-                  if (!isOpen) moveCamera("map");
-                }}
-              />
-              Compact
-            </label>
+              onSwitch={() => isOpen && showWholeMap()}
+            >
+              {options}
+            </MapOptions>
+          ) : (
+            options
           )}
           {replay.error && <p role="alert">{replay.error}</p>}
         </nav>

@@ -1009,6 +1009,11 @@ test.describe("on a phone", () => {
     const pebble = page.locator("button.pebble", { hasText: "Obsidian" });
     await expectOnScreen(pebble);
     await expectOnScreen(page.getByRole("navigation", { name: "Map" }));
+    // One button holds the toolbar's options, and marks a map drawn by one of them.
+    const options = page.getByRole("button", { name: /^Map options/ });
+    const age = page.getByRole("checkbox", { name: "Age" });
+    await expect(age).toBeHidden();
+    await options.tap();
     for (const control of await page
       .locator(".toolbar :is(button, label)")
       .all()) {
@@ -1017,7 +1022,16 @@ test.describe("on a phone", () => {
         await control.evaluate((el) => el.scrollWidth <= el.clientWidth),
       ).toBe(true);
     }
-    await page.getByRole("checkbox", { name: "Age" }).check();
+    await page.screenshot({
+      path: test.info().outputPath("phone-options.png"),
+    });
+    await page.keyboard.press("Escape");
+    await expect(age).toBeHidden();
+    await expect(options).toBeFocused();
+    await options.tap();
+    await age.check();
+    await expect(age).toBeHidden();
+    await expect(options).toHaveAccessibleName("Map options, with Age on");
     await expect(pebble.getByText("Explored just now")).toHaveCSS(
       "opacity",
       "1",
@@ -1025,6 +1039,21 @@ test.describe("on a phone", () => {
     await page.screenshot({ path: test.info().outputPath("phone-map.png") });
     await pebble.tap();
     await expectReading(page, "Obsidian");
+
+    // Chosen beside the text, it shows the map that it changes.
+    await options.tap();
+    await page.screenshot({
+      path: test.info().outputPath("phone-reading-options.png"),
+    });
+    await age.uncheck();
+    await expect(card(page)).toHaveCount(0);
+    await expect(options).toHaveAccessibleName("Map options");
+    await options.tap();
+    await page.getByRole("button", { name: "Build a bridge" }).tap();
+    await expect(age).toBeHidden();
+    await expect(
+      page.getByRole("complementary", { name: "Build a bridge" }),
+    ).toBeVisible();
   });
 });
 
