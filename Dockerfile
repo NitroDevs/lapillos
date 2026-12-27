@@ -17,7 +17,7 @@ ARG RELEASE=
 RUN RELEASE="$RELEASE" npm run build
 
 # The server.
-FROM mcr.microsoft.com/dotnet/sdk:11.0.101@sha256:2a660309f71c98a08ed4f643fa97af262918c1ceb692121c05b08ad9b5e36e01 AS server
+FROM mcr.microsoft.com/dotnet/sdk:11.0.101@sha256:d50f6bd1a60bcc7a16eb0ea542e5663a7ddba5308a35f106c53e5c4465873831 AS server
 WORKDIR /src
 COPY global.json nuget.config .editorconfig Directory.Build.props Directory.Packages.props ./
 COPY src/Lapillos/Lapillos.csproj src/Lapillos/packages.lock.json src/Lapillos/
