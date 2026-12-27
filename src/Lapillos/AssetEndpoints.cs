@@ -104,9 +104,9 @@ public static class AssetEndpoints
 
         // What a map would be kept as, and the link that would open it, for the reader to see and try first. It keeps nothing,
         // and asks Google nothing.
-        app.MapPost("/api/maps", (MapToRead? request) =>
+        app.MapPost("/api/maps", (System.Text.Json.JsonElement body) =>
         {
-            var given = GivenMap.Of(request?.Map, request?.Link);
+            var given = MapIn(body, out _);
             return given.Map is { } map
                 ? Results.Json(new MapView(map, GoogleMaps.UrlOf(map), map.DefaultTitle()), JourneyEndpoints.Json)
                 : SignIn.Problem(StatusCodes.Status400BadRequest, given.Code, given.Message);
@@ -275,16 +275,37 @@ public static class AssetEndpoints
             SignIn.Problem(StatusCodes.Status404NotFound, AssetCodes.SectionNotFound, "There is no such Section in this journey."));
     }
 
-    private static async Task<IResult> AddMapAsync(
-        Guid id, MapRequest? request, JourneyWriter writer, CurrentPerson me, CancellationToken ct)
+    /// <summary>
+    /// The map in a request's body, read by hand so that a zoom of 12.5, or words for a number, gets an answer the reader can
+    /// be shown.
+    /// </summary>
+    private static GivenMap MapIn(System.Text.Json.JsonElement body, out MapRequest? request)
     {
-        var given = GivenMap.Of(request?.Map, request?.Link);
+        try
+        {
+            request = System.Text.Json.JsonSerializer.Deserialize<MapRequest>(body, JourneyEndpoints.Json);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            request = null;
+            return new(null, AssetCodes.MapInvalid,
+                $"This map can't be read. Its latitude and longitude are numbers, and its zoom a whole number from 0 to {MapDefinition.MaxZoom}.");
+        }
+
+        return GivenMap.Of(request?.Map, request?.Link);
+    }
+
+    private static async Task<IResult> AddMapAsync(
+        Guid id, System.Text.Json.JsonElement body, JourneyWriter writer, CurrentPerson me, CancellationToken ct)
+    {
+        var given = MapIn(body, out var request);
         if (given.Map is not { } map)
         {
             return SignIn.Problem(StatusCodes.Status400BadRequest, given.Code, given.Message);
         }
 
-        if (!TitleOf(request!.Title, out string? title))
+        // Left blank, as a form sends it, it is named for its place.
+        if (!TitleOf(string.IsNullOrWhiteSpace(request!.Title) ? null : request.Title, out string? title))
         {
             return TitleInvalid();
         }
@@ -351,20 +372,17 @@ public static class AssetEndpoints
     /// <summary>Whether the reader's new writing keeps its Inline Diagrams as Assets as it is written.</summary>
     public record AutomaticExtractionView(bool Enabled);
 
-    /// <summary>A map to read before it is kept: one of the two.</summary>
-    /// <param name="Map">What it is, as the reader typed or changed it.</param>
-    /// <param name="Link">A Google Maps link, as pasted.</param>
-    public record MapToRead(MapDefinition? Map, string? Link);
-
     /// <summary>What a map would be kept as.</summary>
     /// <param name="MapUrl">The link that opens it.</param>
     /// <param name="Title">What it would be called if nobody named it.</param>
     public record MapView(MapDefinition Map, string MapUrl, string Title);
 
-    /// <summary>A map to keep as an Asset, as its definition or a pasted link.</summary>
+    /// <summary>A map to keep as an Asset, or only to read first: its definition or a pasted link, one of the two.</summary>
+    /// <param name="Map">What it is, as the reader typed or changed it.</param>
+    /// <param name="Link">A Google Maps link, as pasted.</param>
     /// <param name="Title">What to call it, one line. Named for its place or coordinates when left out.</param>
     /// <param name="Concepts">The Concepts it supports, such as c12.</param>
-    public record MapRequest(MapDefinition? Map, string? Link, string? Title = null, string?[]? Concepts = null);
+    public record MapRequest(MapDefinition? Map = null, string? Link = null, string? Title = null, string?[]? Concepts = null);
 
     /// <summary>Which Inline Diagram to keep as an Asset.</summary>
     /// <param name="SectionId">The Section's id, as the journey's view gives it.</param>

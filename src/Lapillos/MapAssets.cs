@@ -245,7 +245,7 @@ public static partial class GoogleMaps
     private static int? ZoomIn(string? asked) =>
         asked is null ? null
         : double.TryParse(asked, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double zoom)
-            && Math.Round(zoom, MidpointRounding.AwayFromZero) is >= 0 and <= MapDefinition.MaxZoom and var whole ? (int)whole
+            && zoom is >= 0 and <= MapDefinition.MaxZoom ? (int)Math.Round(zoom, MidpointRounding.AwayFromZero)
         : -1;
 
     /// <summary>Degrees as a link and a title give them, never as a power of ten.</summary>

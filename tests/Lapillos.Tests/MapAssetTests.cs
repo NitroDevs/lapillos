@@ -129,6 +129,7 @@ public sealed class MapAssetTests : IAsyncDisposable
     [InlineData("https://www.google.com/maps/@95.1,14.9,12z", "mapInvalid")]
     [InlineData("https://www.google.com/maps/@?api=1&map_action=map&center=37.7,14.9&zoom=22", "mapInvalid")]
     [InlineData("https://www.google.com/maps/@?api=1&map_action=map&center=37.7,14.9&zoom=-1", "mapInvalid")]
+    [InlineData("https://www.google.com/maps/@?api=1&map_action=map&center=37.7,14.9&zoom=21.4", "mapInvalid")]
     [InlineData("https://www.google.com/maps/@?api=1&map_action=map&center=37.7,14.9&zoom=99999999999", "mapInvalid")]
     [InlineData("https://www.google.com/maps/@?api=1&map_action=map&center=137.7,14.9&zoom=12", "mapInvalid")]
     [InlineData("https://maps.google.com/?q=Etna&ll=95.1,14.9&z=12", "mapInvalid")]
@@ -195,12 +196,21 @@ public sealed class MapAssetTests : IAsyncDisposable
         Assert.Equal("""{"place":"Mount Etna","latitude":37.7510042,"longitude":14.9934349,"zoom":12}""", read.GetProperty("map").GetRawText());
         Assert.Equal((HttpStatusCode.BadRequest, "mapLinkShortened"), await RefusedAsync(app.Client, "/api/maps", new { link = "https://maps.app.goo.gl/AbCdEf123" }));
         Assert.Equal((HttpStatusCode.BadRequest, "mapInvalid"), await RefusedAsync(app.Client, "/api/maps", new { }));
+        // Numbers that aren't get the same answer, not one with nothing to show the reader.
+        foreach (object map in new object[] { new { latitude = 1, longitude = 2, zoom = 12.5 }, new { latitude = 1, longitude = 2, zoom = 2147483648 }, new { latitude = "north", longitude = 2 } })
+        {
+            Assert.Equal((HttpStatusCode.BadRequest, "mapInvalid"), await RefusedAsync(app.Client, "/api/maps", new { map }));
+            Assert.Equal((HttpStatusCode.BadRequest, "mapInvalid"), await RefusedAsync(app.Client, $"/api/journeys/{id}/assets/maps", new { map }));
+        }
+
+        Assert.Equal((HttpStatusCode.BadRequest, "mapInvalid"), await RefusedAsync(app.Client, "/api/maps", new[] { 1 }));
         Assert.Empty((await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets")).EnumerateArray());
 
         // Changed by the reader, then kept as they left it.
         var kept = await GetJsonAsync(app.Client, $"/api/journeys/{id}/assets/maps", new
         {
             map = new { place = "Mount Etna, Sicily", latitude = 37.7510042, longitude = 14.9934349, zoom = 12 },
+            title = " ",
             concepts = new[] { root },
         });
         string assetId = kept.GetProperty("id").GetString()!;
