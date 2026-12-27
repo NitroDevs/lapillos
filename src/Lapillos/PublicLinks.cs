@@ -109,10 +109,10 @@ public static class PublicLinks
     public static IServiceCollection AddPublicLinks(this IServiceCollection services, PublicLinkSettings settings)
     {
         services.AddSingleton(settings);
-        return services.AddSingleton(_ => PartitionedRateLimiter.Create<HttpContext, string>(http =>
+        return services.AddSingleton(s => PartitionedRateLimiter.Create<HttpContext, string>(http =>
         {
             bool file = IsFile(http.Request.Path);
-            return RateLimitPartition.GetSlidingWindowLimiter((file ? "file " : "") + EmailServices.ClientOf(http), _ => new()
+            return RateLimitPartition.GetSlidingWindowLimiter((file ? "file " : "") + s.GetRequiredService<ClientAddresses>().Of(http), _ => new()
             {
                 PermitLimit = file ? settings.FilesPerMinute : settings.PerMinute,
                 Window = TimeSpan.FromMinutes(1),

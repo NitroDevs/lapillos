@@ -11,6 +11,11 @@ public sealed class LogRecorder : ILoggerProvider
 {
     private readonly ConcurrentQueue<IReadOnlyList<KeyValuePair<string, object?>>> entries = new();
 
+    private readonly ConcurrentQueue<string> messages = new();
+
+    /// <summary>Every line logged, as someone would read it, oldest first.</summary>
+    public IReadOnlyCollection<string> Messages => messages;
+
     /// <summary>The newest value logged under this name, such as <c>SetupLink</c>.</summary>
     public string? Newest(string name) => entries.Reverse()
         .SelectMany(e => e).Where(p => p.Key == name).Select(p => p.Value?.ToString()).FirstOrDefault();
@@ -31,6 +36,7 @@ public sealed class LogRecorder : ILoggerProvider
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
+            recorder.messages.Enqueue(formatter(state, exception));
             if (state is IReadOnlyList<KeyValuePair<string, object?>> values)
             {
                 recorder.entries.Enqueue(values);
