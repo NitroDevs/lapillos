@@ -26,6 +26,9 @@ export function MapOptions({ on, onSwitch, children }: Props) {
     };
     // Before the map hears it: Escape here closes the options, and goes no further.
     const onKey = (e: KeyboardEvent) => {
+      // Nor do the arrows point at another stone from here.
+      if (e.key.startsWith("Arrow") && all.current?.contains(e.target as Node))
+        e.stopPropagation();
       if (e.key !== "Escape") return;
       e.stopPropagation();
       setOpen(false);

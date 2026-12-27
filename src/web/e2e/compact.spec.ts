@@ -129,6 +129,10 @@ test.describe("on a phone", () => {
     const options = page.getByRole("button", { name: /^Map options/ });
     await options.click();
     const compact = page.getByRole("checkbox", { name: "Compact" });
+    // The arrows are the options' own, not the map's.
+    await compact.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(compact).toBeFocused();
     await compact.check();
     await expect(compact).toBeHidden();
     await expect(options).toHaveAccessibleName("Map options, with Compact on");
