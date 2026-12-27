@@ -240,7 +240,7 @@ built as, or to `main`'s when it wasn't built as one, and are read from GitHub w
    their `written` and `model`. Plain words, short, and nothing that the app doesn't do.
 2. Take the [screenshots](#screenshots) again when what they show has changed.
 3. Run its tests, `dotnet test --filter ExampleJourneyTests`: they import it, and check that its links, pictures, documents
-   and Diagrams are there. CI runs them too, so one that is broken can't be merged.
+   and Diagrams are there. The end-to-end test `e2e/example.spec.ts` draws each Diagram. CI runs them all, so one that is broken can't be merged.
 4. Open it in the app, and read what is new.
 
 ## Screenshots

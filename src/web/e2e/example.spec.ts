@@ -40,3 +40,28 @@ test("the example journey opens as a copy to read and explore", async ({
     .click();
   await expect(card(page)).toContainText("github.com");
 });
+
+test("every Diagram in the example journey is drawn", async ({ page }) => {
+  const headers = { "X-Requested-With": "XMLHttpRequest" };
+  const made = await page.request.post("/api/journeys/example", { headers });
+  const { id } = await made.json();
+  const file = await (
+    await page.request.get(`/api/journeys/${id}/export`)
+  ).json();
+  const diagrams = file.concepts
+    .flatMap((c: { sections: { text: string }[] }) => c.sections)
+    .flatMap((s: { text: string }) => [
+      ...s.text.matchAll(/```mermaid\n([\s\S]*?)\n```/g),
+    ])
+    .map((m: RegExpMatchArray) => m[1]);
+  expect(diagrams.length).toBeGreaterThan(0);
+  for (const text of diagrams) {
+    const drawn = await page.request.post("/api/diagrams", {
+      headers,
+      data: { text },
+    });
+    expect(drawn.status(), text).toBe(200);
+    // One that can't be drawn would show as code.
+    expect(await drawn.json(), text).toContain("<svg");
+  }
+});

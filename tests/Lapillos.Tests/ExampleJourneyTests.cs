@@ -56,7 +56,7 @@ public sealed class ExampleJourneyTests
     }
 
     [Fact]
-    public async Task Anyone_opens_a_copy_of_their_own_and_its_diagrams_are_drawn()
+    public async Task Anyone_opens_a_copy_of_their_own_with_its_pictures_and_diagrams()
     {
         await using var app = await RunningApp.StartAsync(_ => { });
 
@@ -71,6 +71,7 @@ public sealed class ExampleJourneyTests
         Assert.NotEqual(ids[0], ids[1]);
         var assets = await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{ids[0]}/assets");
         Assert.Equal(ExampleJourney.Read(Now).Assets!.Count, assets.GetArrayLength());
+        // Written as the app draws them. e2e/example.spec.ts has the server draw each.
         Assert.All(
             ExampleJourney.Read(Now).Concepts.SelectMany(c => c.Sections).SelectMany(s => s.Text.Split("```mermaid\n").Skip(1)).Select(t => t.Split("\n```")[0]),
             diagram => Assert.True(Diagrams.Supported(diagram), diagram));
