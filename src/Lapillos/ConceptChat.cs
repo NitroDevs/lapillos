@@ -581,7 +581,7 @@ public partial class ConceptChat(
             }
 
             (journey, concept, entry) = (found, at, reply);
-            toldPersonal = conceptId is null && await MayRepeatPersonalAnswerAsync(db, journey, personId, entry, ct);
+            toldPersonal = conceptId is null && await MayRepeatPersonalAnswerAsync(db, journey, personId, null, entry, ct);
         }
 
         var explored = journey.Concepts.Where(c => c.ExploredAt is not null).ToList();

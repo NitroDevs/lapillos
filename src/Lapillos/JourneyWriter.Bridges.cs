@@ -130,6 +130,7 @@ public partial class JourneyWriter
     /// </summary>
     /// <param name="reader">Who named it.</param>
     /// <param name="replyId">The reply it is kept from. One that isn't in a Chat of theirs in this journey isn't recorded.</param>
+    /// <exception cref="PersonalAnswerException">The reply may repeat a personal answer from a PDF, and isn't the owner's.</exception>
     public async Task<LooseTopicAdded> AddLooseTopicAsync(
         Guid journeyId, Guid personId, string name, string? why, string? reader, int? replyId = null)
     {
@@ -161,9 +162,15 @@ public partial class JourneyWriter
 
             // Together, so that the Chat can't be cleared between finding the reply and saving what was kept from it.
             await using var transaction = await db.Database.BeginTransactionAsync();
-            int? from = replyId is not null && await db.Chats.Where(c => c.JourneyId == journeyId && c.PersonId == personId)
-                .SelectMany(c => c.Messages).AnyAsync(m => m.Id == replyId && m.Speaker == ChatSpeaker.Model) ? replyId : null;
-            var loose = journey.AddLooseTopic(name, why, DateTime.UtcNow, reader, personId, from);
+            var from = replyId is null ? null : await db.Chats.Where(c => c.JourneyId == journeyId && c.PersonId == personId)
+                .SelectMany(c => c.Messages, (c, m) => new { c.ConceptId, Reply = m })
+                .Where(m => m.Reply.Id == replyId && m.Reply.Speaker == ChatSpeaker.Model).AsNoTracking().SingleOrDefaultAsync();
+            if (from is not null && await ConceptChat.MayRepeatPersonalAnswerAsync(db, journey, personId, from.ConceptId, from.Reply, default))
+            {
+                throw new PersonalAnswerException();
+            }
+
+            var loose = journey.AddLooseTopic(name, why, DateTime.UtcNow, reader, personId, from?.Reply.Id);
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
             return new(null, LooseTopicView.Of(loose), Made: true);

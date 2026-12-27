@@ -426,6 +426,8 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
         Assert.Equal(asked, named.Count);
         // A reply from before the answer can't repeat it. The owner may choose to.
         Assert.NotEqual(HttpStatusCode.Conflict, (await grace.PostAsJsonAsync($"{at}/chat/topic", before)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, await KeepAsync(before));
+        Assert.Equal(HttpStatusCode.Conflict, await KeepAsync(after));
         Assert.Contains("\"type\":\"done\"", await PostAsync(app.Client, $"{at}/highlight", highlight), StringComparison.Ordinal);
         // Bringing back the text from before the answer doesn't make what the Chat was told of it anyone's.
         await JsonAsync(grace, HttpMethod.Post, $"{at}/versions/1/restore");
@@ -435,6 +437,12 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
         await JsonAsync(app.Client, HttpMethod.Put, $"/api/journeys/{id}/sections/{section}/visibility", new { visibility = "public" });
         Assert.Contains("\"type\":\"done\"", await PostAsync(grace, $"{at}/ownTopic", own), StringComparison.Ordinal);
         Assert.NotEqual(HttpStatusCode.Conflict, (await grace.PostAsJsonAsync($"{at}/chat/topic", after)).StatusCode);
+
+        async Task<HttpStatusCode> KeepAsync(object topic) => (await grace.PostAsJsonAsync($"/api/journeys/{id}/loose-topics", new
+        {
+            name = $"Unheard {Guid.NewGuid():N}",
+            entry = JsonSerializer.SerializeToElement(topic).GetProperty("entry").GetString(),
+        })).StatusCode;
 
         async Task<object> TopicAsync(string words)
         {
@@ -471,7 +479,10 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
         {
             Assert.Equal(HttpStatusCode.Conflict, await AddAsync(entry, "topic"));
             Assert.Equal(HttpStatusCode.Conflict, await AddAsync(entry, "suggestion"));
+            Assert.Equal(HttpStatusCode.Conflict, await KeepAsync(entry));
         }
+
+        Assert.Equal(HttpStatusCode.Created, await KeepAsync(unnamed));
 
         Assert.Equal(asked, named.Count);
         Assert.Equal(HttpStatusCode.OK, await AddAsync(unnamed, "suggestion"));
@@ -491,6 +502,9 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
                 .ExecuteUpdateAsync(set => set.SetProperty(m => m.Suggested, suggested));
             return entry;
         }
+
+        async Task<HttpStatusCode> KeepAsync(string entry) => (await grace.PostAsJsonAsync(
+            $"/api/journeys/{id}/loose-topics", new { name = $"Unheard {Guid.NewGuid():N}", entry })).StatusCode;
 
         async Task<HttpStatusCode> AddAsync(string entry, string how) =>
             (await grace.PostAsJsonAsync($"/api/journeys/{id}/chat/{how}",
