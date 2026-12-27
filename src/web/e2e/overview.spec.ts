@@ -41,6 +41,22 @@ test("a journey's overview shows how it began, its shape, and facts, from the Me
   );
 });
 
+test("the Library's Overview looks like the button beside it", async ({
+  page,
+}) => {
+  await page.goto("/journeys");
+  const overview = page.getByRole("link", { name: "Overview", exact: true });
+  const look = (e: Element) => {
+    const { color, textDecorationLine, fontWeight, height } =
+      getComputedStyle(e);
+    return { color, textDecorationLine, fontWeight, height };
+  };
+  const beside = await page.locator(".library .import").evaluate(look);
+
+  expect(beside.textDecorationLine).toBe("none");
+  expect(await overview.evaluate(look)).toEqual(beside);
+});
+
 test("Overview opens from the Library and Menu using the local time zone", async ({
   page,
 }) => {

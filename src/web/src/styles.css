@@ -1000,7 +1000,9 @@ span.mark.filled {
   padding: 0 22px;
   border: 2px solid var(--basalt);
   border-radius: 27px 24px 28px 25px;
+  color: var(--ink);
   font-weight: 600;
+  text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
 }

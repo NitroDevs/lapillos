@@ -198,7 +198,8 @@ It always has an `aria-label` and a tooltip with the same words. Use `CloseButto
 ### Links and actions
 
 - A **link** goes somewhere: a Concept, a journey, a page, a site. Blue and underlined. An `<a href>` when it has an
-  address, so that it opens in a new tab. A `<button class="link">` only for going to a Concept on this map.
+  address, so that it opens in a new tab. A `<button class="link">` only for going to a Concept on this map. One drawn as
+  a button, among buttons, looks as they do, visited or not: the Library's Overview.
 - An **action** changes or opens something. It is a button. It is never blue or underlined, even in a sentence.
 - "Go to Obsidian" is a link. "Explore this as its own topic" is an action. When one becomes the other, its look changes
   too.
