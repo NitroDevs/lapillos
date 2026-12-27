@@ -1,4 +1,5 @@
 import { openBridges, type Concept, type KnowledgeJourney } from "./journey";
+import { longRuns } from "./runs";
 
 /** Centre point and size, in canvas units. */
 export interface Stone {
@@ -9,6 +10,8 @@ export interface Stone {
   /** Folded stones sit invisibly behind their parent so they can spring out of it. */
   folded: boolean;
   parentId: string | null;
+  /** It sits under its parent, in a long run that a compact map stacks, rather than beside it. */
+  below?: boolean;
 }
 
 export const PEBBLE = { w: 264, h: 128 };
@@ -31,6 +34,9 @@ const hopRoom = (label: string, reach: number) =>
  * A two-sided outline laid out with real sizes. Each Concept owns a horizontal band tall enough for
  * itself and its descendants, and children always start beyond their parent's edge, so nothing can
  * overlap. The anchor stays exactly where it was; everything else makes room around it.
+ *
+ * A compact map stacks each long run downward: its stones share a column, each in a row tall enough for the rest that
+ * hangs from it.
  */
 export function layOut(
   journey: KnowledgeJourney,
@@ -42,9 +48,11 @@ export function layOut(
     unfolded: Set<string>;
     anchorId: string;
     previous: Map<string, Stone>;
+    /** Whether long runs go down rather than on outwards. */
+    compact: boolean;
   },
 ): Map<string, Stone> {
-  const { openId, card, unfolded, anchorId, previous } = options;
+  const { openId, card, unfolded, anchorId, previous, compact } = options;
   const stones = new Map<string, Stone>();
   const children = new Map<string, Concept[]>();
   const folded: Concept[] = [];
@@ -57,41 +65,63 @@ export function layOut(
     else children.set(c.parentId, [...(children.get(c.parentId) ?? []), c]);
   }
 
+  const runs = compact
+    ? longRuns(Object.values(journey.concepts), journey.rootId)
+    : new Map<string, string[]>();
+  /** The stones stacked from this one down: only itself, unless a long run starts here. */
+  const stacked = (c: Concept) =>
+    (runs.get(c.id) ?? [c.id]).map((id) => journey.concepts[id]);
+  /** What hangs beside a stone of a stack: all that grew from it but the stone under it. */
+  const beside = (c: Concept, under: Concept | undefined) =>
+    (children.get(c.id) ?? []).filter((o) => o !== under);
+
   const size = (c: Concept) =>
     c.id === openId ? card : c.status === "Unexplored" ? GHOST : PEBBLE;
   const stack = (list: Concept[]): number =>
     list.reduce((sum, c) => sum + band(c), 0) +
     GAP_Y * Math.max(0, list.length - 1);
-  const band = (c: Concept): number =>
-    Math.max(size(c).h, stack(children.get(c.id) ?? []));
+  const row = (c: Concept, under: Concept | undefined): number =>
+    Math.max(size(c).h, stack(beside(c, under)));
+  const band = (c: Concept): number => {
+    const run = stacked(c);
+    return (
+      run.reduce((sum, r, i) => sum + row(r, run[i + 1]), 0) +
+      GAP_Y * (run.length - 1)
+    );
+  };
 
   const placeChildren = (parent: Concept, list: Concept[], side: -1 | 1) => {
     const p = stones.get(parent.id)!;
     let top = p.y - stack(list) / 2;
-    const reach =
-      parent.id === openId || list.some((c) => c.id === openId) ? card.gap : 84;
     // Neighbours of the open card line up with its middle, where they peek out above and below it.
-    const besideCard = list.some((c) => c.id === openId);
+    const besideCard = list.some((c) =>
+      stacked(c).some((r) => r.id === openId),
+    );
+    const reach = parent.id === openId || besideCard ? card.gap : 84;
     for (const c of list) {
-      const { w, h } = size(c);
-      const height = band(c);
+      const { w } = size(c);
       // A Bridge's stones keep in line, with room between them for the label of the Hop that leads to each.
       const wander =
         c.hopLabel && open.has(c.bridgeId ?? "")
           ? hopRoom(c.hopLabel, reach)
           : hash(c.id) * (parent.id === openId || c.id === openId ? 10 : 44);
-      stones.set(c.id, {
-        x:
-          p.x +
-          side * (p.w / 2 + reach + (besideCard ? card.w / 2 : wander + w / 2)),
-        y: top + height / 2,
-        w,
-        h,
-        folded: false,
-        parentId: parent.id,
-      });
-      placeChildren(c, children.get(c.id) ?? [], side);
-      top += height + GAP_Y;
+      const x =
+        p.x +
+        side * (p.w / 2 + reach + (besideCard ? card.w / 2 : wander + w / 2));
+      const run = stacked(c);
+      for (const [i, r] of run.entries()) {
+        const height = row(r, run[i + 1]);
+        stones.set(r.id, {
+          x,
+          y: top + height / 2,
+          ...size(r),
+          folded: false,
+          parentId: r.parentId,
+          below: i > 0,
+        });
+        placeChildren(r, beside(r, run[i + 1]), side);
+        top += height + GAP_Y;
+      }
     }
   };
 

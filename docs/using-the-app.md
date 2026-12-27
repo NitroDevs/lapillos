@@ -43,6 +43,9 @@ browser can't read, such as an iPhone's HEIC in some browsers, is refused: save 
 - Arrow keys point, Enter opens, Esc steps back to the text and then to the whole map.
 - Backspace returns to the previous Concept, F shows the whole map, C toggles Cross-links, A toggles Age: how long ago
   you explored each Concept, in place of its summary.
+- **Compact**, beside Age, stacks each long run of Concepts downward, where four or more follow one another with nothing
+  else explored between them, so that the whole map fits at a larger size. It shows only on a map with such a run, and
+  this browser remembers it for every journey. Nothing about the journey changes.
 - ? lists every key, as does Keyboard shortcuts in the Menu. Keys typed in a field, or while a window such as Share is
   open, are that field's or window's own.
 - The MiniMap, bottom right while a Concept is open, moves the map where you click or drag in it. Zoomed right out, a

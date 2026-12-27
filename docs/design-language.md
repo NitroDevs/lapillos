@@ -367,7 +367,7 @@ One exception floats over everything: "Your sign-in has run out."
 | A Concept, to read on   | The foot of the card, on Read       | Ask a question, Tell me more, More topics, Chat                                            |
 | A Concept, for the rest | The three dots in the card's header | Start a journey from here…, Another way to…, Write afresh, Merge…, Delete…                 |
 | An Asset                | Its own view, in the Assets tab     | Link, Make public, Delete…                                                                 |
-| The map                 | The toolbar                         | Back, Whole map, Replay, Build a bridge, Cross-links, Age                                  |
+| The map                 | The toolbar                         | Back, Whole map, Replay, Build a bridge, Cross-links, Age, Compact                         |
 | A journey               | **Journey**, beside Menu            | Overview, Assets, Share…, goal, lock, exports, Costs, Archive, Delete…                     |
 | A row on a page         | The row                             | See [Rows](#rows)                                                                          |
 | The whole app           | **Menu**, which leads to its pages  | New journey, You, Overview, Costs, People, AI models, Database backup, shortcuts, Sign out |
