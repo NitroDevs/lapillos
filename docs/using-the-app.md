@@ -380,7 +380,7 @@ In the web app, below the picture of a Concept's first text:
 ## Assets
 
 An Asset is material kept with a journey that can support any number of its Concepts ([ADR
-0024](adr/0024-diagrams-and-journey-assets.md)). An Asset can be a [Diagram](#diagram-assets) or an image or PDF supplied by a reader or an agent
+0024](adr/0024-diagrams-and-journey-assets.md)). An Asset can be a [Diagram](#diagram-assets), a [map](#map-assets), or an image or PDF supplied by a reader or an agent
 through the [MCP server](mcp-server.md). Images can be JPEG, PNG, GIF or WebP up to 5 MB. Unlike a Section's picture, which
 stays on Wikimedia, its file is kept on the server, beside the database, as in
 [Where the journeys are kept](hosting-at-home.md#where-the-journeys-are-kept), and is never sent to the AI. The words of a PDF
@@ -481,6 +481,60 @@ and never draws it. It reads its text only when a question is asked of it or an 
 Concepts, shows on a public link only once the owner makes it public, and goes in and out of exports as its own bytes.
 It is answered with `kind` `Document`, `mediaType` `application/pdf`, `width` and `height` 0, and its `size` in bytes,
 and its file is sent as a PDF, inline.
+
+### Map Assets
+
+A reader or an agent can keep a place, a point or an area with a journey as a Map Asset, which opens in Google Maps (issue
+203, [ADR 0033](adr/0033-a-place-is-kept-and-its-link-is-built.md)). It needs no key and no setup. The server has this; the
+app's own way to add and show one is still to come.
+
+- **What is kept** is the place, never a link: `place`, a name or address as Google Maps is searched for it, or
+  `latitude` and `longitude`, or both, with `zoom` (0 to 21) and `googlePlaceId`, Google's id for one exact place, when
+  they are known. All of it is kept, even what the link doesn't use, so that a map can be drawn in the app later with no
+  change to what is stored.
+- **The link** is built by the server for each answer, as `mapUrl`: a search for the place, by its id too when there is
+  one; a pin at coordinates alone; or a view of an area, for coordinates with a zoom and no place. Nothing is asked of
+  Google until the reader opens it.
+- **A name shared by several places** may open another one: give its town or country too.
+- **Pasting a Google Maps link** gives the same. It is read, not opened: a link to a place, a search, a point or an area, by
+  Google's own rules for links, or copied from the browser's address bar, whose layout Google doesn't promise, so it is read as
+  far as it can be. From a place's own page, the point kept is where the place is, or else the middle of the view. A
+  satellite view has no zoom to keep. Anything else in the link is dropped.
+- **What is refused**, whole and saying what to do instead: a shortened link (`maps.app.goo.gl`, as Google's Share gives), as it
+  doesn't say where it leads and the server doesn't ask Google; directions, Street View and photos, maps made in My Maps,
+  and saved lists.
+- **Like any Asset** it starts personal, links with any number of Concepts, and shows on a public link only once the owner
+  makes it public. That gives away the exact place, which may be someone's home. It counts among the 50 Assets a journey
+  keeps, and takes almost none of the 12 MB.
+- **Exports** carry it whole, as `map`, with `data` null, and an import takes it on any server, by the same rules as one
+  given here. The link isn't in the file.
+
+| Request | What it does |
+| --- | --- |
+| `POST /api/maps` | `{ "link": "https://www.google.com/maps/…" }` or `{ "map": { "place": "…" } }`. Keeps nothing: answers `map`, as it would be kept, `mapUrl` to try, and the `title` it would have. For the app to show before it is saved. `400` as below. |
+| `POST /api/journeys/{id}/assets/maps` | `{ "map": { "place": "Mount Etna, Sicily" }, "title": "…", "concepts": ["c12"] }`, or `link` in place of `map`; `title` and `concepts` optional. `201` with the Asset, named for its place or coordinates when untitled. `400` `mapInvalid` (neither a place nor coordinates, something out of range, or both `map` and `link`), `mapLinkInvalid` (not Google Maps, or nothing in it to keep), `mapLinkShortened`, `mapLinkNotSupported` or `assetTitleInvalid`, `404` `conceptNotFound`, `409` `assetsFull`. Each has a `message` for the reader. Needs a journey the Person may add to. |
+
+It is answered as any Asset is, with `kind` `Map`, `width` and `height` 0, and no `url`, as it has no file:
+
+```json
+{
+  "id": "0193f6c2-…",
+  "kind": "Map",
+  "origin": "Upload",
+  "title": "Mount Etna, Sicily",
+  "mediaType": "application/vnd.lapillos.map+json",
+  "width": 0,
+  "height": 0,
+  "size": 85,
+  "visibility": "personal",
+  "addedAt": "2026-12-27T21:00:00Z",
+  "reader": "Ada",
+  "agent": null,
+  "concepts": [{ "id": "c1", "name": "Lava" }],
+  "map": { "place": "Mount Etna, Sicily", "latitude": 37.7510042, "longitude": 14.9934349, "zoom": 12 },
+  "mapUrl": "https://www.google.com/maps/search/?api=1&query=Mount%20Etna%2C%20Sicily"
+}
+```
 
 ### Citing a PDF
 

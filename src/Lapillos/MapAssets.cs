@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
@@ -284,7 +283,7 @@ public sealed record GivenMap(MapDefinition? Map, string Code = "", string Messa
     {
         link = string.IsNullOrWhiteSpace(link) ? null : link;
         // One of the two, so that nobody wonders which was kept.
-        if (map is null == link is null)
+        if ((map is null) == (link is null))
         {
             return new(null, AssetCodes.MapInvalid, "Give a map either as a Google Maps link, or as a place or coordinates.");
         }

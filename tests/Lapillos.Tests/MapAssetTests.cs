@@ -341,7 +341,12 @@ public sealed class MapAssetTests : IAsyncDisposable
             var person = await db.Assets.Select(a => a.PersonId).FirstAsync();
             db.Assets.Add(new JourneyAsset
             {
-                JourneyId = Guid.Parse(id), Kind = AssetKind.Diagram, Title = "Flowchart", MediaType = DiagramTitles.MediaType, Text = "flowchart LR\nA --> B", PersonId = person,
+                JourneyId = Guid.Parse(id),
+                Kind = AssetKind.Diagram,
+                Title = "Flowchart",
+                MediaType = DiagramTitles.MediaType,
+                Text = "flowchart LR\nA --> B",
+                PersonId = person,
             });
             await db.SaveChangesAsync();
             // Every kind that is whole in its row is left out by the same names the query of the files has.

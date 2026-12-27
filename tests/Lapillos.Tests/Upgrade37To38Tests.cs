@@ -36,7 +36,12 @@ public sealed class Upgrade37To38Tests : IDisposable
             Assert.All(assets, a => Assert.Null(a.Map));
             var added = new JourneyAsset
             {
-                JourneyId = assets[0].JourneyId, PersonId = assets[0].PersonId, Kind = AssetKind.Map, Title = "Mount Etna", MediaType = MapDefinition.MediaType, Map = map,
+                JourneyId = assets[0].JourneyId,
+                PersonId = assets[0].PersonId,
+                Kind = AssetKind.Map,
+                Title = "Mount Etna",
+                MediaType = MapDefinition.MediaType,
+                Map = map,
             };
             id = added.Id;
             db.Assets.Add(added);
