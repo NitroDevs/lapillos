@@ -516,7 +516,7 @@ page.
 | Request | What it does |
 | --- | --- |
 | `POST /api/journeys/{id}/concepts/{conceptId}/question` | Takes `documents`, the PDFs' Asset ids, beside `question`. Refused, with `code` and a `message` for the reader, before anything is written: `400` `documentsTooMany`, `404` `documentNotFound`, `422` `documentNoText` or `documentUnreadable`, `503` `documentBusy` |
-| `POST /api/journeys/{id}/concepts/{conceptId}/ownTopic`, `…/highlight` and `…/chat/topic` | Refused with `409` `documentPersonal` and a `message` for anyone but the owner, at a personal answer from a PDF or a Chat told of one |
+| `POST /api/journeys/{id}/concepts/{conceptId}/ownTopic`, `…/highlight` and `…/chat/topic`, and `/api/journeys/{id}/chat/topic` and `…/chat/suggestion` | Refused with `409` `documentPersonal` and a `message` for anyone but the owner, at a personal answer from a PDF or a Chat told of one |
 | `GET /api/journeys/{id}/assets/{assetId}/text` | Whether a PDF can be cited: `{ citable, pages, pagesRead }`, with `code` and `message` as above when it can't. `pagesRead` is fewer than `pages` for a very long one. The first time takes a second or two. For anyone who may change the journey |
 
 A Passage from a PDF has `sourceId` `documents`, the PDF's title, `heading` such as "Page 3", and its `assetId` and `page`,

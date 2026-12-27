@@ -395,6 +395,7 @@ public partial class ConceptChat
     /// no such reply or suggestion, or what it was to hang from is gone.
     /// </summary>
     /// <param name="reader">Who chatted, named on the topic if it is new.</param>
+    /// <exception cref="PersonalAnswerException">The reply may repeat a personal answer from a PDF, and isn't the owner's.</exception>
     public async Task<ChatTopicView?> AddSuggestionAsync(
         Guid journeyId, Guid personId, int entryId, string name, string? reader, CancellationToken ct)
     {
@@ -412,10 +413,39 @@ public partial class ConceptChat
                 return null;
             }
 
+            if (journey.FindAnyOnMap(topic.Name) is null && await MayRepeatPersonalAnswerAsync(db, journey, personId, entry!, ct))
+            {
+                throw new PersonalAnswerException();
+            }
+
             under = found.Id;
         }
 
         return await writer.AddSuggestedTopicAsync(journeyId, personId, under, new RelatedTopic(topic.Name, topic.Why), reader);
+    }
+
+    /// <summary>
+    /// Whether a reply about the whole journey, not to its owner, was written after an answer from the journey's PDFs that is
+    /// personal now, at a topic the reader had named by then. Its text was given only while it was public, but which was given
+    /// isn't kept, so one personal all along counts too, as in a Concept's Chat.
+    /// </summary>
+    private static async Task<bool> MayRepeatPersonalAnswerAsync(
+        LapillosDb db, KnowledgeJourney journey, Guid personId, ChatEntry reply, CancellationToken ct)
+    {
+        if (journey.OwnerId == personId)
+        {
+            return false;
+        }
+
+        var said = await Own(db, journey.Id, personId, null).SelectMany(c => c.Messages)
+            .Where(m => m.Speaker == ChatSpeaker.Reader && m.Id < reply.Id).Select(m => m.Text).ToListAsync(ct);
+        var names = new TopicNames(journey);
+        int[] ids = [.. said.SelectMany(names.In).Select(n => n.Concept.Id).Distinct()];
+        var personal = await db.Set<Section>().AsNoTracking()
+            .Where(s => s.Visibility == Visibility.Personal && s.WrittenAt <= reply.At
+                && (ids.Contains(EF.Property<int?>(s, "ConceptId") ?? 0) || ids.Contains(EF.Property<int?>(s, "EarlierConceptId") ?? 0)))
+            .ToListAsync(ct);
+        return personal.Exists(s => s.IsPersonalFromDocuments);
     }
 }
 

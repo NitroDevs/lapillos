@@ -568,6 +568,7 @@ public partial class ConceptChat(
         KnowledgeJourney journey;
         Concept concept;
         ChatEntry entry;
+        bool toldPersonal;
         await using (var scope = scopes.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
@@ -580,6 +581,7 @@ public partial class ConceptChat(
             }
 
             (journey, concept, entry) = (found, at, reply);
+            toldPersonal = conceptId is null && await MayRepeatPersonalAnswerAsync(db, journey, personId, entry, ct);
         }
 
         var explored = journey.Concepts.Where(c => c.ExploredAt is not null).ToList();
@@ -588,6 +590,11 @@ public partial class ConceptChat(
             if (journey.FindAnyOnMap(words) is { } there)
             {
                 return ChatTopicView.Of(there, journey, isNew: false);
+            }
+
+            if (toldPersonal)
+            {
+                throw new PersonalAnswerException();
             }
 
             var (name, parent) = await PlaceAsync(journey, concept, explored, entry, words, personId, conceptId, ct);
@@ -986,11 +993,23 @@ public static class ChatEndpoints
         // map has by that name. The model is asked nothing, so it costs nothing.
         whole.MapPost("/suggestion", async (
             Guid id, ChatSuggestionRequest request, ConceptChat chats, CurrentPerson me, CancellationToken ct) =>
-            EntryOf(request.Entry) is { } entry && request.Name is { Length: > 0 } name
-                ? await chats.AddSuggestionAsync(id, me.Id, entry, name, me.ReaderName, ct) is { } made
+        {
+            if (EntryOf(request.Entry) is not { } entry || request.Name is not { Length: > 0 } name)
+            {
+                return Results.BadRequest();
+            }
+
+            try
+            {
+                return await chats.AddSuggestionAsync(id, me.Id, entry, name, me.ReaderName, ct) is { } made
                     ? Results.Json(made, JourneyEndpoints.Json)
-                    : Results.NotFound()
-                : Results.BadRequest())
+                    : Results.NotFound();
+            }
+            catch (PersonalAnswerException)
+            {
+                return SignIn.Problem(StatusCodes.Status409Conflict, DocumentCodes.Personal, DocumentCodes.PersonalMessage);
+            }
+        })
             .RequireJourney(JourneyAccess.Edit);
 
         // How many other People have Chats in a journey, for its Owner to know before deleting it. Never what they said.
