@@ -2,6 +2,7 @@
 //   npm run e2e:parts
 // What follows "--" goes to Playwright in each part. A part's own tests still run one at a time.
 import { spawn, spawnSync } from "node:child_process";
+import { mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -15,6 +16,12 @@ const built = spawnSync("dotnet", ["build", "../Lapillos"], {
   stdio: "inherit",
 });
 if (built.status !== 0) process.exit(built.status ?? 1);
+
+// The databases go on the checkout's disk. Every save waits for the disk, and eight servers saving to a busy system disk
+// stood still for long enough to fail tests.
+const temp = join(web, "node_modules/.e2e-parts");
+rmSync(temp, { recursive: true, force: true });
+mkdirSync(temp, { recursive: true });
 
 const run = (part) =>
   new Promise((done) => {
@@ -34,6 +41,10 @@ const run = (part) =>
           ...process.env,
           LAPILLOS_E2E_PORTS: String(part * 10),
           LAPILLOS_E2E_BUILT: "true",
+          TEMP: temp,
+          TMP: temp,
+          TMPDIR: temp,
+          PLAYWRIGHT_HTML_OUTPUT_DIR: `playwright-report/part-${part}`,
         },
       },
     );

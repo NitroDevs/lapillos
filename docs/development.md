@@ -152,7 +152,8 @@ npm --prefix src/web run e2e:parts
 
 Each part has its own servers, databases and ports, from 10 to 40 above the usual ones, so the app may stay open at its
 own. It builds the server first, which Windows refuses while the server runs from the same checkout. Options for
-Playwright go after `--`. A part's own tests still run one at a time, and a file's tests stay together, in order.
+Playwright go after `--`. Its databases go in `src/web/node_modules/.e2e-parts`, emptied at each start, as eight servers
+saving to a busy system disk can stand still for long enough to fail tests. A part's own tests still run one at a time, and a file's tests stay together, in order.
 
 The test of the content security policy runs against the built web app, which the server on port 5180 serves. Run
 `npm --prefix src/web run build` first, or that test is skipped.
