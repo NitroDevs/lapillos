@@ -247,7 +247,8 @@ A row of small buttons under what they act on: `.section-tray`.
 - Always words. An icon alone can't say whose sight an eye means.
 - At most three. A fourth goes in a menu.
 
-The map's **toolbar** is the other tray: basalt, for the map itself, and only for what moves or draws it.
+The map's **toolbar** is the other tray: basalt, for the map itself, and only for what moves or draws it. On a phone it
+keeps Back and Map, and `MapOptions.tsx` has the rest behind one button.
 
 ### Tooltips
 

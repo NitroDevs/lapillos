@@ -3413,6 +3413,34 @@ figure.picture img {
   max-width: 230px;
   text-overflow: ellipsis;
 }
+/* A small screen's: a button at the toolbar's end, and the rest above it. */
+.map-options svg {
+  width: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+/* The map is drawn differently, by a choice that is out of sight. */
+.map-options [data-on]::after {
+  content: "";
+  align-self: flex-start;
+  width: 8px;
+  height: 8px;
+  margin: 9px 0 0 -10px;
+  border-radius: 50%;
+  background: #8fb3e3;
+}
+.map-options > div {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  display: grid;
+  min-width: 210px;
+  padding: 7px;
+  border-radius: 24px 27px 25px 28px;
+  background: var(--basalt);
+}
 .toolbar input {
   width: 17px;
   height: 17px;
@@ -3687,6 +3715,9 @@ figure.picture img {
     height: 44px;
     padding: 0 9px;
   }
+  .toolbar .map-options > button {
+    padding: 0 12px;
+  }
   /* Only the previous Concept's name may shorten beside the open card. */
   &[data-reading] .toolbar button:first-child {
     flex-shrink: 1;
@@ -3710,9 +3741,6 @@ figure.picture img {
   }
 }
 [data-small][data-reading] {
-  .toolbar label {
-    display: none;
-  }
   .stone:not([data-open]),
   .stone + .for-later,
   .stone ~ .drop-topic,

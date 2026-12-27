@@ -34,6 +34,18 @@ test("a run ends where the map branches, and another may start there", () => {
   );
 });
 
+test("a run may start from a stone of a Bridge that nobody has explored", () => {
+  const map = [
+    start,
+    at("stone", "start", "Unexplored"),
+    at("a", "stone"),
+    at("b", "a"),
+    at("c", "b"),
+    at("d", "c"),
+  ];
+  assert.deepEqual([...longRuns(map, "start").keys()], ["a"]);
+});
+
 test("topics not explored neither break a run nor lengthen one", () => {
   const topic = (id, parentId) => at(id, parentId, "Unexplored");
   const map = [start, ...line("a", "b", "c"), topic("x", "b"), topic("y", "c")];

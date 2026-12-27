@@ -62,7 +62,8 @@ browser can't read, such as an iPhone's HEIC in some browsers, is refused: save 
 - Chat, beside Tell me more and More topics, opens a conversation about the open Concept on the right of the map,
   which only you see. See [Chatting about a Concept](#chatting-about-a-concept).
 - On a phone the open Concept fills the screen, with its Related Topics listed below the text. Map shows the stones
-  around it.
+  around it. The button at the end of the toolbar opens the rest of it: Replay, Build a bridge, Cross-links, Age and
+  Compact. It closes with each choice, shows the map if the choice changes it, and has a dot while Age or Compact is on.
 
 ### A Concept's card
 

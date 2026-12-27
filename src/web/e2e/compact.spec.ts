@@ -24,8 +24,9 @@ async function openLongRun(page: Page) {
   const id = /\/journeys\/([\w-]+)/.exec(page.url())![1];
   // Nothing to stack yet.
   await page.getByRole("button", { name: /^(Whole map|Map)$/ }).click();
-  await expect(page.getByRole("checkbox", { name: "Age" })).toBeVisible();
-  await expect(page.getByRole("checkbox", { name: "Compact" })).toHaveCount(0);
+  const options = page.locator(".toolbar label");
+  await expect(options.filter({ hasText: "Age" })).toHaveCount(1);
+  await expect(options.filter({ hasText: "Compact" })).toHaveCount(0);
 
   const file = await (
     await page.request.get(`/api/journeys/${id}/export`)
@@ -122,13 +123,15 @@ test("Compact stacks a long run downward, is remembered, and puts it back", asyn
 
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
-  test("the toolbar has room for Compact", async ({ page }) => {
+  test("Compact is among the map's options", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openLongRun(page);
-    const box = (await page
-      .getByRole("checkbox", { name: "Compact" })
-      .boundingBox())!;
+    const options = page.getByRole("button", { name: /^Map options/ });
+    await options.click();
+    const compact = page.getByRole("checkbox", { name: "Compact" });
+    await compact.check();
+    await expect(compact).toBeHidden();
+    await expect(options).toHaveAccessibleName("Map options, with Compact on");
     await page.screenshot({ path: test.info().outputPath("phone.png") });
-    expect(box.x + box.width).toBeLessThan(390);
   });
 });
