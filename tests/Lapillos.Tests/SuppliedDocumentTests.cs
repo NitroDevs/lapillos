@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -425,6 +426,8 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
         Assert.Equal(asked, named.Count);
         // A reply from before the answer can't repeat it. The owner may choose to.
         Assert.NotEqual(HttpStatusCode.Conflict, (await grace.PostAsJsonAsync($"{at}/chat/topic", before)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, await KeepAsync(before));
+        Assert.Equal(HttpStatusCode.Conflict, await KeepAsync(after));
         Assert.Contains("\"type\":\"done\"", await PostAsync(app.Client, $"{at}/highlight", highlight), StringComparison.Ordinal);
         // Bringing back the text from before the answer doesn't make what the Chat was told of it anyone's.
         await JsonAsync(grace, HttpMethod.Post, $"{at}/versions/1/restore");
@@ -435,12 +438,77 @@ public sealed class SuppliedDocumentTests : IAsyncLifetime
         Assert.Contains("\"type\":\"done\"", await PostAsync(grace, $"{at}/ownTopic", own), StringComparison.Ordinal);
         Assert.NotEqual(HttpStatusCode.Conflict, (await grace.PostAsJsonAsync($"{at}/chat/topic", after)).StatusCode);
 
+        async Task<HttpStatusCode> KeepAsync(object topic) => (await grace.PostAsJsonAsync($"/api/journeys/{id}/loose-topics", new
+        {
+            name = $"Unheard {Guid.NewGuid():N}",
+            entry = JsonSerializer.SerializeToElement(topic).GetProperty("entry").GetString(),
+        })).StatusCode;
+
         async Task<object> TopicAsync(string words)
         {
             string replied = (await PostAsync(grace, $"{at}/chat", new { message = "What is it?" })).Split('\n')
                 .Single(l => l.Contains("\"type\":\"replied\"", StringComparison.Ordinal));
             return new { words, entry = JsonDocument.Parse(replied).RootElement.GetProperty("reply").GetProperty("id").GetString() };
         }
+    }
+
+    [Fact]
+    public async Task Only_the_owner_adds_a_topic_from_a_journeys_Chat_told_of_an_answer_made_personal_since()
+    {
+        var app = await StartAsync();
+        var (id, root) = await StartJourneyAsync(app.Client);
+        string pdf = await SupplyAsync(app.Client, id, Survey(), "Survey");
+        await app.Client.PutAsJsonAsync($"/api/journeys/{id}/sharing", new { sharing = "edit" });
+        var grace = await AddPersonAsync(app, "Grace", "grace@example.com");
+        string name = (await app.Client.GetFromJsonAsync<JsonElement>($"/api/journeys/{id}")).GetProperty("concepts").EnumerateArray()
+            .Single(c => c.GetProperty("id").GetString() == root).GetProperty("name").GetString()!;
+        await AskAsync(app.Client, id, root, "How did the basalt cool?", pdf);
+        int section = (await LastSectionAsync(app.Client, id, root)).GetProperty("id").GetInt32();
+        await SeeAsync("public");
+        string unnamed = await SayAsync("Hello"), told = await SayAsync($"Tell me of {name}"), later = await SayAsync("Go on");
+
+        foreach (string entry in new[] { unnamed, told, later })
+        {
+            Assert.NotEqual(HttpStatusCode.Conflict, await AddAsync(entry, "topic"));
+        }
+
+        await SeeAsync("personal");
+        int asked = named.Count;
+        // Later replies were given the Chat so far, so they count too.
+        foreach (string entry in new[] { told, later })
+        {
+            Assert.Equal(HttpStatusCode.Conflict, await AddAsync(entry, "topic"));
+            Assert.Equal(HttpStatusCode.Conflict, await AddAsync(entry, "suggestion"));
+            Assert.Equal(HttpStatusCode.Conflict, await KeepAsync(entry));
+        }
+
+        Assert.Equal(HttpStatusCode.Created, await KeepAsync(unnamed));
+
+        Assert.Equal(asked, named.Count);
+        Assert.Equal(HttpStatusCode.OK, await AddAsync(unnamed, "suggestion"));
+
+        Task<JsonElement> SeeAsync(string visibility) =>
+            JsonAsync(app.Client, HttpMethod.Put, $"/api/journeys/{id}/sections/{section}/visibility", new { visibility });
+
+        async Task<string> SayAsync(string message)
+        {
+            string replied = (await PostAsync(grace, $"/api/journeys/{id}/chat", new { message })).Split('\n')
+                .Single(l => l.Contains("\"type\":\"replied\"", StringComparison.Ordinal));
+            string entry = JsonDocument.Parse(replied).RootElement.GetProperty("reply").GetProperty("id").GetString()!;
+            string suggested = $$"""[{"name":"Topic of {{entry}}","why":"","underId":{{root[1..]}},"under":"{{name}}"}]""";
+            await using var scope = app.Services.CreateAsyncScope();
+            int key = int.Parse(entry[1..], System.Globalization.CultureInfo.InvariantCulture);
+            await scope.ServiceProvider.GetRequiredService<LapillosDb>().Set<ChatEntry>().Where(m => m.Id == key)
+                .ExecuteUpdateAsync(set => set.SetProperty(m => m.Suggested, suggested));
+            return entry;
+        }
+
+        async Task<HttpStatusCode> KeepAsync(string entry) => (await grace.PostAsJsonAsync(
+            $"/api/journeys/{id}/loose-topics", new { name = $"Unheard {Guid.NewGuid():N}", entry })).StatusCode;
+
+        async Task<HttpStatusCode> AddAsync(string entry, string how) =>
+            (await grace.PostAsJsonAsync($"/api/journeys/{id}/chat/{how}",
+                new { entry, name = $"Topic of {entry}", words = $"Unheard {Guid.NewGuid():N}" })).StatusCode;
     }
 
     // Agents.

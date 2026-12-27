@@ -44,10 +44,12 @@ public static class DataVersion
     /// database keeps them in the rows and folder it keeps images in. Version 35 keeps Diagrams from a Person's Chat as
     /// Diagram Assets whose origin is <see cref="AssetOrigin.Chat"/>, in the database and in its file, in the tables of 34.
     /// Version 36 keeps the web pages readers add to a Concept (<see cref="LinkedPage"/>), in the database and in its file.
-    /// Version 37 keeps the names of the Concepts merged into each Concept, in both. Version 38 keeps which journeys their
-    /// owners put on the Public list, in the database only.
+    /// Version 37 keeps the names of the Concepts merged into each Concept, in both. Version 38 keeps each Person's Chat
+    /// about a whole journey, which is at no Concept, with the topics its replies suggested, and which reply in a Chat a
+    /// Loose topic was kept from, in the database only.
+    /// Version 39 keeps which journeys their owners put on the Public list, in the database only.
     /// </summary>
-    public const int Current = 38;
+    public const int Current = 39;
 }
 
 /// <summary>Why the server can't use the database it found.</summary>

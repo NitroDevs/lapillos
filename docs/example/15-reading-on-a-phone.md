@@ -12,6 +12,6 @@ page: docs/using-the-app.md | Using the app
 ---
 On a phone, a topic fills the screen. Read down to the end, and its Related Topics are listed there as buttons, each with **For later** to have it written while you read something else.
 
-**Map** shows the stones around the one you are reading. The button at the end of the toolbar opens the rest of the map's choices: Replay, Build a bridge, Cross-links, Age and Compact.
+**Map** shows the stones around the one you are reading. The button at the end of the toolbar opens the rest of the map's choices: Replay, Chat, Build a bridge, Cross-links, Age and Compact.
 
 Everything is kept on the server, so a journey you began at your desk is there on your phone, at the topic you last read.

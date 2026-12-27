@@ -44,10 +44,12 @@ _Avoid_: Revision (Wikipedia's word for an article's version)
 What the reader asks about the open Concept. It heads the Section that answers it.
 
 **Chat**:
-A conversation beside the map about one Concept, private to the Person who has it: each Person has their own at each
-Concept. Unlike a Question, nothing said in it joins the Concept's text, and it stays out of the journey file, the public
-link and search. Each of its messages is a Chat Entry, said by the reader or by the model. A Diagram in a reply can be
-kept as an Asset of the Concept, which takes nothing else said with it.
+A conversation beside the map about one Concept, or about the whole journey, private to the Person who has it: each Person
+has their own at each Concept, and one about each journey. Unlike a Question, nothing said in it joins a Concept's text,
+and it stays out of the journey file, the public link and search. Each of its messages is a Chat Entry, said by the reader
+or by the model. A Diagram in a reply can be kept as an Asset of the Concept, or of the Start when the Chat is about the
+whole journey, which takes nothing else said with it. A reply about the whole journey may suggest topics, which join the
+map only when the reader adds them.
 
 **Journey Link**:
 Where a journey was started from: a Concept in another journey, from words in a reply in a Person's Chat there, or from

@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Lapillos.Migrations;
 
 [DbContext(typeof(LapillosDb))]
-[Migration("20261227224513_Version38")]
-partial class _20261227224513_Version38
+[Migration("20261227233316_Version39")]
+partial class _20261227233316_Version39
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -144,7 +144,7 @@ partial class _20261227224513_Version38
                     .ValueGeneratedOnAdd()
                     .HasColumnType("INTEGER");
 
-                b.Property<int>("ConceptId")
+                b.Property<int?>("ConceptId")
                     .HasColumnType("INTEGER");
 
                 b.Property<bool>("DrawOnSources")
@@ -165,6 +165,10 @@ partial class _20261227224513_Version38
 
                 b.HasIndex("JourneyId", "PersonId");
 
+                b.HasIndex(new[] { "JourneyId", "PersonId" }, "IX_Chats_WholeJourney")
+                    .IsUnique()
+                    .HasFilter("ConceptId IS NULL");
+
                 b.ToTable("Chats");
             });
 
@@ -183,6 +187,9 @@ partial class _20261227224513_Version38
                 b.Property<string>("Cited")
                     .HasColumnType("TEXT");
 
+                b.Property<int>("LeftOut")
+                    .HasColumnType("INTEGER");
+
                 b.Property<string>("Model")
                     .HasColumnType("TEXT");
 
@@ -192,6 +199,9 @@ partial class _20261227224513_Version38
                 b.Property<string>("Speaker")
                     .IsRequired()
                     .HasMaxLength(10)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Suggested")
                     .HasColumnType("TEXT");
 
                 b.Property<string>("Text")
@@ -724,6 +734,9 @@ partial class _20261227224513_Version38
                 b.Property<DateTime>("CreatedAt")
                     .HasColumnType("TEXT");
 
+                b.Property<int?>("FromReplyId")
+                    .HasColumnType("INTEGER");
+
                 b.Property<Guid>("JourneyId")
                     .HasColumnType("TEXT");
 
@@ -749,6 +762,8 @@ partial class _20261227224513_Version38
                     .HasColumnType("TEXT");
 
                 b.HasKey("Id");
+
+                b.HasIndex("FromReplyId");
 
                 b.HasIndex("JourneyId");
 
@@ -1251,8 +1266,7 @@ partial class _20261227224513_Version38
                 b.HasOne("Lapillos.Concept", null)
                     .WithMany()
                     .HasForeignKey("ConceptId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
+                    .OnDelete(DeleteBehavior.Cascade);
 
                 b.HasOne("Lapillos.KnowledgeJourney", null)
                     .WithMany()
@@ -1518,6 +1532,11 @@ partial class _20261227224513_Version38
 
         modelBuilder.Entity("Lapillos.LooseTopic", b =>
             {
+                b.HasOne("Lapillos.ChatEntry", null)
+                    .WithMany()
+                    .HasForeignKey("FromReplyId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
                 b.HasOne("Lapillos.KnowledgeJourney", null)
                     .WithMany("LooseTopics")
                     .HasForeignKey("JourneyId")

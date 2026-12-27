@@ -16,7 +16,7 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227224513_Version38";
+    public override string LastMigrationId => "20261227233316_Version39";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -146,7 +146,7 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("INTEGER");
 
-                b.Property<int>("ConceptId")
+                b.Property<int?>("ConceptId")
                     .HasColumnType("INTEGER");
 
                 b.Property<bool>("DrawOnSources")
@@ -167,6 +167,10 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
 
                 b.HasIndex("JourneyId", "PersonId");
 
+                b.HasIndex(new[] { "JourneyId", "PersonId" }, "IX_Chats_WholeJourney")
+                    .IsUnique()
+                    .HasFilter("ConceptId IS NULL");
+
                 b.ToTable("Chats");
             });
 
@@ -185,6 +189,9 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                 b.Property<string>("Cited")
                     .HasColumnType("TEXT");
 
+                b.Property<int>("LeftOut")
+                    .HasColumnType("INTEGER");
+
                 b.Property<string>("Model")
                     .HasColumnType("TEXT");
 
@@ -194,6 +201,9 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                 b.Property<string>("Speaker")
                     .IsRequired()
                     .HasMaxLength(10)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Suggested")
                     .HasColumnType("TEXT");
 
                 b.Property<string>("Text")
@@ -726,6 +736,9 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                 b.Property<DateTime>("CreatedAt")
                     .HasColumnType("TEXT");
 
+                b.Property<int?>("FromReplyId")
+                    .HasColumnType("INTEGER");
+
                 b.Property<Guid>("JourneyId")
                     .HasColumnType("TEXT");
 
@@ -751,6 +764,8 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT");
 
                 b.HasKey("Id");
+
+                b.HasIndex("FromReplyId");
 
                 b.HasIndex("JourneyId");
 
@@ -1253,8 +1268,7 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
                 b.HasOne("Lapillos.Concept", null)
                     .WithMany()
                     .HasForeignKey("ConceptId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
+                    .OnDelete(DeleteBehavior.Cascade);
 
                 b.HasOne("Lapillos.KnowledgeJourney", null)
                     .WithMany()
@@ -1520,6 +1534,11 @@ partial class LapillosDbModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Lapillos.LooseTopic", b =>
             {
+                b.HasOne("Lapillos.ChatEntry", null)
+                    .WithMany()
+                    .HasForeignKey("FromReplyId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
                 b.HasOne("Lapillos.KnowledgeJourney", null)
                     .WithMany("LooseTopics")
                     .HasForeignKey("JourneyId")

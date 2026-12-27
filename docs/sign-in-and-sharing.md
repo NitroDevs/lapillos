@@ -213,7 +213,7 @@ The web app's side of slice 6, built:
   page leaves out personal Sources' text, but the model's own words may still paraphrase it.
 - `ownerOnly` and `publicLimit` shown in the server's words.
 
-The Public list, data version 38, as in [ADR 0034](adr/0034-listed-journeys-have-an-address-of-their-own.md):
+The Public list, data version 39, as in [ADR 0034](adr/0034-listed-journeys-have-an-address-of-their-own.md):
 
 - `ListedToken` and `ListedAt` on each journey, as in [Data](#data), empty for every journey there was, those with a
   public link among them.

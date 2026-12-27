@@ -75,7 +75,7 @@ CREATE TABLE "Journeys" (
     "Began_From" TEXT NULL,
     "Began_ImportedAt" TEXT NULL,
     "Began_KnowsWhereItCameFrom" INTEGER NULL,
-    "Began_Way" TEXT NOT NULL, "ListedAt" TEXT NULL, "ListedToken" TEXT NULL,
+    "Began_Way" TEXT NOT NULL,
     CONSTRAINT "FK_Journeys_People_LockedById" FOREIGN KEY ("LockedById") REFERENCES "People" ("Id") ON DELETE RESTRICT,
     CONSTRAINT "FK_Journeys_People_OwnerId" FOREIGN KEY ("OwnerId") REFERENCES "People" ("Id") ON DELETE RESTRICT
 );
@@ -133,19 +133,6 @@ CREATE TABLE "JourneyReadings" (
     CONSTRAINT "FK_JourneyReadings_People_PersonId" FOREIGN KEY ("PersonId") REFERENCES "People" ("Id") ON DELETE RESTRICT
 );
 
-CREATE TABLE "LooseTopics" (
-    "Id" TEXT NOT NULL CONSTRAINT "PK_LooseTopics" PRIMARY KEY,
-    "Name" TEXT NOT NULL,
-    "NameKey" TEXT NOT NULL,
-    "Why" TEXT NULL,
-    "PersonId" TEXT NULL,
-    "Reader" TEXT NULL,
-    "CreatedAt" TEXT NOT NULL,
-    "JourneyId" TEXT NOT NULL,
-    CONSTRAINT "FK_LooseTopics_Journeys_JourneyId" FOREIGN KEY ("JourneyId") REFERENCES "Journeys" ("Id") ON DELETE CASCADE,
-    CONSTRAINT "FK_LooseTopics_People_PersonId" FOREIGN KEY ("PersonId") REFERENCES "People" ("Id") ON DELETE RESTRICT
-);
-
 CREATE TABLE "Concepts" (
     "Id" INTEGER NOT NULL CONSTRAINT "PK_Concepts" PRIMARY KEY AUTOINCREMENT,
     "Name" TEXT NOT NULL,
@@ -173,17 +160,6 @@ CREATE TABLE "Concepts" (
     CONSTRAINT "FK_Concepts_Journeys_JourneyId" FOREIGN KEY ("JourneyId") REFERENCES "Journeys" ("Id") ON DELETE CASCADE,
     CONSTRAINT "FK_Concepts_LooseTopics_LooseTopicId" FOREIGN KEY ("LooseTopicId") REFERENCES "LooseTopics" ("Id"),
     CONSTRAINT "FK_Concepts_People_ReaderId" FOREIGN KEY ("ReaderId") REFERENCES "People" ("Id") ON DELETE RESTRICT
-);
-
-CREATE TABLE "Chats" (
-    "Id" INTEGER NOT NULL CONSTRAINT "PK_Chats" PRIMARY KEY AUTOINCREMENT,
-    "JourneyId" TEXT NOT NULL,
-    "ConceptId" INTEGER NOT NULL,
-    "PersonId" TEXT NOT NULL,
-    "DrawOnSources" INTEGER NOT NULL,
-    CONSTRAINT "FK_Chats_Concepts_ConceptId" FOREIGN KEY ("ConceptId") REFERENCES "Concepts" ("Id") ON DELETE CASCADE,
-    CONSTRAINT "FK_Chats_Journeys_JourneyId" FOREIGN KEY ("JourneyId") REFERENCES "Journeys" ("Id") ON DELETE CASCADE,
-    CONSTRAINT "FK_Chats_People_PersonId" FOREIGN KEY ("PersonId") REFERENCES "People" ("Id") ON DELETE RESTRICT
 );
 
 CREATE TABLE "CrossLinks" (
@@ -282,7 +258,7 @@ CREATE TABLE "ChatEntries" (
     "Model" TEXT NULL,
     "Provider" TEXT NULL,
     "Cited" TEXT NULL,
-    "ChatId" INTEGER NULL,
+    "ChatId" INTEGER NULL, "LeftOut" INTEGER NOT NULL DEFAULT 0, "Suggested" TEXT NULL,
     CONSTRAINT "FK_ChatEntries_Chats_ChatId" FOREIGN KEY ("ChatId") REFERENCES "Chats" ("Id") ON DELETE CASCADE
 );
 
@@ -347,12 +323,6 @@ CREATE UNIQUE INDEX "IX_AgentTokens_TokenHash" ON "AgentTokens" ("TokenHash");
 
 CREATE INDEX "IX_ChatEntries_ChatId" ON "ChatEntries" ("ChatId");
 
-CREATE UNIQUE INDEX "IX_Chats_ConceptId_PersonId" ON "Chats" ("ConceptId", "PersonId");
-
-CREATE INDEX "IX_Chats_JourneyId_PersonId" ON "Chats" ("JourneyId", "PersonId");
-
-CREATE INDEX "IX_Chats_PersonId" ON "Chats" ("PersonId");
-
 CREATE INDEX "IX_Concepts_BridgeId" ON "Concepts" ("BridgeId");
 
 CREATE UNIQUE INDEX "IX_Concepts_ExploredOnce" ON "Concepts" ("JourneyId", "NameKey") WHERE ExploredAt IS NOT NULL;
@@ -400,10 +370,6 @@ CREATE INDEX "IX_Journeys_OwnerId_UpdatedAt" ON "Journeys" ("OwnerId", "UpdatedA
 CREATE UNIQUE INDEX "IX_Journeys_PublicToken" ON "Journeys" ("PublicToken") WHERE PublicToken IS NOT NULL;
 
 CREATE INDEX "IX_Journeys_Sharing_UpdatedAt" ON "Journeys" ("Sharing", "UpdatedAt");
-
-CREATE INDEX "IX_LooseTopics_JourneyId" ON "LooseTopics" ("JourneyId");
-
-CREATE INDEX "IX_LooseTopics_PersonId" ON "LooseTopics" ("PersonId");
 
 CREATE INDEX "IX_ModelCalls_AgentTokenId" ON "ModelCalls" ("AgentTokenId");
 
@@ -546,7 +512,45 @@ CREATE UNIQUE INDEX "IX_LinkedPages_ConceptId_Url" ON "LinkedPages" ("ConceptId"
 
 CREATE INDEX "IX_LinkedPages_PersonId" ON "LinkedPages" ("PersonId");
 
-CREATE UNIQUE INDEX "IX_Journeys_ListedToken" ON "Journeys" ("ListedToken") WHERE ListedToken IS NOT NULL;
+CREATE TABLE "Chats" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_Chats" PRIMARY KEY AUTOINCREMENT,
+    "ConceptId" INTEGER NULL,
+    "DrawOnSources" INTEGER NOT NULL,
+    "JourneyId" TEXT NOT NULL,
+    "PersonId" TEXT NOT NULL,
+    CONSTRAINT "FK_Chats_Concepts_ConceptId" FOREIGN KEY ("ConceptId") REFERENCES "Concepts" ("Id") ON DELETE CASCADE,
+    CONSTRAINT "FK_Chats_Journeys_JourneyId" FOREIGN KEY ("JourneyId") REFERENCES "Journeys" ("Id") ON DELETE CASCADE,
+    CONSTRAINT "FK_Chats_People_PersonId" FOREIGN KEY ("PersonId") REFERENCES "People" ("Id") ON DELETE RESTRICT
+);
+
+CREATE TABLE "LooseTopics" (
+    "Id" TEXT NOT NULL CONSTRAINT "PK_LooseTopics" PRIMARY KEY,
+    "CreatedAt" TEXT NOT NULL,
+    "FromReplyId" INTEGER NULL,
+    "JourneyId" TEXT NOT NULL,
+    "Name" TEXT NOT NULL,
+    "NameKey" TEXT NOT NULL,
+    "PersonId" TEXT NULL,
+    "Reader" TEXT NULL,
+    "Why" TEXT NULL,
+    CONSTRAINT "FK_LooseTopics_ChatEntries_FromReplyId" FOREIGN KEY ("FromReplyId") REFERENCES "ChatEntries" ("Id") ON DELETE SET NULL,
+    CONSTRAINT "FK_LooseTopics_Journeys_JourneyId" FOREIGN KEY ("JourneyId") REFERENCES "Journeys" ("Id") ON DELETE CASCADE,
+    CONSTRAINT "FK_LooseTopics_People_PersonId" FOREIGN KEY ("PersonId") REFERENCES "People" ("Id") ON DELETE RESTRICT
+);
+
+CREATE UNIQUE INDEX "IX_Chats_ConceptId_PersonId" ON "Chats" ("ConceptId", "PersonId");
+
+CREATE INDEX "IX_Chats_JourneyId_PersonId" ON "Chats" ("JourneyId", "PersonId");
+
+CREATE INDEX "IX_Chats_PersonId" ON "Chats" ("PersonId");
+
+CREATE UNIQUE INDEX "IX_Chats_WholeJourney" ON "Chats" ("JourneyId", "PersonId") WHERE ConceptId IS NULL;
+
+CREATE INDEX "IX_LooseTopics_FromReplyId" ON "LooseTopics" ("FromReplyId");
+
+CREATE INDEX "IX_LooseTopics_JourneyId" ON "LooseTopics" ("JourneyId");
+
+CREATE INDEX "IX_LooseTopics_PersonId" ON "LooseTopics" ("PersonId");
 
 INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES ('20261216012159_CreateJourneys', '11.0.1');
 INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES ('20261216032134_BridgesBetweenConcepts', '11.0.1');
@@ -558,14 +562,12 @@ INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES ('2
 INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES ('20261224224711_Version35', '11.0.1');
 INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES ('20261224230321_Version36', '11.0.1');
 INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES ('20261225161541_Version37', '11.0.1');
-INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES ('20261227224513_Version38', '11.0.1');
+INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES ('20261227200930_Version38', '11.0.1');
 INSERT INTO "People" ("Id", "Name", "Email", "EmailConfirmed", "Role", "CreatedAt", "InvitedById", "RemovedAt", "DefaultSources", "AutomaticDiagramExtraction") VALUES ('019B1A00-0000-7000-8000-000000000001', '', NULL, 0, 'Admin', '2026-12-16 03:47:03.6779661', NULL, NULL, NULL, 0);
 INSERT INTO "People" ("Id", "Name", "Email", "EmailConfirmed", "Role", "CreatedAt", "InvitedById", "RemovedAt", "DefaultSources", "AutomaticDiagramExtraction") VALUES ('8D1B9D63-4F3B-4C1E-9A55-1F2F3A4B5C6D', 'Robin', 'robin@example.com', 1, 'Reader', '2026-12-16 03:00:00', '019B1A00-0000-7000-8000-000000000001', NULL, NULL, 1);
-INSERT INTO "Journeys" ("Id", "OwnerId", "StartedAt", "UpdatedAt", "Sources", "Goal", "Subject", "Sharing", "SharedAt", "PublicToken", "PublicSince", "ArchivedAt", "LockedById", "LockedAt", "LockedUntil", "Began_Agent", "Began_ExportedAt", "Began_From", "Began_ImportedAt", "Began_KnowsWhereItCameFrom", "Began_Way", "ListedAt", "ListedToken") VALUES ('01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0', '019B1A00-0000-7000-8000-000000000001', '2026-12-16 03:47:04.7838441', '2026-12-16 03:47:06.6528361', '[]', 'Understand how lava flows', 'EarthAndSpace', 'Private', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Name', NULL, NULL, 'Home', NULL, NULL);
-INSERT INTO "Journeys" ("Id", "OwnerId", "StartedAt", "UpdatedAt", "Sources", "Goal", "Subject", "Sharing", "SharedAt", "PublicToken", "PublicSince", "ArchivedAt", "LockedById", "LockedAt", "LockedUntil", "Began_Agent", "Began_ExportedAt", "Began_From", "Began_ImportedAt", "Began_KnowsWhereItCameFrom", "Began_Way", "ListedAt", "ListedToken") VALUES ('01A27D10-0000-7000-8000-000000000002', '019B1A00-0000-7000-8000-000000000001', '2026-12-16 04:10:00', '2026-12-16 04:12:00', '[]', NULL, 'EarthAndSpace', 'Private', NULL, 'cHVibGljLWxpbmstb2YtdGhlLWpvdXJuZXktQXNoLTE', '2026-12-16 04:20:00', NULL, NULL, NULL, NULL, NULL, NULL, 'Name', NULL, NULL, 'Home', '2026-12-16 04:30:00', 'bGlzdGVkLWxpbmstb2YtdGhlLWpvdXJuZXktQXNoLTE');
+INSERT INTO "Journeys" ("Id", "OwnerId", "StartedAt", "UpdatedAt", "Sources", "Goal", "Subject", "Sharing", "SharedAt", "PublicToken", "PublicSince", "ArchivedAt", "LockedById", "LockedAt", "LockedUntil", "Began_Agent", "Began_ExportedAt", "Began_From", "Began_ImportedAt", "Began_KnowsWhereItCameFrom", "Began_Way") VALUES ('01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0', '019B1A00-0000-7000-8000-000000000001', '2026-12-16 03:47:04.7838441', '2026-12-16 03:47:06.6528361', '[]', 'Understand how lava flows', 'EarthAndSpace', 'Private', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Name', NULL, NULL, 'Home');
 INSERT INTO "Passkeys" ("Id", "PersonId", "CredentialId", "PublicKey", "Name", "CreatedAt", "LastUsedAt", "SignCount", "Transports", "IsUserVerified", "IsBackupEligible", "IsBackedUp", "AttestationObject", "ClientDataJson", "Aaguid") VALUES ('2C7E1A90-5D4B-4E6F-8A1B-0C9D8E7F6A5B', '8D1B9D63-4F3B-4C1E-9A55-1F2F3A4B5C6D', X'01020304', X'05060708', 'Safari on iPhone', '2026-12-16 03:00:00', NULL, 0, '["internal"]', 1, 0, 0, X'09', X'0A', NULL);
 INSERT INTO "Sessions" ("Id", "PersonId", "TokenHash", "Device", "CreatedAt", "LastSeenAt", "ExpiresAt", "HowSignedIn") VALUES ('4E5F6A7B-8C9D-4E0F-9A1B-2C3D4E5F6A7B', '8D1B9D63-4F3B-4C1E-9A55-1F2F3A4B5C6D', 'c2Vzc2lvbi10b2tlbi1oYXNo', 'Safari on iPhone', '2026-12-16 03:00:00', '2026-12-16 03:00:00', '2027-01-15 03:00:00', 'Setup');
-INSERT INTO "LooseTopics" ("Id", "Name", "NameKey", "Why", "PersonId", "Reader", "CreatedAt", "JourneyId") VALUES ('7C3E9F40-0000-4000-8000-000000000001', 'Giant''s Causeway', 'giant''s causeway', NULL, '019B1A00-0000-7000-8000-000000000001', NULL, '2026-12-16 03:48:00', '01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0');
 INSERT INTO "Concepts" ("Id", "Name", "NameKey", "Why", "ParentId", "Origin", "Side", "Tone", "Summary", "OtherNames", "Reader", "ReaderId", "AnchorSourceId", "AnchorKey", "BridgeId", "HopLabel", "LooseTopicId", "SuggestedAt", "ExploredAt", "OpenedAt", "JourneyId", "MergedNames") VALUES (1, 'Lava', 'lava', '', NULL, 'Start', 1, 0, 'A scripted summary of Lava.', '["Lavaite"]', NULL, '019B1A00-0000-7000-8000-000000000001', NULL, NULL, NULL, NULL, NULL, '2026-12-16 03:47:04.7838441', '2026-12-16 03:47:05.9819933', NULL, '01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0', '[]');
 INSERT INTO "Concepts" ("Id", "Name", "NameKey", "Why", "ParentId", "Origin", "Side", "Tone", "Summary", "OtherNames", "Reader", "ReaderId", "AnchorSourceId", "AnchorKey", "BridgeId", "HopLabel", "LooseTopicId", "SuggestedAt", "ExploredAt", "OpenedAt", "JourneyId", "MergedNames") VALUES (2, 'Obsidian', 'obsidian', 'From the scripted model''s list', 1, 'Suggested', 1, 1, '', '[]', NULL, NULL, NULL, NULL, NULL, NULL, NULL, '2026-12-16 03:47:06.1500936', NULL, NULL, '01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0', '[]');
 INSERT INTO "Concepts" ("Id", "Name", "NameKey", "Why", "ParentId", "Origin", "Side", "Tone", "Summary", "OtherNames", "Reader", "ReaderId", "AnchorSourceId", "AnchorKey", "BridgeId", "HopLabel", "LooseTopicId", "SuggestedAt", "ExploredAt", "OpenedAt", "JourneyId", "MergedNames") VALUES (3, 'Pumice', 'pumice', 'From the scripted model''s list', 1, 'Suggested', -1, 2, 'A scripted summary of Pumice.', '["Pumice stone"]', NULL, NULL, NULL, NULL, NULL, NULL, NULL, '2026-12-16 03:47:06.1500936', '2026-12-16 03:48:30', NULL, '01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0', '["Pumice stone"]');
@@ -575,8 +577,6 @@ INSERT INTO "Concepts" ("Id", "Name", "NameKey", "Why", "ParentId", "Origin", "S
 INSERT INTO "Concepts" ("Id", "Name", "NameKey", "Why", "ParentId", "Origin", "Side", "Tone", "Summary", "OtherNames", "Reader", "ReaderId", "AnchorSourceId", "AnchorKey", "BridgeId", "HopLabel", "LooseTopicId", "SuggestedAt", "ExploredAt", "OpenedAt", "JourneyId", "MergedNames") VALUES (7, 'Basalt', 'basalt', '', 1, 'Bridge', 1, 1, '', '[]', NULL, NULL, NULL, NULL, '5A1D0E2B-0000-4000-8000-000000000001', 'Lava cools into', NULL, '2026-12-16 03:48:00', NULL, NULL, '01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0', '[]');
 INSERT INTO "Concepts" ("Id", "Name", "NameKey", "Why", "ParentId", "Origin", "Side", "Tone", "Summary", "OtherNames", "Reader", "ReaderId", "AnchorSourceId", "AnchorKey", "BridgeId", "HopLabel", "LooseTopicId", "SuggestedAt", "ExploredAt", "OpenedAt", "JourneyId", "MergedNames") VALUES (8, 'Giant''s Causeway', 'giant''s causeway', '', 7, 'Loose', 1, 1, '', '[]', NULL, NULL, NULL, NULL, '5A1D0E2B-0000-4000-8000-000000000001', 'Basalt cools into columns of', '7C3E9F40-0000-4000-8000-000000000001', '2026-12-16 03:48:00', NULL, NULL, '01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0', '[]');
 INSERT INTO "Concepts" ("Id", "Name", "NameKey", "Why", "ParentId", "Origin", "Side", "Tone", "Summary", "OtherNames", "Reader", "ReaderId", "AnchorSourceId", "AnchorKey", "BridgeId", "HopLabel", "LooseTopicId", "SuggestedAt", "ExploredAt", "OpenedAt", "JourneyId", "MergedNames") VALUES (9, 'Volcanic glass', 'volcanic glass', '', 1, 'Bridge', -1, 2, '', '[]', NULL, NULL, NULL, NULL, '5A1D0E2B-0000-4000-8000-000000000002', 'Lava quenched fast becomes', NULL, '2026-12-16 03:49:00', NULL, NULL, '01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0', '[]');
-INSERT INTO "Concepts" ("Id", "Name", "NameKey", "Why", "ParentId", "Origin", "Side", "Tone", "Summary", "OtherNames", "Reader", "ReaderId", "AnchorSourceId", "AnchorKey", "BridgeId", "HopLabel", "LooseTopicId", "SuggestedAt", "ExploredAt", "OpenedAt", "JourneyId", "MergedNames") VALUES (10, 'Ash', 'ash', '', NULL, 'Start', 1, 0, 'A scripted summary of Ash.', '[]', NULL, '019B1A00-0000-7000-8000-000000000001', NULL, NULL, NULL, NULL, NULL, '2026-12-16 04:10:00', '2026-12-16 04:12:00', NULL, '01A27D10-0000-7000-8000-000000000002', '[]');
-INSERT INTO "Chats" ("Id", "JourneyId", "ConceptId", "PersonId", "DrawOnSources") VALUES (1, '01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0', 1, '019B1A00-0000-7000-8000-000000000001', 0);
 INSERT INTO "CrossLinks" ("Id", "FromId", "ToId", "Label", "CreatedAt", "JourneyId") VALUES (1, 9, 3, 'cools into', '2026-12-16 03:49:00', '01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0');
 INSERT INTO "ModelCalls" ("Id", "At", "Provider", "Model", "Kind", "JourneyId", "ConceptId", "PersonId", "AgentTokenId", "InputTokens", "CachedInputTokens", "OutputTokens", "ReasoningTokens", "Cost") VALUES (1, '2026-12-16 03:47:05.9199844', 'Scripted', 'scripted', 'Explore', '01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0', 1, '019B1A00-0000-7000-8000-000000000001', NULL, 281, 0, 65, 0, NULL);
 INSERT INTO "ModelCalls" ("Id", "At", "Provider", "Model", "Kind", "JourneyId", "ConceptId", "PersonId", "AgentTokenId", "InputTokens", "CachedInputTokens", "OutputTokens", "ReasoningTokens", "Cost") VALUES (2, '2026-12-16 03:47:06.1071812', 'Scripted', 'scripted', 'Explore', '01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0', 1, '019B1A00-0000-7000-8000-000000000001', NULL, 503, 0, 286, 0, NULL);
@@ -588,8 +588,10 @@ that the app can be tried without an AI provider.
 Nothing in this text is true. The Related Topics below come from a fixed list of words about volcanoes.', 'scripted', 'Scripted', 1, '2026-12-16 03:47:05.9819933', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Public', NULL, NULL, NULL, 1, NULL, NULL);
 INSERT INTO "Sections" ("Id", "Position", "Text", "Model", "Provider", "Version", "WrittenAt", "Asset_SourceId", "Asset_Kind", "Asset_MediaType", "Asset_Title", "Asset_Key", "Asset_Url", "Asset_Width", "Asset_Height", "Asset_Author", "Asset_Licence", "TopicId", "Visibility", "AgentName", "AgentReaderId", "AgentReader", "ConceptId", "EarlierConceptId", "CarriedFromId") VALUES (2, 0, 'Pumice is explained here by the scripted model, which writes the same few sentences for every Concept so that the app can be tried without an AI provider.', 'scripted', 'Scripted', 1, '2026-12-16 03:48:30', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Public', NULL, NULL, NULL, NULL, 3, NULL);
 INSERT INTO "Sections" ("Id", "Position", "Text", "Model", "Provider", "Version", "WrittenAt", "Asset_SourceId", "Asset_Kind", "Asset_MediaType", "Asset_Title", "Asset_Key", "Asset_Url", "Asset_Width", "Asset_Height", "Asset_Author", "Asset_Licence", "TopicId", "Visibility", "AgentName", "AgentReaderId", "AgentReader", "ConceptId", "EarlierConceptId", "CarriedFromId") VALUES (3, 0, 'Pumice is explained here by the scripted model, which writes the same few sentences for every Concept so that the app can be tried without an AI provider.', 'scripted', 'Scripted', 2, '2026-12-16 03:48:30', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Public', NULL, NULL, NULL, 3, NULL, 2);
-INSERT INTO "ChatEntries" ("Id", "Speaker", "Text", "At", "Model", "Provider", "Cited", "ChatId") VALUES (1, 'Reader', 'Why does it glow?', '2026-12-16 03:47:06.3914262', NULL, NULL, NULL, 1);
-INSERT INTO "ChatEntries" ("Id", "Speaker", "Text", "At", "Model", "Provider", "Cited", "ChatId") VALUES (2, 'Model', 'The scripted model chats about Lava with this reply, whatever was said.', '2026-12-16 03:47:06.4895261', 'scripted', 'Scripted', NULL, 1);
+INSERT INTO "ChatEntries" ("Id", "Speaker", "Text", "At", "Model", "Provider", "Cited", "ChatId", "LeftOut", "Suggested") VALUES (1, 'Reader', 'Why does it glow?', '2026-12-16 03:47:06.3914262', NULL, NULL, NULL, 1, 0, NULL);
+INSERT INTO "ChatEntries" ("Id", "Speaker", "Text", "At", "Model", "Provider", "Cited", "ChatId", "LeftOut", "Suggested") VALUES (2, 'Model', 'The scripted model chats about Lava with this reply, whatever was said.', '2026-12-16 03:47:06.4895261', 'scripted', 'Scripted', NULL, 1, 0, NULL);
+INSERT INTO "ChatEntries" ("Id", "Speaker", "Text", "At", "Model", "Provider", "Cited", "ChatId", "LeftOut", "Suggested") VALUES (3, 'Reader', 'What would you suggest?', '2026-12-27 20:15:00', NULL, NULL, NULL, 2, 0, NULL);
+INSERT INTO "ChatEntries" ("Id", "Speaker", "Text", "At", "Model", "Provider", "Cited", "ChatId", "LeftOut", "Suggested") VALUES (4, 'Model', 'The scripted model chats about the whole journey, from Lava on, whatever was said.', '2026-12-27 20:15:01', 'scripted', 'Scripted', NULL, 2, 3, '[{"name":"Magma chamber","why":"Where it all begins","underId":1,"under":"Lava"}]');
 INSERT INTO "Highlights" ("Id", "Words", "Start", "CreatedAt", "TopicId", "PersonId", "SectionId") VALUES (1, 'the scripted model', 0, '2026-12-16 03:47:06.6528361', 6, '019B1A00-0000-7000-8000-000000000001', 1);
 INSERT INTO "ConceptSearch" (rowid, "Name", "OtherNames", "Summary", "Body") VALUES (1, 'Lava', 'Lavaite', 'A scripted summary of Lava.', 'Lava is explained here by the scripted model, which writes the same few sentences for every Concept so
 that the app can be tried without an AI provider.
@@ -609,3 +611,7 @@ INSERT INTO "JourneyAssets" ("Id", "AddedAt", "AgentName", "FromAgent", "FromAt"
 INSERT INTO "JourneyAssets" ("Id", "AddedAt", "AgentName", "FromAgent", "FromAt", "FromConceptId", "FromConceptName", "FromModel", "FromPersonal", "FromProvider", "FromSectionId", "FromVersion", "FromWrittenAt", "Height", "JourneyId", "Kind", "MediaType", "Origin", "PersonId", "Reader", "Sha256", "Size", "Text", "Title", "Visibility", "Width") VALUES ('3E7A0C11-0000-7000-8000-000000000002', '2026-12-20 16:00:00', NULL, NULL, 0, 3, 'Pumice', 'scripted', 0, 'Scripted', 2, 1, '2026-12-16 03:48:30', 0, '01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0', 'Diagram', 'text/vnd.mermaid', 'Extraction', '019B1A00-0000-7000-8000-000000000001', NULL, '91f5d04b5cb6e5b04d9a8da4a96b29f3e3d31090fda60f82b996c818deba4013', 34, 'flowchart LR
 A[Lava] --> B[Pumice]', 'Flowchart from Pumice', 'Personal', 0);
 INSERT INTO "LinkedPages" ("Id", "Url", "Title", "PersonId", "Reader", "AddedAt", "ConceptId") VALUES (1, 'https://example.com/lava', 'Lava in the news', '019B1A00-0000-7000-8000-000000000001', NULL, '2026-12-24 23:00:00', 1);
+INSERT INTO "Chats" ("Id", "ConceptId", "DrawOnSources", "JourneyId", "PersonId") VALUES (1, 1, 0, '01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0', '019B1A00-0000-7000-8000-000000000001');
+INSERT INTO "Chats" ("Id", "ConceptId", "DrawOnSources", "JourneyId", "PersonId") VALUES (2, NULL, 1, '01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0', '019B1A00-0000-7000-8000-000000000001');
+INSERT INTO "LooseTopics" ("Id", "CreatedAt", "FromReplyId", "JourneyId", "Name", "NameKey", "PersonId", "Reader", "Why") VALUES ('7C3E9F40-0000-4000-8000-000000000001', '2026-12-16 03:48:00', NULL, '01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0', 'Giant''s Causeway', 'giant''s causeway', '019B1A00-0000-7000-8000-000000000001', NULL, NULL);
+INSERT INTO "LooseTopics" ("Id", "CreatedAt", "FromReplyId", "JourneyId", "Name", "NameKey", "PersonId", "Reader", "Why") VALUES ('7C3E9F40-0000-4000-8000-000000000002', '2026-12-27 20:16:00', 4, '01A27CF5-F9D0-7EA3-94A3-A052AC74A6E0', 'Hot spot', 'hot spot', '019B1A00-0000-7000-8000-000000000001', NULL, NULL);

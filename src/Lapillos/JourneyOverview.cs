@@ -65,7 +65,7 @@ public partial record JourneyOverview(
     /// <param name="Passages">The passages its text now cites.</param>
     /// <param name="Highlights">The Person's own Highlights.</param>
     /// <param name="Questions">The questions the Person asked.</param>
-    /// <param name="Chats">The Person's own Chats, one at a topic.</param>
+    /// <param name="Chats">The Person's own Chats, one at a topic and one about the whole journey.</param>
     /// <param name="MostRead">The topic the Person opened most often, and how often. Empty when they never have.</param>
     /// <param name="ReadLongestAgo">
     /// Of the topics the Person opened, the one they last opened longest ago, and when. Empty when they never have.

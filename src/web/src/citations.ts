@@ -497,6 +497,47 @@ export function remarkCitations() {
   return (tree: MdNode) => walk(tree);
 }
 
+/**
+ * A remark plugin that makes the first mention of each topic a <button data-topic="id"> element, for the words given for
+ * each. It goes after remarkCitations. Code is left alone, and so is a longer word that has the name in it.
+ */
+export function remarkTopics(topics: { words: string; id: string }[]) {
+  const idOf = new Map(topics.map((t) => [t.words, t.id]));
+  // The longest first, so that a name within another isn't taken for it.
+  const words = [...idOf.keys()]
+    .toSorted((a, b) => b.length - a.length)
+    .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const names = new RegExp(
+    `(?<![\\p{L}\\p{N}])(${words.join("|")})(?![\\p{L}\\p{N}+#])`,
+    "u",
+  );
+  return (tree: MdNode) => {
+    const left = new Set(idOf.keys());
+    const link = (node: MdNode) => {
+      node.children = node.children?.flatMap((child) => {
+        if (child.type !== "text") {
+          if (child.type !== "citation") link(child);
+          return [child];
+        }
+        // Splitting on a group keeps what it matched, in every second place.
+        return child.value!.split(names).map((value, i) =>
+          i % 2 && left.delete(value)
+            ? {
+                type: "topic",
+                data: {
+                  hName: "button",
+                  hProperties: { dataTopic: idOf.get(value) },
+                },
+                children: [{ type: "text", value }],
+              }
+            : { type: "text", value },
+        );
+      });
+    };
+    if (idOf.size) link(tree);
+  };
+}
+
 function walk(node: MdNode) {
   if (!node.children) return;
   const children: MdNode[] = [];

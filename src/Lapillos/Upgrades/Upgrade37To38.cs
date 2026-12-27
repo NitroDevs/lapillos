@@ -3,9 +3,10 @@ using Microsoft.Data.Sqlite;
 namespace Lapillos;
 
 /// <summary>
-/// The step from version 37 of the database to 38, which keeps the journeys their owners put on the Public list: it adds
-/// the columns <c>ListedToken</c> and <c>ListedAt</c>, empty for every journey, with the SQL EF Core writes for the
-/// migration <c>Version38</c>. A journey with a public link isn't listed until its owner says so.
+/// The step from version 37 of the database to 38, which keeps each Person's Chat about a whole journey: a Chat may be at
+/// no Concept, a reply keeps the topics it suggested and how many it was written without, and a Loose topic the reply it
+/// was kept from. It uses the SQL EF Core writes for the migration <c>Version38</c>, which makes the tables of Chats and
+/// Loose topics again, each with its rows. Every Chat stays at its Concept, and no earlier Loose topic knows its reply.
 /// </summary>
 public sealed class Upgrade37To38 : DatabaseStep
 {

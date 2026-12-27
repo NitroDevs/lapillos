@@ -4,10 +4,10 @@ using Microsoft.EntityFrameworkCore;
 namespace Lapillos.Tests;
 
 /// <summary>
-/// The step from version 37 to 38, beyond what <see cref="DatabaseVersionTests"/> checks of every step: a journey that had
+/// The step from version 38 to 39, beyond what <see cref="DatabaseVersionTests"/> checks of every step: a journey that had
 /// a public link keeps it, isn't on the Public list, and can be put there.
 /// </summary>
-public sealed class Upgrade37To38Tests : IDisposable
+public sealed class Upgrade38To39Tests : IDisposable
 {
     private readonly string path = Path.Combine(Path.GetTempPath(), $"lapillos-{Guid.NewGuid()}.db");
 
@@ -21,9 +21,9 @@ public sealed class Upgrade37To38Tests : IDisposable
     }
 
     [Fact]
-    public async Task A_version_37_database_comes_up_to_38_with_its_public_links_unlisted_and_can_list_one()
+    public async Task A_version_38_database_comes_up_to_39_with_its_public_links_unlisted_and_can_list_one()
     {
-        TestDatabases.Build(37, path);
+        TestDatabases.Build(38, path);
         string link = Tokens.New(), listed = Tokens.New();
         await using (var connection = new SqliteConnection($"Data Source={path};Pooling=False"))
         {
@@ -34,7 +34,7 @@ public sealed class Upgrade37To38Tests : IDisposable
             Assert.Equal(1, await command.ExecuteNonQueryAsync());
         }
 
-        await DatabaseUpgrades.BuiltIn.RunAsync(path, 37, _ => { }, default);
+        await DatabaseUpgrades.BuiltIn.RunAsync(path, 38, _ => { }, default);
 
         await using (var db = Open())
         {
@@ -50,10 +50,10 @@ public sealed class Upgrade37To38Tests : IDisposable
     }
 
     [Fact]
-    public async Task A_version_38_database_reads_its_listed_journey()
+    public async Task A_version_39_database_reads_its_listed_journey()
     {
-        TestDatabases.Build(38, path);
-        await DatabaseUpgrades.BuiltIn.RunAsync(path, 38, _ => { }, default);
+        TestDatabases.Build(39, path);
+        await DatabaseUpgrades.BuiltIn.RunAsync(path, 39, _ => { }, default);
 
         await using var db = Open();
         var journey = await db.Journeys.Include(j => j.Concepts).SingleAsync(j => j.ListedToken != null);
