@@ -18,14 +18,16 @@ const built = spawnSync("dotnet", ["build", "../Lapillos"], {
 if (built.status !== 0) process.exit(built.status ?? 1);
 
 // The databases go on the checkout's disk. Every save waits for the disk, and eight servers saving to a busy system disk
-// stood still for long enough to fail tests.
+// stood still for long enough to fail tests. Each part has its own folder, as Playwright keeps a cache there too, and two
+// writing the same file in it stops one of them.
 const temp = join(web, "node_modules/.e2e-parts");
 rmSync(temp, { recursive: true, force: true });
-mkdirSync(temp, { recursive: true });
 
 const run = (part) =>
   new Promise((done) => {
     const started = Date.now();
+    const own = join(temp, String(part));
+    mkdirSync(own, { recursive: true });
     const test = spawn(
       process.execPath,
       [
@@ -41,9 +43,9 @@ const run = (part) =>
           ...process.env,
           LAPILLOS_E2E_PORTS: String(part * 10),
           LAPILLOS_E2E_BUILT: "true",
-          TEMP: temp,
-          TMP: temp,
-          TMPDIR: temp,
+          TEMP: own,
+          TMP: own,
+          TMPDIR: own,
           PLAYWRIGHT_HTML_OUTPUT_DIR: `playwright-report/part-${part}`,
         },
       },
