@@ -16,7 +16,6 @@ import {
 import { DeleteJourney } from "./DeleteJourney";
 import { Shelves } from "./JourneyShelf";
 import { Masthead } from "./Masthead";
-import { Overview } from "./Overview";
 
 import {
   AGES,
@@ -70,8 +69,7 @@ export function Library({
   );
   const { found, searchError } = useSearch(view, imported);
   const [deleting, setDeleting] = useState<JourneySummary | null>(null);
-  /** The journey whose overview is open. */
-  const [overviewOf, setOverviewOf] = useState<JourneySummary | null>(null);
+
   const [bringBackError, setBringBackError] = useState<string | null>(null);
   const bringBack = async (journey: JourneySummary) => {
     setBringBackError(null);
@@ -322,7 +320,7 @@ export function Library({
                 onSort={(sort) => change({ sort })}
                 onOpen={onOpen}
                 onDelete={setDeleting}
-                onOverview={setOverviewOf}
+
                 onBringBack={(j) => void bringBack(j)}
               />
             )}
@@ -362,18 +360,6 @@ export function Library({
             setDeleting(null);
           }}
           onCancel={() => setDeleting(null)}
-        />
-      )}
-
-      {overviewOf && (
-        <Overview
-          journeyId={overviewOf.id}
-          name={overviewOf.name}
-          onClose={() => setOverviewOf(null)}
-          onOpenJourney={(id) => {
-            setOverviewOf(null);
-            onOpen(id);
-          }}
         />
       )}
     </main>

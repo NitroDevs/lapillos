@@ -2202,6 +2202,7 @@ export interface JourneyOverview {
   shape: {
     concepts: {
       id: string;
+      name: string;
       parent: string | null;
       depth: number;
       origin: string;

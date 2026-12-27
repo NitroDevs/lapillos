@@ -172,7 +172,7 @@ test("the owner shares a journey a step at a time, asked each time", async ({
   // The server kept it: the library says so.
   await page.goto("/journeys");
   await expect(
-    page.getByRole("link", { name: new RegExp(concept) }),
+    page.getByRole("link", { name: new RegExp(`^${concept}`) }),
   ).toContainText("Everyone can read");
 });
 
@@ -210,7 +210,7 @@ test("the library lists journeys shared with you apart, with whose each is", asy
   await expect(
     page.getByRole("heading", { name: "Shared with you" }),
   ).toBeVisible();
-  const pumice = page.getByRole("link", { name: /Pumice/ });
+  const pumice = page.getByRole("link", { name: /^Pumice/ });
   await expect(pumice).toContainText("Ada’s, to read");
   await expect(page.getByRole("button", { name: "Delete Pumice" })).toHaveCount(
     0,
@@ -662,7 +662,9 @@ test("an Asset whose file is missing says so, as do an export and an import with
   const said = page.getByRole("status").filter({ hasText: "Imported" });
   await expect(said).toContainText("without 1 file: Field notes, already");
   // The shelves show it beside the one it was exported from.
-  await expect(page.getByRole("link", { name })).toHaveCount(2);
+  await expect(
+    page.getByRole("link", { name: new RegExp(`^${name}`) }),
+  ).toHaveCount(2);
   await said.getByRole("button", { name: "Open the journey" }).click();
   await expect(card(page).getByRole("status")).toHaveText("Reading");
 });

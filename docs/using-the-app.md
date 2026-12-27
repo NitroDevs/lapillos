@@ -182,7 +182,7 @@ It answers:
   `count`), `crossLinks`, `bridges`, `journeysStarted`, `words` (of the current text, without citations), `passages`,
   `highlights`, `questions`, `chats`, `mostRead` (`topic` and `count` of Visits) and `readLongestAgo` (`topic` and
   `at`). A topic is `{id, name}`. One that doesn't apply is `null`.
-- `shape`: each Concept's `id`, `parent`, `depth`, `origin`, the order it was `explored` in and `exploredAt`, whether it
+- `shape`: each Concept's `id`, `name`, `parent`, `depth`, `origin`, the order it was `explored` in and `exploredAt`, whether it
   was `read`, and its `visits`, `highlights` and `questions` for the reader, for drawing the tree and where attention
   went; and the `crossLinks` and `bridges` as `{from, to}` pairs.
 - `readDays`: each day read on, with its `visits`.
@@ -190,26 +190,28 @@ It answers:
   and all `sections`.
 - `costs`: for the owner, the `total`, by kind in `kinds` as on the Costs page, and by day in `days`.
 
-In the web app, **Journey overview** opens it: from the Journey menu on the map, and from the ⓘ beside Delete on a journey's row
-in the Library, without opening the map. It shows:
+In the web app it is a page of its own, `/journeys/{id}/overview`. **Journey overview** in the Journey menu on the map
+opens it, and so does the ⓘ beside Delete on a journey's row in the Library, without opening the map. **Open journey**
+leads from it to the map, and a topic's name to that topic. It shows:
 
-- **How it began**, as a line under the name, linking back to where it was started from. A topic link appears inside
-  the journey only.
-- **How it was set up**: the goal, the Sources, the models with how many topics each wrote, and who added topics.
-- **Pictures**, each only when it says something:
+- **How it began**, as a line under the name, linking back to where it was started from.
+- **What it has become**: how many topics are explored, words, passages, Cross-links and Bridges, and your days read,
+  Highlights, questions and Chats, each left out at zero. Then sentences: the deepest branch, the topic that leads to the
+  most, when you last read it, and the topics you opened most and longest ago.
+- **Pictures**, each only when it says something. Each enlarges, with more in it, and all but the Sources' can also be
+  shown as a table:
   - **Its shape**: the tree drawn the same size for every journey, with the Start in the middle and each step out a
     ring further. Topics you've read are filled, explored ones grey, the rest outlined, with Cross-links dashed and
-    Bridges solid.
+    Bridges solid. Enlarged, the topics are named where there is room, the first explored first.
   - **Where your attention went**: the same tree, with topics larger the more you visited, highlighted and asked
-    about them. Shown once a topic has some attention.
-  - **When you read it**: a strip of weeks, a square a day, the last 26 weeks at most. Shown from the second day read.
+    about them. Shown once a topic has some attention. Enlarged, those with the most are named.
+  - **When you read it**: a strip of weeks, a square a day, the last 26 weeks at most, or 52 enlarged. Shown from the
+    second day read.
   - **What it was written from**: one bar split by Source, labelled with each Source's passages, and how many
-    Sections cite nothing.
+    Sections cite nothing. Enlarged, a bar and a share for each Source. With one Source there is nothing to enlarge.
   - **What it has cost**, for the owner: the total ("Not priced" when no call had a price), how it grew, and the
-    most expensive kinds of request.
-- **What it has become**: facts such as how many topics are explored, the deepest branch, the topic that leads to
-  the most, Cross-links and Bridges, words and passages, when you last read it, and your Highlights, questions and
-  Chats. A fact that would be zero isn't shown.
+    most expensive kinds of request. Enlarged, from the second day with a cost, it has dates, amounts and every kind.
+- **How it was set up**: the goal, the Sources, the models with how many topics each wrote, and who added topics.
 
 ## A Person's overview
 
