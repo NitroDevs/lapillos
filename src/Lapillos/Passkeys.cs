@@ -231,8 +231,8 @@ public static class Passkeys
         services.AddScoped<IUserStore<Person>, PasskeyStore>();
         services.AddScoped<IPasskeyHandler<Person>, PasskeyHandler<Person>>();
         services.AddSingleton<PasskeyCeremonies>();
-        services.AddKeyedSingleton(nameof(Passkeys), (_, _) => PartitionedRateLimiter.Create<HttpContext, string>(http =>
-            RateLimitPartition.GetSlidingWindowLimiter(EmailServices.ClientOf(http), _ => new SlidingWindowRateLimiterOptions
+        services.AddKeyedSingleton(nameof(Passkeys), (s, _) => PartitionedRateLimiter.Create<HttpContext, string>(http =>
+            RateLimitPartition.GetSlidingWindowLimiter(s.GetRequiredService<ClientAddresses>().Of(http), _ => new SlidingWindowRateLimiterOptions
             {
                 PermitLimit = SignInsPerMinute,
                 Window = TimeSpan.FromMinutes(1),

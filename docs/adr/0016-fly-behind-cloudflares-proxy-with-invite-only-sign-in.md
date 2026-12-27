@@ -36,6 +36,10 @@ and sign-in links emailed through an SMTP service.
 - The machine never stops for being idle (`auto_stop_machines = "off"`), so writing in the background is never cut off.
 - The email limit per client can't tell clients apart: the server trusts `CF-Connecting-IP` only from the tunnel on the
   same computer, and through Fly every request comes from Fly's proxy. The limits per address and per day still apply.
+  Since 26 December 2026, a secret that a rule in Cloudflare adds to each request can tell the server that the header is
+  Cloudflare's, as in [Telling visitors apart](../deploying.md#telling-visitors-apart). Trusting the header alone would let
+  anyone who reaches Fly directly choose their address. Fly's proxy has no option to ask for Cloudflare's certificate, and
+  the tunnel, which would close the port, was left as it is above.
 - Streamed text now passes through Fly's proxy as well as Cloudflare's, which ADR 0006 avoided. Not yet checked on long
   replies.
 - Going back to the tunnel means removing `[env]` and `[http_service]` from `fly.toml` and setting `TUNNEL_TOKEN`, as
