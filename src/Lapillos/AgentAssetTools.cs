@@ -8,8 +8,8 @@ using ModelContextProtocol.Server;
 namespace Lapillos;
 
 /// <summary>
-/// The tools agents use for a journey's Assets (ADR 0024): reading them, supplying an image or a PDF and linking it with
-/// Concepts.
+/// The tools agents use for a journey's Assets (ADR 0024): reading them, supplying an image, a PDF or a map and linking it
+/// with Concepts.
 /// An Asset is personal until the journey's owner makes it public in the app, and an agent reads a personal one only through
 /// a token that includes personal text. Deleting one, and making it public, are the app's.
 /// </summary>
@@ -21,11 +21,12 @@ public static partial class AgentAssetTools
     private const string ConceptIdIs = "A Concept's id, such as c12.";
 
     /// <summary>The tools here that change a journey.</summary>
-    public static readonly IReadOnlySet<string> WriteTools = new HashSet<string>(StringComparer.Ordinal) { "add_image", "add_document", "link_asset", "unlink_asset", "extract_diagrams" };
+    public static readonly IReadOnlySet<string> WriteTools = new HashSet<string>(StringComparer.Ordinal) { "add_image", "add_document", "add_map", "link_asset", "unlink_asset", "extract_diagrams" };
 
     [McpServerTool(Name = "list_assets", ReadOnly = true, Idempotent = true)]
     [Description(
-        "The journey's Assets, such as images and PDFs a reader or agent supplied, each with the Concepts it supports, oldest first. " +
+        "The journey's Assets, such as images, PDFs and maps a reader or agent supplied, each with the Concepts it supports, oldest " +
+        "first. A map has its place or coordinates as map, and mapUrl, which opens it in Google Maps. " +
         "Personal ones only through a token that includes personal text. fileMissing says that an image's or PDF's file isn't " +
         "on the server any more.")]
     public static async Task<CallToolResult> ListAssets(
@@ -49,7 +50,8 @@ public static partial class AgentAssetTools
     [McpServerTool(Name = "get_asset", ReadOnly = true, Idempotent = true)]
     [Description(
         "One Asset: what it is and the Concepts it supports, then its file: an image as an image, a PDF as an embedded " +
-        "resource of type application/pdf, in base64. A Diagram's Mermaid text is in what it is, as text.")]
+        "resource of type application/pdf, in base64. A Diagram's Mermaid text is in what it is, as text, and a " +
+        "map's place or coordinates as map, with mapUrl, which opens it in Google Maps.")]
     public static async Task<CallToolResult> GetAsset(
         IHttpContextAccessor accessor, AssetStore store,
         [Description(Journey)] Guid journeyId,
@@ -71,9 +73,9 @@ public static partial class AgentAssetTools
         {
             Text = JsonSerializer.Serialize(JourneyAssetView.Of(asset, JourneyAssetView.UrlOf(journeyId, asset.Id), store), JourneyEndpoints.Json),
         };
-        // A Diagram is its Mermaid text, which the description holds: there is no file to send. Nor is there one when it is
-        // missing from the server or cut short, as the description then says.
-        if (asset.Text is not null || !store.Has(journeyId, assetId, asset.Size) || store.Open(journeyId, assetId) is not { } kept)
+        // A Diagram is its Mermaid text and a Map its definition, which the description holds: there is no file to send. Nor
+        // is there one when it is missing from the server or cut short, as the description then says.
+        if (!asset.Kind.HasFile() || !store.Has(journeyId, assetId, asset.Size) || store.Open(journeyId, assetId) is not { } kept)
         {
             return new() { Content = [described] };
         }
@@ -275,6 +277,57 @@ public static partial class AgentAssetTools
         var result = await writer.AddAssetAsync(
             journeyId, me.Person.Id, new(bytes[..written], AssetFile.Pdf, line, concepts, Visibility.Personal, me.Person.ReaderName, me.Name), ct);
         return Answered(journeyId, result);
+    }
+
+    [McpServerTool(Name = "add_map", Destructive = false)]
+    [Description(
+        "Keeps a place with the journey as a Map Asset, supplied by this agent, linked with the Concepts given. A reader opens " +
+        "it in Google Maps by a link the server builds. Give either link, a Google Maps link to a place, a search, a point or " +
+        "an area, or a place, coordinates or both. A shortened link, such as maps.app.goo.gl, is refused, as it doesn't say " +
+        "where it leads, and so are directions, Street View, My Maps and saved lists. Nothing is asked of Google, so check " +
+        "that the place is the one meant: name its town or country when others share its name. It starts personal: only the " +
+        "journey's owner can make it public, in the app.")]
+    public static async Task<CallToolResult> AddMap(
+        IHttpContextAccessor accessor, JourneyWriter writer,
+        [Description(Journey)] Guid journeyId,
+        [Description("What it shows: one line of at most 120 characters. Its place or coordinates when left out.")] string? title = null,
+        [Description("A Google Maps link, from https://www.google.com/maps. Leave out the rest of the map with it.")] string? link = null,
+        [Description("A name or address as Google Maps is searched for it, such as Mount Etna, Sicily: one line of at most 200 characters.")] string? place = null,
+        [Description("From -90 to 90, with longitude. Beside a place, where it is.")] double? latitude = null,
+        [Description("From -180 to 180, with latitude.")] double? longitude = null,
+        [Description("From 0, the whole world, to 21, with coordinates. Coordinates and zoom with no place open an area, without a pin.")] int? zoom = null,
+        [Description("Google's id for one exact place, only beside a place or coordinates, and only if Google gave it.")] string? googlePlaceId = null,
+        [Description("The Concepts it supports, such as [\"c12\"]. None when left out.")] string[]? conceptIds = null,
+        CancellationToken ct = default)
+    {
+        var (http, me) = AgentTools.Caller(accessor);
+        if (await AgentTools.CheckAsync(http, me, journeyId, JourneyAccess.Edit, ct) is { } refused)
+        {
+            return refused;
+        }
+
+        var typed = new MapDefinition(place, latitude, longitude, zoom, googlePlaceId);
+        var given = GivenMap.Of(typed == new MapDefinition() ? null : typed, link);
+        if (given.Map is not { } map)
+        {
+            return AgentTools.Refused(StatusCodes.Status400BadRequest, given.Code, given.Message);
+        }
+
+        string? line = string.IsNullOrWhiteSpace(title) ? map.DefaultTitle() : AssetTitles.From(title, null);
+        if (line is null)
+        {
+            return AgentTools.Refused(StatusCodes.Status400BadRequest, AssetCodes.TitleInvalid,
+                $"The title is one line of 1 to {AssetLimits.Title} characters, with no web address.");
+        }
+
+        var concepts = (conceptIds ?? []).Select(JourneyEndpoints.IdOf).ToList();
+        if (concepts.Contains(0))
+        {
+            return ConceptNotFound();
+        }
+
+        return Answered(journeyId, await writer.AddMapAsync(
+            journeyId, me.Person.Id, new(map, line, concepts, me.Person.ReaderName, me.Name), ct));
     }
 
     [McpServerTool(Name = "link_asset", Destructive = false, Idempotent = true)]

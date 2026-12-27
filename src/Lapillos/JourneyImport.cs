@@ -136,7 +136,7 @@ public static partial class JourneyImport
     /// its title only, and an import leaves it out.
     /// </summary>
     private static bool Fileless(JourneyExport.AssetPart part) =>
-        part.Data is null && part.Reference is null && part.Kind != AssetKind.Diagram;
+        part.Data is null && part.Reference is null && part.Kind.HasFile();
 
     /// <summary>The titles of the Assets an import of the file leaves out, for whoever imports it, or null when there are none.</summary>
     public static IReadOnlyList<string>? LeftOut(JourneyExport file) =>
@@ -488,12 +488,17 @@ public static partial class JourneyImport
     {
         Require(part.Id.Length is > 0 and <= 50 && ids.Add(part.Id), "An Asset has no id of its own in the file.");
         string title = Line(part.Title ?? "", AssetLimits.Title, "An Asset's title", required: true);
-        Require(part.Kind is AssetKind.Image or AssetKind.Document or AssetKind.Diagram && Enum.IsDefined(part.Origin) && Enum.IsDefined(part.Visibility),
+        Require(part.Kind is AssetKind.Image or AssetKind.Document or AssetKind.Diagram or AssetKind.Map && Enum.IsDefined(part.Origin) && Enum.IsDefined(part.Visibility),
             $"The Asset \"{title}\" is of a kind, origin or visibility Lapillos doesn't know.");
         Require(part.Origin != AssetOrigin.Chat || part.Kind == AssetKind.Diagram, $"The Asset \"{title}\" is said to be from a Chat, which gives only Diagrams.");
         if (part.Kind == AssetKind.Diagram)
         {
             return DiagramFrom(part, title, journey, concepts, sections);
+        }
+
+        if (part.Kind == AssetKind.Map)
+        {
+            return MapFrom(part, title, journey, concepts);
         }
 
         string what = part.Kind == AssetKind.Document ? "PDF" : "image";
@@ -699,6 +704,45 @@ public static partial class JourneyImport
             FromConcept = fromConcept,
             FromSection = fromSection,
             Derivation = derivation,
+            Associations = [.. linked.Select(c => new Association { Concept = c, CreatedAt = added })],
+        };
+    }
+
+    /// <summary>
+    /// A Map from the file, taken only if its definition is one the server would keep itself. The link that opens it is built
+    /// here, so a file's own would count for nothing.
+    /// </summary>
+    private static JourneyAsset MapFrom(
+        JourneyExport.AssetPart part, string title, KnowledgeJourney journey, Dictionary<string, Concept> concepts)
+    {
+        Require(part is { Map: not null, Data: null, Reference: null, Text: null, Derivation: null, Origin: AssetOrigin.Upload },
+            $"The Map Asset \"{title}\" has no map, or has what only another kind of Asset has.");
+        var map = part.Map!;
+        Require(map.Problem() is null, $"The Map Asset \"{title}\" isn't one Lapillos can keep. {map.Problem()}");
+        var linked = new HashSet<Concept>();
+        foreach (string? conceptId in part.ConceptIds ?? [])
+        {
+            Require(conceptId is not null, $"The Asset \"{title}\" supports a Concept with no id.");
+            Require(linked.Add(Find(concepts, conceptId!, $"The Asset \"{title}\"")), $"The Asset \"{title}\" supports a Concept twice.");
+        }
+
+        var added = Utc(part.AddedAt);
+        byte[] bytes = map.ToBytes();
+        return new JourneyAsset
+        {
+            JourneyId = journey.Id,
+            Kind = AssetKind.Map,
+            Origin = part.Origin,
+            Title = title,
+            MediaType = MapDefinition.MediaType,
+            Size = bytes.Length,
+            Sha256 = AssetStore.Hash(bytes),
+            Map = map,
+            Visibility = part.Visibility,
+            PersonId = journey.OwnerId,
+            Reader = ReaderOf(part.Reader),
+            AgentName = AgentOf(part.Agent),
+            AddedAt = added,
             Associations = [.. linked.Select(c => new Association { Concept = c, CreatedAt = added })],
         };
     }

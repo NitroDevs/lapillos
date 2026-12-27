@@ -39,7 +39,7 @@ public sealed record JourneyExport(
     /// Section ids, the agent that wrote a Section, the Agent Origin, and the visibility of Sections and Passages. Version
     /// 30 adds Assets, with their files and the Concepts each supports. Version 31 adds Diagram Assets, with their text and
     /// where they were found. Version 34 adds Document Assets, PDFs, with their files, and lets an
-    /// image or PDF be named by a reference to where its file is, as an agent's export does.
+    /// image or PDF be named by a reference to where its file is, as an agent's export does. Version 38 adds Map Assets.
     /// </summary>
     public const int OldestReadable = 5;
 
@@ -156,6 +156,7 @@ public sealed record JourneyExport(
     /// <param name="Agent">The agent's token that supplied it, when an agent did.</param>
     /// <param name="Text">A Diagram's Mermaid text, which is the Diagram: it has no <paramref name="Data"/>. Not before version 31.</param>
     /// <param name="Derivation">Where an extracted Asset was found and who wrote it. Not before version 31.</param>
+    /// <param name="Map">What a Map is, whole: it has no <paramref name="Data"/>, and no link, which the server that shows it builds. Not before version 38.</param>
     public record AssetPart(
         string Id, AssetKind Kind, AssetOrigin Origin, string Title, string MediaType, int Width, int Height, DateTime AddedAt,
         IReadOnlyList<string> ConceptIds, string? Data,
@@ -164,7 +165,8 @@ public sealed record JourneyExport(
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Agent = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Text = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DerivationPart? Derivation = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ReferencePart? Reference = null)
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ReferencePart? Reference = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MapDefinition? Map = null)
     {
         /// <summary>In an export, its file, open to read, which goes in the journey's file as <see cref="Data"/>.</summary>
         internal FileStream? File { get; init; }
@@ -314,7 +316,7 @@ public sealed record JourneyExport(
     /// </param>
     /// <param name="assetReferences">
     /// True for what an agent reads on this server, unless it asks for the files: each image and PDF goes in as a reference
-    /// to where its file is, not its bytes, and each Diagram whole. Never for a repository, whose file must be read where
+    /// to where its file is, not its bytes, and each Diagram and Map whole. Never for a repository, whose file must be read where
     /// this server isn't.
     /// </param>
     public static Task<JourneyExport?> FindAsync(
@@ -353,18 +355,18 @@ public sealed record JourneyExport(
             bool personal = personalText && !forRepository;
             journey.Assets.AddRange((await AssetEndpoints.ListAsync(db, journeyId, null, ct)).Where(a => personal || a.Visibility == Visibility.Public));
             // One cut short is as good as missing: an import would refuse the whole journey for it.
-            missing.UnionWith(journey.Assets.Where(a => a.Text is null && assets?.Has(journeyId, a.Id, a.Size) == false).Select(a => a.Id));
+            missing.UnionWith(journey.Assets.Where(a => a.Kind.HasFile() && assets?.Has(journeyId, a.Id, a.Size) == false).Select(a => a.Id));
         }
 
         var carriedTo = await CarriedToAsync(db, journey, ct);
         var files = new Dictionary<Guid, FileStream?>();
         try
         {
-            // A Diagram is its text, which goes in the file with it: it has no file of its own. A reference names where the
-            // file is instead of carrying it.
+            // A Diagram is its text, and a Map its definition, which go in the file whole: neither has a file of its own. A
+            // reference names where the file is instead of carrying it.
             foreach (var asset in journey.Assets)
             {
-                files[asset.Id] = asset.Text is null && !assetReferences && !missing.Contains(asset.Id) ? assets!.Open(journeyId, asset.Id) : null;
+                files[asset.Id] = asset.Kind.HasFile() && !assetReferences && !missing.Contains(asset.Id) ? assets!.Open(journeyId, asset.Id) : null;
             }
 
             return Of(journey, now, personalText, personId, forRepository, files, carriedTo, assetReferences, missing);
@@ -488,7 +490,8 @@ public sealed record JourneyExport(
                             carriedTo?.TryGetValue(a.Id, out int copy) == true ? copy : a.FromSectionId, from.At,
                             from.Version, from.Model, from.Provider, from.Agent, from.WrittenAt, from.Personal)
                         : null,
-                    assetReferences && a.Text is null && missing?.Contains(a.Id) != true ? new ReferencePart(journey.Id, a.Id, a.Size, a.Sha256) : null)
+                    assetReferences && a.Kind.HasFile() && missing?.Contains(a.Id) != true ? new ReferencePart(journey.Id, a.Id, a.Size, a.Sha256) : null,
+                    a.Map)
                 { File = assetFiles![a.Id] })]);
     }
 

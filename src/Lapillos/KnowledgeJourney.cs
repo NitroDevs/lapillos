@@ -1101,6 +1101,23 @@ public enum AssetKind
     /// preview.
     /// </summary>
     Diagram,
+    /// <summary>
+    /// A place kept with a journey as an Asset, defined by a <see cref="MapDefinition"/>, which the web app opens in Google
+    /// Maps by a link the server builds. Not the journey's own map of Concepts.
+    /// </summary>
+    Map,
+}
+
+/// <summary>Which kinds of <see cref="JourneyAsset"/> have a file on the server's disk.</summary>
+public static class AssetKinds
+{
+    /// <summary>
+    /// Those that are a definition, whole in their row and in every export: no file is kept, backed up, missing or named by a
+    /// reference. For a query, which can't call <see cref="HasFile"/>.
+    /// </summary>
+    public static readonly AssetKind[] Defined = [AssetKind.Diagram, AssetKind.Map];
+
+    public static bool HasFile(this AssetKind kind) => !Defined.Contains(kind);
 }
 
 /// <summary>

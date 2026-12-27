@@ -63,6 +63,8 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         [36] = "D34BB030E5050750B63C30C826F50100D8BA7968261519B404A76C70AC8C2240",
         // Concepts.MergedNames.
         [37] = "402A14A1F3E8F05CC78A0CAA9217AB9FF914AB278839DB86D24C91540988C51A",
+        // JourneyAssets' five columns for a map.
+        [38] = "034C01A5EC94A9C428328C61EE9BBF263666F83245794B7FC5B8480E08AF2248",
     };
 
     private readonly string folder = Directory.CreateTempSubdirectory("lapillos-version-").FullName;

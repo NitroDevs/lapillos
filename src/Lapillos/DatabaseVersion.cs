@@ -44,9 +44,10 @@ public static class DataVersion
     /// database keeps them in the rows and folder it keeps images in. Version 35 keeps Diagrams from a Person's Chat as
     /// Diagram Assets whose origin is <see cref="AssetOrigin.Chat"/>, in the database and in its file, in the tables of 34.
     /// Version 36 keeps the web pages readers add to a Concept (<see cref="LinkedPage"/>), in the database and in its file.
-    /// Version 37 keeps the names of the Concepts merged into each Concept, in both.
+    /// Version 37 keeps the names of the Concepts merged into each Concept, in both. Version 38 keeps Map Assets, a place,
+    /// a point or an area each (<see cref="MapDefinition"/>), in both.
     /// </summary>
-    public const int Current = 37;
+    public const int Current = 38;
 }
 
 /// <summary>Why the server can't use the database it found.</summary>

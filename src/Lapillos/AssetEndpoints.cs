@@ -65,7 +65,7 @@ public static class AssetEndpoints
                 : Results.NotFound())
             .RequireJourney(JourneyAccess.Read);
 
-        // The Asset's file, as the server found it to be.
+        // The Asset's file, as the server found it to be. A Map has none.
         journeys.MapGet("{id:guid}/assets/{assetId:guid}/file", async (
             Guid id, Guid assetId, LapillosDb db, AssetStore store, HttpContext http, CancellationToken ct) =>
             await db.Assets.AsNoTracking().SingleOrDefaultAsync(a => a.Id == assetId && a.JourneyId == id, ct) is { } asset
@@ -101,6 +101,21 @@ public static class AssetEndpoints
         journeys.MapPost("{id:guid}/assets/diagrams", ExtractAsync)
             .RequireJourney(JourneyAccess.Edit)
             .WithMetadata(new RequestSizeLimitAttribute(AssetLimits.MaxDiagramRequestBytes));
+
+        // What a map would be kept as, and the link that would open it, for the reader to see and try first. It keeps nothing,
+        // and asks Google nothing.
+        app.MapPost("/api/maps", (MapToRead? request) =>
+        {
+            var given = GivenMap.Of(request?.Map, request?.Link);
+            return given.Map is { } map
+                ? Results.Json(new MapView(map, GoogleMaps.UrlOf(map), map.DefaultTitle()), JourneyEndpoints.Json)
+                : SignIn.Problem(StatusCodes.Status400BadRequest, given.Code, given.Message);
+        }).WithMetadata(new RequestSizeLimitAttribute(AssetLimits.MaxMapRequestBytes));
+
+        // Keeps a place, a point or an area to open in Google Maps, from its definition or a pasted link. It starts personal.
+        journeys.MapPost("{id:guid}/assets/maps", AddMapAsync)
+            .RequireJourney(JourneyAccess.Edit)
+            .WithMetadata(new RequestSizeLimitAttribute(AssetLimits.MaxMapRequestBytes));
 
         // Keeps a Diagram from a reply in the Person's own Chat at a Concept as an Asset linked with that Concept: 201 with a
         // new one, 200 with the one it became before. Nothing else said in the Chat goes with it.
@@ -260,6 +275,33 @@ public static class AssetEndpoints
             SignIn.Problem(StatusCodes.Status404NotFound, AssetCodes.SectionNotFound, "There is no such Section in this journey."));
     }
 
+    private static async Task<IResult> AddMapAsync(
+        Guid id, MapRequest? request, JourneyWriter writer, CurrentPerson me, CancellationToken ct)
+    {
+        var given = GivenMap.Of(request?.Map, request?.Link);
+        if (given.Map is not { } map)
+        {
+            return SignIn.Problem(StatusCodes.Status400BadRequest, given.Code, given.Message);
+        }
+
+        if (!TitleOf(request!.Title, out string? title))
+        {
+            return TitleInvalid();
+        }
+
+        var concepts = (request.Concepts ?? []).Select(c => JourneyEndpoints.IdOf(c ?? "")).ToList();
+        if (concepts.Contains(0))
+        {
+            return Refused(AssetChange.ConceptNotFound);
+        }
+
+        var result = await writer.AddMapAsync(id, me.Id, new(map, title ?? map.DefaultTitle(), concepts, me.ReaderName), ct);
+        return result is { Change: AssetChange.Done, Asset: { } asset }
+            ? Results.Json(JourneyAssetView.Of(asset, JourneyAssetView.UrlOf(id, asset.Id)), JourneyEndpoints.Json,
+                statusCode: StatusCodes.Status201Created)
+            : Refused(result.Change);
+    }
+
     private static async Task<IResult> KeepFromChatAsync(
         Guid id, string conceptId, ChatDiagramRequest? request, JourneyWriter writer, CurrentPerson me, CancellationToken ct)
     {
@@ -281,7 +323,7 @@ public static class AssetEndpoints
             SignIn.Problem(StatusCodes.Status404NotFound, AssetCodes.ReplyNotFound, "That reply isn't in your Chat here now."));
     }
 
-    /// <summary>The title a Diagram is given, or none when nothing was sent. False when what was sent won't do.</summary>
+    /// <summary>The title a Diagram or a Map is given, or none when nothing was sent. False when what was sent won't do.</summary>
     private static bool TitleOf(string? sent, out string? title)
     {
         title = string.IsNullOrWhiteSpace(sent) ? null : AssetTitles.From(sent, null);
@@ -308,6 +350,21 @@ public static class AssetEndpoints
 
     /// <summary>Whether the reader's new writing keeps its Inline Diagrams as Assets as it is written.</summary>
     public record AutomaticExtractionView(bool Enabled);
+
+    /// <summary>A map to read before it is kept: one of the two.</summary>
+    /// <param name="Map">What it is, as the reader typed or changed it.</param>
+    /// <param name="Link">A Google Maps link, as pasted.</param>
+    public record MapToRead(MapDefinition? Map, string? Link);
+
+    /// <summary>What a map would be kept as.</summary>
+    /// <param name="MapUrl">The link that opens it.</param>
+    /// <param name="Title">What it would be called if nobody named it.</param>
+    public record MapView(MapDefinition Map, string MapUrl, string Title);
+
+    /// <summary>A map to keep as an Asset, as its definition or a pasted link.</summary>
+    /// <param name="Title">What to call it, one line. Named for its place or coordinates when left out.</param>
+    /// <param name="Concepts">The Concepts it supports, such as c12.</param>
+    public record MapRequest(MapDefinition? Map, string? Link, string? Title = null, string?[]? Concepts = null);
 
     /// <summary>Which Inline Diagram to keep as an Asset.</summary>
     /// <param name="SectionId">The Section's id, as the journey's view gives it.</param>
@@ -368,9 +425,9 @@ public static class AssetEndpoints
     private static IResult File(HttpContext http, AssetStore store, JourneyAsset asset, string caching)
     {
         // A Diagram is its Mermaid text, sent as text: the web app draws it through the preview.
-        Stream? file = asset.Text is { } text
-            ? new MemoryStream(System.Text.Encoding.UTF8.GetBytes(text))
-            : store.Open(asset.JourneyId, asset.Id);
+        Stream? file = asset.Text is { } text ? new MemoryStream(System.Text.Encoding.UTF8.GetBytes(text))
+            : asset.Kind.HasFile() ? store.Open(asset.JourneyId, asset.Id)
+            : null;
         if (file is null)
         {
             return Results.NotFound();
