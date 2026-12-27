@@ -19,9 +19,9 @@ public enum ChatSpeaker
 }
 
 /// <summary>
-/// A conversation beside the map about one Concept, private to the Person who has it. Nothing said in it joins the
-/// Concept's text, and it is left out of the journey file, the public link and search. It goes with its Concept or
-/// journey.
+/// A conversation beside the map about one Concept, or about the whole journey, private to the Person who has it.
+/// Nothing said in it joins a Concept's text, and it is left out of the journey file, the public link and search. It
+/// goes with its Concept or journey.
 /// </summary>
 public class Chat
 {
@@ -29,7 +29,8 @@ public class Chat
     public int Id { get; private set; }
 #pragma warning restore S1144
     public Guid JourneyId { get; init; }
-    public int ConceptId { get; init; }
+    /// <summary>The Concept it is about. Empty when it is about the whole journey: each Person has one such at most.</summary>
+    public int? ConceptId { get; init; }
     /// <summary>Whose it is. Nobody else sees it.</summary>
     public Guid PersonId { get; init; }
     /// <summary>Whether each reply first reads the journey's Sources and cites them. Off until the Person turns it on.</summary>
@@ -55,18 +56,30 @@ public class ChatEntry(ChatSpeaker speaker, string text, DateTime at)
     /// them. Null for a reply written without Sources.
     /// </summary>
     public string? Cited { get; init; }
+    /// <summary>
+    /// The topics a reply about the whole journey suggested adding to the map, as JSON (<see cref="SuggestedTopic"/>).
+    /// Null when it suggested none.
+    /// </summary>
+    public string? Suggested { get; init; }
+    /// <summary>For a reply about the whole journey, how many of its topics didn't fit in what the model read, or were cut short.</summary>
+    public int LeftOut { get; init; }
 }
 
 /// <param name="DrawOnSources">Whether replies read the journey's Sources first.</param>
 /// <param name="Messages">Oldest first. Empty before anything is said.</param>
-public record ChatView(bool DrawOnSources, IReadOnlyList<ChatEntryView> Messages);
+/// <param name="Replying">Whether a reply is being written now, which isn't among the messages until it is whole.</param>
+public record ChatView(bool DrawOnSources, IReadOnlyList<ChatEntryView> Messages, bool Replying);
 
 /// <param name="Speaker"><c>reader</c> or <c>model</c>.</param>
 /// <param name="Passages">What a reply written from the journey's Sources cites, by the numbers in its text.</param>
 /// <param name="Pages">The addresses of the web pages a reader's message gave, whether or not they could be read.</param>
+/// <param name="Topics">For a reply about the whole journey, the topics on the map it names now.</param>
+/// <param name="Suggested">For a reply about the whole journey, the topics it suggests adding to the map.</param>
+/// <param name="LeftOut">How many of the journey's topics were left out of what that reply was written from, or cut short.</param>
 public record ChatEntryView(
     string Id, [property: JsonConverter(typeof(CamelCaseEnum<ChatSpeaker>))] ChatSpeaker Speaker, string Text, DateTime At,
-    string? Model = null, IReadOnlyList<PassageView>? Passages = null, IReadOnlyList<string>? Pages = null)
+    string? Model = null, IReadOnlyList<PassageView>? Passages = null, IReadOnlyList<string>? Pages = null,
+    IReadOnlyList<NamedTopicView>? Topics = null, IReadOnlyList<SuggestedTopicView>? Suggested = null, int LeftOut = 0)
 {
     public static ChatEntryView Of(ChatEntry m) => new(
         $"m{m.Id}", m.Speaker, m.Text, m.At, m.Model,
@@ -86,7 +99,16 @@ public record ChatTopicRequest(string? Words, string? Entry);
 
 /// <summary>A topic made from words in a Chat, and the explored Concept it went under.</summary>
 /// <param name="Topic">The Concept they lead to: new and Unexplored, or one the map had by that name.</param>
-public record ChatTopicView(ConceptView Topic, TopicView Under);
+/// <param name="IsNew">For the Chat about the whole journey, whether it is new. Not told for a Concept's.</param>
+public record ChatTopicView(ConceptView Topic, TopicView Under, bool? IsNew = null)
+{
+    /// <summary>A topic on the map, with what it grew from. The Start grew from nothing, so it is under itself.</summary>
+    internal static ChatTopicView Of(Concept topic, KnowledgeJourney journey, bool isNew)
+    {
+        var under = topic.Parent ?? journey.Root;
+        return new(View.Of(topic), new TopicView(View.Id(under), under.Name), isNew);
+    }
+}
 
 /// <summary>Why words from a Chat couldn't be made a topic.</summary>
 public record ChatTopicProblem(string Message);
@@ -98,10 +120,11 @@ public record ChatsElsewhereView(int Others);
 public record ChatRepliedEvent(ChatEntryView Said, ChatEntryView Reply) : JourneyEvent;
 
 /// <summary>
-/// Answers what a Person says in their Chat at a Concept. The model is given the Concept's text, where it sits on the
-/// map, and the Chat so far, all as material, never as instructions. Each reply is a Model Call of the kind
-/// <see cref="RequestKind.Chat"/>, and naming a topic or a journey from its words one of the kind
-/// <see cref="RequestKind.ChatTopic"/>, both counted at the Concept.
+/// Answers what a Person says in their Chat at a Concept, or about the whole journey. The model is given the Concept's
+/// text and where it sits on the map, or an outline of the journey, and the Chat so far, all as material, never as
+/// instructions. Each reply is a Model Call of the kind <see cref="RequestKind.Chat"/>, and naming a topic or a journey
+/// from its words one of the kind <see cref="RequestKind.ChatTopic"/>, both counted at the Concept, or for the whole
+/// journey at none. Where a Concept is asked for, none means the whole journey.
 /// </summary>
 /// <param name="spending">Records what each reply cost. Nothing is recorded without it.</param>
 /// <param name="limits">How much of the Chat so far, and of the passages its Sources give, a reply is given.</param>
@@ -126,18 +149,35 @@ public partial class ConceptChat(
 
     private static readonly TimeSpan TimeLimit = TimeSpan.FromMinutes(3);
 
-    /// <summary>The Chats a reply is being written in, by Person and Concept: one reply at a time in each.</summary>
-    private readonly ConcurrentDictionary<(Guid Person, int Concept), byte> replying = [];
+    /// <summary>The Chats a reply is being written in, by Person, journey and Concept: one reply at a time in each.</summary>
+    private readonly ConcurrentDictionary<(Guid Person, Guid Journey, int? Concept), byte> replying = [];
 
     /// <summary>One at a time, as replies begun at two Concepts since merged go in one Chat, which only the first can make.</summary>
     private readonly SemaphoreSlim saving = new(1, 1);
 
     /// <summary>
     /// Whether a reply is being written that will go in the Person's Chat at a Concept: one begun there, or at a Concept
-    /// merged into it since.
+    /// merged into it since; or in their Chat about the whole journey.
     /// </summary>
-    private bool IsReplying(Guid personId, int conceptId) =>
-        replying.Keys.Any(r => r.Person == personId && (r.Concept == conceptId || writer.MergedInto(r.Concept) == conceptId));
+    private bool IsReplying(Guid personId, Guid journeyId, int? conceptId) =>
+        replying.Keys.Any(r => r.Person == personId && r.Journey == journeyId
+            && (r.Concept == conceptId || (r.Concept is { } begun && conceptId is not null && writer.MergedInto(begun) == conceptId)));
+
+    /// <summary>The Concept a Chat is about. For the whole journey, its Start, which what is made from the Chat goes with
+    /// when nothing fits better.</summary>
+    private static Concept? AboutIn(KnowledgeJourney journey, int? conceptId) =>
+        conceptId is { } id ? journey.Concepts.Find(c => c.Id == id) : journey.Root;
+
+    /// <summary>
+    /// Whether there is enough to chat about: the Concept's text, or for the whole journey any Concept's, as the Start may be
+    /// Unexplored in a journey imported from a file without its personal text.
+    /// </summary>
+    private static bool IsExplored(KnowledgeJourney journey, Concept about, int? conceptId) =>
+        (conceptId is null ? PlaceIn(journey) : about)?.ExploredAt is not null;
+
+    /// <summary>Where a topic goes when nothing fits better: the Start, or the first explored Concept while that one isn't.</summary>
+    private static Concept? PlaceIn(KnowledgeJourney journey) =>
+        journey.Root.ExploredAt is not null ? journey.Root : journey.Concepts.Where(c => c.ExploredAt is not null).MinBy(c => c.Id);
 
     private const string ChatRules = """
         You chat with a curious adult in Lapillos, an app where they explore Concepts on a map. This chat sits beside
@@ -217,7 +257,7 @@ public partial class ConceptChat(
 
     /// <summary>The Person's own Chat at a Concept, empty if they haven't said anything there. Null when there is no
     /// such Concept in a journey they may read.</summary>
-    public async Task<ChatView?> FindAsync(Guid journeyId, Guid personId, int conceptId, CancellationToken ct)
+    public async Task<ChatView?> FindAsync(Guid journeyId, Guid personId, int? conceptId, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
@@ -226,16 +266,25 @@ public partial class ConceptChat(
             return null;
         }
 
+        // Before the messages are read, so that a reply finished meanwhile is either among them or still said to be coming.
+        bool isReplying = IsReplying(personId, journeyId, conceptId);
         var chat = await Own(db, journeyId, personId, conceptId).AsNoTracking()
             .Include(c => c.Messages.OrderBy(m => m.Id))
             .SingleOrDefaultAsync(ct);
-        return new(chat?.DrawOnSources ?? false, [.. (chat?.Messages ?? []).Select(ChatEntryView.Of)]);
+        if (chat is null)
+        {
+            return new(false, [], isReplying);
+        }
+
+        return new(chat.DrawOnSources, conceptId is null
+            ? await ViewOfAsync(db, journeyId, personId, chat.Messages)
+            : [.. chat.Messages.Select(ChatEntryView.Of)], isReplying);
     }
 
     public enum Cleared { NotFound, Busy, Done }
 
     /// <summary>Deletes the Person's own Chat at a Concept, for good, unless a reply is being written in it.</summary>
-    public async Task<Cleared> ClearAsync(Guid journeyId, Guid personId, int conceptId, CancellationToken ct)
+    public async Task<Cleared> ClearAsync(Guid journeyId, Guid personId, int? conceptId, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
@@ -244,7 +293,7 @@ public partial class ConceptChat(
             return Cleared.NotFound;
         }
 
-        if (IsReplying(personId, conceptId))
+        if (IsReplying(personId, journeyId, conceptId))
         {
             return Cleared.Busy;
         }
@@ -259,62 +308,89 @@ public partial class ConceptChat(
     /// reply is whole.
     /// </summary>
     /// <param name="grant">The Sources and items the Person may read from, when the Chat draws on Sources.</param>
-    public async Task<Reply> SendAsync(Guid journeyId, Guid personId, int conceptId, string message, SourceGrant? grant = null)
+    public async Task<Reply> SendAsync(Guid journeyId, Guid personId, int? conceptId, string message, SourceGrant? grant = null)
     {
-        Func<string, int, IReadOnlyList<string>> input;
-        ConceptRequest? sources = null;
-        await using (var scope = scopes.CreateAsyncScope())
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+        var journey = await db.FindJourneyAsync(journeyId, personId, conceptId ?? NoText, JourneyAccess.Read);
+        if (journey is null || AboutIn(journey, conceptId) is not { } concept)
         {
-            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
-            var journey = await db.FindJourneyAsync(journeyId, personId, conceptId, JourneyAccess.Read);
-            if (journey?.Concepts.Find(c => c.Id == conceptId) is not { } concept)
-            {
-                return new(false, null);
-            }
+            return new(false, null);
+        }
 
-            if (concept.ExploredAt is null || IsReplying(personId, conceptId) || !replying.TryAdd((personId, conceptId), 0))
-            {
-                return new(true, null);
-            }
+        var chat = (personId, journeyId, conceptId);
+        if (!IsExplored(journey, concept, conceptId) || IsReplying(personId, journeyId, conceptId) || !replying.TryAdd(chat, 0))
+        {
+            return new(true, null);
+        }
 
-            var earlier = await Own(db, journeyId, personId, conceptId).SelectMany(c => c.Messages)
-                .OrderByDescending(m => m.Id).ToListAsync();
-            input = (found, history) => InputParts(journey, concept, earlier, message, found, history);
-            if (await Own(db, journeyId, personId, conceptId).AnyAsync(c => c.DrawOnSources))
-            {
-                sources = journey.RequestFor(concept, RequestKind.Chat) with { Grant = grant };
-            }
-
-            // Pages in this message come first, then ones given earlier, so that the reader can go on asking about them, then
-            // the Concept's own. They are read whether or not the Chat draws on Sources.
-            var request = journey.RequestFor(concept, RequestKind.Chat);
-            string[] pages = [.. earlier.Where(m => m.Speaker == ChatSpeaker.Reader).Select(m => m.Text).Prepend(message)
-                .SelectMany(GivenPages.AddressesIn).Concat(request.Pages ?? []).Distinct(StringComparer.Ordinal).Take(GivenPages.MaxRead)];
-            if (pages.Length > 0)
-            {
-                sources = (sources ?? request with { Sources = [], Grant = grant }) with { Pages = pages };
-            }
+        Asked asked;
+        try
+        {
+            asked = await AskedAsync(db, journey, concept, personId, conceptId, message, grant);
+        }
+        catch
+        {
+            // Nothing will be written, so the reader can say it again.
+            replying.TryRemove(chat, out _);
+            throw;
         }
 
         var events = Channel.CreateUnbounded<JourneyEvent>();
-        work.Run(() => ReplyAsync(journeyId, personId, conceptId, message, input, sources, events.Writer));
+        work.Run(() => ReplyAsync(journeyId, personId, conceptId, message, asked, events.Writer));
         return new(true, events.Reader);
     }
 
-    /// <param name="input">
+    /// <summary>What a reply is written from.</summary>
+    /// <param name="Rules">What the model is told to do.</param>
+    /// <param name="Parts">
     /// What the model is given in parts, with what the Sources found put in and the Chat so far kept within a number of
     /// characters.
     /// </param>
-    /// <param name="sources">What to read the journey's Sources for, when the Chat draws on them.</param>
+    /// <param name="Sources">What to read the journey's Sources for, when the Chat draws on them.</param>
+    /// <param name="LeftOut">How many of the journey's topics don't fit, or are cut short.</param>
+    private sealed record Asked(
+        string Rules, Func<string, int, IReadOnlyList<string>> Parts, ConceptRequest? Sources, int LeftOut = 0);
+
+    private static async Task<Asked> AskedAsync(
+        LapillosDb db, KnowledgeJourney journey, Concept concept, Guid personId, int? conceptId, string message, SourceGrant? grant)
+    {
+        var earlier = await Own(db, journey.Id, personId, conceptId).SelectMany(c => c.Messages)
+            .OrderByDescending(m => m.Id).ToListAsync();
+        bool drawOnSources = await Own(db, journey.Id, personId, conceptId).AnyAsync(c => c.DrawOnSources);
+        Asked asked;
+        ConceptRequest request;
+        if (conceptId is null)
+        {
+            (asked, request) = await AskedOfJourneyAsync(db, journey, personId, earlier, message);
+        }
+        else
+        {
+            asked = new(ChatRules, (found, history) => InputParts(journey, concept, earlier, message, found, history), null);
+            request = journey.RequestFor(concept, RequestKind.Chat);
+        }
+
+        var sources = drawOnSources ? request with { Grant = grant } : null;
+        // Pages in this message come first, then ones given earlier, so that the reader can go on asking about them, then
+        // the Concept's own. They are read whether or not the Chat draws on Sources.
+        string[] pages = [.. earlier.Where(m => m.Speaker == ChatSpeaker.Reader).Select(m => m.Text).Prepend(message)
+            .SelectMany(GivenPages.AddressesIn).Concat(request.Pages ?? []).Distinct(StringComparer.Ordinal).Take(GivenPages.MaxRead)];
+        if (pages.Length > 0)
+        {
+            sources = (sources ?? request with { Sources = [], Grant = grant }) with { Pages = pages };
+        }
+
+        return asked with { Sources = sources };
+    }
+
     private async Task ReplyAsync(
-        Guid journeyId, Guid personId, int conceptId, string message, Func<string, int, IReadOnlyList<string>> input,
-        ConceptRequest? sources,
-        ChannelWriter<JourneyEvent> events)
+        Guid journeyId, Guid personId, int? conceptId, string message, Asked asked, ChannelWriter<JourneyEvent> events)
     {
         JourneyEvent last = new FinishedEvent();
         var used = new ConcurrentQueue<ModelUsage>();
+        var sources = asked.Sources;
         // Where the Chat is: another Concept, once this one has been merged into it.
-        int at = conceptId;
+        int? at = conceptId;
         try
         {
             using var limit = work.Within(TimeLimit);
@@ -327,17 +403,19 @@ public partial class ConceptChat(
                 : await generator.PassagesAsync(sources, GivenPages.WithoutAddresses(message), used.Enqueue, limit.Token, passageLimit);
             found += Unread(message, sources?.Pages ?? [], passages);
             var citations = new CitationFilter([.. passages.Select(p => p.Number)]);
+            // Only the whole journey's Chat asks for suggestions.
+            var suggestions = conceptId is null ? new SuggestionFilter() : null;
             var text = new StringBuilder();
-            await foreach (string chunk in replier.StreamTextAsync(ChatRules, input(found, history), limit.Token))
+            await foreach (string chunk in replier.StreamTextAsync(asked.Rules, asked.Parts(found, history), limit.Token))
             {
-                string passed = citations.Add(chunk);
+                string passed = citations.Add(suggestions?.Add(chunk) ?? chunk);
                 text.Append(passed);
                 if (passed.Length > 0)
                 {
                     events.TryWrite(new WritingEvent(passed));
                 }
             }
-            if (citations.Finish() is { Length: > 0 } rest)
+            if (citations.Add(suggestions?.Finish() ?? "") + citations.Finish() is { Length: > 0 } rest)
             {
                 text.Append(rest);
                 events.TryWrite(new WritingEvent(rest));
@@ -356,8 +434,12 @@ public partial class ConceptChat(
                     Model = replier.Name,
                     Provider = (replier as IProviderModel)?.Provider,
                     Cited = sources is null ? null : JsonSerializer.Serialize(cited, JourneyEndpoints.Json),
+                    Suggested = suggestions is null ? null : await KeptAsync(journeyId, personId, suggestions.Taken),
+                    LeftOut = asked.LeftOut,
                 });
-            events.TryWrite(new ChatRepliedEvent(ChatEntryView.Of(question), ChatEntryView.Of(answer)));
+            events.TryWrite(conceptId is null
+                ? await RepliedAsync(journeyId, personId, question, answer)
+                : new ChatRepliedEvent(ChatEntryView.Of(question), ChatEntryView.Of(answer)));
         }
         catch (Exception e)
         {
@@ -366,7 +448,7 @@ public partial class ConceptChat(
 
         await RecordAsync(personId, journeyId, at, used);
         // Free the Chat first, so that the reader can say more as soon as they hear.
-        replying.TryRemove((personId, conceptId), out _);
+        replying.TryRemove((personId, journeyId, conceptId), out _);
         events.TryWrite(last);
         events.Complete();
     }
@@ -401,8 +483,8 @@ public partial class ConceptChat(
     /// another while the reply was being written, they go in the Person's Chat there.
     /// </summary>
     /// <returns>Both as saved, and the Concept they are at.</returns>
-    private async Task<(ChatEntry Said, ChatEntry Reply, int ConceptId)> SaveAsync(
-        Guid journeyId, Guid personId, int conceptId, ChatEntry said, ChatEntry reply)
+    private async Task<(ChatEntry Said, ChatEntry Reply, int? ConceptId)> SaveAsync(
+        Guid journeyId, Guid personId, int? conceptId, ChatEntry said, ChatEntry reply)
     {
         await saving.WaitAsync();
         try
@@ -415,8 +497,8 @@ public partial class ConceptChat(
         }
     }
 
-    private async Task<(ChatEntry Said, ChatEntry Reply, int ConceptId)> SaveOnceAsync(
-        Guid journeyId, Guid personId, int conceptId, ChatEntry said, ChatEntry reply)
+    private async Task<(ChatEntry Said, ChatEntry Reply, int? ConceptId)> SaveOnceAsync(
+        Guid journeyId, Guid personId, int? conceptId, ChatEntry said, ChatEntry reply)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
@@ -433,13 +515,14 @@ public partial class ConceptChat(
         {
             await db.SaveChangesAsync();
         }
-        catch (DbUpdateException) when (writer.MergedInto(conceptId) is not null)
+        catch (DbUpdateException) when (conceptId is { } gone && writer.MergedInto(gone) is not null)
         {
-            return await SaveOnceAsync(journeyId, personId, writer.MergedInto(conceptId)!.Value, said, reply);
+            return await SaveOnceAsync(journeyId, personId, writer.MergedInto(conceptId.Value), said, reply);
         }
         catch (DbUpdateException e)
         {
-            throw new LanguageModelException("This Concept was deleted while the reply was being written.", e);
+            string what = conceptId is null ? "journey" : "Concept";
+            throw new LanguageModelException($"This {what} was deleted while the reply was being written.", e);
         }
 
         return (said, reply, conceptId);
@@ -449,7 +532,7 @@ public partial class ConceptChat(
     /// Turns drawing on Sources on or off for the Person's Chat at a Concept, making the Chat if they had none. Only replies
     /// written from then on change. False when there is no such Concept in a journey they may read.
     /// </summary>
-    public async Task<bool> SetSourcesAsync(Guid journeyId, Guid personId, int conceptId, bool on, CancellationToken ct)
+    public async Task<bool> SetSourcesAsync(Guid journeyId, Guid personId, int? conceptId, bool on, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
@@ -473,22 +556,24 @@ public partial class ConceptChat(
     /// <summary>
     /// Makes words the Person selected in a reply in their Chat a topic on the map. The model names the topic and picks
     /// the explored Concept it fits under best, which may be another than the one the Chat is about; a name the map
-    /// already has needs no AI. Null when there is no such Concept or reply, or the Concept isn't explored.
+    /// already has needs no AI, and in a Chat about the whole journey leads there with nothing joined to it. Null when there
+    /// is no such Concept or reply, or the Concept isn't explored.
     /// </summary>
     /// <param name="reader">Who chatted, named on the topic if it is new.</param>
     /// <exception cref="LanguageModelException">The AI failed, or named no topic the map can take.</exception>
     /// <exception cref="PersonalAnswerException">The reply may repeat a personal answer from a PDF, and isn't the owner's.</exception>
     public async Task<ChatTopicView?> AddTopicAsync(
-        Guid journeyId, Guid personId, int conceptId, int entryId, string words, string? reader, CancellationToken ct)
+        Guid journeyId, Guid personId, int? conceptId, int entryId, string words, string? reader, CancellationToken ct)
     {
         KnowledgeJourney journey;
         Concept concept;
         ChatEntry entry;
+        bool toldPersonal;
         await using (var scope = scopes.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
-            if (await db.FindJourneyAsync(journeyId, personId, conceptId, JourneyAccess.Edit) is not { } found
-                || found.Concepts.Find(c => c.Id == conceptId) is not { ExploredAt: not null } at
+            if (await db.FindJourneyAsync(journeyId, personId, conceptId ?? NoText, JourneyAccess.Edit) is not { } found
+                || (conceptId is null ? PlaceIn(found) : AboutIn(found, conceptId)) is not { ExploredAt: not null } at
                 || await Own(db, journeyId, personId, conceptId).SelectMany(c => c.Messages)
                     .SingleOrDefaultAsync(m => m.Id == entryId && m.Speaker == ChatSpeaker.Model, ct) is not { } reply)
             {
@@ -496,9 +581,26 @@ public partial class ConceptChat(
             }
 
             (journey, concept, entry) = (found, at, reply);
+            toldPersonal = conceptId is null && await MayRepeatPersonalAnswerAsync(db, journey, personId, null, entry, ct);
         }
 
         var explored = journey.Concepts.Where(c => c.ExploredAt is not null).ToList();
+        if (conceptId is null)
+        {
+            if (journey.FindAnyOnMap(words) is { } there)
+            {
+                return ChatTopicView.Of(there, journey, isNew: false);
+            }
+
+            if (toldPersonal)
+            {
+                throw new PersonalAnswerException();
+            }
+
+            var (name, parent) = await PlaceAsync(journey, concept, explored, entry, words, personId, conceptId, ct);
+            return await writer.AddSuggestedTopicAsync(journeyId, personId, parent.Id, name, reader);
+        }
+
         var known = journey.FindOnMap(words);
         if (known is null && journey.OwnerId != personId && MayRepeatPersonalAnswer(concept, entry))
         {
@@ -508,7 +610,7 @@ public partial class ConceptChat(
         // The words themselves lead to it: its own name may lead to another, when it has only merged names of its own.
         var (named, under) = known is not null
             ? (new RelatedTopic(words, ""), concept)
-            : await PlaceAsync(journey, concept, explored, entry, words, personId, ct);
+            : await PlaceAsync(journey, concept, explored, entry, words, personId, conceptId, ct);
         if (journey.FindOnMap(named.Name) == under)
         {
             throw new LanguageModelException($"The AI found no topic here apart from {under.Name} itself.");
@@ -529,7 +631,7 @@ public partial class ConceptChat(
     /// <param name="grant">The Sources and items the Person may write from.</param>
     /// <exception cref="LanguageModelException">The AI failed, or named no topic a journey can start from.</exception>
     public async Task<ChatJourneyView?> StartJourneyAsync(
-        Guid journeyId, Guid personId, int conceptId, int entryId, string words, string? reader, SourceGrant grant,
+        Guid journeyId, Guid personId, int? conceptId, int entryId, string words, string? reader, SourceGrant grant,
         CancellationToken ct)
     {
         KnowledgeJourney journey;
@@ -538,8 +640,8 @@ public partial class ConceptChat(
         await using (var scope = scopes.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
-            if (await db.FindJourneyAsync(journeyId, personId, conceptId, JourneyAccess.Read) is not { } found
-                || found.Concepts.Find(c => c.Id == conceptId) is not { ExploredAt: not null } at
+            if (await db.FindJourneyAsync(journeyId, personId, conceptId ?? NoText, JourneyAccess.Read) is not { } found
+                || AboutIn(found, conceptId) is not { } at || !IsExplored(found, at, conceptId)
                 || await Own(db, journeyId, personId, conceptId).SelectMany(c => c.Messages)
                     .SingleOrDefaultAsync(m => m.Id == entryId && m.Speaker == ChatSpeaker.Model, ct) is not { } reply)
             {
@@ -549,13 +651,13 @@ public partial class ConceptChat(
             (journey, concept, entry) = (found, at, reply);
         }
 
-        string name = await NameJourneyAsync(journey, concept, entry, words, personId, ct);
+        string name = await NameJourneyAsync(journey, concept, entry, words, personId, conceptId, ct);
         await using (var scope = scopes.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
             // The same topic started from here before leads to that journey, while the Person may still read it.
             var before = await JourneyLinks.ViewAsync(db, journeyId, personId, ct);
-            if (before.FirstOrDefault(l => l.Way == JourneyLinkWay.Started && l.Concept == View.Id(conceptId)
+            if (before.FirstOrDefault(l => l.Way == JourneyLinkWay.Started && l.Concept == View.Id(concept.Id)
                     && Concept.KeyOf(l.Name) == Concept.KeyOf(name)) is { } known)
             {
                 return new ChatJourneyView(known, false);
@@ -568,7 +670,7 @@ public partial class ConceptChat(
         var link = new JourneyLink
         {
             FromJourneyId = journeyId,
-            FromConceptId = writer.MergedInto(conceptId) ?? conceptId,
+            FromConceptId = writer.MergedInto(concept.Id) ?? concept.Id,
             ToJourneyId = started.Id,
             PersonId = personId,
             At = DateTime.UtcNow,
@@ -600,7 +702,7 @@ public partial class ConceptChat(
 
     /// <summary>Asks the model what the words name, to start a journey from.</summary>
     private async Task<string> NameJourneyAsync(
-        KnowledgeJourney journey, Concept concept, ChatEntry entry, string words, Guid personId, CancellationToken ct)
+        KnowledgeJourney journey, Concept concept, ChatEntry entry, string words, Guid personId, int? costedAt, CancellationToken ct)
     {
         var used = new ConcurrentQueue<ModelUsage>();
         try
@@ -634,7 +736,7 @@ public partial class ConceptChat(
         }
         finally
         {
-            await RecordAsync(personId, journey.Id, concept.Id, used, RequestKind.ChatTopic);
+            await RecordAsync(personId, journey.Id, costedAt, used, RequestKind.ChatTopic);
         }
     }
 
@@ -649,7 +751,7 @@ public partial class ConceptChat(
     /// <summary>Asks the model what the words name, and where on the map it fits.</summary>
     private async Task<(RelatedTopic Named, Concept Under)> PlaceAsync(
         KnowledgeJourney journey, Concept concept, IReadOnlyList<Concept> explored, ChatEntry entry, string words,
-        Guid personId, CancellationToken ct)
+        Guid personId, int? costedAt, CancellationToken ct)
     {
         var used = new ConcurrentQueue<ModelUsage>();
         try
@@ -697,15 +799,18 @@ public partial class ConceptChat(
         }
         finally
         {
-            await RecordAsync(personId, journey.Id, concept.Id, used, RequestKind.ChatTopic);
+            await RecordAsync(personId, journey.Id, costedAt, used, RequestKind.ChatTopic);
         }
     }
 
-    private static IQueryable<Chat> Own(LapillosDb db, Guid journeyId, Guid personId, int conceptId) =>
+    private static IQueryable<Chat> Own(LapillosDb db, Guid journeyId, Guid personId, int? conceptId) =>
         db.Chats.Where(c => c.JourneyId == journeyId && c.ConceptId == conceptId && c.PersonId == personId);
 
-    private static Task<bool> CanReadAsync(LapillosDb db, Guid journeyId, Guid personId, int conceptId, CancellationToken ct) =>
-        db.Journeys.ReadableBy(personId).Where(j => j.Id == journeyId).SelectMany(j => j.Concepts).AnyAsync(c => c.Id == conceptId, ct);
+    private static Task<bool> CanReadAsync(LapillosDb db, Guid journeyId, Guid personId, int? conceptId, CancellationToken ct)
+    {
+        var journey = db.Journeys.ReadableBy(personId).Where(j => j.Id == journeyId);
+        return conceptId is { } id ? journey.SelectMany(j => j.Concepts).AnyAsync(c => c.Id == id, ct) : journey.AnyAsync(ct);
+    }
 
     /// <summary>
     /// What the model is given: the Concept, where it sits, the Chat so far within its budget, what the Sources found, and
@@ -766,6 +871,14 @@ public partial class ConceptChat(
             </material>
             """,
         };
+        AddConversation(parts, earlier, message, found, history);
+        return parts;
+    }
+
+    /// <summary>Adds a part for each message of the Chat so far that is kept, then one for what was found and the new message.</summary>
+    private static void AddConversation(
+        List<string> parts, IReadOnlyList<ChatEntry> earlier, string message, string found, int history)
+    {
         var kept = Kept(earlier, history);
         parts.AddRange(kept.Select((m, i) =>
             (i == 0 ? "\n\nThe chat so far, oldest first:\n<chat>\n" : "\n\n") +
@@ -778,7 +891,6 @@ public partial class ConceptChat(
             {Fenced(message)}
             </message>
             """);
-        return parts;
     }
 
     /// <summary>
@@ -826,11 +938,11 @@ public partial class ConceptChat(
     /// <summary>Keeps material from closing the tags around it, and so from passing for the task's own words.</summary>
     internal static string Fenced(string text) => MaterialTag().Replace(text, m => $"({m.Groups[1].Value.ToLowerInvariant()})");
 
-    [GeneratedRegex(@"<\s*/?\s*(material|chat|message|goal|passages|reply|words|map|loose|earlier|others|ends|way)\b[^>]*>", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"<\s*/?\s*(material|chat|message|goal|passages|reply|words|map|loose|earlier|others|ends|way|outline|topics|suggest)\b[^>]*>", RegexOptions.IgnoreCase)]
     private static partial Regex MaterialTag();
 
     private async Task RecordAsync(
-        Guid personId, Guid journeyId, int conceptId, ConcurrentQueue<ModelUsage> used, RequestKind kind = RequestKind.Chat)
+        Guid personId, Guid journeyId, int? conceptId, ConcurrentQueue<ModelUsage> used, RequestKind kind = RequestKind.Chat)
     {
         List<ModelUsage> calls = [.. used];
         if (spending is null || calls.Count == 0)
@@ -841,7 +953,8 @@ public partial class ConceptChat(
         try
         {
             // The Concept may have been merged into another meanwhile, whose costs these are now.
-            await spending.RecordAsync(calls, personId, journeyId, writer.MergedInto(conceptId) ?? conceptId, kind, writer.MergedInto);
+            int? at = conceptId is { } id ? writer.MergedInto(id) ?? id : null;
+            await spending.RecordAsync(calls, personId, journeyId, at, kind, writer.MergedInto);
         }
         catch (Exception e)
         {
@@ -866,21 +979,64 @@ public partial class ConceptChat(
 public static class ChatEndpoints
 {
     /// <summary>
-    /// A Person's own Chat at a Concept: read, add to, and clear. Anyone signed in who may read the journey may chat, at
-    /// their own cost, as a Chat changes nothing in the journey. A public link has no Person, so it never reaches these.
+    /// A Person's own Chat at a Concept, or about the whole journey: read, add to, and clear. Anyone signed in who may read
+    /// the journey may chat, at their own cost, as a Chat changes nothing in the journey. A public link has no Person, so it
+    /// never reaches these.
     /// </summary>
     public static void MapChats(this IEndpointRouteBuilder app)
     {
-        var chat = app.MapGroup("/api/journeys/{id:guid}/concepts/{conceptId}/chat");
+        MapChat(app.MapGroup("/api/journeys/{id:guid}/concepts/{conceptId}/chat"));
+        var whole = app.MapGroup("/api/journeys/{id:guid}/chat");
+        MapChat(whole);
 
-        chat.MapGet("", async (Guid id, string conceptId, ConceptChat chats, CurrentPerson me, CancellationToken ct) =>
-            await chats.FindAsync(id, me.Id, JourneyEndpoints.IdOf(conceptId), ct) is { } found
+        // Adds a topic a reply about the whole journey suggested, as an ordinary Related Topic, or answers with the one the
+        // map has by that name. The model is asked nothing, so it costs nothing.
+        whole.MapPost("/suggestion", async (
+            Guid id, ChatSuggestionRequest request, ConceptChat chats, CurrentPerson me, CancellationToken ct) =>
+        {
+            if (EntryOf(request.Entry) is not { } entry || request.Name is not { Length: > 0 } name)
+            {
+                return Results.BadRequest();
+            }
+
+            try
+            {
+                return await chats.AddSuggestionAsync(id, me.Id, entry, name, me.ReaderName, ct) is { } made
+                    ? Results.Json(made, JourneyEndpoints.Json)
+                    : Results.NotFound();
+            }
+            catch (PersonalAnswerException)
+            {
+                return SignIn.Problem(StatusCodes.Status409Conflict, DocumentCodes.Personal, DocumentCodes.PersonalMessage);
+            }
+        })
+            .RequireJourney(JourneyAccess.Edit);
+
+        // How many other People have Chats in a journey, for its Owner to know before deleting it. Never what they said.
+        app.MapGet("/api/journeys/{id:guid}/chats", async (Guid id, LapillosDb db, CurrentPerson me, CancellationToken ct) =>
+            Results.Json(new ChatsElsewhereView(await db.Chats
+                .Where(c => c.JourneyId == id && c.PersonId != me.Id && c.Messages.Any())
+                .Select(c => c.PersonId)
+                .Distinct()
+                .CountAsync(ct)), JourneyEndpoints.Json))
+            .RequireJourney(JourneyAccess.Owner);
+    }
+
+    /// <summary>The Concept in the address, or none where the address is the whole journey's.</summary>
+    private static int? ConceptIn(HttpRequest http) =>
+        http.RouteValues.TryGetValue("conceptId", out object? id) ? JourneyEndpoints.IdOf(id as string) : null;
+
+    /// <summary>What a Chat answers wherever it is: at a Concept, or about the whole journey.</summary>
+    private static void MapChat(RouteGroupBuilder chat)
+    {
+        chat.MapGet("", async (Guid id, HttpRequest http, ConceptChat chats, CurrentPerson me, CancellationToken ct) =>
+            await chats.FindAsync(id, me.Id, ConceptIn(http), ct) is { } found
                 ? Results.Json(found, JourneyEndpoints.Json)
                 : Results.NotFound())
             .RequireJourney(JourneyAccess.Read);
 
-        chat.MapDelete("", async (Guid id, string conceptId, ConceptChat chats, CurrentPerson me, CancellationToken ct) =>
-            await chats.ClearAsync(id, me.Id, JourneyEndpoints.IdOf(conceptId), ct) switch
+        chat.MapDelete("", async (Guid id, HttpRequest http, ConceptChat chats, CurrentPerson me, CancellationToken ct) =>
+            await chats.ClearAsync(id, me.Id, ConceptIn(http), ct) switch
             {
                 ConceptChat.Cleared.Done => Results.NoContent(),
                 ConceptChat.Cleared.Busy => Results.Conflict(),
@@ -889,7 +1045,7 @@ public static class ChatEndpoints
             .RequireJourney(JourneyAccess.Read);
 
         chat.MapPost("", async (
-            Guid id, string conceptId, ChatRequest request, ConceptChat chats, CurrentPerson me, SourceAccess access,
+            Guid id, HttpRequest http, ChatRequest request, ConceptChat chats, CurrentPerson me, SourceAccess access,
             HttpResponse response, CancellationToken ct) =>
         {
             string message = (request.Message ?? "").Trim();
@@ -899,21 +1055,21 @@ public static class ChatEndpoints
                 return;
             }
 
-            var reply = await chats.SendAsync(id, me.Id, JourneyEndpoints.IdOf(conceptId), message, access.For(me));
+            var reply = await chats.SendAsync(id, me.Id, ConceptIn(http), message, access.For(me));
             await JourneyEndpoints.StreamAsync(new JourneyWriter.Answer(reply.Found, reply.Events), response, ct);
         })
             .RequireJourney(JourneyAccess.Read).LimitWriting();
 
         chat.MapPut("/sources", async (
-            Guid id, string conceptId, ChatSourcesRequest request, ConceptChat chats, CurrentPerson me, CancellationToken ct) =>
-            await chats.SetSourcesAsync(id, me.Id, JourneyEndpoints.IdOf(conceptId), request.On, ct)
+            Guid id, HttpRequest http, ChatSourcesRequest request, ConceptChat chats, CurrentPerson me, CancellationToken ct) =>
+            await chats.SetSourcesAsync(id, me.Id, ConceptIn(http), request.On, ct)
                 ? Results.NoContent()
                 : Results.NotFound())
             .RequireJourney(JourneyAccess.Read);
 
         // Words from a reply become a topic on the map, so this needs what adding to the journey needs.
         chat.MapPost("/topic", async (
-            Guid id, string conceptId, ChatTopicRequest request, ConceptChat chats, CurrentPerson me, CancellationToken ct) =>
+            Guid id, HttpRequest http, ChatTopicRequest request, ConceptChat chats, CurrentPerson me, CancellationToken ct) =>
         {
             if (Words(request) is not { } picked)
             {
@@ -924,7 +1080,7 @@ public static class ChatEndpoints
 
             try
             {
-                return await chats.AddTopicAsync(id, me.Id, JourneyEndpoints.IdOf(conceptId), entry, words, me.ReaderName, ct)
+                return await chats.AddTopicAsync(id, me.Id, ConceptIn(http), entry, words, me.ReaderName, ct)
                     is { } made
                     ? Results.Json(made, JourneyEndpoints.Json)
                     : Results.NotFound();
@@ -943,7 +1099,7 @@ public static class ChatEndpoints
         // Words from a reply start a journey of the Person's own, written in the background. It changes nothing in this
         // journey, so reading it is enough, as for chatting; it counts twice, for naming the journey and writing its Start.
         chat.MapPost("/journey", async (
-            Guid id, string conceptId, ChatTopicRequest request, ConceptChat chats, CurrentPerson me, SourceAccess access,
+            Guid id, HttpRequest http, ChatTopicRequest request, ConceptChat chats, CurrentPerson me, SourceAccess access,
             CancellationToken ct) =>
         {
             if (Words(request) is not { } picked)
@@ -956,7 +1112,7 @@ public static class ChatEndpoints
             try
             {
                 return await chats.StartJourneyAsync(
-                    id, me.Id, JourneyEndpoints.IdOf(conceptId), entry, words, me.ReaderName, access.For(me), ct) is { } started
+                    id, me.Id, ConceptIn(http), entry, words, me.ReaderName, access.For(me), ct) is { } started
                     ? Results.Json(started, JourneyEndpoints.Json)
                     : Results.NotFound();
             }
@@ -966,24 +1122,18 @@ public static class ChatEndpoints
             }
         })
             .RequireJourney(JourneyAccess.Read).LimitWriting(pieces: _ => Task.FromResult(2));
-
-        // How many other People have Chats in a journey, for its Owner to know before deleting it. Never what they said.
-        app.MapGet("/api/journeys/{id:guid}/chats", async (Guid id, LapillosDb db, CurrentPerson me, CancellationToken ct) =>
-            Results.Json(new ChatsElsewhereView(await db.Chats
-                .Where(c => c.JourneyId == id && c.PersonId != me.Id && c.Messages.Any())
-                .Select(c => c.PersonId)
-                .Distinct()
-                .CountAsync(ct)), JourneyEndpoints.Json))
-            .RequireJourney(JourneyAccess.Owner);
     }
+
+    /// <summary>The number of a message by its id, such as <c>m12</c>. Null when it isn't one.</summary>
+    internal static int? EntryOf(string? id) => id is ['m', .. var number]
+        && int.TryParse(number, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int entry)
+        ? entry
+        : null;
 
     /// <summary>The words selected in a reply, on one line, and the reply's id. Null when either won't do.</summary>
     private static (string Words, int Entry)? Words(ChatTopicRequest request)
     {
         string words = string.Join(' ', (request.Words ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        return words.Length is 0 or > ConceptChat.MaxWords
-            || request.Entry is not ['m', .. var number] || !int.TryParse(number, out int entry)
-            ? null
-            : (words, entry);
+        return words.Length is 0 or > ConceptChat.MaxWords || EntryOf(request.Entry) is not { } entry ? null : (words, entry);
     }
 }

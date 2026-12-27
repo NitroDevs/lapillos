@@ -197,6 +197,7 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             loose.Property(l => l.Reader).HasMaxLength(Readers.MaxName);
             // People are never deleted, only removed, so what they named stays theirs.
             loose.HasOne<Person>().WithMany().HasForeignKey(l => l.PersonId).OnDelete(DeleteBehavior.Restrict);
+            loose.HasOne<ChatEntry>().WithMany().HasForeignKey(l => l.FromReplyId).OnDelete(DeleteBehavior.SetNull);
         });
         model.Entity<Bridge>(bridge =>
         {
@@ -365,6 +366,8 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             chat.HasOne<Person>().WithMany().HasForeignKey(c => c.PersonId).OnDelete(DeleteBehavior.Restrict);
             chat.HasIndex(c => new { c.ConceptId, c.PersonId }).IsUnique();
             chat.HasIndex(c => new { c.JourneyId, c.PersonId });
+            // SQLite takes no two empty values to be the same, so the one about the whole journey needs an index of its own.
+            chat.HasIndex(c => new { c.JourneyId, c.PersonId }, "IX_Chats_WholeJourney").IsUnique().HasFilter("ConceptId IS NULL");
             chat.HasMany(c => c.Messages).WithOne().HasForeignKey("ChatId").OnDelete(DeleteBehavior.Cascade);
         });
         model.Entity<ChatEntry>(entry =>

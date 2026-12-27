@@ -4948,6 +4948,10 @@ figure.picture img {
 .chat .close:hover {
   background: #e6e9e2;
 }
+.chat-about {
+  align-self: flex-start;
+  margin: 6px 24px 12px;
+}
 .chat-note {
   margin: 0;
   padding: 0 24px 10px;
@@ -5111,6 +5115,56 @@ figure.picture img {
 .chat-cited ol {
   margin: 4px 0 0;
   padding-left: 1.6em;
+}
+.chat-left-out {
+  margin: 6px 0 0;
+  color: var(--ink-soft);
+  font: 400 13px / 1.45 var(--sans);
+}
+/* A topic's name leads to it on the map. One still waiting has a broken line, as nothing is written there yet. */
+.topic-name {
+  padding: 0;
+  color: var(--link);
+  font: inherit;
+  text-align: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.topic-name.waiting {
+  text-decoration-style: dashed;
+}
+.said.model .chat-suggested {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  font: 400 14px / 1.45 var(--sans);
+}
+.chat-suggested li:not([role="alert"]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.chat-suggested p {
+  margin: 0;
+}
+.chat-suggested p > * {
+  display: block;
+}
+.chat-suggested :is(span, small) {
+  color: var(--ink-soft);
+}
+.chat-suggested button {
+  flex-shrink: 0;
+}
+.chat-suggested [role="alert"] {
+  margin-top: 6px;
+  color: var(--danger);
 }
 .pages-given,
 .linked-pages ul {
