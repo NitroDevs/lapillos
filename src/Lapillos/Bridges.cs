@@ -524,14 +524,17 @@ public static partial class BridgePlans
 
     /// <summary>
     /// What makes two names one topic on a Bridge: case, spaces, punctuation and a plural's last "s" aside, so that
-    /// "Pit bulls" and "pitbull" are one.
+    /// "Pit bulls" and "pitbull" are one. A plus or number sign after a letter stays, so that "C", "C++" and "C#" are three.
     /// </summary>
     public static string SameKey(string name)
     {
         var key = new StringBuilder();
-        foreach (char c in name.Normalize(NormalizationForm.FormKC).Where(char.IsLetterOrDigit))
+        foreach (char c in name.Normalize(NormalizationForm.FormKC))
         {
-            key.Append(char.ToLowerInvariant(c));
+            if (char.IsLetterOrDigit(c) || (c is '+' or '#' && key.Length > 0))
+            {
+                key.Append(char.ToLowerInvariant(c));
+            }
         }
 
         return key.Length > 3 && key[^1] == 's' && key[^2] != 's' ? key.ToString(0, key.Length - 1) : key.ToString();

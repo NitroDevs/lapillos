@@ -115,6 +115,60 @@ test("a reply leads to topics on the map, and what it suggests joins with a clic
   ).toBeVisible();
 });
 
+test("a reply begun before switching Chats shows when it is kept, and clearing one leaves the other", async ({
+  page,
+}) => {
+  const name = `Lava ${unique()}`;
+  await startJourney(page, name);
+  await toolbarChat(page).click();
+  const chat = whole(page);
+  const box = chat.getByLabel("Say something about the whole journey");
+  await box.fill("Go on");
+  await box.press("Enter");
+  const reply = chat.getByText(/^The scripted model chats about the whole/);
+  await expect(chat.getByRole("button", { name: "Clear chat…" })).toBeVisible();
+
+  // The scripted model is too quick to switch away from, so the server says once that it is still writing.
+  let told = false;
+  await page.route(/\/api\/journeys\/[^/]+\/chat$/, async (route) => {
+    if (route.request().method() !== "GET" || told) return route.fallback();
+    told = true;
+    await route.fulfill({
+      json: { drawOnSources: false, messages: [], replying: true },
+    });
+  });
+  const topic = page.getByRole("complementary", { name: `Chat about ${name}` });
+  await chat.getByRole("button", { name: "This topic" }).click();
+  await topic.getByRole("button", { name: "Whole journey" }).click();
+  await expect(chat.getByText("A reply is still being written…")).toBeVisible();
+  await expect(box).not.toBeEditable();
+  await expect(reply).toBeVisible();
+  await expect(box).toBeEditable();
+
+  // The topic's Chat is cleared after the reader has gone back to the journey's.
+  await chat.getByRole("button", { name: "This topic" }).click();
+  const topicBox = topic.getByLabel(`Say something about ${name}`);
+  await topicBox.fill("Hello");
+  await topicBox.press("Enter");
+  let clear = () => {};
+  const held = new Promise<void>((resolve) => (clear = resolve));
+  await page.route(/\/concepts\/[^/]+\/chat$/, async (route) => {
+    if (route.request().method() === "DELETE") await held;
+    await route.fallback();
+  });
+  await topic.getByRole("button", { name: "Clear chat…" }).click();
+  await topic.getByRole("button", { name: "Clear", exact: true }).click();
+  await topic.getByRole("button", { name: "Whole journey" }).click();
+  await expect(reply).toBeVisible();
+  const cleared = page.waitForResponse(
+    (r) => r.request().method() === "DELETE",
+  );
+  clear();
+  await cleared;
+  await expect(chat.getByRole("button", { name: "Clear chat…" })).toBeVisible();
+  await expect(reply).toBeVisible();
+});
+
 test("on a phone, following a topic's name closes the Chat that covers the map", async ({
   page,
 }) => {

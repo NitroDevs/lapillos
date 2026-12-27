@@ -785,7 +785,7 @@ may chat, including on a journey shared only to read; a public link can't.
 
 | Request | What it does |
 | --- | --- |
-| `GET /api/journeys/{id}/concepts/{conceptId}/chat` | The Person's own Chat there: `drawOnSources` and `messages`, oldest first, each with `id`, `speaker` (`reader` or `model`), `text`, `at` and, for a reply, `model` and, when it was written from Sources, the `passages` it cites. A reader's message has the `pages` it gave, by address. Empty before anything is said |
+| `GET /api/journeys/{id}/concepts/{conceptId}/chat` | The Person's own Chat there: `drawOnSources`, `replying`, true while a reply is being written, and `messages`, oldest first, each with `id`, `speaker` (`reader` or `model`), `text`, `at` and, for a reply, `model` and, when it was written from Sources, the `passages` it cites. A reader's message has the `pages` it gave, by address. Empty before anything is said |
 | `POST .../chat` with `{message}` | Says something, at most 2,000 characters, and streams the reply as NDJSON: `text` chunks, then `replied` with both messages as kept, then `done`, or `error`. `409` while a reply is being written in this Chat, or before the Concept is explored |
 | `PUT .../chat/sources` with `{on}` | Turns drawing on Sources on or off for the Person's own Chat there. `204` |
 | `POST .../chat/topic` with `{entry, words}` | Makes `words`, at most 1,000 characters, selected in the reply `entry`, a topic on the map. `200` with `topic`, the Concept, and `under`, `{id, name}` of the one it went under; `404` for no such reply of the Person's own; `502` with `message` when the AI fails or names nothing new. Needs edit access |
@@ -822,7 +822,8 @@ too, except:
 - **What the model is given:** an outline of the map, up to about 24,000 characters: each explored topic's name and
   summary, the Cross-links, and the names of the topics that wait. When a message names explored topics, their text comes
   too, for up to four, up to about 8,000 characters each, without their personal Sections. When the journey is too large
-  for that, a note below the reply says how many topics were left out or cut short.
+  for that, a note below the reply says how many topics were left out or cut short, which one whose Cross-links didn't all
+  fit is too.
 - **Topics in a reply are links.** The first mention of each topic on the map leads to it: one explored opens, and one that
   waits, its line broken, is shown on the map. Nothing is explored, and nothing is paid. The Chat stays open, except on a
   phone, where it covers the map.

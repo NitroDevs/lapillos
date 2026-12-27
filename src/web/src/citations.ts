@@ -508,7 +508,7 @@ export function remarkTopics(topics: { words: string; id: string }[]) {
     .toSorted((a, b) => b.length - a.length)
     .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   const names = new RegExp(
-    `(?<![\\p{L}\\p{N}])(${words.join("|")})(?![\\p{L}\\p{N}])`,
+    `(?<![\\p{L}\\p{N}])(${words.join("|")})(?![\\p{L}\\p{N}+#])`,
     "u",
   );
   return (tree: MdNode) => {

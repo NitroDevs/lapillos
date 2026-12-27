@@ -27,7 +27,8 @@ public record ChatSuggestionRequest(string? Entry, string? Name);
 /// <summary>What the model is given of a whole journey's map.</summary>
 /// <param name="Shown">The Concepts that fit.</param>
 /// <param name="LeftOut">How many didn't.</param>
-public sealed record JourneyOutline(string Text, string Links, IReadOnlySet<Concept> Shown, int LeftOut);
+/// <param name="Unlinked">The Concepts that fit without all the Cross-links that lead from them.</param>
+public sealed record JourneyOutline(string Text, string Links, IReadOnlySet<Concept> Shown, int LeftOut, IReadOnlySet<Concept> Unlinked);
 
 /// <summary>The Chat about a whole journey: what the model reads of it, and what its replies lead to on the map.</summary>
 public partial class ConceptChat
@@ -112,7 +113,7 @@ public partial class ConceptChat
         string rules = JourneyAccessRules.Of(journey, personId) >= JourneyAccess.Edit ? JourneyRules + SuggestRules : JourneyRules;
         var asked = new Asked(
             rules, (found, history) => JourneyInputParts(journey, outline, texts, earlier, message, found, history), null,
-            outline.LeftOut + texts.Count(t => t.Text.Length > NamedText));
+            outline.LeftOut + texts.Where(t => t.Text.Length > NamedText).Select(t => t.Concept).Union(outline.Unlinked).Count());
         // The Sources are read for the topic the question names first, or for what the journey is about.
         var request = journey.RequestFor(named.FirstOrDefault() ?? journey.Root, RequestKind.Chat) with
         {
@@ -153,6 +154,12 @@ public partial class ConceptChat
 
             The map is too large to show whole: {outline.LeftOut} more of its topics are left out here. Before saying that the
             map lacks a topic, say that you can't see all of it.
+            """;
+        rest += outline.Unlinked.Count == 0 ? "" : """
+
+
+            Some of the ways topics relate are left out here too. Before saying that two aren't linked, say that you can't see
+            every link.
             """;
         var parts = new List<string>
         {
@@ -219,12 +226,14 @@ public partial class ConceptChat
         }
 
         var links = new StringBuilder();
+        var unlinked = new HashSet<Concept>();
         foreach (var link in journey.CrossLinks.Where(l => shown.Contains(l.From) && shown.Contains(l.To)))
         {
             string line = $"{link.From.Name} — {link.Label} — {link.To.Name}";
             if (used + line.Length + 1 > budget)
             {
-                break;
+                unlinked.Add(link.From);
+                continue;
             }
 
             used += line.Length + 1;
@@ -232,17 +241,19 @@ public partial class ConceptChat
         }
 
         var waiting = new Dictionary<Concept, List<string>>();
-        foreach (var (concept, _) in order)
+        foreach (var (concept, depth) in order)
         {
             var names = new List<string>();
             foreach (var topic in children[concept].Where(c => !HasPlace(c)).OrderBy(c => c.Id))
             {
-                if (used + topic.Name.Length + 2 > budget)
+                // The first has the line's start with it, and each other what parts it from the one before.
+                int length = topic.Name.Length + (names.Count == 0 ? WaitingStart(depth).Length : 2);
+                if (used + length > budget)
                 {
                     break;
                 }
 
-                used += topic.Name.Length + 2;
+                used += length;
                 shown.Add(topic);
                 names.Add(topic.Name);
             }
@@ -260,7 +271,7 @@ public partial class ConceptChat
             text.Append(text.Length == 0 ? "" : "\n").Append(Line(concept, depth));
             if (waiting.TryGetValue(concept, out var names))
             {
-                text.Append('\n').Append(' ', (depth * 2) + 2).Append("Waiting unexplored: ").AppendJoin("; ", names);
+                text.Append(WaitingStart(depth)).AppendJoin("; ", names);
             }
 
             foreach (var child in children[concept].Where(c => HasPlace(c) && shown.Contains(c)).OrderBy(c => c.Id))
@@ -270,8 +281,10 @@ public partial class ConceptChat
         }
 
         Write(journey.Root, 0);
-        return new(text.ToString(), links.ToString(), shown, journey.Concepts.Count - shown.Count);
+        return new(text.ToString(), links.ToString(), shown, journey.Concepts.Count - shown.Count, unlinked);
     }
+
+    private static string WaitingStart(int depth) => $"\n{new string(' ', (depth * 2) + 2)}Waiting unexplored: ";
 
     private static string Told(Concept c) =>
         c.ExploredAt is null ? $"{c.Name} (waiting unexplored)" : c.Summary is { Length: > 0 } summary ? $"{c.Name}: {summary}" : c.Name;
@@ -399,13 +412,14 @@ public partial class ConceptChat
 
 /// <summary>
 /// Takes the topics a reply suggests out of it as it is written: what the model puts between <c>&lt;suggest&gt;</c> and its
-/// closing tag, and anything after.
+/// closing tag, and anything after. A tag in code is something the reply shows, and is left in it.
 /// </summary>
 public sealed class SuggestionFilter
 {
     private const string Tag = "<suggest>";
 
     private readonly StringBuilder held = new();
+    private readonly StringBuilder passed = new();
     private bool inside;
 
     /// <summary>What was between the tags, once the reply is whole.</summary>
@@ -430,6 +444,11 @@ public sealed class SuggestionFilter
 
         string text = held.ToString();
         int at = text.IndexOf(Tag, StringComparison.OrdinalIgnoreCase);
+        while (at >= 0 && IsCode(passed + text[..at]))
+        {
+            at = text.IndexOf(Tag, at + Tag.Length, StringComparison.OrdinalIgnoreCase);
+        }
+
         inside = at >= 0;
         // The end of what there is so far may be the start of the tag.
         int pass = inside ? at : text.Length;
@@ -443,7 +462,15 @@ public sealed class SuggestionFilter
         }
 
         held.Remove(0, inside ? at + Tag.Length : pass);
+        passed.Append(text, 0, pass);
         return text[..pass];
+    }
+
+    /// <summary>Whether what comes after this text is in a fenced block, or in code within a line.</summary>
+    private static bool IsCode(string before)
+    {
+        string[] parts = before.Split("```");
+        return parts.Length % 2 == 0 || parts[^1][(parts[^1].LastIndexOf('\n') + 1)..].Count(c => c == '`') % 2 == 1;
     }
 
     /// <summary>Returns the rest, once the reply is whole.</summary>
@@ -452,7 +479,7 @@ public sealed class SuggestionFilter
 
 /// <summary>
 /// Finds the names of a journey's topics in text: a Concept's name or one merged into it, and for an explored one its other
-/// names too. Only whole words count, the longest name first, whatever their case; but a name of up to three letters, or in
+/// names too. Only whole words count, so not the C of C++ or C#, the longest name first, whatever their case; but a name of up to three letters, or in
 /// capitals alone, has to be written as it is, so that "IT" isn't found in "it".
 /// </summary>
 public sealed partial class TopicNames
@@ -479,7 +506,7 @@ public sealed partial class TopicNames
         if (byName.Count > 0)
         {
             string any = string.Join('|', byName.Keys.OrderByDescending(n => n.Length).ThenBy(n => n, StringComparer.Ordinal).Select(Regex.Escape));
-            names = new Regex($@"(?<![\p{{L}}\p{{N}}])(?:{any})(?![\p{{L}}\p{{N}}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+            names = new Regex($@"(?<![\p{{L}}\p{{N}}])(?:{any})(?![\p{{L}}\p{{N}}+#])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
         }
     }
 

@@ -159,10 +159,13 @@ public partial class JourneyWriter
                 return new(BridgeRefusal.TrayFull);
             }
 
+            // Together, so that the Chat can't be cleared between finding the reply and saving what was kept from it.
+            await using var transaction = await db.Database.BeginTransactionAsync();
             int? from = replyId is not null && await db.Chats.Where(c => c.JourneyId == journeyId && c.PersonId == personId)
                 .SelectMany(c => c.Messages).AnyAsync(m => m.Id == replyId && m.Speaker == ChatSpeaker.Model) ? replyId : null;
             var loose = journey.AddLooseTopic(name, why, DateTime.UtcNow, reader, personId, from);
             await db.SaveChangesAsync();
+            await transaction.CommitAsync();
             return new(null, LooseTopicView.Of(loose), Made: true);
         }
         finally

@@ -144,10 +144,19 @@ export function ChatPanel({
   const writing = useRef<AbortController | null>(null);
   const log = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
-  const explored = concept.status !== "Unexplored";
+  // An imported journey's Start may be unexplored while others aren't.
+  const explored = whole
+    ? Object.values(concepts).some((c) => c.status !== "Unexplored")
+    : concept.status !== "Unexplored";
+  // A reply begun before the reader left this Chat, still being written on the server.
+  const [replying, setReplying] = useState(false);
+  // The Chat shown now, for what was asked of another to leave it alone.
+  const shown = useRef(at);
 
   // A reply still being written when the reader moves on carries on, and is kept: it shows when they come back.
   useEffect(() => {
+    shown.current = at;
+    setReplying(false);
     setMessages(null);
     setDrawOnSources(false);
     setPending(null);
@@ -161,6 +170,7 @@ export function ChatPanel({
       (chat) => {
         if (gone) return;
         setMessages(chat.messages);
+        setReplying(chat.replying);
         setDrawOnSources(chat.drawOnSources);
       },
       (e: unknown) =>
@@ -174,6 +184,23 @@ export function ChatPanel({
       writing.current?.abort();
     };
   }, [journeyId, at, explored]);
+
+  // That reply shows once it is kept.
+  useEffect(() => {
+    if (!replying) return;
+    let gone = false;
+    const timer = setInterval(() => {
+      fetchChat(journeyId, at).then((chat) => {
+        if (gone || chat.replying) return;
+        setMessages(chat.messages);
+        setReplying(false);
+      }, console.warn);
+    }, 1500);
+    return () => {
+      gone = true;
+      clearInterval(timer);
+    };
+  }, [replying, journeyId, at]);
 
   // Merging brings what was said at the other Concept, once no reply is being written here. What is typed stays.
   const [readAt, setReadAt] = useState(changes);
@@ -201,11 +228,11 @@ export function ChatPanel({
   // The newest message stays in sight as the reply arrives.
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight });
-  }, [messages, pending]);
+  }, [messages, pending, replying]);
 
   const send = async () => {
     const message = draft.trim();
-    if (!message || pending || !messages) return;
+    if (!message || pending || replying || !messages) return;
     const controller = new AbortController();
     writing.current = controller;
     setError(null);
@@ -243,10 +270,12 @@ export function ChatPanel({
   const clear = async () => {
     try {
       await clearChat(journeyId, at);
+      if (shown.current !== at) return;
       setMessages([]);
       setConfirmingClear(false);
       setMade(null);
     } catch (e) {
+      if (shown.current !== at) return;
       setError(
         e instanceof ConceptError ? e.message : "The chat couldn't be cleared.",
       );
@@ -258,6 +287,7 @@ export function ChatPanel({
     try {
       await setChatSources(journeyId, at, on);
     } catch (e) {
+      if (shown.current !== at) return;
       setDrawOnSources(!on);
       setError(
         e instanceof ConceptError ? e.message : "That couldn't be changed.",
@@ -422,7 +452,8 @@ export function ChatPanel({
           <p className="chat-empty">
             Explore {concept.name} first, then chat about it here.
           </p>
-        ) : messages?.length === 0 && !pending && whole ? (
+        ) : messages?.length === 0 &&
+          (pending || replying) ? null : messages?.length === 0 && whole ? (
           <p className="chat-empty">
             Ask what this journey covers, how its parts relate, what it leaves
             out, or where to go next. Replies are written from an outline of the
@@ -431,7 +462,7 @@ export function ChatPanel({
               ? " They can suggest topics to add, and nothing joins the map until you add it."
               : " Select words in a reply to start a journey of your own from them."}
           </p>
-        ) : messages?.length === 0 && !pending ? (
+        ) : messages?.length === 0 ? (
           <p className="chat-empty">
             Ask about {concept.name}, go deeper, or wander off somewhere else.
             Nothing said here joins its text.
@@ -536,6 +567,9 @@ export function ChatPanel({
             )}
           </Said>
         ))}
+        {replying && (
+          <p className="chat-empty">A reply is still being written…</p>
+        )}
         {pending && (
           <>
             <Said speaker="reader" text={pending.said} />
@@ -577,11 +611,13 @@ export function ChatPanel({
           placeholder={explored ? "Say something" : ""}
           aria-label={`Say something about ${about}`}
           disabled={!explored || !messages}
-          readOnly={!!pending}
+          readOnly={!!pending || replying}
           enterKeyHint="send"
         />
         <button
-          disabled={!explored || !messages || !!pending || !draft.trim()}
+          disabled={
+            !explored || !messages || !!pending || replying || !draft.trim()
+          }
           aria-label="Send"
         >
           <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -590,7 +626,7 @@ export function ChatPanel({
         </button>
       </form>
 
-      {!!messages?.length && !pending && (
+      {!!messages?.length && !pending && !replying && (
         <footer>
           {confirmingClear ? (
             <p className="chat-clear">

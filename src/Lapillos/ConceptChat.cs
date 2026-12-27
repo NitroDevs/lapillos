@@ -67,7 +67,8 @@ public class ChatEntry(ChatSpeaker speaker, string text, DateTime at)
 
 /// <param name="DrawOnSources">Whether replies read the journey's Sources first.</param>
 /// <param name="Messages">Oldest first. Empty before anything is said.</param>
-public record ChatView(bool DrawOnSources, IReadOnlyList<ChatEntryView> Messages);
+/// <param name="Replying">Whether a reply is being written now, which isn't among the messages until it is whole.</param>
+public record ChatView(bool DrawOnSources, IReadOnlyList<ChatEntryView> Messages, bool Replying);
 
 /// <param name="Speaker"><c>reader</c> or <c>model</c>.</param>
 /// <param name="Passages">What a reply written from the journey's Sources cites, by the numbers in its text.</param>
@@ -254,17 +255,19 @@ public partial class ConceptChat(
             return null;
         }
 
+        // Before the messages are read, so that a reply finished meanwhile is either among them or still said to be coming.
+        bool isReplying = IsReplying(personId, journeyId, conceptId);
         var chat = await Own(db, journeyId, personId, conceptId).AsNoTracking()
             .Include(c => c.Messages.OrderBy(m => m.Id))
             .SingleOrDefaultAsync(ct);
         if (chat is null)
         {
-            return new(false, []);
+            return new(false, [], isReplying);
         }
 
         return new(chat.DrawOnSources, conceptId is null
             ? await ViewOfAsync(db, journeyId, personId, chat.Messages)
-            : [.. chat.Messages.Select(ChatEntryView.Of)]);
+            : [.. chat.Messages.Select(ChatEntryView.Of)], isReplying);
     }
 
     public enum Cleared { NotFound, Busy, Done }
@@ -305,7 +308,9 @@ public partial class ConceptChat(
         }
 
         var chat = (personId, journeyId, conceptId);
-        if (concept.ExploredAt is null || IsReplying(personId, journeyId, conceptId) || !replying.TryAdd(chat, 0))
+        // The Start may be Unexplored in a journey imported from a file without its personal text, so any Concept will do.
+        bool isExplored = conceptId is null ? journey.Concepts.Exists(c => c.ExploredAt is not null) : concept.ExploredAt is not null;
+        if (!isExplored || IsReplying(personId, journeyId, conceptId) || !replying.TryAdd(chat, 0))
         {
             return new(true, null);
         }
@@ -389,18 +394,19 @@ public partial class ConceptChat(
                 : await generator.PassagesAsync(sources, GivenPages.WithoutAddresses(message), used.Enqueue, limit.Token, passageLimit);
             found += Unread(message, sources?.Pages ?? [], passages);
             var citations = new CitationFilter([.. passages.Select(p => p.Number)]);
-            var suggestions = new SuggestionFilter();
+            // Only the whole journey's Chat asks for suggestions.
+            var suggestions = conceptId is null ? new SuggestionFilter() : null;
             var text = new StringBuilder();
             await foreach (string chunk in replier.StreamTextAsync(asked.Rules, asked.Parts(found, history), limit.Token))
             {
-                string passed = citations.Add(suggestions.Add(chunk));
+                string passed = citations.Add(suggestions?.Add(chunk) ?? chunk);
                 text.Append(passed);
                 if (passed.Length > 0)
                 {
                     events.TryWrite(new WritingEvent(passed));
                 }
             }
-            if (citations.Add(suggestions.Finish()) + citations.Finish() is { Length: > 0 } rest)
+            if (citations.Add(suggestions?.Finish() ?? "") + citations.Finish() is { Length: > 0 } rest)
             {
                 text.Append(rest);
                 events.TryWrite(new WritingEvent(rest));
@@ -419,7 +425,7 @@ public partial class ConceptChat(
                     Model = replier.Name,
                     Provider = (replier as IProviderModel)?.Provider,
                     Cited = sources is null ? null : JsonSerializer.Serialize(cited, JourneyEndpoints.Json),
-                    Suggested = conceptId is null ? await KeptAsync(journeyId, personId, suggestions.Taken) : null,
+                    Suggested = suggestions is null ? null : await KeptAsync(journeyId, personId, suggestions.Taken),
                     LeftOut = asked.LeftOut,
                 });
             events.TryWrite(conceptId is null

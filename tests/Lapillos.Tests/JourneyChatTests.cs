@@ -197,11 +197,66 @@ public sealed class JourneyChatTests : IAsyncDisposable
         var outline = ConceptChat.OutlineOf(journey, Room);
         string input = string.Concat(ConceptChat.JourneyInputParts(journey, outline, [], [], "What have I missed?"));
 
-        Assert.InRange(outline.Text.Length + outline.Links.Length, Room / 2, Room * 5 / 4);
+        Assert.InRange(outline.Text.Length + outline.Links.Length, Room / 2, Room);
         Assert.Contains("- Topic 1:", outline.Text);
         Assert.DoesNotContain("Topic 59", outline.Text);
         Assert.Equal(journey.Concepts.Count - outline.Shown.Count, outline.LeftOut);
         Assert.Contains($"{outline.LeftOut} more of its topics are left out here", input);
+    }
+
+    [Fact]
+    public void Cross_links_with_no_room_are_said_to_be_left_out()
+    {
+        var journey = KnowledgeJourney.Start("Volcano", Guid.NewGuid(), Now);
+        journey.Connect(journey.Root, "", [], [.. Enumerable.Range(1, 12).Select(i => new RelatedTopic($"Topic {i}", ""))], Now);
+        journey.Concepts.ForEach(c => c.ExploredAt = Now);
+        var topics = journey.ChildrenOf(journey.Root).ToList();
+        foreach (var (from, to) in topics.Zip(topics.Skip(1)))
+        {
+            journey.LinkByAgent(from, new string('l', 60), to, Now);
+        }
+
+        var outline = ConceptChat.OutlineOf(journey, 500);
+
+        Assert.Equal(0, outline.LeftOut);
+        Assert.NotEmpty(outline.Links);
+        Assert.NotEmpty(outline.Unlinked);
+        Assert.Contains("Some of the ways topics relate are left out",
+            string.Concat(ConceptChat.JourneyInputParts(journey, outline, [], [], "Hi")));
+    }
+
+    [Fact]
+    public async Task A_journey_whose_Start_is_unexplored_can_be_chatted_about_once_another_topic_is_explored()
+    {
+        var (client, id, _) = await StartAsync();
+        string chat = $"/api/journeys/{id}/chat";
+        async Task ExploreAsync(bool start, bool others)
+        {
+            await using var scope = app!.Services.CreateAsyncScope();
+            var concepts = scope.ServiceProvider.GetRequiredService<LapillosDb>().Set<Concept>();
+            await concepts.Where(c => c.Parent == null).ExecuteUpdateAsync(set => set.SetProperty(c => c.ExploredAt, start ? Now : null));
+            await concepts.Where(c => c.Parent != null).ExecuteUpdateAsync(set => set.SetProperty(c => c.ExploredAt, others ? Now : null));
+        }
+
+        await ExploreAsync(start: false, others: false);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(chat, new { message = "Hi" })).StatusCode);
+        await ExploreAsync(start: false, others: true);
+        Assert.NotEmpty((await SayAsync(client, chat, "Hi")).GetProperty("text").GetString()!);
+        Assert.False((await GetAsync(client, chat)).GetProperty("replying").GetBoolean());
+    }
+
+    [Fact]
+    public void C_sharp_and_C_plus_plus_are_topics_of_their_own()
+    {
+        var journey = KnowledgeJourney.Start("C", Guid.NewGuid(), Now);
+        journey.Root.ExploredAt = Now;
+        Assert.Empty(new TopicNames(journey).In("Is C++ faster than C#?"));
+        Assert.Single(new TopicNames(journey).In("Is C fast?"));
+
+        journey.Connect(journey.Root, "", [], [new("C++", "")], Now);
+        Assert.Null(journey.FindAnyOnMap("C#"));
+        Assert.Equal("C++", journey.FindAnyOnMap("c++")?.Name);
+        Assert.Equal("C++", Assert.Single(new TopicNames(journey).In("Is C++ faster than C#?")).Words);
     }
 
     [Fact]
@@ -258,6 +313,8 @@ public sealed class JourneyChatTests : IAsyncDisposable
     [InlineData("Read on.\n\n<suggest>\na | b | c\n</suggest>", "Read on.\n\n", "\na | b | c\n")]
     [InlineData("Where 1 < 2, and <sugar> too <", "Where 1 < 2, and <sugar> too <", "")]
     [InlineData("Cut short <SUGGEST>a | b | c", "Cut short ", "a | b | c")]
+    [InlineData("Write `<suggest>` so.\n<suggest>a", "Write `<suggest>` so.\n", "a")]
+    [InlineData("```html\n<suggest>\n```\nThen <suggest>a", "```html\n<suggest>\n```\nThen ", "a")]
     public void What_a_reply_suggests_is_taken_out_however_it_is_cut(string written, string passed, string taken)
     {
         foreach (int size in new[] { 1, 2, 5, 100 })

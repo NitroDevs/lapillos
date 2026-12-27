@@ -506,6 +506,8 @@ export interface ChatView {
   drawOnSources: boolean;
   /** Oldest first. */
   messages: ChatEntryView[];
+  /** Whether a reply is being written now, which isn't among the messages until it is whole. */
+  replying: boolean;
 }
 
 /** What the browser hears while a reply in a Chat is being written. */
