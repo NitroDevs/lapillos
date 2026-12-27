@@ -15,7 +15,7 @@ public enum RequestKind
     Refresh,
     /// <summary>Names the starting Concept from the reader's Picture.</summary>
     Picture,
-    /// <summary>Replies to what a Person says in their own Chat at a Concept.</summary>
+    /// <summary>Replies to what a Person says in their own Chat, at a Concept or about the whole journey.</summary>
     Chat,
     /// <summary>
     /// Names what words selected in a Chat's reply stand for: a topic for the map, or the Start of a journey of their own.

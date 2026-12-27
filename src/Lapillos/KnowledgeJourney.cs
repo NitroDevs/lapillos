@@ -807,6 +807,24 @@ public partial class KnowledgeJourney
             ?? Concepts.Find(c => c.HoldsNames && c.Keys.Contains(key));
     }
 
+    /// <summary>
+    /// The Concept that a topic of this name most likely is, of any status: by <see cref="FindOnMap"/>, then by one waiting
+    /// under it, then by an explored one's name or other name with punctuation and a plural aside. For leading a reader to
+    /// what is there rather than adding it twice.
+    /// </summary>
+    public Concept? FindAnyOnMap(string name)
+    {
+        if ((FindOnMap(name) ?? Named(name)) is { } known)
+        {
+            return known;
+        }
+
+        string key = BridgePlans.SameKey(name);
+        return key.Length == 0 ? null
+            : Concepts.Find(c => BridgePlans.SameKey(c.Name) == key)
+                ?? Concepts.Find(c => c.ExploredAt is not null && c.OtherNames.Exists(n => BridgePlans.SameKey(n) == key));
+    }
+
     /// <summary>Names from the root down to the parent.</summary>
     private static IEnumerable<string> PathTo(Concept concept)
     {

@@ -25,6 +25,11 @@ public class LooseTopic(string name, string? why, DateTime createdAt)
     /// <summary>The name of the reader who made it, when one was named.</summary>
     public string? Reader { get; init; }
     public DateTime CreatedAt { get; private set; } = createdAt;
+    /// <summary>
+    /// The reply in its maker's own Chat it was kept from. Empty when it was named another way, or once that Chat is gone.
+    /// A Chat is private, so it is never exported or shown to anyone else.
+    /// </summary>
+    public int? FromReplyId { get; init; }
 }
 
 /// <summary>
@@ -75,9 +80,11 @@ public partial class KnowledgeJourney
     /// <summary>Puts a topic in the tray, already checked to fit <see cref="MapLimits"/>.</summary>
     /// <param name="reader">Who named it.</param>
     /// <param name="personId">The Person who named it.</param>
-    public LooseTopic AddLooseTopic(string name, string? why, DateTime now, string? reader, Guid? personId)
+    /// <param name="fromReplyId">The reply in their Chat it was kept from, if it was.</param>
+    public LooseTopic AddLooseTopic(
+        string name, string? why, DateTime now, string? reader, Guid? personId, int? fromReplyId = null)
     {
-        var loose = new LooseTopic(name, why, now) { Reader = reader, PersonId = personId };
+        var loose = new LooseTopic(name, why, now) { Reader = reader, PersonId = personId, FromReplyId = fromReplyId };
         LooseTopics.Add(loose);
         UpdatedAt = now;
         return loose;

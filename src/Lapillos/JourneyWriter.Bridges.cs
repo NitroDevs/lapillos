@@ -129,7 +129,9 @@ public partial class JourneyWriter
     /// is answered with that one. Asks nothing of the model.
     /// </summary>
     /// <param name="reader">Who named it.</param>
-    public async Task<LooseTopicAdded> AddLooseTopicAsync(Guid journeyId, Guid personId, string name, string? why, string? reader)
+    /// <param name="replyId">The reply it is kept from. One that isn't in a Chat of theirs in this journey isn't recorded.</param>
+    public async Task<LooseTopicAdded> AddLooseTopicAsync(
+        Guid journeyId, Guid personId, string name, string? why, string? reader, int? replyId = null)
     {
         await changing.WaitAsync();
         try
@@ -157,7 +159,9 @@ public partial class JourneyWriter
                 return new(BridgeRefusal.TrayFull);
             }
 
-            var loose = journey.AddLooseTopic(name, why, DateTime.UtcNow, reader, personId);
+            int? from = replyId is not null && await db.Chats.Where(c => c.JourneyId == journeyId && c.PersonId == personId)
+                .SelectMany(c => c.Messages).AnyAsync(m => m.Id == replyId && m.Speaker == ChatSpeaker.Model) ? replyId : null;
+            var loose = journey.AddLooseTopic(name, why, DateTime.UtcNow, reader, personId, from);
             await db.SaveChangesAsync();
             return new(null, LooseTopicView.Of(loose), Made: true);
         }
