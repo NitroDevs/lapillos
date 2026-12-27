@@ -37,6 +37,7 @@ The journeys are kept in the Docker volume `lapillos-try`, so they are still the
 | `OpenAI__ApiKey` | The OpenAI key. A secret. Other providers' keys work the same way, as in [AI providers](ai-providers.md) |
 | `TUNNEL_TOKEN` | Tunnel only. The Cloudflare Tunnel's token. A secret. Without it, `cloudflared` doesn't start |
 | `AllowedHosts` | The address people use, such as `lapillos.example.com`. A request to any other address, such as `<app>.fly.dev`, is refused. The server won't start if it is empty or `*` |
+| `CloudflareProxy__Secret` | Optional, behind Cloudflare's proxy only. A secret that a rule in Cloudflare adds to each request, so that each visitor has limits of their own, as in [Telling visitors apart](#telling-visitors-apart). At least 32 characters, with no spaces |
 | `ASPNETCORE_URLS` | Where the server listens: `http://localhost:8080` in the image, for the tunnel, and `http://+:8080` in `fly.toml`'s `[env]`, for Fly's proxy |
 | `SignIn__PublicUrl` | The address people use, such as `https://lapillos.example.com`. The server builds the setup link with it |
 | `Access__TeamDomain` | Access only. Your Cloudflare Zero Trust team domain, such as `myteam.cloudflareaccess.com` |
@@ -116,6 +117,32 @@ running machine with them. `fly secrets list` shows their names, never their val
    a new one until it is used.
 8. **Invite People** from People in the app, with the email sent. Once in, each can add a passkey, or ask for a link on
    another device.
+
+## Telling visitors apart
+
+Behind Cloudflare's proxy on Fly, every request reaches the server from Fly's proxy, so the limits on public links, sign-in
+emails and passkeys count everyone together. Cloudflare passes on each visitor's address, but anyone who connects to Fly
+directly could send a false one. With a secret that only Cloudflare adds, the server knows which to believe. Without it,
+or while the two don't match, everyone shares each limit as before, and nothing else changes.
+
+1. **Secret.** Make a long random one in a password manager: at least 32 letters and digits, with no spaces.
+2. **Rule.** In Cloudflare, on your domain, under Rules, create a Request Header Transform Rule. Have it apply when the
+   hostname equals your subdomain, such as `lapillos.example.com`, and choose Set static, the header name
+   `X-Lapillos-Proxy-Secret`, and the secret as its value. Set replaces what a visitor may have sent. Anyone who can see
+   the domain's rules in Cloudflare can read it.
+3. **Fly.** This restarts the server with it:
+
+   ```powershell
+   fly secrets set CloudflareProxy__Secret=<secret>
+   ```
+
+4. **Check it.** Open a public link, then look at `fly logs`. A line ending "visitors are told apart for the limits per client" means that it works. A warning
+   about the `X-Lapillos-Proxy-Secret` header means that a request came without the right secret: check the rule, unless
+   the request went straight to Fly. The server says each once after it starts.
+5. **Limit.** Take `PublicLinks__PerMinute` out of `fly.toml`, which was raised because everyone shared it, and deploy.
+   Each visitor may then ask 60 times a minute.
+
+To change the secret, set the new one in both places. In between, everyone shares each limit again.
 
 ## First deploy through the tunnel and Access
 

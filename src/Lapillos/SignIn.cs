@@ -712,7 +712,8 @@ public static class SignIn
     /// account. Limited per address, per client and per day for the whole app.
     /// </summary>
     private static IResult AskForLink(
-        EmailRequest request, HttpContext http, SignInSettings settings, EmailSettings email, EmailLimits limits, EmailOutbox outbox)
+        EmailRequest request, HttpContext http, SignInSettings settings, EmailSettings email, EmailLimits limits, EmailOutbox outbox,
+        ClientAddresses clients)
     {
         if (settings.Mode != SignInMode.Links)
         {
@@ -732,7 +733,7 @@ public static class SignIn
             return Problem(StatusCodes.Status400BadRequest, SignInCodes.EmailInvalid, "That isn't an email address.");
         }
 
-        var (reached, retryAfter) = limits.Ask(address, EmailServices.ClientOf(http));
+        var (reached, retryAfter) = limits.Ask(address, clients.Of(http));
         if (reached != EmailLimitReached.None)
         {
             http.Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);

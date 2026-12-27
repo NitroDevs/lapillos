@@ -33,8 +33,13 @@ client, and another for Assets' files, are never kept by shared caches (browsers
 indexed, and send no `Referer` on. With Access on, the server lets through only those paths and the web app's own files
 without a token. See [Sign-in and sharing](sign-in-and-sharing.md#public-links).
 
-The limits per client tell visitors apart only through a Cloudflare Tunnel or on the server's own port. Behind Fly's proxy
-every request comes from the proxy's address, so everyone shares each limit.
+The limits per client tell visitors apart through a Cloudflare Tunnel or on the server's own port. Behind Fly's proxy every
+request comes from the proxy's address, so everyone shares each limit, unless `CloudflareProxy:Secret` is set. A rule in
+Cloudflare then adds the same secret to each request, in `X-Lapillos-Proxy-Secret`, and the server believes the visitor's
+address in `CF-Connecting-IP` only beside it. Anyone who reaches Fly without going through Cloudflare doesn't have the secret,
+so they share a limit and can't pose as someone else. See
+[Telling visitors apart](deploying.md#telling-visitors-apart). An IPv6 visitor counts by the first 64 bits of the address,
+as they can choose the rest.
 
 ## Personal and public text
 
@@ -192,8 +197,8 @@ computer, and won't start with a plain connection to any other host. Asking for 
 or not the address has an account, and the lookup and the mail happen afterwards, so the answer can't be used to find
 out who does. Asking is limited per address, per client and per day for the whole app, so a stranger can't fill
 someone's inbox or use up the sending account. The client is `CF-Connecting-IP` only when the request reached the
-server from this computer, as `cloudflared`'s do in the container, so nobody else can set it to dodge the limit. The
-SMTP password is a secret, kept as the keys are.
+server from this computer, as `cloudflared`'s do in the container, or carries the secret that Cloudflare adds, so nobody
+else can set it to dodge the limit. The SMTP password is a secret, kept as the keys are.
 
 ## Copies of the database
 
