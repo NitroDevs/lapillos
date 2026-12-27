@@ -227,18 +227,24 @@ public partial class ConceptChat
 
         var links = new StringBuilder();
         var unlinked = new HashSet<Concept>();
-        foreach (var link in journey.CrossLinks.Where(l => shown.Contains(l.From) && shown.Contains(l.To)))
+        var told = new HashSet<CrossLink>();
+        void AddLink(CrossLink link)
         {
+            told.Add(link);
             string line = $"{link.From.Name} — {link.Label} — {link.To.Name}";
             if (used + line.Length + 1 > budget)
             {
                 unlinked.Add(link.From);
-                continue;
+                return;
             }
 
             used += line.Length + 1;
             links.Append(links.Length == 0 ? "" : "\n").Append(line);
         }
+
+        void AddLinks() => journey.CrossLinks.Where(l => !told.Contains(l) && shown.Contains(l.From) && shown.Contains(l.To)).ToList().ForEach(AddLink);
+
+        AddLinks();
 
         var waiting = new Dictionary<Concept, List<string>>();
         foreach (var (concept, depth) in order)
@@ -263,6 +269,9 @@ public partial class ConceptChat
                 waiting[concept] = names;
             }
         }
+
+        // Those of the Unexplored ones, such as the last stone of a Bridge between two Concepts.
+        AddLinks();
 
         // Kept nearest first, but written as the map branches.
         var text = new StringBuilder();
@@ -325,7 +334,7 @@ public partial class ConceptChat
                 continue;
             }
 
-            var under = journey.FindAnyOnMap(parent) is { ExploredAt: not null } found ? found : journey.Root;
+            var under = journey.FindAnyOnMap(parent) is { ExploredAt: not null } found ? found : PlaceIn(journey) ?? journey.Root;
             suggested.Add(new(name, MapLimits.Line(why, MapLimits.Why) ?? "", under.Id, under.Name));
         }
 
@@ -469,8 +478,9 @@ public sealed class SuggestionFilter
     /// <summary>Whether what comes after this text is in a fenced block, or in code within a line.</summary>
     private static bool IsCode(string before)
     {
-        string[] parts = before.Split("```");
-        return parts.Length % 2 == 0 || parts[^1][(parts[^1].LastIndexOf('\n') + 1)..].Count(c => c == '`') % 2 == 1;
+        // A letter after it is hidden too when a block is still open there. Within a line, what opened the code is left over.
+        string prose = MarkdownCode.Hide(before + "x");
+        return prose[^1] == ' ' || prose[(prose.LastIndexOf('\n') + 1)..].Contains('`');
     }
 
     /// <summary>Returns the rest, once the reply is whole.</summary>
@@ -482,7 +492,7 @@ public sealed class SuggestionFilter
 /// names too. Only whole words count, so not the C of C++ or C#, the longest name first, whatever their case; but a name of up to three letters, or in
 /// capitals alone, has to be written as it is, so that "IT" isn't found in "it".
 /// </summary>
-public sealed partial class TopicNames
+public sealed class TopicNames
 {
     private readonly Dictionary<string, Concept> byName = [];
     private readonly HashSet<string> exact = [with(StringComparer.Ordinal)];
@@ -518,8 +528,7 @@ public sealed partial class TopicNames
             return [];
         }
 
-        // Spaces in place of code keep where everything else is.
-        string prose = Plain(Code().Replace(text, m => new string(' ', m.Length)));
+        string prose = Plain(MarkdownCode.Hide(text));
         var found = new List<(string Words, Concept Concept)>();
         try
         {
@@ -544,7 +553,17 @@ public sealed partial class TopicNames
 
     /// <summary>With the straight apostrophe a name may be written with, one character for one.</summary>
     private static string Plain(string text) => text.Replace('’', '\'');
+}
 
-    [GeneratedRegex(@"```.*?(?:```|\z)|`[^`\n]*`", RegexOptions.Singleline)]
+/// <summary>Finds the code in Markdown: blocks fenced with backticks or tildes, open ones to the end, and code within lines.</summary>
+public static partial class MarkdownCode
+{
+    /// <summary>The text with spaces in place of its code, so that everything else is where it was.</summary>
+    public static string Hide(string markdown) =>
+        Code().Replace(markdown, m => string.Concat(m.Value.Select(c => c == '\n' ? '\n' : ' ')));
+
+    [GeneratedRegex(
+        @"^[ ]{0,3}(?<fence>`{3,}|~{3,})[^\n]*(?:\n.*?(?:^[ ]{0,3}\k<fence>[`~]*[ \t\r]*$|\z)|\z)|(?<!`)(?<ticks>`+)(?!`)(?:(?!\n\s*\n).)+?(?<!`)\k<ticks>(?!`)",
+        RegexOptions.Singleline | RegexOptions.Multiline)]
     private static partial Regex Code();
 }

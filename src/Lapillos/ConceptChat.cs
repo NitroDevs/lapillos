@@ -168,6 +168,17 @@ public partial class ConceptChat(
     private static Concept? AboutIn(KnowledgeJourney journey, int? conceptId) =>
         conceptId is { } id ? journey.Concepts.Find(c => c.Id == id) : journey.Root;
 
+    /// <summary>
+    /// Whether there is enough to chat about: the Concept's text, or for the whole journey any Concept's, as the Start may be
+    /// Unexplored in a journey imported from a file without its personal text.
+    /// </summary>
+    private static bool IsExplored(KnowledgeJourney journey, Concept about, int? conceptId) =>
+        (conceptId is null ? PlaceIn(journey) : about)?.ExploredAt is not null;
+
+    /// <summary>Where a topic goes when nothing fits better: the Start, or the first explored Concept while that one isn't.</summary>
+    private static Concept? PlaceIn(KnowledgeJourney journey) =>
+        journey.Root.ExploredAt is not null ? journey.Root : journey.Concepts.Where(c => c.ExploredAt is not null).MinBy(c => c.Id);
+
     private const string ChatRules = """
         You chat with a curious adult in Lapillos, an app where they explore Concepts on a map. This chat sits beside
         one Concept, for asking about it, going deeper, or wandering off wherever the reader leads.
@@ -308,9 +319,7 @@ public partial class ConceptChat(
         }
 
         var chat = (personId, journeyId, conceptId);
-        // The Start may be Unexplored in a journey imported from a file without its personal text, so any Concept will do.
-        bool isExplored = conceptId is null ? journey.Concepts.Exists(c => c.ExploredAt is not null) : concept.ExploredAt is not null;
-        if (!isExplored || IsReplying(personId, journeyId, conceptId) || !replying.TryAdd(chat, 0))
+        if (!IsExplored(journey, concept, conceptId) || IsReplying(personId, journeyId, conceptId) || !replying.TryAdd(chat, 0))
         {
             return new(true, null);
         }
@@ -563,7 +572,7 @@ public partial class ConceptChat(
         {
             var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
             if (await db.FindJourneyAsync(journeyId, personId, conceptId ?? NoText, JourneyAccess.Edit) is not { } found
-                || AboutIn(found, conceptId) is not { ExploredAt: not null } at
+                || (conceptId is null ? PlaceIn(found) : AboutIn(found, conceptId)) is not { ExploredAt: not null } at
                 || await Own(db, journeyId, personId, conceptId).SelectMany(c => c.Messages)
                     .SingleOrDefaultAsync(m => m.Id == entryId && m.Speaker == ChatSpeaker.Model, ct) is not { } reply)
             {
@@ -625,7 +634,7 @@ public partial class ConceptChat(
         {
             var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
             if (await db.FindJourneyAsync(journeyId, personId, conceptId ?? NoText, JourneyAccess.Read) is not { } found
-                || AboutIn(found, conceptId) is not { ExploredAt: not null } at
+                || AboutIn(found, conceptId) is not { } at || !IsExplored(found, at, conceptId)
                 || await Own(db, journeyId, personId, conceptId).SelectMany(c => c.Messages)
                     .SingleOrDefaultAsync(m => m.Id == entryId && m.Speaker == ChatSpeaker.Model, ct) is not { } reply)
             {

@@ -228,7 +228,7 @@ public sealed class JourneyChatTests : IAsyncDisposable
     [Fact]
     public async Task A_journey_whose_Start_is_unexplored_can_be_chatted_about_once_another_topic_is_explored()
     {
-        var (client, id, _) = await StartAsync();
+        var (client, id, root) = await StartAsync();
         string chat = $"/api/journeys/{id}/chat";
         async Task ExploreAsync(bool start, bool others)
         {
@@ -243,6 +243,28 @@ public sealed class JourneyChatTests : IAsyncDisposable
         await ExploreAsync(start: false, others: true);
         Assert.NotEmpty((await SayAsync(client, chat, "Hi")).GetProperty("text").GetString()!);
         Assert.False((await GetAsync(client, chat)).GetProperty("replying").GetBoolean());
+
+        // What a reply gives can be kept too, under an explored topic.
+        string entry = (await SayAsync(client, chat, "What would you suggest?")).GetProperty("id").GetString()!;
+        var suggested = await PostAsync(client, $"{chat}/suggestion", new { entry, name = "Magma chamber" });
+        var topic = await PostAsync(client, $"{chat}/topic", new { words = "Pele's hair", entry });
+        Assert.All([suggested, topic], made => Assert.NotEqual(root, made.GetProperty("under").GetProperty("id").GetString()));
+        var started = await PostAsync(client, $"{chat}/journey", new { words = "Pillow lava", entry });
+        Assert.Equal(root, started.GetProperty("link").GetProperty("concept").GetString());
+    }
+
+    [Fact]
+    public void A_Cross_link_to_a_topic_that_waits_is_in_the_outline()
+    {
+        var journey = KnowledgeJourney.Start("Lava", Guid.NewGuid(), Now);
+        journey.Connect(journey.Root, "", [], [new("Basalt", ""), new("Tuff", "")], Now);
+        var topics = journey.ChildrenOf(journey.Root).ToList();
+        (journey.Root.ExploredAt, topics[0].ExploredAt) = (Now, Now);
+        journey.LinkByAgent(topics[1], "is lighter than", topics[0], Now);
+
+        Assert.Equal("Tuff — is lighter than — Basalt", ConceptChat.OutlineOf(journey).Links);
+        // With room for the topics alone, it is said to be left out.
+        Assert.Single(ConceptChat.OutlineOf(journey, 60).Unlinked);
     }
 
     [Fact]
@@ -296,6 +318,9 @@ public sealed class JourneyChatTests : IAsyncDisposable
     [InlineData("IT is work.", "IT")]
     [InlineData("The Giant’s Causeway cooled.", "Giant’s Causeway")]
     [InlineData("In `basalt` code\n```mermaid\nA[Basalt]\n```", "")]
+    [InlineData("In ``a ` basalt`` code, and basalt", "basalt")]
+    [InlineData("~~~\nBasalt\n```\nIT\n~~~\nThe Big Bang", "Big Bang")]
+    [InlineData("A stray ` and basalt", "basalt")]
     [InlineData("Molten rock cools.", "Molten rock")]
     [InlineData("The Lava tube is longer than Lava.", "Lava tube, Lava")]
     public void Names_of_topics_are_found_as_whole_words_the_longest_first(string text, string found)
@@ -314,6 +339,8 @@ public sealed class JourneyChatTests : IAsyncDisposable
     [InlineData("Where 1 < 2, and <sugar> too <", "Where 1 < 2, and <sugar> too <", "")]
     [InlineData("Cut short <SUGGEST>a | b | c", "Cut short ", "a | b | c")]
     [InlineData("Write `<suggest>` so.\n<suggest>a", "Write `<suggest>` so.\n", "a")]
+    [InlineData("Write ``a ` <suggest>`` so. <suggest>a", "Write ``a ` <suggest>`` so. ", "a")]
+    [InlineData("~~~\n```\n<suggest>\n~~~\n<suggest>a", "~~~\n```\n<suggest>\n~~~\n", "a")]
     [InlineData("```html\n<suggest>\n```\nThen <suggest>a", "```html\n<suggest>\n```\nThen ", "a")]
     public void What_a_reply_suggests_is_taken_out_however_it_is_cut(string written, string passed, string taken)
     {
