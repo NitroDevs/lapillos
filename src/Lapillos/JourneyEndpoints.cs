@@ -437,6 +437,7 @@ public static class JourneyEndpoints
             Results.Json(await ConceptSearch.FindAsync(db, me.Id, q, subject, age, ct), Json));
 
         var journeys = app.MapGroup("/api/journeys");
+        journeys.MapPost("plan", JourneyPlans.PreviewAsync).LimitWriting();
 
         journeys.MapPost("", async (
             StartRequest request, JourneyWriter writer, SourceRegistry sources, SourceAccess access, CurrentPerson me, HttpContext http,

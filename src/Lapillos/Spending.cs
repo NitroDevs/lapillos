@@ -347,8 +347,8 @@ public class Spending(IServiceScopeFactory scopes, ModelPrices prices, TimeProvi
             .Select(c => new { c.At, c.Cost, c.InputTokens, c.OutputTokens }).ToListAsync(ct);
         var byMonth = recent.GroupBy(c => PersonOverview.MonthOf(c.At, zone)).ToDictionary(g => g.Key, g => new CostView(
             g.Sum(c => c.Cost ?? 0), g.Sum(c => c.InputTokens), g.Sum(c => c.OutputTokens), g.Count(), g.Count(c => c.Cost == null)));
-        // Calls with no journey and no kind, or naming a Picture, were made for no journey: Retries, checks of a provider
-        // out of credit, and Pictures named before a journey began. Other requests with no journey were in one since
+        // Retries, credit checks, plans and Pictures named before a journey began can have no journey.
+        // Other requests with no journey were in one since
         // deleted, and those in a journey the Person may no longer read are counted with them, without its name.
         var forNone = theirs.Where(c => c.JourneyId == null && (c.Kind == null || c.Kind == RequestKind.Picture));
         var unlisted = theirs.Where(c => c.JourneyId == null

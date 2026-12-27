@@ -1030,6 +1030,18 @@ In the web app:
   defaults" until the ticks change again.
 - **The web app still sends `sources`** when it starts a journey, so what is ticked is what the journey gets.
 
+## Preview a journey plan
+
+Enter a starting Concept and a Goal on the start page. Choose **Plan a journey…** to try a grouping
+or let the model suggest one. **Preview plan** makes a Model Call subject to the writing limits and
+Daily cap. Each new preview may cost money. The amount shown is for that planning call alone.
+
+The start counts as one Concept at depth zero. **Children** limits the number of direct Connections
+from each parent. Cross-links have a separate limit. Check the proposed coverage, gaps and conflicts
+before adjusting the settings. Planning uses the model alone. It can miss items in its own inventory
+and does not consult the Sources selected for writing. Closing the preview discards it and leaves
+the starting Concept and Goal in place. Explore still starts an ordinary journey.
+
 ## A journey's goal
 
 ![The start page with a goal: "Plan a trip to see one erupting safely", under Volcanoes](screenshots/start.webp)

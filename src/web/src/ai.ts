@@ -1465,6 +1465,32 @@ export interface PictureUpload {
   data: string;
 }
 
+export interface JourneyPlan {
+  map: {
+    approach: string;
+    grouping: string;
+    reason: string;
+    detail: string;
+    crossLinks: number;
+    inventory: string[];
+    concepts: { name: string; parent: string; why: string }[];
+    gaps: string[];
+  };
+  preview: {
+    depth: number;
+    width: number;
+    missing: string[];
+    conflicts: string[];
+  };
+  planningCost: number | null;
+}
+
+export const planJourney = async (
+  json: Record<string, string | number>,
+  signal: AbortSignal,
+): Promise<JourneyPlan> =>
+  (await answer("/api/journeys/plan", { method: "POST", json, signal })).json();
+
 /**
  * Starts a journey written from the Sources named, by their ids, in the order the server lists them. With a Picture,
  * the AI names the starting Concept from it, and the concept given is the reader's question about it, if any.

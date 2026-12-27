@@ -6226,3 +6226,68 @@ i.key-line.tree-cross {
   margin-left: 0.5rem;
   color: var(--link);
 }
+
+/* Plan a journey before anything joins the Library. */
+.dialog.plan-journey {
+  width: min(680px, 94vw);
+  text-align: left;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.plan-journey form {
+  width: 100%;
+  text-align: left;
+}
+.plan-journey fieldset {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+.plan-journey label {
+  display: grid;
+  gap: 5px;
+  font-size: 14px;
+}
+.plan-journey label:nth-child(-n + 2) {
+  grid-column: span 2;
+}
+.plan-journey :is(input, select) {
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid var(--edge);
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 8px;
+  font: inherit;
+}
+.plan-journey form p,
+.plan-journey li {
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+.plan-journey section {
+  border-top: 1px solid var(--rule);
+  margin-top: 20px;
+}
+.plan-journey details {
+  margin-bottom: 16px;
+}
+.plan-journey ul {
+  padding-left: 18px;
+  border-left: 1px solid var(--rule);
+  list-style: none;
+}
+.plan-journey li {
+  margin: 8px 0;
+}
+.plan-journey strong {
+  color: var(--ink);
+}
+@media (max-width: 540px) {
+  .plan-journey fieldset {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

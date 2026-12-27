@@ -31,6 +31,7 @@ import { JourneyOverviewPage } from "./Overview";
 import { choosePicture, pictureIn, type ChosenPicture } from "./picture";
 import { StillGround } from "./Ground";
 import { GoalField } from "./JourneyGoal";
+import { PlanJourney } from "./PlanJourney";
 import { TryExample } from "./TryExample";
 import { Library } from "./Library";
 import { Masthead } from "./Masthead";
@@ -405,6 +406,7 @@ function Start({
   }, []);
   const problem = pictureProblem ?? error ?? defaultsError ?? latestError;
   const goalGiven = goal?.trim() || undefined;
+  const [planning, setPlanning] = useState(false);
 
   return (
     <main className="start" data-leaving={leaving || undefined} inert={leaving}>
@@ -510,6 +512,16 @@ function Start({
               </button>
             </small>
           </div>
+        )}
+        {!picture && concept.trim() && goalGiven && (
+          <button
+            type="button"
+            className="button small give-goal"
+            disabled={opening}
+            onClick={() => setPlanning(true)}
+          >
+            Plan a journey…
+          </button>
         )}
         {offered.length > 0 && (
           <div className="use-sources">
@@ -650,6 +662,13 @@ function Start({
           )}
         </small>
       </form>
+      {planning && goalGiven && (
+        <PlanJourney
+          concept={concept.trim()}
+          goal={goalGiven}
+          onClose={() => setPlanning(false)}
+        />
+      )}
       {browsing && (
         <StartFromItem
           sourceId={browsing}
