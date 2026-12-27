@@ -133,5 +133,13 @@ test.describe("on a phone", () => {
     await expect(compact).toBeHidden();
     await expect(options).toHaveAccessibleName("Map options, with Compact on");
     await page.screenshot({ path: test.info().outputPath("phone.png") });
+
+    // On its side, where they don't all fit, they scroll.
+    await page.setViewportSize({ width: 667, height: 240 });
+    await options.click();
+    const replay = page.getByRole("button", { name: "Replay" });
+    await replay.scrollIntoViewIfNeeded();
+    expect((await replay.boundingBox())!.y).toBeGreaterThanOrEqual(0);
+    await page.screenshot({ path: test.info().outputPath("side.png") });
   });
 });

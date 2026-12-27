@@ -3431,11 +3431,18 @@ figure.picture img {
   border-radius: 50%;
   background: #8fb3e3;
 }
+/* Open, it is over the Bridge bar. */
+.toolbar:has(.map-options > [aria-expanded="true"]) {
+  z-index: 7;
+}
 .map-options > div {
   position: absolute;
   bottom: calc(100% + 8px);
   left: 0;
   display: grid;
+  overflow-y: auto;
+  /* A phone on its side is lower than all of them. */
+  max-height: calc(100dvh - 76px);
   min-width: 210px;
   padding: 7px;
   border-radius: 24px 27px 25px 28px;
