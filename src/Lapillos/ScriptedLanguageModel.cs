@@ -79,6 +79,8 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
         FailIfOutOfQuota(concept);
         string text = AsksForDiagram(input) is { } diagram
             ? diagram
+            : input.Contains("The journey began at:")
+            ? $"The scripted model chats about the whole journey, from {concept} on, whatever was said."
             : input.Contains("The reader says:")
             ? $"The scripted model chats about {concept} with this reply, whatever was said."
             : input.Contains("is being written afresh")
@@ -106,6 +108,12 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
 
                     This sentence stands in for one drawn from Wikipedia.[1] This one cites a passage that was never given.[99]
                     """;
+        }
+
+        // Where topics may be suggested, a message that has the word "suggest" gets one the map has and one it lacks.
+        if (instructions.Contains("<suggest>") && SaidIn(input).Contains("suggest", StringComparison.OrdinalIgnoreCase))
+        {
+            text += $"\n\n<suggest>\n{Topics[0]} | It waits on the map | {concept}\nMagma chamber | Where it all begins | {concept}\n</suggest>";
         }
 
         foreach (string? word in WordsAndSpaces().Matches(text).Select(m => m.Value))
@@ -322,15 +330,21 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
     /// </summary>
     private static string? AsksForDiagram(string input)
     {
-        var asked = Regex.Match(input, @"^\s*The reader (?:says:\s*<message>\s*(.*?)\s*</message>|asks: (.*?)$)",
-            RegexOptions.Multiline | RegexOptions.Singleline, TimeSpan.FromSeconds(1));
-        string said = asked.Groups[1].Value + asked.Groups[2].Value;
+        string said = SaidIn(input);
         string? drawn = said.Contains("timeline", StringComparison.OrdinalIgnoreCase)
             ? "timeline\n79 : Vesuvius\n1883 : Krakatoa"
             : said.Contains("diagram", StringComparison.OrdinalIgnoreCase)
             ? "flowchart LR\nA[Magma rises] --> B[Gas escapes]"
             : null;
         return drawn is null ? null : $"The scripted model draws this whatever was asked.\n\n```mermaid\n{drawn}\n```";
+    }
+
+    /// <summary>What the reader says now in a Chat, or asks.</summary>
+    private static string SaidIn(string input)
+    {
+        var asked = Regex.Match(input, @"^\s*The reader (?:says:\s*<message>\s*(.*?)\s*</message>|asks: (.*?)$)",
+            RegexOptions.Multiline | RegexOptions.Singleline, TimeSpan.FromSeconds(1));
+        return asked.Groups[1].Value + asked.Groups[2].Value;
     }
 
     private static string ConceptIn(string input) => ConceptLine().Match(input) is { Success: true } m
@@ -342,7 +356,7 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
             ? m.Groups[1].Value.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
             : [];
 
-    [GeneratedRegex(@"^\s*Concept: (.*)$", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^\s*(?:Concept|The journey began at): (.*)$", RegexOptions.Multiline)]
     private static partial Regex ConceptLine();
 
     [GeneratedRegex(@"\s*\S+")]

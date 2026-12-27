@@ -80,7 +80,7 @@ browser can't read, such as an iPhone's HEIC in some browsers, is refused: save 
 - Chat, beside Tell me more and More topics, opens a conversation about the open Concept on the right of the map,
   which only you see. See [Chatting about a Concept](#chatting-about-a-concept).
 - On a phone the open Concept fills the screen, with its Related Topics listed below the text. Map shows the stones
-  around it. The button at the end of the toolbar opens the rest of it: Replay, Build a bridge, Cross-links, Age and
+  around it. The button at the end of the toolbar opens the rest of it: Replay, Chat, Build a bridge, Cross-links, Age and
   Compact. It closes with each choice, shows the map if the choice changes it, and has a dot while Age or Compact is on.
 
 ### A Concept's card
@@ -570,7 +570,7 @@ page.
 | Request | What it does |
 | --- | --- |
 | `POST /api/journeys/{id}/concepts/{conceptId}/question` | Takes `documents`, the PDFs' Asset ids, beside `question`. Refused, with `code` and a `message` for the reader, before anything is written: `400` `documentsTooMany`, `404` `documentNotFound`, `422` `documentNoText` or `documentUnreadable`, `503` `documentBusy` |
-| `POST /api/journeys/{id}/concepts/{conceptId}/ownTopic`, `…/highlight` and `…/chat/topic` | Refused with `409` `documentPersonal` and a `message` for anyone but the owner, at a personal answer from a PDF or a Chat told of one |
+| `POST /api/journeys/{id}/concepts/{conceptId}/ownTopic`, `…/highlight` and `…/chat/topic`, and `/api/journeys/{id}/chat/topic` and `…/chat/suggestion` | Refused with `409` `documentPersonal` and a `message` for anyone but the owner, at a personal answer from a PDF or a Chat told of one |
 | `GET /api/journeys/{id}/assets/{assetId}/text` | Whether a PDF can be cited: `{ citable, pages, pagesRead }`, with `code` and `message` as above when it can't. `pagesRead` is fewer than `pages` for a very long one. The first time takes a second or two. For anyone who may change the journey |
 
 A Passage from a PDF has `sourceId` `documents`, the PDF's title, `heading` such as "Page 3", and its `assetId` and `page`,
@@ -839,7 +839,7 @@ may chat, including on a journey shared only to read; a public link can't.
 
 | Request | What it does |
 | --- | --- |
-| `GET /api/journeys/{id}/concepts/{conceptId}/chat` | The Person's own Chat there: `drawOnSources` and `messages`, oldest first, each with `id`, `speaker` (`reader` or `model`), `text`, `at` and, for a reply, `model` and, when it was written from Sources, the `passages` it cites. A reader's message has the `pages` it gave, by address. Empty before anything is said |
+| `GET /api/journeys/{id}/concepts/{conceptId}/chat` | The Person's own Chat there: `drawOnSources`, `replying`, true while a reply is being written, and `messages`, oldest first, each with `id`, `speaker` (`reader` or `model`), `text`, `at` and, for a reply, `model` and, when it was written from Sources, the `passages` it cites. A reader's message has the `pages` it gave, by address. Empty before anything is said |
 | `POST .../chat` with `{message}` | Says something, at most 2,000 characters, and streams the reply as NDJSON: `text` chunks, then `replied` with both messages as kept, then `done`, or `error`. `409` while a reply is being written in this Chat, or before the Concept is explored |
 | `PUT .../chat/sources` with `{on}` | Turns drawing on Sources on or off for the Person's own Chat there. `204` |
 | `POST .../chat/topic` with `{entry, words}` | Makes `words`, at most 1,000 characters, selected in the reply `entry`, a topic on the map. `200` with `topic`, the Concept, and `under`, `{id, name}` of the one it went under; `404` for no such reply of the Person's own; `502` with `message` when the AI fails or names nothing new. Needs edit access |
@@ -865,6 +865,40 @@ In the web app:
 - **Delete journey** says "2 other people have Chats in it, which go too." when they do.
 - **Costs** can show Chat replies and Topics named from a Chat apart, from the journey's `kinds`: see
   [Knowing what it costs](costs-and-limits.md#knowing-what-it-costs).
+
+### Chatting about the whole journey
+
+**Chat** in the map's toolbar opens the same panel for a conversation about the whole journey: what it covers, how its
+parts relate, what it leaves out, and where to go next. **This topic** and **Whole journey**, at the panel's top, switch
+between the two. Each Person has one Chat about each journey, as private as the others, and what is said above holds for it
+too, except:
+
+- **What the model is given:** an outline of the map, up to about 24,000 characters: each explored topic's name and
+  summary, the Cross-links, and the names of the topics that wait. When a message names explored topics, their text comes
+  too, for up to four, up to about 8,000 characters each, without their personal Sections. When the journey is too large
+  for that, a note below the reply says how many topics were left out or cut short, which one whose Cross-links didn't all
+  fit is too.
+- **Topics in a reply are links.** The first mention of each topic on the map leads to it: one explored opens, and one that
+  waits, its line broken, is shown on the map. Nothing is explored, and nothing is paid. The Chat stays open, except on a
+  phone, where it covers the map.
+- **Suggested topics:** a reply may suggest up to three, each with a reason and the explored topic it would go under. With
+  edit access, **Add to map** puts one there, unexplored, with no call to the AI. One that the map has already offers
+  **Show it** instead. Others aren't offered any.
+- **What is made from it goes with the Start:** a Diagram saved as an Asset, and a journey started from its words. A page
+  can be given and read, but not added to a topic from here.
+- **What it costs** is in the journey's total, and at no topic of its own.
+- **When it goes:** with the journey, when its Person is removed, or when they clear it.
+
+Its requests are those above, at `/api/journeys/{id}/chat` in place of `/api/journeys/{id}/concepts/{conceptId}/chat`. A
+reply also has `topics`, `{words, id}` for each topic on the map it names, `suggested`, `{name, why, under, onMap}` for each
+it suggests, `under` being `{id, name}` and `onMap` the id of the Concept with that name, if there is one, and `leftOut`.
+There is one more:
+
+| Request | What it does |
+| --- | --- |
+| `POST /api/journeys/{id}/chat/suggestion` with `{entry, name}` | Adds the topic `name`, which the reply `entry` suggests, to the map. `200` with `topic`, `under` and `isNew`, false when the map had it already; `404` for no such reply of the Person's own, or one that doesn't suggest it. Asks no AI. Needs edit access |
+
+[ADR 0032](adr/0032-a-chat-about-the-whole-journey.md) has the reasons.
 
 ## Journeys started from a Chat
 
@@ -1026,7 +1060,7 @@ was made.
 
 | Request | What it does |
 | --- | --- |
-| `POST /api/journeys/{id}/loose-topics` | `{ name, why? }` puts a topic in the tray: `201` with it, or `200` with the one of that name already there. `409` with `alreadyOnMap` and `conceptId` when a Concept of that name is explored, `409` with `trayFull` at 50, `400` with `looseTopicInvalid` for a name or reason that isn't one short line. Calls no model. |
+| `POST /api/journeys/{id}/loose-topics` | `{ name, why?, entry? }`, `entry` being the reply in the Person's own Chat it is kept from, puts a topic in the tray: `201` with it, or `200` with the one of that name already there. `409` with `alreadyOnMap` and `conceptId` when a Concept of that name is explored, `409` with `trayFull` at 50, `400` with `looseTopicInvalid` for a name or reason that isn't one short line. Calls no model. |
 | `DELETE /api/journeys/{id}/loose-topics/{looseId}` | Deletes a Loose topic in the tray: `204`. `409` with `looseTopicJoined` once it is on the map, `409` with `bridging` while a Bridge to it is being made, `403` with `ownerOnly` for anyone but its maker and the Owner. |
 | `POST /api/journeys/{id}/loose-topics/{looseId}/bridge` | `{ reach?, from?, replacing? }` asks for a Bridge, from the explored Concept `from`, or from where the model picks. Streams `step` lines (`{ text, spent }`, `spent` being what it has cost so far in US dollars), then `bridged` (`{ bridgeId, concepts, replaced, deleted, returned }`: the new Concepts, from the start to the Loose topic, already saved; with `replaced`, `deleted` holds the ids of every Concept that went with the old Bridge, and `returned` the Loose topics among them back in the tray, both empty when nothing was replaced) or `noBridge` (`{ reason }`) or `capReached` (`{ spent, more }`: it spent its cap with no Bridge, and one more try may spend up to `more`), then `done`, or `error`. With `replacing`, the Bridge that ends on this Loose topic now, Try another: the old one goes only once the new one is saved, and `replaced` names it. `409` with `looseTopicJoined` when it is on the map and nothing is replaced, `409` with `bridging` while one is being made, `409` with `alreadyOnMap` and `conceptId`, `400` with `fromInvalid` for a start that isn't explored, `409` with `bridgeCemented` to replace a cemented Bridge, `403` with `ownerOnly` to replace a Bridge that isn't the reader's to remove. |
 | `POST /api/journeys/{id}/loose-topics/{looseId}/bridge/more` | One more try, after `capReached`, with the same body: the same events, thinking harder, from where the first try got to, under `Bridge:MoreCap`. If it finds no Bridge it answers `noBridge`, never `capReached`. `409` with `noMoreTry` when nothing is kept: the first try didn't reach its cap, the one more try was used, 30 minutes went by, or someone else asked; the other refusals as for the first. |

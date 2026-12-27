@@ -39,7 +39,7 @@ public sealed record JourneyExport(
     /// Section ids, the agent that wrote a Section, the Agent Origin, and the visibility of Sections and Passages. Version
     /// 30 adds Assets, with their files and the Concepts each supports. Version 31 adds Diagram Assets, with their text and
     /// where they were found. Version 34 adds Document Assets, PDFs, with their files, and lets an
-    /// image or PDF be named by a reference to where its file is, as an agent's export does. Version 38 adds Map Assets.
+    /// image or PDF be named by a reference to where its file is, as an agent's export does. Version 39 adds Map Assets.
     /// </summary>
     public const int OldestReadable = 5;
 
@@ -156,7 +156,7 @@ public sealed record JourneyExport(
     /// <param name="Agent">The agent's token that supplied it, when an agent did.</param>
     /// <param name="Text">A Diagram's Mermaid text, which is the Diagram: it has no <paramref name="Data"/>. Not before version 31.</param>
     /// <param name="Derivation">Where an extracted Asset was found and who wrote it. Not before version 31.</param>
-    /// <param name="Map">What a Map is, whole: it has no <paramref name="Data"/>, and no link, which the server that shows it builds. Not before version 38.</param>
+    /// <param name="Map">What a Map is, whole: it has no <paramref name="Data"/>, and no link, which the server that shows it builds. Not before version 39.</param>
     public record AssetPart(
         string Id, AssetKind Kind, AssetOrigin Origin, string Title, string MediaType, int Width, int Height, DateTime AddedAt,
         IReadOnlyList<string> ConceptIds, string? Data,

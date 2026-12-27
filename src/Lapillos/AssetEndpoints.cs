@@ -119,7 +119,16 @@ public static class AssetEndpoints
 
         // Keeps a Diagram from a reply in the Person's own Chat at a Concept as an Asset linked with that Concept: 201 with a
         // new one, 200 with the one it became before. Nothing else said in the Chat goes with it.
-        journeys.MapPost("{id:guid}/concepts/{conceptId}/chat/diagram", KeepFromChatAsync)
+        journeys.MapPost("{id:guid}/concepts/{conceptId}/chat/diagram", (
+            Guid id, string conceptId, ChatDiagramRequest? request, JourneyWriter writer, CurrentPerson me, CancellationToken ct) =>
+            KeepFromChatAsync(id, JourneyEndpoints.IdOf(conceptId), request, writer, me, ct))
+            .RequireJourney(JourneyAccess.Edit)
+            .WithMetadata(new RequestSizeLimitAttribute(AssetLimits.MaxDiagramRequestBytes));
+
+        // The same from their Chat about the whole journey, linked with its Start.
+        journeys.MapPost("{id:guid}/chat/diagram", (
+            Guid id, ChatDiagramRequest? request, JourneyWriter writer, CurrentPerson me, CancellationToken ct) =>
+            KeepFromChatAsync(id, null, request, writer, me, ct))
             .RequireJourney(JourneyAccess.Edit)
             .WithMetadata(new RequestSizeLimitAttribute(AssetLimits.MaxDiagramRequestBytes));
 
@@ -324,7 +333,7 @@ public static class AssetEndpoints
     }
 
     private static async Task<IResult> KeepFromChatAsync(
-        Guid id, string conceptId, ChatDiagramRequest? request, JourneyWriter writer, CurrentPerson me, CancellationToken ct)
+        Guid id, int? conceptId, ChatDiagramRequest? request, JourneyWriter writer, CurrentPerson me, CancellationToken ct)
     {
         if (request is not { Entry: ['m', .. var number], At: { } at and >= 0, Text: { Length: > 0 and <= AssetLimits.MaxDiagramText } text }
             || !int.TryParse(number, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int entry))
@@ -339,7 +348,7 @@ public static class AssetEndpoints
         }
 
         return Answer(id, await writer.KeepChatDiagramAsync(
-                id, me.Id, me.ReaderName, JourneyEndpoints.IdOf(conceptId), entry, at, text, title, ct),
+                id, me.Id, me.ReaderName, conceptId, entry, at, text, title, ct),
             "The reply has no completed Mermaid Diagram there with that text. Open the Chat again and choose the Diagram again.",
             SignIn.Problem(StatusCodes.Status404NotFound, AssetCodes.ReplyNotFound, "That reply isn't in your Chat here now."));
     }

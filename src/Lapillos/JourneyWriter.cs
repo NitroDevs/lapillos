@@ -455,6 +455,33 @@ public partial class JourneyWriter(
         return topic is null ? null : View.Of(topic);
     }
 
+    /// <summary>
+    /// Puts a topic from the Person's Chat about the whole journey on the map, under an explored Concept, or leads to the one
+    /// the map has by that name, waiting ones included, and then changes nothing. Null when that Concept is gone, or not
+    /// explored.
+    /// </summary>
+    /// <param name="reader">Who chatted, named on the topic if it is new.</param>
+    public async Task<ChatTopicView?> AddSuggestedTopicAsync(
+        Guid journeyId, Guid personId, int underId, RelatedTopic named, string? reader)
+    {
+        ChatTopicView? made = null;
+        Concept? topic = null;
+        KnowledgeJourney? map = null;
+        await ChangeAsync(journeyId, personId, underId, (journey, under) =>
+        {
+            if (journey.FindAnyOnMap(named.Name) is { } there)
+            {
+                made = ChatTopicView.Of(there, journey, isNew: false);
+            }
+            else if (under.Status != ExplorationStatus.Unexplored)
+            {
+                (map, topic) = (journey, journey.MakeTopic(under, named, DateTime.UtcNow, reader, personId));
+            }
+        });
+        // A new one has its id only once it is saved.
+        return topic is null ? made : ChatTopicView.Of(topic, map!, isNew: true);
+    }
+
     /// <param name="question">What the reader asks, for <see cref="RequestKind.Question"/>.</param>
     /// <param name="section">
     /// The position of the Section to name, for <see cref="RequestKind.OwnTopic"/>, or that holds the highlight.
