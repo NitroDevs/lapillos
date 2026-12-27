@@ -19,6 +19,8 @@ export function TryExample({ onOpen }: Props) {
       onOpen((await openExample()).id);
     } catch (error) {
       setError(messageOf(error));
+    } finally {
+      // Also when it was made: opening it is another request, and may fail with this still on the page.
       setOpening(false);
     }
   };

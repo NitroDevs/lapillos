@@ -12,6 +12,6 @@ Keep a PDF with a journey, then choose **Answer from a PDF** beside the question
 
 The AI is given the start of each PDF and the parts that share most words with your question, not the whole file. It is told to say when they don't answer it.
 
-**Personal at first.** The answer is yours alone until you make it public. Even then, its citations don't show others the document's title, page or words.
+**Personal at first.** A public link leaves the answer out until the journey's owner makes it public. Even then, its citations there don't show the document's title, page or words. Anyone you share the journey with in the app can read all of it from the start: the answer, and the title, page and words it cites.
 
 A scan with no text in it can't be read this way. Lapillos says so before anything is spent.
