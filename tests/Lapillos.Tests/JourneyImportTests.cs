@@ -281,8 +281,8 @@ public sealed class JourneyImportTests : IDisposable
     }
 
     [Theory]
-    [InlineData(37, "exported by a newer version of Lapillos, in a file of version 37. This version of Lapillos reads journey files of version 5 to 36, so update it first.")]
-    [InlineData(4, "exported by an older version of Lapillos, in a file of version 4. This version of Lapillos reads journey files of version 5 to 36.")]
+    [InlineData(38, "exported by a newer version of Lapillos, in a file of version 38. This version of Lapillos reads journey files of version 5 to 37, so update it first.")]
+    [InlineData(4, "exported by an older version of Lapillos, in a file of version 4. This version of Lapillos reads journey files of version 5 to 37.")]
     public void A_version_this_build_cant_read_says_which_it_can(int version, string message)
     {
         var refused = Assert.Throws<ImportException>(() =>
@@ -347,6 +347,38 @@ public sealed class JourneyImportTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Contains("newer version of Lapillos", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("message").GetString());
         Assert.Equal(0, (await app.Client.GetFromJsonAsync<JsonElement>("/api/journeys")).GetProperty("total").GetInt32());
+    }
+
+    [Theory]
+    [InlineData("Lava at https://example.com")]
+    [InlineData("www.example.com")]
+    [InlineData("example.com/lava")]
+    [InlineData("   ")]
+    public async Task A_journey_doesnt_start_with_a_name_an_import_would_refuse(string name)
+    {
+        await using var app = await RunningApp.StartAsync();
+
+        var response = await app.Client.PostAsJsonAsync("/api/journeys", new { concept = name });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("startNameInvalid", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        Assert.Equal(0, (await app.Client.GetFromJsonAsync<JsonElement>("/api/journeys")).GetProperty("total").GetInt32());
+    }
+
+    [Theory]
+    [InlineData("Node.js", "Node.js")]
+    [InlineData("  TCP/IP\n in  short ", "TCP/IP in short")]
+    public async Task A_journeys_name_comes_back_from_its_own_export(string typed, string name)
+    {
+        await using var app = await RunningApp.StartAsync();
+        var started = await (await app.Client.PostAsJsonAsync("/api/journeys", new { concept = typed })).Content.ReadFromJsonAsync<JsonElement>();
+        byte[] file = await app.Client.GetByteArrayAsync($"/api/journeys/{started.GetProperty("id").GetString()}/export");
+
+        var imported = await app.Client.PostAsync("/api/journeys/import", Json(file));
+
+        Assert.Equal(HttpStatusCode.OK, imported.StatusCode);
+        var concepts = (await imported.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("concepts");
+        Assert.Equal(name, concepts[0].GetProperty("name").GetString());
     }
 
     [Fact]

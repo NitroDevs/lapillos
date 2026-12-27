@@ -587,6 +587,15 @@ test("a reader can save, revisit and unlink a Diagram without changing the Secti
     publicAssets.getByRole("button", { name: "Delete…" }),
   ).toHaveCount(0);
   await visitor.close();
+  // Hiding the Section leaves the public Diagram kept from it, and says so.
+  await close.click();
+  await page.getByRole("button", { name: "Make personal" }).click();
+  const hidden = page.getByText("keeps its own setting");
+  await expect(hidden).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("hidden.png") });
+  await page.getByRole("button", { name: "Make public" }).click();
+  await expect(hidden).toHaveCount(0);
+  await page.getByRole("tab", { name: /^Assets/ }).click();
   await assets.getByRole("button", { name: `Unlink ${name}` }).click();
   await expect(assets).toContainText("No links yet");
   await close.click();

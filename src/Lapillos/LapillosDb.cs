@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
@@ -7,6 +8,32 @@ namespace Lapillos;
 
 public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(options)
 {
+    /// <summary>
+    /// Runs queries that all read the database as it is at the first of them, so that a change saved meanwhile can't show in
+    /// one and not another. It only reads, and keeps no writer waiting.
+    /// </summary>
+    public async Task<T> ReadTogetherAsync<T>(Func<Task<T>> read, CancellationToken ct)
+    {
+        await Database.OpenConnectionAsync(ct);
+        try
+        {
+            await using var snapshot = ((SqliteConnection)Database.GetDbConnection()).BeginTransaction(deferred: true);
+            await Database.UseTransactionAsync(snapshot, ct);
+            try
+            {
+                return await read();
+            }
+            finally
+            {
+                await Database.UseTransactionAsync(null, CancellationToken.None);
+            }
+        }
+        finally
+        {
+            await Database.CloseConnectionAsync();
+        }
+    }
+
     public DbSet<KnowledgeJourney> Journeys => Set<KnowledgeJourney>();
 
     public DbSet<ModelCall> ModelCalls => Set<ModelCall>();

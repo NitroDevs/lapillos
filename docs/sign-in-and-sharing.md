@@ -68,8 +68,9 @@ What the routes do that the tables below leave open, for the web app:
   link deletes that Person's older unused emailed links. A removed Person gets nothing. It is 409 `notInThisMode` outside
   Links mode, or when email isn't set up, saying to ask an admin; 400 `emailInvalid` for an address that isn't one; and
   429 `tooManyEmails` with `Retry-After` for each of the three limits in [Email](#email). The client is
-  `CF-Connecting-IP` only when the request came from this computer, as cloudflared's do in the container; otherwise
-  the connection's address, so nobody can pick their own.
+  `CF-Connecting-IP` only when the request came from this computer, as cloudflared's do in the container, or with
+  [the secret Cloudflare adds](deploying.md#telling-visitors-apart); otherwise the connection's address, so nobody can
+  pick their own.
 - `POST /api/admin/people/{id}/sign-out` is 204, and signs the admin out too if it is them.
 - `DELETE /api/admin/people/{id}` is 204, also for one already removed, and 409 `lastAdmin` for the last admin. It ends
   their sessions and unused sign-in links. Their journeys stay, and invites they made stay open.
@@ -92,7 +93,7 @@ What the routes do, for the web app:
   every call the signed-in Person asked for, in any journey, and the checks of a provider out of credit they asked
   for. Anyone signed in, in every mode.
 - `GET /api/admin/costs` answers what `GET /api/costs` did, `{ total, thisMonth, models }`, and `people`: `{ id, name,
-  removed, total, thisMonth }` for each Person who has asked for anything, removed People included, the dearest this
+  removed, total, thisMonth }` for each Person who has asked for anything, removed People included, the most expensive this
   month first. Admins only.
 - `GET /api/admin/people` gives each Person `costThisMonth`, a cost as above, all zero for someone who hasn't asked for
   anything this month.
@@ -561,7 +562,7 @@ sent in the background, so the answer says nothing about who has an account. Lim
 - 3 links per address in 15 minutes;
 - 10 requests per client in an hour, by `CF-Connecting-IP` when the request came through the tunnel, otherwise the
   connection's address. Behind Cloudflare's proxy on Fly, every connection comes from Fly's proxy, so this counts
-  everyone together;
+  everyone together until [Cloudflare adds a secret](deploying.md#telling-visitors-apart);
 - 100 emails a day for the whole app, so a flood can't hurt the sending account, set by `Email:PerDay`. Invites count
   too. Over it, an invite is still made, with `notSent` `tooManyEmails`.
 

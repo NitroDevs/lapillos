@@ -9,7 +9,7 @@ namespace Lapillos;
 /// <param name="CachedInput">For input the provider kept from an earlier call. Charged as other input when not set.</param>
 public record ModelPrice(decimal Input, decimal Output, decimal? CachedInput = null)
 {
-    /// <summary>An estimate: the provider's own bill is what counts.</summary>
+    /// <summary>What the tokens cost, an estimate: the provider's own bill is what counts.</summary>
     public decimal CostOf(ModelUsage used) =>
         (((used.InputTokens - used.CachedInputTokens) * Input) + (used.CachedInputTokens * (CachedInput ?? Input))
             + (used.OutputTokens * Output)) / 1_000_000m;
@@ -19,16 +19,19 @@ public record ModelPrice(decimal Input, decimal Output, decimal? CachedInput = n
 /// What each model costs, from the settings. <c>Prices:{model}</c> gives a model's price by its name, as the provider
 /// names it, with <c>Changes:{yyyy-MM-dd}</c> for a price that changes on a known day. <c>{Provider}:Prices</c>, such
 /// as <c>Gemini:Prices:Input</c>, gives the price of whatever model that provider writes with, and comes first: it
-/// can be set as an environment variable, which a model's name can't always be part of.
+/// can be set as an environment variable, which a model's name can't always be part of. <c>WebSearchPrices:{Provider}</c>
+/// gives a provider's fee for a thousand of its web searches, which it charges beside the tokens.
 /// </summary>
 public class ModelPrices
 {
     private readonly Dictionary<string, List<(DateTime From, ModelPrice Price)>> _byModel;
     private readonly Dictionary<string, ModelPrice> _byProvider;
+    private readonly Dictionary<string, decimal> _webSearches;
 
     private ModelPrices(
-        Dictionary<string, List<(DateTime, ModelPrice)>> byModel, Dictionary<string, ModelPrice> byProvider) =>
-        (_byModel, _byProvider) = (byModel, byProvider);
+        Dictionary<string, List<(DateTime, ModelPrice)>> byModel, Dictionary<string, ModelPrice> byProvider,
+        Dictionary<string, decimal> webSearches) =>
+        (_byModel, _byProvider, _webSearches) = (byModel, byProvider, webSearches);
 
     /// <summary>Throws <see cref="SettingsException"/>, naming every price to fix, when any can't be read.</summary>
     public static ModelPrices Read(IConfiguration config)
@@ -70,12 +73,21 @@ public class ModelPrices
             }
         }
 
+        var webSearches = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        foreach (var fee in config.GetSection("WebSearchPrices").GetChildren())
+        {
+            if (AmountIn(fee, "a thousand web searches, such as 10", problems) is { } amount)
+            {
+                webSearches[fee.Key] = amount;
+            }
+        }
+
         if (problems.Count > 0)
         {
             throw new SettingsException(problems);
         }
 
-        return new(byModel, byProvider);
+        return new(byModel, byProvider, webSearches);
     }
 
     /// <summary>The price at the time of a call, or nothing when none is set for the model.</summary>
@@ -83,25 +95,18 @@ public class ModelPrices
         _byProvider.GetValueOrDefault(provider)
         ?? _byModel.GetValueOrDefault(model)?.LastOrDefault(p => p.From <= at).Price;
 
+    /// <summary>
+    /// What a call cost by the prices at the time, the provider's fee for its web searches included, or nothing when no
+    /// price is set for the model. A fee that isn't set counts as nothing.
+    /// </summary>
+    public decimal? CostOf(ModelUsage used, DateTime at) =>
+        For(used.Provider, used.Model, at)?.CostOf(used)
+        + (used.WebSearches * _webSearches.GetValueOrDefault(used.Provider) / 1_000m);
+
     /// <summary>A price given as Input and Output, and CachedInput if it is cheaper. Nothing when none of it is set.</summary>
     private static ModelPrice? PriceIn(IConfigurationSection section, List<string> problems)
     {
-        decimal? Read(string name)
-        {
-            string? value = section[name];
-            if (string.IsNullOrWhiteSpace(value))
-            {
-                return null;
-            }
-
-            if (decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal number) && number >= 0)
-            {
-                return number;
-            }
-
-            problems.Add($"{section.Path}:{name} is \"{value}\". Set it to the price in US dollars for a million tokens, such as 0.75.");
-            return null;
-        }
+        decimal? Read(string name) => AmountIn(section.GetSection(name), "a million tokens, such as 0.75", problems);
 
         var (input, output, cached) = (Read("Input"), Read("Output"), Read("CachedInput"));
         if (input is null && output is null && cached is null)
@@ -115,6 +120,24 @@ public class ModelPrices
             return null;
         }
         return new(input.Value, output.Value, cached);
+    }
+
+    /// <summary>An amount in US dollars, 0 or more, or nothing when it isn't set. Anything else is a problem.</summary>
+    /// <param name="per">What the amount is for, with an example, to say how to fix it.</param>
+    private static decimal? AmountIn(IConfigurationSection setting, string per, List<string> problems)
+    {
+        if (string.IsNullOrWhiteSpace(setting.Value))
+        {
+            return null;
+        }
+
+        if (decimal.TryParse(setting.Value, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal number) && number >= 0)
+        {
+            return number;
+        }
+
+        problems.Add($"{setting.Path} is \"{setting.Value}\". Set it to the price in US dollars for {per}.");
+        return null;
     }
 }
 
@@ -201,12 +224,13 @@ public class Spending(IServiceScopeFactory scopes, ModelPrices prices, TimeProvi
     /// <summary>Records calls made for a reader's request at a Concept, or for a Retry when it names none.</summary>
     /// <param name="personId">The Person who asked.</param>
     public async Task RecordAsync(
-        IEnumerable<ModelUsage> calls, Guid? personId, Guid? journeyId = null, int? conceptId = null, RequestKind? kind = null)
+        IEnumerable<ModelUsage> calls, Guid? personId, Guid? journeyId = null, int? conceptId = null, RequestKind? kind = null,
+        Func<int, int?>? mergedInto = null)
     {
         var at = time.GetUtcNow().UtcDateTime;
         List<ModelCall> rows = [.. calls.Select(u => new ModelCall(
             at, u.Provider, u.Model, u.InputTokens, u.CachedInputTokens, u.OutputTokens, u.ReasoningTokens,
-            prices.For(u.Provider, u.Model, at)?.CostOf(u))
+            prices.CostOf(u, at))
         {
             Kind = kind, JourneyId = journeyId, ConceptId = conceptId, PersonId = personId,
         })];
@@ -218,6 +242,11 @@ public class Spending(IServiceScopeFactory scopes, ModelPrices prices, TimeProvi
         try
         {
             await SaveAsync(rows);
+        }
+        catch (DbUpdateException) when (conceptId is { } gone && mergedInto?.Invoke(gone) is { } into)
+        {
+            // It was merged away as this was saved. Each merge leads on to a Concept that is still there or was merged in turn.
+            await RecordAsync(calls, personId, journeyId, into, kind, mergedInto);
         }
         catch (DbUpdateException)
         {
@@ -242,7 +271,7 @@ public class Spending(IServiceScopeFactory scopes, ModelPrices prices, TimeProvi
     public decimal CostOf(IEnumerable<ModelUsage> calls)
     {
         var at = time.GetUtcNow().UtcDateTime;
-        return calls.Sum(u => prices.For(u.Provider, u.Model, at)?.CostOf(u) ?? 0m);
+        return calls.Sum(u => prices.CostOf(u, at) ?? 0m);
     }
 
     /// <summary>The price set now for a provider's model, or nothing when none is.</summary>

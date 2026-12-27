@@ -111,12 +111,17 @@ public record JourneyView(
 /// <param name="HopLabel">On a Bridge, what makes "its parent, this label, it" a sentence.</param>
 /// <param name="LooseTopicId">The Loose topic it is, at the end of its Bridge.</param>
 /// <param name="Pages">Web pages readers added to it. Empty when it has none, and always on a public link.</param>
+/// <param name="MergedNames">The names of Concepts merged into it, a topic by one of which leads to it. Empty when there are none.</param>
 public record ConceptView(
     string Id, string Name, string Why, string? ParentId, ConceptOrigin Origin, int Side, int Tone, ExplorationStatus Status, string Summary, bool Opened, bool Writing,
     DateTime? ExploredAt, string? Reader = null, ConceptAnchor? Anchor = null, Guid? ReaderId = null,
     IReadOnlyList<string>? OtherNames = null, Guid? BridgeId = null, string? HopLabel = null, Guid? LooseTopicId = null,
-    IReadOnlyList<LinkedPageView>? Pages = null);
+    IReadOnlyList<LinkedPageView>? Pages = null, IReadOnlyList<string>? MergedNames = null);
 public record CrossLinkView(string Id, string From, string To, string Label);
+/// <summary>Whether each of a journey's exports is larger than an import takes.</summary>
+/// <param name="Journey">The reader's own export.</param>
+/// <param name="Repository">The one for a repository.</param>
+public record ExportsTooLarge(bool Journey, bool Repository);
 /// <param name="Topic">The Concept it was made into, if it was.</param>
 /// <param name="Model">The model that wrote it, as its provider names it.</param>
 /// <param name="Provider">The provider that wrote it, where it was recorded.</param>
@@ -211,7 +216,8 @@ public record WrittenEvent(
 public record ConnectedEvent(
     string Summary, IReadOnlyList<ConceptView> Concepts, IReadOnlyList<CrossLinkView> CrossLinks) : JourneyEvent;
 /// <summary>The Related Topic was removed, because this Concept already has its name.</summary>
-public record AlreadyOnMapEvent(string ConceptId, CrossLinkView? CrossLink) : JourneyEvent;
+/// <param name="Stays">It wasn't removed: it is on a Bridge, or something grew from it.</param>
+public record AlreadyOnMapEvent(string ConceptId, CrossLinkView? CrossLink, bool Stays = false) : JourneyEvent;
 /// <summary>
 /// The Section at this position is being written afresh: the text that follows, until it is <see cref="RewrittenEvent"/>,
 /// is its new text.
@@ -313,7 +319,8 @@ public static class View
     public static ConceptView Of(Concept c) => new(
         Id(c), c.Name, c.Why, c.Parent is null ? null : Id(c.Parent), c.Origin, c.Side, c.Tone, c.Status, c.Summary, c.OpenedAt is not null, c.IsWriting,
         c.ExploredAt, c.Reader, c.Anchor, c.ReaderId, c.OtherNames.Count == 0 ? null : c.OtherNames, c.BridgeId, c.HopLabel,
-        c.LooseTopicId, c.Pages.Count == 0 ? null : [.. c.Pages.Select(LinkedPageView.Of)]);
+        c.LooseTopicId, c.Pages.Count == 0 ? null : [.. c.Pages.Select(LinkedPageView.Of)],
+        c.MergedNames.Count == 0 ? null : c.MergedNames);
 
     public static CrossLinkView Of(CrossLink l) => new($"l{l.Id}", Id(l.From), Id(l.To), l.Label);
 
@@ -388,6 +395,9 @@ public static class JourneyEndpoints
             "The topic you're keeping isn't explored yet, and another one that is has its name. Merge into that one instead."),
         MergeRefusal.OnBridge => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.MergeOnBridge,
             "One of these topics is part of a Bridge, which this would cut. Try merging them the other way round."),
+        MergeRefusal.LeavesItem => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.MergeLeavesItem,
+            "The topic you're keeping is written from a source item that a topic between these two is tied to, and this would "
+            + "cut it off from that. Try keeping the other one."),
         MergeRefusal.BridgeBetween => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.MergeBridgeBetween,
             "An unexplored Bridge joins these topics. Remove it first."),
         MergeRefusal.Busy => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.ConceptBusy,
@@ -398,6 +408,8 @@ public static class JourneyEndpoints
             "A section of the topic that would go is too long to be headed by its name."),
         MergeRefusal.TooManyPages => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.MergeTooMuch,
             $"Together these topics have more than {LinkedPage.Most} pages, the most one may have. Remove some first."),
+        MergeRefusal.TooManyNames => SignIn.Problem(StatusCodes.Status409Conflict, JourneyAccessCodes.MergeTooMuch,
+            $"More than {MapLimits.MergedNames} topics would have been merged into this one, the most it may remember."),
         _ => Results.NotFound(),
     };
 
@@ -414,6 +426,9 @@ public static class JourneyEndpoints
 
     internal static IResult GoalInvalid() => SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.GoalInvalid,
         $"Give the goal as one line of at most {MapLimits.Goal} characters, with no web address.");
+
+    internal static IResult StartNameInvalid() => SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.StartNameInvalid,
+        $"Give the name a journey starts with as one line of at most {MapLimits.StartName} characters, with no web address.");
 
     public static void MapJourneys(this IEndpointRouteBuilder app)
     {
@@ -476,20 +491,21 @@ public static class JourneyEndpoints
 
                 if (string.IsNullOrWhiteSpace(name))
                 {
-                    name = MapLimits.Line(item.Name, MapLimits.StartName);
+                    name = item.Name;
                 }
 
                 chosen = [source.Manifest.Id, .. chosen.Where(id => id != source.Manifest.Id)];
             }
-            if (string.IsNullOrWhiteSpace(name) || name.Length > 200)
+            // As an import requires, so that what is exported can come back.
+            if (MapLimits.Line(name, MapLimits.StartName) is not { Length: > 0 } line)
             {
-                return Results.BadRequest();
+                return StartNameInvalid();
             }
 
             string? reader = me.ReaderName;
             var began = new JourneyBeginning(
                 StartWay.Home, request.Picture is not null ? HomeStart.Picture : request.Anchor is not null ? HomeStart.Item : HomeStart.Name);
-            var journey = await writer.StartAsync(name, me.Id, chosen, reader, request.Anchor, goal, began);
+            var journey = await writer.StartAsync(line, me.Id, chosen, reader, request.Anchor, goal, began);
             // What naming it cost goes with the starting Concept.
             await spending.RecordAsync(used, me.Id, journey.Id, journey.Root.Id, RequestKind.Picture);
             return Results.Json(View.Of(journey, me, new OwnerView(me.Id, me.Name)), Json);
@@ -596,6 +612,33 @@ public static class JourneyEndpoints
             return Results.Stream(to => export.WriteAsync(to, ct), "application/json", repository
                 ? JourneyExport.RepositoryFileName(export.Journey.Name)
                 : JourneyExport.FileName(export.Journey.Name, export.ExportedAt));
+        }).RequireJourney(JourneyAccess.Read);
+
+        // Whether the reader's exports would be larger than an import takes, for the app to say before the download. Each is
+        // measured by writing it, as text and sources count as much as files. The one for a repository holds less than the
+        // reader's own, so it is measured only when that is too large.
+        journeys.MapGet("{id:guid}/export/tooLarge", async (
+            Guid id, LapillosDb db, AssetStore assets, CurrentPerson me, HttpContext http, CancellationToken ct) =>
+        {
+            async Task<bool?> TooLargeAsync(bool repository)
+            {
+                // Read afresh, or the second export would get the first one's journey, with its Assets in it already.
+                db.ChangeTracker.Clear();
+                using var export = await JourneyExport.FindAsync(
+                    db, id, me.Id, DateTime.UtcNow, ct, !repository && JourneyAccessRules.Found(http) == JourneyAccess.Owner, repository, assets);
+                if (export is null)
+                {
+                    return null;
+                }
+
+                await using var size = new CountingStream();
+                await export.WriteAsync(size, ct);
+                return size.Written > JourneyImport.MaxBytes;
+            }
+
+            return await TooLargeAsync(repository: false) is not { } whole
+                ? Results.NotFound()
+                : Results.Json(new ExportsTooLarge(whole, whole && await TooLargeAsync(repository: true) == true), Json);
         }).RequireJourney(JourneyAccess.Read);
 
         // Marks a Section of a Concept's text personal, so that a public link leaves it out, or public again.

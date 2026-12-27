@@ -17,6 +17,13 @@ const textOf = (node: Node): string =>
 
 const lines = (text: string) => text.split(/\r\n|\r|\n/);
 
+/**
+ * Whether some Markdown may hold a Mermaid fence, for where it isn't parsed: of backticks or tildes, in a list or a quote
+ * too. It takes an unclosed one for one as well.
+ */
+export const mayHoldMermaid = (markdown: string) =>
+  /^[ \t>*+\-\d.)]*(?:`{3,}|~{3,})[ \t]*mermaid(?=\s|$)/m.test(markdown);
+
 /** The text of a `pre` that is a closed Mermaid fence in `markdown`, or null for anything else. */
 export function completedMermaid(markdown: string, pre: Node): string | null {
   const code = pre.children?.find((c) => c.tagName === "code");

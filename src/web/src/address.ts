@@ -3,6 +3,14 @@
 export const addressOf = (journeyId: string, conceptId?: string) =>
   `/journeys/${journeyId}${conceptId ? `?concept=${encodeURIComponent(conceptId)}` : ""}`;
 
+/** The address of a journey's overview. */
+export const overviewAddressOf = (journeyId: string) =>
+  `/journeys/${journeyId}/overview`;
+
+/** The journey whose overview an address names, or null. */
+export const overviewIn = (where: { pathname: string }) =>
+  /^\/journeys\/([\w-]+)\/overview$/.exec(where.pathname)?.[1] ?? null;
+
 /** Follows a link within the app, unless it is being opened in a new tab or window. */
 export function follow(e: React.MouseEvent, open: () => void) {
   if (e.ctrlKey || e.metaKey || e.shiftKey) return;

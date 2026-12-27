@@ -11,6 +11,25 @@ public sealed class DiagramSvgTests
         new XElement(Svg + "path", new XAttribute("fill", "none"), new XAttribute("stroke", "#252b29")));
 
     [Fact]
+    public async Task A_drawing_is_kept_to_show_again_and_the_oldest_goes_first()
+    {
+        const string text = "flowchart LR\nKept --> Shown";
+        Diagrams.Keep(text, "<svg/>");
+        // The same text by other line ends is the same Diagram.
+        var shown = Assert.IsType<Microsoft.AspNetCore.Http.HttpResults.JsonHttpResult<string>>(
+            await Diagrams.PreviewAsync(new(text.ReplaceLineEndings("\r\n")), default));
+        Assert.Equal("<svg/>", shown.Value);
+
+        for (int i = 0; i < Diagrams.MostKept; i++)
+        {
+            Diagrams.Keep($"one more {i}", "<svg/>");
+        }
+
+        Assert.False(Diagrams.IsKept(text));
+        Assert.True(Diagrams.IsKept($"one more {Diagrams.MostKept - 1}"));
+    }
+
+    [Fact]
     public void Accepts_a_drawing_at_the_size_limit() => Assert.True(Diagrams.IsSupportedSvg(Drawing()));
 
     [Theory]

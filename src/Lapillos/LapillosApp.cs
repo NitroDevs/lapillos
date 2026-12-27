@@ -56,6 +56,7 @@ public static class LapillosApp
         builder.Services.AddWritingLimit(builder.Configuration);
         builder.Services.AddCloudflareAccess(access);
         builder.Services.AddSignIn(signIn);
+        builder.Services.AddSingleton<ClientAddresses>();
         builder.Services.AddEmail(email);
         builder.Services.AddPublicLinks(publicLinks);
         builder.Services.AddPasskeys(signIn);

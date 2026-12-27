@@ -200,6 +200,34 @@ public sealed class ChatTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Words_that_are_a_merged_name_lead_to_the_kept_one_whatever_its_own_name_leads_to()
+    {
+        app = await RunningApp.StartAsync();
+        var client = app.Client;
+        var (id, root) = await StartAndExploreAsync(client, "Lava");
+        string chat = $"/api/journeys/{id}/concepts/{root}/chat";
+        var replied = (await SayAsync(client, chat, "What else?")).Single(e => e.GetProperty("type").GetString() == "replied");
+        string entry = replied.GetProperty("reply").GetProperty("id").GetString()!;
+        int kept;
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            // As in a journey imported without its personal text: it has no text, and an explored one has its name.
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            var topic = await db.Set<Concept>().FirstAsync(c => c.ExploredAt == null);
+            topic.Revise("Lava", null, null);
+            topic.MergedNames.Add("Molten rock");
+            await db.SaveChangesAsync();
+            kept = topic.Id;
+        }
+
+        var response = await client.PostAsJsonAsync($"{chat}/topic", new { words = "molten rock", entry });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var made = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal($"c{kept}", made.GetProperty("topic").GetProperty("id").GetString());
+    }
+
+    [Fact]
     public async Task Words_in_a_reply_start_a_journey_of_their_own_written_in_the_background_and_linked_both_ways()
     {
         app = await RunningApp.StartAsync();

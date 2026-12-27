@@ -156,7 +156,7 @@ the first admin.
 
 **Merge**:
 Bringing two Concepts that are the same topic under two names together, for good. The owner chooses which is kept: it takes
-in the other's text, links and all that is kept there, and the other's name becomes another name of it. **Tie together** then
+in the other's text, links and all that is kept there, and the other's name becomes another name of it, by which the map knows it. **Tie together** then
 adds, if the reader asks, a Section on how it bears on the Concepts that merging joined it to.
 _Avoid_: Combine, deduplicate
 

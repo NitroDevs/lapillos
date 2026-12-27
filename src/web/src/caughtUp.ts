@@ -33,6 +33,7 @@ const placeIn = (c: ConceptView) => ({
   reader: c.reader ?? null,
   readerId: c.readerId ?? null,
   otherNames: c.otherNames ?? null,
+  mergedNames: c.mergedNames ?? null,
   bridgeId: c.bridgeId ?? null,
   hopLabel: c.hopLabel ?? null,
   looseTopicId: c.looseTopicId ?? null,

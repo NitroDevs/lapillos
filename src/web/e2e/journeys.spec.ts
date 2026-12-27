@@ -481,10 +481,10 @@ test("highlighted words become a topic, and Escape lets go of them", async ({
     "fixed list",
   ]);
   await page.screenshot({ path: test.info().outputPath("marked.png") });
-  // Pressing on marked words can still select them.
-  const marked = (await card(page)
-    .getByRole("link", { name: "fixed list" })
-    .boundingBox())!;
+  // Pressing on marked words can still select them. A wide name can wrap the text so that they start below what shows.
+  const link = card(page).getByRole("link", { name: "fixed list" });
+  await link.evaluate((e) => e.scrollIntoView({ block: "center" }));
+  const marked = (await link.boundingBox())!;
   await page.mouse.move(marked.x + 2, marked.y + marked.height / 2);
   await page.mouse.down();
   await page.mouse.move(
@@ -579,7 +579,7 @@ test("the library narrows by subject, keeps its place, and deletes", async ({
   await page.getByLabel("Order").selectOption("By name");
   await expect(page).toHaveURL("/journeys?subject=EarthAndSpace&sort=Name");
   await page.screenshot({ path: test.info().outputPath("library.png") });
-  await page.getByRole("link", { name: root }).click();
+  await page.getByRole("link", { name: new RegExp(`^${root}`) }).click();
   await expectReading(page, root);
   await page.getByRole("link", { name: "Lapillos: all journeys" }).click();
   await expect(page).toHaveURL("/journeys?subject=EarthAndSpace&sort=Name");
@@ -628,7 +628,7 @@ test("a journey is exported as one JSON file, with its text and the passages it 
   const file = JSON.parse(await readFile(await download.path(), "utf8"));
   expect(file).toMatchObject({
     format: "lapillos-journey",
-    version: 36,
+    version: 37,
     journey: {
       id: journeyId,
       name: root,
@@ -708,7 +708,9 @@ test("a journey is exported as one JSON file, with its text and the passages it 
   // The library fades out as the journey opens, and only a library opened afresh lists the new journey.
   await expect(page.locator("main.library")).toHaveCount(0);
   await page.getByRole("link", { name: "Lapillos: all journeys" }).click();
-  await expect(page.getByRole("link", { name: root })).toHaveCount(2);
+  await expect(
+    page.getByRole("link", { name: new RegExp(`^${root}`) }),
+  ).toHaveCount(2);
 });
 
 test("a file that is not a journey is refused, and says why", async ({
@@ -902,7 +904,9 @@ test.describe("on a phone", () => {
     ).toBeAttached();
     await subject.selectOption("EarthAndSpace");
     await expect(page).toHaveURL("/journeys?subject=EarthAndSpace");
-    await expect(page.getByRole("link", { name: root })).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: new RegExp(`^${root}`) }),
+    ).toBeVisible();
     await page.screenshot({
       path: test.info().outputPath("phone-library.png"),
     });

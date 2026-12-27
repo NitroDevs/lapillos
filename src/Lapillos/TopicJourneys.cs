@@ -1,5 +1,3 @@
-using Microsoft.EntityFrameworkCore;
-
 namespace Lapillos;
 
 /// <summary>What the New journey form starts with when a journey is started from a topic on the map.</summary>
@@ -76,11 +74,10 @@ public static class TopicJourneys
                 return TopicGone();
             }
 
-            string name = string.IsNullOrWhiteSpace(request.Name) ? concept.Name : request.Name.Trim();
-            if (name.Length > MapLimits.StartName || name.Contains('\n') || name.Contains('\r'))
+            if (MapLimits.Line(string.IsNullOrWhiteSpace(request.Name) ? concept.Name : request.Name, MapLimits.StartName)
+                is not { Length: > 0 } name)
             {
-                return SignIn.Problem(StatusCodes.Status400BadRequest, JourneyAccessCodes.StartNameInvalid,
-                    $"Give the Start's name as one line of at most {MapLimits.StartName} characters.");
+                return JourneyEndpoints.StartNameInvalid();
             }
 
             var log = logs.CreateLogger(typeof(TopicJourneys));
@@ -103,29 +100,18 @@ public static class TopicJourneys
             string? reader = me.ReaderName;
             var started = await writer.StartAsync(
                 name, me.Id, chosen, reader, anchor, goal, new(StartWay.Topic, KnowsWhereItCameFrom: request.KnowsWhereItCameFrom));
-            var link = new JourneyLink
+            var link = await JourneyLinks.SaveAsync(db, writer, new JourneyLink
             {
                 FromJourneyId = id,
                 FromConceptId = concept.Id,
                 ToJourneyId = started.Id,
                 PersonId = me.Id,
                 At = DateTime.UtcNow,
-            };
-            db.JourneyLinks.Add(link);
-            try
-            {
-                await db.SaveChangesAsync(CancellationToken.None);
-            }
-            catch (DbUpdateException e)
-            {
-                // The topic went while the journey was being started: the new journey stays the Person's, unlinked.
-                log.LogInformation(e, "A journey started from a topic couldn't be linked to it");
-                db.ChangeTracker.Clear();
-            }
+            }, log, CancellationToken.None);
 
             await WriteStartAsync(writer, started, me.Id, reader, grant, from);
             return Results.Json(new TopicJourneyView(new JourneyLinkView(
-                JourneyLinkWay.Started, View.Id(concept.Id), started.Id, View.Id(started.Root), started.Root.Name, link.At,
+                JourneyLinkWay.Started, View.Id(link.FromConceptId), started.Id, View.Id(started.Root), started.Root.Name, link.At,
                 started.Root.Name)), JourneyEndpoints.Json);
         })
             .RequireJourney(JourneyAccess.Read).LimitWriting();

@@ -43,7 +43,7 @@ public partial class JourneyWriter
         Guid journeyId, Guid personId, int parentId, string name, string why, string? reader, ConceptAnchor? anchor)
     {
         AgentResult result = new(AgentChange.NotFound);
-        await ChangeAsync(journeyId, personId, parentId, (journey, parent) => result = journey.Named(name) is { } existing
+        await ChangeAsync(journeyId, personId, parentId, (journey, parent) => result = (journey.FindOnMap(name) ?? journey.Named(name)) is { } existing
                 ? new(AgentChange.AlreadyThere, Existing: existing)
                 : new(AgentChange.Done, journey.AddByAgent(parent, name, why, DateTime.UtcNow, reader, personId, anchor)));
         return result;
@@ -87,7 +87,8 @@ public partial class JourneyWriter
             }
 
             // The first Section makes the Concept explored, and the map can't hold two explored Concepts of one name.
-            if (concept.Status == ExplorationStatus.Unexplored && journey.FindOnMap(concept.Name) is { } existing)
+            if (concept.Status == ExplorationStatus.Unexplored && journey.FindOnMap(concept.Name) is { } existing
+                && existing != concept)
             {
                 result = new(AgentChange.AlreadyThere, Existing: existing);
                 return;
@@ -223,7 +224,8 @@ public partial class JourneyWriter
                 return;
             }
 
-            if (name is not null && journey.Named(name) is { } existing && existing != concept)
+            if (name is not null
+                && new[] { journey.FindOnMap(name), journey.Named(name) }.FirstOrDefault(c => c is not null && c != concept) is { } existing)
             {
                 result = new(AgentChange.AlreadyThere, Existing: existing);
                 return;

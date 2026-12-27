@@ -105,6 +105,88 @@ test("two Concepts are merged into the one the reader keeps, and the AI's part c
   await expect(stonesNamed(page, goes)).toHaveCount(0);
 });
 
+test("a suggestion left with the name of a merged topic opens the one that was kept", async ({
+  page,
+}) => {
+  const start = `Lava ${unique()}`;
+  await startJourney(page, start);
+  await exploreNext(page);
+  const address = `/api/journeys/${/c?journeys?\/([0-9a-f-]{36})/.exec(page.url())![1]}`;
+  interface Found {
+    id: string;
+    name: string;
+    parentId: string | null;
+    status: string;
+  }
+  const { rootId, concepts } = (await (
+    await page.request.get(address)
+  ).json()) as { rootId: string; concepts: Found[] };
+  // Both explored Concepts suggest it. One is explored and merged into the start, and the other is left.
+  const left = concepts.find(
+    (c) =>
+      c.status === "Unexplored" &&
+      c.parentId !== rootId &&
+      concepts.some((o) => o.parentId === rootId && o.name === c.name),
+  )!;
+  const goes = concepts.find(
+    (c) => c.parentId === rootId && c.name === left.name,
+  )!;
+  const stone = (id: string) =>
+    page.locator(`.react-flow__node[data-id="${id}"]`);
+  await page.getByRole("button", { name: "Whole map", exact: true }).click();
+  await stone(goes.id).locator(".name").first().click();
+  await expect(heading(page)).toHaveText(goes.name);
+  await expect(
+    card(page).getByRole("button", { name: "More topics" }),
+  ).toBeEnabled();
+  await chooseInTopic(card(page), "Merge with another Concept…");
+  const dialog = dialogFor(page, goes.name);
+  await dialog.getByLabel("The other one").selectOption({ label: start });
+  await dialog.getByRole("radio", { name: start }).check();
+  await dialog.getByRole("radio", { name: /^Keep both texts/ }).check();
+  await dialog.getByRole("button", { name: "Merge" }).click();
+  await expect(heading(page)).toHaveText(start);
+
+  await page.evaluate(() => (document.body.dataset.same = "page"));
+  await page.getByRole("button", { name: "Whole map", exact: true }).click();
+  // Its suggestions show beside the one that offered them.
+  await stone(left.parentId!).locator(".name").first().click();
+  await stone(left.id).locator(".name").first().click();
+  await expect(heading(page)).toHaveText(start);
+  await expect(stone(left.id)).toHaveCount(0);
+  // It is followed on the map as it is, without loading the page again.
+  expect(await page.evaluate(() => document.body.dataset.same)).toBe("page");
+});
+
+test("a suggestion with a merged name explores the kept topic, when an import left that without its text", async ({
+  page,
+}) => {
+  await startJourney(page, `Lava ${unique()}`);
+  const from = /journeys?\/([0-9a-f-]{36})/.exec(page.url())![1];
+  const file = (await (
+    await page.request.get(`/api/journeys/${from}/export`)
+  ).json()) as {
+    concepts: { name: string; status: string; mergedNames?: string[] }[];
+  };
+  const [kept, left] = file.concepts.filter((c) => c.status === "Unexplored");
+  left.name = `Glass ${unique()}`;
+  kept.mergedNames = [left.name];
+  const imported = await page.request.post("/api/journeys/import", {
+    data: file,
+  });
+  expect(imported.ok()).toBe(true);
+  await page.goto(
+    `/journeys/${((await imported.json()) as { id: string }).id}`,
+  );
+
+  await page.evaluate(() => (document.body.dataset.same = "page"));
+  await stonesNamed(page, left.name).click();
+  await expect(heading(page)).toHaveText(kept.name);
+  await expect(card(page).getByRole("status")).toHaveText("Reading");
+  await expect(stonesNamed(page, left.name)).toHaveCount(0);
+  expect(await page.evaluate(() => document.body.dataset.same)).toBe("page");
+});
+
 test("the start is merged away, and a page already open follows", async ({
   page,
   context,

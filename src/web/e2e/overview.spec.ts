@@ -21,24 +21,218 @@ test("a journey's overview shows how it began, its shape, and facts, from the Me
     .getByRole("button", { name: "Journey", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "Journey overview", exact: true })
+    .getByRole("link", { name: "Journey overview", exact: true })
     .click();
-  const overview = page.getByRole("dialog", { name });
+  await expect(page).toHaveURL(/\/journeys\/[\w-]+\/overview$/);
+  const overview = page.getByRole("main");
+  await expect(overview.getByRole("heading", { level: 1 })).toHaveText(name);
+  await expect(page).toHaveTitle(`Overview of ${name} · Lapillos`);
   await expect(overview).toContainText("Started here on");
   await expect(overview.locator(".overview-setup")).toContainText("Wikipedia");
   await expect(overview.getByRole("img", { name: /^Its shape/ })).toBeVisible();
   await expect(overview).toContainText("What it was written from");
-  await expect(overview).toContainText(/of its \d+ topics are explored/);
+  await expect(overview).toContainText(/Topics explored\s*1 of \d+/);
   // The owner sees the cost; the scripted model has no price set.
   await expect(overview).toContainText("What it has cost");
-  await overview.getByRole("button", { name: "Close dialog" }).click();
-  await expect(overview).toHaveCount(0);
+
+  // It is a page: it can be loaded again, and leads back to the journey.
+  await page.reload();
+  await expect(overview).toContainText("Started here on");
+  await overview.getByRole("link", { name: "Open journey" }).click();
+  await expect(card(page).getByRole("status")).toHaveText("Reading");
+  await page.goBack();
+  await expect(overview).toContainText("Started here on");
 
   await page.goto("/journeys");
-  await page.getByRole("button", { name: `Overview of ${name}` }).click();
-  await expect(page.getByRole("dialog", { name })).toContainText(
-    "Started here on",
+  await page.getByRole("link", { name: `Overview of ${name}` }).click();
+  await expect(overview).toContainText("Started here on");
+  await page.goBack();
+  await expect(page).toHaveURL("/journeys");
+});
+
+/** The overview of a made-up journey, large enough to say all that one can. */
+const large = () => {
+  const day = (ago: number) =>
+    new Date(Date.now() - ago * 864e5).toISOString().slice(0, 10);
+  const cost = (dollars: number) => ({
+    calls: 1,
+    unpriced: 0,
+    inputTokens: 1000,
+    cachedTokens: 0,
+    outputTokens: 1000,
+    cost: dollars,
+  });
+  const concepts = Array.from({ length: 121 }, (_, i) => ({
+    id: `c${i}`,
+    name: i === 0 ? "Tephra" : `A layer of ash, number ${i}`,
+    parent: i === 0 ? null : `c${Math.floor((i - 1) / 4)}`,
+    depth: Math.ceil(Math.log(3 * i + 4) / Math.log(4)) - 1,
+    origin: "Related",
+    explored: i < 30 ? i + 1 : null,
+    exploredAt: null,
+    read: i < 20,
+    visits: i < 20 ? 20 - i : 0,
+    highlights: i === 3 ? 5 : 0,
+    questions: 0,
+  }));
+  const topic = (i: number) => ({ id: `c${i}`, name: concepts[i].name });
+  return {
+    timeZone: "UTC",
+    setup: {
+      goal: null,
+      sources: ["wikipedia", "websites"],
+      startedAt: new Date(Date.now() - 80 * 864e5).toISOString(),
+      models: [],
+      writers: { app: true, people: [], agents: [] },
+      began: { way: "home", from: "name" },
+    },
+    facts: {
+      lastReadAt: new Date().toISOString(),
+      daysReadOn: 4,
+      explored: 30,
+      onMap: 121,
+      deepest: { topic: topic(29), depth: 3 },
+      mostRelated: { topic: topic(1), count: 4 },
+      crossLinks: 1,
+      bridges: 1,
+      journeysStarted: 0,
+      words: 8729,
+      passages: 240,
+      highlights: 5,
+      questions: 0,
+      chats: 0,
+      mostRead: { topic: topic(0), count: 20 },
+      readLongestAgo: null,
+    },
+    shape: {
+      concepts,
+      crossLinks: [{ from: "c6", to: "c18" }],
+      bridges: [{ from: "c9", to: "c25" }],
+    },
+    readDays: [70, 41, 6, 0].map((ago, i) => ({
+      day: day(ago),
+      visits: i + 1,
+    })),
+    writtenFrom: {
+      sources: [
+        { sourceId: "wikipedia", passages: 180 },
+        { sourceId: "websites", passages: 60 },
+      ],
+      modelAlone: 3,
+      sections: 38,
+    },
+    costs: {
+      total: cost(0.6),
+      kinds: [{ kind: "Explore", cost: cost(0.6) }],
+      days: [
+        { day: day(70), cost: cost(0.4) },
+        { day: day(6), cost: cost(0.2) },
+      ],
+    },
+  };
+};
+
+test("each picture of a journey's overview enlarges, and says as a table what it shows", async ({
+  page,
+}) => {
+  await page.route("**/api/journeys/tephra/overview?*", (route) =>
+    route.fulfill({ json: large() }),
   );
+  await page.setViewportSize({ width: 1280, height: 1750 });
+  await page.goto("/journeys/tephra/overview");
+  const facts = page.getByRole("region", { name: "What it has become" });
+  await expect(facts).toContainText("Topics explored30 of 121");
+  // A topic's name stays within its sentence, and leads to the topic.
+  const deepest = facts.getByRole("listitem").first();
+  await expect(deepest).toHaveText(
+    "Its deepest branch goes 3 steps out, to A layer of ash, number 29.",
+  );
+  await expect(deepest).toHaveCSS("display", "list-item");
+  await expect(deepest.getByRole("link")).toHaveAttribute(
+    "href",
+    "/journeys/tephra?concept=c29",
+  );
+  await page.screenshot({ path: test.info().outputPath("overview.png") });
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  for (const [title, row] of [
+    ["Its shape", "A layer of ash, number 2 1 Read by you"],
+    ["Where your attention went", "A layer of ash, number 1 19 0 0"],
+    ["When you read it", /, \d{4} 4$/],
+    ["What it was written from", "Wikipedia 180 75%"],
+    ["What it has cost", /\$0\.2000 \$0\.6000$/],
+  ] as const) {
+    const enlarge = page.getByRole("button", { name: `Enlarge “${title}”` });
+    await enlarge.click();
+    const dialog = page.getByRole("dialog", { name: title });
+    await expect(dialog).toBeVisible();
+    await page.screenshot({
+      path: test.info().outputPath(`${title.replaceAll(" ", "-")}.png`),
+    });
+    const table = dialog.getByText("Show as a table");
+    if (await table.isVisible()) await table.click();
+    await expect(dialog.getByRole("row", { name: row })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(enlarge).toBeFocused();
+  }
+});
+
+test("a journey's overview fits a phone, and one that isn't there says so", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const old = large();
+  old.setup.startedAt = new Date(Date.now() - 400 * 864e5).toISOString();
+  await page.route("**/api/journeys/tephra/overview?*", (route) =>
+    route.fulfill({ json: old }),
+  );
+  await page.goto("/journeys/tephra/overview");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tephra");
+  expect(
+    await page
+      .locator(".app-page")
+      .evaluate((e) => e.scrollWidth - e.clientWidth),
+  ).toBe(0);
+  await page.screenshot({ path: test.info().outputPath("phone.png") });
+  await page.getByRole("button", { name: "Enlarge “Its shape”" }).click();
+  await expect(page.getByRole("dialog", { name: "Its shape" })).toBeVisible();
+  // It starts at the middle of the tree, not at its edge.
+  await expect(
+    page.getByRole("dialog").locator("circle[data-tip^='Tephra:']"),
+  ).toBeInViewport();
+  await page.screenshot({ path: test.info().outputPath("phone-large.png") });
+  await page.keyboard.press("Escape");
+
+  // A year of reading scrolls rather than shrinking its words, and starts at the latest days.
+  await page
+    .getByRole("button", { name: "Enlarge “When you read it”" })
+    .click();
+  const year = page.getByRole("dialog", { name: "When you read it" });
+  const month = await year.locator("svg text").first().boundingBox();
+  expect(month!.height).toBeGreaterThan(10);
+  await expect(year.locator("rect").last()).toBeInViewport();
+  await page.screenshot({ path: test.info().outputPath("phone-year.png") });
+
+  await page.goto("/journeys/00000000-0000-0000-0000-000000000000/overview");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open journey" })).toHaveCount(0);
+});
+
+test("the Library's Overview looks like the button beside it", async ({
+  page,
+}) => {
+  await page.goto("/journeys");
+  const overview = page.getByRole("link", { name: "Overview", exact: true });
+  const look = (e: Element) => {
+    const { color, textDecorationLine, fontWeight, height } =
+      getComputedStyle(e);
+    return { color, textDecorationLine, fontWeight, height };
+  };
+  const beside = await page.locator(".library .import").evaluate(look);
+
+  expect(beside.textDecorationLine).toBe("none");
+  expect(await overview.evaluate(look)).toEqual(beside);
 });
 
 test("Overview opens from the Library and Menu using the local time zone", async ({

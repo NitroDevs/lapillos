@@ -40,7 +40,7 @@ public static class JourneyAccessCodes
     /// <summary>400: the goal is longer than one line of 300 characters, or holds a web address.</summary>
     public const string GoalInvalid = "goalInvalid";
 
-    /// <summary>400: the Start's name for a journey started from a topic is more than one line of 200 characters.</summary>
+    /// <summary>400: the Start's name for a new journey is empty, longer than 200 characters, or holds a web address.</summary>
     public const string StartNameInvalid = "startNameInvalid";
 
     /// <summary>404: the topic a journey would be started from is no longer on the map.</summary>
@@ -69,6 +69,9 @@ public static class JourneyAccessCodes
 
     /// <summary>409: merging these this way round would cut a Bridge one of them is on.</summary>
     public const string MergeOnBridge = "mergeOnBridge";
+
+    /// <summary>409: the Concept to keep would be cut off from the item of a Source it is written from.</summary>
+    public const string MergeLeavesItem = "mergeLeavesItem";
 
     /// <summary>409: a Bridge with nothing explored on it yet joins the two.</summary>
     public const string MergeBridgeBetween = "mergeBridgeBetween";

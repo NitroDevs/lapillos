@@ -141,9 +141,9 @@ public partial class JourneyWriter
                 return new(BridgeRefusal.NotFound);
             }
 
-            if (journey.FindExplored(name) is { } explored)
+            if (journey.FindOnMap(name) is { } onMap)
             {
-                return new(BridgeRefusal.AlreadyOnMap, ConceptId: explored.Id);
+                return new(BridgeRefusal.AlreadyOnMap, ConceptId: onMap.Id);
             }
 
             var tray = journey.Tray.ToList();
@@ -283,9 +283,9 @@ public partial class JourneyWriter
                 return new(null, BridgeRefusal.Bridging);
             }
 
-            if (journey.FindExplored(loose.Name) is { } explored && !going.Contains(explored))
+            if (journey.FindOnMap(loose.Name) is { } onMap && !going.Contains(onMap))
             {
-                return new(null, BridgeRefusal.AlreadyOnMap, explored.Id);
+                return new(null, BridgeRefusal.AlreadyOnMap, onMap.Id);
             }
 
             from = fromId is { } id ? journey.Concepts.Find(c => c.Id == id) : null;

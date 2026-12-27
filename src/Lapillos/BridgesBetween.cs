@@ -371,7 +371,7 @@ public static partial class BridgePlans
             return new("The AI used one name twice on the bridge. Try again.", true);
         }
 
-        var taken = journey.Concepts.Where(c => c.ExploredAt is not null && !going.Contains(c.Id)).Select(c => c.NameKey).ToHashSet();
+        var taken = journey.Concepts.Where(c => c.HoldsNames && !going.Contains(c.Id)).SelectMany(c => c.Keys).ToHashSet();
         if (hops.SkipLast(1).Any(h => taken.Contains(Concept.KeyOf(h.Name))))
         {
             return new("The AI led the bridge through a Concept already explored on the map. Try again.", true);

@@ -1,11 +1,11 @@
 # Database versions
 
 The database and the journey files Lapillos exports carry one version number, which goes up whenever what is stored
-changes. This build reads and writes version **36**. The number goes on from the journey file's own versions, 5 to 7, so
+changes. This build reads and writes version **37**. The number goes on from the journey file's own versions, 5 to 7, so
 a file exported before keeps meaning what it did.
 
 - **The database** carries it in SQLite's header, as `PRAGMA user_version`. A new database is stamped with it.
-- **A journey file** carries it as `"version"`. An import reads files of version 5 to 36, and refuses others, saying
+- **A journey file** carries it as `"version"`. An import reads files of version 5 to 37, and refuses others, saying
   which versions this build reads.
 
 Version 29 lets a Bridge end on a Concept ([ADR 0020](adr/0020-bridges-between-two-concepts.md)). Version 30 keeps
@@ -23,7 +23,9 @@ may also name an image or PDF by a reference to where its file is, as an agent's
 ([Assets in an agent's export](mcp-server.md#assets-in-an-agents-export)). Version 35 keeps Diagrams from a Person's
 Chat as Diagram Assets whose origin is Chat ([Chatting about a Concept](using-the-app.md#chatting-about-a-concept)), in
 the database and the journey file, in the tables of 34. Version 36 keeps the web pages readers
-add to a Concept ([Pages added to a topic](using-the-app.md#pages-added-to-a-topic)), in both. A version 28
+add to a Concept ([Pages added to a topic](using-the-app.md#pages-added-to-a-topic)), in both. Version 37 keeps the
+names of the Concepts merged into each Concept ([Merging two Concepts](using-the-app.md#merging-two-concepts)), in both:
+one merged away before it isn't remembered so. A version 28
 database, the one first deployed, is upgraded to it,
 as in [Upgrades](#upgrades).
 
@@ -33,8 +35,8 @@ When the server starts, it reads the version from the database file's header, wi
 
 | The file | What the server does |
 | --- | --- |
-| Missing or empty | Makes a new database, of version 36 |
-| Version 36 with matching migrations | Uses it |
+| Missing or empty | Makes a new database, of version 37 |
+| Version 37 with matching migrations | Uses it |
 | An older version this build can upgrade with matching migrations | Upgrades a copy, then puts it in place and keeps the one before beside it, as in [Upgrades](#upgrades) |
 | No version (made before versions), older with no upgrade, newer, or not a database | Leaves it exactly as it is, and waits for you to choose |
 | One whose upgrade failed | Leaves it exactly as it is, and waits for you to choose, as in [Upgrades](#upgrades) |

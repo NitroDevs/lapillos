@@ -16,8 +16,8 @@
 
   <!-- The server. -->
   <ItemGroup>
-    <PackageVersion Include="Anthropic" Version="13.20.0" />
-    <PackageVersion Include="Google.GenAI" Version="2.5.0" />
+    <PackageVersion Include="Anthropic" Version="13.23.0" />
+    <PackageVersion Include="Google.GenAI" Version="2.7.0" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="11.1.0" />
@@ -28,8 +28,8 @@
          for the version matching .NET 11 instead. Remove once IdentityModel asks for a fixed one. ASP.NET Core's own
          JWT package has the same dependency. -->
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
-    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
-    <PackageVersion Include="ModelContextProtocol.Core" Version="2.4.1" />
+    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.5.0" />
+    <PackageVersion Include="ModelContextProtocol.Core" Version="2.5.0" />
     <PackageVersion Include="OpenAI" Version="2.15.0" />
     <!-- Reads the text of supplied PDFs, in a process of its own (docs/adr/0026). -->
     <PackageVersion Include="PdfPig" Version="0.1.16" />
@@ -37,9 +37,9 @@
 
   <!-- Aspire's AppHost. -->
   <ItemGroup>
-    <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Hosting.JavaScript" Version="17.0.1" />
+    <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.JavaScript" Version="17.0.2" />
     <!-- Aspire asks for YamlDotNet 18.1.0, which has a known vulnerability, so the AppHost asks for the fixed version
          instead. Remove once Aspire asks for a fixed one. -->
     <PackageVersion Include="YamlDotNet" Version="18.1.2" />
@@ -59,6 +59,6 @@
 
   <!-- Inline Diagrams and their evaluation. -->
   <ItemGroup>
-    <PackageVersion Include="Meziantou.Framework.Mermaid" Version="1.0.14" />
+    <PackageVersion Include="Meziantou.Framework.Mermaid" Version="1.0.17" />
   </ItemGroup>
 </Project>

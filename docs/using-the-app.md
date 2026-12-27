@@ -7,7 +7,8 @@ See [CONTEXT.md](../CONTEXT.md) for what the words used here mean.
 When a Section finishes, Lapillos can display a Mermaid flowchart, sequence diagram or timeline in place of
 a fenced code block. Choose **Expand diagram** to see it in a scrollable window. Close it with Escape or
 **Close**. **Diagram source** shows the original text. The text travels with the Section through earlier
-Versions and journey files. This preview neither creates an Asset nor calls the model.
+Versions and journey files. This preview neither creates an Asset nor calls the model. The server keeps the latest 100
+drawings in memory, so that opening a page again draws nothing anew.
 
 You can ask for one: a Question such as "show this as a diagram" adds a Section with it, and a
 [Chat](#chatting-about-a-concept) draws one without adding anything to the topic until you save it. The writer is told
@@ -181,7 +182,7 @@ It answers:
   `count`), `crossLinks`, `bridges`, `journeysStarted`, `words` (of the current text, without citations), `passages`,
   `highlights`, `questions`, `chats`, `mostRead` (`topic` and `count` of Visits) and `readLongestAgo` (`topic` and
   `at`). A topic is `{id, name}`. One that doesn't apply is `null`.
-- `shape`: each Concept's `id`, `parent`, `depth`, `origin`, the order it was `explored` in and `exploredAt`, whether it
+- `shape`: each Concept's `id`, `name`, `parent`, `depth`, `origin`, the order it was `explored` in and `exploredAt`, whether it
   was `read`, and its `visits`, `highlights` and `questions` for the reader, for drawing the tree and where attention
   went; and the `crossLinks` and `bridges` as `{from, to}` pairs.
 - `readDays`: each day read on, with its `visits`.
@@ -189,26 +190,28 @@ It answers:
   and all `sections`.
 - `costs`: for the owner, the `total`, by kind in `kinds` as on the Costs page, and by day in `days`.
 
-In the web app, **Journey overview** opens it: from the Journey menu on the map, and from the ⓘ beside Delete on a journey's row
-in the Library, without opening the map. It shows:
+In the web app it is a page of its own, `/journeys/{id}/overview`. **Journey overview** in the Journey menu on the map
+opens it, and so does the ⓘ beside Delete on a journey's row in the Library, without opening the map. **Open journey**
+leads from it to the map, and a topic's name to that topic. It shows:
 
-- **How it began**, as a line under the name, linking back to where it was started from. A topic link appears inside
-  the journey only.
-- **How it was set up**: the goal, the Sources, the models with how many topics each wrote, and who added topics.
-- **Pictures**, each only when it says something:
+- **How it began**, as a line under the name, linking back to where it was started from.
+- **What it has become**: how many topics are explored, words, passages, Cross-links and Bridges, and your days read,
+  Highlights, questions and Chats, each left out at zero. Then sentences: the deepest branch, the topic that leads to the
+  most, when you last read it, and the topics you opened most and longest ago.
+- **Pictures**, each only when it says something. Each enlarges, with more in it, and all but the Sources' can also be
+  shown as a table:
   - **Its shape**: the tree drawn the same size for every journey, with the Start in the middle and each step out a
     ring further. Topics you've read are filled, explored ones grey, the rest outlined, with Cross-links dashed and
-    Bridges solid.
+    Bridges solid. Enlarged, the topics are named where there is room, the first explored first.
   - **Where your attention went**: the same tree, with topics larger the more you visited, highlighted and asked
-    about them. Shown once a topic has some attention.
-  - **When you read it**: a strip of weeks, a square a day, the last 26 weeks at most. Shown from the second day read.
+    about them. Shown once a topic has some attention. Enlarged, those with the most are named.
+  - **When you read it**: a strip of weeks, a square a day, the last 26 weeks at most, or 52 enlarged. Shown from the
+    second day read.
   - **What it was written from**: one bar split by Source, labelled with each Source's passages, and how many
-    Sections cite nothing.
+    Sections cite nothing. Enlarged, a bar and a share for each Source. With one Source there is nothing to enlarge.
   - **What it has cost**, for the owner: the total ("Not priced" when no call had a price), how it grew, and the
-    dearest kinds of request.
-- **What it has become**: facts such as how many topics are explored, the deepest branch, the topic that leads to
-  the most, Cross-links and Bridges, words and passages, when you last read it, and your Highlights, questions and
-  Chats. A fact that would be zero isn't shown.
+    most expensive kinds of request. Enlarged, from the second day with a cost, it has dates, amounts and every kind.
+- **How it was set up**: the goal, the Sources, the models with how many topics each wrote, and who added topics.
 
 ## A Person's overview
 
@@ -405,7 +408,7 @@ when there are none.
   the same file with `withFiles`, and otherwise names each image and PDF by a `reference`, which an import follows only
   where the Person may read it. [Who sees, copies, exports and imports an Asset](asset-rules.md) has the rules, with examples.
   The app says so too: Assets names the file as missing in place of the picture or PDF, the Journey menu says under each export which
-  files it goes without, and the library names what an import left out before the journey is opened.
+  files it goes without, and when it is over 20 MB, more than an import takes. The library names what an import left out before the journey is opened.
 
 | Request | What it does |
 | --- | --- |
@@ -651,7 +654,8 @@ which is kept. The kept Concept keeps its name, its summary and its place, and t
 - its Related Topics and everything that grew from it, its Cross-links and Bridges, and a Cross-link from the Concept it hung
   from;
 - its [Assets](#assets), pages, Visits, costs, everyone's Chats, and the journeys started from it;
-- its name, as another name that search finds the kept one by.
+- its name, as another name that search finds the kept one by. A topic by that name, still suggested elsewhere or suggested
+  again, leads to the kept one instead of coming back.
 
 A kept Concept that grew from the other takes the other's place, the start's included. A Related Topic that both offered, with
 nothing explored on it, becomes one. Nothing is written, and the AI isn't asked. Then the reader can leave the two texts as they
@@ -659,8 +663,9 @@ are, have a Section added that says how the Concept bears on what it was joined 
 one, which keeps the two texts as an earlier version. A Section added that way draws on no text marked personal, as it is
 public itself. [ADR 0031](adr/0031-merging-two-concepts.md) gives the reasons.
 
-A Concept on a Bridge can't be merged away, only kept, and two unexplored Concepts can't be merged. If the kept Concept isn't
-explored, it becomes so with the other's text.
+A Concept on a Bridge can't be merged away, only kept, and two unexplored Concepts can't be merged. Nor can a Concept be merged
+into one further down its own branch that is written from an item of a [Source](sources.md) tied to a Concept between them, as
+the kept one would be cut off from that item. If the kept Concept isn't explored, it becomes so with the other's text.
 
 | Request | What it does |
 | --- | --- |
@@ -669,7 +674,7 @@ explored, it becomes so with the other's text.
 | `POST .../concepts/{kept}/refresh?joined=c5,c7` | Writes the text afresh as one, with those links in mind, streamed as any refresh. An empty `joined=` only makes one text of the two. Without `joined`, a refresh is what it was. |
 
 A refused merge says why by its `code`: `mergeSame` (400), and `mergeNothingWritten`, `mergeNameTaken`, `mergeOnBridge`,
-`mergeBridgeBetween`, `mergeTooMuch` and `conceptBusy` (409). `ownerOnly` and the Lock's refusals are as elsewhere.
+`mergeLeavesItem`, `mergeBridgeBetween`, `mergeTooMuch` and `conceptBusy` (409). `ownerOnly` and the Lock's refusals are as elsewhere.
 
 In the web app:
 
@@ -1020,6 +1025,7 @@ on import.
 | Request | What it does |
 | --- | --- |
 | `POST /api/journeys` | Also takes `goal`, one line of at most 300 characters with no web address. Empty or left out for an organic journey. `400` with `goalInvalid` otherwise |
+| `POST /api/journeys` | `concept`, the name it starts with, is one line of at most 200 characters with no web address, as an import requires. A name such as `Node.js` is fine. `400` with `startNameInvalid` otherwise |
 | `PUT /api/journeys/{id}/goal` | `{"goal": "..."}` sets the goal, `{"goal": ""}` or `null` clears it. `204`; `400` with `goalInvalid`; owner only |
 
 A journey, opened, in the library or on its public link, has `goal`, empty for an organic journey.

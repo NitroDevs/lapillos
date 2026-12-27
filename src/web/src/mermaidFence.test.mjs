@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { toHast } from "mdast-util-to-hast";
-import { completedMermaid } from "./mermaidFence.ts";
+import { completedMermaid, mayHoldMermaid } from "./mermaidFence.ts";
 
 /** The diagram text of each `pre` in some Markdown, as the Section's renderer would see it. */
 function diagrams(markdown) {
@@ -16,6 +16,24 @@ function diagrams(markdown) {
 }
 
 const flowchart = "flowchart LR\nA --> B";
+
+test("Markdown that may hold a Mermaid fence is told from other Markdown", () => {
+  for (const opener of [
+    "```mermaid",
+    "~~~mermaid",
+    "```` mermaid",
+    "> ```mermaid",
+    "1. ~~~ mermaid title",
+  ])
+    assert.ok(mayHoldMermaid(`Text.\n\n${opener}\n${flowchart}`), opener);
+  for (const text of [
+    "A mermaid.",
+    "```js\nmermaid\n```",
+    "```mermaidish\n```",
+    "Write ```mermaid to draw.",
+  ])
+    assert.ok(!mayHoldMermaid(text), text);
+});
 
 test("a closed Mermaid fence gives its diagram text", () => {
   assert.deepEqual(diagrams("```mermaid\nflowchart LR\nA --> B\n```"), [

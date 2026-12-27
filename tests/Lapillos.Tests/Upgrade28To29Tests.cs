@@ -54,6 +54,7 @@ public sealed class Upgrade28To29Tests : IDisposable
     public async Task A_version_29_database_reads_its_Bridge_between_two_Concepts()
     {
         TestDatabases.Build(29, path);
+        await DatabaseUpgrades.BuiltIn.RunAsync(path, 29, _ => { }, default);
 
         await using var db = Open();
         var bridge = await db.Set<Bridge>().Include(b => b.To).SingleAsync(b => b.To != null);

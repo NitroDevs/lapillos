@@ -173,6 +173,26 @@ public sealed class JourneyExportTests : IDisposable
         Assert.Equal(expected, JourneyExport.FileName(name, Now));
 
     [Fact]
+    public async Task Queries_read_together_dont_see_what_is_saved_between_them()
+    {
+        var writer = Writer(new());
+        await writer.StartAsync("Leaf", People.Owner);
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+
+        var (before, after) = await db.ReadTogetherAsync(
+            async () =>
+            {
+                int first = await db.Journeys.CountAsync();
+                await writer.StartAsync("Rivers", People.Owner);
+                return (first, await db.Journeys.CountAsync());
+            }, default);
+
+        Assert.Equal((1, 1), (before, after));
+        Assert.Equal(2, await db.Journeys.CountAsync());
+    }
+
+    [Fact]
     public void A_long_name_is_shortened()
     {
         string fileName = JourneyExport.FileName(string.Join(' ', Enumerable.Repeat("word", 40)), Now);

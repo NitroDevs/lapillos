@@ -118,8 +118,11 @@ public sealed class TopicJourneyTests : IAsyncDisposable
 
         var goal = await app.Client.PostAsJsonAsync(at, new { goal = "See https://example.com" });
         Assert.Equal((HttpStatusCode.BadRequest, "goalInvalid"), (goal.StatusCode, await CodeAsync(goal)));
-        var name = await app.Client.PostAsJsonAsync(at, new { name = new string('a', MapLimits.StartName + 1) });
-        Assert.Equal((HttpStatusCode.BadRequest, "startNameInvalid"), (name.StatusCode, await CodeAsync(name)));
+        foreach (string unfit in new[] { new string('a', MapLimits.StartName + 1), "Lava at https://example.com" })
+        {
+            var name = await app.Client.PostAsJsonAsync(at, new { name = unfit });
+            Assert.Equal((HttpStatusCode.BadRequest, "startNameInvalid"), (name.StatusCode, await CodeAsync(name)));
+        }
         foreach (var gone in new[] { await app.Client.GetAsync($"/api/journeys/{id}/concepts/c999/journey"),
             await app.Client.PostAsJsonAsync($"/api/journeys/{id}/concepts/c999/journey", new { name = "Basalt" }) })
         {

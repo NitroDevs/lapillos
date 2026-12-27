@@ -143,15 +143,21 @@ public partial class JourneyWriter
     }
 
     /// <summary>
-    /// Whether either Concept, or another by the name to keep, is being written or a Bridge is being made from or to it, or a Bridge that starts, ends or
-    /// passes there is being written, whose next stone may start at any moment, or any stone of it is, which counts as
-    /// cemented only if that ends well.
+    /// Whether either Concept, or another by a name the kept one takes, is being written or a Bridge is being made from or
+    /// to it, or a Bridge that starts, ends or passes there is being written, whose next stone may start at any moment, or
+    /// any stone of it is, which counts as cemented only if that ends well.
     /// </summary>
     private bool IsBusy(KnowledgeJourney journey, Concept kept, Concept merged)
     {
         Concept[] both = [kept, merged];
-        // One of its name that is being explored would find the name taken once it is written, and paid for.
-        bool namesake = kept.ExploredAt is null && journey.Concepts.Exists(c => c.NameKey == kept.NameKey && _writing.ContainsKey(c.Id));
+        // One being explored by a name the kept one takes would find it taken once it is written, and paid for.
+        var names = merged.Keys.ToHashSet();
+        if (kept.ExploredAt is null)
+        {
+            names.Add(kept.NameKey);
+        }
+
+        bool namesake = journey.Concepts.Exists(c => names.Contains(c.NameKey) && _writing.ContainsKey(c.Id));
         // A Bridge to a Loose topic from wherever fits best may be about to start at either.
         bool fromAnywhere = journey.LooseTopics.Exists(l => _bridging.TryGetValue(l.Id, out int from) && from == 0);
         return namesake || fromAnywhere || both.Any(c => _writing.ContainsKey(c.Id) || _bridging.Values.Contains(c.Id) || _bridgingTo.Values.Contains(c.Id))

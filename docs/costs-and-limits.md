@@ -85,7 +85,7 @@ limit, and at most three checks run at once.
 
 ## Long Chat replies
 
-A reply in a Chat can be the dearest call the app makes. It is given the Concept, what is near it, the Chat so far, up to
+A reply in a Chat can be the most expensive call the app makes. It is given the Concept, what is near it, the Chat so far, up to
 about 24,000 characters, and, when the Chat draws on Sources, up to about 24,000 characters of passages shared between
 the journey's Sources. Most of that is sent again with the next message, so the providers that can keep it are told
 which part to keep:
@@ -117,11 +117,11 @@ When a provider stops because the account is out of credit, the app says so and 
 
 ## Knowing what it costs
 
-![What the AI has cost, for the Coffee journey: about 10 cents so far, its dearest topics, by model, and what you asked for this month](screenshots/costs.png)
+![What the AI has cost, for the Coffee journey: about 10 cents so far, its most expensive topics, by model, and what you asked for this month](screenshots/costs.png)
 
 **Costs**, in the Menu on every page (`/costs`), shows what the AI has cost: what you asked for, and for an admin every
 journey, today, this month and in all, model by model. On a map, **Costs of this journey** in the Journey menu shows its
-owner what it has cost so far, its dearest topics and each model's share. With a
+owner what it has cost so far, its most expensive topics and each model's share. With a
 [daily cap](#a-daily-cap), today shows against it, such as "$0.4200 of $1.00". Once a cap is reached, Costs and every open
 topic say whose it is and when writing starts again, by the reader's own clock.
 
@@ -144,6 +144,19 @@ model one provider writes with, such as in an environment variable, use `{Provid
 prices on 12 December 2026; check them against the provider's pricing page before relying on them. A model with no
 price set is still counted, as `unpriced`, with a cost of nothing.
 
+[Trusted websites](sources.md#trusted-websites) are found with OpenAI's or Anthropic's web search, which charges a fee
+for each search beside the tokens. `WebSearchPrices` gives each provider's fee, in US dollars for a thousand searches:
+
+```json
+"WebSearchPrices": { "OpenAI": 10, "Anthropic": 10 }
+```
+
+The defaults are the list prices on 27 December 2026. The fee is part of what the search's call cost, in Costs and towards
+a daily cap, and isn't shown apart. Anthropic says how many searches it charged for. OpenAI doesn't, so each search in its
+answer is counted, one that failed included, and the estimate may err high. With no fee set, or set to 0, only the tokens
+are counted, and with no price for the model, the fee isn't counted either. In an environment variable it is
+`WebSearchPrices__OpenAI`.
+
 Each call is also recorded with the Person who asked for it, so each Person can see what their own requests have cost,
 and an admin can see each Person's share. A removed Person's calls stay theirs.
 
@@ -160,7 +173,7 @@ out of credit, "Check again", is counted for the app and the admin who asked, bu
 
 Each cost has `cost` in US dollars, `inputTokens`, `outputTokens`, `calls` and `unpriced`, the calls whose model had
 no price. Deleting a journey keeps what it cost in the app's totals. Each of `people` is `{ id, name, removed, total,
-thisMonth, today }`, for each Person who has asked for anything, removed People included, the dearest this month first.
+thisMonth, today }`, for each Person who has asked for anything, removed People included, the most expensive this month first.
 `GET /api/admin/people` gives each Person's `costThisMonth` too.
 
 `timeZone` is the IANA name of the time zone whose midnight `today` started at: `UTC`, unless
@@ -173,12 +186,12 @@ thisMonth, today }`, for each Person who has asked for anything, removed People 
 null when not set, with `reached` true once the app's is. `resetsAt` is the next midnight in
 `timeZone`, as a moment in UTC.
 
-Each of `kinds` is `{ kind, cost }`, the dearest first. `kind` is what was asked for: `explore`, `tellMeMore`,
+Each of `kinds` is `{ kind, cost }`, the most expensive first. `kind` is what was asked for: `explore`, `tellMeMore`,
 `moreTopics`, `question`, `ownTopic`, `highlight`, `refresh`, `picture` (naming the Start from a picture), `chat` (a
 Chat's reply), `chatTopic` (naming a topic, or a new journey's Start, from words in a Chat's reply) `bridge` (planning
 a Bridge to a Loose topic, counted at the stone it starts from, or at the Start when it found none) or `tieTogether` (a
 Section on the links that merging two Concepts brought). It is empty for calls recorded without one. Calls made before 15 December 2026 to name a topic from a Chat are counted as `chat`.
 
-In the web app, the journey's Costs can show `kinds` beside its dearest topics and its models, one line for each,
+In the web app, the journey's Costs can show `kinds` beside its most expensive topics and its models, one line for each,
 in words: Explore, Tell me more, More topics, Questions, Topics of their own, Highlights, Writing afresh, Pictures,
 Chat replies, Topics named from a Chat, Bridges and Tying merged topics together.

@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.Json;
 using System.Threading.Channels;
 
-using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -162,28 +161,6 @@ public sealed class EmailTests : IAsyncDisposable
 
         Assert.Equal([.. Enumerable.Repeat(HttpStatusCode.Accepted, 10), HttpStatusCode.TooManyRequests], answers);
         Assert.Equal(HttpStatusCode.Accepted, elsewhere.StatusCode);
-    }
-
-    [Fact]
-    public void The_visitors_address_from_the_tunnel_is_believed_only_from_this_computer()
-    {
-        static HttpContext Request(string remote, string? header)
-        {
-            var http = new DefaultHttpContext();
-            http.Connection.RemoteIpAddress = IPAddress.Parse(remote);
-            if (header is not null)
-            {
-                http.Request.Headers["CF-Connecting-IP"] = header;
-            }
-
-            return http;
-        }
-
-        Assert.Equal("203.0.113.9", EmailServices.ClientOf(Request("127.0.0.1", "203.0.113.9")));
-        Assert.Equal("2001:db8::1", EmailServices.ClientOf(Request("::1", "2001:db8::1")));
-        Assert.Equal("192.168.1.20", EmailServices.ClientOf(Request("192.168.1.20", "203.0.113.9")));
-        Assert.Equal("192.168.1.20", EmailServices.ClientOf(Request("::ffff:192.168.1.20", null)));
-        Assert.Equal("127.0.0.1", EmailServices.ClientOf(Request("127.0.0.1", "not an address")));
     }
 
     [Fact]

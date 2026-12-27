@@ -18,6 +18,11 @@ public enum MergeRefusal
     OnBridge,
     /// <summary>A Bridge that isn't cemented yet joins the two, and would lead from a Concept to itself.</summary>
     BridgeBetween,
+    /// <summary>
+    /// The one to keep would leave its place for the other's, and with it the item of a Source that a Concept between the
+    /// two is tied to, which it is written from.
+    /// </summary>
+    LeavesItem,
     /// <summary>One of them, or a Bridge from or to one of them, is being written.</summary>
     Busy,
     /// <summary>Together they have more Sections than a Concept may.</summary>
@@ -26,6 +31,8 @@ public enum MergeRefusal
     TooLong,
     /// <summary>Together they have more Linked pages than a Concept may.</summary>
     TooManyPages,
+    /// <summary>The kept one would have more names of Concepts merged into it than it may remember.</summary>
+    TooManyNames,
 }
 
 /// <summary>What merging changed on the map.</summary>
@@ -67,9 +74,14 @@ public partial class KnowledgeJourney
             return MergeRefusal.NothingWritten;
         }
 
-        if (kept.ExploredAt is null && Concepts.Exists(c => c != merged && c.ExploredAt is not null && c.NameKey == kept.NameKey))
+        if (kept.ExploredAt is null && FindOnMap(kept.Name) is { } taken && taken != kept && taken != merged)
         {
             return MergeRefusal.NameTaken;
+        }
+
+        if (MergedNamesOf(kept, merged).Count > MapLimits.MergedNames)
+        {
+            return MergeRefusal.TooManyNames;
         }
 
         if (merged.BridgeId is not null || merged.LooseTopicId is not null || (kept.BridgeId is not null && IsAbove(merged, kept)))
@@ -82,6 +94,11 @@ public partial class KnowledgeJourney
             && Bridges.Exists(other => other.To == last && ClosingLinkOf(other)?.From == kept)))
         {
             return MergeRefusal.OnBridge;
+        }
+
+        if (LeavesItem(kept, merged))
+        {
+            return MergeRefusal.LeavesItem;
         }
 
         return Bridges.Exists(b => ((b.From == kept && b.To == merged) || (b.From == merged && b.To == kept)) && !IsCemented(b))
@@ -169,6 +186,15 @@ public partial class KnowledgeJourney
                 : null;
     }
 
+    /// <summary>
+    /// Whether the kept Concept would no longer be written from the item it is written from now. In the other's place it has
+    /// the item the other has, or what is above that, but not one that a Concept between the two is tied to. Tying the kept
+    /// one to that item would say it is that item, which it isn't.
+    /// </summary>
+    private static bool LeavesItem(Concept kept, Concept merged) =>
+        kept.Anchor is null && IsAbove(merged, kept) && ScopeOf(kept) is { } scope && scope != merged.Anchor
+        && (merged.Parent is null || scope != ScopeOf(merged.Parent));
+
     private static bool IsAbove(Concept top, Concept concept)
     {
         for (var c = concept.Parent; c is not null; c = c.Parent)
@@ -199,18 +225,34 @@ public partial class KnowledgeJourney
         }
     }
 
-    /// <summary>The merged Concept's name is another name of the kept one, so that search still finds it by either.</summary>
-    private static void TakeNamesOf(Concept merged, Concept kept)
+    /// <summary>
+    /// The merged Concept's name is another name of the kept one, so that search still finds it by either, and is
+    /// remembered as merged, so that a topic by that name leads to the kept one.
+    /// </summary>
+    private void TakeNamesOf(Concept merged, Concept kept)
     {
-        List<string> names =
-        [
-            .. new[] { merged.Name }.Concat(kept.OtherNames).Concat(merged.OtherNames)
-                .Where(n => MapLimits.Fits(n, MapLimits.Name) && Concept.KeyOf(n) != kept.NameKey)
-                .DistinctBy(Concept.KeyOf).Take(MapLimits.OtherNames),
-        ];
+        var remembered = MergedNamesOf(kept, merged);
+        List<string> others = [.. NamesWithout(kept, [merged.Name, .. kept.OtherNames, .. merged.OtherNames], MapLimits.Name).Take(MapLimits.OtherNames)];
+        kept.MergedNames.Clear();
+        kept.MergedNames.AddRange(remembered);
         kept.OtherNames.Clear();
-        kept.OtherNames.AddRange(names);
+        kept.OtherNames.AddRange(others);
     }
+
+    /// <summary>
+    /// The names the kept Concept remembers as merged into it once the other is. One that already means a third Concept,
+    /// as when a suggestion by an explored Concept's name is merged elsewhere, stays that one's.
+    /// </summary>
+    private List<string> MergedNamesOf(Concept kept, Concept merged)
+    {
+        var taken = Concepts.Where(c => c != kept && c != merged && c.HoldsNames).SelectMany(c => c.Keys).ToHashSet();
+        // A Start's name may be longer than a topic's.
+        return [.. NamesWithout(kept, [merged.Name, .. kept.MergedNames, .. merged.MergedNames], MapLimits.StartName)
+            .Where(n => !taken.Contains(Concept.KeyOf(n)))];
+    }
+
+    private static IEnumerable<string> NamesWithout(Concept kept, IEnumerable<string> names, int longest) =>
+        names.Where(n => MapLimits.Fits(n, longest) && Concept.KeyOf(n) != kept.NameKey).DistinctBy(Concept.KeyOf);
 
     private void MoveLinks(Concept gone, Concept into)
     {
@@ -277,7 +319,13 @@ public partial class KnowledgeJourney
     {
         List<(Concept, Concept)> folded = [];
         var offered = ChildrenOf(kept).Where(c => c != merged).OrderBy(c => c.ExploredAt is null).ToList();
-        var first = new Dictionary<string, Concept>(StringComparer.Ordinal) { [kept.NameKey] = kept, [merged.NameKey] = kept };
+        var first = new Dictionary<string, Concept>(StringComparer.Ordinal) { [kept.NameKey] = kept };
+        // The other's name may be a third Concept's, which a topic by it then leads to.
+        if (!Concepts.Exists(c => c != kept && c != merged && c.HoldsNames && c.Keys.Contains(merged.NameKey)))
+        {
+            first[merged.NameKey] = kept;
+        }
+
         foreach (var topic in offered)
         {
             if (first.TryAdd(topic.NameKey, topic))
@@ -286,6 +334,7 @@ public partial class KnowledgeJourney
             }
 
             if (topic.Status == ExplorationStatus.Unexplored && topic.BridgeId is null && topic.LooseTopicId is null
+                && topic.MergedNames.Count == 0
                 && !ChildrenOf(topic).Any())
             {
                 var into = first[topic.NameKey];

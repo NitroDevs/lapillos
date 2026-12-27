@@ -37,6 +37,7 @@ public sealed class Upgrade30To31Tests : IDisposable
     public async Task A_version_31_database_reads_its_Diagram_and_where_it_was_found()
     {
         TestDatabases.Build(31, path);
+        await DatabaseUpgrades.BuiltIn.RunAsync(path, 31, _ => { }, default);
 
         await using var db = Open();
         var diagram = await db.Assets.Include(a => a.Associations).ThenInclude(x => x.Concept).SingleAsync(a => a.Kind == AssetKind.Diagram);

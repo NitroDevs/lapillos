@@ -117,6 +117,7 @@ public sealed class JourneyOverviewTests : IDisposable
 
         var shape = sams.Shape;
         var root = shape.Concepts[0];
+        Assert.Equal("Leaf", root.Name);
         Assert.Equal((View.Id(leaf), null, 0, ConceptOrigin.Start, 1, true, 2, 1, 1),
             (root.Id, root.Parent, root.Depth, root.Origin, root.Explored, root.Read, root.Visits, root.Highlights, root.Questions));
         var stomataPart = shape.Concepts.Single(c => c.Id == View.Id(stomata));

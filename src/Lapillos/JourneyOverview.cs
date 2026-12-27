@@ -83,7 +83,7 @@ public partial record JourneyOverview(
 
     public record ReadAtPart(TopicPart Topic, DateTime At);
 
-    /// <summary>The map as a tree, with no names, for a picture drawn the same size for every journey.</summary>
+    /// <summary>The map as a tree, for a picture drawn the same size for every journey.</summary>
     /// <param name="Concepts">In the order they came to the map.</param>
     /// <param name="CrossLinks">The only lines across the tree, besides Bridges.</param>
     /// <param name="Bridges">From the explored topic each Bridge starts at to the Loose topic it ends on.</param>
@@ -97,7 +97,7 @@ public partial record JourneyOverview(
     /// <param name="Highlights">The Person's Highlights in its text.</param>
     /// <param name="Questions">The questions the Person asked at it.</param>
     public record ConceptPart(
-        string Id, string? Parent, int Depth, [property: JsonConverter(typeof(CamelCaseEnum<ConceptOrigin>))] ConceptOrigin Origin,
+        string Id, string Name, string? Parent, int Depth, [property: JsonConverter(typeof(CamelCaseEnum<ConceptOrigin>))] ConceptOrigin Origin,
         int? Explored, DateTime? ExploredAt, bool Read, int Visits, int Highlights, int Questions);
 
     public record PairPart(string From, string To);
@@ -198,7 +198,7 @@ public partial record JourneyOverview(
 
         var shape = new ShapePart(
             [.. concepts.Select(c => new ConceptPart(
-                View.Id(c.Id), c.ParentId is { } p ? View.Id(p) : null, DepthOf(c.Id), c.Origin,
+                View.Id(c.Id), c.Name, c.ParentId is { } p ? View.Id(p) : null, DepthOf(c.Id), c.Origin,
                 exploredOrder.TryGetValue(c.Id, out int place) ? place : null, c.ExploredAt,
                 visitsOf.ContainsKey(c.Id), visitsOf.GetValueOrDefault(c.Id).Count, highlights.GetValueOrDefault(c.Id),
                 questions.GetValueOrDefault(c.Id)))],

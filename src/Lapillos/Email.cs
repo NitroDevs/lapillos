@@ -465,26 +465,4 @@ public static class EmailServices
         services.AddScoped<SignInEmails>();
         return services;
     }
-
-    /// <summary>
-    /// Who is asking, for the limit per client: the visitor's address that Cloudflare's tunnel passes on in
-    /// <c>CF-Connecting-IP</c>, when the request came through the tunnel, which runs on this computer; otherwise the
-    /// connection's own address. A request from anywhere else can't choose its address by sending the header.
-    /// </summary>
-    public static string ClientOf(HttpContext http)
-    {
-        var remote = http.Connection.RemoteIpAddress;
-        if (remote is { IsIPv4MappedToIPv6: true })
-        {
-            remote = remote.MapToIPv4();
-        }
-
-        if (remote is not null && IPAddress.IsLoopback(remote)
-            && IPAddress.TryParse(http.Request.Headers["CF-Connecting-IP"].ToString().Trim(), out var visitor))
-        {
-            return visitor.ToString();
-        }
-
-        return remote?.ToString() ?? "unknown";
-    }
 }

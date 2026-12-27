@@ -11,7 +11,7 @@ import {
   LostTouchError,
   OutOfQuotaError,
   restoreVersion,
-  sameName,
+  nameOwners,
   saveLastRead,
   writeAfresh,
   writeTheBridge,
@@ -351,6 +351,7 @@ export function useJourney(
               return [];
             }
             outdate();
+            if (event.stays) return [];
             update((j) => {
               const { [id]: _merged, ...others } = j.concepts;
               // A Section or Highlight that became this topic leads to the existing Concept from now on.
@@ -376,11 +377,17 @@ export function useJourney(
                   },
                 ]),
               );
+              // Its own Cross-links lead to the existing Concept too. The server leaves out one that says nothing new,
+              // which the next look at the journey does here.
+              const led = (end: string) => (end === id ? existingId : end);
+              const moved = j.crossLinks
+                .map((l) => ({ ...l, from: led(l.from), to: led(l.to) }))
+                .filter((l) => l.from !== l.to);
               return {
                 ...j,
                 concepts,
                 crossLinks: withCrossLinks(
-                  j.crossLinks,
+                  moved,
                   event.crossLink ? [event.crossLink] : [],
                 ),
               };
@@ -421,22 +428,27 @@ export function useJourney(
 
   /**
    * Explores a Related Topic and returns the id of the Concept to show. If that name is already on the
-   * map, the server turns the topic into a Cross-link to the existing Concept instead of a second copy.
+   * map, the server turns the topic into a Cross-link to the existing Concept instead of a second copy. The existing one
+   * is explored too if it has no text, as after an import without its personal text.
    */
   const explore = useCallback(
-    (id: string): string => {
-      const concept = ref.current.concepts[id];
-      if (concept.status !== "Unexplored" || listening.has(id)) return id;
-      const existing = Object.values(ref.current.concepts).find(
-        (c) => c.status !== "Unexplored" && sameName(c.name, concept.name),
-      );
-      if (!existing)
-        patch(id, () => ({
-          status: "Loading",
-          ...NO_FAILURE,
-        }));
-      void run(id, "explore");
-      return existing?.id ?? id;
+    (topicId: string): string => {
+      const ownerOf = nameOwners(Object.values(ref.current.concepts));
+      for (let id = topicId; ;) {
+        const concept = ref.current.concepts[id];
+        if (concept.status !== "Unexplored" || listening.has(id)) return id;
+        const owner = ownerOf(concept.name);
+        const leadsOn = !!owner && owner.id !== id;
+        if (!leadsOn)
+          patch(id, () => ({
+            status: "Loading",
+            ...NO_FAILURE,
+          }));
+        void run(id, "explore");
+        if (!leadsOn) return id;
+        // Its own name leads to itself or to an explored one, so this ends.
+        id = owner.id;
+      }
     },
     [listening, patch, run],
   );

@@ -33,7 +33,7 @@ import {
   onLockedOut,
   ownerName,
   removeBridge,
-  sameName,
+  nameOwners,
   setPassageVisibility,
   setSectionVisibility,
   unlockJourney,
@@ -68,7 +68,7 @@ import { foregroundOf, hasCrossLinks, useHover } from "./focus";
 import { Ground } from "./Ground";
 import { JourneyGoal } from "./JourneyGoal";
 import { TopicJourney } from "./TopicJourney";
-import { Overview } from "./Overview";
+import { goTo, overviewAddressOf } from "./address";
 import { Masthead } from "./Masthead";
 import { MergeConcepts, type MergedText } from "./MergeConcepts";
 import {
@@ -104,13 +104,29 @@ const ignoreJourney = () => {};
 let openings = 0;
 /** Tells one opening of the card's Assets from the next. */
 const opening = () => ++openings;
-/** Says under an export which files it can't hold, if any. */
-const withoutFiles = (missing: JourneyAsset[] | null) =>
-  !missing
-    ? "Couldn't check whether any of its files are missing"
-    : missing.length > 0
-      ? `Without ${filesNamed(missing.map((a) => a.title))}, missing from the server`
-      : undefined;
+/** Says under an export which files it can't hold, and whether it is too large to import again. */
+const exportNote = (
+  missing: JourneyAsset[] | null,
+  withPersonal: boolean,
+  tooLarge = false,
+) => {
+  // Someone else's personal Assets are in no export the reader can make, nor in one for a repository.
+  const without = missing?.filter(
+    (a) => withPersonal || a.visibility === "public",
+  );
+  return (
+    [
+      !without
+        ? "Couldn't check whether any of its files are missing"
+        : without.length > 0
+          ? `Without ${filesNamed(without.map((a) => a.title))}, missing from the server`
+          : "",
+      tooLarge ? "Over 20 MB, so Lapillos can't import it again" : "",
+    ]
+      .filter(Boolean)
+      .join(". ") || undefined
+  );
+};
 
 /** A screen with no room for anything beside the card, such as a phone's: the card fills it. */
 const isSmall = () => innerWidth < 720 || innerHeight < 500;
@@ -232,7 +248,7 @@ function JourneyMap({
   /** The AI models dialog, when open: true when the reader opened it, or why writing ran out of credit. */
   const [models, setModels] = useState<RanOut | true | null>(null);
   const [showingCosts, setShowingCosts] = useState(false);
-  const [showingOverview, setShowingOverview] = useState(false);
+
   const [showingShortcuts, setShowingShortcuts] = useState(false);
   const [showingShare, setShowingShare] = useState(false);
   const [sharing, setSharing] = useState<Sharing>(saved.sharing ?? "private");
@@ -249,10 +265,9 @@ function JourneyMap({
     assets,
     missing: missingFiles,
     look: lookForAssets,
+    tooLarge,
+    measure: measureExports,
   } = useJourneyFiles(saved.id, saved.publicToken);
-  // Someone else's personal Assets are in no export the reader can make, nor in one for a repository.
-  const missingPublic =
-    missingFiles && missingFiles.filter((a) => a.visibility === "public");
   /** The Concept whose deletion is being asked about. */
   const [deletingId, setDeletingId] = useState<string | null>(null);
   /** The Concept being merged with another, as it was: it may be the one that goes. */
@@ -1383,6 +1398,10 @@ function JourneyMap({
     [card.small, journey, activeId],
   );
   const all = Object.values(shown.concepts);
+  const ownerOf = useMemo(
+    () => nameOwners(Object.values(shown.concepts)),
+    [shown.concepts],
+  );
   const nodes: StoneNodeType[] = [...frame.entries()].flatMap(([id, s]) => {
     const concept = shown.concepts[id];
     if (!concept) return [];
@@ -1409,12 +1428,7 @@ function JourneyMap({
                   c.status === "Unexplored" &&
                   stones.get(c.id)?.folded,
               ).length,
-          alreadyOnMap:
-            isTopic &&
-            all.some(
-              (c) =>
-                c.status !== "Unexplored" && sameName(c.name, concept.name),
-            ),
+          alreadyOnMap: isTopic && (ownerOf(concept.name)?.id ?? id) !== id,
           links: id === activeId ? activeLinks : NO_LINKS,
           topics: id === activeId ? cardTopics : NO_TOPICS,
           crossLinks: showCrossLinks
@@ -1543,7 +1557,10 @@ function JourneyMap({
         ) : (
           <Masthead
             onHome={onLeave}
-            onMenu={lookForAssets}
+            onMenu={() => {
+              lookForAssets();
+              measureExports();
+            }}
             note={
               isOwner
                 ? sharing === "private"
@@ -1559,7 +1576,12 @@ function JourneyMap({
                   label: "Journey overview",
                   title:
                     "How it began and was set up, what it has become, and how you have read it",
-                  onSelect: () => setShowingOverview(true),
+                  to: overviewAddressOf(journey.id),
+                  onSelect: () =>
+                    goTo(
+                      overviewAddressOf(journey.id),
+                      concepts[journey.rootId].name,
+                    ),
                 },
                 ...(assets.length > 0
                   ? [
@@ -1630,7 +1652,7 @@ function JourneyMap({
                   label: "Export journey",
                   apart: true,
                   download: exportUrl(journey.id),
-                  note: withoutFiles(isOwner ? missingFiles : missingPublic),
+                  note: exportNote(missingFiles, isOwner, tooLarge?.journey),
                   title: isOwner
                     ? "Download it all, text and sources included, as one JSON file"
                     : "Download it as one JSON file, without the owner's own Sources' text",
@@ -1638,7 +1660,7 @@ function JourneyMap({
                 {
                   label: "Export for a repository",
                   download: `${exportUrl(journey.id)}?for=repository`,
-                  note: withoutFiles(missingPublic),
+                  note: exportNote(missingFiles, false, tooLarge?.repository),
                   title:
                     "A file to commit beside the code: no personal text, and nothing about who read it",
                 },
@@ -1770,21 +1792,7 @@ function JourneyMap({
         {showingShortcuts && (
           <Shortcuts onClose={() => setShowingShortcuts(false)} />
         )}
-        {showingOverview && (
-          <Overview
-            journeyId={journey.id}
-            name={concepts[journey.rootId].name}
-            onClose={() => setShowingOverview(false)}
-            onOpenTopic={(id) => {
-              setShowingOverview(false);
-              handlers.current.open(id);
-            }}
-            onOpenJourney={(id, conceptId) => {
-              setShowingOverview(false);
-              onOpenJourney(id, conceptId);
-            }}
-          />
-        )}
+
         {showingCosts && (
           <JourneyCosts
             id={journey.id}

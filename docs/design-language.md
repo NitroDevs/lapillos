@@ -198,7 +198,8 @@ It always has an `aria-label` and a tooltip with the same words. Use `CloseButto
 ### Links and actions
 
 - A **link** goes somewhere: a Concept, a journey, a page, a site. Blue and underlined. An `<a href>` when it has an
-  address, so that it opens in a new tab. A `<button class="link">` only for going to a Concept on this map.
+  address, so that it opens in a new tab. A `<button class="link">` only for going to a Concept on this map. One drawn as
+  a button, among buttons, looks as they do, visited or not: the Library's Overview.
 - An **action** changes or opens something. It is a button. It is never blue or underlined, even in a sentence.
 - "Go to Obsidian" is a link. "Explore this as its own topic" is an action. When one becomes the other, its look changes
   too.
@@ -597,9 +598,10 @@ A reader at an admin's address sees the frame and "Only an admin can open this."
 | Putting the backup back                    | The app can't be used until it ends. It opens when that is confirmed and has no close. It keeps today's hold on Back |
 | Add a passkey, after signing in            | One question                                                                                                         |
 | Keyboard shortcuts                         | A look, then back                                                                                                    |
-| A Diagram enlarged                         | It needs the whole screen                                                                                            |
+| A Diagram or an overview's picture enlarged | It needs the whole screen                                                                                           |
 
-Journey overview fits the rule for a page, but isn't about managing the app. It is in the list for later.
+Journey overview is a page at the journey's own address, in the same frame (`PageFrame`), but not in the list of pages, as
+it isn't about managing the app.
 
 #### The two menus
 
@@ -657,8 +659,7 @@ Most worth doing first. Seen in the code of December 2026, and on screen at 1280
    at 38, 40, 44, 46 and 52px. Move them to `.button`.
 6. **Three places for the buttons of a form.** Left in confirmations, right in Database backup and sign-in, and in
    People the way out comes first (`People.tsx`, `DatabaseBackup.tsx`, `DatabaseHeld.tsx`).
-7. **Journey overview** is a long, scrolling dialog opened from two places (`Overview.tsx`). Make it
-   `/journeys/{id}/overview`.
+7. **Done.** Journey overview is a page, `/journeys/{id}/overview`, rather than a long dialog.
 8. **Chat and Build a bridge** share a frame but not a component. Three close buttons are drawn by hand (`Chat.tsx`,
    `Bridges.tsx`, `Sources.tsx`). Make one `SidePanel`, and use `CloseButton`. Chat's "Save as Asset" stays after
    saving, beside "Saved to…".

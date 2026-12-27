@@ -56,6 +56,42 @@ public record ChatJourneyView(JourneyLinkView Link, bool Started);
 public static class JourneyLinks
 {
     /// <summary>
+    /// Saves where a journey was started from, and returns the link as it is kept: at the Concept that one was merged into,
+    /// if it was meanwhile. When the Concept was deleted instead, the new journey stays the Person's, unlinked.
+    /// </summary>
+    public static async Task<JourneyLink> SaveAsync(
+        LapillosDb db, JourneyWriter writer, JourneyLink link, ILogger log, CancellationToken ct)
+    {
+        while (true)
+        {
+            db.JourneyLinks.Add(link);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                return link;
+            }
+            catch (DbUpdateException e)
+            {
+                db.ChangeTracker.Clear();
+                if (writer.MergedInto(link.FromConceptId) is not { } into)
+                {
+                    log.LogInformation(e, "A journey couldn't be linked to the Concept it was started from");
+                    return link;
+                }
+
+                link = new JourneyLink
+                {
+                    FromJourneyId = link.FromJourneyId,
+                    FromConceptId = into,
+                    ToJourneyId = link.ToJourneyId,
+                    PersonId = link.PersonId,
+                    At = link.At,
+                };
+            }
+        }
+    }
+
+    /// <summary>
     /// The journeys these were started from, and those started from them, by these journeys' ids, where the Person may read
     /// the journey at the other end. They may read these. Asked for all at once, for the Library.
     /// </summary>
