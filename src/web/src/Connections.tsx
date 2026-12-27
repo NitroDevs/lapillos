@@ -14,6 +14,13 @@ import type { Stone } from "./layout";
 
 /** Where the path from parent to child starts and ends. */
 function ends(p: Stone, c: Stone) {
+  if (c.below)
+    return {
+      x0: p.x,
+      y0: p.y + p.h / 2 - 6,
+      x1: c.x,
+      y1: c.y - c.h / 2 + 6,
+    };
   const side = c.x >= p.x ? 1 : -1;
   const reach = p.h * 0.36;
   const y0 = p.y + Math.max(-reach, Math.min(reach, (c.y - p.y) * 0.6));
@@ -25,6 +32,10 @@ function ends(p: Stone, c: Stone) {
 /** The path taken: parent to child. */
 function branch(p: Stone, c: Stone) {
   const { x0, y0, x1, y1 } = ends(p, c);
+  if (c.below) {
+    const drop = (y1 - y0) * 0.5;
+    return `M${x0} ${y0} C${x0} ${y0 + drop} ${x1} ${y1 - drop} ${x1} ${y1}`;
+  }
   const bend = (x1 - x0) * 0.5;
   return `M${x0} ${y0} C${x0 + bend} ${y0} ${x1 - bend} ${y1} ${x1} ${y1}`;
 }

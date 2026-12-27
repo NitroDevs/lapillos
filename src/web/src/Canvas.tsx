@@ -83,6 +83,7 @@ import {
   type CrossLink,
 } from "./journey";
 import { boundsOf, GHOST, layOut, type Stone } from "./layout";
+import { longRuns } from "./runs";
 import { JourneyCosts } from "./Costs";
 import { Shortcuts } from "./Shortcuts";
 import { ModelsDialog, type RanOut } from "./Models";
@@ -149,6 +150,22 @@ const wasTall = () => {
 const keepTall = (tall: boolean) => {
   try {
     localStorage.setItem(TALL_KEY, String(tall));
+  } catch {
+    // Storage can be disabled. It then lasts until the page is left.
+  }
+};
+/** The map stacks long runs of stones downward, by the reader’s choice, on every journey. */
+const COMPACT_KEY = "lapillos.compactMap";
+const wasCompact = () => {
+  try {
+    return localStorage.getItem(COMPACT_KEY) === "true";
+  } catch {
+    return false;
+  }
+};
+const keepCompact = (compact: boolean) => {
+  try {
+    localStorage.setItem(COMPACT_KEY, String(compact));
   } catch {
     // Storage can be disabled. It then lasts until the page is left.
   }
@@ -393,6 +410,7 @@ function JourneyMap({
     .filter((id, i, all) => id !== all[i - 1]);
   const [showCrossLinks, setShowCrossLinks] = useState(true);
   const [showAge, setShowAge] = useState(false);
+  const [compact, setCompact] = useState(wasCompact);
   const [card, setCard] = useState(cardSize);
   const [tall, setTall] = useState(wasTall);
   const [cameraMove, setCameraMove] = useState({
@@ -453,10 +471,17 @@ function JourneyMap({
       unfolded,
       anchorId: activeId,
       previous: previous.current,
+      compact,
     });
     return previous.current;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shape, openId, activeId, focusedParent, card, isReplaying]);
+  }, [shape, openId, activeId, focusedParent, card, isReplaying, compact]);
+  /** Whether Compact would change anything on this map. */
+  const canCompact = useMemo(
+    () => longRuns(Object.values(concepts), journey.rootId).size > 0,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [shape],
+  );
   // The bookmarked stone may disappear later when a branch or Bridge is removed.
   const [initialViewport] = useState(() =>
     viewportOn(stones.get(mapStart ?? startId)!),
@@ -1092,10 +1117,19 @@ function JourneyMap({
         : [];
       return (nearest(onPath)[0] ?? nearest(linked)[0])?.id;
     }
+    // Up and down a stack of a compact map comes before the stones beside it.
+    const stack = all
+      .filter(
+        (c) =>
+          (c.parentId === cursorId && stones.get(c.id)?.below) ||
+          (c.id === concept.parentId && here.below),
+      )
+      .map((c) => c.id);
     const siblings = all
       .filter((c) => c.parentId === concept.parentId && c.side === concept.side)
       .map((c) => c.id);
     return (
+      nearest(stack)[0] ??
       nearest(siblings)[0] ??
       nearest(all.map((c) => c.id)).find((n) => n.aside < 260)
     )?.id;
@@ -2048,6 +2082,20 @@ function JourneyMap({
             />
             Age
           </label>
+          {canCompact && (
+            <label data-tip="Stack long runs of Concepts, for a narrower map">
+              <input
+                type="checkbox"
+                checked={compact}
+                onChange={(e) => {
+                  setCompact(e.target.checked);
+                  keepCompact(e.target.checked);
+                  if (!isOpen) moveCamera("map");
+                }}
+              />
+              Compact
+            </label>
+          )}
           {replay.error && <p role="alert">{replay.error}</p>}
         </nav>
 
