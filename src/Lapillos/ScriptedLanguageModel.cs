@@ -118,7 +118,9 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
 
     private string Json(string instructions, string input, Action<ModelUsage>? used)
     {
-        string json = instructions == ConceptGenerator.SummaryRules ? SummaryJson(input) : JsonFor(input);
+        string json = instructions == ConceptGenerator.SummaryRules ? SummaryJson(input)
+            : instructions == CitationCheck.Rules ? CitationsJson(input)
+            : JsonFor(input);
         used?.Invoke(Counted(instructions + input, json));
         return json;
     }
@@ -128,6 +130,24 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
         string concept = ConceptIn(input);
         FailIfOutOfQuota(concept);
         return JsonSerializer.Serialize(new { summary = $"A scripted summary of {concept}, written afresh." }, JsonSerializerOptions.Web);
+    }
+
+    /// <summary>
+    /// Finds that every Passage supports its sentence, quoting how it starts. In a text that says "unsupported", as one about
+    /// a Concept of that name does, it finds that none does, so that citations can be seen to go.
+    /// </summary>
+    private static string CitationsJson(string input)
+    {
+        string text = Regex.Match(input, @"<written>\s*(.*?)\s*</written>", RegexOptions.Singleline, TimeSpan.FromSeconds(1)).Groups[1].Value;
+        bool unsupported = text.Contains("unsupported", StringComparison.OrdinalIgnoreCase);
+        return JsonSerializer.Serialize(new
+        {
+            checks = Regex.Matches(input, @"^(\d+): passage \[(\d+)\]\r?$", RegexOptions.Multiline, TimeSpan.FromSeconds(1)).Select(m => new
+            {
+                citation = int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture),
+                quote = unsupported ? "" : Regex.Match(input, $@"^\[{m.Groups[2].Value}\] .*\n(.{{1,60}})(?!\w)", RegexOptions.Multiline, TimeSpan.FromSeconds(1)).Groups[1].Value,
+            }),
+        }, JsonSerializerOptions.Web);
     }
 
     private string JsonFor(string input)

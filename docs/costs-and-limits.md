@@ -1,6 +1,7 @@
 # Costs and limits
 
-Each explored Concept makes two paid API calls to the AI provider.
+Each explored Concept makes two paid API calls to the AI provider, and a third when [citations are
+checked](#checking-citations).
 
 ## The writing limit
 
@@ -65,6 +66,21 @@ and the model [trusted websites](sources.md#trusted-websites) are searched with.
 Price a model by its name, in `Prices`, where you can: `{Provider}:Prices` prices every model of that provider alike, so
 a cheaper model's price there would count the dearer ones for too little.
 [ADR 0028](adr/0028-a-daily-cap-on-what-writing-costs.md) gives the reasons.
+
+## Checking citations
+
+With `Citations:Check` set to `true`, each Section that cites anything is followed by one more call, which [checks its
+citations](using-the-app.md#checking-citations). It is off unless you set it. In an environment variable it is
+`Citations__Check=true`.
+
+Measured with `gpt-6.2-sol` and Wikipedia in December 2026, it added 1.1 cents to exploring a Concept, which cost 1.3
+without it, and 0.5 cents to Tell me more: about 2,100 tokens in, with the rules, the text and the cited passages, and 700
+out, with the quotes. Passages at their longest, about 24,000 characters, would make it about 3 cents, by estimate.
+[ADR 0030](adr/0030-check-citations-after-the-text-is-saved.md#tried-with-a-real-model) has what it found.
+
+The call is counted in Costs with the kind of writing it checks, such as `explore`, and against a [daily cap](#a-daily-cap):
+once a cap is reached, nothing more is checked, and what was written keeps its citations. It takes nothing from the writing
+limit, and at most three checks run at once.
 
 ## Long Chat replies
 
