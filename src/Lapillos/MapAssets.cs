@@ -15,7 +15,7 @@ namespace Lapillos;
 /// <param name="Place">A name or address as Google Maps is searched for it, such as <c>Mount Etna, Sicily</c>: one line of at most 200 characters.</param>
 /// <param name="Latitude">From -90 to 90, with <paramref name="Longitude"/>. Beside a place, the point it is at or the view it was seen in.</param>
 /// <param name="Longitude">From -180 to 180, with <paramref name="Latitude"/>.</param>
-/// <param name="Zoom">How close, from 0 for the whole world to 21, only with coordinates. Coordinates with a zoom and no place are an area.</param>
+/// <param name="Zoom">How close, from 0 for the whole world to 21, only with coordinates. Coordinates with a zoom, and no place or id, are an area.</param>
 /// <param name="GooglePlaceId">Google's id for one exact place, only beside a place or coordinates.</param>
 public sealed record MapDefinition(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Place = null,
@@ -67,7 +67,7 @@ public sealed record MapDefinition(
             GooglePlaceId = GooglePlaceId?.Trim() is { Length: > 0 } id ? id : null,
         };
         return tidy is { Place: { } pair, Latitude: null, Longitude: null, Zoom: null } && GoogleMaps.PairIn(pair) is { } point
-            ? tidy with { Place = null, Latitude = point.Latitude, Longitude = point.Longitude }
+            ? tidy with { Place = null, Latitude = Rounded(point.Latitude), Longitude = Rounded(point.Longitude) }
             : tidy;
 
         // Adding zero makes -0 plain 0.
@@ -116,7 +116,10 @@ public static partial class GoogleMaps
     /// <summary>The longest link read, in characters. One copied from a browser can be over a thousand.</summary>
     public const int MaxLink = 4_000;
 
-    /// <summary>The link that opens it: a search for its place or point, or a view of its area.</summary>
+    /// <summary>
+    /// The link that opens it: a search for its place or point, or a view of its area. Google's id names one exact place, so
+    /// with one it is that place, whatever the zoom.
+    /// </summary>
     public static string UrlOf(MapDefinition map)
     {
         if (map is { Place: null, GooglePlaceId: null, Zoom: { } zoom })
@@ -171,7 +174,8 @@ public static partial class GoogleMaps
         {
             problem = MapLinkProblem.Directions;
         }
-        else if (Of("map_action") == "pano" || Of("layer") == "c" || Of("cbll") is not null || path is ["streetview", ..] || Panorama().IsMatch(view))
+        else if (Of("map_action") == "pano" || Of("layer") == "c" || Of("cbll") is not null || path is ["streetview", ..]
+            || (Panorama().IsMatch(view) && !Satellite().IsMatch(data)))
         {
             problem = MapLinkProblem.StreetView;
         }
@@ -197,11 +201,11 @@ public static partial class GoogleMaps
         name = name?.StartsWith("place_id:", StringComparison.Ordinal) == true ? null : name;
 
         var seen = View().Match(view);
-        var middle = seen.Success ? Pair(seen) : PairIn(Of("center") ?? Of("ll"));
+        var middle = seen.Success ? Pair(seen) : AnyPairIn(Of("center") ?? Of("ll"));
         // The view's zoom can be a fraction, and closer than a link by Google's own rules may ask for.
         int? zoom = seen.Groups["zoom"] is { Success: true } close
             ? (int)Math.Min(Math.Round(Number(close.Value), MidpointRounding.AwayFromZero), MapDefinition.MaxZoom)
-            : int.TryParse(Of("zoom") ?? Of("z"), NumberStyles.None, CultureInfo.InvariantCulture, out int asked) ? asked : null;
+            : ZoomIn(Of("zoom") ?? Of("z"));
         var pins = place ? Pin().Matches(data).Select(Pair).Distinct().ToList() : [];
         (double Latitude, double Longitude)? pin = pins is [var only] ? only : null;
         var point = PairIn(name);
@@ -231,9 +235,18 @@ public static partial class GoogleMaps
 
     /// <summary>The latitude and longitude in words that are only those, in degrees, or nothing.</summary>
     internal static (double Latitude, double Longitude)? PairIn(string? words) =>
-        words is not null && OnlyAPair().Match(words) is { Success: true } pair && Pair(pair) is var (latitude, longitude)
-            && latitude is >= -90 and <= 90 && longitude is >= -180 and <= 180
-            ? (latitude, longitude) : null;
+        AnyPairIn(words) is ( >= -90 and <= 90, >= -180 and <= 180) point ? point : null;
+
+    /// <summary>The same, in range or not: where a link has only coordinates, those that can't be are refused, not left out.</summary>
+    private static (double Latitude, double Longitude)? AnyPairIn(string? words) =>
+        words is not null && OnlyAPair().Match(words) is { Success: true } pair ? Pair(pair) : null;
+
+    /// <summary>The zoom a link asks for, to the nearest whole one, or one that is refused when it asks for none there is.</summary>
+    private static int? ZoomIn(string? asked) =>
+        asked is null ? null
+        : double.TryParse(asked, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double zoom)
+            && Math.Round(zoom, MidpointRounding.AwayFromZero) is >= 0 and <= MapDefinition.MaxZoom and var whole ? (int)whole
+        : -1;
 
     /// <summary>Degrees as a link and a title give them, never as a power of ten.</summary>
     internal static string Degrees(double degrees) => degrees.ToString("0.#######", CultureInfo.InvariantCulture);
@@ -254,12 +267,16 @@ public static partial class GoogleMaps
     [GeneratedRegex(@"\A@[^,]*,[^,]*,[0-9.]+a,", RegexOptions.NonBacktracking)]
     private static partial Regex Panorama();
 
+    /// <summary>The satellite layer, whose tilted view is written as one from the ground is, with its height for a panorama's 3.</summary>
+    [GeneratedRegex(@"!1e3(?:!|\z)", RegexOptions.NonBacktracking)]
+    private static partial Regex Satellite();
+
     /// <summary>Where a place is, in the address of its page.</summary>
     [GeneratedRegex(@"!3d(?<lat>-?[0-9]+(?:\.[0-9]+)?)!4d(?<lng>-?[0-9]+(?:\.[0-9]+)?)", RegexOptions.ExplicitCapture)]
     private static partial Regex Pin();
 
     /// <summary>A place's id, in the address of its page.</summary>
-    [GeneratedRegex("!19s(?<id>ChIJ[A-Za-z0-9_-]+)", RegexOptions.ExplicitCapture)]
+    [GeneratedRegex("!19s(?<id>[A-Za-z0-9_-]+)", RegexOptions.ExplicitCapture)]
     private static partial Regex PlaceId();
 
     /// <summary>A list someone saved, in the address of the map that shows it.</summary>
@@ -269,7 +286,7 @@ public static partial class GoogleMaps
     [GeneratedRegex(@"\A[A-Za-z0-9_-]{10,}\z", RegexOptions.NonBacktracking)]
     private static partial Regex PlaceIdForm();
 
-    [GeneratedRegex(@"\A(?<lat>-?[0-9]{1,2}(?:\.[0-9]+)?) ?, ?(?<lng>-?[0-9]{1,3}(?:\.[0-9]+)?)\z", RegexOptions.ExplicitCapture)]
+    [GeneratedRegex(@"\A(?<lat>-?[0-9]{1,3}(?:\.[0-9]+)?) ?, ?(?<lng>-?[0-9]{1,3}(?:\.[0-9]+)?)\z", RegexOptions.ExplicitCapture)]
     private static partial Regex OnlyAPair();
 }
 
@@ -281,7 +298,9 @@ public sealed record GivenMap(MapDefinition? Map, string Code = "", string Messa
 {
     public static GivenMap Of(MapDefinition? map, string? link)
     {
+        // What is left empty isn't given, as an agent may fill in every field it is offered.
         link = string.IsNullOrWhiteSpace(link) ? null : link;
+        map = map?.Tidy() is { } tidy && tidy != new MapDefinition() ? tidy : null;
         // One of the two, so that nobody wonders which was kept.
         if ((map is null) == (link is null))
         {
@@ -289,7 +308,7 @@ public sealed record GivenMap(MapDefinition? Map, string Code = "", string Messa
         }
 
         MapLinkProblem? problem = null;
-        var read = link is null ? map!.Tidy() : GoogleMaps.Read(link, out problem);
+        var read = link is null ? map : GoogleMaps.Read(link, out problem);
         return problem is { } refused ? Refused(refused)
             : read!.Problem() is { } unsound ? new(null, AssetCodes.MapInvalid, unsound)
             : new(read);

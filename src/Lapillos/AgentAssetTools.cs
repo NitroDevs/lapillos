@@ -306,8 +306,7 @@ public static partial class AgentAssetTools
             return refused;
         }
 
-        var typed = new MapDefinition(place, latitude, longitude, zoom, googlePlaceId);
-        var given = GivenMap.Of(typed == new MapDefinition() ? null : typed, link);
+        var given = GivenMap.Of(new(place, latitude, longitude, zoom, googlePlaceId), link);
         if (given.Map is not { } map)
         {
             return AgentTools.Refused(StatusCodes.Status400BadRequest, given.Code, given.Message);

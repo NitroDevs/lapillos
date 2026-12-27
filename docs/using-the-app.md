@@ -493,7 +493,7 @@ app's own way to add and show one is still to come.
   they are known. All of it is kept, even what the link doesn't use, so that a map can be drawn in the app later with no
   change to what is stored.
 - **The link** is built by the server for each answer, as `mapUrl`: a search for the place, by its id too when there is
-  one; a pin at coordinates alone; or a view of an area, for coordinates with a zoom and no place. Nothing is asked of
+  one; a pin at coordinates alone; or a view of an area, for coordinates with a zoom and neither a place nor its id. Nothing is asked of
   Google until the reader opens it.
 - **A name shared by several places** may open another one: give its town or country too.
 - **Pasting a Google Maps link** gives the same. It is read, not opened: a link to a place, a search, a point or an area, by

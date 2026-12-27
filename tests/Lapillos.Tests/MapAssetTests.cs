@@ -64,6 +64,11 @@ public sealed class MapAssetTests : IAsyncDisposable
         { "https://www.google.com/maps/@51.5,-0.1275,10.51z", new(null, 51.5, -0.1275, 11), "@?api=1&map_action=map&center=51.5%2C-0.1275&zoom=11" },
         // A satellite view gives its height in metres, which is no zoom.
         { "https://www.google.com/maps/@51.5,-0.1275,1234m/data=!3m1!1e3", new(null, 51.5, -0.1275), "search/?api=1&query=51.5%2C-0.1275" },
+        { "https://www.google.com/maps/@37.7489768,14.9939287,3150a,35y,39.25t/data=!3m1!1e3?entry=ttu", new(null, 37.7489768, 14.9939287), "search/?api=1&query=37.7489768%2C14.9939287" },
+        {
+            "https://www.google.com/maps/place/Alaska/data=!4m7!3m6!1s0x5:0x3!8m2!3d64.2!4d-149.4!16s%2Fm%2F0!19sGhIJQWDl0CIeQUARxks3icF8U8A?hl=en",
+            new("Alaska", 64.2, -149.4, GooglePlaceId: "GhIJQWDl0CIeQUARxks3icF8U8A"), "search/?api=1&query=Alaska&query_place_id=GhIJQWDl0CIeQUARxks3icF8U8A"
+        },
         // A dropped pin, named by its coordinates.
         {
             "https://www.google.com/maps/place/37%C2%B045'03.6%22N+14%C2%B059'36.4%22E/@37.7510042,14.9908,17z/data=!3m1!4b1!4m4!3m3!8m2!3d37.7510042!4d14.9934349",
@@ -123,6 +128,10 @@ public sealed class MapAssetTests : IAsyncDisposable
     // Read, but what it says isn't a map.
     [InlineData("https://www.google.com/maps/@95.1,14.9,12z", "mapInvalid")]
     [InlineData("https://www.google.com/maps/@?api=1&map_action=map&center=37.7,14.9&zoom=22", "mapInvalid")]
+    [InlineData("https://www.google.com/maps/@?api=1&map_action=map&center=37.7,14.9&zoom=-1", "mapInvalid")]
+    [InlineData("https://www.google.com/maps/@?api=1&map_action=map&center=37.7,14.9&zoom=99999999999", "mapInvalid")]
+    [InlineData("https://www.google.com/maps/@?api=1&map_action=map&center=137.7,14.9&zoom=12", "mapInvalid")]
+    [InlineData("https://maps.google.com/?q=Etna&ll=95.1,14.9&z=12", "mapInvalid")]
     [InlineData("https://www.google.com/maps/search/?api=1&query=https%3A%2F%2Fexample.com%2Fx", "mapInvalid")]
     public void A_link_that_gives_no_map_is_refused_whole_and_says_why(string link, string code)
     {
@@ -160,6 +169,11 @@ public sealed class MapAssetTests : IAsyncDisposable
         // Coordinates typed as a place are a point, and numbers no point could have are words to search for.
         Assert.Equal(new(null, 37.75, 14.99), GivenMap.Of(new("37.75, 14.99"), null).Map);
         Assert.Equal(new("95, 200"), GivenMap.Of(new("95, 200"), null).Map);
+        Assert.Equal(new(null, 1.2345679, 0), GivenMap.Of(new("1.23456789, 0.00000001"), null).Map);
+        // A field left empty beside a link isn't another map.
+        Assert.Equal("Mount Etna", GivenMap.Of(new("", GooglePlaceId: " "), EtnaPage).Map!.Place);
+        // Google's id names a place, so a zoom beside it doesn't make it an area.
+        Assert.EndsWith($"&query_place_id={EtnaId}", GoogleMaps.UrlOf(new(null, 37.75, 14.99, 9, EtnaId)), StringComparison.Ordinal);
         Assert.Equal((null, "mapInvalid"), (GivenMap.Of(new("Etna"), EtnaPage).Map, GivenMap.Of(new("Etna"), EtnaPage).Code));
         Assert.Equal("37.75, 14.99", new MapDefinition(null, 37.75, 14.99).DefaultTitle());
         // Cut to a title, never in the middle of a character.
