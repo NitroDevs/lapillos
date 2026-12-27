@@ -49,7 +49,6 @@ Trusted websites and trusted MCP servers are built (see [Sources](sources.md#tru
 - **An MCP server holding the reader's own text**, such as a personal notes server: its passages would count as the
   reader's, left out of exports on request, and admin-only unless opened to everyone, like Zotero. Needs a per-server
   setting, since `PersonalItem` today is per Source.
-- **The provider's per-search fee** for trusted websites, about 1 cent a search, counted in Costs beside the tokens.
 - **Choosing sites per journey**, from the trusted list, if one switch for all of them turns out too coarse.
 
 ### YouTube

@@ -94,7 +94,7 @@ public class TrustedWebsitesTests
         var found = await WebSearch.For(OpenAi, provider).SearchAsync(new("Plate tectonics", null, "how plates move", OpenAi.Sites, 3), CancellationToken.None);
 
         Assert.Equal(["https://www.britannica.com/science/plate-tectonics", "https://usgs.gov/plates"], found.Pages);
-        Assert.Equal(new ModelUsage("OpenAI", "gpt-test", 900, 40, 100, 10), found.Usage);
+        Assert.Equal(new ModelUsage("OpenAI", "gpt-test", 900, 40, 100, 10, WebSearches: 1), found.Usage);
         var request = Assert.Single(provider.Requests);
         Assert.Equal(("https://api.openai.com/v1/responses", "Bearer sk-test"), (request.Uri, request.Headers["authorization"]));
         var tool = request.Body!["tools"]![0]!;
@@ -110,7 +110,7 @@ public class TrustedWebsitesTests
     [Fact]
     public async Task Anthropic_is_asked_for_a_search_kept_to_the_sites_and_its_answer_read()
     {
-        var settings = OpenAi with { Provider = "Anthropic", Model = "claude-test", ApiKey = "a-key" };
+        var settings = Anthropic;
         var provider = new Recorder(Recorder.Json(new
         {
             content = new object[]
@@ -123,19 +123,79 @@ public class TrustedWebsitesTests
                 },
                 new { type = "text", text = "https://usgs.gov/plates" },
             },
-            usage = new { input_tokens = 1200, output_tokens = 30, cache_read_input_tokens = 0 },
+            usage = new { input_tokens = 1200, output_tokens = 30, cache_read_input_tokens = 0, server_tool_use = new { web_search_requests = 1 } },
         }));
 
         var found = await WebSearch.For(settings, provider).SearchAsync(new("Plate tectonics", null, null, settings.Sites, 3), CancellationToken.None);
 
         Assert.Equal(["https://usgs.gov/plates", "https://www.britannica.com/science/plate-tectonics"], found.Pages);
-        Assert.Equal(new ModelUsage("Anthropic", "claude-test", 1200, 30, 0), found.Usage);
+        Assert.Equal(new ModelUsage("Anthropic", "claude-test", 1200, 30, 0, WebSearches: 1), found.Usage);
         var request = Assert.Single(provider.Requests);
         Assert.Equal(("https://api.anthropic.com/v1/messages", "a-key", "2023-06-01"),
             (request.Uri, request.Headers["x-api-key"], request.Headers["anthropic-version"]));
         var tool = request.Body!["tools"]![0]!;
         Assert.Equal(("web_search_20250305", 2), (tool["type"]!.GetValue<string>(), tool["max_uses"]!.GetValue<int>()));
         Assert.Equal(["britannica.com", "usgs.gov"], tool["allowed_domains"]!.AsArray().Select(d => d!.GetValue<string>()));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task OpenAIs_searches_are_counted_and_not_the_pages_it_opened(int searches)
+    {
+        object[] opened = [new { type = "web_search_call", status = "completed", action = new { type = "open_page", url = "https://usgs.gov/plates" } }];
+        var provider = new Recorder(Recorder.Json(new
+        {
+            output = Enumerable.Repeat<object>(new { type = "web_search_call", status = "completed", action = new { type = "search" } }, searches).Concat(opened),
+            usage = new { input_tokens = 900, output_tokens = 40 },
+        }));
+
+        Assert.Equal(new ModelUsage("OpenAI", "gpt-test", 900, 40, WebSearches: searches), await UsageAsync(OpenAi, provider));
+    }
+
+    [Fact]
+    public async Task OpenAIs_search_that_failed_is_counted_even_with_no_tokens_given()
+    {
+        var provider = new Recorder(Recorder.Json(new
+        {
+            status = "failed",
+            output = new[] { new { type = "web_search_call", status = "failed", action = new { type = "search" } } },
+        }));
+
+        Assert.Equal(new ModelUsage("OpenAI", "gpt-test", 0, 0, WebSearches: 1), await UsageAsync(OpenAi, provider));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task Anthropics_own_count_of_searches_is_taken(int searches)
+    {
+        var provider = new Recorder(Recorder.Json(new
+        {
+            content = Array.Empty<object>(),
+            usage = new { input_tokens = 1200, output_tokens = 30, server_tool_use = new { web_search_requests = searches } },
+        }));
+
+        Assert.Equal(new ModelUsage("Anthropic", "claude-test", 1200, 30, WebSearches: searches), await UsageAsync(Anthropic, provider));
+    }
+
+    [Fact]
+    public async Task Anthropics_search_that_failed_counts_only_if_it_says_it_charged()
+    {
+        // One search answered and was charged for, and the next failed, which Anthropic doesn't charge for.
+        var provider = new Recorder(Recorder.Json(new
+        {
+            content = new object[]
+            {
+                new { type = "web_search_tool_result", content = Array.Empty<object>() },
+                new { type = "web_search_tool_result", content = new { type = "web_search_tool_result_error", error_code = "unavailable" } },
+            },
+            usage = new { input_tokens = 1200, output_tokens = 30, server_tool_use = new { web_search_requests = 1 } },
+        }));
+
+        Assert.Equal(new ModelUsage("Anthropic", "claude-test", 1200, 30, WebSearches: 1), await UsageAsync(Anthropic, provider));
     }
 
     [Fact]
@@ -312,6 +372,11 @@ public class TrustedWebsitesTests
             Assert.Contains("A scripted passage from a trusted website", passage.GetProperty("text").GetString());
         }
     }
+
+    private static TrustedWebsitesSettings Anthropic => OpenAi with { Provider = "Anthropic", Model = "claude-test", ApiKey = "a-key" };
+
+    private static async Task<ModelUsage?> UsageAsync(TrustedWebsitesSettings settings, Recorder provider) =>
+        (await WebSearch.For(settings, provider).SearchAsync(new("Plate tectonics", null, null, settings.Sites, 3), CancellationToken.None)).Usage;
 
     private static (SourceUse?, int) Summary(SourceFinding found) => (found.Failure, found.Passages.Count);
 

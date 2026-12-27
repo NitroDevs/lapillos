@@ -304,11 +304,19 @@ public sealed class OpenAiWebSearch(TrustedWebsitesSettings settings, HttpMessag
     {
         var text = new StringBuilder();
         var found = new List<string>();
+        int searches = 0;
         foreach (var item in json?["output"] as JsonArray ?? [])
         {
             switch (item?["type"]?.GetValue<string>())
             {
                 case "web_search_call":
+                    // OpenAI gives no count. Its fee is for each search, not for opening a page or looking within one. It
+                    // doesn't say whether one that failed is free, so that counts too, rather than let a cap be passed.
+                    if (item["action"]?["type"]?.GetValue<string>() == "search")
+                    {
+                        searches++;
+                    }
+
                     found.AddRange((item["action"]?["sources"] as JsonArray ?? [])
                         .Select(s => s?["url"]?.GetValue<string>()).OfType<string>());
                     break;
@@ -326,9 +334,10 @@ public sealed class OpenAiWebSearch(TrustedWebsitesSettings settings, HttpMessag
                     break;
             }
         }
-        var usage = json?["usage"] is { } u
-            ? new ModelUsage("OpenAI", Settings.Model, Long(u["input_tokens"]), Long(u["output_tokens"]),
-                Long(u["input_tokens_details"]?["cached_tokens"]), Long(u["output_tokens_details"]?["reasoning_tokens"]))
+        var u = json?["usage"];
+        var usage = u is not null || searches > 0
+            ? new ModelUsage("OpenAI", Settings.Model, Long(u?["input_tokens"]), Long(u?["output_tokens"]),
+                Long(u?["input_tokens_details"]?["cached_tokens"]), Long(u?["output_tokens_details"]?["reasoning_tokens"]), searches)
             : null;
         return (text.ToString(), found, usage);
     }
@@ -383,7 +392,8 @@ public sealed class AnthropicWebSearch(TrustedWebsitesSettings settings, HttpMes
             }
         }
         var usage = json?["usage"] is { } u
-            ? new ModelUsage("Anthropic", Settings.Model, Long(u["input_tokens"]), Long(u["output_tokens"]), Long(u["cache_read_input_tokens"]))
+            ? new ModelUsage("Anthropic", Settings.Model, Long(u["input_tokens"]), Long(u["output_tokens"]), Long(u["cache_read_input_tokens"]),
+                WebSearches: Long(u["server_tool_use"]?["web_search_requests"]))
             : null;
         return (text.ToString(), found, usage);
     }
