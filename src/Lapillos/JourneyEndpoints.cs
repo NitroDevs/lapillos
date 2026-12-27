@@ -514,6 +514,9 @@ public static class JourneyEndpoints
         journeys.MapPost("import", JourneyImport.HandleAsync)
             .WithMetadata(new RequestSizeLimitAttribute(JourneyImport.MaxBytes));
 
+        // A copy of the example journey, to explore as any other. The model isn't asked.
+        journeys.MapPost("example", ExampleJourney.HandleAsync);
+
         // whose=mine (the default) lists the Person's own journeys; whose=shared, other People's shared with everyone.
         // archived=true lists the archived ones instead of the rest.
         journeys.MapGet("", async (

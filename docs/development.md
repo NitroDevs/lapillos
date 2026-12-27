@@ -13,6 +13,7 @@ src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept
   ConceptSearch       Keyword search across journeys, by name, other names, summary and text, with SQLite FTS5
   JourneyExport       A whole journey as one readable JSON file
   JourneyImport       Reads an exported journey, checking everything in it, into a new journey
+  ExampleJourney      The journey that explains Lapillos, made from docs/example, for anyone to open a copy of
   ConceptVersions     The versions of a Concept's text, kept when it is written afresh
   DatabaseVersion     The version stamped on the database and journey files, and what to do with a database of another
   People              People, invites and sessions, and the tokens in links and cookies
@@ -204,19 +205,58 @@ npm --prefix src/web run format:check
 - **TypeScript**: oxlint, with its rules in `src/web/.oxlintrc.json`, as ESLint's typescript-eslint doesn't yet work
   with TypeScript 7 ([#5](https://github.com/NitroDevs/lapillos/issues/5)). Its type-aware rules, which read the types as typescript-eslint's would, come from `oxlint-tsgolint`, built on TypeScript 7 itself. `npm --prefix src/web run lint:fix` fixes
   what it can. Prettier formats the web app: `npm --prefix src/web run format`.
+
+## The example journey
+
+Lapillos comes with a journey about itself, which **Try the example journey** opens a copy of
+([Using the app](using-the-app.md#the-example-journey)). It covers everything the app does, and is updated with each
+release. Its text is in `docs/example`, one Markdown file for each explored Concept, read in the order of their names. The
+build puts them in the server, with the screenshots in `docs/screenshots`, so a change to either takes a new build.
+`src/Lapillos/ExampleJourney.cs` makes a journey file of them, which is imported as any other is.
+
+A file starts with what it is, one `key: value` to a line between two lines of `---`:
+
+| Key | What it is |
+| --- | --- |
+| `name` | The Concept's name, at most 60 characters |
+| `parent` | The name of the Concept it grows from, whose file comes before it. The first file, where the journey starts, has none |
+| `why` | Why it is worth following, at most 80 characters |
+| `summary` | The line under its name, at most 160 characters |
+| `written`, `model` | The day its text was last written, such as `2026-12-27`, and the model that wrote it. The card shows both, and that Claude Code wrote it |
+| `also` | Optional. Other names search finds it by, with commas between, at most five |
+| `link` | Any number: `label \| name`, a Cross-link to another file's Concept. Name, label and name read as a sentence |
+| `picture` | Any number: `file \| title`, a screenshot in `docs/screenshots`, kept as an Asset of the Concept |
+| `page` | Any number: `path \| title`, a document in this repository that questions and Chats there read, up to four |
+| `next` | Any number: `name \| why \| paths`, a Related Topic left to explore, and the documents, with commas between, that it is written from |
+| `goal`, `loose` | In the first file: the journey's goal, and `name \| why`, a Loose topic waiting in the tray |
+
+Then comes its text, in Markdown, without links or images. Pages lead to the documents as they were at the release the server was
+built as, or to `main`'s when it wasn't built as one, and are read from GitHub when someone explores or asks there. Where
+[reading pages](sources.md#pages-readers-give) is turned off, the AI writes without them, and knows little about Lapillos.
+
+**Before each release**, in a pull request of its own or with the last change:
+
+1. Go through what changed since the last tag. Write a file for each new feature, change those whose feature changed, and set
+   their `written` and `model`. Plain words, short, and nothing that the app doesn't do.
+2. Take the [screenshots](#screenshots) again when what they show has changed.
+3. Run its tests, `dotnet test --filter ExampleJourneyTests`: they import it, and check that its links, pictures, documents
+   and Diagrams are there. The end-to-end test `e2e/example.spec.ts` draws each Diagram. CI runs them all, so one that is broken can't be merged.
+4. Open it in the app, and read what is new.
+
 ## Screenshots
 
-The screenshots in the README and in [Using the app](using-the-app.md) and [Costs and limits](costs-and-limits.md) are
-taken by a script, with Playwright:
+The screenshots in the README, in [Using the app](using-the-app.md) and [Costs and limits](costs-and-limits.md), and in
+[the example journey](#the-example-journey) are taken by a script, with Playwright, and kept as WebP:
 
 ```powershell
 npm --prefix src/web run screenshots
 ```
 
 It shows the sample journeys listed in `src/web/screenshots/samples.mjs`, and writes the pictures to `docs/screenshots`.
-The AI writes those journeys, with the provider and key the server is set up with, about 40 Concepts for a few cents.
-They are kept in `src/Lapillos/data/showcase.db`, which git ignores, so later runs reuse them and cost nothing. The
-script writes them again only when that file is missing, when the database's migration has changed, or when asked:
+The AI writes those journeys, with the provider and key the server is set up with: about 40 Concepts, which cost 40 cents
+with `gpt-6.2-sol` in December 2026. They are kept in `src/Lapillos/data/showcase.db`, which git ignores, so later runs reuse
+them and cost nothing, and the server upgrades them as it does any database. The script writes them only when asked, and
+stops and says so when that file is missing or too old to upgrade:
 
 ```powershell
 npm --prefix src/web run screenshots -- --build
@@ -227,7 +267,8 @@ so that the newest journey was last added to a minute ago. The copy runs with si
 takes the setup link from the server's log as Robin, who so owns the samples, then invites Bea and Kai and leaves one
 invite open, shares Coffee with everyone and turns on its public link. That way People, Share and the public page have
 something to show. The script runs its own server and web app on ports 5190 and 5193, so it doesn't disturb the ones you
-have running. It needs Chromium, installed as for the end-to-end tests.
+have running. It needs Chromium, installed as for the end-to-end tests, or `SCREENSHOTS_BROWSER` set to a browser that is
+here already, such as `msedge`.
 
 To try a change to the script without paying for a build, build with the scripted model, which writes the same few
 sentences everywhere, then build again for real once it works:

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { addressOf, follow, goTo, overviewAddressOf } from "./address";
 import { ownerName, type JourneySort, type JourneySummary } from "./ai";
+import { TryExample } from "./TryExample";
 import {
   ago,
   byPeriod,
@@ -29,15 +30,22 @@ interface ShelvesProps extends Doing {
 /** Journeys in order, as cards or as a list. */
 export function Shelves({ view, layout, journeys, ...rest }: ShelvesProps) {
   if (journeys.length === 0) {
+    const none =
+      !view.subject && !view.age && !view.archived && view.whose === "mine";
+    if (none)
+      return (
+        <>
+          <p>No journeys yet. Start one, and it is kept here.</p>
+          <TryExample onOpen={rest.onOpen} />
+        </>
+      );
     return (
       <p>
         {view.subject || view.age
           ? "No journeys here."
           : view.archived
             ? "No archived journeys."
-            : view.whose === "shared"
-              ? "Nobody has shared a journey yet. Shared ones are listed here."
-              : "No journeys yet. Start one, and it is kept here."}
+            : "Nobody has shared a journey yet. Shared ones are listed here."}
       </p>
     );
   }

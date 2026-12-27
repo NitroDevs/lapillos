@@ -92,9 +92,30 @@ public static partial class JourneyImport
 
         try
         {
+            return await KeepAsync(Read(file), writer, sources, access, me, db, store, ct);
+        }
+        catch (ImportException e)
+        {
+            return Refused(e);
+        }
+
+        static IResult TooLarge() => Results.Json(
+            new ImportProblem($"This file is larger than {MaxBytes / 1024 / 1024} MB, the most a journey can be."),
+            JourneyEndpoints.Json, statusCode: StatusCodes.Status413PayloadTooLarge);
+    }
+
+    private static IResult Refused(ImportException e) =>
+        Results.Json(new ImportProblem(e.Message, e.Problems), JourneyEndpoints.Json, statusCode: StatusCodes.Status400BadRequest);
+
+    /// <summary>Makes the journey in the file a new one of the Person's own, and answers with it, or with why it can't be.</summary>
+    internal static async Task<IResult> KeepAsync(
+        JourneyExport export, JourneyWriter writer, SourceRegistry sources, SourceAccess access, CurrentPerson me, LapillosDb db,
+        AssetStore store, CancellationToken ct)
+    {
+        try
+        {
             // A reader's journey goes on writing only from the Sources they may use.
             var grant = access.For(me);
-            var export = Read(file);
             var (journey, lastRead) = Build(
                 export, me.Id, DateTime.UtcNow, [.. sources.All.Select(s => s.Manifest.Id).Where(grant.MayUse)],
                 MayLink(sources));
@@ -106,12 +127,8 @@ public static partial class JourneyImport
         }
         catch (ImportException e)
         {
-            return Results.Json(new ImportProblem(e.Message, e.Problems), JourneyEndpoints.Json, statusCode: StatusCodes.Status400BadRequest);
+            return Refused(e);
         }
-
-        static IResult TooLarge() => Results.Json(
-            new ImportProblem($"This file is larger than {MaxBytes / 1024 / 1024} MB, the most a journey can be."),
-            JourneyEndpoints.Json, statusCode: StatusCodes.Status413PayloadTooLarge);
     }
 
     /// <summary>
@@ -767,7 +784,6 @@ public static partial class JourneyImport
     {
         var pages = part.Pages ?? [];
         Require(pages.Count <= LinkedPage.Most, $"The Concept \"{name}\" has more than {LinkedPage.Most} pages.");
-        Require(pages.Count == 0 || part.Status == ExplorationStatus.Reading, $"The Concept \"{name}\" has pages, and isn't explored.");
         Require(pages.All(p => p?.Url is { } url && GivenPages.AddressOf(url) == url) && pages.DistinctBy(p => p.Url).Count() == pages.Count,
             $"The Concept \"{name}\" has a page whose address Lapillos can't use, or has it twice.");
         // A page without a title of its own has its host as one, which may look like an address.

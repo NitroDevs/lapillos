@@ -17,6 +17,24 @@ which Diagrams Lapillos draws, and otherwise adds one only where order or flow i
 Public links show the source. So do unfinished blocks, unsupported syntax and Diagrams the server cannot
 draw within its limits. See [Writing Diagrams](mcp-server.md#writing-diagrams) for examples and limits.
 
+## The example journey
+
+**Try the example journey**, on the start page and in an empty library, opens a journey about Lapillos itself. It explains what the
+app does, with screenshots among its [Assets](#assets), and comes up to date with each release. Each time makes a new copy,
+the reader's own, to explore, add to or delete as any other. Opening it asks the AI nothing.
+
+Its explored Concepts were written from this documentation by an agent, and say so. Its unexplored ones go further, into what the
+features are for and how to extend the app. Exploring one costs what exploring any Concept does. It is written from pages of
+this documentation on GitHub, and cites them. A Related Topic that the AI suggests from there has no such pages, so what it says of Lapillos
+is the AI's guess.
+
+A copy stays as it was when a newer release changes the example: open it again for the new one.
+[Development](development.md#the-example-journey) says how it is written.
+
+| Request | What it does |
+| --- | --- |
+| `POST /api/journeys/example` | Makes a copy of it the Person's own journey. Answers as an import does |
+
 ## Starting from a picture
 
 On the start page, the picture button beside Explore starts a journey from a picture: choose one, paste it into the
@@ -93,7 +111,7 @@ remembers it. Tooltips show on hover and on keyboard focus, and Escape puts one 
 
 ### Archiving a journey
 
-![The library's Archived journeys: Sourdough, with Bring back](screenshots/archived.png)
+![The library's Archived journeys: Sourdough, with Bring back](screenshots/archived.webp)
 
 A journey you are done with for now can be archived. It leaves the library's main list and its Subjects, and Archived,
 with how many there are, lists it instead. Nothing in it changes or is lost: it opens, reads and works as before, search
@@ -714,7 +732,7 @@ A Concept in `GET /api/journeys/{id}` has its `pages`, or `null`.
 
 ## Chatting about a Concept
 
-![The Coffee card beside the Chat panel, with a question about dark roasts and caffeine and its reply](screenshots/chat.png)
+![The Coffee card beside the Chat panel, with a question about dark roasts and caffeine and its reply](screenshots/chat.webp)
 
 Chat, beside Tell me more and More topics, opens a panel on the right of the map: a conversation about the open Concept,
 for asking about it, going deeper or wandering off. Nothing said there joins the Concept's text. Each Person has their own
@@ -1014,7 +1032,7 @@ In the web app:
 
 ## A journey's goal
 
-![The start page with a goal: "Plan a trip to see one erupting safely", under Volcanoes](screenshots/start.png)
+![The start page with a goal: "Plan a trip to see one erupting safely", under Volcanoes](screenshots/start.webp)
 
 A journey can have a goal: one line on what its owner wants it to help them understand, such as "Understand the overall
 architecture patterns, infrastructure technologies and code relationships of the repo". The AI keeps it in mind as the
@@ -1034,7 +1052,7 @@ on import.
 
 A journey, opened, in the library or on its public link, has `goal`, empty for an organic journey.
 
-![Plate tectonics open, with "Goal: Understand why earthquakes happen where they do" under the masthead](screenshots/goal.png)
+![Plate tectonics open, with "Goal: Understand why earthquakes happen where they do" under the masthead](screenshots/goal.webp)
 
 In the web app:
 
@@ -1135,7 +1153,7 @@ personal text, and nothing about who read it. An agent's `export_journey` with `
 
 ## Sharing journeys
 
-![The Share dialog for Coffee, shared with everyone to read and add to, with its public link](screenshots/share.png)
+![The Share dialog for Coffee, shared with everyone to read and add to, with its public link](screenshots/share.webp)
 
 With sign-in on, the owner of a journey can share it from Share… in its Journey menu: with everyone to read, or with everyone
 to read and add to. Everyone means every Person who can sign in, including those invited later. Sharing can be widened
@@ -1150,7 +1168,7 @@ has no sign-in. It shows the map and each Concept's text, with nothing that writ
 cited from your own Sources, such as Zotero, is left out, though the AI's own words may still say what it said. Turn
 off… stops the address working for good; turned on again, the link has a new address.
 
-![Coffee on its public link: the same card and map, saying "A journey shared by its link, to read", with nothing that writes](screenshots/public.png)
+![Coffee on its public link: the same card and map, saying "A journey shared by its link, to read", with nothing that writes](screenshots/public.webp)
 
 A journey exported from one Lapillos can be imported into another, or into the same one. Import journey, under All
 journeys, takes the file and opens it as a new journey of its own. Nothing in it is written again, and the model is not
@@ -1201,7 +1219,7 @@ In the web app:
 
 ## People and signing in
 
-![The People dialog, for an admin: inviting someone, and the three People with their roles](screenshots/people.png)
+![The People page, for an admin: the three People with their roles, and the invites](screenshots/people.webp)
 
 With sign-in on (`SignIn:Mode` of `Access` or `Links`, as in [Sign-in and sharing](sign-in-and-sharing.md)), the app
 first asks the server who is signed in. Someone signed out is told to ask an admin for a link; someone Cloudflare Access

@@ -274,6 +274,15 @@ public sealed class GivenPagesTests : IAsyncDisposable
             .EnumerateArray().Last();
         Assert.Equal(Article, copiedSection.GetProperty("passages")[0].GetProperty("link").GetString());
 
+        // A file may give a topic pages before it is explored, as the example journey does: it is then written from them.
+        var before = System.Text.Json.Nodes.JsonNode.Parse(file)!;
+        before["concepts"]!.AsArray().First(c => (string?)c!["status"] == "Unexplored")!["pages"] = before["concepts"]![0]!["pages"]!.DeepClone();
+        var waiting = await (await app.Client.PostAsync("/api/journeys/import", new StringContent(before.ToJsonString()))).Content.ReadFromJsonAsync<JsonElement>();
+        string waits = waiting.GetProperty("concepts").EnumerateArray().First(c => c.GetProperty("status").GetString() == "Unexplored").GetProperty("id").GetString()!;
+        string explored = $"/api/journeys/{waiting.GetProperty("id").GetString()}/concepts/{waits}";
+        await (await app.Client.PostAsync($"{explored}/explore", null)).Content.ReadAsStringAsync();
+        Assert.Equal(Article, (await JsonAsync(app.Client, HttpMethod.Get, $"{explored}/sections"))[0].GetProperty("passages")[0].GetProperty("link").GetString());
+
         // Taking it away leaves what was written from it.
         Assert.Equal(HttpStatusCode.NoContent, (await app.Client.DeleteAsync($"{concept}/pages/{page.GetProperty("id").GetInt32()}")).StatusCode);
         Assert.Equal(JsonValueKind.Null, (await ConceptAsync(app.Client, id)).GetProperty("pages").ValueKind);

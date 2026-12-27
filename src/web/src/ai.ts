@@ -1670,6 +1670,11 @@ export const exportsTooLarge = async (
 const LARGEST_IMPORT = 20 * 1024 * 1024;
 
 /** Makes a new journey from a file another reader exported. Says why the server refused it, if it did. */
+/** Opens a new copy of the journey that comes with Lapillos and explains it. Asks no AI. */
+export async function openExample(): Promise<JourneyView> {
+  return (await answer("/api/journeys/example", { method: "POST" })).json();
+}
+
 export async function importJourney(file: File): Promise<
   JourneyView & {
     /** Titles of the images and PDFs whose files were already missing where the journey was exported. */
