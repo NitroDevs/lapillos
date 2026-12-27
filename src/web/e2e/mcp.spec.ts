@@ -4,6 +4,7 @@ import {
   type APIRequestContext,
   type Page,
 } from "@playwright/test";
+import { webUrl } from "./ports";
 
 // Lapillos as an MCP server: agent tokens are made in You, shown once, and work against /mcp.
 
@@ -34,7 +35,7 @@ test("an agent token is made in You, shown once with the command to connect, wor
     .inputValue();
   expect(token).toMatch(/^lapillos_/);
   await expect(you.getByLabel("The command")).toContainText(
-    `claude mcp add --transport http lapillos http://localhost:5183/mcp --header "Authorization: Bearer ${token}"`,
+    `claude mcp add --transport http lapillos ${webUrl}/mcp --header "Authorization: Bearer ${token}"`,
   );
   const row = you.getByRole("listitem").filter({ hasText: name });
   await expect(row).toContainText("Reads and writes");

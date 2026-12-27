@@ -10,14 +10,31 @@ on:
 
 # Every action is pinned to a commit, as a tag can be moved to something else. Dependabot proposes new ones.
 
+# The slow tests are split across jobs, each of which sets itself up again. More parts than these would save little, and
+# GitHub limits how many jobs run at once.
+
 # These jobs run code from packages and pull requests, so their token can read this repo and do nothing else.
 permissions:
   contents: read
 
 jobs:
   server:
+    name: server (${{ matrix.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      # Each part's failures are worth seeing.
+      fail-fast: false
+      matrix:
+        # Halves of about the same length, by the first letter of the test class. The second is whatever the first leaves
+        # out, so every test is in exactly one.
+        include:
+          - part: 1
+            tests: >-
+              FullyQualifiedName~Lapillos.Tests.D|FullyQualifiedName~Lapillos.Tests.J|FullyQualifiedName~Lapillos.Tests.M|FullyQualifiedName~Lapillos.Tests.P|FullyQualifiedName~Lapillos.Tests.T
+          - part: 2
+            tests: >-
+              FullyQualifiedName!~Lapillos.Tests.D&FullyQualifiedName!~Lapillos.Tests.J&FullyQualifiedName!~Lapillos.Tests.M&FullyQualifiedName!~Lapillos.Tests.P&FullyQualifiedName!~Lapillos.Tests.T
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,15 +50,72 @@ jobs:
       - name: Server build
         run: dotnet build Lapillos.slnx --no-restore -warnaserror
 
+      - name: Server tests
+        env:
+          TESTS: ${{ matrix.tests }}
+        run: dotnet test --no-build --filter "$TESTS"
+
+  server-format:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Install server packages
+        run: dotnet restore Lapillos.slnx --locked-mode
+
       - name: Server formatting and analyzers
         run: dotnet format Lapillos.slnx --no-restore --verify-no-changes
 
-      - name: Server tests
-        run: dotnet test --no-build
-
   web:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: src/web/package-lock.json
+
+      - name: Install web packages
+        run: npm --prefix src/web ci
+
+      - name: Check the web packages' signatures and known vulnerabilities
+        working-directory: src/web
+        run: npm audit signatures && npm audit
+
+      - name: Web tests
+        run: npm --prefix src/web test
+
+      - name: Web build
+        run: npm --prefix src/web run build
+
+      - name: Web lint
+        run: npm --prefix src/web run lint
+
+      - name: Web formatting
+        run: npm --prefix src/web run format:check
+
+  browser:
+    name: browser (${{ matrix.part }})
+    runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # Playwright divides the tests between these, a file's together, so change the "/4" below with them. In three
+        # parts, one would have half the tests.
+        part: [1, 2, 3, 4]
     services:
       # A mail server for tests, which keeps what it receives and shows it through its api, for the end-to-end tests of
       # the invite and sign-in emails. Pinned by digest, as a tag can be moved to something else. Dependabot may not propose
@@ -69,21 +143,9 @@ jobs:
       - name: Install web packages
         run: npm --prefix src/web ci
 
-      - name: Check the web packages' signatures and known vulnerabilities
-        working-directory: src/web
-        run: npm audit signatures && npm audit
-
-      - name: Web tests
-        run: npm --prefix src/web test
-
+      # Some tests open the built web app, which the server serves.
       - name: Web build
         run: npm --prefix src/web run build
-
-      - name: Web lint
-        run: npm --prefix src/web run lint
-
-      - name: Web formatting
-        run: npm --prefix src/web run format:check
 
       - name: Install Chromium for Playwright
         working-directory: src/web
@@ -93,13 +155,13 @@ jobs:
         # Playwright builds and starts its own server on this runner.
         env:
           RestoreLockedMode: "true"
-        run: npm --prefix src/web run e2e
+        run: npm --prefix src/web run e2e -- --shard=${{ matrix.part }}/4
 
       - name: Keep the Playwright report and screenshots
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright
+          name: playwright-${{ matrix.part }}
           path: |
             src/web/playwright-report/
             src/web/test-results/
@@ -107,13 +169,18 @@ jobs:
 
   # Branch protection requires checks and image (ADR 0023). A skipped job must not mask a failed dependency.
   checks:
-    needs: [server, web]
+    needs: [server, server-format, web, browser]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Require both test jobs to pass
-        run: test "${{ needs.server.result }}" = success && test "${{ needs.web.result }}" = success
+      # A job in parts succeeds only when each part does.
+      - name: Require every job to pass
+        run: >-
+          test "${{ needs.server.result }}" = success
+          && test "${{ needs.server-format.result }}" = success
+          && test "${{ needs.web.result }}" = success
+          && test "${{ needs.browser.result }}" = success
 
   image:
     # Builds the deployable image and checks that it runs. Nothing is pushed or deployed.

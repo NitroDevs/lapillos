@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { serverUrl } from "./ports";
 
 // Text from the model, Wikipedia, Zotero or another reader's journey may try to slip a link or an image into the page.
 // These tests bring such text in through an imported journey, and check that the page shows it as plain words and
@@ -72,7 +73,7 @@ test("links and images in shared text show as plain words, and only real citatio
 // Vite's dev server serves the pages in the other tests. Here the server serves the built web app itself, as once
 // deployed, so that its content security policy is in force. Build the web app first to run this one.
 test.describe("the built web app", () => {
-  const app = "http://localhost:5180";
+  const app = serverUrl;
 
   test.beforeEach(async ({ request }) => {
     const page = await request.get(`${app}/`);
