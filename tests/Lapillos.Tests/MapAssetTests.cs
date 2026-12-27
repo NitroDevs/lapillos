@@ -78,6 +78,12 @@ public sealed class MapAssetTests : IAsyncDisposable
         // Older ones, and other countries' hosts.
         { "https://maps.google.com/?q=Mount+Etna&ll=37.75,14.99&z=9", new("Mount Etna", 37.75, 14.99, 9), "search/?api=1&query=Mount%20Etna" },
         { "https://maps.google.com/maps?q=loc:37.75,14.99", new(null, 37.75, 14.99), "search/?api=1&query=37.75%2C14.99" },
+        // A place named by its id is that place, wherever the view is.
+        {
+            $"https://www.google.com/maps/place/?q=place_id:{EtnaId}&center=37.75,14.99&zoom=9",
+            new(null, 37.75, 14.99, 9, EtnaId), $"search/?api=1&query=37.75%2C14.99&query_place_id={EtnaId}"
+        },
+        { "https://www.google.com/maps/@?api=1&map_action=map&center=%2B37.75%2C-14.99&zoom=9", new(null, 37.75, -14.99, 9), "@?api=1&map_action=map&center=37.75%2C-14.99&zoom=9" },
         { "https://www.google.co.uk/maps/place/Big+Ben", new("Big Ben"), "search/?api=1&query=Big%20Ben" },
         { "https://google.com.au/maps/place/Uluru", new("Uluru"), "search/?api=1&query=Uluru" },
         { "  https://www.google.de/maps/place/K%C3%B6lner+Dom/  ", new("Kölner Dom"), "search/?api=1&query=K%C3%B6lner%20Dom" },
@@ -169,6 +175,8 @@ public sealed class MapAssetTests : IAsyncDisposable
         Assert.Equal("https://www.google.com/maps/search/?api=1&query=0%2C0.00001", GoogleMaps.UrlOf(GivenMap.Of(new(null, -0.00000001, 0.00001), null).Map!));
         // Coordinates typed as a place are a point, and numbers no point could have are words to search for.
         Assert.Equal(new(null, 37.75, 14.99), GivenMap.Of(new("37.75, 14.99"), null).Map);
+        Assert.Equal(new(null, 37.75, -14.99), GivenMap.Of(new("+37.75, -14.99"), null).Map);
+        Assert.Equal(new(null, 37.75, 14.99, 9), GivenMap.Of(new("37.75, 14.99", Zoom: 9), null).Map);
         Assert.Equal(new("95, 200"), GivenMap.Of(new("95, 200"), null).Map);
         Assert.Equal(new(null, 1.2345679, 0), GivenMap.Of(new("1.23456789, 0.00000001"), null).Map);
         // A field left empty beside a link isn't another map.

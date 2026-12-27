@@ -66,7 +66,7 @@ public sealed record MapDefinition(
             Longitude = Rounded(Longitude),
             GooglePlaceId = GooglePlaceId?.Trim() is { Length: > 0 } id ? id : null,
         };
-        return tidy is { Place: { } pair, Latitude: null, Longitude: null, Zoom: null } && GoogleMaps.PairIn(pair) is { } point
+        return tidy is { Place: { } pair, Latitude: null, Longitude: null } && GoogleMaps.PairIn(pair) is { } point
             ? tidy with { Place = null, Latitude = Rounded(point.Latitude), Longitude = Rounded(point.Longitude) }
             : tidy;
 
@@ -196,9 +196,10 @@ public static partial class GoogleMaps
         string? name = path is ["place" or "search", { Length: > 0 } first, ..] && first[0] != '@' && !first.StartsWith("data=", StringComparison.Ordinal)
             ? first
             : Of("query") ?? Of("q");
-        // An older way to say a point, and one to name a place by its id alone, which says nothing a reader could know it by.
+        // An older way to say a point, and one to name a place by its id, which alone says nothing a reader could know it by.
         name = name?.StartsWith("loc:", StringComparison.Ordinal) == true ? name[4..].Trim() : name;
-        name = name?.StartsWith("place_id:", StringComparison.Ordinal) == true ? null : name;
+        string? named = name?.StartsWith("place_id:", StringComparison.Ordinal) == true ? name["place_id:".Length..].Trim() : null;
+        name = named is null ? name : null;
 
         var seen = View().Match(view);
         var middle = seen.Success ? Pair(seen) : AnyPairIn(Of("center") ?? Of("ll"));
@@ -222,7 +223,7 @@ public static partial class GoogleMaps
             return null;
         }
 
-        string? id = Of("query_place_id") ?? (place && PlaceId().Match(data) is { Success: true } found ? found.Groups["id"].Value : null);
+        string? id = Of("query_place_id") ?? named ?? (place && PlaceId().Match(data) is { Success: true } found ? found.Groups["id"].Value : null);
         return new MapDefinition(
             name, at?.Latitude, at?.Longitude,
             // With no name, a zoom makes it an area, which a link to one place isn't.
@@ -286,7 +287,7 @@ public static partial class GoogleMaps
     [GeneratedRegex(@"\A[A-Za-z0-9_-]{10,}\z", RegexOptions.NonBacktracking)]
     private static partial Regex PlaceIdForm();
 
-    [GeneratedRegex(@"\A(?<lat>-?[0-9]{1,3}(?:\.[0-9]+)?) ?, ?(?<lng>-?[0-9]{1,3}(?:\.[0-9]+)?)\z", RegexOptions.ExplicitCapture)]
+    [GeneratedRegex(@"\A(?<lat>[+-]?[0-9]{1,3}(?:\.[0-9]+)?) ?, ?(?<lng>[+-]?[0-9]{1,3}(?:\.[0-9]+)?)\z", RegexOptions.ExplicitCapture)]
     private static partial Regex OnlyAPair();
 }
 
