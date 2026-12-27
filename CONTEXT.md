@@ -221,6 +221,11 @@ journey also keeps the images readers and agents supply, files and all, each lin
 Association, and personal until its owner makes one public. [ADR 0024](docs/adr/0024-diagrams-and-journey-assets.md)
 describes the rest of supplied and extracted Assets.
 
+**Map Asset**:
+A place, a point or an area on the earth kept as an Asset, which opens in Google Maps. The place itself is kept, never a
+link to it.
+_Avoid_: Map alone (the map of Concepts), location
+
 **Diagram**:
 A visual explanation defined in a language such as Mermaid. An **Inline Diagram** is written directly in a Section.
 

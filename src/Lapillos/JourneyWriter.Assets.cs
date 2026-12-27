@@ -193,15 +193,66 @@ public record AssetResult(AssetChange Change, JourneyAsset? Asset = null, IReadO
 public record NewAsset(
     byte[] Bytes, AssetFile File, string Title, IReadOnlyList<int> Concepts, Visibility Visibility, string? Reader, string? Agent = null);
 
+/// <summary>A map to keep with a journey, checked, with what to call it and where it goes.</summary>
+/// <param name="Map">What <see cref="MapDefinition.Problem"/> finds nothing wrong with.</param>
+/// <param name="Concepts">The Concepts it supports from the start, by id. Each must be in the journey.</param>
+/// <param name="Agent">The agent's token that supplies it, when an agent does.</param>
+public record NewMap(MapDefinition Map, string Title, IReadOnlyList<int> Concepts, string? Reader, string? Agent = null);
+
 public partial class JourneyWriter
 {
     /// <summary>
     /// Keeps an image with the journey, linked with the Concepts given. Its file is written first, and deleted again if its
     /// row can't be saved. The caller checks that the Person may change the journey.
     /// </summary>
-    public async Task<AssetResult> AddAssetAsync(Guid journeyId, Guid personId, NewAsset added, CancellationToken ct = default)
+    public Task<AssetResult> AddAssetAsync(Guid journeyId, Guid personId, NewAsset added, CancellationToken ct = default) =>
+        AddAsync(journeyId, added.Concepts, added.Bytes.Length, now => new JourneyAsset
+        {
+            JourneyId = journeyId,
+            Kind = added.File.Kind,
+            Title = added.Title,
+            MediaType = added.File.MediaType,
+            Width = added.File.Width,
+            Height = added.File.Height,
+            Size = added.Bytes.Length,
+            Sha256 = AssetStore.Hash(added.Bytes),
+            Visibility = added.Visibility,
+            PersonId = personId,
+            Reader = added.Reader,
+            AgentName = added.Agent,
+            AddedAt = now,
+        }, added.Bytes, ct);
+
+    /// <summary>
+    /// Keeps a map with the journey, linked with the Concepts given. It is whole in its row, with no file, and starts
+    /// personal: a place can be someone's home. The caller checks that the Person may change the journey.
+    /// </summary>
+    public Task<AssetResult> AddMapAsync(Guid journeyId, Guid personId, NewMap added, CancellationToken ct = default)
     {
-        var store = assets ?? throw new InvalidOperationException("This server keeps no Assets: it has no AssetStore.");
+        byte[] bytes = added.Map.ToBytes();
+        return AddAsync(journeyId, added.Concepts, bytes.Length, now => new JourneyAsset
+        {
+            JourneyId = journeyId,
+            Kind = AssetKind.Map,
+            Title = added.Title,
+            MediaType = MapDefinition.MediaType,
+            Size = bytes.Length,
+            Sha256 = AssetStore.Hash(bytes),
+            Map = added.Map,
+            Visibility = Visibility.Personal,
+            PersonId = personId,
+            Reader = added.Reader,
+            AgentName = added.Agent,
+            AddedAt = now,
+        }, file: null, ct);
+    }
+
+    /// <summary>Keeps one supplied Asset, linked with these Concepts, if there is room for it.</summary>
+    /// <param name="make">Makes its row, given when it is added.</param>
+    /// <param name="file">Its file, for a kind that has one.</param>
+    private async Task<AssetResult> AddAsync(
+        Guid journeyId, IReadOnlyList<int> conceptIds, long size, Func<DateTime, JourneyAsset> make, byte[]? file, CancellationToken ct)
+    {
         await changing.WaitAsync(ct);
         try
         {
@@ -212,37 +263,26 @@ public partial class JourneyWriter
                 return new(AssetChange.NotFound);
             }
 
-            var concepts = await ConceptsAsync(db, journeyId, added.Concepts, ct);
+            var concepts = await ConceptsAsync(db, journeyId, conceptIds, ct);
             if (concepts is null)
             {
                 return new(AssetChange.ConceptNotFound);
             }
 
-            if (!(await RoomAsync(db, journeyId, ct)).Take(added.Bytes.Length))
+            if (!(await RoomAsync(db, journeyId, ct)).Take(size))
             {
                 return new(AssetChange.Full);
             }
 
             var now = clock.GetUtcNow().UtcDateTime;
-            var asset = new JourneyAsset
+            var asset = make(now);
+            asset.Associations.AddRange(concepts.Select(c => new Association { Concept = c, CreatedAt = now }));
+            if (file is not null)
             {
-                JourneyId = journeyId,
-                Kind = added.File.Kind,
-                Title = added.Title,
-                MediaType = added.File.MediaType,
-                Width = added.File.Width,
-                Height = added.File.Height,
-                Size = added.Bytes.Length,
-                Sha256 = AssetStore.Hash(added.Bytes),
-                Visibility = added.Visibility,
-                PersonId = personId,
-                Reader = added.Reader,
-                AgentName = added.Agent,
-                AddedAt = now,
-                Associations = [.. concepts.Select(c => new Association { Concept = c, CreatedAt = now })],
-            };
+                var store = assets ?? throw new InvalidOperationException("This server keeps no Assets: it has no AssetStore.");
+                await store.SaveAsync(journeyId, asset.Id, file, ct);
+            }
 
-            await store.SaveAsync(journeyId, asset.Id, added.Bytes, ct);
             try
             {
                 db.Assets.Add(asset);
@@ -251,7 +291,11 @@ public partial class JourneyWriter
             }
             catch
             {
-                store.Delete(journeyId, asset.Id);
+                if (file is not null)
+                {
+                    assets!.Delete(journeyId, asset.Id);
+                }
+
                 throw;
             }
 
@@ -304,11 +348,11 @@ public partial class JourneyWriter
 
     /// <summary>
     /// What every journey's Assets take: the images' files, or what is on the disk if that is more, such as when a deleted
-    /// Asset's file couldn't go, and the Diagrams' text, which is in the database, not on the disk.
+    /// Asset's file couldn't go, and the Diagrams and Maps, which are in the database, not on the disk.
     /// </summary>
     private static async Task<long> KeptAssetBytesAsync(LapillosDb db, AssetStore? store, CancellationToken ct) =>
-        Math.Max(await db.Assets.Where(a => a.Text == null).SumAsync(a => a.Size, ct), store?.UsedBytes() ?? 0)
-        + await db.Assets.Where(a => a.Text != null).SumAsync(a => a.Size, ct);
+        Math.Max(await db.Assets.Where(a => !AssetKinds.Defined.Contains(a.Kind)).SumAsync(a => a.Size, ct), store?.UsedBytes() ?? 0)
+        + await db.Assets.Where(a => AssetKinds.Defined.Contains(a.Kind)).SumAsync(a => a.Size, ct);
 
     /// <summary>Links the Asset with a Concept of its journey. Linking it again changes nothing.</summary>
     public Task<AssetResult> LinkAssetAsync(Guid journeyId, Guid assetId, int conceptId) =>
@@ -397,8 +441,7 @@ public partial class JourneyWriter
             await db.SaveChangesAsync();
             try
             {
-                // A Diagram is its text, in its row: it has no file.
-                if (asset.Text is null)
+                if (asset.Kind.HasFile())
                 {
                     assets?.Delete(journeyId, assetId);
                 }

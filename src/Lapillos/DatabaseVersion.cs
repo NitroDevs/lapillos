@@ -46,9 +46,10 @@ public static class DataVersion
     /// Version 36 keeps the web pages readers add to a Concept (<see cref="LinkedPage"/>), in the database and in its file.
     /// Version 37 keeps the names of the Concepts merged into each Concept, in both. Version 38 keeps each Person's Chat
     /// about a whole journey, which is at no Concept, with the topics its replies suggested, and which reply in a Chat a
-    /// Loose topic was kept from, in the database only.
+    /// Loose topic was kept from, in the database only. Version 39 keeps Map Assets, a place, a point
+    /// or an area each (<see cref="MapDefinition"/>), in both.
     /// </summary>
-    public const int Current = 38;
+    public const int Current = 39;
 }
 
 /// <summary>Why the server can't use the database it found.</summary>

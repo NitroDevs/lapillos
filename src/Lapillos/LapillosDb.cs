@@ -410,6 +410,9 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             asset.Ignore(a => a.Content);
             asset.Ignore(a => a.Referenced);
             asset.Property(a => a.Text).HasMaxLength(AssetLimits.MaxDiagramText);
+            asset.Ignore(a => a.Map);
+            asset.Property(a => a.MapPlace).HasMaxLength(MapDefinition.MaxPlace);
+            asset.Property(a => a.MapGooglePlaceId).HasMaxLength(MapDefinition.MaxGooglePlaceId);
             // An extracted Asset stays when the Section or the Concept it was copied from goes, and says what they were.
             asset.HasOne(a => a.FromSection).WithMany().HasForeignKey(a => a.FromSectionId).OnDelete(DeleteBehavior.SetNull);
             asset.HasOne(a => a.FromConcept).WithMany().HasForeignKey(a => a.FromConceptId).OnDelete(DeleteBehavior.SetNull);

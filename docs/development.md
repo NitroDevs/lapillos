@@ -46,6 +46,7 @@ src/Lapillos/         ASP.NET Core server. Saves journeys, and streams a Concept
   DatabaseRestore     Putting a backup back from the app, which starts the server again in its own process
   BackgroundWork      Writing that goes on without its reader, and is stopped before the server starts again
   OffsiteBackup       Copies of the database and Asset files, kept in S3-compatible storage such as R2
+  MapAssets           What a Map Asset is, and Google Maps' links: the one that opens it, and reading a pasted one
   AssetFiles          Which files the database's Assets need, and the check for missing ones when the server starts
   StorageBucket       Just enough of S3's API for those copies, signed with Signature Version 4
 src/Lapillos.AppHost/ Aspire's AppHost: runs the server and the web app together on this machine, with a dashboard

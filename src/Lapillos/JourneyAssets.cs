@@ -18,7 +18,7 @@ public enum AssetOrigin
 
 /// <summary>
 /// Material kept with a Knowledge Journey (ADR 0024), which can support any number of its Concepts through Associations.
-/// An image or a PDF a reader or an agent supplied, or a Diagram copied from a Section. Unlike a Section's picture (<see cref="Asset"/>), which is a public file
+/// An image or a PDF a reader or an agent supplied, a Diagram copied from a Section, or a Map. Unlike a Section's picture (<see cref="Asset"/>), which is a public file
 /// kept only as an address, the file itself is kept, on the server's disk (<see cref="AssetStore"/>), and goes with the
 /// journey: removing an Association or a branch leaves it, and deleting the journey deletes it.
 /// </summary>
@@ -54,10 +54,25 @@ public class JourneyAsset
     public List<Association> Associations { get; init; } = [];
 
     /// <summary>
-    /// A Diagram's Mermaid text, which is what the Diagram is: a picture of it is drawn from it when shown. Empty for an
-    /// image, whose file is on the disk.
+    /// A Diagram's Mermaid text, which is what the Diagram is: a picture of it is drawn from it when shown. Empty for any
+    /// other kind.
     /// </summary>
     public string? Text { get; init; }
+
+    /// <summary>What a Map is: the link that opens it is built from this. Empty for any other kind.</summary>
+    /// <remarks>Kept in the five columns below, each empty when the map hasn't it, rather than as a part that is there or not.</remarks>
+    public MapDefinition? Map
+    {
+        get => Kind == AssetKind.Map ? new(MapPlace, MapLatitude, MapLongitude, MapZoom, MapGooglePlaceId) : null;
+        init => (MapPlace, MapLatitude, MapLongitude, MapZoom, MapGooglePlaceId) =
+            (value?.Place, value?.Latitude, value?.Longitude, value?.Zoom, value?.GooglePlaceId);
+    }
+
+    public string? MapPlace { get; private set; }
+    public double? MapLatitude { get; private set; }
+    public double? MapLongitude { get; private set; }
+    public int? MapZoom { get; private set; }
+    public string? MapGooglePlaceId { get; private set; }
 
     /// <summary>
     /// The Section an extracted Asset was copied from, while it is still kept: it goes when its Concept's branch does, and
@@ -153,6 +168,11 @@ public static class AssetLimits
     /// escaped in JSON, as the preview's own requests are held to.
     /// </summary>
     public const int MaxDiagramRequestBytes = 32 * 1024;
+    /// <summary>
+    /// The most a request to keep or read a map may be, in bytes: room for the longest link, title and place with every
+    /// character escaped in JSON.
+    /// </summary>
+    public const int MaxMapRequestBytes = 32 * 1024;
     /// <summary>The widest or tallest image taken.</summary>
     public const int MaxSide = 16_384;
     /// <summary>The most pixels an image may have, so that no browser is asked to draw an enormous one.</summary>
@@ -890,6 +910,18 @@ public static class AssetCodes
     /// <summary>400: the Diagram isn't one the server's preview draws, so it isn't kept.</summary>
     public const string DiagramNotSupported = "diagramNotSupported";
 
+    /// <summary>400: the map has neither a place nor coordinates, or one of them out of range, or the request has both a map and a link, or neither.</summary>
+    public const string MapInvalid = "mapInvalid";
+
+    /// <summary>400: the link isn't one on Google Maps, or has no place or coordinates in it.</summary>
+    public const string MapLinkInvalid = "mapLinkInvalid";
+
+    /// <summary>400: the link is a shortened one, which doesn't say where it leads. The server doesn't ask Google.</summary>
+    public const string MapLinkShortened = "mapLinkShortened";
+
+    /// <summary>400: the link is to directions, Street View, a map made in My Maps or a saved list, none of which is kept, even in part.</summary>
+    public const string MapLinkNotSupported = "mapLinkNotSupported";
+
     /// <summary>404: the Person's own Chat at the Concept has no such reply.</summary>
     public const string ReplyNotFound = "chatReplyNotFound";
 
@@ -904,7 +936,7 @@ public static class AssetCodes
 public record AssetUseView(string Id, string Name);
 
 /// <summary>An Asset kept with a journey, as the api and agents see it.</summary>
-/// <param name="Url">Where its file is, for the web app.</param>
+/// <param name="Url">Where its file is, for the web app. Left out for a Map, which has none.</param>
 /// <param name="Reader">Who supplied it, by name. Left out on a public link.</param>
 /// <param name="Agent">The agent's token that supplied it, when one did.</param>
 /// <param name="Concepts">The Concepts it supports, in the order they were linked. On a public link, only those it shows.</param>
@@ -914,22 +946,28 @@ public record AssetUseView(string Id, string Name);
 /// True when its file isn't on the server, or is cut short, as after a database was put back without its files, so that nothing can show it
 /// and an export has no file for it. Left out otherwise.
 /// </param>
+/// <param name="Map">What a Map is. Left out for any other kind.</param>
+/// <param name="MapUrl">The link that opens a Map in Google Maps, built from <paramref name="Map"/> for each answer.</param>
 public record JourneyAssetView(
     Guid Id, AssetKind Kind, AssetOrigin Origin, string Title, string MediaType, int Width, int Height, long Size,
-    [property: System.Text.Json.Serialization.JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility Visibility, DateTime AddedAt, string? Reader, string? Agent, IReadOnlyList<AssetUseView> Concepts, string Url,
+    [property: System.Text.Json.Serialization.JsonConverter(typeof(CamelCaseEnum<Visibility>))] Visibility Visibility, DateTime AddedAt, string? Reader, string? Agent, IReadOnlyList<AssetUseView> Concepts,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Url,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Text = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DerivationView? Derivation = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool FileMissing = false)
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool FileMissing = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] MapDefinition? Map = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? MapUrl = null)
 {
     /// <summary>With whether its file is missing from the store.</summary>
     public static JourneyAssetView Of(JourneyAsset asset, string url, AssetStore store, IEnumerable<AssetUseView>? concepts = null) =>
-        Of(asset, url, concepts) with { FileMissing = asset.Text is null && !store.Has(asset.JourneyId, asset.Id, asset.Size) };
+        Of(asset, url, concepts) with { FileMissing = asset.Kind.HasFile() && !store.Has(asset.JourneyId, asset.Id, asset.Size) };
 
     public static JourneyAssetView Of(JourneyAsset asset, string url, IEnumerable<AssetUseView>? concepts = null) => new(
         asset.Id, asset.Kind, asset.Origin, asset.Title, asset.MediaType, asset.Width, asset.Height, asset.Size, asset.Visibility,
         asset.AddedAt, asset.Reader, asset.AgentName,
         [.. concepts ?? asset.Associations.OrderBy(a => a.Id).Select(a => new AssetUseView(View.Id(a.Concept), a.Concept.Name))],
-        url, asset.Text, DerivationView.Of(asset));
+        asset.Map is null ? url : null, asset.Text, DerivationView.Of(asset), Map: asset.Map,
+        MapUrl: asset.Map is { } map ? GoogleMaps.UrlOf(map) : null);
 
     public static string UrlOf(Guid journeyId, Guid assetId) => $"/api/journeys/{journeyId}/assets/{assetId}/file";
 

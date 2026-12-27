@@ -65,6 +65,8 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         [37] = "402A14A1F3E8F05CC78A0CAA9217AB9FF914AB278839DB86D24C91540988C51A",
         // Chats.ConceptId may be empty, ChatEntries.Suggested and LeftOut, LooseTopics.FromReplyId.
         [38] = "E750D93836ADDAAD0FA0F22A8E39A8C003F498A91EDA45424AE429A4FA074CDB",
+        // JourneyAssets' five columns for a map.
+        [39] = "D2248BFBC9CCD4C16611524C1B0347DB778D50A6D38940F09096304B61D1B192",
     };
 
     private readonly string folder = Directory.CreateTempSubdirectory("lapillos-version-").FullName;

@@ -15,6 +15,8 @@ An Asset starts personal. Only the journey's owner can make it public, in the ap
 | An agent whose token doesn't | No | Yes |
 | A public link | No | Beside the Concepts the link shows |
 
+A map can give away an exact address, such as someone's home: making it public shows that to everyone with the link.
+
 Seeing a personal Asset isn't permission to take it along. A Person whom a journey is shared with sees its personal
 Assets in the app, but no export of theirs holds them.
 
@@ -40,7 +42,7 @@ Making the PDF itself public changes none of this.
 | For an agent at work here | | `export_journey` | The owner's: all. Anyone else's: public ones | A `reference` to where each is kept |
 
 - An agent's export counts as its owner's only through a token that includes personal text.
-- A Diagram is its Mermaid text, so every export holds it whole.
+- A Diagram is its Mermaid text, and a map its place or coordinates, so every export that may hold one holds it whole.
 - The first two are the same file from the app and from an agent, for the same Person: only `exportedAt` differs, and in
   a repository's file nothing does.
 - A `reference` works only on the server it came from, and only while the original is there and unchanged. It keeps the
@@ -97,6 +99,9 @@ flowchart TD
     Same -- No --> Refused
     Same -- Yes --> Copy
 ```
+
+A Diagram and a map have neither: each is taken from its text or its place, checked as one supplied here is. The link that
+opens a map is built by the server that shows it, so a file holds none, and works on any server.
 
 It is all or nothing: one file that can't be read, and nothing is imported. The answer lists every such Asset at once.
 
@@ -161,4 +166,5 @@ his own server, with nothing to fetch from Ada's.
 - Which Assets an export holds: `JourneyExport.FindAsync`.
 - What an import takes from `data` and from a reference: `JourneyImport.AssetFrom` and `JourneyImport.ReadReferencedAsync`.
 - What a public link shows: `AssetEndpoints.PublicAsync`.
+- Which kinds have a file, and which are whole in themselves: `AssetKinds`.
 - What an agent sees: `AgentAssetTools`.
