@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.Json;
 using System.Threading.Channels;
 
-using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -163,7 +162,6 @@ public sealed class EmailTests : IAsyncDisposable
         Assert.Equal([.. Enumerable.Repeat(HttpStatusCode.Accepted, 10), HttpStatusCode.TooManyRequests], answers);
         Assert.Equal(HttpStatusCode.Accepted, elsewhere.StatusCode);
     }
-
 
     [Fact]
     public async Task The_app_sends_no_more_emails_a_day_than_its_limit()

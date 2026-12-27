@@ -18,16 +18,18 @@ public sealed class ClientAddresses(IConfiguration config, ILogger<ClientAddress
 
     private const int ShortestSecret = 32;
 
-    private readonly byte[]? secret = SecretIn(config) is { } text ? Encoding.UTF8.GetBytes(text) : null;
+    private readonly byte[]? secret = config[Setting] is { Length: > 0 } text ? Encoding.UTF8.GetBytes(text) : null;
 
     private int saidMatched;
 
     private int saidMissing;
 
+    private int saidNoVisitor;
+
     /// <summary>What stops the server using the secret. It never says the secret itself.</summary>
     public static IEnumerable<string> Problems(IConfiguration config)
     {
-        if (SecretIn(config) is { } text && (text.Length < ShortestSecret || text.Any(c => c is <= ' ' or > '~')))
+        if (config[Setting] is { Length: > 0 } text && (text.Length < ShortestSecret || text.Any(c => c is <= ' ' or > '~')))
         {
             yield return $"{Setting} must be at least {ShortestSecret} letters, digits or signs, with no spaces. Make a long random one, " +
                 $"and set the same in the Cloudflare rule that adds the {SecretHeader} header.";
@@ -41,39 +43,35 @@ public sealed class ClientAddresses(IConfiguration config, ILogger<ClientAddress
     public string Of(HttpContext http)
     {
         var remote = http.Connection.RemoteIpAddress;
-        return IsFromCloudflare(http, remote) && IPAddress.TryParse(http.Request.Headers["CF-Connecting-IP"].ToString().Trim(), out var visitor)
-            ? NetworkOf(visitor)
-            : remote is null ? "unknown" : NetworkOf(remote);
+        var visitor = IPAddress.TryParse(http.Request.Headers["CF-Connecting-IP"].ToString().Trim(), out var given) ? given : null;
+        bool believed = remote is not null && IPAddress.IsLoopback(remote);
+        if (!believed && secret is not null)
+        {
+            believed = CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(http.Request.Headers[SecretHeader].ToString()), secret);
+            Say(believed, visitor is not null);
+        }
+
+        return believed && visitor is not null ? NetworkOf(visitor) : remote is null ? "unknown" : NetworkOf(remote);
     }
 
-    private static string? SecretIn(IConfiguration config) => config[Setting]?.Trim() is { Length: > 0 } text ? text : null;
-
-    private bool IsFromCloudflare(HttpContext http, IPAddress? remote)
+    /// <summary>Says each once, so that whoever sets it up can see in the log whether the rule works.</summary>
+    private void Say(bool matches, bool hasVisitor)
     {
-        if (remote is not null && IPAddress.IsLoopback(remote))
-        {
-            return true;
-        }
-
-        if (secret is null)
-        {
-            return false;
-        }
-
-        bool matches = CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(http.Request.Headers[SecretHeader].ToString()), secret);
-        // Said once each, so that whoever sets it up can see in the log whether the rule works.
-        if (matches && Interlocked.Exchange(ref saidMatched, 1) == 0)
-        {
-            log.LogInformation("Cloudflare's secret came with a request, so visitors are told apart for the limits per client");
-        }
-        else if (!matches && Interlocked.Exchange(ref saidMissing, 1) == 0)
+        if (!matches && Interlocked.Exchange(ref saidMissing, 1) == 0)
         {
             log.LogWarning(
                 "A request came without the right {Header} header, so it shares its limits with others like it. Either it didn't come "
                 + "through Cloudflare, or the rule there doesn't add the secret in {Setting}", SecretHeader, Setting);
         }
-
-        return matches;
+        else if (matches && hasVisitor && Interlocked.Exchange(ref saidMatched, 1) == 0)
+        {
+            log.LogInformation("Cloudflare's secret came with a request, so visitors are told apart for the limits per client");
+        }
+        else if (matches && !hasVisitor && Interlocked.Exchange(ref saidNoVisitor, 1) == 0)
+        {
+            log.LogWarning(
+                "A request came with Cloudflare's secret but no visitor's address in CF-Connecting-IP, so it shares its limits with others like it");
+        }
     }
 
     private static string NetworkOf(IPAddress address)
