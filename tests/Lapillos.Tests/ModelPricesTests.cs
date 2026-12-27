@@ -52,6 +52,28 @@ public class ModelPricesTests
     [Fact]
     public void A_model_with_no_price_has_none() => Assert.Null(Read().For("OpenAI", "gpt-6.2-sol", DateTime.UtcNow));
 
+    [Theory]
+    [InlineData(0, "3")]
+    [InlineData(1, "3.01")]
+    [InlineData(2, "3.02")]
+    public void A_providers_fee_for_each_web_search_is_added_to_the_tokens(int searches, string cost)
+    {
+        var prices = Read(("OpenAI:Prices:Input", "1"), ("OpenAI:Prices:Output", "2"), ("WebSearchPrices:OpenAI", "10"));
+
+        Assert.Equal(
+            decimal.Parse(cost, System.Globalization.CultureInfo.InvariantCulture),
+            prices.CostOf(new("OpenAI", "m", 1_000_000, 1_000_000, WebSearches: searches), DateTime.UtcNow));
+    }
+
+    [Fact]
+    public void A_web_search_with_no_fee_set_costs_its_tokens_and_a_model_with_no_price_has_no_cost()
+    {
+        var prices = Read(("Anthropic:Prices:Input", "1"), ("Anthropic:Prices:Output", "2"), ("WebSearchPrices:OpenAI", "10"));
+
+        Assert.Equal(1m, prices.CostOf(new("Anthropic", "m", 1_000_000, 0, WebSearches: 2), DateTime.UtcNow));
+        Assert.Null(prices.CostOf(new("OpenAI", "m", 1_000_000, 0, WebSearches: 2), DateTime.UtcNow));
+    }
+
     [Fact]
     public void The_prices_in_the_app_settings_can_be_read()
     {
@@ -65,6 +87,11 @@ public class ModelPricesTests
         {
             Assert.NotNull(prices.For(provider, settings[$"{provider}:Model"]!, DateTime.UtcNow));
         }
+
+        foreach (string provider in new[] { "OpenAI", "Anthropic" })
+        {
+            Assert.Equal(0.01m, prices.CostOf(new(provider, settings[$"{provider}:Model"]!, 0, 0, WebSearches: 1), DateTime.UtcNow));
+        }
     }
 
     [Fact]
@@ -74,11 +101,13 @@ public class ModelPricesTests
             ("Prices:a:Input", "cheap"), ("Prices:a:Output", "1"),
             ("Prices:b:Input", "1"),
             ("Prices:c:Input", "1"), ("Prices:c:Output", "1"), ("Prices:c:Changes:next year:Input", "2"),
-            ("Gemini:Prices:Input", "-1"), ("Gemini:Prices:Output", "1")));
+            ("Gemini:Prices:Input", "-1"), ("Gemini:Prices:Output", "1"),
+            ("WebSearchPrices:OpenAI", "a cent")));
 
         Assert.Contains("Prices:a:Input", e.Message);
         Assert.Contains("Prices:b needs both Input and Output", e.Message);
         Assert.Contains("Prices:c:Changes:next year is not a day", e.Message);
         Assert.Contains("Gemini:Prices:Input", e.Message);
+        Assert.Contains("WebSearchPrices:OpenAI is \"a cent\". Set it to the price in US dollars for a thousand web searches", e.Message);
     }
 }

@@ -127,6 +127,19 @@ model one provider writes with, such as in an environment variable, use `{Provid
 prices on 12 December 2026; check them against the provider's pricing page before relying on them. A model with no
 price set is still counted, as `unpriced`, with a cost of nothing.
 
+[Trusted websites](sources.md#trusted-websites) are found with OpenAI's or Anthropic's web search, which charges a fee
+for each search beside the tokens. `WebSearchPrices` gives each provider's fee, in US dollars for a thousand searches:
+
+```json
+"WebSearchPrices": { "OpenAI": 10, "Anthropic": 10 }
+```
+
+The defaults are the list prices on 27 December 2026. The fee is part of what the search's call cost, in Costs and towards
+a daily cap, and isn't shown apart. Anthropic says how many searches it charged for. OpenAI doesn't, so each search in its
+answer is counted, one that failed included, and the estimate may err high. With no fee set, or set to 0, only the tokens
+are counted, and with no price for the model, the fee isn't counted either. In an environment variable it is
+`WebSearchPrices__OpenAI`.
+
 Each call is also recorded with the Person who asked for it, so each Person can see what their own requests have cost,
 and an admin can see each Person's share. A removed Person's calls stay theirs.
 

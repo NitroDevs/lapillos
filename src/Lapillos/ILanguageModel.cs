@@ -58,8 +58,10 @@ public record Thinking(ThinkingEffort Effort, int MaxOutputTokens)
 /// <param name="CachedInputTokens">Input the provider had kept from an earlier call, which some charge less for.</param>
 /// <param name="OutputTokens">Everything written, <paramref name="ReasoningTokens"/> included, as providers charge for both.</param>
 /// <param name="ReasoningTokens">The model's thinking, which the reader never sees, where the provider counts it apart.</param>
+/// <param name="WebSearches">Searches the provider made with its own web search, which it charges a fee for beside the tokens.</param>
 public record ModelUsage(
-    string Provider, string Model, long InputTokens, long OutputTokens, long CachedInputTokens = 0, long ReasoningTokens = 0);
+    string Provider, string Model, long InputTokens, long OutputTokens, long CachedInputTokens = 0, long ReasoningTokens = 0,
+    long WebSearches = 0);
 
 /// <summary>One provider's model, which the reader can switch to while the app runs.</summary>
 public interface IProviderModel : ILanguageModel
