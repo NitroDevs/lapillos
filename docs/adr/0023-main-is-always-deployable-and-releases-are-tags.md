@@ -42,6 +42,9 @@ calls its version something else.
   updates to the newest tag, not to `main`. Every step stays in the build, so any release from version 28 upgrades
   straight to the newest, skipping those between.
 
+**The example journey is updated before each tag**, since 27 December 2026, so that what a release says of itself is right:
+see [The example journey](../development.md#the-example-journey).
+
 ## How the agents and Sean work
 
 - Each piece of work is a branch from `main`, named for what it does, as now. The server agent pushes its branch and

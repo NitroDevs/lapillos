@@ -208,7 +208,8 @@ _Avoid_: Item (Zotero's word, which also covers notes and attachments)
 
 **Linked page**:
 A web page a reader added to a Concept, by its address. The server reads it again for whatever is written there, and its
-parts are Passages. Only its address and title are kept.
+parts are Passages. Only its address and title are kept. A journey file can also give one to a Concept not explored yet, as
+the example journey does.
 _Avoid_: Reference (an item in the reader's Zotero library)
 
 **Asset**:

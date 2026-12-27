@@ -31,6 +31,7 @@ import { JourneyOverviewPage } from "./Overview";
 import { choosePicture, pictureIn, type ChosenPicture } from "./picture";
 import { StillGround } from "./Ground";
 import { GoalField } from "./JourneyGoal";
+import { TryExample } from "./TryExample";
 import { Library } from "./Library";
 import { Masthead } from "./Masthead";
 import { addressOfLibrary, ago, conceptCount, libraryIn } from "./shelf";
@@ -625,6 +626,7 @@ function Start({
             </div>
           </>
         )}
+        <TryExample onOpen={onOpen} />
         <small>
           Written by AI
           {writer && (

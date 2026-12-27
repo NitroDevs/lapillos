@@ -469,6 +469,11 @@ for and paid for only when the reader asks.
 - **Searching by meaning**: the first step is built: the model gives a few other names for each Concept, and search
   finds them. See [ADR 0009](adr/0009-search-by-other-names-before-embeddings.md). Embeddings are the next step if
   that isn't enough.
+- **The example journey for everyone**: [the example](using-the-app.md#the-example-journey) as one journey that everyone signed in
+  explores and adds to together, with this repository, at the release's tag, as a Source. The repository Source reads a
+  branch's newest commit, so it needs a way to stay at a tag. Each deployment would replace the journey, with what people
+  added, so that nothing in it is out of date; the app would say so where they add to it, and they can start one of their own to keep
+  (issue 199).
 - **More kinds of Asset**: built for Wikipedia's own recordings, films and PDFs, kept as addresses, never files. See
   [Sound, film and documents](using-the-app.md#sound-film-and-documents). Other Sources can give them too.
 

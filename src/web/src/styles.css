@@ -824,6 +824,15 @@ span.mark.filled {
   justify-content: center;
   gap: 14px;
 }
+/* The journey that comes with Lapillos, offered on the start page and in an empty library. */
+.try-example {
+  margin-top: 32px;
+  font-size: 15px;
+  color: var(--ink-soft);
+}
+.try-example .button {
+  margin: 6px 4px;
+}
 .examples button {
   padding: 17px 26px;
   background: var(--stone);

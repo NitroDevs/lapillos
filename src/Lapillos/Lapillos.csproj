@@ -28,4 +28,18 @@
     <PackageReference Include="PdfPig" />
   </ItemGroup>
 
+  <!-- The example journey (ExampleJourney.cs): its text, and the screenshots it shows. -->
+  <ItemGroup>
+    <EmbeddedResource Include="../../docs/example/*.md" LogicalName="example/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../docs/screenshots/*.webp" LogicalName="screenshots/%(Filename)%(Extension)" />
+    <!-- The release being built, such as v2026.12.25, as the Dockerfile gives it, for links to its documentation. -->
+    <AssemblyMetadata Include="Release" Value="$(RELEASE)" />
+  </ItemGroup>
+
+  <!-- An image is built from only what .dockerignore lets in, and would otherwise be built without them and not say. -->
+  <Target Name="CheckExampleJourney" BeforeTargets="CoreCompile">
+    <Error Condition="!Exists('../../docs/example/01-lapillos.md') Or !Exists('../../docs/screenshots/reading.webp')"
+      Text="The example journey's files, docs/example and docs/screenshots, aren't here to build into the server." />
+  </Target>
+
 </Project>

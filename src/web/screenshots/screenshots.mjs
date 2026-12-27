@@ -1,16 +1,21 @@
 // Takes the README's screenshots, into docs/screenshots.
 //
-//   npm run screenshots            builds the sample journeys first if needed, then takes the screenshots
-//   npm run screenshots -- --build builds the sample journeys again, even if they are there
+//   npm run screenshots            takes the screenshots, of the sample journeys built before
+//   npm run screenshots -- --build builds the sample journeys first, which is paid for
 //
-// The sample journeys (samples.mjs) are written by the AI provider the server is set up with, which costs a little,
-// and kept in src/Lapillos/data/showcase.db, which git ignores. They are built again only when asked, when that file
-// is missing, or when the database's migration has changed. The screenshots are taken from a copy, with the scripted
+// The sample journeys (samples.mjs) are written by the AI provider the server is set up with, which costs about 40
+// cents, and kept in src/Lapillos/data/showcase.db, which git ignores. They are built only when asked. The screenshots are taken from a copy, with the scripted
 // model, so taking them again costs nothing. They are taken signed in, as the owner of the samples, with two more
 // People and an invite, so that the menu shows People, You and Share.
 
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readdirSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -28,6 +33,9 @@ const API_PORT = 5190;
 const WEB_PORT = 5193;
 const api = `http://localhost:${API_PORT}`;
 const web = `http://localhost:${WEB_PORT}`;
+
+// Chromium as Playwright installs it, or a browser that is here already, such as msedge.
+const browserOptions = { channel: process.env.SCREENSHOTS_BROWSER };
 
 const log = (...args) => console.log(new Date().toLocaleTimeString(), ...args);
 
@@ -100,13 +108,14 @@ async function runApp(database, env) {
 
 // ---- Building the sample journeys
 
+/** The migration every database the server can upgrade begins with. */
 const migration = () =>
   readdirSync(join(server, "Migrations"))
     .find((f) => /^\d+_\w+\.cs$/.test(f) && !f.endsWith(".Designer.cs"))
     ?.replace(/\.cs$/, "");
 
+/** Why the samples can't be used as they are, or null. The server upgrades older ones itself. */
 function needsBuilding() {
-  if (process.argv.includes("--build")) return "asked for";
   if (!existsSync(showcase)) return `${showcase} is missing`;
   const db = new DatabaseSync(showcase, { readOnly: true });
   try {
@@ -114,9 +123,9 @@ function needsBuilding() {
       .prepare("SELECT MigrationId FROM __EFMigrationsHistory")
       .all()
       .map((r) => r.MigrationId);
-    return built.length === 1 && built[0] === migration()
+    return built.includes(migration())
       ? null
-      : `the migration is now ${migration()}`;
+      : `they are from before ${migration()}, and can't be upgraded`;
   } finally {
     db.close();
   }
@@ -322,7 +331,7 @@ async function build() {
   removeDatabase(building);
   // In development, so that the server reads the AI provider's key from user secrets. The writing limit is raised for
   // the length of the build only.
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(browserOptions);
   const app = await runApp(building, {
     ASPNETCORE_ENVIRONMENT: "Development",
     WritingLimit__PerHour: "1000",
@@ -372,7 +381,11 @@ async function build() {
 
 /** A copy of the showcase, with the newest journey last added to a minute ago. */
 function freshCopy() {
-  const copy = join(tmpdir(), `lapillos-screenshots-${Date.now()}.db`);
+  // In a folder of its own, as the server keeps the example journey's pictures beside it.
+  const copy = join(
+    mkdtempSync(join(tmpdir(), "lapillos-screenshots-")),
+    "lapillos.db",
+  );
   const source = new DatabaseSync(showcase, { readOnly: true });
   source.exec(`VACUUM INTO '${copy.replaceAll("'", "''")}'`);
   source.close();
@@ -412,18 +425,35 @@ async function send(context, method, path, data) {
 async function shoot() {
   const database = freshCopy();
   // Nothing is written while the screenshots are taken, but the scripted model and Wikipedia make sure of it.
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(browserOptions);
   const app = await runApp(database, {
     LanguageModel: "Scripted",
     Wikipedia__Scripted: "true",
+    Mcp__Enabled: "true",
+    Mcp__Write: "true",
     SignIn__Mode: "Links",
     SignIn__PublicUrl: web,
   });
   const settle = (page) => page.waitForTimeout(1700);
   const card = (page) => page.locator('article.card[aria-hidden="false"]');
+  // Kept as WebP, which is about a third of the size of a PNG. Playwright takes none, so the browser makes it.
+  const encoder = await browser.newPage();
   const shot = async (page, name) => {
-    await page.screenshot({ path: join(out, `${name}.png`) });
-    log(`took ${name}.png`);
+    const png = (await page.screenshot()).toString("base64");
+    const webp = await encoder.evaluate(async (png) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${png}`;
+      await image.decode();
+      const canvas = new OffscreenCanvas(image.width, image.height);
+      canvas.getContext("2d").drawImage(image, 0, 0);
+      const file = await canvas.convertToBlob({
+        type: "image/webp",
+        quality: 0.9,
+      });
+      return new Uint8Array(await file.arrayBuffer()).toBase64();
+    }, png);
+    writeFileSync(join(out, `${name}.webp`), Buffer.from(webp, "base64"));
+    log(`took ${name}.webp`);
   };
 
   // Replay waits to be played when motion is reduced, and nothing else moves while the screenshot is taken.
@@ -516,13 +546,9 @@ async function shoot() {
     };
     /** Opens the journey at its starting Concept. */
     const openJourney = async (context, name) => {
-      const page = await open(context, `/journeys/${journeyId(name)}`);
-      if ((await card(page).locator("h1").innerText()) !== name) {
-        await page.getByRole("button", { name: /^(Whole map|Map)$/ }).click();
-        await settle(page);
-        await page.locator("button.pebble", { hasText: name }).first().click();
-        await settle(page);
-      }
+      const id = journeyId(name);
+      const { rootId } = await send(context.request, "GET", `/journeys/${id}`);
+      const page = await open(context, `/journeys/${id}?concept=${rootId}`);
       await card(page).locator(".text p").first().waitFor();
       // Away from anything that reacts to the pointer.
       await page.mouse.move(5, 400);
@@ -608,6 +634,68 @@ async function shoot() {
     await settle(page);
     await shot(page, "citation");
 
+    await page.keyboard.press("Escape");
+    await card(page)
+      .getByRole("tab", { name: /^Sources/ })
+      .click();
+    await page.mouse.move(5, 400);
+    await settle(page);
+    await shot(page, "sources");
+
+    page = await openJourney(owner, "Coffee");
+    await card(page)
+      .getByRole("button", { name: "More for this Concept" })
+      .click();
+    await page.getByText("Merge with another Concept…").click();
+    await settle(page);
+    await shot(page, "merge");
+
+    page = await open(owner, `/journeys/${journeyId("Coffee")}/overview`);
+    await shot(page, "overview");
+
+    // The rest are of the example journey, which has Diagrams, Assets and a Loose topic waiting.
+    const example = await send(owner.request, "POST", "/journeys/example");
+    const topic = (name) =>
+      `/journeys/${example.id}?concept=${example.concepts.find((c) => c.name === name).id}`;
+    page = await open(owner, topic("Reading on a phone"));
+    await card(page)
+      .getByRole("tab", { name: /^Assets/ })
+      .click();
+    await page.mouse.move(5, 400);
+    await settle(page);
+    await shot(page, "assets");
+
+    page = await open(owner, topic("Diagrams"));
+    await card(page).getByRole("button", { name: "Expand diagram" }).waitFor();
+    await page.mouse.move(5, 400);
+    await settle(page);
+    await shot(page, "diagram");
+
+    page = await open(owner, topic("Lapillos"));
+    await page.getByRole("button", { name: "Whole map", exact: true }).click();
+    await settle(page);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: /^Build a bridge/ }).click();
+    await page.mouse.move(5, 400);
+    await settle(page);
+    await shot(page, "bridge");
+
+    await send(owner.request, "POST", "/me/agent-tokens", {
+      name: "Claude Code",
+      access: "write",
+      days: 90,
+      includesPersonal: false,
+    });
+    page = await open(owner, "/you");
+    await page
+      .getByRole("heading", { name: "Agent tokens" })
+      .scrollIntoViewIfNeeded();
+    await settle(page);
+    await shot(page, "agents");
+
+    page = await open(owner, "/backup");
+    await shot(page, "backup");
+
     page = await openJourney(owner, "Plate tectonics");
     await shot(page, "goal");
 
@@ -650,14 +738,22 @@ async function shoot() {
     for (const other of others) await other.dispose();
     await browser.close();
     await app.stop();
-    removeDatabase(database);
+    rmSync(dirname(database), { recursive: true, force: true });
   }
 }
 
-const reason = needsBuilding();
-if (reason) {
-  log(`building the sample journeys with the AI, because ${reason}`);
+if (process.argv.includes("--build")) {
+  log("building the sample journeys with the AI");
   await build();
+} else {
+  // Never by itself, as it is paid for.
+  const reason = needsBuilding();
+  if (reason) {
+    console.error(
+      `The sample journeys need writing again: ${reason}. Run this with -- --build, which the AI provider charges for: see Screenshots in docs/development.md.`,
+    );
+    process.exit(1);
+  }
 }
 await shoot();
 process.exit(0);

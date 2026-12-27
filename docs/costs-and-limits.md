@@ -116,7 +116,7 @@ When a provider stops because the account is out of credit, the app says so and 
 
 ## Knowing what it costs
 
-![What the AI has cost, for the Coffee journey: about 10 cents so far, its most expensive topics, by model, and what you asked for this month](screenshots/costs.png)
+![What the AI has cost, for the Coffee journey: about 12 cents so far, its most expensive topics, by kind of request, and by model](screenshots/costs.webp)
 
 **Costs**, in the Menu on every page (`/costs`), shows what the AI has cost: what you asked for, and for an admin every
 journey, today, this month and in all, model by model. On a map, **Costs of this journey** in the Journey menu shows its

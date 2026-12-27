@@ -30,7 +30,8 @@ Follow [ADR 0023](docs/adr/0023-main-is-always-deployable-and-releases-are-tags.
 Work lands only by pull request from a branch, merged with a merge commit once its checks pass up to date with `main`;
 never push to `main`. A branch that changes what is stored takes the next data version after `main`'s, and renumbers by
 making its migration again if another branch takes that number first. A migration, its step and its test database never
-change once on `main`. Releases are tags, `v<year>.<month>.<day>`, and only tags are deployed.
+change once on `main`. Releases are tags, `v<year>.<month>.<day>`, and only tags are deployed. Before tagging one, bring
+the example journey up to date: see "The example journey" in docs/development.md.
 
 ## Before committing
 
