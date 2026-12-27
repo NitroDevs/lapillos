@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { addressOf, follow } from "./address";
+import { addressOf, follow, goTo, overviewAddressOf } from "./address";
 import { ownerName, type JourneySort, type JourneySummary } from "./ai";
 import {
   ago,
@@ -14,7 +14,7 @@ import {
 interface Doing {
   onOpen: (journeyId: string) => void;
   onDelete: (journey: JourneySummary) => void;
-  onOverview: (journey: JourneySummary) => void;
+
   /** Puts an archived journey in the main list again. */
   onBringBack: (journey: JourneySummary) => void;
 }
@@ -287,7 +287,6 @@ function Linked({ journey }: { journey: JourneySummary }) {
 function Actions({
   journey: j,
   onBringBack,
-  onOverview,
   onDelete,
 }: Omit<Doing, "onOpen"> & { journey: JourneySummary }) {
   return (
@@ -302,9 +301,10 @@ function Actions({
           Bring back
         </button>
       )}
-      <button
+      <a
         className="overview-open"
-        onClick={() => onOverview(j)}
+        href={overviewAddressOf(j.id)}
+        onClick={(e) => follow(e, () => goTo(overviewAddressOf(j.id)))}
         aria-label={`Overview of ${j.name}`}
         data-tip="Overview"
       >
@@ -312,7 +312,7 @@ function Actions({
           <circle cx="8" cy="8" r="5.6" />
           <path d="M8 7.4v3.4M8 5.2v.1" />
         </svg>
-      </button>
+      </a>
       {(j.access ?? "owner") === "owner" && (
         <button
           className="delete"

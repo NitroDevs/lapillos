@@ -579,7 +579,7 @@ test("the library narrows by subject, keeps its place, and deletes", async ({
   await page.getByLabel("Order").selectOption("By name");
   await expect(page).toHaveURL("/journeys?subject=EarthAndSpace&sort=Name");
   await page.screenshot({ path: test.info().outputPath("library.png") });
-  await page.getByRole("link", { name: root }).click();
+  await page.getByRole("link", { name: new RegExp(`^${root}`) }).click();
   await expectReading(page, root);
   await page.getByRole("link", { name: "Lapillos: all journeys" }).click();
   await expect(page).toHaveURL("/journeys?subject=EarthAndSpace&sort=Name");
@@ -708,7 +708,9 @@ test("a journey is exported as one JSON file, with its text and the passages it 
   // The library fades out as the journey opens, and only a library opened afresh lists the new journey.
   await expect(page.locator("main.library")).toHaveCount(0);
   await page.getByRole("link", { name: "Lapillos: all journeys" }).click();
-  await expect(page.getByRole("link", { name: root })).toHaveCount(2);
+  await expect(
+    page.getByRole("link", { name: new RegExp(`^${root}`) }),
+  ).toHaveCount(2);
 });
 
 test("a file that is not a journey is refused, and says why", async ({
@@ -902,7 +904,9 @@ test.describe("on a phone", () => {
     ).toBeAttached();
     await subject.selectOption("EarthAndSpace");
     await expect(page).toHaveURL("/journeys?subject=EarthAndSpace");
-    await expect(page.getByRole("link", { name: root })).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: new RegExp(`^${root}`) }),
+    ).toBeVisible();
     await page.screenshot({
       path: test.info().outputPath("phone-library.png"),
     });

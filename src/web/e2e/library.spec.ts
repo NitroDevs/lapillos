@@ -98,10 +98,10 @@ async function expectNothingCovered(page: Page) {
   const journeys = page
     .getByRole("listitem")
     .or(page.locator(".journey-list tbody tr"))
-    .filter({ has: page.getByRole("button", { name: /^Overview of/ }) });
+    .filter({ has: page.getByRole("link", { name: /^Overview of/ }) });
   const covered = await journeys.evaluateAll((rows) =>
     rows.map((row) => {
-      const buttons = [...row.querySelectorAll("button")];
+      const buttons = [...row.querySelectorAll("button, .overview-open")];
       const words: DOMRect[] = [];
       const texts = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
       while (texts.nextNode()) {
@@ -318,8 +318,19 @@ test("the list orders by its headings, keeps every action, and is remembered", a
   await expect(page.getByRole("dialog")).toContainText("Sourdough");
   await page.keyboard.press("Escape");
   await expect(
-    list.getByRole("button", { name: "Overview of Sourdough" }),
+    list.getByRole("link", { name: "Overview of Sourdough" }),
   ).toBeVisible();
+  // A link, but as dark as the button beside it.
+  const color = (e: Element) => getComputedStyle(e).color;
+  expect(
+    await list
+      .getByRole("link", { name: "Overview of Sourdough" })
+      .evaluate(color),
+  ).toBe(
+    await list
+      .getByRole("button", { name: "Delete Sourdough" })
+      .evaluate(color),
+  );
 
   // Someone else's still says whose it is, and can't be deleted.
   await page.getByRole("button", { name: "Shared with me" }).click();

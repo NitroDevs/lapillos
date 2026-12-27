@@ -128,7 +128,9 @@ test.describe("the built web app", () => {
       "Obsidian is explained here by the scripted model",
     );
     await page.getByRole("link", { name: "Lapillos: all journeys" }).click();
-    await expect(page.getByRole("link", { name: root })).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: new RegExp(`^${root}`) }),
+    ).toBeVisible();
 
     expect(await page.evaluate(() => (window as any).violations)).toEqual([]);
 

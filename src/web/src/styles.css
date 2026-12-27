@@ -478,7 +478,7 @@ span.mark.filled {
   max-width: 720px;
   padding-top: 32px;
 }
-.page-body.overview-page {
+.page-body:is(.overview-page, .journey-overview-page) {
   max-width: 960px;
 }
 .page-back {
@@ -654,9 +654,7 @@ span.mark.filled {
 .row-menu .menu-list {
   z-index: 4;
 }
-.sheet.overview {
-  width: auto;
-}
+
 @media (max-width: 899px) {
   .app-page {
     grid-template: auto 1fr / minmax(0, 1fr);
@@ -4660,8 +4658,9 @@ figure.picture img {
   text-align: right;
   white-space: nowrap;
 }
-.journey-list .actions button {
+.journey-list .actions :is(button, .overview-open) {
   position: static;
+  display: inline-block;
   vertical-align: middle;
   opacity: 1;
 }
@@ -4738,7 +4737,7 @@ figure.picture img {
   color: var(--ink);
   font-size: 14px;
 }
-.shelves li:has(.bring-back) a {
+.shelves li:has(.bring-back) a:not(.overview-open) {
   padding-bottom: 52px;
 }
 .shelves .bring-back:hover {
@@ -5451,9 +5450,8 @@ figure.picture img {
   font-weight: 600;
 }
 
-/* A journey's overview, from the Library and the Menu. Shaped like the Costs dialog, wider for its pictures. */
+/* A journey's overview and a Person's, each on a page of its own. */
 .overview {
-  width: min(760px, 94vw);
   --series-1: #257de0;
   --series-2: #f47230;
   --series-3: #00b894;
@@ -5463,26 +5461,160 @@ figure.picture img {
   --series-7: #6a4ce2;
   --series-8: #ec4647;
 }
-.overview section {
+.person-overview section {
   margin: 0 0 20px;
 }
-.overview h3 {
+.person-overview h3 {
   margin: 0 0 8px;
   font: 600 16px / 1.3 var(--sans);
 }
-.overview .overview-began {
-  margin-top: -6px;
+.journey-overview {
+  display: grid;
+  gap: var(--space-4);
 }
-.overview button.link {
-  height: auto;
-  padding: 0;
-  border-radius: 0;
-  background: none;
-  font: inherit;
-  font-weight: 650;
-  color: var(--link);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+.journey-overview .overview-pictures {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: var(--space-4);
+  margin: 0;
+}
+.journey-overview .picture {
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-5) 28px;
+  border-radius: var(--round-xl);
+  background: var(--paper);
+  box-shadow: none;
+  color: var(--ink);
+  font-size: var(--text-m);
+  text-align: left;
+}
+/* Five pictures, or three, end with one the whole way across. */
+.journey-overview .picture:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.journey-overview .overview-counts + .overview-facts {
+  margin-top: var(--space-4);
+}
+.journey-overview .picture > figcaption {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--control-s);
+}
+.picture h2 {
+  margin: 0;
+  color: var(--ink);
+  font: 500 var(--title-s) / 1.25 var(--serif);
+}
+.picture > .overview-tree {
+  max-width: 320px;
+}
+.picture > .overview-key {
+  margin-top: auto;
+}
+.overview-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+}
+.overview-counts div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+}
+.overview-counts dt {
+  color: var(--ink-soft);
+  font-size: var(--text-s);
+}
+.overview-counts dd {
+  margin: 0;
+  font: 500 28px / 1.2 var(--serif);
+}
+.overview-counts small {
+  color: var(--ink-soft);
+  font: 400 var(--text-m) var(--sans);
+}
+.dialog.picture-large {
+  width: min(1140px, 96vw);
+}
+.picture-large::backdrop {
+  background: rgb(43 50 48 / 0.35);
+}
+.picture-large > :not(:last-child) {
+  margin-bottom: var(--space-4);
+}
+.picture-large p {
+  margin-top: 0;
+}
+.picture-scroll {
+  overflow-x: auto;
+}
+.picture-scroll > svg {
+  min-width: 860px;
+  max-width: none;
+}
+.picture-scroll > .overview-growth {
+  max-height: 60vh;
+}
+
+.picture-scroll text {
+  fill: var(--ink);
+  font: 400 13px var(--sans);
+}
+.picture-scroll .overview-tree text {
+  stroke: var(--paper);
+  stroke-width: 3px;
+  paint-order: stroke;
+  pointer-events: none;
+}
+.picture-scroll .overview-days text {
+  fill: var(--ink-soft);
+  font-size: 8px;
+}
+.picture-table summary {
+  cursor: pointer;
+  font-size: var(--text-m);
+}
+:is(.picture-table table, .source-bars) {
+  width: 100%;
+  margin-top: var(--space-2);
+  border-collapse: collapse;
+  font-size: var(--text-m);
+}
+:is(.picture-table, .source-bars) :is(th, td) {
+  padding: 6px var(--space-3) 6px 0;
+  border-top: 1px solid var(--rule);
+  font-weight: 400;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+:is(.picture-table, .source-bars) thead th {
+  border-top: 0;
+  color: var(--ink-soft);
+  font-size: var(--text-s);
+}
+:is(.picture-table, .source-bars) td {
+  font-variant-numeric: tabular-nums;
+}
+.source-bars th:first-child {
+  width: 75%;
+}
+.source-bars tbody span {
+  display: block;
+  height: 14px;
+  min-width: 4px;
+  margin-top: 4px;
+  border-radius: 0 4px 4px 0;
+}
+.growth-day {
+  fill: var(--series-1);
+  stroke: var(--paper);
+  stroke-width: 2;
+}
+.growth-reach {
+  fill: transparent;
 }
 .overview-setup {
   display: grid;
@@ -5514,10 +5646,7 @@ figure.picture img {
   background: #fff;
   box-shadow: inset 0 0 0 1.5px #e3e6df;
 }
-.overview-pictures figure.overview-written,
-.overview-pictures figure.overview-cost {
-  justify-content: center;
-}
+
 .overview-pictures figcaption {
   display: flex;
   flex-direction: column;
@@ -5679,6 +5808,7 @@ i.key-line.tree-cross {
   stroke: var(--series-1);
   stroke-width: 2;
   stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
 }
 .overview-facts {
   display: flex;
@@ -5696,6 +5826,8 @@ i.key-line.tree-cross {
   right: 48px;
   width: 36px;
   height: 36px;
+  display: block;
+  color: var(--ink);
   padding: 9px;
   border-radius: 50%;
   opacity: 0;

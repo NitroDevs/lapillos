@@ -4,6 +4,7 @@ import {
   follow,
   goTo,
   isHeld,
+  overviewIn,
   pageIn,
   placeIn,
   staysHere,
@@ -26,6 +27,7 @@ import {
 } from "./ai";
 import { Canvas } from "./Canvas";
 import { wordsFor } from "./citations";
+import { JourneyOverviewPage } from "./Overview";
 import { choosePicture, pictureIn, type ChosenPicture } from "./picture";
 import { StillGround } from "./Ground";
 import { GoalField } from "./JourneyGoal";
@@ -58,6 +60,9 @@ export function App() {
   const [library, setLibrary] = useState(() => libraryIn(location));
   /** The page of the app's own that shows, or null. */
   const [page, setPage] = useState(() => pageIn(location));
+  /** The journey whose overview shows, or null. */
+  const [overviewOf, setOverviewOf] = useState(() => overviewIn(location));
+  const onPage = page !== null || overviewOf !== null;
   /** Where leaving a journey leads: the Library as it was. */
   const libraryAddress = useRef("/journeys");
   if (library) libraryAddress.current = addressOfLibrary(library);
@@ -74,6 +79,7 @@ export function App() {
     setJourney(next);
     // One may have been opened while the journey was starting.
     setPage(null);
+    setOverviewOf(null);
     setLeaving(true);
     setTimeout(() => setLeaving(false), prefersReducedMotion() ? 0 : 500);
   }, []);
@@ -86,8 +92,10 @@ export function App() {
     setOpening(id !== null);
     const next = pageIn(location);
     setPage(next);
+    const about = overviewIn(location);
+    setOverviewOf(about);
     // A page says its own.
-    if (next) return;
+    if (next || about) return;
     document.title = "Lapillos";
     if (!id) {
       setLibrary(libraryIn(location));
@@ -184,7 +192,14 @@ export function App() {
           onHome={() => go(libraryAddress.current)}
         />
       )}
-      {(!journey || leaving) && !page && library && (
+      {overviewOf && (
+        <JourneyOverviewPage
+          key={overviewOf}
+          journeyId={overviewOf}
+          onHome={() => go(libraryAddress.current)}
+        />
+      )}
+      {(!journey || leaving) && !onPage && library && (
         <Library
           view={library}
           onView={(view) => {
@@ -198,7 +213,7 @@ export function App() {
           error={error}
         />
       )}
-      {(!journey || leaving) && !page && !library && (
+      {(!journey || leaving) && !onPage && !library && (
         <Start
           onStart={start}
           onOpen={(id) => go(addressOf(id))}
