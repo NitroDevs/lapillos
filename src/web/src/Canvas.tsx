@@ -818,6 +818,8 @@ function JourneyMap({
               signal,
               more,
             );
+      // Shown once the request is over, as what it offers next is refused until then.
+      let answer: Bridging | null = null;
       for await (const e of events) {
         if (e.type === "step")
           setBridging((b) =>
@@ -826,16 +828,16 @@ function JourneyMap({
               : b,
           );
         else if (e.type === "noBridge")
-          setBridging({ ask, bridgeId, noBridge: e.reason, from, reach });
+          answer = { ask, bridgeId, noBridge: e.reason, from, reach };
         else if (e.type === "capReached")
-          setBridging({
+          answer = {
             bridgeId,
             ask,
             capReached: { spent: e.spent, more: e.more },
             from,
             reach,
             replacing,
-          });
+          };
         else {
           setBridging(null);
           setBarBridgeId(null);
@@ -863,6 +865,7 @@ function JourneyMap({
           void reload();
         }
       }
+      if (answer) setBridging(answer);
     } catch (e) {
       // Another reader explored it first: catch up, and the bar stays to say why.
       if (e instanceof RefusedError && e.code === "bridgeCemented")
