@@ -422,6 +422,10 @@ function JourneyMap({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   /** The reader's own Chat about the open Concept, beside the map. Never on a public link. */
   const [chatting, setChatting] = useState(false);
+  /** Whether that is their Chat about the whole journey instead. */
+  const [chatWhole, setChatWhole] = useState(false);
+  /** An Unexplored Concept to find on the map, from its name in a Chat. */
+  const [finding, setFinding] = useState<string | null>(null);
   /** Build a bridge is open beside the map, where the Chat would be: one at a time. */
   const [building, setBuilding] = useState(false);
   /** The Loose topic Build a bridge opens on, ready to bridge, when it was kept from a Chat. */
@@ -1094,6 +1098,27 @@ function JourneyMap({
     else bringIntoView(stones.get(id)!);
   };
 
+  // Once the card is closed and the stone unfolded, which its place depends on.
+  const isFound = finding !== null && !isOpen && stones.has(finding);
+  useEffect(() => {
+    if (!isFound) return;
+    point(finding);
+    setFinding(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isFound]);
+
+  /** Follows a topic's name in a Chat. On a phone the Chat covers the map, so it closes. */
+  const follow = (id: string, wayTo: "open" | "find") => {
+    if (isSmall()) setChatting(false);
+    if (wayTo === "open" || concepts[id]?.status !== "Unexplored") {
+      handlers.current.open(id);
+      return;
+    }
+    setIsOpen(false);
+    setCursor(id);
+    setFinding(id);
+  };
+
   const neighbour = (dx: number, dy: number): string | undefined => {
     const here = stones.get(cursorId);
     const concept = concepts[cursorId];
@@ -1299,11 +1324,12 @@ function JourneyMap({
       isOwner: isOwner && !isPublic && !lockedByOther,
       lockedBy: lockedByOther ? lock.by.name || "Someone else" : null,
       canChat: !isPublic,
-      chatting,
+      chatting: chatting && !chatWhole,
       toggleChat: () => {
         setBuilding(false);
         setBetweenFrom(null);
-        setChatting((on) => !on);
+        setChatting(!chatting || chatWhole);
+        setChatWhole(false);
       },
       staleDiagram,
       dismissStaleDiagram: () => setStaleDiagram(null),
@@ -1402,6 +1428,7 @@ function JourneyMap({
       canEdit,
       catchUp,
       chatting,
+      chatWhole,
       isPublic,
       isOwner,
       lockedByOther,
@@ -1497,6 +1524,21 @@ function JourneyMap({
           data-tip="See how this map grew"
         >
           Replay
+        </button>
+      )}
+      {!isPublic && (
+        <button
+          aria-label="Chat about the whole journey"
+          aria-pressed={chatting && chatWhole}
+          onClick={() => {
+            setBuilding(false);
+            setBetweenFrom(null);
+            setChatting(!chatting || !chatWhole);
+            setChatWhole(true);
+          }}
+          data-tip="Chat about the whole journey"
+        >
+          Chat
         </button>
       )}
       {canEdit && !isPublic && (
@@ -1934,6 +1976,10 @@ function JourneyMap({
           <ChatPanel
             journeyId={journey.id}
             concept={active}
+            start={concepts[journey.rootId]}
+            concepts={concepts}
+            whole={chatWhole}
+            onWhole={setChatWhole}
             // Each Concept that goes may have been merged into this one, and its Chat with it.
             changes={Object.keys(journey.heirs).length}
             hasSources={usesSources}
@@ -1954,10 +2000,10 @@ function JourneyMap({
             onAddedPage={async () => {
               await catchUp();
             }}
-            onShowAsset={(savedId) => {
-              if (!isOpen) show(active.id);
+            onShowAsset={(savedId, conceptId) => {
+              if (!isOpen || active.id !== conceptId) show(conceptId);
               setPanel({
-                conceptId: active.id,
+                conceptId,
                 tab: "assets",
                 savedId,
                 opened: opening(),
@@ -1975,7 +2021,8 @@ function JourneyMap({
               setChoosingLoose(id);
               setBuilding(true);
             }}
-            onOpen={(id) => handlers.current.open(id)}
+            onOpen={(id) => follow(id, "open")}
+            onShow={(id) => follow(id, "find")}
             onClose={closeChat}
           />
         )}

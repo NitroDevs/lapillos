@@ -483,9 +483,24 @@ export interface ChatEntryView {
   passages?: PassageView[] | null;
   /** The web pages a reader's message gave, whether or not they could be read. */
   pages?: string[] | null;
+  /** The topics on the map that a reply about the whole journey names, by its own words for each. */
+  topics?: { words: string; id: string }[] | null;
+  /** The topics a reply about the whole journey suggests adding to the map. */
+  suggested?: SuggestedTopic[] | null;
+  /** How many of the journey's topics such a reply was written without, or with their text cut short. */
+  leftOut?: number;
 }
 
-/** A Person's own Chat at a Concept, which nobody else sees. */
+/** A topic a reply suggests adding to the map, unexplored, under the explored Concept it fits best. */
+export interface SuggestedTopic {
+  name: string;
+  why: string;
+  under: { id: string; name: string };
+  /** The Concept the map has by that name already, if it has one. */
+  onMap: string | null;
+}
+
+/** A Person's own Chat at a Concept, or about the whole journey, which nobody else sees. */
 export interface ChatView {
   /** Whether replies read the journey's Sources first, and cite them. */
   drawOnSources: boolean;
@@ -509,6 +524,8 @@ export interface ChatTopicView {
   /** New and Unexplored, or a Concept the map had by that name. */
   topic: ConceptView;
   under: { id: string; name: string };
+  /** From the Chat about the whole journey, false when the map had it already. */
+  isNew?: boolean | null;
 }
 
 /**
@@ -1891,16 +1908,20 @@ export type BridgeEvent =
 const loosePath = (journeyId: string) =>
   `/api/journeys/${encodeURIComponent(journeyId)}/loose-topics`;
 
-/** Puts a topic in the tray. The same name twice gives back the one already there. */
+/**
+ * Puts a topic in the tray. The same name twice gives back the one already there. `entry` is the reply in the reader's
+ * own Chat it is kept from, if it is.
+ */
 export const addLooseTopic = async (
   journeyId: string,
   name: string,
   why?: string,
+  entry?: string,
 ): Promise<LooseTopicView> =>
   (
     await answer(loosePath(journeyId), {
       method: "POST",
-      json: { name: name.trim(), why: why?.trim() || undefined },
+      json: { name: name.trim(), why: why?.trim() || undefined, entry },
     })
   ).json();
 
@@ -2285,13 +2306,16 @@ export const startTopicJourney = async (
     })
   ).json();
 
-const chatPath = (journeyId: string, conceptId: string) =>
-  `/${journeyId}/concepts/${conceptId}/chat`;
+/** Where the reader's own Chat is: at a Concept, or about the whole journey when none is given. */
+const chatPath = (journeyId: string, conceptId: string | null) =>
+  conceptId === null
+    ? `/${journeyId}/chat`
+    : `/${journeyId}/concepts/${conceptId}/chat`;
 
-/** The reader's own Chat at a Concept: empty until they say something there. */
+/** The reader's own Chat at a Concept, or about the whole journey: empty until they say something there. */
 export const fetchChat = async (
   journeyId: string,
-  conceptId: string,
+  conceptId: string | null,
 ): Promise<ChatView> => (await call(chatPath(journeyId, conceptId))).json();
 
 /** How many People other than the Owner have Chats in their journey, which go with it. Never what was said. */
@@ -2302,7 +2326,7 @@ export const fetchOthersChatting = async (journeyId: string): Promise<number> =>
 /** Turns drawing on Sources on or off for the reader's own Chat at a Concept: only later replies change. */
 export const setChatSources = async (
   journeyId: string,
-  conceptId: string,
+  conceptId: string | null,
   on: boolean,
 ) => {
   await call(`${chatPath(journeyId, conceptId)}/sources`, {
@@ -2317,7 +2341,7 @@ export const setChatSources = async (
  */
 export const addChatTopic = async (
   journeyId: string,
-  conceptId: string,
+  conceptId: string | null,
   entry: string,
   words: string,
 ): Promise<ChatTopicView> =>
@@ -2328,10 +2352,26 @@ export const addChatTopic = async (
     })
   ).json();
 
+/**
+ * Adds a topic that a reply about the whole journey suggested to the map, or finds the one there by that name. No AI is
+ * asked. Needs what adding to the journey needs.
+ */
+export const addSuggested = async (
+  journeyId: string,
+  entry: string,
+  name: string,
+): Promise<ChatTopicView> =>
+  (
+    await call(`${chatPath(journeyId, null)}/suggestion`, {
+      method: "POST",
+      json: { entry, name },
+    })
+  ).json();
+
 /** Starts a journey of the reader's own from words in a reply in their Chat. Its Start is written in the background. */
 export const startChatJourney = async (
   journeyId: string,
-  conceptId: string,
+  conceptId: string | null,
   entry: string,
   words: string,
 ): Promise<ChatJourneyView> =>
@@ -2343,12 +2383,12 @@ export const startChatJourney = async (
   ).json();
 
 /**
- * Keeps a Diagram from a reply in the reader's own Chat as an Asset of the Concept the Chat is about, or finds the one it
- * became before. Nothing else said goes with it. Needs what adding to the journey needs.
+ * Keeps a Diagram from a reply in the reader's own Chat as an Asset of the Concept the Chat is about, or of the journey's
+ * Start, or finds the one it became before. Nothing else said goes with it. Needs what adding to the journey needs.
  */
 export const keepChatDiagram = async (
   journeyId: string,
-  conceptId: string,
+  conceptId: string | null,
   entry: string,
   diagram: { at: number; text: string },
 ): Promise<JourneyAsset> =>
@@ -2384,18 +2424,21 @@ export const removePage = async (
   );
 };
 
-/** Deletes the reader's own Chat at a Concept, for good. */
-export const clearChat = async (journeyId: string, conceptId: string) => {
+/** Deletes the reader's own Chat at a Concept, or about the whole journey, for good. */
+export const clearChat = async (
+  journeyId: string,
+  conceptId: string | null,
+) => {
   await call(chatPath(journeyId, conceptId), { method: "DELETE" });
 };
 
 /**
- * Says something in the reader's own Chat at a Concept, and hears the reply as it is written. Both are kept only once
- * the reply is whole. Throws as askAbout does.
+ * Says something in the reader's own Chat, and hears the reply as it is written. Both are kept only once the reply is
+ * whole. Throws as askAbout does.
  */
 export async function* chatAbout(
   journeyId: string,
-  conceptId: string,
+  conceptId: string | null,
   message: string,
   signal: AbortSignal,
 ): AsyncGenerator<ChatEvent> {

@@ -1,10 +1,19 @@
-import { useEffect, useRef, useState, type ContextType } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ContextType,
+} from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
   addChatTopic,
   addPage,
   addLooseTopic,
+  addSuggested,
   chatAbout,
   clearChat,
   ConceptError,
@@ -21,15 +30,29 @@ import {
   type JourneyLinkView,
   type LooseTopicView,
   type PassageView,
+  type SuggestedTopic,
 } from "./ai";
-import { linkOf, readableUrl, remarkCitations, sourceIdOf } from "./citations";
+import {
+  linkOf,
+  readableUrl,
+  remarkCitations,
+  remarkTopics,
+  sourceIdOf,
+} from "./citations";
 import { CompletedReply, ReplyCode } from "./Diagram";
 import type { Concept } from "./journey";
 
 interface ChatPanelProps {
   journeyId: string;
-  /** The open Concept: the panel follows it, showing its Chat. */
+  /** The open Concept: the panel follows it, showing its Chat, unless it shows the whole journey's. */
   concept: Concept;
+  /** The Concept the journey began with. */
+  start: Concept;
+  /** Every Concept on the map, by its id, which a reply about the whole journey can lead to. */
+  concepts: Record<string, Concept>;
+  /** Whether the Chat shown is the one about the whole journey. */
+  whole: boolean;
+  onWhole: (whole: boolean) => void;
   /** Changes when the Chat may have others' messages in it, as after a merge. */
   changes: number;
   /** Whether the journey is written from any Sources, so that replies can draw on them too. */
@@ -44,14 +67,16 @@ interface ChatPanelProps {
   onOpenJourney: (journeyId: string, conceptId: string) => void;
   /** Told once a page a reply drew on is added to the Concept, to show it there. */
   onAddedPage: () => Promise<void>;
-  /** Opens an Asset kept from a reply, among the Concept's Assets. */
-  onShowAsset: (assetId: string) => void;
+  /** Opens an Asset kept from a reply, among a Concept's Assets. */
+  onShowAsset: (assetId: string, conceptId: string) => void;
   /** Told once words from a reply are kept as a Loose topic, to put it in Build a bridge. */
   onKeptLoose: (loose: LooseTopicView) => void;
   /** Opens Build a bridge on a Loose topic, ready to bridge it. */
   onBridgeLoose: (looseId: string) => void;
   /** Opens a Concept, exploring it if it has no text yet. */
   onOpen: (id: string) => void;
+  /** Goes to a Concept a reply names: opens it, or finds it on the map if it has no text yet. */
+  onShow: (id: string) => void;
   /** Closes the panel, and goes back to the text. */
   onClose: () => void;
 }
@@ -80,12 +105,16 @@ type Made =
   | { entry: string; journey: ChatJourneyView };
 
 /**
- * The reader's own Chat about the open Concept, beside the map. Nobody else sees it, and nothing said in it joins the
- * Concept's text.
+ * The reader's own Chat about the open Concept, or about the whole journey, beside the map. Nobody else sees it, and
+ * nothing said in it joins a Concept's text.
  */
 export function ChatPanel({
   journeyId,
-  concept,
+  concept: open,
+  start,
+  concepts,
+  whole,
+  onWhole,
   changes,
   hasSources,
   canAdd,
@@ -97,8 +126,13 @@ export function ChatPanel({
   onKeptLoose,
   onBridgeLoose,
   onOpen,
+  onShow,
   onClose,
 }: ChatPanelProps) {
+  // What is made from the whole journey's Chat goes with its Start.
+  const concept = whole ? start : open;
+  const at = whole ? null : open.id;
+  const about = whole ? "the whole journey" : concept.name;
   const [messages, setMessages] = useState<ChatEntryView[] | null>(null);
   const [drawOnSources, setDrawOnSources] = useState(false);
   const [draft, setDraft] = useState("");
@@ -123,7 +157,7 @@ export function ChatPanel({
     setMade(null);
     if (!explored) return;
     let gone = false;
-    fetchChat(journeyId, concept.id).then(
+    fetchChat(journeyId, at).then(
       (chat) => {
         if (gone) return;
         setMessages(chat.messages);
@@ -139,7 +173,7 @@ export function ChatPanel({
       gone = true;
       writing.current?.abort();
     };
-  }, [journeyId, concept.id, explored]);
+  }, [journeyId, at, explored]);
 
   // Merging brings what was said at the other Concept, once no reply is being written here. What is typed stays.
   const [readAt, setReadAt] = useState(changes);
@@ -147,7 +181,7 @@ export function ChatPanel({
   useEffect(() => {
     if (!isBehind) return;
     let gone = false;
-    fetchChat(journeyId, concept.id).then((chat) => {
+    fetchChat(journeyId, at).then((chat) => {
       if (gone) return;
       setMessages(chat.messages);
       setReadAt(changes);
@@ -155,13 +189,14 @@ export function ChatPanel({
     return () => {
       gone = true;
     };
-  }, [isBehind, changes, journeyId, concept.id]);
+  }, [isBehind, changes, journeyId, at]);
 
-  // The box takes the focus once the Chat is read, as it can't be typed in before.
+  // The box takes the focus once the Chat is read, as it can't be typed in before, but not from the switch between Chats.
   const loaded = messages !== null;
   useEffect(() => {
-    if (loaded) box.current?.focus({ preventScroll: true });
-  }, [concept.id, loaded]);
+    if (loaded && !document.activeElement?.closest(".chat-about"))
+      box.current?.focus({ preventScroll: true });
+  }, [at, loaded]);
 
   // The newest message stays in sight as the reply arrives.
   useEffect(() => {
@@ -186,7 +221,7 @@ export function ChatPanel({
     try {
       for await (const e of chatAbout(
         journeyId,
-        concept.id,
+        at,
         message,
         controller.signal,
       )) {
@@ -207,7 +242,7 @@ export function ChatPanel({
 
   const clear = async () => {
     try {
-      await clearChat(journeyId, concept.id);
+      await clearChat(journeyId, at);
       setMessages([]);
       setConfirmingClear(false);
       setMade(null);
@@ -221,7 +256,7 @@ export function ChatPanel({
   const switchSources = async (on: boolean) => {
     setDrawOnSources(on);
     try {
-      await setChatSources(journeyId, concept.id, on);
+      await setChatSources(journeyId, at, on);
     } catch (e) {
       setDrawOnSources(!on);
       setError(
@@ -260,7 +295,7 @@ export function ChatPanel({
     setMade({ entry, adding: words });
     document.getSelection()?.removeAllRanges();
     try {
-      const topic = await addChatTopic(journeyId, concept.id, entry, words);
+      const topic = await addChatTopic(journeyId, at, entry, words);
       await onAdded(topic);
       setMade({ entry, made: topic });
     } catch (e) {
@@ -280,7 +315,7 @@ export function ChatPanel({
     setMade({ entry, keeping: words });
     document.getSelection()?.removeAllRanges();
     try {
-      const loose = await addLooseTopic(journeyId, words);
+      const loose = await addLooseTopic(journeyId, words, undefined, entry);
       onKeptLoose(loose);
       setMade({ entry, kept: loose });
     } catch (e) {
@@ -304,12 +339,7 @@ export function ChatPanel({
     setMade({ entry, starting: words });
     document.getSelection()?.removeAllRanges();
     try {
-      const journey = await startChatJourney(
-        journeyId,
-        concept.id,
-        entry,
-        words,
-      );
+      const journey = await startChatJourney(journeyId, at, entry, words);
       onStartedJourney(journey.link);
       setMade({ entry, journey });
     } catch (e) {
@@ -326,7 +356,7 @@ export function ChatPanel({
   return (
     <aside
       className="chat"
-      aria-label={`Chat about ${concept.name}`}
+      aria-label={`Chat about ${about}`}
       onKeyDown={(e) => {
         if (e.key !== "Escape") return;
         e.stopPropagation();
@@ -335,7 +365,7 @@ export function ChatPanel({
     >
       <header>
         <h2>
-          Chat <span>about {concept.name}</span>
+          Chat <span>about {about}</span>
         </h2>
         <button
           className="close"
@@ -349,6 +379,18 @@ export function ChatPanel({
           </svg>
         </button>
       </header>
+      <div
+        className="segments chat-about"
+        role="group"
+        aria-label="What to chat about"
+      >
+        <button aria-pressed={!whole} onClick={() => onWhole(false)}>
+          This topic
+        </button>
+        <button aria-pressed={whole} onClick={() => onWhole(true)}>
+          Whole journey
+        </button>
+      </div>
       <p className="chat-note">
         Only you see this chat.{" "}
         {drawOnSources
@@ -380,6 +422,15 @@ export function ChatPanel({
           <p className="chat-empty">
             Explore {concept.name} first, then chat about it here.
           </p>
+        ) : messages?.length === 0 && !pending && whole ? (
+          <p className="chat-empty">
+            Ask what this journey covers, how its parts relate, what it leaves
+            out, or where to go next. Replies are written from an outline of the
+            map, and the text of the topics you name.
+            {canAdd
+              ? " They can suggest topics to add, and nothing joins the map until you add it."
+              : " Select words in a reply to start a journey of your own from them."}
+          </p>
         ) : messages?.length === 0 && !pending ? (
           <p className="chat-empty">
             Ask about {concept.name}, go deeper, or wander off somewhere else.
@@ -396,21 +447,43 @@ export function ChatPanel({
             speaker={m.speaker}
             text={m.text}
             passages={m.passages}
+            topics={m.topics}
+            leadTo={{ concepts, show: onShow }}
             diagrams={{
               conceptName: concept.name,
               save: canAdd
-                ? async (at, text) =>
+                ? async (fence, text) =>
                     (
-                      await keepChatDiagram(journeyId, concept.id, m.id, {
-                        at,
+                      await keepChatDiagram(journeyId, at, m.id, {
+                        at: fence,
                         text,
                       })
                     ).id
                 : null,
-              show: onShowAsset,
+              show: (id) => onShowAsset(id, concept.id),
             }}
           >
-            {canAdd && (
+            {!!m.leftOut && (
+              <p className="chat-left-out">
+                This journey is too large to read whole:{" "}
+                {m.leftOut === 1 ? "1 topic was" : `${m.leftOut} topics were`}{" "}
+                left out of this reply, or cut short.
+              </p>
+            )}
+            {canAdd && !!m.suggested?.length && (
+              <Suggested
+                topics={m.suggested}
+                concepts={concepts}
+                add={async (name) => {
+                  const topic = await addSuggested(journeyId, m.id, name);
+                  await onAdded(topic);
+                  return topic.topic.id;
+                }}
+                onShow={onShow}
+              />
+            )}
+            {/* A page is added to the topic it was given at. */}
+            {canAdd && !whole && (
               <PagesGiven
                 passages={m.passages ?? []}
                 asked={
@@ -502,7 +575,7 @@ export function ChatPanel({
           maxLength={LONGEST_CHAT_MESSAGE}
           rows={2}
           placeholder={explored ? "Say something" : ""}
-          aria-label={`Say something about ${concept.name}`}
+          aria-label={`Say something about ${about}`}
           disabled={!explored || !messages}
           readOnly={!!pending}
           enterKeyHint="send"
@@ -641,10 +714,10 @@ function MadeNote({
         {made.error}
       </p>
     );
-  const { topic, under } = made.made;
+  const { topic, under, isNew } = made.made;
   return (
     <p className="chat-made" role="status">
-      {topic.status === "Unexplored" ? (
+      {topic.status === "Unexplored" && isNew !== false ? (
         <>
           Added <strong>{topic.name}</strong> under {under.name}.
         </>
@@ -663,14 +736,115 @@ function MadeNote({
   );
 }
 
+/** What the names in a reply lead to. */
+const LeadTo = createContext<{
+  concepts: Record<string, Concept>;
+  show: (id: string) => void;
+} | null>(null);
+
+/** The name of a topic on the map, in a reply about the whole journey. Plain words once the topic is gone. */
+function TopicName({
+  "data-topic": id,
+  children,
+}: {
+  "data-topic"?: string;
+  children?: React.ReactNode;
+}) {
+  const to = useContext(LeadTo);
+  const topic = id && to?.concepts[id];
+  if (!topic) return children;
+  const waiting = topic.status === "Unexplored";
+  return (
+    <button
+      className={waiting ? "topic-name waiting" : "topic-name"}
+      title={waiting ? "Waiting on the map, not explored yet" : undefined}
+      onClick={() => to.show(id)}
+    >
+      {children}
+    </button>
+  );
+}
+
 /** Kept apart, so that a drawn Diagram isn't made again each time the Chat changes. */
-const REPLY_PARTS = { pre: ReplyCode };
+const REPLY_PARTS = { pre: ReplyCode, button: TopicName };
+
+/** The topics a reply suggests, each to add to the map with a click, or found there. */
+function Suggested({
+  topics,
+  concepts,
+  add,
+  onShow,
+}: {
+  topics: SuggestedTopic[];
+  concepts: Record<string, Concept>;
+  /** Puts one on the map, and gives its id. */
+  add: (name: string) => Promise<string>;
+  onShow: (id: string) => void;
+}) {
+  const [adding, setAdding] = useState<string | null>(null);
+  const [added, setAdded] = useState<Record<string, string>>({});
+  const [problem, setProblem] = useState("");
+  return (
+    <ul className="chat-suggested" aria-label="Suggested topics">
+      {topics.map(({ name, why, under, onMap }) => {
+        const there = [added[name], onMap].find((id) => id && concepts[id]);
+        return (
+          <li key={name}>
+            <p>
+              <strong>{name}</strong>
+              {why && <span>{why}</span>}
+              <small role="status">
+                {there
+                  ? "On the map"
+                  : `Under ${concepts[under.id]?.name ?? under.name}`}
+              </small>
+            </p>
+            {there ? (
+              <button
+                className="link"
+                aria-label={`Show it: ${name}`}
+                onClick={() => onShow(there)}
+              >
+                Show it
+              </button>
+            ) : (
+              <button
+                className="button small"
+                aria-label={`Add to map: ${name}`}
+                disabled={adding !== null}
+                onClick={() => {
+                  setAdding(name);
+                  setProblem("");
+                  void add(name)
+                    .then((id) => setAdded((all) => ({ ...all, [name]: id })))
+                    .catch((e: unknown) =>
+                      setProblem(
+                        e instanceof ConceptError
+                          ? e.message
+                          : "That topic couldn't be added.",
+                      ),
+                    )
+                    .finally(() => setAdding(null));
+                }}
+              >
+                {adding === name ? "Adding…" : "Add to map"}
+              </button>
+            )}
+          </li>
+        );
+      })}
+      {problem && <li role="alert">{problem}</li>}
+    </ul>
+  );
+}
 
 function Said({
   entry,
   speaker,
   text,
   passages,
+  topics,
+  leadTo = null,
   diagrams,
   arriving = false,
   children,
@@ -679,6 +853,9 @@ function Said({
   speaker: ChatEntryView["speaker"];
   text: string;
   passages?: PassageView[] | null;
+  /** The topics on the map it names. */
+  topics?: ChatEntryView["topics"];
+  leadTo?: ContextType<typeof LeadTo>;
   /** What can be done with a whole reply's Diagrams. None are drawn while it arrives. */
   diagrams?: Omit<
     NonNullable<ContextType<typeof CompletedReply>>,
@@ -687,6 +864,14 @@ function Said({
   arriving?: boolean;
   children?: React.ReactNode;
 }) {
+  const plugins = useMemo(
+    () => [
+      remarkGfm,
+      remarkCitations,
+      ...(topics?.length ? [() => remarkTopics(topics)] : []),
+    ],
+    [topics],
+  );
   if (speaker === "reader")
     return (
       <div className="said reader">
@@ -701,21 +886,23 @@ function Said({
     >
       {text ? (
         // Links and images never render from what the model wrote.
-        <CompletedReply.Provider
-          value={
-            entry && diagrams ? { ...diagrams, markdown: text, entry } : null
-          }
-        >
-          <Markdown
-            remarkPlugins={[remarkGfm, remarkCitations]}
-            disallowedElements={["img", "a"]}
-            unwrapDisallowed
-            skipHtml
-            components={REPLY_PARTS}
+        <LeadTo value={leadTo}>
+          <CompletedReply.Provider
+            value={
+              entry && diagrams ? { ...diagrams, markdown: text, entry } : null
+            }
           >
-            {text}
-          </Markdown>
-        </CompletedReply.Provider>
+            <Markdown
+              remarkPlugins={plugins}
+              disallowedElements={["img", "a"]}
+              unwrapDisallowed
+              skipHtml
+              components={REPLY_PARTS}
+            >
+              {text}
+            </Markdown>
+          </CompletedReply.Provider>
+        </LeadTo>
       ) : (
         <span className="chat-thinking" aria-label="Writing">
           <i /> <i /> <i />
