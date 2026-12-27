@@ -73,11 +73,10 @@ With `Citations:Check` set to `true`, each Section that cites anything is follow
 citations](using-the-app.md#checking-citations). It is off unless you set it. In an environment variable it is
 `Citations__Check=true`.
 
-It is estimated at about 1.3 cents a Section with `gpt-6.2-sol` or `claude-sonnet-5-5`, and 0.5 cents with
-`gemini-3.8-flash` at its price until 1 January 2027, for a Concept with 8 citations of 5 passages: about 2,200 tokens in,
-with the rules, the text and the cited passages, and 900 out, with the quotes and a little thinking. Passages at their
-longest, about 24,000 characters, would make it about 3 cents. No real model has been measured yet: compare a journey's
-Costs with it on and off.
+Measured with `gpt-6.2-sol` and Wikipedia in December 2026, it added 1.1 cents to exploring a Concept, which cost 1.3
+without it, and 0.5 cents to Tell me more: about 2,100 tokens in, with the rules, the text and the cited passages, and 700
+out, with the quotes. Passages at their longest, about 24,000 characters, would make it about 3 cents, by estimate.
+[ADR 0030](adr/0030-check-citations-after-the-text-is-saved.md#tried-with-a-real-model) has what it found.
 
 The call is counted in Costs with the kind of writing it checks, such as `explore`, and against a [daily cap](#a-daily-cap):
 once a cap is reached, nothing more is checked, and what was written keeps its citations. It takes nothing from the writing

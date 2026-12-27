@@ -18,7 +18,7 @@ open it, can be misled by one that only shares the sentence's subject.
 - **The model that wrote it checks it.** Its key, price and terms are settled already, and a Passage from the reader's own
   library, or a PDF, goes to no provider that hasn't had it.
 - **Off by default**, with the setting `Citations:Check`, as the daily cap is. It is a third paid call for each Concept, and
-  no real model's judgement has been compared with a reader's yet.
+  found little to take out when it was [tried](#tried-with-a-real-model).
 - **Every Section the app writes**: Explore, Tell me more, Questions, answers from PDFs, text written afresh and Write the
   bridge. Not a Chat's replies, which send so much with each turn already, nor what an agent writes over MCP.
 - **Nothing waits for it.** The Concept is free, and the stream has ended or goes on, while it runs in the background. An open
@@ -48,6 +48,20 @@ open it, can be misled by one that only shares the sentence's subject.
   Passage may go to another provider. Better once it is known how well the same model judges.
 - **One call for each Passage**, so that none can speak for another's citations. It would send the text and the rules again
   each time.
+
+## Tried with a real model
+
+On 27 December 2026, with `gpt-6.2-sol` and Wikipedia:
+
+- **As written**, 10 Concepts, each explored and then told more of: 172 citations, of which one was taken out. Its Passage
+  gave the film's year but not the cut that the sentence was about. The citations of three Concepts were read against their
+  Passages, and all were fair.
+- **With errors put in**, 14 facts changed and 8 citations pointed at another Passage: 21 of the 22 were taken out. The one
+  missed was a photographer whom the Passages call a graphic artist. One true citation went too.
+- **Cost**: 1.1 cents for an explored Concept, which cost 1.3 without it, and 0.5 for Tell me more.
+
+So it works, and with this model and Source there is little for it to do. Other models, Sources and longer Passages weren't
+tried.
 
 ## What it means
 

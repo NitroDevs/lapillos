@@ -602,8 +602,8 @@ See [ADR 0019](adr/0019-agents-search-the-sources-the-app-holds.md). Still open,
 
 ## AI providers
 
-- **A cheaper model for Related Topics only**, such as Claude Haiku or Gemini Flash-Lite, could about halve the cost
-  of a Concept.
+- **A cheaper model for Related Topics only** was looked into and left: that call is 30% of what exploring a Concept costs,
+  so a model at half the price would save about 15% ([issue 191](https://github.com/NitroDevs/lapillos/issues/191)).
 - **A provider per journey**, if it is ever asked for. Each Section already records its model.
 - **A key per person, entered in the app**, needs sign-in first, and keys stored encrypted, write-only and never shown
   again.
