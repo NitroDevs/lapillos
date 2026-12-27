@@ -109,6 +109,8 @@ public sealed class PublicMapCounts : IDisposable
 {
     private static readonly TimeSpan Keep = TimeSpan.FromHours(1);
     private readonly MemoryCache remembered = new(new MemoryCacheOptions { SizeLimit = 1_000 });
+    /// <summary>One map is counted at a time, so that visitors arriving together don't each count the same ones.</summary>
+    private readonly SemaphoreSlim counting = new(1, 1);
 
     /// <param name="updatedAt">When it last changed, as every change to the map records.</param>
     public async Task<(int Topics, int Connections, int CrossLinks)> OfAsync(LapillosDb db, Guid journeyId, DateTime updatedAt, CancellationToken ct)
@@ -118,14 +120,32 @@ public sealed class PublicMapCounts : IDisposable
             return known;
         }
 
-        // One journey at a time: EF Core takes much longer to join up many together.
-        db.ChangeTracker.Clear();
-        var map = (await PublicLinks.MapAsync(db, db.Journeys.Where(j => j.Id == journeyId), ct))!;
-        db.ChangeTracker.Clear();
-        var counts = (map.Concepts.Count, map.Concepts.Count(c => c.ParentId is not null), map.CrossLinks.Count);
-        remembered.Set((journeyId, updatedAt), counts, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = Keep, Size = 1 });
-        return counts;
+        await counting.WaitAsync(ct);
+        try
+        {
+            // Another may have counted it meanwhile.
+            if (remembered.TryGetValue((journeyId, updatedAt), out known))
+            {
+                return known;
+            }
+
+            // One journey at a time: EF Core takes much longer to join up many together.
+            db.ChangeTracker.Clear();
+            var map = (await PublicLinks.MapAsync(db, db.Journeys.Where(j => j.Id == journeyId), ct))!;
+            db.ChangeTracker.Clear();
+            var counts = (map.Concepts.Count, map.Concepts.Count(c => c.ParentId is not null), map.CrossLinks.Count);
+            remembered.Set((journeyId, updatedAt), counts, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = Keep, Size = 1 });
+            return counts;
+        }
+        finally
+        {
+            counting.Release();
+        }
     }
 
-    public void Dispose() => remembered.Dispose();
+    public void Dispose()
+    {
+        remembered.Dispose();
+        counting.Dispose();
+    }
 }

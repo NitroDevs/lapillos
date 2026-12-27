@@ -199,6 +199,24 @@ public sealed partial class PublicLinkTests
     }
 
     [Fact]
+    public async Task Visitors_who_come_at_once_all_get_the_whole_list()
+    {
+        var app = await StartWithAdminAsync();
+        foreach (string name in new[] { "Lava", "Ash", "Basalt" })
+        {
+            var (id, _) = await StartJourneyAsync(app.Client, name);
+            await PutJsonAsync(app.Client, $"/api/journeys/{id}/public");
+            await PutJsonAsync(app.Client, $"/api/journeys/{id}/public/listed");
+        }
+        var anyone = Anyone(app);
+
+        string[] answers = await Task.WhenAll(Enumerable.Range(0, 12).Select(_ => anyone.GetStringAsync(PublicList)));
+
+        string answer = Assert.Single(answers.Distinct());
+        Assert.Equal(["Basalt", "Ash", "Lava"], Names(JsonDocument.Parse(answer).RootElement));
+    }
+
+    [Fact]
     public async Task The_list_has_the_public_links_headers_and_shares_their_limit()
     {
         var app = await StartWithAdminAsync("--PublicLinks:PerMinute", "4");
