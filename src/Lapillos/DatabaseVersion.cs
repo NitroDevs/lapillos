@@ -138,6 +138,13 @@ public sealed class DatabaseGate(
 {
     private static readonly string[] Parts = ["", "-wal", "-shm", "-journal"];
 
+    /// <summary>
+    /// macOS's <c>EWOULDBLOCK</c>, which .NET gives as the error's <c>HResult</c>. .NET takes a lock (<c>flock</c>) on each
+    /// file it opens, and on macOS, unlike Linux, that lock conflicts with those SQLite takes (<c>fcntl</c>), so a database
+    /// another program has to itself can't even be opened to read its header.
+    /// </summary>
+    private const int LockedOnMacOS = 35;
+
     private DatabaseFound? _held;
 
     /// <summary>Taken by whatever reads or replaces the file outside EF Core, such as a copy for a backup, so that it
@@ -358,9 +365,14 @@ public sealed class DatabaseGate(
 
         byte[] header = new byte[100];
         int read;
-        using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        try
         {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             read = stream.ReadAtLeast(header, header.Length, throwOnEndOfStream: false);
+        }
+        catch (IOException e) when (OperatingSystem.IsMacOS() && e.HResult == LockedOnMacOS)
+        {
+            throw KeptByAnother(path, e);
         }
 
         if (read == 0)
@@ -387,8 +399,7 @@ public sealed class DatabaseGate(
             {
                 // What it holds can't be known, so nothing is decided about it: the server doesn't start, and tries again when
                 // it is started again.
-                throw new InvalidOperationException(
-                    $"Another program has the database {Path.GetFileName(path)} to itself, so it can't be read. Stop it, then start Lapillos again.", e);
+                throw KeptByAnother(path, e);
             }
             catch (SqliteException) when (version != 0 || schemaCookie != 0)
             {
@@ -418,6 +429,9 @@ public sealed class DatabaseGate(
             _ => DatabaseProblem.Older,
         });
     }
+
+    private static InvalidOperationException KeptByAnother(string path, Exception e) => new(
+        $"Another program has the database {Path.GetFileName(path)} to itself, so it can't be read. Stop it, then start Lapillos again.", e);
 
     /// <summary>Why the database can't be used, and what can be done, for the logs and the reader.</summary>
     public string Explain(DatabaseFound found) => found.Problem switch
