@@ -297,6 +297,11 @@ public static class PublicLinks
         db.Journeys.Where(j => db.People.Any(p => p.Id == j.OwnerId && p.RemovedAt == null));
 
     /// <summary>
+    /// The journeys on the Public list: what a visitor is shown, and what tells those who sign in that a journey is on it.
+    /// </summary>
+    internal static IQueryable<KnowledgeJourney> Listed(LapillosDb db) => Shown(db).Where(j => j.ListedToken != null);
+
+    /// <summary>
     /// The map of the journey's explored Concepts, and the starting one, each reached from it through explored Concepts
     /// (or a Bridge's stones on the way to one, or on a Bridge between two Concepts once one of its stones is explored),
     /// and the Cross-links between them. The tray of Loose topics is never shown. Readers' names and an anchor on one of the owner's own items are left out.

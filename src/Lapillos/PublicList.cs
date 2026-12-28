@@ -87,7 +87,7 @@ public static class PublicList
         // All read as at one moment, so that a journey deleted meanwhile can't be found without its map.
         db.ReadTogetherAsync(async () =>
         {
-            var listed = PublicLinks.Shown(db).Where(j => j.ListedToken != null);
+            var listed = PublicLinks.Listed(db);
             int total = await listed.CountAsync(ct);
             // Its Start is always on the public map, with its name and summary.
             var page = await listed.OrderByDescending(j => j.UpdatedAt).ThenBy(j => j.Id)

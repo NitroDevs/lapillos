@@ -183,6 +183,62 @@ public sealed partial class PublicLinkTests
     }
 
     [Fact]
+    public async Task Everyone_who_may_read_a_journey_is_told_that_it_is_listed_wherever_they_see_it()
+    {
+        var app = await StartWithAdminAsync();
+        var bea = await AddPersonAsync(app, "Bea", "bea@example.com");
+        var beaId = (await GetJsonAsync(bea, "/api/me")).GetProperty("id").GetGuid();
+        var (id, root) = await StartJourneyAsync(bea, "Lava");
+        await StartJourneyAsync(bea, "Ash");
+        await ShareAsync(bea, id, "edit");
+        // Ada adds to it, so that it is in her own overview too.
+        await ExploreAsync(app.Client, id, root);
+
+        async Task AssertToldAsync(bool listed)
+        {
+            foreach (var (client, whose, mine) in new[] { (bea, "mine", "journeys"), (app.Client, "shared", "shared") })
+            {
+                bool[] told =
+                [
+                    (await GetJsonAsync(client, $"/api/journeys/{id}")).GetProperty("listed").GetBoolean(),
+                    Named((await GetJsonAsync(client, $"/api/journeys?whose={whose}")).GetProperty("journeys")).GetProperty("listed").GetBoolean(),
+                    (await GetJsonAsync(client, $"/api/journeys/{id}/overview")).GetProperty("setup").GetProperty("listed").GetBoolean(),
+                    Named((await GetJsonAsync(client, "/api/me/overview")).GetProperty(mine)).GetProperty("listed").GetBoolean(),
+                ];
+                Assert.All(told, t => Assert.Equal(listed, t));
+            }
+        }
+
+        static JsonElement Named(JsonElement journeys) => journeys.EnumerateArray().Single(j => j.GetProperty("name").GetString() == "Lava");
+
+        await PutJsonAsync(bea, $"/api/journeys/{id}/public");
+        await AssertToldAsync(false);
+        string tag = (await app.Client.GetAsync($"/api/journeys/{id}")).Headers.ETag!.ToString();
+        await PutJsonAsync(bea, $"/api/journeys/{id}/public/listed");
+        await AssertToldAsync(true);
+        // A canvas that asks again with its tag hears of it, and the owner's other journey isn't said to be listed.
+        Assert.Equal(HttpStatusCode.OK, (await GetWithTagAsync(app.Client, $"/api/journeys/{id}", tag)).StatusCode);
+        Assert.Equal(
+            [("Ash", false), ("Lava", true)],
+            (await GetJsonAsync(bea, "/api/journeys")).GetProperty("journeys").EnumerateArray()
+                .Select(j => (j.GetProperty("name").GetString()!, j.GetProperty("listed").GetBoolean())).Order());
+        // Someone else still isn't given the link, and a visitor isn't told that the link they have is to a listed journey.
+        Assert.Equal(JsonValueKind.Null, (await GetJsonAsync(app.Client, $"/api/journeys/{id}")).GetProperty("publicLink").ValueKind);
+        string link = (await GetJsonAsync(bea, $"/api/journeys/{id}")).GetProperty("publicLink").GetProperty("link").GetString()!;
+        Assert.False((await GetJsonAsync(Anyone(app), $"/api/public/{Token(link)}")).TryGetProperty("listed", out _));
+
+        await bea.DeleteAsync($"/api/journeys/{id}/public/listed");
+        await AssertToldAsync(false);
+        await PutJsonAsync(bea, $"/api/journeys/{id}/public/listed");
+
+        // Its owner removed, it is off the list, and still shared.
+        (await app.Client.DeleteAsync($"/api/admin/people/{beaId}")).EnsureSuccessStatusCode();
+        await AssertListedAsync(Anyone(app));
+        Assert.False((await GetJsonAsync(app.Client, $"/api/journeys/{id}")).GetProperty("listed").GetBoolean());
+        Assert.False(Named((await GetJsonAsync(app.Client, "/api/journeys?whose=shared")).GetProperty("journeys")).GetProperty("listed").GetBoolean());
+    }
+
+    [Fact]
     public async Task The_list_comes_a_page_at_a_time_the_latest_changed_first()
     {
         var app = await StartWithAdminAsync();

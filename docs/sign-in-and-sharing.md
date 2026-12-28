@@ -219,6 +219,7 @@ The Public list, data version 40, as in [ADR 0034](adr/0034-listed-journeys-have
   public link among them.
 - `PUT /api/journeys/{id}/public/listed` and `DELETE /api/journeys/{id}/public/listed`, owner only, and `listedAt` in
   the owner's `publicLink`.
+- `listed` on a journey wherever a signed-in Person sees it.
 - `GET /api/public/journeys`, open to anyone.
 
 What the routes do, for the web app:
@@ -229,6 +230,10 @@ What the routes do, for the web app:
   and 409 `journeyArchived` when it is archived. `DELETE` is 204, also when it isn't listed. Both are 403 `ownerOnly` and
   404 as for the public link, and neither heeds a lock.
 - `publicLink` has `listedAt`, null while the journey isn't listed.
+- `listed`, true or false, is for everyone who may read the journey, not its owner alone: on its view from
+  `GET /api/journeys/{id}`, on each journey of `GET /api/journeys`, in `setup` of `GET /api/journeys/{id}/overview`, and
+  on each of `journeys` and `shared` of `GET /api/me/overview`. It doesn't say where: a journey's address on the list is
+  in the list's own answer. A public link's page has no `listed`.
 - `GET /api/public/journeys?skip=0&take=24` answers `{ total, journeys }`, the latest changed first, `total` counting
   them all. `take` is at most 24. With nothing listed it is 200 with `total` 0. Each journey is
   `{ link, name, summary, subject, goal, startedAt, updatedAt, topics, connections, crossLinks }`:
@@ -704,7 +709,9 @@ An owner can put a journey that has a public link on a list that anyone who visi
   Neither turning the link on again nor bringing the journey back lists it again.
 - **No admin's say.** An admin sees the list as anyone does, but can't take another Person's journey off it, as they
   can't turn off its public link, other than by removing the Person.
-- **Agents** can't list a journey or see that it is listed, as they can't turn on a public link.
+- **Everyone who may read it is told** that it is listed, in the library, its overview and its map, so that a Person who
+  adds to a journey shared with them knows that every visitor may read it. The link stays the owner's alone.
+- **Agents** can't list a journey, as they can't turn on a public link. They see that one is listed, as the Person does.
 - **With Access**, a visitor who isn't signed in to it never reaches the app's root. The list can be shown at `/p`, once
   [Cloudflare lets that path through](deploying.md#public-links-with-access).
 
@@ -774,7 +781,8 @@ routes below.
 - `PUT /api/journeys/{id}/sharing`, `{ sharing: "read" | "edit" }`, owner only. 409 `cantNarrow` for anything that would
   share less than now.
 - `PUT /api/journeys/{id}/public` turns the public link on and returns it; `DELETE` turns it off.
-- `PUT /api/journeys/{id}/public/listed` puts the journey on the Public list; `DELETE` takes it off.
+- `PUT /api/journeys/{id}/public/listed` puts the journey on the Public list; `DELETE` takes it off. `listed` tells
+  everyone who may read the journey whether it is there.
 - `GET /api/journeys/{id}/export` ignores `personalText=true` for anyone but the owner.
 
 ### Public

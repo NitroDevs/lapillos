@@ -21,6 +21,9 @@ no list, index or `Referer` gives away. A list that linked to it would tell it t
   while it is archived, as before. An owner who puts a journey away doesn't expect it on the front page, nor
   to find it there again one day.
 - **Owner only, with no say for an admin or an agent**, as with the public link.
+- **Everyone who may read the journey is told that it is listed**, an agent too, and only that. Someone who may add to a
+  journey shared with them should know that what they add is there for every visitor. The public link stays the owner's:
+  that a journey is listed is public already, and the link isn't.
 - **A data version of its own**, 40. It is in the database only: a journey file carries no sharing, and an imported journey
   is private.
 
