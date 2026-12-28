@@ -103,19 +103,21 @@ Lapillos can go on a phone's home screen, with its own icon, and open without th
 - **Android:** open it in Chrome, choose the three dots, then **Add to Home screen** or **Install app**. This needs an
   `https://` address.
 
-It is the same app, and needs the server as the browser does: nothing works offline.
+It is the same app, and needs the server as the browser does: nothing works offline. A public link's page added this way
+keeps its own address, and opens that journey.
 
-**Signing in on an iPhone.** The installed app keeps its storage apart from Safari, so it signs in once more, and a link
-tapped in an email opens in Safari, and signs in only there. With the app's own sign-in links, do one of these in the
-installed app:
+**Signing in on an iPhone.** The installed app keeps its storage apart from Safari, so it may ask you to sign in again. A
+link tapped in an email opens in the browser, and signs in only there. With the app's own sign-in links, do one of these
+in the installed app:
 
 - **A passkey.** Choose Sign in with a passkey. One made in Safari works here too when the phone keeps it in its own
   Passwords or another password manager.
 - **A link.** Ask for one in the installed app. In the email, touch and hold the link and choose Copy Link: don't open it.
   Then paste it under **Paste a link**, and choose Use this link. An invite works in the same way.
 
-With Cloudflare Access, the installed app shows Access's own sign-in page. Use the code that Access emails, typed there,
-rather than a link. If the icon is only a letter or a picture of the page, let the icon through Access, as in
+With Cloudflare Access, its own sign-in page comes first. This hasn't been tried in an installed iPhone app yet: if it
+doesn't work there, use Safari. If the icon is only a letter or a picture of the page, let `icons/*` and `manifest.webmanifest`
+through Access, and nothing more, with a Bypass application made as in
 [Public links with Access](deploying.md#public-links-with-access).
 
 ## The library

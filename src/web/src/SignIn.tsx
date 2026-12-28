@@ -84,6 +84,8 @@ export function SignInGate({ children }: { children: React.ReactNode }) {
   );
   /** Just in by an invite or a link: the moment a passkey can be added without signing in again. */
   const [offerPasskey, setOfferPasskey] = useState(false);
+  /** The invite was pasted into the installed app, which has no Back. */
+  const [isPasted, setIsPasted] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -111,6 +113,7 @@ export function SignInGate({ children }: { children: React.ReactNode }) {
         token={link.token}
         status={status ?? null}
         onJoined={joined}
+        onBack={isPasted ? () => setLink(null) : undefined}
       />
     );
   if (status === undefined) return null;
@@ -124,7 +127,10 @@ export function SignInGate({ children }: { children: React.ReactNode }) {
         passkeys={!!status.passkeys}
         onSignedIn={refresh}
         onLinkUsed={joined}
-        onInvite={(token) => setLink({ page: "invite", token })}
+        onInvite={(token) => {
+          setIsPasted(true);
+          setLink({ page: "invite", token });
+        }}
       />
     );
   return (
@@ -488,10 +494,13 @@ function InvitePage({
   token,
   status,
   onJoined,
+  onBack,
 }: {
   token: string;
   status: SignInStatus | null;
   onJoined: () => Promise<void>;
+  /** To the sign-in page, where the browser has no way of its own. */
+  onBack?: () => void;
 }) {
   const [look, setLook] = useState<InviteLook | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -530,6 +539,11 @@ function InvitePage({
           </>
         ) : (
           <p>Ask the admin who sent it for a new one.</p>
+        )}
+        {onBack && (
+          <div className="database-choices">
+            <button onClick={onBack}>Back to sign in</button>
+          </div>
         )}
       </GatePage>
     );
@@ -606,6 +620,11 @@ function InvitePage({
         )}
         {problem && <p role="alert">{problem}</p>}
         <div className="database-choices">
+          {onBack && (
+            <button type="button" onClick={onBack} disabled={joining}>
+              Back to sign in
+            </button>
+          )}
           <button className="primary" disabled={joining || !name.trim()}>
             {joining ? "Joining…" : look.setup ? "Become the admin" : "Join"}
           </button>

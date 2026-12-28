@@ -339,6 +339,7 @@ Chrome's virtual authenticator, on the Links server at `http://localhost:5181`.
 The web app's side of slice 3: when `emailLinks` is true, the sign-in page asks for an address and emails a link, and
 People has "Email it to them" on a new invite with an address (on unless unticked), and "Email again" on an open
 invite with one. When an invite wasn't emailed, People says why, from `notSent`, and shows the link to copy instead.
+In the app [installed on a phone](using-the-app.md#installing-it-on-a-phone), the sign-in page also takes a pasted link.
 
 Enums in the api are camelCase strings: `mode` is `none`, `access` or `links`, and `role` is `admin` or `reader`.
 

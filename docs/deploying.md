@@ -203,7 +203,9 @@ headers ("Cache Everything", an Edge TTL). A cached answer would keep a link wor
 Browsers still keep each answer and ask again with its `ETag`, so a journey that hasn't changed costs only a 304.
 
 Access matches the more specific application first, so the first application still covers the rest of the hostname.
-Skip this if no one will turn on a public link: without it, public links reach only those who can sign in to Access.
+Skip this if no one will turn on a public link: without it, public links reach only those who can sign in to Access. If
+the app [installed on a phone](using-the-app.md#installing-it-on-a-phone) lacks its icon, the application needs only
+`icons/*` and `manifest.webmanifest`.
 
 ## Agents with Access
 

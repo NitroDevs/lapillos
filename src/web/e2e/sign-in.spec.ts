@@ -191,7 +191,19 @@ test.describe("installed on an iPhone", () => {
     await expect(
       page.getByText("Ada invited you to Lapillos as a reader."),
     ).toBeVisible();
+    // The installed app has no Back of its own.
+    await page.getByRole("button", { name: "Back to sign in" }).click();
+    await expect(pasting(page)).toBeVisible();
   });
+});
+
+test("a public page isn't the app, so the home screen keeps its own address", async ({
+  page,
+}) => {
+  await page.goto(`/p/${"a".repeat(43)}`);
+  await expect(page.locator("#root > *").first()).toBeAttached();
+  await expect(page.locator('link[rel="manifest"]')).toHaveCount(0);
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveCount(1);
 });
 
 test("the app can be installed: its manifest and icons load", async ({
