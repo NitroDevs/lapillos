@@ -283,12 +283,11 @@ export function ShareJourney({
             <section className="public-link" aria-labelledby="listing">
               <h3 id="listing">Public list</h3>
               <p>
-                {listed
-                  ? "On it. Anyone who visits this Lapillos sees "
-                  : "Not on it. On the list, anyone who visits this Lapillos sees "}
-                the journey’s name, summary, {hasGoal && "goal, "}dates and how
-                many topics and connections it has, and can open it without
-                signing in.{" "}
+                <span role="status">{listed ? "On it." : "Not on it."}</span>{" "}
+                {listed ? "Anyone" : "On the list, anyone"} who visits this
+                Lapillos sees the journey’s name, summary, goal, Subject and
+                dates, and how many topics, connections and cross-links it has,
+                and can open it without signing in.{" "}
                 <a
                   className="link"
                   href={PUBLIC_LIST}
@@ -319,8 +318,12 @@ export function ShareJourney({
               <div>
                 <button
                   className="button"
-                  onClick={() => void list(!listed)}
-                  disabled={saving || (archived && !listed)}
+                  onClick={() => {
+                    if (!saving) void list(!listed);
+                  }}
+                  // While it saves, disabling it would drop the focus.
+                  aria-disabled={saving}
+                  disabled={archived && !listed}
                 >
                   {listed ? "Take it off the list" : "Put it on the list"}
                 </button>

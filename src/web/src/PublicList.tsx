@@ -42,14 +42,22 @@ function usePublicList() {
     setAsking(true);
     setProblem(null);
     try {
-      const { total, journeys } = await fetchPublicList(after?.next ?? 0);
+      let from = after?.next ?? 0;
+      let page = await fetchPublicList(from);
+      // Those taken off the list since moved the rest up, past where this page starts.
+      const gone = (after?.total ?? 0) - page.total;
+      if (gone > 0) {
+        from = Math.max(from - gone, 0);
+        page = await fetchPublicList(from);
+      }
+      const { total, journeys } = page;
       const known = after?.journeys ?? [];
       const links = new Set(known.map((j) => j.link));
       setList({
         total,
         journeys: [...known, ...journeys.filter((j) => !links.has(j.link))],
         // With nothing more to give, there is no more to ask for.
-        next: journeys.length ? (after?.next ?? 0) + journeys.length : Infinity,
+        next: journeys.length ? from + journeys.length : Infinity,
       });
     } catch (e) {
       setProblem(
@@ -65,9 +73,21 @@ function usePublicList() {
   return { list, problem, asking, more: () => load(list) };
 }
 
-/** The list beside the sign-in, or nothing while there is none: signing in goes on without it. */
-export function ListBesideSignIn() {
+/** How long the sign-in waits for the list, so that it needn't move as the list comes. */
+const LONGEST_WAIT = 1000;
+
+/**
+ * The list to put beside the sign-in: null when there is none, as signing in goes on without it, and undefined while
+ * it is worth waiting for.
+ */
+export function useListBesideSignIn(): React.ReactNode {
   const found = usePublicList();
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setWaited(true), LONGEST_WAIT);
+    return () => clearTimeout(timer);
+  }, []);
+  if (!found.list && !found.problem && !waited) return undefined;
   if (!found.list?.total) return null;
   return (
     <section className="public-list" aria-labelledby="public-list">
@@ -81,7 +101,7 @@ export function ListBesideSignIn() {
 /** The list on a page of its own. */
 export function PublicListPage() {
   const found = usePublicList();
-  const { list, problem } = found;
+  const { list, problem, asking, more } = found;
   useEffect(() => {
     document.title = "Public journeys · Lapillos";
   }, []);
@@ -91,15 +111,24 @@ export function PublicListPage() {
       <section className="public-list" aria-labelledby="public-list">
         <Logo size={40} />
         <h1 id="public-list">Public journeys</h1>
-        {list?.total === 0 ? (
-          <p>No journeys are listed here now.</p>
-        ) : (
-          <p>Anyone can read these, without signing in.</p>
-        )}
+        <p role="status">
+          {!list
+            ? asking && "Loading…"
+            : list.total === 0
+              ? "No journeys are listed here now."
+              : "Anyone can read these, without signing in."}
+        </p>
         {list ? (
           <Journeys {...found} />
         ) : (
-          problem && <p role="alert">{problem}</p>
+          problem && (
+            <>
+              <p role="alert">{problem}</p>
+              <button className="button" onClick={() => void more()}>
+                Try again
+              </button>
+            </>
+          )
         )}
         <p>
           <a className="link" href="/">
@@ -131,12 +160,17 @@ function Journeys({
   if (!list) return null;
   const { total, journeys, next } = list;
   const showMore = async () => {
+    if (asking) return;
     const before = journeys.length;
     await more();
-    // The button goes with the last page, and would drop the focus.
-    requestAnimationFrame(() =>
-      shown.current?.querySelectorAll("a")[before]?.focus(),
-    );
+    // The first of the new ones. With none, the button keeps the focus, unless it went with the last page.
+    requestAnimationFrame(() => {
+      const links = [...(shown.current?.querySelectorAll("a") ?? [])];
+      const to =
+        links[before] ??
+        (document.activeElement === document.body ? links.at(-1) : null);
+      to?.focus();
+    });
   };
   return (
     <div className="shelves">
@@ -171,7 +205,8 @@ function Journeys({
         <button
           className="button"
           onClick={() => void showMore()}
-          disabled={asking}
+          // Not disabled, which would drop the focus.
+          aria-disabled={asking}
         >
           {asking ? "Loading…" : "Show more"}
         </button>

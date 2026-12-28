@@ -3717,6 +3717,16 @@ figure.picture img {
     overflow: hidden;
     overflow-wrap: anywhere;
   }
+  /* The way back to the Public list: all of it can be tapped. */
+  .masthead .whose-journey:has(a) {
+    display: block;
+    overflow: visible;
+  }
+  .masthead .whose-journey a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
   .site-menus {
     order: 1;
     flex: none;

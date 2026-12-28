@@ -5,12 +5,20 @@ interface Props {
   journeyId: string;
   /** The goal it has now, or null for an organic journey. */
   goal: string | null;
+  /** Who else sees it, apart from those the journey is shared with, or null. */
+  seenBy?: string | null;
   onSaved: (goal: string | null) => void;
   onClose: () => void;
 }
 
 /** Sets, changes or clears a journey's goal. Only its owner sees this. */
-export function JourneyGoal({ journeyId, goal, onSaved, onClose }: Props) {
+export function JourneyGoal({
+  journeyId,
+  goal,
+  seenBy,
+  onSaved,
+  onClose,
+}: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [text, setText] = useState(goal ?? "");
   const [saving, setSaving] = useState(false);
@@ -50,7 +58,10 @@ export function JourneyGoal({ journeyId, goal, onSaved, onClose }: Props) {
       >
         <h2 id="goal-title">{goal ? "Change goal" : "Set goal"}</h2>
         <GoalField value={text} onChange={setText} autoFocus />
-        <p className="goal-note">This shapes what is written from now on.</p>
+        <p className="goal-note">
+          This shapes what is written from now on.
+          {seenBy && ` ${seenBy} sees it too.`}
+        </p>
         {error && <p role="alert">{error}</p>}
         <div>
           <button

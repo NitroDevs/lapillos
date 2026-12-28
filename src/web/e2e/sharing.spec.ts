@@ -304,9 +304,15 @@ test("a journey its owner lists is found, opened and left again by any visitor, 
   // An address of its own, with nothing left in it of where the visitor came from.
   expect(theirs.url()).toMatch(new RegExp(`^${webUrl}/p/[\\w-]{43}$`));
   expect(theirs.url()).not.toBe(address);
+  await theirs.setViewportSize({ width: 375, height: 760 });
   await theirs.reload();
-  await theirs.keyboard.press("Escape");
-  await theirs.getByRole("link", { name: "All public journeys" }).click();
+  await expect(card(theirs).getByRole("heading", { level: 1 })).toHaveText(
+    concept,
+  );
+  const back = theirs.getByRole("link", { name: "All public journeys" });
+  expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await theirs.screenshot({ path: test.info().outputPath("from-list.png") });
+  await back.click();
   await expect(theirs).toHaveURL("/p");
   await listed.click();
   await expect(card(theirs).getByRole("heading", { level: 1 })).toHaveText(
@@ -316,6 +322,11 @@ test("a journey its owner lists is found, opened and left again by any visitor, 
   // Everyone who may open it is told, on the map, in the library and on both overviews.
   await share.getByRole("button", { name: "Close dialog" }).click();
   await expect(page.locator(".whose-journey")).toHaveText("On the Public list");
+  await page.getByRole("button", { name: "Journey", exact: true }).click();
+  await menu(page).getByText("Set goal…").click();
+  const goal = page.getByRole("dialog", { name: "Set goal" });
+  await expect(goal).toContainText("Any visitor to the Public list sees it");
+  await goal.getByRole("button", { name: "Cancel" }).click();
   const journey = page.url();
   await page.goto("/journeys");
   await expect(
@@ -339,8 +350,13 @@ test("a journey its owner lists is found, opened and left again by any visitor, 
   await page.goto(journey);
   await page.getByRole("button", { name: "Journey", exact: true }).click();
   await menu(page).getByText("Share…").click();
-  await share.getByRole("button", { name: "Take it off the list" }).click();
+  const off = share.getByRole("button", { name: "Take it off the list" });
+  await off.focus();
+  await page.keyboard.press("Enter");
   await expect(share).toContainText("Not on it.");
+  await expect(
+    share.getByRole("button", { name: "Put it on the list" }),
+  ).toBeFocused();
   await theirs.reload();
   await expect(
     theirs.getByRole("heading", { name: "This journey can’t be shown" }),

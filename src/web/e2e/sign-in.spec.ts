@@ -180,6 +180,7 @@ test("with nothing listed, or no list to be had, signing in goes on without it",
   await page.goto("/");
   await asked;
   const signIn = page.getByRole("heading", { name: "Sign in to Lapillos" });
+  // It waits for the answer, so by now the list would be there.
   await expect(signIn).toBeVisible();
   await expect(page.getByText("Public journeys")).toHaveCount(0);
 
@@ -197,6 +198,67 @@ test("with nothing listed, or no list to be had, signing in goes on without it",
   // The list's own page says why.
   await page.goto("/p");
   await expect(page.getByRole("alert")).toHaveText("Wait a moment.");
+  await listPublicly(page, 1);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("link", { name: /Basalt 1/ })).toBeVisible();
+});
+
+test("a slow list doesn't keep anyone from signing in", async ({ page }) => {
+  await signInAs(page, { mode: "links", person: null });
+  let answer = () => {};
+  const held = new Promise<void>((done) => (answer = done));
+  await page.route("**/api/public/journeys?*", async (route) => {
+    await held;
+    await route.fulfill({ json: { total: 1, journeys: [publicJourney(1)] } });
+  });
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Sign in to Lapillos" }),
+  ).toBeVisible();
+  await expect(page.getByText("Public journeys")).toHaveCount(0);
+  answer();
+  await expect(page.getByRole("link", { name: /Basalt 1/ })).toBeVisible();
+});
+
+test("showing more misses none when one leaves the list, and keeps the focus when refused", async ({
+  page,
+}) => {
+  let journeys = Array.from({ length: 26 }, (_, i) => publicJourney(i + 1));
+  let refuse = false;
+  await page.route("**/api/public/journeys?*", (route) => {
+    const skip = Number(
+      new URL(route.request().url()).searchParams.get("skip"),
+    );
+    return refuse
+      ? route.fulfill({
+          status: 429,
+          json: { code: "publicLimit", message: "Wait a moment." },
+        })
+      : route.fulfill({
+          json: {
+            total: journeys.length,
+            journeys: journeys.slice(skip, skip + 24),
+          },
+        });
+  });
+  await page.goto("/p");
+  const more = page.getByRole("button", { name: "Show more" });
+  await expect(more).toBeVisible();
+
+  refuse = true;
+  await more.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("alert")).toHaveText("Wait a moment.");
+  await expect(more).toBeFocused();
+
+  // The first is taken off, so the 25th is where the 24th was.
+  refuse = false;
+  journeys = journeys.slice(1);
+  await page.keyboard.press("Enter");
+  const next = page.getByRole("link", { name: /Basalt 25/ });
+  await expect(next).toBeFocused();
+  await expect(page.getByRole("link", { name: /Basalt 26/ })).toBeVisible();
+  await expect(more).toHaveCount(0);
 });
 
 test("let in by Access but not invited, the app says who isn't", async ({

@@ -277,6 +277,12 @@ function JourneyMap({
   const [publicLink, setPublicLink] = useState(saved.publicLink ?? null);
   /** On the Public list, where any visitor can read it: said to everyone who may open it. */
   const [listed, setListed] = useState(!!saved.listed);
+  /** Takes in who else may see it now, as its owner may have changed that in another tab. */
+  const takeInPublic = useCallback((view: JourneyView) => {
+    setListed(!!view.listed);
+    setPublicLink(view.publicLink ?? null);
+    setArchived(!!view.archivedAt);
+  }, []);
   const [archived, setArchived] = useState(!!saved.archivedAt);
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const [goal, setGoal] = useState(saved.goal ?? null);
@@ -347,6 +353,7 @@ function JourneyMap({
     drop,
     add,
     catchUp,
+    outdate,
     writeBridge,
     takeMerge,
     writeMerged,
@@ -358,7 +365,7 @@ function JourneyMap({
       setLooseTopics(view.looseTopics ?? NO_LOOSE_TOPICS);
       setBridges(view.bridges ?? NO_BRIDGES);
       setJourneyLinks(view.journeys ?? NO_JOURNEY_LINKS);
-      setListed(!!view.listed);
+      takeInPublic(view);
       lookForAssets();
     },
   );
@@ -722,13 +729,16 @@ function JourneyMap({
   };
 
   /** Takes in what the journey has beside its Concepts. */
-  const takeIn = useCallback((view: JourneyView) => {
-    setLock(view.lock ?? null);
-    setListed(!!view.listed);
-    setJourneyLinks(view.journeys ?? NO_JOURNEY_LINKS);
-    setLooseTopics(view.looseTopics ?? NO_LOOSE_TOPICS);
-    setBridges(view.bridges ?? NO_BRIDGES);
-  }, []);
+  const takeIn = useCallback(
+    (view: JourneyView) => {
+      setLock(view.lock ?? null);
+      takeInPublic(view);
+      setJourneyLinks(view.journeys ?? NO_JOURNEY_LINKS);
+      setLooseTopics(view.looseTopics ?? NO_LOOSE_TOPICS);
+      setBridges(view.bridges ?? NO_BRIDGES);
+    },
+    [takeInPublic],
+  );
 
   /** Loads the journey again, for a lock taken or let go elsewhere, and what was written meanwhile. */
   const reload = useCallback(async () => {
@@ -1077,6 +1087,8 @@ function JourneyMap({
     setArchiveError(null);
     try {
       await archiveJourney(journey.id, on);
+      // An answer on its way from before would undo what follows.
+      outdate();
       setArchived(on);
       // Archiving took it off the list, and bringing it back doesn't put it there again.
       setListed(false);
@@ -1895,9 +1907,15 @@ function JourneyMap({
             sharing={sharing}
             onShared={setSharing}
             publicLink={publicLink}
-            onPublicLink={setPublicLink}
+            onPublicLink={(link) => {
+              outdate();
+              setPublicLink(link);
+            }}
             listed={listed}
-            onListed={setListed}
+            onListed={(on) => {
+              outdate();
+              setListed(on);
+            }}
             archived={archived}
             hasGoal={!!goal}
             onClose={() => setShowingShare(false)}
@@ -1907,6 +1925,11 @@ function JourneyMap({
           <JourneyGoal
             journeyId={journey.id}
             goal={goal}
+            seenBy={
+              listed
+                ? "Any visitor to the Public list"
+                : publicLink && "Anyone with the public link"
+            }
             onSaved={(next) => {
               setGoal(next);
               setChangingGoal(false);

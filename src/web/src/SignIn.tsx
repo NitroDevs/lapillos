@@ -32,7 +32,7 @@ import {
 import { ConfirmHere } from "./ConfirmHere";
 import { Logo } from "./Logo";
 import { PageHead } from "./PageHead";
-import { ListBesideSignIn } from "./PublicList";
+import { useListBesideSignIn } from "./PublicList";
 import { AgentTokens } from "./AgentTokens";
 import { addPasskey, PasskeyCancelled, signInWithPasskey } from "./passkeys";
 import { ago } from "./shelf";
@@ -235,8 +235,10 @@ function SignedOut({
   passkeys: boolean;
   onSignedIn: () => Promise<void>;
 }) {
+  const publicList = useListBesideSignIn();
+  if (publicList === undefined) return null;
   return (
-    <GatePage title="Sign in to Lapillos" beside={<ListBesideSignIn />}>
+    <GatePage title="Sign in to Lapillos" beside={publicList}>
       {passkeys && <PasskeySignIn onSignedIn={onSignedIn} />}
       {emailLinks ? (
         <>

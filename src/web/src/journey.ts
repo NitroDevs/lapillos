@@ -758,6 +758,7 @@ export function useJourney(
     drop,
     add,
     catchUp,
+    outdate,
   };
 }
 
