@@ -49,8 +49,10 @@ import { prefersReducedMotion } from "./motion";
 import { ago } from "./shelf";
 import {
   CitationNote,
+  citingSentence,
   noteAt,
   passageLabel,
+  sameCitation,
   showInSources,
   showInText,
   SourceList,
@@ -524,6 +526,9 @@ function CardFace({
     showPanel(concept.id, "read");
     actions.ask(...asked);
   };
+  /** Goes up as the picture has gone, which moves the text beside it. */
+  const [settled, setSettled] = useState(0);
+  const illustrationsGone = useCallback(() => setSettled((n) => n + 1), []);
   const extraText = sections
     .slice(1)
     .map((s) => s.text)
@@ -710,12 +715,16 @@ function CardFace({
             )}
           </div>
         )}
-        {sections[0]?.asset && (
-          <Picture key={sections[0].asset.url} asset={sections[0].asset} />
-        )}
-        {sections[0]?.media && sections[0].media.length > 0 && (
-          <Media media={sections[0].media} />
-        )}
+        <FoldsAway onGone={illustrationsGone}>
+          {sections[0]?.asset && (
+            <Picture key={sections[0].asset.url} asset={sections[0].asset} />
+          )}
+        </FoldsAway>
+        <FoldsAway onGone={illustrationsGone}>
+          {sections[0]?.media && sections[0].media.length > 0 && (
+            <Media media={sections[0].media} />
+          )}
+        </FoldsAway>
         {sections.map((section, i) => {
           const last = i === sections.length - 1;
           return (
@@ -723,6 +732,7 @@ function CardFace({
               key={i}
               section={section}
               offset={offsets[i]}
+              settled={settled}
               arriving={last && (loading || addsText(concept.busy))}
               onReadWhole={readWhole}
               // The first is what the Concept itself is about.
@@ -1157,6 +1167,61 @@ function TextVersions({
   );
 }
 
+/**
+ * Holds the picture beside the text, or its sounds, films and documents. They go with the last citation of their
+ * article, maybe while someone reads below them: they then fold away, rather than have the text jump up. Scrolled past,
+ * they go at once, and the browser keeps the text in its place. So does a picture the text runs beside, as every line
+ * would move again and again.
+ */
+function FoldsAway({
+  children,
+  onGone,
+}: {
+  /** What it holds, or nothing once that goes. */
+  children: React.ReactNode;
+  onGone: () => void;
+}) {
+  const [shown, setShown] = useState(children);
+  if (children && children !== shown) setShown(children);
+  const holder = useRef<HTMLDivElement>(null);
+  const isGoing = !children && !!shown;
+  useLayoutEffect(() => {
+    if (!isGoing) return;
+    const what = holder.current!.firstElementChild as HTMLElement | null;
+    const text = holder.current!.closest<HTMLElement>(".text")!;
+    const gone = () => {
+      // The keyboard would be nowhere.
+      if (what?.contains(document.activeElement))
+        text.focus({ preventScroll: true });
+      setShown(null);
+      onGone();
+    };
+    if (
+      !what ||
+      prefersReducedMotion() ||
+      what.getBoundingClientRect().bottom <= text.getBoundingClientRect().top ||
+      getComputedStyle(what).float !== "none"
+    ) {
+      gone();
+      return;
+    }
+    const folding = what.animate(
+      [
+        { height: `${what.offsetHeight}px`, overflow: "clip" },
+        { height: 0, marginBlock: 0, opacity: 0, overflow: "clip" },
+      ],
+      { duration: 420, easing: "ease-in-out", fill: "forwards" },
+    );
+    folding.onfinish = gone;
+    return () => folding.cancel();
+  }, [isGoing, onGone]);
+  return (
+    <div className="folds-away" ref={holder}>
+      {children || shown}
+    </div>
+  );
+}
+
 /** The browser loads the image from Wikimedia, as the app keeps only its address. Nothing shows if it can't. */
 function Picture({ asset }: { asset: AssetView }) {
   const [failed, setFailed] = useState(false);
@@ -1375,6 +1440,8 @@ interface SectionProps {
   onOwnTopic?: (position: number) => void;
   /** Added to its numbers, so that they run on from the Sections before it. */
   offset: number;
+  /** Changes when something beside the text has gone, so that an open note finds its place again. */
+  settled: number;
   arriving: boolean;
   onReadWhole: (number: number) => void;
   conceptId: string;
@@ -1387,6 +1454,7 @@ const Section = memo(function Section({
   position,
   busy,
   offset,
+  settled,
   arriving,
   onReadWhole,
   onOwnTopic,
@@ -1433,56 +1501,55 @@ const Section = memo(function Section({
     if (!busy) setNaming(false);
   }, [busy]);
   const [noted, setNoted] = useState<Noted | null>(null);
+  /** The citation with the keyboard on it. */
+  const focused = useRef<Pick<Noted, "number" | "citing" | "button"> | null>(
+    null,
+  );
+  const whole = useRef<HTMLElement>(null);
   const noteId = useId();
   const close = useCallback(() => setNoted(null), []);
   const passage = section.passages.find((p) => p.number === noted?.number);
+  // A citation may go from the text, or move in it, while its note is open or the keyboard is on it: the server takes out
+  // those that their Passage doesn't support, a little after the text.
+  useLayoutEffect(() => {
+    const text = whole.current!.closest<HTMLElement>(".text");
+    const find = (was: Pick<Noted, "number" | "citing" | "button">) =>
+      sameCitation(whole.current!, offset + was.number, was);
+    const toText = () => text?.focus({ preventScroll: true });
+    if (noted) {
+      const button = find(noted);
+      if (button) {
+        const now = noteAt(button, noted.number);
+        if (
+          now.button !== noted.button ||
+          now.top !== noted.top ||
+          now.left !== noted.left
+        )
+          setNoted(now);
+      } else {
+        // The focus would be lost with the note.
+        const at = document.activeElement;
+        if (at === document.body || at?.closest(".note")) toText();
+        setNoted(null);
+      }
+    }
+    const was = focused.current;
+    const at = document.activeElement;
+    if (was && (at === document.body || at === was.button)) {
+      const button = find(was);
+      if (!button) toText();
+      else if (button !== at) button.focus({ preventScroll: true });
+    }
+  }, [section.text, section.passages, offset, settled, noted]);
   // Links and images never render from the text, whoever wrote it: only from the server's Passages.
   const highlights = section.highlights;
   const rehypePlugins = useMemo(
     () => [() => rehypeHighlights(highlights ?? [])],
     [highlights],
   );
-  // Made once for each list of highlights, in a useMemo, so that Markdown keeps the same components between renders.
-  const components = useMemo(
-    () => ({
-      pre: SectionCode,
-      // oxlint-disable-next-line react/no-unstable-nested-components
-      mark: ({
-        children,
-        ...props
-      }: React.ComponentProps<"mark"> & {
-        "data-topic"?: string;
-        "data-name"?: string;
-      }) => (
-        <HighlightLink
-          topicId={props["data-topic"]!}
-          name={props["data-name"]!}
-        >
-          {children}
-        </HighlightLink>
-      ),
-      // oxlint-disable-next-line react/no-unstable-nested-components
-      sup: ({
-        children,
-        ...props
-      }: React.ComponentProps<"sup"> & { "data-cite"?: string }) => {
-        const number = Number(props["data-cite"]);
-        if (!number) return <sup {...props}>{children}</sup>;
-        const passage = section.passages.find((p) => p.number === number);
-        return (
-          <Citation
-            number={number}
-            shown={offset + number}
-            known={!!passage}
-            label={passageLabel(passage, offset + number)}
-          />
-        );
-      },
-    }),
-    [section.passages, offset],
-  );
   return (
     <section
+      ref={whole}
       className={arriving ? "arriving" : undefined}
       data-personal={(personal && !actions.isPublic) || undefined}
       data-no-topics={ownersTopics || undefined}
@@ -1506,7 +1573,16 @@ const Section = memo(function Section({
           )}
         </p>
       )}
-      <NoteContext.Provider value={{ noted, setNoted, noteId }}>
+      <NoteContext.Provider
+        value={{
+          noted,
+          setNoted,
+          noteId,
+          focused,
+          passages: section.passages,
+          offset,
+        }}
+      >
         <CompletedSection.Provider
           value={
             arriving || actions.isPublic
@@ -1524,7 +1600,7 @@ const Section = memo(function Section({
             disallowedElements={["img", "a"]}
             unwrapDisallowed
             skipHtml
-            components={components}
+            components={SECTION_PARTS}
           >
             {arriving ? closeOpenMarkup(section.text) : section.text}
           </Markdown>
@@ -1615,34 +1691,66 @@ interface OpenNote {
   noted: Noted | null;
   setNoted: (noted: Noted | null) => void;
   noteId: string;
+  focused: React.RefObject<Pick<Noted, "number" | "citing" | "button"> | null>;
+  passages: SectionView["passages"];
+  offset: number;
 }
 
 /** Kept out of the markdown's components: a change there would replace the buttons, and lose the focus. */
 const NoteContext = createContext<OpenNote>(null!);
 
-function Citation({
-  number,
-  shown,
-  known,
-  label,
-}: {
-  number: number;
-  shown: number;
-  known: boolean;
-  label: string;
-}) {
-  const { noted, setNoted, noteId } = useContext(NoteContext);
+/** What markdown is drawn with, the same for every Section and every time, for the same reason. */
+const SECTION_PARTS = {
+  pre: SectionCode,
+  mark: ({
+    children,
+    ...props
+  }: React.ComponentProps<"mark"> & {
+    "data-topic"?: string;
+    "data-name"?: string;
+  }) => (
+    <HighlightLink topicId={props["data-topic"]!} name={props["data-name"]!}>
+      {children}
+    </HighlightLink>
+  ),
+  sup: ({
+    children,
+    ...props
+  }: React.ComponentProps<"sup"> & { "data-cite"?: string }) => {
+    const number = Number(props["data-cite"]);
+    return number ? (
+      <Citation number={number} />
+    ) : (
+      <sup {...props}>{children}</sup>
+    );
+  },
+};
+
+function Citation({ number }: { number: number }) {
+  const { noted, setNoted, noteId, focused, passages, offset } =
+    useContext(NoteContext);
   const button = useRef<HTMLButtonElement>(null);
+  const shown = offset + number;
+  const passage = passages.find((p) => p.number === number);
   const isOpen = noted !== null && noted.button === button.current;
   return (
     <sup className="cite">
-      {known ? (
+      {passage ? (
         <button
           ref={button}
           data-citation={shown}
-          aria-label={label}
+          aria-label={passageLabel(passage, shown)}
           aria-expanded={isOpen}
           aria-controls={isOpen ? noteId : undefined}
+          onFocus={(e) =>
+            (focused.current = {
+              number,
+              citing: citingSentence(e.currentTarget),
+              button: e.currentTarget,
+            })
+          }
+          // Not heard when the button goes from the page, which leaves what to look for.
+          onBlur={() => (focused.current = null)}
           onClick={(e) =>
             setNoted(isOpen ? null : noteAt(e.currentTarget, number))
           }
