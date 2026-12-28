@@ -2574,8 +2574,24 @@ export interface DiagramOccurrence {
   at: number;
   text: string;
 }
+/** A place, a point or an area on the earth, as a Map Asset keeps it. */
+export interface PlaceMap {
+  place?: string;
+  latitude?: number;
+  longitude?: number;
+  zoom?: number;
+  /** Google’s id for the exact place. */
+  googlePlaceId?: string;
+}
+/** What a place would be kept as. */
+export interface PlaceRead {
+  map: PlaceMap;
+  /** Opens it in Google Maps. */
+  mapUrl: string;
+  title: string;
+}
 export interface JourneyAsset {
-  kind: "Image" | "Diagram" | "Document";
+  kind: "Image" | "Diagram" | "Document" | "Map";
   /** Supplied, copied from a Section, or kept from someone's own Chat. */
   origin: "Upload" | "Extraction" | "Chat";
   text?: string;
@@ -2591,7 +2607,11 @@ export interface JourneyAsset {
   };
   id: string;
   title: string;
-  url: string;
+  /** Its file. A Map has none. */
+  url?: string;
+  map?: PlaceMap;
+  /** Opens a Map in Google Maps. */
+  mapUrl?: string;
 
   /** Its image or PDF is gone from the server. The rest of it still works. */
   fileMissing?: boolean;
@@ -2607,6 +2627,22 @@ export class AssetInUse extends Error {
     super("This Asset is still linked.");
     this.concepts = concepts;
   }
+}
+
+/** What a place or a pasted Google Maps link would be kept as. Keeps nothing, and asks Google nothing. */
+export async function readPlace(
+  given: { link: string } | { map: PlaceMap },
+): Promise<PlaceRead> {
+  const response = await send("/api/maps", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(given),
+  });
+  if (response.ok) return response.json();
+  const problem = await response.json().catch(() => null);
+  throw new ConceptError(
+    problem?.message ?? "Couldn’t read this place. Please try again.",
+  );
 }
 
 export function journeyAssets(journeyId: string, publicToken?: string) {
@@ -2629,6 +2665,12 @@ export function journeyAssets(journeyId: string, publicToken?: string) {
     );
   }
   return {
+    addPlace: (map: PlaceMap, title: string, concept: string) =>
+      request<JourneyAsset>("/maps", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ map, title, concepts: [concept] }),
+      }),
     extract: (occurrence: DiagramOccurrence) =>
       request<JourneyAsset>("/diagrams", {
         method: "POST",

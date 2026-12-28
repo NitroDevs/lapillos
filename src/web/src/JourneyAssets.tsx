@@ -1,5 +1,13 @@
+import { AddPlace } from "./AddPlace";
 import { Diagram } from "./Diagram";
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { flushSync } from "react-dom";
 import { StoneActionsContext } from "./actions";
 import {
@@ -22,7 +30,13 @@ interface Props {
 }
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
-const KIND = { Image: "Image", Document: "PDF", Diagram: "Diagram" };
+// "Map" is the map of Concepts to a reader, so a Map Asset is a place.
+const KIND = {
+  Image: "Image",
+  Document: "PDF",
+  Diagram: "Diagram",
+  Map: "Place",
+};
 
 const isPdf = (file: File) =>
   file.type === "application/pdf" || (!file.type && /\.pdf$/i.test(file.name));
@@ -63,6 +77,7 @@ export function JourneyAssets({ concept, showing, savedId, whole }: Props) {
   const [saved, setSaved] = useState(savedId);
   /** The file chosen to be added, once it has been. */
   const [file, setFile] = useState<File>();
+  const [addingPlace, setAddingPlace] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [deleting, setDeleting] = useState<AssetUse[]>();
@@ -103,6 +118,7 @@ export function JourneyAssets({ concept, showing, savedId, whole }: Props) {
       setMissing(false);
       setSelected(id);
       setFile(undefined);
+      setAddingPlace(false);
     });
     // What was chosen is gone from the page, and the focus with it. It goes to the heading, and back to the tile.
     const panel = root.current?.closest<HTMLElement>(".text");
@@ -169,10 +185,21 @@ export function JourneyAssets({ concept, showing, savedId, whole }: Props) {
       return undefined;
     });
   }
-  const addButton = canEdit && (
-    <button className="button small" onClick={() => picker.current!.click()}>
-      Add an image or PDF
-    </button>
+  const addButtons = canEdit && (
+    <div className="asset-actions">
+      <button className="button small" onClick={() => picker.current!.click()}>
+        Add an image or PDF
+      </button>
+      <button
+        className="button small"
+        onClick={() => {
+          setError("");
+          setAddingPlace(true);
+        }}
+      >
+        Add a place
+      </button>
+    </div>
   );
   return (
     <div
@@ -180,7 +207,8 @@ export function JourneyAssets({ concept, showing, savedId, whole }: Props) {
       className="journey-assets"
       onKeyDown={(e) => {
         // From an Asset, back to the list of them. From a field, or an enlarged Diagram, it does what it does there.
-        if (e.key !== "Escape" || !(item || file) || busy) return;
+        if (e.key !== "Escape" || !(item || file || addingPlace) || busy)
+          return;
         if ((e.target as HTMLElement).closest("select, input, dialog")) return;
         e.nativeEvent.stopPropagation();
         e.stopPropagation();
@@ -259,6 +287,19 @@ export function JourneyAssets({ concept, showing, savedId, whole }: Props) {
               </button>
             </div>
           </form>
+        ) : addingPlace && canEdit ? (
+          <AddPlace
+            conceptName={concept.name}
+            saving={busy}
+            onCancel={() => show()}
+            onSave={(map, title) =>
+              void change(async () => {
+                const added = await api.addPlace(map, title, concept.id);
+                setSaved(added.id);
+                return added;
+              })
+            }
+          />
         ) : item ? (
           <>
             <button
@@ -282,6 +323,15 @@ export function JourneyAssets({ concept, showing, savedId, whole }: Props) {
                 text={item.text}
                 isPublic={!!publicToken}
               />
+            ) : item.kind === "Map" ? (
+              <SavedPlace item={item}>
+                {isOwner && canEdit && item.visibility === "personal" && (
+                  <small>
+                    Making this place public shows exactly where it is to anyone
+                    with the public link.
+                  </small>
+                )}
+              </SavedPlace>
             ) : item.fileMissing ? (
               <p className="notice" role="status">
                 This {item.kind === "Document" ? "PDF" : "image"}’s file is
@@ -467,7 +517,7 @@ export function JourneyAssets({ concept, showing, savedId, whole }: Props) {
                     Whole journey ({items.length})
                   </button>
                 </div>
-                {addButton}
+                {addButtons}
               </div>
             )}
             {items.length === 0 ? (
@@ -475,9 +525,9 @@ export function JourneyAssets({ concept, showing, savedId, whole }: Props) {
                 <p>
                   No Assets here yet.
                   {canEdit &&
-                    " Keep an image, a PDF, or a Diagram from the text or the Chat."}
+                    " Keep an image, a PDF, a place, or a Diagram from the text or the Chat."}
                 </p>
-                {addButton}
+                {addButtons}
               </div>
             ) : shown.length === 0 ? (
               <div className="asset-none">
@@ -500,6 +550,12 @@ export function JourneyAssets({ concept, showing, savedId, whole }: Props) {
                       <img loading="lazy" alt="" src={a.url} />
                     ) : (
                       <span className="asset-tile" aria-hidden="true">
+                        {a.kind === "Map" && (
+                          <svg className="icon" viewBox="0 0 16 16">
+                            <path d="M8 14.5C5 11 3.5 8.7 3.5 6.3a4.5 4.5 0 0 1 9 0C12.5 8.7 11 11 8 14.5z" />
+                            <circle cx="8" cy="6.3" r="1.6" />
+                          </svg>
+                        )}
                         {KIND[a.kind]}
                       </span>
                     )}
@@ -526,7 +582,10 @@ export function JourneyAssets({ concept, showing, savedId, whole }: Props) {
       </fieldset>
       {busy && (
         // A button that was pressed to save says so itself.
-        <p className={file ? "unseen" : "asset-credit"} role="status">
+        <p
+          className={file || addingPlace ? "unseen" : "asset-credit"}
+          role="status"
+        >
           Saving…
         </p>
       )}
@@ -543,6 +602,28 @@ function message(e: unknown) {
   return e instanceof ConceptError
     ? e.message
     : "Couldn’t update Assets. Please try again.";
+}
+
+function SavedPlace({
+  item,
+  children,
+}: {
+  item: JourneyAsset;
+  children: ReactNode;
+}) {
+  const { place, latitude, longitude } = item.map ?? {};
+  const where = place ?? `${latitude}, ${longitude}`;
+  return (
+    <>
+      {where !== item.title && <p>{where}</p>}
+      <p>
+        <a href={item.mapUrl} target="_blank" rel="noreferrer">
+          Open in Google Maps
+        </a>{" "}
+        {children}
+      </p>
+    </>
+  );
 }
 
 function SavedDiagram({

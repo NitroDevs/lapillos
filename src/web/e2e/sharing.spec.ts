@@ -415,6 +415,121 @@ test("journey Assets on a phone survive unlinking, respect visibility and confir
   await expect(dialog).toContainText("No Assets here yet.");
 });
 
+test("a place is read before it is kept, opens in Google Maps, and shows on the public link once public", async ({
+  page,
+  browser,
+}) => {
+  await page.setViewportSize({ width: 375, height: 760 });
+  // Nothing here may ask Google anything.
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    if (/google|goo\.gl/.test(new URL(r.url()).host)) asked.push(r.url());
+  });
+  const name = `Etna ${unique()}`;
+  await startJourney(page, name);
+  await page.getByRole("tab", { name: /^Assets/ }).click();
+  const panel = page.locator(".journey-assets");
+  const button = (label: string) =>
+    panel.getByRole("button", { name: label, exact: true });
+  const what = panel.getByLabel("Place, coordinates or Google Maps link");
+  await button("Add a place").click();
+  await expect(what).toBeFocused();
+  await panel.screenshot({ path: test.info().outputPath("asking.png") });
+
+  // As a phone shares one: a name, then a link that doesn't say where it leads.
+  await what.fill("Mount Etna https://maps.app.goo.gl/AbCdEf123");
+  await button("Continue").click();
+  await expect(panel.getByRole("alert")).toContainText("shortened link");
+
+  await what.fill(
+    "https://www.google.com/maps/place/Mount+Etna/@37.75,14.99,12z/data=!4m6!3m5!1s0x0:0x0!8m2!3d37.7510042!4d14.9934349!16s!19sChIJaTe5DMzzFhMRR0XvLkQ0AAA",
+  );
+  await what.press("Enter");
+  const place = panel.getByLabel("Place", { exact: true });
+  const title = panel.getByLabel("Title");
+  await expect(place).toHaveValue("Mount Etna");
+  await expect(
+    panel.getByRole("heading", { name: `Add a place to ${name}` }),
+  ).toBeFocused();
+  await expect(panel.getByLabel("Latitude")).toHaveValue("37.7510042");
+  await expect(panel.getByLabel("Longitude")).toHaveValue("14.9934349");
+  await expect(panel.getByLabel("Zoom")).toHaveValue("12");
+  const check = panel.getByRole("link", { name: "Try it in Google Maps" });
+  await expect(check).toHaveAttribute(
+    "href",
+    /query=Mount%20Etna&query_place_id=ChIJaTe5DMzzFhMRR0XvLkQ0AAA$/,
+  );
+  await panel.screenshot({ path: test.info().outputPath("read.png") });
+
+  // Changed, its link has to be made again, and the id of the place it was goes.
+  await place.fill("Mount Etna, Sicily");
+  await expect(check).toHaveCount(0);
+  await button("Check the changes").click();
+  await expect(check).toHaveAttribute(
+    "href",
+    /query=Mount%20Etna%2C%20Sicily$/,
+  );
+  await expect(title).toHaveValue("Mount Etna, Sicily");
+  await panel.getByLabel("Zoom").fill("near");
+  await button("Save").click();
+  await expect(panel.getByRole("alert")).toContainText("The zoom is a number");
+  await panel.getByLabel("Zoom").fill("40");
+  await button("Save").click();
+  await expect(panel.getByRole("alert")).toContainText("from 0 to 21");
+  await panel.getByLabel("Zoom").fill("12");
+  // The reader's own title stays, whatever is checked after it.
+  await title.fill("The volcano");
+  await button("Check the changes").click();
+  await expect(check).toBeVisible();
+  await panel.getByLabel("Zoom").fill("11");
+  await button("Save").click();
+  await expect(panel).toContainText("Saved as an Asset.");
+  await expect(
+    panel.getByRole("heading", { name: "The volcano" }),
+  ).toBeFocused();
+  await expect(panel).toContainText("Mount Etna, Sicily");
+  await expect(panel).toContainText("shows exactly where it is");
+  const open = panel.getByRole("link", { name: "Open in Google Maps" });
+  await expect(open).toHaveAttribute("target", "_blank");
+  await expect(open).toHaveAttribute("rel", "noreferrer");
+  await panel.screenshot({ path: test.info().outputPath("place.png") });
+  await button("Make public").click();
+  await expect(button("Make personal")).toBeVisible();
+  await expect(panel).not.toContainText("shows exactly where it is");
+  await button("All Assets").click();
+  const tile = panel.getByRole("button", { name: /^The volcano/ });
+  await expect(tile).toBeFocused();
+  await expect(tile).toContainText("Place");
+  await panel.screenshot({ path: test.info().outputPath("tile.png") });
+
+  // Coordinates alone, and Cancel keeps nothing.
+  await button("Add a place").click();
+  await what.fill("37.75, 14.99");
+  await button("Continue").click();
+  await expect(place).toHaveValue("");
+  await expect(title).toHaveValue("37.75, 14.99");
+  await button("Cancel").click();
+  await expect(button("This Concept (1)")).toBeVisible();
+
+  await page.getByRole("button", { name: "Journey", exact: true }).click();
+  await menu(page).getByText("Share…").click();
+  const share = page.getByRole("dialog", { name: `Share “${name}”` });
+  await share.getByRole("button", { name: "Turn on the public link" }).click();
+  const address = await share.getByLabel("The public link").inputValue();
+  const visitor = await browser.newPage();
+  await visitor.goto(address);
+  await visitor.getByRole("tab", { name: /^Assets/ }).click();
+  await visitor.getByRole("button", { name: /^The volcano/ }).click();
+  await expect(
+    visitor.getByRole("link", { name: "Open in Google Maps" }),
+  ).toHaveAttribute("href", /query=Mount%20Etna%2C%20Sicily$/);
+  await expect(visitor.getByRole("img", { name: "The volcano" })).toHaveCount(
+    0,
+  );
+  await visitor.close();
+  expect(asked).toEqual([]);
+});
+
 for (const format of ["webp", "png"]) {
   test(`Asset upload preserves transparency and limits dimensions with ${format}`, async ({
     page,
