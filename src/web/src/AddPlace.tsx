@@ -5,6 +5,8 @@ import { ConceptError, readPlace, type PlaceMap, type PlaceRead } from "./ai";
 interface Props {
   /** The Concept it will be linked with. */
   conceptName: string;
+  /** Words from the text to start with. */
+  words?: string;
   saving: boolean;
   /** Why it couldn’t be saved, until the reader tries again. */
   refused: string;
@@ -28,6 +30,7 @@ function given(text: string): { link: string } | { map: PlaceMap } {
 /** Adds a Map Asset: a place, or a link to one, is read first, then shown to be changed before it is saved. */
 export function AddPlace({
   conceptName,
+  words,
   saving,
   refused,
   onTry,
@@ -214,11 +217,18 @@ export function AddPlace({
         <fieldset className="asset-upload" disabled={reading}>
           <label className="field">
             Place, coordinates or Google Maps link
-            <input name="what" required autoComplete="off" autoFocus />
+            <input
+              name="what"
+              required
+              autoComplete="off"
+              autoFocus
+              defaultValue={words}
+            />
           </label>
           <small>
-            Such as “Mount Etna, Sicily”, “37.751, 14.993”, or the address of a
-            Google Maps page.
+            {words
+              ? "From the text. Add its town or country if other places share the name."
+              : "Such as “Mount Etna, Sicily”, “37.751, 14.993”, or the address of a Google Maps page."}
           </small>
         </fieldset>
       )}

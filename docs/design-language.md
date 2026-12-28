@@ -363,7 +363,7 @@ One exception floats over everything: "Your sign-in has run out."
 
 | For                     | Where                               | What                                                                                       |
 | ----------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------ |
-| A word or a sentence    | At the selection, or the number     | Explore it; the citation's note                                                            |
+| A word or a sentence    | At the selection, or the number     | Explore it, Save place; the citation's note                                                |
 | A Section               | The tray under it                   | Explore this as its own topic, Make personal                                               |
 | A Concept, to read on   | The foot of the card, on Read       | Ask a question, Tell me more, More topics, Chat                                            |
 | A Concept, for the rest | The three dots in the card's header | Start a journey from here…, Another way to…, Write afresh, Merge…, Delete…                 |

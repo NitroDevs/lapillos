@@ -546,6 +546,78 @@ test("a place is read before it is kept, opens in Google Maps, and shows on the 
   expect(asked).toEqual([]);
 });
 
+test("a place named in the text is saved from the words selected", async ({
+  page,
+}) => {
+  const name = `Etna ${unique()}`;
+  await startJourney(page, name);
+  const select = (words: string) =>
+    card(page)
+      .locator(".text:visible > section")
+      .first()
+      .evaluate((section, words) => {
+        const walker = document.createTreeWalker(section, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const at = node.textContent!.indexOf(words);
+          if (at < 0) continue;
+          const range = document.createRange();
+          range.setStart(node, at);
+          range.setEnd(node, at + words.length);
+          getSelection()!.removeAllRanges();
+          getSelection()!.addRange(range);
+          return;
+        }
+        throw new Error(`“${words}” isn’t in the text`);
+      }, words);
+  const save = card(page).getByRole("button", {
+    name: "Save “fixed list” as a place",
+  });
+  const what = page.getByLabel("Place, coordinates or Google Maps link");
+  const read = page.getByRole("tab", { name: "Read" });
+
+  await select("fixed list");
+  await expect(save).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("save-place.png") });
+  await save.click();
+  await expect(what).toHaveValue("fixed list");
+  await expect(what).toBeFocused();
+  // Cancelled, it is back to the text, and Assets holds nothing over.
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(read).toHaveAttribute("aria-selected", "true");
+  await expect(card(page).locator(".text:visible")).toBeFocused();
+  await page.getByRole("tab", { name: /^Assets/ }).click();
+  await expect(page.locator(".journey-assets")).toContainText(
+    "No Assets here yet.",
+  );
+  await read.click();
+  // Escape does the same, once out of the field.
+  await select("fixed list");
+  await save.click();
+  await what.press("Enter");
+  await expect(
+    page.getByRole("heading", { name: `Add a place to ${name}` }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(read).toHaveAttribute("aria-selected", "true");
+  await expect(card(page).locator(".text:visible")).toBeFocused();
+
+  await select("fixed list");
+  await save.click();
+  await what.fill("fixed list, Sicily");
+  await what.press("Enter");
+  await expect(page.getByLabel("Title")).toHaveValue("fixed list, Sicily");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator(".journey-assets")).toContainText(
+    "Saved as an Asset.",
+  );
+  await expect(page.getByRole("tab", { name: /^Assets/ })).toHaveText(
+    "Assets1",
+  );
+  // The words made no topic, so nothing is marked.
+  await read.click();
+  await expect(card(page).locator(".text mark")).toHaveCount(0);
+});
+
 for (const format of ["webp", "png"]) {
   test(`Asset upload preserves transparency and limits dimensions with ${format}`, async ({
     page,

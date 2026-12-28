@@ -13,4 +13,6 @@ The AI works out what the words stand for and gives the topic a name. If the map
 
 Hold Ctrl as you choose **Explore**, and the topic is written in the background while you read on.
 
+When the words name a place, **Save place** keeps it with the topic instead, to open in Google Maps.
+
 Topics that were your idea carry the word **Yours** on the map. On a journey you share, topics that others thought of carry their name.
