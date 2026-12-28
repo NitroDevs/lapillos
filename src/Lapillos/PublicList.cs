@@ -69,10 +69,23 @@ public static class PublicList
     internal static async Task<PublicListPage> PageAsync(
         LapillosDb db, SignInSettings settings, PublicMapCounts counts, int skip, int take, CancellationToken ct)
     {
+        // Nearly always every count is remembered, and nobody waits for anybody.
+        if (await ReadAsync(db, settings, counts, skip, take, count: false, ct) is { } known)
+        {
+            return known;
+        }
+
         // Waited for before the database is read, as a snapshot kept open while waiting would hold up what others save.
         using var turn = await counts.TurnAsync(ct);
+        return (await ReadAsync(db, settings, counts, skip, take, count: true, ct))!;
+    }
+
+    /// <param name="count">Whether to count the maps whose counts aren't remembered, which takes a turn.</param>
+    /// <returns>The page, or null when a count it needs isn't remembered and may not be made.</returns>
+    private static Task<PublicListPage?> ReadAsync(
+        LapillosDb db, SignInSettings settings, PublicMapCounts counts, int skip, int take, bool count, CancellationToken ct) =>
         // All read as at one moment, so that a journey deleted meanwhile can't be found without its map.
-        return await db.ReadTogetherAsync(async () =>
+        db.ReadTogetherAsync(async () =>
         {
             var listed = PublicLinks.Shown(db).Where(j => j.ListedToken != null);
             int total = await listed.CountAsync(ct);
@@ -94,14 +107,23 @@ public static class PublicList
             List<ListedJourney> journeys = [];
             foreach (var j in page)
             {
-                var (topics, connections, crossLinks) = await counts.OfAsync(db, j.Id, j.UpdatedAt, ct);
+                if (counts.Remembered(j.Id, j.UpdatedAt) is not { } counted)
+                {
+                    if (!count)
+                    {
+                        return null;
+                    }
+
+                    counted = await counts.CountAsync(db, j.Id, j.UpdatedAt, ct);
+                }
+
+                var (topics, connections, crossLinks) = counted;
                 journeys.Add(new(PublicLinks.Link(settings, j.Token), j.Name, j.Summary, j.Subject, j.Goal, j.StartedAt, j.UpdatedAt,
                     topics, connections, crossLinks));
             }
 
             return new PublicListPage(total, journeys);
         }, ct);
-    }
 }
 
 /// <summary>
@@ -116,8 +138,8 @@ public sealed class PublicMapCounts : IDisposable
     private readonly SemaphoreSlim turns = new(1, 1);
 
     /// <summary>
-    /// Waits for a turn to read a page, which ends when what this returns is disposed: one at a time, so that visitors
-    /// arriving together don't each count the same maps.
+    /// Waits for a turn to count, which ends when what this returns is disposed: one at a time, so that visitors arriving
+    /// together don't each count the same maps.
     /// </summary>
     public async Task<IDisposable> TurnAsync(CancellationToken ct)
     {
@@ -125,14 +147,14 @@ public sealed class PublicMapCounts : IDisposable
         return new Turn(turns);
     }
 
+    /// <summary>The journey's counts, if they were made since it last changed.</summary>
     /// <param name="updatedAt">When it last changed, as every change to the map records.</param>
-    public async Task<(int Topics, int Connections, int CrossLinks)> OfAsync(LapillosDb db, Guid journeyId, DateTime updatedAt, CancellationToken ct)
-    {
-        if (remembered.TryGetValue((journeyId, updatedAt), out (int, int, int) known))
-        {
-            return known;
-        }
+    public (int Topics, int Connections, int CrossLinks)? Remembered(Guid journeyId, DateTime updatedAt) =>
+        remembered.TryGetValue((journeyId, updatedAt), out (int, int, int) known) ? known : null;
 
+    /// <summary>Counts what the journey's public map shows, and remembers it. Call it in a turn.</summary>
+    public async Task<(int Topics, int Connections, int CrossLinks)> CountAsync(LapillosDb db, Guid journeyId, DateTime updatedAt, CancellationToken ct)
+    {
         // One journey at a time: EF Core takes much longer to join up many together.
         db.ChangeTracker.Clear();
         var map = (await PublicLinks.MapAsync(db, db.Journeys.Where(j => j.Id == journeyId), ct))!;

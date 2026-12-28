@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Net;
 using System.Text.Json;
 
@@ -231,21 +232,92 @@ public sealed partial class PublicLinkTests
     }
 
     [Fact]
-    public async Task Visitors_who_come_at_once_all_get_the_whole_list()
+    public async Task Visitors_who_come_at_once_all_get_the_whole_list_and_each_map_is_read_once()
     {
-        var app = await StartWithAdminAsync();
+        const int Visitors = 12;
+        var hook = new DatabaseHook();
+        var app = await RunningApp.StartAsync(hook.In);
+        apps.Add(app);
         foreach (string name in new[] { "Lava", "Ash", "Basalt" })
         {
-            var (id, _) = await StartJourneyAsync(app.Client, name);
-            await PutJsonAsync(app.Client, $"/api/journeys/{id}/public");
-            await PutJsonAsync(app.Client, $"/api/journeys/{id}/public/listed");
+            await ListedAsync(app.Client, name);
         }
-        var anyone = Anyone(app);
 
-        string[] answers = await Task.WhenAll(Enumerable.Range(0, 12).Select(_ => anyone.GetStringAsync(PublicList)));
+        int maps = 0, looked = 0;
+        var allLooked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        hook.After = async command =>
+        {
+            // Every visitor looks at the list before the first map is read, so all of them find its counts missing.
+            if (IsListsTotal(command) && Interlocked.Increment(ref looked) == Visitors)
+            {
+                allLooked.SetResult();
+            }
+
+            if (IsMap(command))
+            {
+                Interlocked.Increment(ref maps);
+                await allLooked.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            }
+        };
+        string[] answers = await Task.WhenAll(Enumerable.Range(0, Visitors).Select(_ => app.Client.GetStringAsync(PublicList)));
 
         string answer = Assert.Single(answers.Distinct());
         Assert.Equal(["Basalt", "Ash", "Lava"], Names(JsonDocument.Parse(answer).RootElement));
+        Assert.Equal(3, maps);
+        // Remembered, they aren't read again, but for one that changed.
+        await app.Client.GetStringAsync(PublicList);
+        Assert.Equal(3, maps);
+        string id = (await GetJsonAsync(app.Client, "/api/journeys")).GetProperty("journeys")[0].GetProperty("id").GetString()!;
+        Assert.Equal(HttpStatusCode.NoContent, (await app.Client.PutAsJsonAsync($"/api/journeys/{id}/goal", new { goal = "How it cools" })).StatusCode);
+        await app.Client.GetStringAsync(PublicList);
+        Assert.Equal(4, maps);
+    }
+
+    [Fact]
+    public async Task While_a_map_is_counted_only_those_who_need_a_count_wait()
+    {
+        var hook = new DatabaseHook();
+        var app = await RunningApp.StartAsync(hook.In);
+        apps.Add(app);
+        await ListedAsync(app.Client, "Ash");
+        await app.Client.GetStringAsync(PublicList);
+        await ListedAsync(app.Client, "Lava");
+        var counting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var goOn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        hook.After = async command =>
+        {
+            if (IsMap(command))
+            {
+                counting.TrySetResult();
+                await goOn.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            }
+        };
+
+        var first = GetJsonAsync(app.Client, PublicList);
+        await counting.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        var second = GetJsonAsync(app.Client, PublicList);
+        // Ash is counted already, and past the end there is nothing to count.
+        Assert.Equal(["Ash"], Names(await GetJsonAsync(app.Client, $"{PublicList}?skip=1").WaitAsync(TimeSpan.FromSeconds(20))));
+        Assert.Empty(Names(await GetJsonAsync(app.Client, $"{PublicList}?skip=2").WaitAsync(TimeSpan.FromSeconds(20))));
+        Assert.False(first.IsCompleted || second.IsCompleted);
+
+        goOn.SetResult();
+        Assert.Equal(["Lava", "Ash"], Names(await first));
+        Assert.Equal(["Lava", "Ash"], Names(await second));
+    }
+
+    /// <summary>Whether this reads a public map, by the one of its queries that asks for the Bridges.</summary>
+    private static bool IsMap(DbCommand command) => command.CommandText.Contains("JOIN \"Bridges\"", StringComparison.Ordinal);
+
+    /// <summary>Whether this counts how many are listed, which each look at the list does once.</summary>
+    private static bool IsListsTotal(DbCommand command) =>
+        command.CommandText.Contains("COUNT(*)", StringComparison.Ordinal) && command.CommandText.Contains("\"ListedToken\" IS NOT NULL", StringComparison.Ordinal);
+
+    private static async Task ListedAsync(HttpClient client, string name)
+    {
+        var (id, _) = await StartJourneyAsync(client, name);
+        await PutJsonAsync(client, $"/api/journeys/{id}/public");
+        await PutJsonAsync(client, $"/api/journeys/{id}/public/listed");
     }
 
     [Fact]

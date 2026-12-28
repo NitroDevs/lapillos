@@ -673,7 +673,8 @@ What each Person, and everyone together, may spend in a day can be capped too, i
 - **Web app.** `/p/{token}` is a page of the web app, which reads the token from the address. In Links mode the web app's
   files are open to all anyway. In Access mode, Cloudflare must let the public paths through: a second Access
   application for the same hostname with the paths `/p/*`, `/api/public/*`, `/assets/*` and `/favicon.svg`, and a
-  Bypass policy. The server skips its own Access check for exactly those paths.
+  Bypass policy. The server skips its own Access check for exactly those paths, and for `/p` itself, which Cloudflare lets
+  through only if you add it, for [the Public list](#the-public-list).
   [Deploying](deploying.md#public-links-with-access) gives the steps. The web app's files hold nothing private: they are built from this public repository.
 - **Headers.** The content security policy stays as it is: images only from the hosts the Sources declare. Public
   answers also carry `Referrer-Policy: no-referrer`, so a click or an image never passes the link on,

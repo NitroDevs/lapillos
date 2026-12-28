@@ -196,6 +196,7 @@ public sealed class DatabaseVersionTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.Conflict, (await app.Client.PostAsJsonAsync("/api/journeys", new { concept = "Lava" })).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await app.Client.GetAsync("/api/models")).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await app.Client.GetAsync("/api/search?q=lava")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await app.Client.GetAsync("/api/public/journeys")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await app.Client.GetAsync("/api/database")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await app.Client.GetAsync("/")).StatusCode);
     }
