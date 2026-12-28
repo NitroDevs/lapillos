@@ -590,6 +590,16 @@ test("a place named in the text is saved from the words selected", async ({
     "No Assets here yet.",
   );
   await read.click();
+  // Escape does the same, once out of the field.
+  await select("fixed list");
+  await save.click();
+  await what.press("Enter");
+  await expect(
+    page.getByRole("heading", { name: `Add a place to ${name}` }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(read).toHaveAttribute("aria-selected", "true");
+  await expect(card(page).locator(".text:visible")).toBeFocused();
 
   await select("fixed list");
   await save.click();

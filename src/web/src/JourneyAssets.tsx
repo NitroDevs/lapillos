@@ -143,6 +143,11 @@ export function JourneyAssets({
     if (id) panel.scrollTo(0, 0);
     (next ?? panel).focus({ preventScroll: !!id || !next });
   }
+  /** Leaves what is showing for the list, or for the text when a place was being added from it. */
+  function leave() {
+    show();
+    if (addingPlace && words) onBackToText();
+  }
   function choose(chosen: File | undefined) {
     // Closing the picker with nothing chosen changes nothing.
     if (!chosen) return;
@@ -226,7 +231,7 @@ export function JourneyAssets({
         if ((e.target as HTMLElement).closest("select, input, dialog")) return;
         e.nativeEvent.stopPropagation();
         e.stopPropagation();
-        show();
+        leave();
       }}
     >
       {canEdit && (
@@ -308,10 +313,7 @@ export function JourneyAssets({
             words={words}
             refused={error}
             onTry={() => setError("")}
-            onCancel={() => {
-              show();
-              if (words) onBackToText();
-            }}
+            onCancel={leave}
             onSave={(map, title) =>
               void change(async () => {
                 const added = await api.addPlace(map, title, concept.id);
