@@ -88,7 +88,11 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
         Assert.Equal("noindex", page.Headers.GetValues("X-Robots-Tag").Single());
         Assert.Equal("no-referrer", page.Headers.GetValues("Referrer-Policy").Single());
-        Assert.Equal(HttpStatusCode.OK, (await GetAsync(app, "/favicon.svg", token: null)).StatusCode);
+        foreach (string file in new[] { "/favicon.svg", "/manifest.webmanifest", "/icons/180.png" })
+        {
+            Assert.Equal(HttpStatusCode.OK, (await GetAsync(app, file, token: null)).StatusCode);
+        }
+
         // So is the Public list, and the page that shows it, as nobody signed out of Access reaches the root.
         Assert.Equal(HttpStatusCode.OK, (await GetAsync(app, "/api/public/journeys", token: null)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await GetAsync(app, "/p", token: null)).StatusCode);
@@ -409,6 +413,9 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
         Directory.CreateDirectory(webRoot);
         await File.WriteAllTextAsync(Path.Combine(webRoot, "index.html"), "<!doctype html><title>Lapillos</title>");
         await File.WriteAllTextAsync(Path.Combine(webRoot, "favicon.svg"), "<svg/>");
+        await File.WriteAllTextAsync(Path.Combine(webRoot, "manifest.webmanifest"), "{}");
+        Directory.CreateDirectory(Path.Combine(webRoot, "icons"));
+        await File.WriteAllBytesAsync(Path.Combine(webRoot, "icons", "180.png"), Images.Png);
         started = await RunningApp.StartAsync(
             s => s.AddKeyedSingleton<IDocumentRetriever>(CloudflareAccess.Certs, published).AddSingleton<TimeProvider>(clock)
                 .AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(logs),

@@ -167,8 +167,8 @@ The sixth, public links, data version 15:
   view of a journey.
 - `GET /api/public/{token}` and `GET /api/public/{token}/concepts/{conceptId}/sections`, open to anyone, with their own
   limit, `PublicLinks:PerMinute`, and the headers in [Public links](#public-links).
-- The server's own Access check lets through `/p/…`, `/api/public/…`, `/assets/…` and `/favicon.svg`, and nothing else
-  without a token. [Deploying](deploying.md#public-links-with-access) gives Cloudflare's side.
+- The server's own Access check lets through `/p/…`, `/api/public/…`, `/assets/…`, `/icons/…`, `/manifest.webmanifest`
+  and `/favicon.svg`, and nothing else without a token. [Deploying](deploying.md#public-links-with-access) gives Cloudflare's side.
 - `Referrer-Policy: same-origin` on every answer.
 
 What the routes do, for the web app:
@@ -689,8 +689,8 @@ What each Person, and everyone together, may spend in a day can be capped too, i
 - **No AI.** The public api has only `GET` routes, and none of them reaches the language model.
 - **Web app.** `/p/{token}` is a page of the web app, which reads the token from the address. In Links mode the web app's
   files are open to all anyway. In Access mode, Cloudflare must let the public paths through: a second Access
-  application for the same hostname with the paths `/p/*`, `/api/public/*`, `/assets/*` and `/favicon.svg`, and a
-  Bypass policy. The server skips its own Access check for exactly those paths, and for `/p` itself, which Cloudflare lets
+  application for the same hostname with the paths `/p/*`, `/api/public/*`, `/assets/*`, `/icons/*`,
+  `/manifest.webmanifest` and `/favicon.svg`, and a Bypass policy. The server skips its own Access check for exactly those paths, and for `/p` itself, which Cloudflare lets
   through only if you add it, for [the Public list](#the-public-list).
   [Deploying](deploying.md#public-links-with-access) gives the steps. The web app's files hold nothing private: they are built from this public repository.
 - **Headers.** The content security policy stays as it is: images only from the hosts the Sources declare. Public

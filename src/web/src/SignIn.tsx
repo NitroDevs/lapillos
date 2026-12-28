@@ -67,6 +67,14 @@ function linkIn(where: { pathname: string; hash: string }) {
   return page ? { page, token: decodeURIComponent(where.hash.slice(1)) } : null;
 }
 
+/**
+ * Opened from the home screen, as an app of its own. On an iPhone it keeps its storage apart from Safari, where links
+ * from elsewhere open, so a link can't sign it in by being opened.
+ */
+const isInstalled = () =>
+  matchMedia("(display-mode: standalone)").matches ||
+  (navigator as { standalone?: boolean }).standalone === true;
+
 /** Shows the app to whoever is signed in, and otherwise what to do to get in. */
 export function SignInGate({ children }: { children: React.ReactNode }) {
   const [link, setLink] = useState(() => linkIn(location));
@@ -115,6 +123,8 @@ export function SignInGate({ children }: { children: React.ReactNode }) {
         emailLinks={status.emailLinks}
         passkeys={!!status.passkeys}
         onSignedIn={refresh}
+        onLinkUsed={joined}
+        onInvite={(token) => setLink({ page: "invite", token })}
       />
     );
   return (
@@ -230,10 +240,16 @@ function SignedOut({
   emailLinks,
   passkeys,
   onSignedIn,
+  onLinkUsed,
+  onInvite,
 }: {
   emailLinks: boolean;
   passkeys: boolean;
   onSignedIn: () => Promise<void>;
+  /** Signed in by a link that was pasted. */
+  onLinkUsed: () => Promise<void>;
+  /** An invite that was pasted, and works. */
+  onInvite: (token: string) => void;
 }) {
   const publicList = useListBesideSignIn();
   if (publicList === undefined) return null;
@@ -264,8 +280,85 @@ function SignedOut({
           </p>
         </>
       )}
+      {isInstalled() && (
+        <PasteALink onLinkUsed={onLinkUsed} onInvite={onInvite} />
+      )}
     </GatePage>
   );
+}
+
+/**
+ * For the installed app, which has no address bar to paste a link into. What is wrong with one is said here, as it has no
+ * Back either.
+ */
+function PasteALink({
+  onLinkUsed,
+  onInvite,
+}: {
+  onLinkUsed: () => Promise<void>;
+  onInvite: (token: string) => void;
+}) {
+  const [pasted, setPasted] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const [using, setUsing] = useState(false);
+
+  const use = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const link = pastedLink(pasted);
+    if (!link) {
+      setProblem(
+        "That isn’t a whole link to this Lapillos. Copy the link itself, and paste it again.",
+      );
+      return;
+    }
+    setUsing(true);
+    setProblem(null);
+    try {
+      if (link.page === "sign-in") {
+        await signInWithLink(link.token);
+        await onLinkUsed();
+      } else {
+        await lookAtInvite(link.token);
+        onInvite(link.token);
+      }
+    } catch (error) {
+      setProblem(messageOf(error));
+      setUsing(false);
+    }
+  };
+  return (
+    <form className="gate-form" onSubmit={use}>
+      <label>
+        Paste a link
+        <small>
+          A link you tap may open in the browser, and sign you in there rather
+          than in this app. Copy it instead, and paste it here.
+        </small>
+        <input
+          type="url"
+          required
+          autoComplete="off"
+          value={pasted}
+          onChange={(e) => setPasted(e.target.value)}
+        />
+      </label>
+      {problem && <p role="alert">{problem}</p>}
+      <div className="database-choices">
+        <button disabled={using}>{using ? "Opening…" : "Use this link"}</button>
+      </div>
+    </form>
+  );
+}
+
+/** What a pasted link leads to, or null unless it is a whole one to this server. */
+function pastedLink(text: string) {
+  try {
+    const url = new URL(text.trim());
+    const link = url.origin === location.origin ? linkIn(url) : null;
+    return link?.token ? link : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Signs in with any passkey the browser has for this site, so no address is asked for. */

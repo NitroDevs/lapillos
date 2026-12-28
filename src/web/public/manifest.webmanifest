@@ -1,0 +1,22 @@
+{
+  "id": "/",
+  "name": "Lapillos",
+  "short_name": "Lapillos",
+  "description": "Explore a subject as a map of Concepts",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ced2cb",
+  "theme_color": "#ced2cb",
+  "icons": [
+    { "src": "/icons/192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/512.png", "sizes": "512x512", "type": "image/png" },
+    {
+      "src": "/icons/512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
