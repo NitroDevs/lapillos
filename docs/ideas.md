@@ -427,11 +427,10 @@ in how two things connect. It answers the side chat's third step, on hold above.
 3. Checking Hops: Wikipedia's links, then Sources with quotes, and the repair of failed Hops.
 4. "Write the bridge", each stone written knowing its neighbours on the Bridge (*built*: the server in
    [issue 24](https://github.com/NitroDevs/lapillos/issues/24), then the web in
-   [issue 26](https://github.com/NitroDevs/lapillos/issues/26)). Keeping the Chat entry a Loose topic came
-   from, and joining it with the Origin Chat, was left for later: it needs a new data version.
-5. "Keep loose" from a Chat's reply (*built*, as **Keep for a bridge**, on the web alone: the Loose topic doesn't yet
-   record the Chat entry it came from, or join the map with the Origin Chat), then a Chat about the journey, not tied
-   to a Concept (a `Chat` with no Concept).
+   [issue 26](https://github.com/NitroDevs/lapillos/issues/26)).
+5. "Keep loose" from a Chat's reply (*built*, as **Keep for a bridge**: the Loose topic records the Chat entry it came
+   from, but doesn't yet join the map with the Origin Chat), then a Chat about the journey, not tied to a Concept
+   (*built*: see [Chatting about the whole journey](using-the-app.md#chatting-about-the-whole-journey)).
 6. With Duet: higher effort for Bridges, then the model searching Sources itself within a budget it is told.
 
 **Later: two or three Bridges to choose from.** [Six Degrees of Wikipedia](https://github.com/jwngr/sdow) finds and
@@ -579,6 +578,7 @@ commit. Keep #13 open until its children are resolved. Move delivered behaviour 
 | [#91](https://github.com/NitroDevs/lapillos/issues/91) | #85 | Find a kept Diagram from a Section carried into a new Version (built, data version 33) |
 | [#59](https://github.com/NitroDevs/lapillos/issues/59) | #55 | Accept reader and agent supplied PDFs as journey Assets (server built, issue 92, data version 34; app to come) |
 | [#60](https://github.com/NitroDevs/lapillos/issues/60) | #59 | Use a supplied PDF as cited material when requested (built, as in [Citing a PDF](using-the-app.md#citing-a-pdf)) |
+| [#203](https://github.com/NitroDevs/lapillos/issues/203) | #55 | Keep a place with a journey, opened in Google Maps (built, data version 39, as below) |
 
 The [renderer evaluation](../tools/MermaidEvaluation/README.md) and
 [Inline Diagrams](using-the-app.md#inline-diagrams) are built. See
@@ -644,6 +644,16 @@ applies to their writing and their agents'. Chosen there, and kept by Sean on 20
   The reader isn't told; Save as Asset still works once there is room.
 - **Writing a Concept afresh counts as new writing** for each of its Sections, as the issue lists rewriting. Bringing
   back a Version doesn't.
+
+### Map Assets (#203)
+
+Built at data version 39, as [Map Assets](using-the-app.md#map-assets) describes and [ADR
+0033](adr/0033-a-place-is-kept-and-its-link-is-built.md) decides, with the app's part in #205. Later, from the same stored data:
+
+- **A live map in the app**, through the Maps Embed API, for servers whose admin sets a key: loaded only when the reader
+  asks, saying that Google then sees their address.
+- **Directions and Street View**, which need fields of their own.
+- **Places suggested by the AI** for a Concept, and one map of all a journey's places.
 
 ### Extraction and supplied material
 

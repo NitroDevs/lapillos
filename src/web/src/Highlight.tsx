@@ -2,9 +2,12 @@ import { useContext, useEffect, useRef, useState, type RefObject } from "react";
 import { StoneActionsContext } from "./actions";
 import { useDailyCap } from "./dailyCap";
 import { countCharacters } from "./highlights";
+import { PinIcon } from "./PinIcon";
 
 /** The server takes no longer highlight than this. */
 const LONGEST_HIGHLIGHT = 1000;
+/** Longer words are a sentence, not the name or address of a place. */
+const LONGEST_PLACE = 100;
 
 /** Words the reader selected in the text, and where in it to offer what can be done with them. */
 interface Highlighted {
@@ -191,6 +194,20 @@ export function HighlightButton({
           onClick={() => void explore(true)}
         >
           For later
+        </button>
+      )}
+      {state === "offered" && highlighted.words.length <= LONGEST_PLACE && (
+        <button
+          className="save-place"
+          aria-label={`Save “${highlighted.words}” as a place`}
+          onClick={() => {
+            getSelection()?.removeAllRanges();
+            setHighlighted(null);
+            actions.addPlace(conceptId, highlighted.words);
+          }}
+        >
+          <PinIcon />
+          <span>Save place</span>
         </button>
       )}
     </div>

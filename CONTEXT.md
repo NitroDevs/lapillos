@@ -44,10 +44,12 @@ _Avoid_: Revision (Wikipedia's word for an article's version)
 What the reader asks about the open Concept. It heads the Section that answers it.
 
 **Chat**:
-A conversation beside the map about one Concept, private to the Person who has it: each Person has their own at each
-Concept. Unlike a Question, nothing said in it joins the Concept's text, and it stays out of the journey file, the public
-link and search. Each of its messages is a Chat Entry, said by the reader or by the model. A Diagram in a reply can be
-kept as an Asset of the Concept, which takes nothing else said with it.
+A conversation beside the map about one Concept, or about the whole journey, private to the Person who has it: each Person
+has their own at each Concept, and one about each journey. Unlike a Question, nothing said in it joins a Concept's text,
+and it stays out of the journey file, the public link and search. Each of its messages is a Chat Entry, said by the reader
+or by the model. A Diagram in a reply can be kept as an Asset of the Concept, or of the Start when the Chat is about the
+whole journey, which takes nothing else said with it. A reply about the whole journey may suggest topics, which join the
+map only when the reader adds them.
 
 **Journey Link**:
 Where a journey was started from: a Concept in another journey, from words in a reply in a Person's Chat there, or from
@@ -145,6 +147,12 @@ text, leave personal text out. Text from a personal Source is personal whatever 
 An address that shows a journey's public text to anyone, read-only, with no sign-in and no AI. The Owner turns it on
 and off; turning it on again makes a new address. Text from personal Sources is left out.
 
+**Public list**:
+The journeys that anyone who visits can see and open, each put there by its Owner. Only one with a Public link can be
+Listed. A Listed journey has an address of its own on the list, which shows what its Public link shows and ends when it
+is taken off.
+_Avoid_: Catalogue, gallery, directory
+
 **Person**:
 Someone who can use the app, an admin or a reader, with a name and, to sign in, an email address. With no sign-in
 there is one, the owner. See docs/sign-in-and-sharing.md.
@@ -218,6 +226,11 @@ Wikipedia image and up to three recordings, films or PDFs, of which Lapillos kee
 journey also keeps the images readers and agents supply, files and all, each linked with any of its Concepts by an
 Association, and personal until its owner makes one public. [ADR 0024](docs/adr/0024-diagrams-and-journey-assets.md)
 describes the rest of supplied and extracted Assets.
+
+**Map Asset**:
+A place, a point or an area on the earth kept as an Asset, which opens in Google Maps. The place itself is kept, never a
+link to it. The app calls it a place.
+_Avoid_: Map alone (the map of Concepts), location
 
 **Diagram**:
 A visual explanation defined in a language such as Mermaid. An **Inline Diagram** is written directly in a Section.

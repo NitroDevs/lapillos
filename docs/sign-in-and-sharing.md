@@ -213,6 +213,50 @@ The web app's side of slice 6, built:
   page leaves out personal Sources' text, but the model's own words may still paraphrase it.
 - `ownerOnly` and `publicLimit` shown in the server's words.
 
+The Public list, data version 40, as in [ADR 0034](adr/0034-listed-journeys-have-an-address-of-their-own.md):
+
+- `ListedToken` and `ListedAt` on each journey, as in [Data](#data), empty for every journey there was, those with a
+  public link among them.
+- `PUT /api/journeys/{id}/public/listed` and `DELETE /api/journeys/{id}/public/listed`, owner only, and `listedAt` in
+  the owner's `publicLink`.
+- `listed` on a journey wherever a signed-in Person sees it.
+- `GET /api/public/journeys`, open to anyone.
+
+What the routes do, for the web app:
+
+- `PUT /api/journeys/{id}/public/listed` puts the journey on the list and answers its public link as
+  `PUT /api/journeys/{id}/public` does, with `listedAt`, when it was listed. It is 200 with the same `listedAt` when it
+  is listed already. It is 409 `publicLinkOff` when the journey has no public link, which is turned on first, by itself,
+  and 409 `journeyArchived` when it is archived. `DELETE` is 204, also when it isn't listed. Both are 403 `ownerOnly` and
+  404 as for the public link, and neither heeds a lock.
+- `publicLink` has `listedAt`, null while the journey isn't listed.
+- `listed`, true or false, is for everyone who may read the journey, not its owner alone: on its view from
+  `GET /api/journeys/{id}`, on each journey of `GET /api/journeys`, in `setup` of `GET /api/journeys/{id}/overview`, and
+  on each of `journeys` and `shared` of `GET /api/me/overview`. It doesn't say where: a journey's address on the list is
+  in the list's own answer. A public link's page has no `listed`.
+- `GET /api/public/journeys?skip=0&take=24` answers `{ total, journeys }`, the latest changed first, `total` counting
+  them all. `take` is at most 24. With nothing listed it is 200 with `total` 0. Each journey is
+  `{ link, name, summary, subject, goal, startedAt, updatedAt, topics, connections, crossLinks }`:
+  - `link` is its address on the list, `{PublicUrl}/p/{token}`, or `/p/{token}` with no `PublicUrl`. The web app's public
+    page opens it as it does any public link. It isn't the public link the owner has.
+  - `summary` is the starting Concept's, empty until that is explored. `subject` and `goal` are null when it has none.
+  - `topics`, `connections` and `crossLinks` count what the public map at `link` shows: its Concepts, the lines from a
+    parent to its child, and the lines across.
+- It has the headers, `ETag` and limit of the other public routes, and is the same whoever asks, in every mode.
+- While the database is held it is 409 `databaseVersionUnsupported`, as the rest of the api.
+
+The web app's side of the Public list, built:
+
+- The list on the sign-in page, after the sign-in: beside it, or below it on a narrow screen. With nothing listed, or
+  when the list can't be had, the page is as it was. **Show more** asks for the next page.
+- The same list alone at `/p`, for anyone, in every mode. There it says when nothing is listed, or why it can't be had.
+- A journey opened from the list leads back to `/p`. The list adds `#list` to the address, and the page takes it out
+  again and keeps it in the browser's history, so an address copied from there is only the journey's.
+- The switch in Share…, under the public link while that is on, with what listing shows and to whom.
+- "On the Public list" on the journey's card or row in the library, under the masthead on the map, on its overview, and
+  on a Person's own.
+- Turning the public link off, and Archive journey, say that they take a listed journey off the list.
+
 The public page reuses the map with nothing that writes, and loads outside the sign-in and database checks, whose
 routes need a sign-in. The link is shown and copied whole: with no sign-in the server gives only the path, and the web
 app puts its own address before it. Turning the link on isn't asked about, as it can be turned off; turning it off is.
@@ -341,7 +385,7 @@ Sources (a Zotero library, code in folders on the server), and the admin's power
 
 | Who | What they could try | What stops them |
 | --- | --- | --- |
-| Anyone on the internet | Reach the api, guess links, flood the sign-in form with email requests | Every api route needs a signed-in Person, except sign-in, invites and public links. Links are 256 bits of randomness. Email requests are limited per address, per client and per day |
+| Anyone on the internet | Reach the api, guess links, flood the sign-in form with email requests | Every api route needs a signed-in Person, except sign-in, invites, public links and the Public list, which names only the journeys their owners put on it. Links are 256 bits of randomness. Email requests are limited per address, per client and per day |
 | A reader the admin invited | Read others' private journeys, use the admin's Zotero or folders, change settings, spend without limit | Every journey query checks access, and answers 404 when there is none. Personal Sources and admin routes check the role. The per-Person writing limit |
 | Someone who gets a link later, from a forwarded email or old chat | Sign in as someone else | Links work once and run out: sign-in in 15 minutes, invites in 7 days by default. Used, revoked and expired links stay refused |
 | A mail scanner that opens links | Use up a link before its person does | Opening a link changes nothing. The page asks the person to press a button, which posts the token |
@@ -445,13 +489,15 @@ There is always at least one admin who isn't removed: the server refuses a chang
   it isn't locked. `LockedById` has a foreign key to People, and removing a Person empties it.
 - `PublicToken`: empty, or the public link's token, unique, stored as it is so the owner can copy the link again.
   `PublicSince`.
+- `ListedToken`, unique, and `ListedAt`: the token of its address on the Public list, and when it was put there. Empty
+  while it isn't listed, and always when `PublicToken` is empty or it is archived.
 - `Concept.ReaderId`: the Person who made it, beside the `Reader` name that is kept and exported. "Yours" is a Concept
   whose `ReaderId` is the one reading, or with no `ReaderId`, whose `Reader` name is theirs or empty, as now.
 - Where reading stopped, and Visits, become each Person's: `Visit` gets a `PersonId`, and `LastReadConceptId` moves to a
   `JourneyReadings` table of journey, Person and Concept. A Replay shows the Visits of the Person watching it.
 - `ModelCall.PersonId`: who asked. Kept, as the call is, when the Person is removed.
 
-**Journey files** don't carry the owner, sharing or public link. An imported journey belongs to whoever imports it,
+**Journey files** don't carry the owner, sharing, public link or listing. An imported journey belongs to whoever imports it,
 private, and keeps its `Reader` names with no `ReaderId`.
 
 ## Tokens
@@ -466,6 +512,7 @@ stores its SHA-256 and looks it up by that; a hash of a random token needs no sa
 | Sign-in, emailed | `{PublicUrl}/sign-in#{token}` | 15 minutes | Once. A newer one for the same Person makes older unused ones stop working |
 | Sign-in, copied by an admin | `{PublicUrl}/sign-in#{token}` | 24 hours | Once |
 | Public | `{PublicUrl}/p/{token}` | Until the owner turns it off | Any number of times |
+| On the Public list | `{PublicUrl}/p/{token}` | Until the journey is off the list | Any number of times |
 
 - **In the fragment.** The token comes after `#`, which browsers never send, so it stays out of the server's logs,
   Cloudflare's logs and `Referer`. The page reads it and posts it. The public link is the exception: it is in the path,
@@ -594,7 +641,7 @@ The server works out, for each journey and Person, one of `Owner`, `Edit`, `Read
 | Lock it for editing, or unlock their own lock | Yes | Yes | No | No | No |
 | Unlock anyone's lock | Yes | No | No | No | No |
 | Costs of the journey | Yes | No | No | No | No |
-| Share, turn the public link on or off | Yes | No | No | No | No |
+| Share, turn the public link on or off, put it on the Public list or take it off | Yes | No | No | No | No |
 | Delete, merge two Concepts | Yes | No | No | No | No |
 
 While another Person holds a journey's lock, the rows above that change what it holds, and deleting or merging Concepts,
@@ -643,7 +690,8 @@ What each Person, and everyone together, may spend in a day can be capped too, i
 - **Web app.** `/p/{token}` is a page of the web app, which reads the token from the address. In Links mode the web app's
   files are open to all anyway. In Access mode, Cloudflare must let the public paths through: a second Access
   application for the same hostname with the paths `/p/*`, `/api/public/*`, `/assets/*` and `/favicon.svg`, and a
-  Bypass policy. The server skips its own Access check for exactly those paths.
+  Bypass policy. The server skips its own Access check for exactly those paths, and for `/p` itself, which Cloudflare lets
+  through only if you add it, for [the Public list](#the-public-list).
   [Deploying](deploying.md#public-links-with-access) gives the steps. The web app's files hold nothing private: they are built from this public repository.
 - **Headers.** The content security policy stays as it is: images only from the hosts the Sources declare. Public
   answers also carry `Referrer-Policy: no-referrer`, so a click or an image never passes the link on,
@@ -657,6 +705,27 @@ What each Person, and everyone together, may spend in a day can be capped too, i
   through a Cloudflare Tunnel or on its own port. Behind Fly's proxy they all come from the proxy's address and share one
   limit, so `fly.toml` sets a higher one.
 - **Owner removed.** A link stops working while its owner is removed, as the journey is then the owner's alone to keep.
+
+### The Public list
+
+An owner can put a journey that has a public link on a list that anyone who visits sees, beside the sign-in.
+
+- **A choice of its own.** A public link stays with those it was sent to. No journey is listed until its owner says so.
+- **An address of its own.** The list never tells the public link. It gives each journey another address, which shows the
+  same. Taking the journey off the list ends that address, and the public link goes on for those who have it. Listed
+  again, it has a new one.
+- **What a visitor sees**: its name, summary, Subject and goal, when it was started and last changed, and how many
+  topics, Connections and Cross-links its public map shows. Not whose it is, what it cost, or that it holds more. All but
+  when it was started is on the public link too.
+- **Off the list** when the public link is turned off, or the journey is archived or deleted, or its owner removed.
+  Neither turning the link on again nor bringing the journey back lists it again.
+- **No admin's say.** An admin sees the list as anyone does, but can't take another Person's journey off it, as they
+  can't turn off its public link, other than by removing the Person.
+- **Everyone who may read it is told** that it is listed, in the library, its overview and its map, so that a Person who
+  adds to a journey shared with them knows that every visitor may read it. The link stays the owner's alone.
+- **Agents** can't list a journey, as they can't turn on a public link. They see that one is listed, as the Person does.
+- **With Access**, a visitor who isn't signed in to it never reaches the app's root. The list can be shown at `/p`, once
+  [Cloudflare lets that path through](deploying.md#public-links-with-access).
 
 ## The api
 
@@ -724,12 +793,15 @@ routes below.
 - `PUT /api/journeys/{id}/sharing`, `{ sharing: "read" | "edit" }`, owner only. 409 `cantNarrow` for anything that would
   share less than now.
 - `PUT /api/journeys/{id}/public` turns the public link on and returns it; `DELETE` turns it off.
+- `PUT /api/journeys/{id}/public/listed` puts the journey on the Public list; `DELETE` takes it off. `listed` tells
+  everyone who may read the journey whether it is there.
 - `GET /api/journeys/{id}/export` ignores `personalText=true` for anyone but the owner.
 
 ### Public
 
 | Request | What it does |
 | --- | --- |
+| `GET /api/public/journeys?skip=&take=` | The Public list, a page at a time |
 | `GET /api/public/{token}` | The map, as a journey's view without owner, sharing, Readers or where reading stopped |
 | `GET /api/public/{token}/concepts/{conceptId}/sections` | A Concept's current text, personal Passages without their text |
 

@@ -107,6 +107,7 @@ public static class AgentTools
         var view = View.Of(journey, me.Person, new OwnerView(journey.OwnerId, names.GetValueOrDefault(journey.OwnerId, ""))) with
         {
             Lock = await JourneyLocks.ViewAsync(db, JourneyLocks.Of(journey, time.GetUtcNow().UtcDateTime), ct),
+            Listed = await PublicLinks.Listed(db).AnyAsync(j => j.Id == journeyId, ct),
         };
         return Answer(me.IncludesPersonal ? view : view with { Concepts = [.. view.Concepts.Select(WithoutPersonalItem)] }, JourneyEndpoints.Json);
     }
@@ -207,7 +208,7 @@ public static class AgentTools
 
     [McpServerTool(Name = "export_journey", ReadOnly = true, Idempotent = true)]
     [Description(
-        "A whole journey as one file, in the shape get_schema gives, with its Assets: each Diagram whole, and each image or " +
+        "A whole journey as one file, in the shape get_schema gives, with its Assets: each Diagram and map whole, and each image or " +
         "PDF as a reference whose bytes get_asset gives, which only this server can follow. withFiles puts the bytes in the " +
         "file instead, as the app's export does, to keep, edit or import anywhere: up to 20 MB, so ask for it only to save " +
         "it. One whose file is missing from the server is there by its title, with neither reference nor data, and an import " +

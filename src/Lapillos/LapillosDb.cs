@@ -134,6 +134,9 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             // A public link is found by its token alone.
             journey.Property(j => j.PublicToken).HasMaxLength(Tokens.Length);
             journey.HasIndex(j => j.PublicToken).IsUnique().HasFilter("PublicToken IS NOT NULL");
+            // So is a journey on the Public list, and the list itself is those that have one.
+            journey.Property(j => j.ListedToken).HasMaxLength(Tokens.Length);
+            journey.HasIndex(j => j.ListedToken).IsUnique().HasFilter("ListedToken IS NOT NULL");
             // Whoever holds the lock: removing a Person lets their locks go.
             journey.HasOne<Person>().WithMany().HasForeignKey(j => j.LockedById).OnDelete(DeleteBehavior.Restrict);
             journey.Ignore(j => j.Root);
@@ -197,6 +200,7 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             loose.Property(l => l.Reader).HasMaxLength(Readers.MaxName);
             // People are never deleted, only removed, so what they named stays theirs.
             loose.HasOne<Person>().WithMany().HasForeignKey(l => l.PersonId).OnDelete(DeleteBehavior.Restrict);
+            loose.HasOne<ChatEntry>().WithMany().HasForeignKey(l => l.FromReplyId).OnDelete(DeleteBehavior.SetNull);
         });
         model.Entity<Bridge>(bridge =>
         {
@@ -365,6 +369,8 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             chat.HasOne<Person>().WithMany().HasForeignKey(c => c.PersonId).OnDelete(DeleteBehavior.Restrict);
             chat.HasIndex(c => new { c.ConceptId, c.PersonId }).IsUnique();
             chat.HasIndex(c => new { c.JourneyId, c.PersonId });
+            // SQLite takes no two empty values to be the same, so the one about the whole journey needs an index of its own.
+            chat.HasIndex(c => new { c.JourneyId, c.PersonId }, "IX_Chats_WholeJourney").IsUnique().HasFilter("ConceptId IS NULL");
             chat.HasMany(c => c.Messages).WithOne().HasForeignKey("ChatId").OnDelete(DeleteBehavior.Cascade);
         });
         model.Entity<ChatEntry>(entry =>
@@ -407,6 +413,9 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             asset.Ignore(a => a.Content);
             asset.Ignore(a => a.Referenced);
             asset.Property(a => a.Text).HasMaxLength(AssetLimits.MaxDiagramText);
+            asset.Ignore(a => a.Map);
+            asset.Property(a => a.MapPlace).HasMaxLength(MapDefinition.MaxPlace);
+            asset.Property(a => a.MapGooglePlaceId).HasMaxLength(MapDefinition.MaxGooglePlaceId);
             // An extracted Asset stays when the Section or the Concept it was copied from goes, and says what they were.
             asset.HasOne(a => a.FromSection).WithMany().HasForeignKey(a => a.FromSectionId).OnDelete(DeleteBehavior.SetNull);
             asset.HasOne(a => a.FromConcept).WithMany().HasForeignKey(a => a.FromConceptId).OnDelete(DeleteBehavior.SetNull);

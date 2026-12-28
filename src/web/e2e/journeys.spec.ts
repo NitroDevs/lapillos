@@ -705,7 +705,7 @@ test("a journey is exported as one JSON file, with its text and the passages it 
   const file = JSON.parse(await readFile(await download.path(), "utf8"));
   expect(file).toMatchObject({
     format: "lapillos-journey",
-    version: 37,
+    version: 40,
     journey: {
       id: journeyId,
       name: root,
@@ -838,6 +838,52 @@ test.describe("on a tablet", () => {
       page.locator("button.pebble", { hasText: "Ready to read" }),
     ).toHaveCount(2);
     await expectReading(page, root);
+  });
+});
+
+test.describe("on a phone", () => {
+  test.use({
+    viewport: { width: 375, height: 760 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  test("what can be done with selected words fits, and a place is saved by a tap", async ({
+    page,
+  }) => {
+    await startJourney(page, `Caldera ${unique()}`);
+    await card(page)
+      .locator(".text > section p")
+      .first()
+      .evaluate((p) => {
+        const text = p.firstChild!;
+        const range = document.createRange();
+        range.setStart(text, text.textContent!.indexOf("explained"));
+        range.setEnd(text, text.textContent!.indexOf("scripted model") + 14);
+        getSelection()!.removeAllRanges();
+        getSelection()!.addRange(range);
+      });
+    const words = "explained here by the scripted model";
+    const explore = card(page).getByRole("button", {
+      name: `Explore “${words}” as its own topic`,
+    });
+    const save = card(page).getByRole("button", {
+      name: `Save “${words}” as a place`,
+    });
+    for (const button of [
+      explore,
+      card(page).getByRole("button", { name: "For later", exact: true }),
+      save,
+    ])
+      await expect(button).toBeInViewport({ ratio: 1 });
+    // Enough of it to tap, and to see what it is.
+    expect((await explore.boundingBox())!.width).toBeGreaterThan(100);
+    expect((await save.boundingBox())!.width).toBeGreaterThanOrEqual(44);
+    await page.screenshot({ path: test.info().outputPath("phone-words.png") });
+    await save.tap();
+    await expect(
+      page.getByLabel("Place, coordinates or Google Maps link"),
+    ).toHaveValue(words);
   });
 });
 

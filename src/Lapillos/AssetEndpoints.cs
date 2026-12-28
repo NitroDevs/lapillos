@@ -65,7 +65,7 @@ public static class AssetEndpoints
                 : Results.NotFound())
             .RequireJourney(JourneyAccess.Read);
 
-        // The Asset's file, as the server found it to be.
+        // The Asset's file, as the server found it to be. A Map has none.
         journeys.MapGet("{id:guid}/assets/{assetId:guid}/file", async (
             Guid id, Guid assetId, LapillosDb db, AssetStore store, HttpContext http, CancellationToken ct) =>
             await db.Assets.AsNoTracking().SingleOrDefaultAsync(a => a.Id == assetId && a.JourneyId == id, ct) is { } asset
@@ -102,9 +102,33 @@ public static class AssetEndpoints
             .RequireJourney(JourneyAccess.Edit)
             .WithMetadata(new RequestSizeLimitAttribute(AssetLimits.MaxDiagramRequestBytes));
 
+        // What a map would be kept as, and the link that would open it, for the reader to see and try first. It keeps nothing,
+        // and asks Google nothing.
+        app.MapPost("/api/maps", (System.Text.Json.JsonElement body) =>
+        {
+            var given = MapIn(body, out _);
+            return given.Map is { } map
+                ? Results.Json(new MapView(map, GoogleMaps.UrlOf(map), map.DefaultTitle()), JourneyEndpoints.Json)
+                : SignIn.Problem(StatusCodes.Status400BadRequest, given.Code, given.Message);
+        }).WithMetadata(new RequestSizeLimitAttribute(AssetLimits.MaxMapRequestBytes));
+
+        // Keeps a place, a point or an area to open in Google Maps, from its definition or a pasted link. It starts personal.
+        journeys.MapPost("{id:guid}/assets/maps", AddMapAsync)
+            .RequireJourney(JourneyAccess.Edit)
+            .WithMetadata(new RequestSizeLimitAttribute(AssetLimits.MaxMapRequestBytes));
+
         // Keeps a Diagram from a reply in the Person's own Chat at a Concept as an Asset linked with that Concept: 201 with a
         // new one, 200 with the one it became before. Nothing else said in the Chat goes with it.
-        journeys.MapPost("{id:guid}/concepts/{conceptId}/chat/diagram", KeepFromChatAsync)
+        journeys.MapPost("{id:guid}/concepts/{conceptId}/chat/diagram", (
+            Guid id, string conceptId, ChatDiagramRequest? request, JourneyWriter writer, CurrentPerson me, CancellationToken ct) =>
+            KeepFromChatAsync(id, JourneyEndpoints.IdOf(conceptId), request, writer, me, ct))
+            .RequireJourney(JourneyAccess.Edit)
+            .WithMetadata(new RequestSizeLimitAttribute(AssetLimits.MaxDiagramRequestBytes));
+
+        // The same from their Chat about the whole journey, linked with its Start.
+        journeys.MapPost("{id:guid}/chat/diagram", (
+            Guid id, ChatDiagramRequest? request, JourneyWriter writer, CurrentPerson me, CancellationToken ct) =>
+            KeepFromChatAsync(id, null, request, writer, me, ct))
             .RequireJourney(JourneyAccess.Edit)
             .WithMetadata(new RequestSizeLimitAttribute(AssetLimits.MaxDiagramRequestBytes));
 
@@ -260,8 +284,56 @@ public static class AssetEndpoints
             SignIn.Problem(StatusCodes.Status404NotFound, AssetCodes.SectionNotFound, "There is no such Section in this journey."));
     }
 
+    /// <summary>
+    /// The map in a request's body, read by hand so that a zoom of 12.5, or words for a number, gets an answer the reader can
+    /// be shown.
+    /// </summary>
+    private static GivenMap MapIn(System.Text.Json.JsonElement body, out MapRequest? request)
+    {
+        try
+        {
+            request = System.Text.Json.JsonSerializer.Deserialize<MapRequest>(body, JourneyEndpoints.Json);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            request = null;
+            return new(null, AssetCodes.MapInvalid,
+                $"This map can't be read. Its latitude and longitude are numbers, and its zoom a whole number from 0 to {MapDefinition.MaxZoom}.");
+        }
+
+        return GivenMap.Of(request?.Map, request?.Link);
+    }
+
+    private static async Task<IResult> AddMapAsync(
+        Guid id, System.Text.Json.JsonElement body, JourneyWriter writer, CurrentPerson me, CancellationToken ct)
+    {
+        var given = MapIn(body, out var request);
+        if (given.Map is not { } map)
+        {
+            return SignIn.Problem(StatusCodes.Status400BadRequest, given.Code, given.Message);
+        }
+
+        // Left blank, as a form sends it, it is named for its place.
+        if (!TitleOf(string.IsNullOrWhiteSpace(request!.Title) ? null : request.Title, out string? title))
+        {
+            return TitleInvalid();
+        }
+
+        var concepts = (request.Concepts ?? []).Select(c => JourneyEndpoints.IdOf(c ?? "")).ToList();
+        if (concepts.Contains(0))
+        {
+            return Refused(AssetChange.ConceptNotFound);
+        }
+
+        var result = await writer.AddMapAsync(id, me.Id, new(map, title ?? map.DefaultTitle(), concepts, me.ReaderName), ct);
+        return result is { Change: AssetChange.Done, Asset: { } asset }
+            ? Results.Json(JourneyAssetView.Of(asset, JourneyAssetView.UrlOf(id, asset.Id)), JourneyEndpoints.Json,
+                statusCode: StatusCodes.Status201Created)
+            : Refused(result.Change);
+    }
+
     private static async Task<IResult> KeepFromChatAsync(
-        Guid id, string conceptId, ChatDiagramRequest? request, JourneyWriter writer, CurrentPerson me, CancellationToken ct)
+        Guid id, int? conceptId, ChatDiagramRequest? request, JourneyWriter writer, CurrentPerson me, CancellationToken ct)
     {
         if (request is not { Entry: ['m', .. var number], At: { } at and >= 0, Text: { Length: > 0 and <= AssetLimits.MaxDiagramText } text }
             || !int.TryParse(number, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int entry))
@@ -276,12 +348,12 @@ public static class AssetEndpoints
         }
 
         return Answer(id, await writer.KeepChatDiagramAsync(
-                id, me.Id, me.ReaderName, JourneyEndpoints.IdOf(conceptId), entry, at, text, title, ct),
+                id, me.Id, me.ReaderName, conceptId, entry, at, text, title, ct),
             "The reply has no completed Mermaid Diagram there with that text. Open the Chat again and choose the Diagram again.",
             SignIn.Problem(StatusCodes.Status404NotFound, AssetCodes.ReplyNotFound, "That reply isn't in your Chat here now."));
     }
 
-    /// <summary>The title a Diagram is given, or none when nothing was sent. False when what was sent won't do.</summary>
+    /// <summary>The title a Diagram or a Map is given, or none when nothing was sent. False when what was sent won't do.</summary>
     private static bool TitleOf(string? sent, out string? title)
     {
         title = string.IsNullOrWhiteSpace(sent) ? null : AssetTitles.From(sent, null);
@@ -308,6 +380,18 @@ public static class AssetEndpoints
 
     /// <summary>Whether the reader's new writing keeps its Inline Diagrams as Assets as it is written.</summary>
     public record AutomaticExtractionView(bool Enabled);
+
+    /// <summary>What a map would be kept as.</summary>
+    /// <param name="MapUrl">The link that opens it.</param>
+    /// <param name="Title">What it would be called if nobody named it.</param>
+    public record MapView(MapDefinition Map, string MapUrl, string Title);
+
+    /// <summary>A map to keep as an Asset, or only to read first: its definition or a pasted link, one of the two.</summary>
+    /// <param name="Map">What it is, as the reader typed or changed it.</param>
+    /// <param name="Link">A Google Maps link, as pasted.</param>
+    /// <param name="Title">What to call it, one line. Named for its place or coordinates when left out.</param>
+    /// <param name="Concepts">The Concepts it supports, such as c12.</param>
+    public record MapRequest(MapDefinition? Map = null, string? Link = null, string? Title = null, string?[]? Concepts = null);
 
     /// <summary>Which Inline Diagram to keep as an Asset.</summary>
     /// <param name="SectionId">The Section's id, as the journey's view gives it.</param>
@@ -368,9 +452,9 @@ public static class AssetEndpoints
     private static IResult File(HttpContext http, AssetStore store, JourneyAsset asset, string caching)
     {
         // A Diagram is its Mermaid text, sent as text: the web app draws it through the preview.
-        Stream? file = asset.Text is { } text
-            ? new MemoryStream(System.Text.Encoding.UTF8.GetBytes(text))
-            : store.Open(asset.JourneyId, asset.Id);
+        Stream? file = asset.Text is { } text ? new MemoryStream(System.Text.Encoding.UTF8.GetBytes(text))
+            : asset.Kind.HasFile() ? store.Open(asset.JourneyId, asset.Id)
+            : null;
         if (file is null)
         {
             return Results.NotFound();

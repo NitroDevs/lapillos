@@ -59,6 +59,8 @@ browser can't read, such as an iPhone's HEIC in some browsers, is refused: save 
   an answer or anything else you added, opens a Concept about it, and leads back to that one from then on.
 - Select words in the text to explore them as a Concept of their own. Ctrl-click explores them while you keep reading.
   The words stay marked and lead to that Concept. Stones that were your idea, not the AI's, say "Yours".
+- Select the name of a place in the text and choose **Save place**, a pin on a touch screen, to keep it with the Concept
+  as a [place](#map-assets).
 - Wheel over the text scrolls it. Wheel over the ground zooms, and dragging pans.
 - Return to a journey in the same browser and it opens as you left it. If you closed the text, the map
   centers on the last Concept you pointed to. Otherwise you resume reading.
@@ -84,7 +86,7 @@ browser can't read, such as an iPhone's HEIC in some browsers, is refused: save 
 - Chat, beside Tell me more and More topics, opens a conversation about the open Concept on the right of the map,
   which only you see. See [Chatting about a Concept](#chatting-about-a-concept).
 - On a phone the open Concept fills the screen, with its Related Topics listed below the text. Map shows the stones
-  around it. The button at the end of the toolbar opens the rest of it: Replay, Build a bridge, Cross-links, Age and
+  around it. The button at the end of the toolbar opens the rest of it: Replay, Chat, Build a bridge, Cross-links, Age and
   Compact. It closes with each choice, shows the map if the choice changes it, and has a dot while Age or Compact is on.
 
 ### A Concept's card
@@ -169,7 +171,7 @@ On the map, **Journey**, beside Menu, holds what acts on the whole journey:
 
 - **Journey overview** and **Costs of this journey**. See [Costs and limits](costs-and-limits.md#knowing-what-it-costs).
 - **Assets (n)**, while the journey has any, opens them all in the open Concept's card.
-- **Share…**, for the owner, shares it with everyone, and turns its public link on or off. See
+- **Share…**, for the owner, shares it with everyone, turns its public link on or off, and puts it on the Public list. See
   [Sharing journeys](#sharing-journeys).
 - **Set goal…**, or Change goal…, for the owner. See [A journey's goal](#a-journeys-goal).
 - **Archive journey**, or Bring back, for the owner. See [Archiving a journey](#archiving-a-journey).
@@ -203,7 +205,8 @@ It answers:
   `sections` it wrote, most first), `writers` (`app`, `people` with `id`, `name` and `topics`, and `agents` with
   `name`, `topics` and `sections`), and `began`: `way` (`home`, `chat`, `topic`, `agent` or `import`), `from` for a
   home start (`name`, `picture` or `item`), `item` (`sourceId`, `key`, `name`), `link` for a Chat or topic start,
-  `agent`, `importedAt`, `exportedAt` and `knowsWhereItCameFrom`.
+  `agent`, `importedAt`, `exportedAt` and `knowsWhereItCameFrom`. `listed` is true while the journey is on the
+  [Public list](sign-in-and-sharing.md#the-public-list).
 - `facts`: `lastReadAt`, `daysReadOn`, `explored`, `onMap`, `deepest` (`topic` and `depth`), `mostRelated` (`topic` and
   `count`), `crossLinks`, `bridges`, `journeysStarted`, `words` (of the current text, without citations), `passages`,
   `highlights`, `questions`, `chats`, `mostRead` (`topic` and `count` of Visits) and `readLongestAgo` (`topic` and
@@ -275,9 +278,10 @@ It answers:
 - `journeys`: the Person's own, archived included, newest first, each with `id`, `name` (its Start's), `subject`
   (`null` for none yet), `startedAt`, `began` (`home`, `chat`, `topic`, `agent` or `import`), `sources` in order,
   `archivedAt`, `sharing` (`private`, `read` or `edit`), `explored` and `onMap` topics, `lastReadAt` (the Person's own
-  Visits, `null` when never), `cost` (everyone's requests in it) and `yourCost` (the Person's own).
+  Visits, `null` when never), `cost` (everyone's requests in it), `yourCost` (the Person's own) and `listed`, true while
+  it is on the [Public list](sign-in-and-sharing.md#the-public-list).
 - `shared`: others' journeys, most lately read first, each with `id`, `name`, `owner` (`{id, name}`), `lastReadAt`
-  (`null` when the Person only asked) and `yourCost`.
+  (`null` when the Person only asked), `yourCost` and `listed`.
 - `spending`, the Person's own requests everywhere: `total`; `thisMonth` (since the 1st, in UTC, as on the Costs page);
   `months`, the past 12 in the time zone, oldest first, each `{month, cost}`, months with nothing included; `kinds` and
   `models` as on the Costs pages; `deletedJourneys`, requests in journeys since deleted or that the Person may no
@@ -342,7 +346,9 @@ each Section that cites anything.
   the sentence. The server checks that those words are in the passage. A citation with none goes, and the passage goes from
   the list of Sources if nothing else cites it. The words of the text stay as they are.
 - **When:** in the background, usually within seconds of the text. You can read, ask and go on meanwhile. An open map shows
-  the text without the number the next time it looks for changes, every 8 seconds.
+  the text without the number the next time it looks for changes, every 8 seconds. A citation's note that is open closes if
+  its number has gone, and otherwise stays. If the picture goes too, it folds away. The numbers of later Sections may
+  go down, as they count on through the Concept.
 - **When it can't be done**, because the provider fails, a daily cap is reached or the server restarts, the text keeps every
   citation it was written with.
 
@@ -384,13 +390,13 @@ In the web app, below the picture of a Concept's first text:
 ## Assets
 
 An Asset is material kept with a journey that can support any number of its Concepts ([ADR
-0024](adr/0024-diagrams-and-journey-assets.md)). An Asset can be a [Diagram](#diagram-assets) or an image or PDF supplied by a reader or an agent
+0024](adr/0024-diagrams-and-journey-assets.md)). An Asset can be a [Diagram](#diagram-assets), a [map](#map-assets), or an image or PDF supplied by a reader or an agent
 through the [MCP server](mcp-server.md). Images can be JPEG, PNG, GIF or WebP up to 5 MB. Unlike a Section's picture, which
 stays on Wikimedia, its file is kept on the server, beside the database, as in
 [Where the journeys are kept](hosting-at-home.md#where-the-journeys-are-kept), and is never sent to the AI. The words of a PDF
 are, only when a question is [asked of it](#citing-a-pdf).
 
-The **Assets** tab of a Concept's card holds its images, PDFs and Diagrams, and counts them. On the map, its stone
+The **Assets** tab of a Concept's card holds its images, PDFs, Diagrams and places, and counts them. On the map, its stone
 carries a small picture mark with the same number. **Whole journey** also shows Assets linked to other
 Concepts and those with no links left. **Assets**, with their number, in the journey's menu goes straight there. Choose
 an Asset to see its title, who supplied it when known and which Concepts it supports. Open the image itself to see it at
@@ -486,6 +492,66 @@ Concepts, shows on a public link only once the owner makes it public, and goes i
 It is answered with `kind` `Document`, `mediaType` `application/pdf`, `width` and `height` 0, and its `size` in bytes,
 and its file is sent as a PDF, inline.
 
+### Map Assets
+
+A reader or an agent can keep a place, a point or an area with a journey as a Map Asset, which opens in Google Maps (issue
+203, [ADR 0033](adr/0033-a-place-is-kept-and-its-link-is-built.md)). It needs no key and no setup. The app calls one a
+**Place**, as its map is the one of Concepts.
+
+- **In the app.** **Add a place**, in the **Assets** tab, takes a place, coordinates or a Google Maps link. It then shows what
+  it read, each part of which can be changed, and a title. **Try it in Google Maps** opens it before it is saved; after a
+  change, **Check the changes** makes that link again. **Save** links it with the current Concept. Choose it later for
+  **Open in Google Maps**, which opens a new tab.
+- **From the text.** Select up to 100 characters in a Concept's text, and **Save place** beside **Explore** opens that form
+  with them filled in, to add the town or country. No Model Call is made. **Cancel** there goes back to the text.
+- **What is kept** is the place, never a link: `place`, a name or address as Google Maps is searched for it, or
+  `latitude` and `longitude`, or both, with `zoom` (0 to 21) and `googlePlaceId`, Google's id for one exact place, when
+  they are known. All of it is kept, even what the link doesn't use, so that a map can be drawn in the app later with no
+  change to what is stored.
+- **The link** is built by the server for each answer, as `mapUrl`: a search for the place, by its id too when there is
+  one; a pin at coordinates alone; or a view of an area, for coordinates with a zoom and neither a place nor its id. Nothing is asked of
+  Google until the reader opens it.
+- **A name shared by several places** may open another one: give its town or country too.
+- **Pasting a Google Maps link** gives the same. It is read, not opened: a link to a place, a search, a point or an area, by
+  Google's own rules for links, or copied from the browser's address bar, whose layout Google doesn't promise, so it is read as
+  far as it can be. From a place's own page, the point kept is where the place is, or else the middle of the view. A
+  satellite view has no zoom to keep. Anything else in the link is dropped.
+- **What is refused**, whole and saying what to do instead: a shortened link (`maps.app.goo.gl`, as Google's Share gives), as it
+  doesn't say where it leads and the server doesn't ask Google; directions, Street View and photos, maps made in My Maps,
+  and saved lists.
+- **Like any Asset** it starts personal, links with any number of Concepts, and shows on a public link only once the owner
+  makes it public. That gives away the exact place, which may be someone's home. It counts among the 50 Assets a journey
+  keeps, and takes almost none of the 12 MB.
+- **Exports** carry it whole, as `map`, with `data` null, and an import takes it on any server, by the same rules as one
+  given here. The link isn't in the file.
+
+| Request | What it does |
+| --- | --- |
+| `POST /api/maps` | `{ "link": "https://www.google.com/maps/…" }` or `{ "map": { "place": "…" } }`. Keeps nothing: answers `map`, as it would be kept, `mapUrl` to try, and the `title` it would have. For the app to show before it is saved. `400` as below. |
+| `POST /api/journeys/{id}/assets/maps` | `{ "map": { "place": "Mount Etna, Sicily" }, "title": "…", "concepts": ["c12"] }`, or `link` in place of `map`; `title` and `concepts` optional. `201` with the Asset, named for its place or coordinates when untitled. `400` `mapInvalid` (neither a place nor coordinates, something out of range, or both `map` and `link`), `mapLinkInvalid` (not Google Maps, or nothing in it to keep), `mapLinkShortened`, `mapLinkNotSupported` or `assetTitleInvalid`, `404` `conceptNotFound`, `409` `assetsFull`. Each has a `message` for the reader. Needs a journey the Person may add to. |
+
+It is answered as any Asset is, with `kind` `Map`, `width` and `height` 0, and no `url`, as it has no file:
+
+```json
+{
+  "id": "0193f6c2-…",
+  "kind": "Map",
+  "origin": "Upload",
+  "title": "Mount Etna, Sicily",
+  "mediaType": "application/vnd.lapillos.map+json",
+  "width": 0,
+  "height": 0,
+  "size": 85,
+  "visibility": "personal",
+  "addedAt": "2026-12-27T21:00:00Z",
+  "reader": "Ada",
+  "agent": null,
+  "concepts": [{ "id": "c1", "name": "Lava" }],
+  "map": { "place": "Mount Etna, Sicily", "latitude": 37.7510042, "longitude": 14.9934349, "zoom": 12 },
+  "mapUrl": "https://www.google.com/maps/search/?api=1&query=Mount%20Etna%2C%20Sicily"
+}
+```
+
 ### Citing a PDF
 
 A question at a Concept can be answered from up to three of the journey's PDFs, chosen for that question (issue 60, [ADR
@@ -520,7 +586,7 @@ page.
 | Request | What it does |
 | --- | --- |
 | `POST /api/journeys/{id}/concepts/{conceptId}/question` | Takes `documents`, the PDFs' Asset ids, beside `question`. Refused, with `code` and a `message` for the reader, before anything is written: `400` `documentsTooMany`, `404` `documentNotFound`, `422` `documentNoText` or `documentUnreadable`, `503` `documentBusy` |
-| `POST /api/journeys/{id}/concepts/{conceptId}/ownTopic`, `…/highlight` and `…/chat/topic` | Refused with `409` `documentPersonal` and a `message` for anyone but the owner, at a personal answer from a PDF or a Chat told of one |
+| `POST /api/journeys/{id}/concepts/{conceptId}/ownTopic`, `…/highlight` and `…/chat/topic`, `/api/journeys/{id}/chat/topic` and `…/chat/suggestion`, and `/api/journeys/{id}/loose-topics` with a reply's `entry` | Refused with `409` `documentPersonal` and a `message` for anyone but the owner, at a personal answer from a PDF or a Chat told of one |
 | `GET /api/journeys/{id}/assets/{assetId}/text` | Whether a PDF can be cited: `{ citable, pages, pagesRead }`, with `code` and `message` as above when it can't. `pagesRead` is fewer than `pages` for a very long one. The first time takes a second or two. For anyone who may change the journey |
 
 A Passage from a PDF has `sourceId` `documents`, the PDF's title, `heading` such as "Page 3", and its `assetId` and `page`,
@@ -789,7 +855,7 @@ may chat, including on a journey shared only to read; a public link can't.
 
 | Request | What it does |
 | --- | --- |
-| `GET /api/journeys/{id}/concepts/{conceptId}/chat` | The Person's own Chat there: `drawOnSources` and `messages`, oldest first, each with `id`, `speaker` (`reader` or `model`), `text`, `at` and, for a reply, `model` and, when it was written from Sources, the `passages` it cites. A reader's message has the `pages` it gave, by address. Empty before anything is said |
+| `GET /api/journeys/{id}/concepts/{conceptId}/chat` | The Person's own Chat there: `drawOnSources`, `replying`, true while a reply is being written, and `messages`, oldest first, each with `id`, `speaker` (`reader` or `model`), `text`, `at` and, for a reply, `model` and, when it was written from Sources, the `passages` it cites. A reader's message has the `pages` it gave, by address. Empty before anything is said |
 | `POST .../chat` with `{message}` | Says something, at most 2,000 characters, and streams the reply as NDJSON: `text` chunks, then `replied` with both messages as kept, then `done`, or `error`. `409` while a reply is being written in this Chat, or before the Concept is explored |
 | `PUT .../chat/sources` with `{on}` | Turns drawing on Sources on or off for the Person's own Chat there. `204` |
 | `POST .../chat/topic` with `{entry, words}` | Makes `words`, at most 1,000 characters, selected in the reply `entry`, a topic on the map. `200` with `topic`, the Concept, and `under`, `{id, name}` of the one it went under; `404` for no such reply of the Person's own; `502` with `message` when the AI fails or names nothing new. Needs edit access |
@@ -815,6 +881,40 @@ In the web app:
 - **Delete journey** says "2 other people have Chats in it, which go too." when they do.
 - **Costs** can show Chat replies and Topics named from a Chat apart, from the journey's `kinds`: see
   [Knowing what it costs](costs-and-limits.md#knowing-what-it-costs).
+
+### Chatting about the whole journey
+
+**Chat** in the map's toolbar opens the same panel for a conversation about the whole journey: what it covers, how its
+parts relate, what it leaves out, and where to go next. **This topic** and **Whole journey**, at the panel's top, switch
+between the two. Each Person has one Chat about each journey, as private as the others, and what is said above holds for it
+too, except:
+
+- **What the model is given:** an outline of the map, up to about 24,000 characters: each explored topic's name and
+  summary, the Cross-links, and the names of the topics that wait. When a message names explored topics, their text comes
+  too, for up to four, up to about 8,000 characters each, without their personal Sections. When the journey is too large
+  for that, a note below the reply says how many topics were left out or cut short, which one whose Cross-links didn't all
+  fit is too.
+- **Topics in a reply are links.** The first mention of each topic on the map leads to it: one explored opens, and one that
+  waits, its line broken, is shown on the map. Nothing is explored, and nothing is paid. The Chat stays open, except on a
+  phone, where it covers the map.
+- **Suggested topics:** a reply may suggest up to three, each with a reason and the explored topic it would go under. With
+  edit access, **Add to map** puts one there, unexplored, with no call to the AI. One that the map has already offers
+  **Show it** instead. Others aren't offered any.
+- **What is made from it goes with the Start:** a Diagram saved as an Asset, and a journey started from its words. A page
+  can be given and read, but not added to a topic from here.
+- **What it costs** is in the journey's total, and at no topic of its own.
+- **When it goes:** with the journey, when its Person is removed, or when they clear it.
+
+Its requests are those above, at `/api/journeys/{id}/chat` in place of `/api/journeys/{id}/concepts/{conceptId}/chat`. A
+reply also has `topics`, `{words, id}` for each topic on the map it names, `suggested`, `{name, why, under, onMap}` for each
+it suggests, `under` being `{id, name}` and `onMap` the id of the Concept with that name, if there is one, and `leftOut`.
+There is one more:
+
+| Request | What it does |
+| --- | --- |
+| `POST /api/journeys/{id}/chat/suggestion` with `{entry, name}` | Adds the topic `name`, which the reply `entry` suggests, to the map. `200` with `topic`, `under` and `isNew`, false when the map had it already; `404` for no such reply of the Person's own, or one that doesn't suggest it. Asks no AI. Needs edit access |
+
+[ADR 0032](adr/0032-a-chat-about-the-whole-journey.md) has the reasons.
 
 ## Journeys started from a Chat
 
@@ -976,7 +1076,7 @@ was made.
 
 | Request | What it does |
 | --- | --- |
-| `POST /api/journeys/{id}/loose-topics` | `{ name, why? }` puts a topic in the tray: `201` with it, or `200` with the one of that name already there. `409` with `alreadyOnMap` and `conceptId` when a Concept of that name is explored, `409` with `trayFull` at 50, `400` with `looseTopicInvalid` for a name or reason that isn't one short line. Calls no model. |
+| `POST /api/journeys/{id}/loose-topics` | `{ name, why?, entry? }`, `entry` being the reply in the Person's own Chat it is kept from, puts a topic in the tray: `201` with it, or `200` with the one of that name already there. `409` with `alreadyOnMap` and `conceptId` when a Concept of that name is explored, `409` with `trayFull` at 50, `400` with `looseTopicInvalid` for a name or reason that isn't one short line. Calls no model. |
 | `DELETE /api/journeys/{id}/loose-topics/{looseId}` | Deletes a Loose topic in the tray: `204`. `409` with `looseTopicJoined` once it is on the map, `409` with `bridging` while a Bridge to it is being made, `403` with `ownerOnly` for anyone but its maker and the Owner. |
 | `POST /api/journeys/{id}/loose-topics/{looseId}/bridge` | `{ reach?, from?, replacing? }` asks for a Bridge, from the explored Concept `from`, or from where the model picks. Streams `step` lines (`{ text, spent }`, `spent` being what it has cost so far in US dollars), then `bridged` (`{ bridgeId, concepts, replaced, deleted, returned }`: the new Concepts, from the start to the Loose topic, already saved; with `replaced`, `deleted` holds the ids of every Concept that went with the old Bridge, and `returned` the Loose topics among them back in the tray, both empty when nothing was replaced) or `noBridge` (`{ reason }`) or `capReached` (`{ spent, more }`: it spent its cap with no Bridge, and one more try may spend up to `more`), then `done`, or `error`. With `replacing`, the Bridge that ends on this Loose topic now, Try another: the old one goes only once the new one is saved, and `replaced` names it. `409` with `looseTopicJoined` when it is on the map and nothing is replaced, `409` with `bridging` while one is being made, `409` with `alreadyOnMap` and `conceptId`, `400` with `fromInvalid` for a start that isn't explored, `409` with `bridgeCemented` to replace a cemented Bridge, `403` with `ownerOnly` to replace a Bridge that isn't the reader's to remove. |
 | `POST /api/journeys/{id}/loose-topics/{looseId}/bridge/more` | One more try, after `capReached`, with the same body: the same events, thinking harder, from where the first try got to, under `Bridge:MoreCap`. If it finds no Bridge it answers `noBridge`, never `capReached`. `409` with `noMoreTry` when nothing is kept: the first try didn't reach its cap, the one more try was used, 30 minutes went by, or someone else asked; the other refusals as for the first. |
@@ -1202,6 +1302,15 @@ Share… also has a public link: an address anyone can read the journey at, with
 has no sign-in. It shows the map and each Concept's text, with nothing that writes and nothing of who read it. Text
 cited from your own Sources, such as Zotero, is left out, though the AI's own words may still say what it said. Turn
 off… stops the address working for good; turned on again, the link has a new address.
+
+While the public link is on, Share… can also put the journey on the **Public list**, which anyone who visits this
+Lapillos sees beside the sign-in, or below it on a phone, and on a page of its own at `/p`. It shows the journey's name,
+summary, goal, Subject, dates and how many topics, connections and cross-links it has, never whose it is, and opens it
+at an address of its own. From there **All public journeys** leads back. Nothing is listed until its owner chooses so.
+**Take it off the list** ends that address and leaves the public link working. Turning the link off or archiving the
+journey takes it off too, and undoing either doesn't put it back. While it is listed, everyone who may open the journey
+is told: in the library, under the masthead on the map, and on its overview.
+See [the Public list](sign-in-and-sharing.md#the-public-list).
 
 ![Coffee on its public link: the same card and map, saying "A journey shared by its link, to read", with nothing that writes](screenshots/public.webp)
 

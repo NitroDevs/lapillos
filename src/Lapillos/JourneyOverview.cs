@@ -20,9 +20,10 @@ public partial record JourneyOverview(
 {
     /// <param name="Sources">The journey's Sources, in their order.</param>
     /// <param name="Models">Each model the app wrote Sections with, by the topics and then the Sections it wrote, most first.</param>
+    /// <param name="Listed">Whether it is on the Public list, where anyone who visits sees it.</param>
     public record SetupPart(
         string? Goal, IReadOnlyList<string> Sources, DateTime StartedAt, IReadOnlyList<ModelPart> Models, WritersPart Writers,
-        BeganPart Began);
+        BeganPart Began, bool Listed);
 
     /// <param name="Topics">The topics it wrote at least one Section of now.</param>
     public record ModelPart(string? Provider, string Model, int Topics, int Sections);
@@ -65,7 +66,7 @@ public partial record JourneyOverview(
     /// <param name="Passages">The passages its text now cites.</param>
     /// <param name="Highlights">The Person's own Highlights.</param>
     /// <param name="Questions">The questions the Person asked.</param>
-    /// <param name="Chats">The Person's own Chats, one at a topic.</param>
+    /// <param name="Chats">The Person's own Chats, one at a topic and one about the whole journey.</param>
     /// <param name="MostRead">The topic the Person opened most often, and how often. Empty when they never have.</param>
     /// <param name="ReadLongestAgo">
     /// Of the topics the Person opened, the one they last opened longest ago, and when. Empty when they never have.
@@ -127,7 +128,10 @@ public partial record JourneyOverview(
         LapillosDb db, Guid journeyId, Guid personId, TimeZoneInfo zone, CancellationToken ct = default)
     {
         var journeys = db.Journeys.AsNoTracking().ReadableBy(personId).Where(j => j.Id == journeyId);
-        var journey = await journeys.Select(j => new { j.OwnerId, j.Goal, j.Sources, j.StartedAt, j.Began }).SingleOrDefaultAsync(ct);
+        var onList = PublicLinks.Listed(db);
+        var journey = await journeys
+            .Select(j => new { j.OwnerId, j.Goal, j.Sources, j.StartedAt, j.Began, Listed = onList.Any(l => l.Id == j.Id) })
+            .SingleOrDefaultAsync(ct);
         if (journey is null)
         {
             return null;
@@ -242,7 +246,8 @@ public partial record JourneyOverview(
             await WritersAsync(db, sections.Select(s => (s.ConceptId, s.AgentName)),
                 concepts.Where(c => Concept.IsReaders(c.Origin) && c.ReaderId is not null).Select(c => (c.ReaderId!.Value, c.Reader)), ct),
             BeganFrom(journey.Began, concepts.Find(c => c.ParentId is null) is { } root
-                ? (root.Name, root.AnchorSourceId, root.AnchorKey) : default, links));
+                ? (root.Name, root.AnchorSourceId, root.AnchorKey) : default, links),
+            journey.Listed);
 
         var writtenFrom = new WrittenFromPart(
             [.. sections.SelectMany(s => s.Cites).GroupBy(id => id)

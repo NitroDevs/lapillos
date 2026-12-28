@@ -134,6 +134,7 @@ public static class LapillosApp
         app.MapBridges();
         app.MapAssets();
         app.MapPublicLinks();
+        app.MapPublicList();
         app.MapPasskeys();
         app.MapAgentTokens();
         app.MapLapillosMcp();

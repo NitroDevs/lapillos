@@ -4,6 +4,7 @@ import {
   fetchPersonOverview,
   type PersonOverviewView as View,
 } from "./ai";
+import { addressOf, follow, goTo } from "./address";
 import { PageHead } from "./PageHead";
 import { ByKind, ByModel, Total } from "./Costs";
 import { ReadingDays } from "./Overview";
@@ -85,6 +86,7 @@ function Report({ view }: { view: View }) {
   const read = journeys
     .filter((j) => j.lastReadAt)
     .toSorted((a, b) => Date.parse(b.lastReadAt!) - Date.parse(a.lastReadAt!));
+  const listed = journeys.filter((j) => j.listed);
   const latest = read[0],
     oldest = read.at(-1);
   return (
@@ -185,6 +187,25 @@ function Report({ view }: { view: View }) {
           </div>
         </section>
       )}
+      {listed.length > 0 && (
+        <section>
+          <h2>On the Public list</h2>
+          <p>Any visitor can read these of yours, without signing in.</p>
+          <ul>
+            {listed.map((j) => (
+              <li key={j.id}>
+                <a
+                  className="link"
+                  href={addressOf(j.id)}
+                  onClick={(e) => follow(e, () => goTo(addressOf(j.id)))}
+                >
+                  {j.name}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <JourneyCosts journeys={journeys} />
       {shared.length > 0 && (
         <section>
@@ -200,6 +221,7 @@ function Report({ view }: { view: View }) {
                       {j.lastReadAt
                         ? `Last read ${dateOf(j.lastReadAt)}`
                         : "Not read yet"}
+                      {j.listed && ". On the Public list"}
                     </small>
                   </th>
                   <td>You: {priced(j.yourCost)}</td>

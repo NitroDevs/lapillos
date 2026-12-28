@@ -19,3 +19,7 @@ The AI knows what you are reading and how you got there. If the journey has Sour
 - Ask for a diagram, and for changes until it is right. Then choose **Save as Asset** to keep it with the topic.
 - Paste a link to a page, and the reply draws on it. **Add to topic** keeps that page with the topic.
 - **Keep for a bridge** saves a name, to find a way to it later.
+
+**The whole journey.** **Chat** in the toolbar, or **Whole journey** at the top of the panel, starts a conversation about the whole map instead. Ask what you have missed, how two parts relate, or where to go next. The topics it names lead to their place on the map, and it can suggest new ones. Nothing joins the map until you choose **Add to map**.
+
+**Try it here.** Open **Chat** in the toolbar and ask what to read first.

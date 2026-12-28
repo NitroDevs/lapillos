@@ -69,6 +69,14 @@ public sealed class JourneySharingTests : IAsyncDisposable
         new(HttpMethod.Get, $"/api/journeys/{id}/concepts/{root}/journey", null, JourneyAccess.Read),
         new(HttpMethod.Post, $"/api/journeys/{id}/concepts/{root}/journey", new { name = "Basalt" }, JourneyAccess.Read),
         new(HttpMethod.Delete, $"/api/journeys/{id}/concepts/{root}/chat", null, JourneyAccess.Read),
+        // The same about the whole journey, whose reply is m4.
+        new(HttpMethod.Get, $"/api/journeys/{id}/chat", null, JourneyAccess.Read),
+        new(HttpMethod.Post, $"/api/journeys/{id}/chat", new { message = "What would you suggest?" }, JourneyAccess.Read),
+        new(HttpMethod.Put, $"/api/journeys/{id}/chat/sources", new { on = true }, JourneyAccess.Read),
+        new(HttpMethod.Post, $"/api/journeys/{id}/chat/topic", new { words = "Basalt", entry = "m4" }, JourneyAccess.Edit),
+        new(HttpMethod.Post, $"/api/journeys/{id}/chat/suggestion", new { name = "Magma chamber", entry = "m4" }, JourneyAccess.Edit),
+        new(HttpMethod.Post, $"/api/journeys/{id}/chat/journey", new { words = "Basalt", entry = "m4" }, JourneyAccess.Read),
+        new(HttpMethod.Delete, $"/api/journeys/{id}/chat", null, JourneyAccess.Read),
         new(HttpMethod.Get, $"/api/journeys/{id}/chats", null, JourneyAccess.Owner),
         new(HttpMethod.Get, $"/api/journeys/{id}/costs", null, JourneyAccess.Owner),
         new(HttpMethod.Put, $"/api/journeys/{id}/sharing", new { sharing = "edit" }, JourneyAccess.Owner, Changes: true),
@@ -373,15 +381,17 @@ public sealed class JourneySharingTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.Forbidden, (await refused.DeleteAsync($"/api/admin/people/{beaId}/journeys")).StatusCode);
     }
 
-    [Fact]
-    public async Task Each_Persons_Chat_is_their_own_and_goes_when_they_are_removed()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Each_Persons_Chat_is_their_own_and_goes_when_they_are_removed(bool wholeJourney)
     {
         var app = await StartWithAdminAsync();
         var bea = await AddPersonAsync(app, "Bea", "bea@example.com");
         var (id, root) = await StartJourneyAsync(app.Client, "Lava");
         await ExploreAsync(app.Client, id, root);
         await ShareAsync(app.Client, id, "read");
-        string chat = $"/api/journeys/{id}/concepts/{root}/chat";
+        string chat = wholeJourney ? $"/api/journeys/{id}/chat" : $"/api/journeys/{id}/concepts/{root}/chat";
         string others = $"/api/journeys/{id}/chats";
         Assert.Equal(0, (await GetJsonAsync(app.Client, others)).GetProperty("others").GetInt32());
 

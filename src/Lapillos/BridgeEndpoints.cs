@@ -5,7 +5,8 @@ namespace Lapillos;
 
 /// <param name="Name">The topic, as the reader names it: one line of at most <see cref="MapLimits.Name"/> characters.</param>
 /// <param name="Why">Why they want it, if they say: one line of at most <see cref="MapLimits.Why"/> characters.</param>
-public record LooseTopicRequest(string? Name, string? Why);
+/// <param name="Entry">The reply in their own Chat it is kept from, such as <c>m12</c>, if it is.</param>
+public record LooseTopicRequest(string? Name, string? Why, string? Entry = null);
 
 /// <param name="Reach">How far the Bridge may reach: <c>close</c>, <c>middling</c> (the default) or <c>far</c>.</param>
 /// <param name="From">The explored Concept to start from, such as <c>c12</c>. The model picks when it is left out.</param>
@@ -87,13 +88,20 @@ public static class BridgeEndpoints
                     $"Name the topic in one line of at most {MapLimits.Name} characters, and say why in at most {MapLimits.Why}, with no web address.");
             }
 
-            var added = await writer.AddLooseTopicAsync(id, me.Id, name, why, me.ReaderName);
-            return added switch
+            try
             {
-                { Refused: null, Made: true } => Results.Json(added.Loose, JourneyEndpoints.Json, statusCode: StatusCodes.Status201Created),
-                { Refused: null } => Results.Json(added.Loose, JourneyEndpoints.Json),
-                _ => Refused(added.Refused.Value, added.ConceptId, name),
-            };
+                var added = await writer.AddLooseTopicAsync(id, me.Id, name, why, me.ReaderName, ChatEndpoints.EntryOf(request.Entry));
+                return added switch
+                {
+                    { Refused: null, Made: true } => Results.Json(added.Loose, JourneyEndpoints.Json, statusCode: StatusCodes.Status201Created),
+                    { Refused: null } => Results.Json(added.Loose, JourneyEndpoints.Json),
+                    _ => Refused(added.Refused.Value, added.ConceptId, name),
+                };
+            }
+            catch (PersonalAnswerException)
+            {
+                return SignIn.Problem(StatusCodes.Status409Conflict, DocumentCodes.Personal, DocumentCodes.PersonalMessage);
+            }
         }).RequireJourney(JourneyAccess.Edit);
 
         // Takes a Loose topic out of the tray, for good. Its maker's, or the Owner's.

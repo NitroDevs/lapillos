@@ -41,17 +41,19 @@ public record PersonOverview(
     /// <param name="LastReadAt">When the Person last opened a topic in it. Empty when they never have.</param>
     /// <param name="Cost">What it has cost in all, every Person's requests in it, as on the journey's Costs.</param>
     /// <param name="YourCost">The Person's own requests in it.</param>
+    /// <param name="Listed">Whether it is on the Public list, where anyone who visits sees it.</param>
     public record JourneyPart(
         Guid Id, string Name, Subject? Subject, DateTime StartedAt,
         [property: JsonConverter(typeof(CamelCaseEnum<StartWay>))] StartWay Began, IReadOnlyList<string> Sources,
         DateTime? ArchivedAt, [property: JsonConverter(typeof(CamelCaseEnum<Sharing>))] Sharing Sharing, int Explored, int OnMap,
-        DateTime? LastReadAt, CostView Cost, CostView YourCost);
+        DateTime? LastReadAt, CostView Cost, CostView YourCost, bool Listed);
 
     /// <summary>Another Person's journey, with only what the asking Person did in it.</summary>
     /// <param name="Name">The name of its Start.</param>
     /// <param name="LastReadAt">When the Person last opened a topic in it. Empty when they only asked.</param>
     /// <param name="YourCost">The Person's own requests in it, never the journey's whole cost.</param>
-    public record SharedPart(Guid Id, string Name, OwnerView Owner, DateTime? LastReadAt, CostView YourCost);
+    /// <param name="Listed">Whether it is on the Public list, where anyone who visits sees it.</param>
+    public record SharedPart(Guid Id, string Name, OwnerView Owner, DateTime? LastReadAt, CostView YourCost, bool Listed);
 
     /// <summary>The Person's own requests, everywhere, as on the Costs page.</summary>
     /// <param name="Total">Equals <c>total</c> of <c>GET /api/me/costs</c>.</param>
@@ -88,6 +90,7 @@ public record PersonOverview(
     private static async Task<PersonOverview> ReadAsync(
         LapillosDb db, Guid personId, TimeZoneInfo zone, DateTime now, CancellationToken ct)
     {
+        var onList = PublicLinks.Listed(db);
         var own = await db.Journeys.AsNoTracking().Where(j => j.OwnerId == personId)
             .OrderByDescending(j => j.StartedAt).ThenBy(j => j.Id)
             .Select(j => new
@@ -103,6 +106,7 @@ public record PersonOverview(
                 Explored = j.Concepts.Count(c => c.ExploredAt != null),
                 OnMap = j.Concepts.Count,
                 LastReadAt = j.Visits.Where(v => v.PersonId == personId).Max(v => (DateTime?)v.At),
+                Listed = onList.Any(l => l.Id == j.Id),
             })
             .ToListAsync(ct);
         var shared = await db.Journeys.AsNoTracking()
@@ -115,6 +119,7 @@ public record PersonOverview(
                 j.Concepts.First(c => c.Parent == null).Name,
                 j.OwnerId,
                 LastReadAt = j.Visits.Where(v => v.PersonId == personId).Max(v => (DateTime?)v.At),
+                Listed = onList.Any(l => l.Id == j.Id),
             })
             .ToListAsync(ct);
         var owners = await JourneyAccessRules.NamesAsync(db, shared.Select(s => s.OwnerId), ct);
@@ -134,11 +139,11 @@ public record PersonOverview(
         List<JourneyPart> journeys = [.. own.Select(j => new JourneyPart(
             j.Id, j.Name, j.Subject, j.StartedAt, j.Began.Way, j.Sources, j.ArchivedAt, j.Sharing, j.Explored, j.OnMap,
             j.LastReadAt, costs.ByJourney.GetValueOrDefault(j.Id) ?? CostView.None,
-            costs.Yours.GetValueOrDefault(j.Id) ?? CostView.None))];
+            costs.Yours.GetValueOrDefault(j.Id) ?? CostView.None, j.Listed))];
         List<SharedPart> theirs = [.. shared
             .Select(s => new SharedPart(
                 s.Id, s.Name, new(s.OwnerId, owners.GetValueOrDefault(s.OwnerId, "")), s.LastReadAt,
-                costs.Yours.GetValueOrDefault(s.Id) ?? CostView.None))
+                costs.Yours.GetValueOrDefault(s.Id) ?? CostView.None, s.Listed))
             .OrderByDescending(s => s.LastReadAt).ThenBy(s => s.Name, StringComparer.CurrentCulture).ThenBy(s => s.Id)];
 
         return new(

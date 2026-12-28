@@ -372,7 +372,7 @@ public sealed class BridgeBetweenTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_public_link_shows_a_Bridge_between_two_Concepts_once_it_is_cemented()
+    public async Task A_public_link_shows_a_Bridge_between_two_Concepts_once_it_is_cemented_and_the_Public_list_counts_it_then()
     {
         var app = await StartWithAdminAsync();
         var (id, obsidian, pumice) = await TwoExploredAsync(app.Client);
@@ -392,6 +392,9 @@ public sealed class BridgeBetweenTests : IAsyncDisposable
         Assert.Empty(before.GetProperty("crossLinks").EnumerateArray());
         // Nor can its text be read by its id.
         Assert.Empty((await GetJsonAsync(anyone, $"/api/public/{token}/concepts/{agents}/sections")).EnumerateArray());
+        // Nor do the Public list's counts tell of it.
+        await GetJsonAsync(app.Client, $"/api/journeys/{id}/public/listed", method: HttpMethod.Put);
+        Assert.Equal((3, 2, 0), await CountsAsync());
 
         await ExploreAsync(app.Client, id, stones[0]);
         var after = await GetJsonAsync(anyone, $"/api/public/{token}");
@@ -401,6 +404,15 @@ public sealed class BridgeBetweenTests : IAsyncDisposable
         Assert.Equal((stones[^1], pumice), (closing.GetProperty("from").GetString(), closing.GetProperty("to").GetString()));
         // Cemented, the agent's topic shows, with its text.
         Assert.NotEmpty((await GetJsonAsync(anyone, $"/api/public/{token}/concepts/{agents}/sections")).EnumerateArray());
+        // The three explored before, the three stones and the agent's topic.
+        Assert.Equal(7, after.GetProperty("concepts").GetArrayLength());
+        Assert.Equal((7, 6, 1), await CountsAsync());
+
+        async Task<(int Topics, int Connections, int CrossLinks)> CountsAsync()
+        {
+            var entry = Assert.Single((await GetJsonAsync(anyone, "/api/public/journeys")).GetProperty("journeys").EnumerateArray());
+            return (entry.GetProperty("topics").GetInt32(), entry.GetProperty("connections").GetInt32(), entry.GetProperty("crossLinks").GetInt32());
+        }
     }
 
     [Fact]

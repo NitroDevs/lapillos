@@ -360,8 +360,8 @@ public partial class JourneyWriter(
     }
 
     /// <summary>Turns the journey's public link on, or keeps the one it has.</summary>
-    /// <returns>The link's token and when it was turned on, or null when the Person doesn't own such a journey.</returns>
-    public async Task<(string Token, DateTime Since)?> TurnPublicLinkOnAsync(Guid journeyId, Guid ownerId)
+    /// <returns>The link as it now is, or null when the Person doesn't own such a journey.</returns>
+    public async Task<PublicLink?> TurnPublicLinkOnAsync(Guid journeyId, Guid ownerId)
     {
         await changing.WaitAsync();
         try
@@ -377,7 +377,7 @@ public partial class JourneyWriter(
             {
                 await db.SaveChangesAsync();
             }
-            return (journey.PublicToken!, journey.PublicSince!.Value);
+            return PublicLink.Of(journey);
         }
         finally
         {
@@ -400,6 +400,66 @@ public partial class JourneyWriter(
             }
 
             journey.TurnPublicLinkOff();
+            await db.SaveChangesAsync();
+            return true;
+        }
+        finally
+        {
+            changing.Release();
+        }
+    }
+
+    public enum Listing { NotFound, NoPublicLink, Archived, Done }
+
+    /// <summary>Puts the journey on the Public list, if it has a public link and isn't archived, or keeps it there.</summary>
+    /// <returns>How it went, and the public link with when it was listed, once it is.</returns>
+    public async Task<(Listing Result, PublicLink? Link)> PutOnPublicListAsync(Guid journeyId, Guid ownerId)
+    {
+        await changing.WaitAsync();
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            if (await db.Journeys.Allowing(ownerId, JourneyAccess.Owner).SingleOrDefaultAsync(j => j.Id == journeyId) is not { } journey)
+            {
+                return (Listing.NotFound, null);
+            }
+
+            if (journey.PublicToken is null)
+            {
+                return (Listing.NoPublicLink, null);
+            }
+
+            if (journey.ArchivedAt is not null)
+            {
+                return (Listing.Archived, null);
+            }
+
+            journey.PutOnPublicList(Tokens.New(), DateTime.UtcNow);
+            await db.SaveChangesAsync();
+            return (Listing.Done, PublicLink.Of(journey));
+        }
+        finally
+        {
+            changing.Release();
+        }
+    }
+
+    /// <summary>Takes the journey off the Public list, if it is on it.</summary>
+    /// <returns>False when the Person doesn't own such a journey.</returns>
+    public async Task<bool> TakeOffPublicListAsync(Guid journeyId, Guid ownerId)
+    {
+        await changing.WaitAsync();
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            if (await db.Journeys.Allowing(ownerId, JourneyAccess.Owner).SingleOrDefaultAsync(j => j.Id == journeyId) is not { } journey)
+            {
+                return false;
+            }
+
+            journey.TakeOffPublicList();
             await db.SaveChangesAsync();
             return true;
         }
@@ -457,6 +517,33 @@ public partial class JourneyWriter(
             }
         });
         return topic is null ? null : View.Of(topic);
+    }
+
+    /// <summary>
+    /// Puts a topic from the Person's Chat about the whole journey on the map, under an explored Concept, or leads to the one
+    /// the map has by that name, waiting ones included, and then changes nothing. Null when that Concept is gone, or not
+    /// explored.
+    /// </summary>
+    /// <param name="reader">Who chatted, named on the topic if it is new.</param>
+    public async Task<ChatTopicView?> AddSuggestedTopicAsync(
+        Guid journeyId, Guid personId, int underId, RelatedTopic named, string? reader)
+    {
+        ChatTopicView? made = null;
+        Concept? topic = null;
+        KnowledgeJourney? map = null;
+        await ChangeAsync(journeyId, personId, underId, (journey, under) =>
+        {
+            if (journey.FindAnyOnMap(named.Name) is { } there)
+            {
+                made = ChatTopicView.Of(there, journey, isNew: false);
+            }
+            else if (under.Status != ExplorationStatus.Unexplored)
+            {
+                (map, topic) = (journey, journey.MakeTopic(under, named, DateTime.UtcNow, reader, personId));
+            }
+        });
+        // A new one has its id only once it is saved.
+        return topic is null ? made : ChatTopicView.Of(topic, map!, isNew: true);
     }
 
     /// <param name="question">What the reader asks, for <see cref="RequestKind.Question"/>.</param>

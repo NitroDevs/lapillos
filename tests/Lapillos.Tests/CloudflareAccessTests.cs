@@ -89,6 +89,9 @@ public sealed class CloudflareAccessTests : IAsyncDisposable
         Assert.Equal("noindex", page.Headers.GetValues("X-Robots-Tag").Single());
         Assert.Equal("no-referrer", page.Headers.GetValues("Referrer-Policy").Single());
         Assert.Equal(HttpStatusCode.OK, (await GetAsync(app, "/favicon.svg", token: null)).StatusCode);
+        // So is the Public list, and the page that shows it, as nobody signed out of Access reaches the root.
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync(app, "/api/public/journeys", token: null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync(app, "/p", token: null)).StatusCode);
 
         // Nothing else is: not the rest of the api, the app's own pages, or a path that only starts like a public one.
         await AssertSignInAgainAsync(await GetAsync(app, "/api/journeys", token: null));

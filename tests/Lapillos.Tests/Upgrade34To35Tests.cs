@@ -38,6 +38,7 @@ public sealed class Upgrade34To35Tests : IDisposable
     public async Task A_version_35_database_reads_a_Diagram_from_a_Chat()
     {
         TestDatabases.Build(35, path);
+        await DatabaseUpgrades.BuiltIn.RunAsync(path, 35, _ => { }, default);
 
         await using var db = Open();
         var diagram = await db.Assets.SingleAsync(a => a.Origin == AssetOrigin.Chat);

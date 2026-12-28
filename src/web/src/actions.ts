@@ -21,6 +21,8 @@ export interface CardPanel {
   savedId?: string;
   /** Opens on the whole journey’s Assets, not only this Concept’s. */
   whole?: boolean;
+  /** Words from the text, to add a place of. */
+  place?: string;
   /** A new number each time something outside the card opens it, so that Assets starts again where it was asked to. */
   opened?: number;
 }
@@ -38,6 +40,8 @@ export interface StoneActions {
   /** The tab the open card is on, when not Read. */
   panel: CardPanel | null;
   showPanel: (conceptId: string, tab: CardTab) => void;
+  /** Opens Assets on adding a place, filled in with words from the text. */
+  addPlace: (conceptId: string, words: string) => void;
   /** The journey is written from Sources, so a Concept without any may still gain some. */
   usesSources: boolean;
   /** The card is as tall as the window. Missing on a small screen, where it is already. */
