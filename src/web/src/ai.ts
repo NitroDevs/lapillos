@@ -1476,7 +1476,7 @@ export interface JourneyPlan {
     crossLinks: number;
     inventory: string[];
     concepts: { name: string; parent: string; why: string }[];
-    gaps: string[];
+    notes: string[];
   };
   preview: {
     depth: number;

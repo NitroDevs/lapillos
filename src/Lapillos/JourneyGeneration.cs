@@ -13,8 +13,7 @@ public static class JourneyGeneration
     {
         if (input.Request is null || input.Map is null || input.Sources is null || input.Sources.Any(string.IsNullOrWhiteSpace)
             || JourneyPlans.Normalize(input.Request) is not { } request
-            || JourneyPlans.Check(request, input.Map) is not { Missing.Length: 0, Conflicts.Length: 0 }
-            || input.Map.Gaps.Length != 0)
+            || JourneyPlans.Check(request, input.Map) is not { Missing.Length: 0, Conflicts.Length: 0 })
         {
             return Results.BadRequest(new { message = "Resolve missing coverage and limit conflicts before writing." });
         }

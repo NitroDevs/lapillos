@@ -8,7 +8,7 @@ public record PlanRequest(string Concept, string Goal, string Approach = "Automa
 
 public record PlannedConcept(string Name, string Parent, string Why);
 public record ProposedMap(string Approach, string Grouping, string Reason, string Detail, int CrossLinks,
-    string[] Inventory, PlannedConcept[] Concepts, string[] Gaps);
+    string[] Inventory, PlannedConcept[] Concepts, string[] Notes);
 
 /// <summary>A proposal has no journey id. Only the Model Call survives leaving the preview.</summary>
 public static class JourneyPlans
@@ -19,7 +19,8 @@ public static class JourneyPlans
         Respect the requested grouping independently of the approach. Explain the grouping and trade-offs in reason.
         List the intended coverage in inventory using exact Concept names, in chronological order for a Sequence.
         For a Collection enumerate the entire requested set even if it cannot fit. For Overview choose representative
-        areas. Report uncertainties, omissions and alternatives in gaps. Never claim external verification.
+        areas. Include required items omitted from the tree in inventory so missing coverage is detected.
+        Reserve notes for optional alternatives, trade-offs and uncertainties. Never claim external verification.
         Return concepts in parent-before-child order, OMIT the starting Concept. Refer to parents by exact name.
         Use unique names (60 characters), and a short question for why (80 characters). Use one line each.
         Limits are ceilings. Count the start at depth zero and include it and meaningful groups in maxConcepts.
@@ -29,7 +30,7 @@ public static class JourneyPlans
 
     private const string Schema = """
         {"type":"object","additionalProperties":false,
-        "required":["approach","grouping","reason","detail","crossLinks","inventory","concepts","gaps"],
+        "required":["approach","grouping","reason","detail","crossLinks","inventory","concepts","notes"],
         "properties":{
           "approach":{"type":"string","enum":["Collection","Sequence","Overview"]},
           "grouping":{"type":"string"},"reason":{"type":"string"},"detail":{"type":"string"},
@@ -37,7 +38,7 @@ public static class JourneyPlans
           "concepts":{"type":"array","items":{"type":"object","additionalProperties":false,
             "required":["name","parent","why"],"properties":{
               "name":{"type":"string"},"parent":{"type":"string"},"why":{"type":"string"}}}},
-          "gaps":{"type":"array","items":{"type":"string"}}}}
+          "notes":{"type":"array","items":{"type":"string"}}}}
         """;
 
     public static PlanRequest? Normalize(PlanRequest request)
@@ -100,8 +101,8 @@ public static class JourneyPlans
     {
         if (map.Approach is not ("Collection" or "Sequence" or "Overview")
             || (request.Approach != "Automatic" && request.Approach != map.Approach)
-            || map.Inventory is not { Length: > 0 } || map.Concepts is null || map.Gaps is null
-            || map.Gaps.Any(string.IsNullOrWhiteSpace) || string.IsNullOrWhiteSpace(map.Grouping)
+            || map.Inventory is not { Length: > 0 } || map.Concepts is null || map.Notes is null
+            || map.Notes.Any(string.IsNullOrWhiteSpace) || string.IsNullOrWhiteSpace(map.Grouping)
             || string.IsNullOrWhiteSpace(map.Reason) || string.IsNullOrWhiteSpace(map.Detail) || map.CrossLinks < 0)
         {
             return null;
@@ -169,7 +170,7 @@ public static class JourneyPlans
             request.Grouping ?? "By question", "Separate where it came from and how it is used.",
             "Explain each idea with one worked example.", Math.Min(1, request.MaxCrossLinks), names,
             [new(names[0], request.Concept, "Where did it begin?"), new(names[1], request.Concept, "How is it used?"),
-             new(names[2], names[1], "What does it look like in practice?")], []);
+             new(names[2], names[1], "What does it look like in practice?")], ["A timeline would emphasize different events."]);
         return JsonSerializer.Serialize(map, JsonSerializerOptions.Web);
     }
 }

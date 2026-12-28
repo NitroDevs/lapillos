@@ -60,7 +60,6 @@ public class JourneyPlanTests
         foreach (var plan in new[] {
             new ApprovedJourney(Request, Map, []),
             new ApprovedJourney(Request with { MaxDepth = 1 }, complete, []),
-            new ApprovedJourney(Request, complete with { Gaps = ["Missing alternatives"] }, []),
             new ApprovedJourney(Request, complete, ["unknown-source"]) })
         {
             var result = await app.Client.PostAsJsonAsync("/api/journeys/planned", plan);
@@ -77,7 +76,8 @@ public class JourneyPlanTests
         var plan = new ApprovedJourney(Request with { Concept = "elements" }, Map with
         {
             Concepts = [new("Alkali metals", "elements", "Which metals?"), Map.Concepts[1]],
-            Inventory = ["Lithium"]
+            Inventory = ["Lithium"],
+            Notes = ["Other groupings are possible."]
         }, [WikipediaSource.Id]);
         var response = await app.Client.PostAsJsonAsync("/api/journeys/planned", plan);
         response.EnsureSuccessStatusCode();

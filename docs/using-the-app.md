@@ -1032,19 +1032,20 @@ In the web app:
 
 ## Preview a journey plan
 
-Enter a starting Concept and a Goal on the start page. Choose **Plan a journey…** to try a grouping
+Enter a starting Concept and a Goal on the start page. Choose **Plan a journey** to try a grouping
 or let the model suggest one. **Preview plan** makes a Model Call subject to the writing limits and
 Daily cap. Each new preview may cost money. The amount shown is for that planning call alone.
 
 The start counts as one Concept at depth zero. **Children** limits the number of direct Connections
-from each parent. Cross-links have a separate limit. Check the proposed coverage, gaps and conflicts
-before adjusting the settings. Planning uses the model alone. It can miss items in its own inventory
-and does not consult the Sources selected for writing. Closing the preview discards it and leaves
-the starting Concept and Goal in place. Explore still starts an ordinary journey.
+from each parent. Cross-links have a separate limit. Review the topic tree and open the explanations for
+grouping, writing suggestions and limitations. Planning uses the model alone and can miss items in
+its own inventory. **Edit settings** returns to the same form. Changing Sources affects writing only.
+**Return to preview** reopens the plan without another call while the planning inputs stay the same.
+Leaving planning mode or reloading discards the preview.
 
 ### Write an approved plan
 
-Once there are no reported gaps or limit conflicts, choose a Section length and review the selected Sources.
+Once there are no missing inventory items or limit conflicts, choose a Section length and review the selected Sources.
 The estimate uses the planning model's prices and approximate token counts, shown under **How this is estimated**.
 An unknown price is shown as unknown. **Create and write journey** saves the whole tree first, then asks the
 current model to write one Concept at a time using the selected Sources. The model can suggest Cross-links
