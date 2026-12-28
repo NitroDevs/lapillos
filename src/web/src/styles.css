@@ -6158,6 +6158,11 @@ i.key-line.tree-cross {
   justify-content: space-between;
   gap: 8px;
 }
+.place-point {
+  display: grid;
+  grid-template-columns: 1fr 1fr minmax(0, 0.6fr);
+  gap: 8px;
+}
 .asset-upload small,
 .asset-credit {
   color: var(--ink-soft);
@@ -6249,7 +6254,9 @@ i.key-line.tree-cross {
 }
 .asset-grid .asset-tile {
   display: grid;
-  place-items: center;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
   aspect-ratio: 4/3;
   margin-bottom: 8px;
   border-radius: var(--round-m);
@@ -6257,6 +6264,10 @@ i.key-line.tree-cross {
   color: var(--ink-soft);
   font: 600 1rem var(--serif);
   transition: background var(--fast);
+}
+.asset-tile .icon {
+  width: 28px;
+  height: 28px;
 }
 .asset-mermaid {
   overflow: auto;

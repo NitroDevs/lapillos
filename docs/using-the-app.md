@@ -386,7 +386,7 @@ stays on Wikimedia, its file is kept on the server, beside the database, as in
 [Where the journeys are kept](hosting-at-home.md#where-the-journeys-are-kept), and is never sent to the AI. The words of a PDF
 are, only when a question is [asked of it](#citing-a-pdf).
 
-The **Assets** tab of a Concept's card holds its images, PDFs and Diagrams, and counts them. On the map, its stone
+The **Assets** tab of a Concept's card holds its images, PDFs, Diagrams and places, and counts them. On the map, its stone
 carries a small picture mark with the same number. **Whole journey** also shows Assets linked to other
 Concepts and those with no links left. **Assets**, with their number, in the journey's menu goes straight there. Choose
 an Asset to see its title, who supplied it when known and which Concepts it supports. Open the image itself to see it at
@@ -485,9 +485,13 @@ and its file is sent as a PDF, inline.
 ### Map Assets
 
 A reader or an agent can keep a place, a point or an area with a journey as a Map Asset, which opens in Google Maps (issue
-203, [ADR 0033](adr/0033-a-place-is-kept-and-its-link-is-built.md)). It needs no key and no setup. The server has this; the
-app's own way to add and show one is still to come.
+203, [ADR 0033](adr/0033-a-place-is-kept-and-its-link-is-built.md)). It needs no key and no setup. The app calls one a
+**Place**, as its map is the one of Concepts.
 
+- **In the app.** **Add a place**, in the **Assets** tab, takes a place, coordinates or a Google Maps link. It then shows what
+  it read, each part of which can be changed, and a title. **Try it in Google Maps** opens it before it is saved; after a
+  change, **Check the changes** makes that link again. **Save** links it with the current Concept. Choose it later for
+  **Open in Google Maps**, which opens a new tab.
 - **What is kept** is the place, never a link: `place`, a name or address as Google Maps is searched for it, or
   `latitude` and `longitude`, or both, with `zoom` (0 to 21) and `googlePlaceId`, Google's id for one exact place, when
   they are known. All of it is kept, even what the link doesn't use, so that a map can be drawn in the app later with no
