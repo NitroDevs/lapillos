@@ -134,6 +134,9 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             // A public link is found by its token alone.
             journey.Property(j => j.PublicToken).HasMaxLength(Tokens.Length);
             journey.HasIndex(j => j.PublicToken).IsUnique().HasFilter("PublicToken IS NOT NULL");
+            // So is a journey on the Public list, and the list itself is those that have one.
+            journey.Property(j => j.ListedToken).HasMaxLength(Tokens.Length);
+            journey.HasIndex(j => j.ListedToken).IsUnique().HasFilter("ListedToken IS NOT NULL");
             // Whoever holds the lock: removing a Person lets their locks go.
             journey.HasOne<Person>().WithMany().HasForeignKey(j => j.LockedById).OnDelete(DeleteBehavior.Restrict);
             journey.Ignore(j => j.Root);

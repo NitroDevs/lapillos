@@ -147,6 +147,12 @@ text, leave personal text out. Text from a personal Source is personal whatever 
 An address that shows a journey's public text to anyone, read-only, with no sign-in and no AI. The Owner turns it on
 and off; turning it on again makes a new address. Text from personal Sources is left out.
 
+**Public list**:
+The journeys that anyone who visits can see and open, each put there by its Owner. Only one with a Public link can be
+Listed. A Listed journey has an address of its own on the list, which shows what its Public link shows and ends when it
+is taken off.
+_Avoid_: Catalogue, gallery, directory
+
 **Person**:
 Someone who can use the app, an admin or a reader, with a name and, to sign in, an email address. With no sign-in
 there is one, the owner. See docs/sign-in-and-sharing.md.

@@ -128,9 +128,9 @@ Reading, with any token:
 
 | Tool | Arguments | What it gives |
 | --- | --- | --- |
-| `list_journeys` | `whose` (`mine` or `shared`), `subject`, `archived`, `skip`, `take` | The Library, latest first |
+| `list_journeys` | `whose` (`mine` or `shared`), `subject`, `archived`, `skip`, `take` | The Library, latest first. `listed` says whether a journey is on the [Public list](sign-in-and-sharing.md#the-public-list) |
 | `search` | `query`, `subject` | Concepts across the journeys the Person may read. A `query` longer than 500 characters is refused with 400 `queryInvalid` |
-| `get_journey` | `journeyId` | The map: Concepts, Connections, Cross-links, Bridges (with `toId` and `why` for one between two Concepts) and the lock, without text |
+| `get_journey` | `journeyId` | The map: Concepts, Connections, Cross-links, Bridges (with `toId` and `why` for one between two Concepts), the lock, and whether it is `listed`, without text |
 | `read_concept` | `journeyId`, `conceptId`, `version` | A Concept's text, current or an earlier Version, with Section ids, writers and visibility |
 | `reading_now` | `journeyId`, `since` | Where the Person reads: their place and their Visits since a time, the last day by default |
 | `export_journey` | `journeyId`, `forRepository`, `withFiles` | The whole journey as a file, with its Assets as [below](#assets-in-an-agents-export). `withFiles` puts each image's and PDF's bytes inside. `forRepository` gives the file to commit as `name.lapillos.json`. A file larger than an import takes (20 MB) is refused with `413` `exportTooLarge`, never cut short |

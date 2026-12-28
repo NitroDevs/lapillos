@@ -189,6 +189,24 @@ public sealed class McpServerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task An_agent_sees_that_a_journey_is_on_the_Public_list_and_not_its_link()
+    {
+        var app = await StartSignedInAsync();
+        string id = (await PostJsonAsync(app.Client, "/api/journeys", new { concept = "Lava" })).GetProperty("id").GetString()!;
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "read"));
+        async Task<(bool Map, bool Library)> ListedAsync() => (
+            Json(await mcp.CallToolAsync("get_journey", Args(new { journeyId = id }))).GetProperty("listed").GetBoolean(),
+            Json(await mcp.CallToolAsync("list_journeys", Args(new { }))).GetProperty("journeys")[0].GetProperty("listed").GetBoolean());
+
+        (await app.Client.PutAsync($"/api/journeys/{id}/public", null)).EnsureSuccessStatusCode();
+        Assert.Equal((false, false), await ListedAsync());
+        (await app.Client.PutAsync($"/api/journeys/{id}/public/listed", null)).EnsureSuccessStatusCode();
+
+        Assert.Equal((true, true), await ListedAsync());
+        Assert.DoesNotContain("/p/", Text(await mcp.CallToolAsync("get_journey", Args(new { journeyId = id }))), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Search_keeps_personal_text_back_unless_the_token_includes_it()
     {
         var setup = await PersonalAsync();

@@ -201,7 +201,8 @@ It answers:
   `sections` it wrote, most first), `writers` (`app`, `people` with `id`, `name` and `topics`, and `agents` with
   `name`, `topics` and `sections`), and `began`: `way` (`home`, `chat`, `topic`, `agent` or `import`), `from` for a
   home start (`name`, `picture` or `item`), `item` (`sourceId`, `key`, `name`), `link` for a Chat or topic start,
-  `agent`, `importedAt`, `exportedAt` and `knowsWhereItCameFrom`.
+  `agent`, `importedAt`, `exportedAt` and `knowsWhereItCameFrom`. `listed` is true while the journey is on the
+  [Public list](sign-in-and-sharing.md#the-public-list).
 - `facts`: `lastReadAt`, `daysReadOn`, `explored`, `onMap`, `deepest` (`topic` and `depth`), `mostRelated` (`topic` and
   `count`), `crossLinks`, `bridges`, `journeysStarted`, `words` (of the current text, without citations), `passages`,
   `highlights`, `questions`, `chats`, `mostRead` (`topic` and `count` of Visits) and `readLongestAgo` (`topic` and
@@ -273,9 +274,10 @@ It answers:
 - `journeys`: the Person's own, archived included, newest first, each with `id`, `name` (its Start's), `subject`
   (`null` for none yet), `startedAt`, `began` (`home`, `chat`, `topic`, `agent` or `import`), `sources` in order,
   `archivedAt`, `sharing` (`private`, `read` or `edit`), `explored` and `onMap` topics, `lastReadAt` (the Person's own
-  Visits, `null` when never), `cost` (everyone's requests in it) and `yourCost` (the Person's own).
+  Visits, `null` when never), `cost` (everyone's requests in it), `yourCost` (the Person's own) and `listed`, true while
+  it is on the [Public list](sign-in-and-sharing.md#the-public-list).
 - `shared`: others' journeys, most lately read first, each with `id`, `name`, `owner` (`{id, name}`), `lastReadAt`
-  (`null` when the Person only asked) and `yourCost`.
+  (`null` when the Person only asked), `yourCost` and `listed`.
 - `spending`, the Person's own requests everywhere: `total`; `thisMonth` (since the 1st, in UTC, as on the Costs page);
   `months`, the past 12 in the time zone, oldest first, each `{month, cost}`, months with nothing included; `kinds` and
   `models` as on the Costs pages; `deletedJourneys`, requests in journeys since deleted or that the Person may no

@@ -48,8 +48,9 @@ public static class DataVersion
     /// about a whole journey, which is at no Concept, with the topics its replies suggested, and which reply in a Chat a
     /// Loose topic was kept from, in the database only. Version 39 keeps Map Assets, a place, a point
     /// or an area each (<see cref="MapDefinition"/>), in both.
+    /// Version 40 keeps which journeys their owners put on the Public list, in the database only.
     /// </summary>
-    public const int Current = 39;
+    public const int Current = 40;
 }
 
 /// <summary>Why the server can't use the database it found.</summary>
