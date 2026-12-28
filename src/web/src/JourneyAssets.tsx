@@ -18,6 +18,7 @@ import {
   type JourneyAsset,
 } from "./ai";
 import { assetImage } from "./picture";
+import { PinIcon } from "./PinIcon";
 
 interface Props {
   concept: AssetUse;
@@ -27,6 +28,9 @@ interface Props {
   savedId?: string;
   /** Opens on the whole journey’s. */
   whole?: boolean;
+  /** Words from the text to open on adding a place of. */
+  place?: string;
+  onBackToText: () => void;
 }
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
@@ -52,7 +56,14 @@ const whyNot = (file: File) =>
       : "Choose a PDF or a JPEG, PNG, GIF or WebP image.";
 
 /** The Assets tab of a Concept’s card: those linked with it, and all of the journey’s. */
-export function JourneyAssets({ concept, showing, savedId, whole }: Props) {
+export function JourneyAssets({
+  concept,
+  showing,
+  savedId,
+  whole,
+  place,
+  onBackToText,
+}: Props) {
   const {
     open,
     journeyId,
@@ -77,7 +88,9 @@ export function JourneyAssets({ concept, showing, savedId, whole }: Props) {
   const [saved, setSaved] = useState(savedId);
   /** The file chosen to be added, once it has been. */
   const [file, setFile] = useState<File>();
-  const [addingPlace, setAddingPlace] = useState(false);
+  const [addingPlace, setAddingPlace] = useState(!!place);
+  /** The words from the text it is filled in with, the first time only. */
+  const [words, setWords] = useState(place);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [deleting, setDeleting] = useState<AssetUse[]>();
@@ -119,6 +132,7 @@ export function JourneyAssets({ concept, showing, savedId, whole }: Props) {
       setSelected(id);
       setFile(undefined);
       setAddingPlace(false);
+      setWords(undefined);
     });
     // What was chosen is gone from the page, and the focus with it. It goes to the heading, and back to the tile.
     const panel = root.current?.closest<HTMLElement>(".text");
@@ -291,9 +305,13 @@ export function JourneyAssets({ concept, showing, savedId, whole }: Props) {
           <AddPlace
             conceptName={concept.name}
             saving={busy}
+            words={words}
             refused={error}
             onTry={() => setError("")}
-            onCancel={() => show()}
+            onCancel={() => {
+              show();
+              if (words) onBackToText();
+            }}
             onSave={(map, title) =>
               void change(async () => {
                 const added = await api.addPlace(map, title, concept.id);
@@ -552,12 +570,7 @@ export function JourneyAssets({ concept, showing, savedId, whole }: Props) {
                       <img loading="lazy" alt="" src={a.url} />
                     ) : (
                       <span className="asset-tile" aria-hidden="true">
-                        {a.kind === "Map" && (
-                          <svg className="icon" viewBox="0 0 16 16">
-                            <path d="M8 14.5C5 11 3.5 8.7 3.5 6.3a4.5 4.5 0 0 1 9 0C12.5 8.7 11 11 8 14.5z" />
-                            <circle cx="8" cy="6.3" r="1.6" />
-                          </svg>
-                        )}
+                        {a.kind === "Map" && <PinIcon />}
                         {KIND[a.kind]}
                       </span>
                     )}

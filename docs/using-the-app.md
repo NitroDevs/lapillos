@@ -55,6 +55,8 @@ browser can't read, such as an iPhone's HEIC in some browsers, is refused: save 
   an answer or anything else you added, opens a Concept about it, and leads back to that one from then on.
 - Select words in the text to explore them as a Concept of their own. Ctrl-click explores them while you keep reading.
   The words stay marked and lead to that Concept. Stones that were your idea, not the AI's, say "Yours".
+- Select the name of a place in the text and choose **Save place**, a pin on a touch screen, to keep it with the Concept
+  as a [place](#map-assets).
 - Wheel over the text scrolls it. Wheel over the ground zooms, and dragging pans.
 - Return to a journey in the same browser and it opens as you left it. If you closed the text, the map
   centers on the last Concept you pointed to. Otherwise you resume reading.
@@ -492,6 +494,8 @@ A reader or an agent can keep a place, a point or an area with a journey as a Ma
   it read, each part of which can be changed, and a title. **Try it in Google Maps** opens it before it is saved; after a
   change, **Check the changes** makes that link again. **Save** links it with the current Concept. Choose it later for
   **Open in Google Maps**, which opens a new tab.
+- **From the text.** Select up to 100 characters in a Concept's text, and **Save place** beside **Explore** opens that form
+  with them filled in, to add the town or country. No Model Call is made. **Cancel** there goes back to the text.
 - **What is kept** is the place, never a link: `place`, a name or address as Google Maps is searched for it, or
   `latitude` and `longitude`, or both, with `zoom` (0 to 21) and `googlePlaceId`, Google's id for one exact place, when
   they are known. All of it is kept, even what the link doesn't use, so that a map can be drawn in the app later with no
