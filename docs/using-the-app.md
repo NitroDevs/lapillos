@@ -342,7 +342,9 @@ each Section that cites anything.
   the sentence. The server checks that those words are in the passage. A citation with none goes, and the passage goes from
   the list of Sources if nothing else cites it. The words of the text stay as they are.
 - **When:** in the background, usually within seconds of the text. You can read, ask and go on meanwhile. An open map shows
-  the text without the number the next time it looks for changes, every 8 seconds.
+  the text without the number the next time it looks for changes, every 8 seconds. A citation's note that is open closes if
+  its number has gone, and otherwise stays. If the picture goes too, it folds away. The numbers of later Sections may
+  go down, as they count on through the Concept.
 - **When it can't be done**, because the provider fails, a daily cap is reached or the server restarts, the text keeps every
   citation it was written with.
 

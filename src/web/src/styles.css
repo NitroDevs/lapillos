@@ -2272,6 +2272,10 @@ span.mark.filled {
   font-size: 13px;
   color: #626b66;
 }
+/* Only there to hold the picture while it goes: the text still flows round a tall one. */
+.folds-away {
+  display: contents;
+}
 /* Keep the credit wide enough to read even under a very narrow portrait. */
 figure.picture {
   --picture-height: min(28vh, 240px);

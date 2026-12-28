@@ -23,8 +23,8 @@ open it, can be misled by one that only shares the sentence's subject.
   bridge. Not a Chat's replies, which send so much with each turn already, nor what an agent writes over MCP.
 - **Nothing waits for it.** The Concept is free, and the stream has ended or goes on, while it runs in the background. An open
   map asks every 8 seconds whether the journey changed, and reads its text again when it has, so a number that fails goes
-  from the page a few seconds after the text. The stream has no event for it: the web app takes one it doesn't know for
-  another, and a page open from before an update would too.
+  from the page a few seconds after the text. The stream has no event for it: the web app passes over one it doesn't know
+  only since #158, so a page open from before that would take it for another.
 - **Only what was judged goes.** A citation the model gave no answer for stays. When the call fails, is refused, is cut short,
   runs past a minute, can't be read, is stopped by a restart or would come after the day's cap, every citation stays.
 - **A Section is then as if it had never cited the Passage.** The Passage goes, its Source is `NothingSuitable` when none of
