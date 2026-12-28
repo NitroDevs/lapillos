@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { ConceptError, readPlace, type PlaceMap, type PlaceRead } from "./ai";
 
 interface Props {
   /** The Concept it will be linked with. */
   conceptName: string;
   saving: boolean;
+  /** Why it couldn’t be saved, until the reader tries again. */
+  refused: string;
+  onTry: () => void;
   onSave: (map: PlaceMap, title: string) => void;
   onCancel: () => void;
 }
@@ -22,7 +26,14 @@ function given(text: string): { link: string } | { map: PlaceMap } {
 }
 
 /** Adds a Map Asset: a place, or a link to one, is read first, then shown to be changed before it is saved. */
-export function AddPlace({ conceptName, saving, onSave, onCancel }: Props) {
+export function AddPlace({
+  conceptName,
+  saving,
+  refused,
+  onTry,
+  onSave,
+  onCancel,
+}: Props) {
   const [read, setRead] = useState<PlaceRead>();
   /** The title the reader gave it. Without one it is called what the server calls it. */
   const [named, setNamed] = useState("");
@@ -31,21 +42,13 @@ export function AddPlace({ conceptName, saving, onSave, onCancel }: Props) {
   const [reading, setReading] = useState(false);
   const [error, setError] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
+  const link = useRef<HTMLAnchorElement>(null);
   const form = useRef<HTMLFormElement>(null);
-  const checking = !!read;
-  useEffect(() => {
-    if (checking) heading.current?.focus();
-  }, [checking]);
 
   const said = (name: string) => {
     const value = new FormData(form.current!).get(name);
     return typeof value === "string" ? value.trim() : "";
   };
-
-  function ownTitle(was: PlaceRead) {
-    const title = said("title");
-    return title === was.title ? "" : title;
-  }
 
   /** The place as the reader left it, or nothing, having said which number isn't one. */
   function left(was: PlaceRead): PlaceMap | undefined {
@@ -62,42 +65,55 @@ export function AddPlace({ conceptName, saving, onSave, onCancel }: Props) {
     }
     const place = said("place");
     if (place) map.place = place;
-    // Google's id is of the place that was read, not of another.
-    if (place === (was.map.place ?? "") && was.map.googlePlaceId)
+    // Google's id is of the place that was read, not of another: the one named, or else the one at those coordinates.
+    const same = place
+      ? place === was.map.place
+      : !was.map.place &&
+        map.latitude === was.map.latitude &&
+        map.longitude === was.map.longitude;
+    if (same && was.map.googlePlaceId)
       map.googlePlaceId = was.map.googlePlaceId;
     return map;
   }
 
   async function look(what: { link: string } | { map: PlaceMap }) {
-    setReading(true);
+    const from = document.activeElement as HTMLElement | null;
+    // The title follows the place until the reader gives it one.
+    const title = read ? said("title") : "";
+    onTry();
     setError("");
+    setReading(true);
     try {
       const next = await readPlace(what);
-      // The title follows the place until the reader gives it one.
-      if (read) setNamed(ownTitle(read));
-      setRead(next);
-      setChanged(false);
+      flushSync(() => {
+        setNamed(title === read?.title ? "" : title);
+        setRead(next);
+        setChanged(false);
+        setReading(false);
+      });
+      // What had the focus is gone, and without it a key would be for the map.
+      (read ? link : heading).current?.focus();
     } catch (e) {
-      setError(
-        e instanceof ConceptError
-          ? e.message
-          : "Couldn’t read this place. Please try again.",
-      );
-    } finally {
-      setReading(false);
+      flushSync(() => {
+        setError(
+          e instanceof ConceptError
+            ? e.message
+            : "Couldn’t read this place. Please try again.",
+        );
+        setReading(false);
+      });
+      from?.focus();
     }
   }
 
   function checkAgain() {
+    onTry();
+    setError("");
     const map = left(read!);
     if (map) void look({ map });
   }
 
-  const problem = error && (
-    <p className="notice problem" role="alert">
-      {error}
-    </p>
-  );
+  const problem = error || refused;
   return (
     <form
       ref={form}
@@ -109,9 +125,11 @@ export function AddPlace({ conceptName, saving, onSave, onCancel }: Props) {
           void look(given(said("what")));
           return;
         }
+        onTry();
         setError("");
         const map = left(read);
-        if (map) onSave(map, ownTitle(read));
+        // The title as it is shown, as it can't be changed later.
+        if (map) onSave(map, said("title"));
       }}
     >
       <h2 ref={heading} tabIndex={-1}>
@@ -119,8 +137,9 @@ export function AddPlace({ conceptName, saving, onSave, onCancel }: Props) {
       </h2>
       {read ? (
         // Shown again as read, once it has been read again.
-        <div
+        <fieldset
           className="asset-upload"
+          disabled={reading}
           key={JSON.stringify(read)}
           onChange={(e) => {
             if ((e.target as HTMLElement).getAttribute("name") !== "title")
@@ -135,6 +154,7 @@ export function AddPlace({ conceptName, saving, onSave, onCancel }: Props) {
               defaultValue={read.map.place ?? ""}
             />
           </label>
+          <small>Coordinates and zoom are optional beside a place.</small>
           <div className="place-point">
             <label className="field">
               Latitude
@@ -172,7 +192,7 @@ export function AddPlace({ conceptName, saving, onSave, onCancel }: Props) {
                 {reading ? "Checking…" : "Check the changes"}
               </button>
             ) : (
-              <a href={read.mapUrl} target="_blank" rel="noreferrer">
+              <a ref={link} href={read.mapUrl} target="_blank" rel="noreferrer">
                 Try it in Google Maps
               </a>
             )}
@@ -189,9 +209,9 @@ export function AddPlace({ conceptName, saving, onSave, onCancel }: Props) {
               defaultValue={named || read.title}
             />
           </label>
-        </div>
+        </fieldset>
       ) : (
-        <>
+        <fieldset className="asset-upload" disabled={reading}>
           <label className="field">
             Place, coordinates or Google Maps link
             <input name="what" required autoComplete="off" autoFocus />
@@ -200,14 +220,18 @@ export function AddPlace({ conceptName, saving, onSave, onCancel }: Props) {
             Such as “Mount Etna, Sicily”, “37.751, 14.993”, or the address of a
             Google Maps page.
           </small>
-        </>
+        </fieldset>
       )}
-      {problem}
+      {problem && (
+        <p className="notice problem" role="alert">
+          {problem}
+        </p>
+      )}
       <small>
         It starts personal. Nothing is sent to Google until someone opens it.
       </small>
       <div className="asset-actions">
-        <button className="button primary">
+        <button className="button primary" disabled={reading}>
           {!read
             ? reading
               ? "Reading…"

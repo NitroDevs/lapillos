@@ -469,6 +469,7 @@ test("a place is read before it is kept, opens in Google Maps, and shows on the 
     "href",
     /query=Mount%20Etna%2C%20Sicily$/,
   );
+  await expect(check).toBeFocused();
   await expect(title).toHaveValue("Mount Etna, Sicily");
   await panel.getByLabel("Zoom").fill("near");
   await button("Save").click();
@@ -481,6 +482,7 @@ test("a place is read before it is kept, opens in Google Maps, and shows on the 
   await title.fill("The volcano");
   await button("Check the changes").click();
   await expect(check).toBeVisible();
+  await expect(panel.getByRole("alert")).toHaveCount(0);
   await panel.getByLabel("Zoom").fill("11");
   await button("Save").click();
   await expect(panel).toContainText("Saved as an Asset.");
@@ -509,6 +511,17 @@ test("a place is read before it is kept, opens in Google Maps, and shows on the 
   await expect(place).toHaveValue("");
   await expect(title).toHaveValue("37.75, 14.99");
   await button("Cancel").click();
+  // An id with no name is of the place at its coordinates, so it goes with them.
+  await button("Add a place").click();
+  await what.fill(
+    "https://www.google.com/maps/search/?api=1&query=37.75,14.99&query_place_id=ChIJaTe5DMzzFhMRR0XvLkQ0AAA",
+  );
+  await button("Continue").click();
+  await expect(check).toHaveAttribute("href", /query_place_id=/);
+  await panel.getByLabel("Latitude").fill("38.1");
+  await button("Check the changes").click();
+  await expect(check).toHaveAttribute("href", /query=38\.1%2C14\.99$/);
+  await button("Cancel").click();
   await expect(button("This Concept (1)")).toBeVisible();
 
   await page.getByRole("button", { name: "Journey", exact: true }).click();
@@ -517,6 +530,9 @@ test("a place is read before it is kept, opens in Google Maps, and shows on the 
   await share.getByRole("button", { name: "Turn on the public link" }).click();
   const address = await share.getByLabel("The public link").inputValue();
   const visitor = await browser.newPage();
+  visitor.on("request", (r) => {
+    if (/google|goo\.gl/.test(new URL(r.url()).host)) asked.push(r.url());
+  });
   await visitor.goto(address);
   await visitor.getByRole("tab", { name: /^Assets/ }).click();
   await visitor.getByRole("button", { name: /^The volcano/ }).click();

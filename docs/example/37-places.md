@@ -18,6 +18,6 @@ A journey about an eruption, a battle or a building is easier to follow with the
 
 **Links from a phone.** Google's **Share** gives a short link that doesn't say where it leads, so Lapillos can't read it. Open it in a browser and copy the full address, or type the place.
 
-**What Google sees.** Nothing, until someone chooses **Open in Google Maps**. There is no map inside the page.
+**What Google sees.** Nothing, until someone opens the place in Google Maps. There is no map inside the page.
 
 A place starts personal. Making it public shows exactly where it is, so think twice about a home.

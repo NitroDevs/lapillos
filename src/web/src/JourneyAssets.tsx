@@ -291,6 +291,8 @@ export function JourneyAssets({ concept, showing, savedId, whole }: Props) {
           <AddPlace
             conceptName={concept.name}
             saving={busy}
+            refused={error}
+            onTry={() => setError("")}
             onCancel={() => show()}
             onSave={(map, title) =>
               void change(async () => {
@@ -589,7 +591,7 @@ export function JourneyAssets({ concept, showing, savedId, whole }: Props) {
           Saving…
         </p>
       )}
-      {error && (
+      {error && !(addingPlace && canEdit) && (
         <p className="notice problem" role="alert">
           {error}
         </p>
