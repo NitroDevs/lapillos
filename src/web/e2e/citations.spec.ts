@@ -17,13 +17,27 @@ const LONG = Array.from(
     `Paragraph ${i + 1} goes on for a while, so that there is enough to scroll through on any screen, line after line.`,
 ).join("\n\n");
 const BEFORE = `Ash falls first.[1] Then it hardens, [1] in layers.[2]\n\n${LONG}\n\nRead this line.[2]`;
-const AFTER = `Ash falls first. Then it hardens, in layers.[2]\n\n${LONG}\n\nRead this line.[2]`;
+/** Each Passage's citations, with the space before one within a sentence. */
+const GONE = { 1: / ?\[1\]/g, 2: /\[2\]/g };
+
+/** The open note is under the first citation of Passage 2. */
+const expectRightUnder = (page: Page) =>
+  expect
+    .poll(async () => {
+      const at = (await cite(page, 2).boundingBox())!;
+      const below = (await note(page).boundingBox())!;
+      return Math.round(below.y - at.y - at.height);
+    })
+    .toBe(14);
 
 /**
  * Opens a Concept of two Sections: the first cites two Passages and has a picture, the second cites one. What is
  * returned takes the first Passage and the picture away, as the server would, and waits until the page has heard.
  */
-async function openCited(page: Page, isTall = false) {
+async function openCited(
+  page: Page,
+  { isTall = false, goes = 1 }: { isTall?: boolean; goes?: 1 | 2 } = {},
+) {
   let isChecked = false;
   await page.route("https://upload.wikimedia.org/**", (route) =>
     route.fulfill({
@@ -46,10 +60,10 @@ async function openCited(page: Page, isTall = false) {
       json: [
         {
           ...section,
-          text: isChecked ? AFTER : BEFORE,
-          passages: isChecked
-            ? [passage(1, two)].map((p) => ({ ...p, number: 2 }))
-            : [passage(1, one), passage(2, two)],
+          text: isChecked ? BEFORE.replace(GONE[goes], "") : BEFORE,
+          passages: [passage(1, one), passage(2, two)].filter(
+            (p) => !isChecked || p.number !== goes,
+          ),
           media: isChecked ? null : section.media,
           asset: isChecked
             ? null
@@ -86,7 +100,8 @@ async function openCited(page: Page, isTall = false) {
     });
     // The page looks for changes every 8 seconds.
     await page.clock.fastForward(8000);
-    await expect(cite(page, 1)).toHaveCount(0);
+    // Without the second Passage, the later Section's number goes down.
+    await expect(cite(page, goes === 1 ? 1 : 3)).toHaveCount(0);
   };
 }
 
@@ -113,7 +128,7 @@ test("a note on a citation that stays goes on, with the keyboard where it was", 
   page,
 }) => {
   // The text runs beside a tall picture, so it moves as that goes.
-  const check = await openCited(page, true);
+  const check = await openCited(page, { isTall: true });
   await cite(page, 2).focus();
   await page.keyboard.press("Enter");
   await expect(note(page)).toContainText("two");
@@ -122,14 +137,8 @@ test("a note on a citation that stays goes on, with the keyboard where it was", 
   await expect(cite(page, 2)).toBeFocused();
   await expect(cite(page, 2)).toHaveAttribute("aria-expanded", "true");
   await expect(cite(page, 2, 1)).toHaveAttribute("aria-expanded", "false");
-  // The note is still right under it, though the picture and the words before it have gone.
-  await expect
-    .poll(async () => {
-      const at = (await cite(page, 2).boundingBox())!;
-      const below = (await note(page).boundingBox())!;
-      return Math.round(below.y - at.y - at.height);
-    })
-    .toBe(14);
+  // Though the picture and the words before it have gone.
+  await expectRightUnder(page);
   await page.keyboard.press("Escape");
   await expect(note(page)).toHaveCount(0);
   await expect(cite(page, 2)).toBeFocused();
@@ -150,7 +159,7 @@ test("the line being read stays in place as the picture above it goes", async ({
 test("a Passage being read under Sources stays open as its number goes down", async ({
   page,
 }) => {
-  const check = await openCited(page);
+  const check = await openCited(page, { goes: 2 });
   await turnTo(card(page), "Sources");
   const passage = card(page).locator("details", { hasText: "Part three" });
   await passage.locator("summary").click();
@@ -158,7 +167,56 @@ test("a Passage being read under Sources stays open as its number goes down", as
   await expect(passage).toHaveAttribute("open", "");
   await check();
   await expect(card(page).locator("details")).toHaveCount(2);
+  await expect(passage).toHaveAttribute("data-passages", "2");
   await expect(passage).toHaveAttribute("open", "");
+});
+
+test("the keyboard stays under Sources when the Passage it is on goes", async ({
+  page,
+}) => {
+  const check = await openCited(page);
+  await turnTo(card(page), "Sources");
+  const passage = card(page).locator("details", { hasText: "Part one" });
+  await passage.locator("summary").focus();
+  await check();
+  await expect(passage).toHaveCount(0);
+  await expect(
+    card(page).getByRole("tabpanel", { name: /^Sources/ }),
+  ).toBeFocused();
+});
+
+test("a note left open for another tab is there again on coming back", async ({
+  page,
+}) => {
+  const check = await openCited(page);
+  await cite(page, 2).focus();
+  await page.keyboard.press("Enter");
+  await expect(note(page)).toBeVisible();
+  // By keyboard, as a press outside a note closes it.
+  await card(page).getByRole("tab", { name: "Read" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(note(page)).toBeHidden();
+  await check();
+  await page.keyboard.press("ArrowLeft");
+  await expect(note(page)).toBeVisible();
+  await expectRightUnder(page);
+});
+
+test("a note scrolled away from doesn't bring the reader back as it finds its place", async ({
+  page,
+}) => {
+  // The text runs beside a tall picture, so the note moves as that goes.
+  const check = await openCited(page, { isTall: true });
+  const text = card(page).getByRole("tabpanel", { name: "Read" });
+  await cite(page, 2, 1).focus();
+  await page.keyboard.press("Enter");
+  await expect(note(page)).toBeInViewport();
+  await text.evaluate((t) => t.scrollTo({ top: 0, behavior: "instant" }));
+  await expect(note(page)).not.toBeInViewport();
+  await check();
+  await page.clock.runFor(1000);
+  await expect(card(page).getByRole("figure")).toHaveCount(0);
+  expect(await text.evaluate((t) => t.scrollTop)).toBe(0);
 });
 
 test("a picture in view folds away with what came with it, rather than let the text jump", async ({
@@ -166,9 +224,13 @@ test("a picture in view folds away with what came with it, rather than let the t
 }) => {
   const check = await openCited(page);
   await expect(card(page).getByRole("figure")).toBeInViewport();
+  await expect(
+    card(page).getByRole("list", { name: "Sound, film and documents" }),
+  ).toBeVisible();
   const seen = page.evaluate(async () => {
     const heights: number[] = [];
-    const until = performance.now() + 10_000;
+    // By the page's own clock, which the check moves on.
+    const until = performance.now() + 60_000;
     for (;;) {
       const figure = document.querySelector<HTMLElement>("figure.picture");
       if (!figure || performance.now() > until) return heights;

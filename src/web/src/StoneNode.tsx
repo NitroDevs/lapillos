@@ -501,6 +501,14 @@ function CardFace({
   } else if (assetsAsked && !isOpen) setAssetsAsked(null);
   const panelId = useId();
   const sourcesPanel = useRef<HTMLDivElement>(null);
+  /** What has the keyboard under Sources. A Passage that goes from there takes it along. */
+  const inSources = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (!inSources.current || inSources.current.isConnected) return;
+    inSources.current = null;
+    if (document.activeElement === document.body)
+      sourcesPanel.current?.focus({ preventScroll: true });
+  });
   const counts: Record<CardTab, number> = {
     read: 0,
     sources: sourceCount,
@@ -733,6 +741,7 @@ function CardFace({
               section={section}
               offset={offsets[i]}
               settled={settled}
+              showing={tab === "read"}
               arriving={last && (loading || addsText(concept.busy))}
               onReadWhole={readWhole}
               // The first is what the Concept itself is about.
@@ -880,7 +889,14 @@ function CardFace({
           hidden={tab !== "sources"}
           tabIndex={0}
           data-stone={isOpen && tab === "sources" ? concept.id : undefined}
-          onFocus={() => actions.setCursor(concept.id)}
+          onFocus={(e) => {
+            inSources.current = e.target;
+            actions.setCursor(concept.id);
+          }}
+          onBlur={(e) => {
+            // It keeps the keyboard while another window is used.
+            if (document.activeElement !== e.target) inSources.current = null;
+          }}
         >
           <div className="card-panel">
             {!!concept.pages?.length && (
@@ -1442,6 +1458,8 @@ interface SectionProps {
   offset: number;
   /** Changes when something beside the text has gone, so that an open note finds its place again. */
   settled: number;
+  /** The reader is on the text, rather than on another tab of the card, where nothing in it has a place. */
+  showing: boolean;
   arriving: boolean;
   onReadWhole: (number: number) => void;
   conceptId: string;
@@ -1455,6 +1473,7 @@ const Section = memo(function Section({
   busy,
   offset,
   settled,
+  showing,
   arriving,
   onReadWhole,
   onOwnTopic,
@@ -1512,6 +1531,8 @@ const Section = memo(function Section({
   // A citation may go from the text, or move in it, while its note is open or the keyboard is on it: the server takes out
   // those that their Passage doesn't support, a little after the text.
   useLayoutEffect(() => {
+    // Once the text shows again, this looks again.
+    if (!showing || !whole.current!.offsetWidth) return;
     const text = whole.current!.closest<HTMLElement>(".text");
     const find = (was: Pick<Noted, "number" | "citing" | "button">) =>
       sameCitation(whole.current!, offset + was.number, was);
@@ -1522,10 +1543,10 @@ const Section = memo(function Section({
         const now = noteAt(button, noted.number);
         if (
           now.button !== noted.button ||
-          now.top !== noted.top ||
-          now.left !== noted.left
+          Math.abs(now.top - noted.top) > 0.5 ||
+          Math.abs(now.left - noted.left) > 0.5
         )
-          setNoted(now);
+          setNoted({ ...now, citing: noted.citing });
       } else {
         // The focus would be lost with the note.
         const at = document.activeElement;
@@ -1537,10 +1558,12 @@ const Section = memo(function Section({
     const at = document.activeElement;
     if (was && (at === document.body || at === was.button)) {
       const button = find(was);
-      if (!button) toText();
-      else if (button !== at) button.focus({ preventScroll: true });
+      if (!button) {
+        focused.current = null;
+        toText();
+      } else if (button !== at) button.focus({ preventScroll: true });
     }
-  }, [section.text, section.passages, offset, settled, noted]);
+  }, [section.text, section.passages, offset, settled, showing, noted]);
   // Links and images never render from the text, whoever wrote it: only from the server's Passages.
   const highlights = section.highlights;
   const rehypePlugins = useMemo(
@@ -1749,8 +1772,12 @@ function Citation({ number }: { number: number }) {
               button: e.currentTarget,
             })
           }
-          // Not heard when the button goes from the page, which leaves what to look for.
-          onBlur={() => (focused.current = null)}
+          // Not heard when the button goes from the page, which leaves what to look for. It keeps the keyboard while
+          // another window is used.
+          onBlur={(e) => {
+            if (document.activeElement !== e.currentTarget)
+              focused.current = null;
+          }}
           onClick={(e) =>
             setNoted(isOpen ? null : noteAt(e.currentTarget, number))
           }

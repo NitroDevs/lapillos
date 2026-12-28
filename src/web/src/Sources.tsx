@@ -120,7 +120,8 @@ export function CitationNote({
     const body = note.current!.closest<HTMLElement>(".text")!;
     const below = within(body, note.current!).bottom + 34 - body.clientHeight;
     if (below > 0) body.scrollBy({ top: below, behavior: behavior() });
-  }, [noted]);
+    // Only as it opens: finding its place again, once the text has changed, leaves the reader where they are.
+  }, [noted.number, noted.citing]);
 
   useEffect(() => {
     const onPress = (e: PointerEvent) => {
