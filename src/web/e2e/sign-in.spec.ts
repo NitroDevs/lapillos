@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 // The server for these tests runs with no sign-in, so the first test uses it as it is. The others answer the sign-in
@@ -98,6 +99,104 @@ test("signed out, the app says how to get in", async ({ page }) => {
   await expect(
     page.getByText("Ask its admin for a sign-in link"),
   ).toBeVisible();
+});
+
+const publicJourney = (n: number) => ({
+  link: `/p/${String(n).padStart(43, "a")}`,
+  name: `Basalt ${n}`,
+  summary: "A dark rock from lava that cooled fast.",
+  subject: n % 2 ? "EarthAndSpace" : null,
+  goal: n === 1 ? "Tell one lava rock from another" : null,
+  startedAt: "2026-12-01T09:00:00Z",
+  updatedAt: "2026-12-20T09:00:00Z",
+  topics: n,
+  connections: n - 1,
+  crossLinks: n === 3 ? 1 : 0,
+});
+
+/** Answers the Public list with this many journeys, a page at a time. */
+const listPublicly = (page: Page, total: number) =>
+  page.route("**/api/public/journeys?*", (route) => {
+    const skip = Number(
+      new URL(route.request().url()).searchParams.get("skip"),
+    );
+    return route.fulfill({
+      json: {
+        total,
+        journeys: Array.from({ length: total }, (_, i) => publicJourney(i + 1))
+          // One was changed since the page before, so the last of that page comes again.
+          .slice(Math.max(skip - 1, 0), skip + 24),
+      },
+    });
+  });
+
+for (const [on, width] of [
+  ["a desktop", 1280],
+  ["a phone", 375],
+] as const)
+  test(`signed out on ${on}, the public journeys come after the sign-in`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 760 });
+    await signInAs(page, { mode: "links", person: null, emailLinks: true });
+    await listPublicly(page, 30);
+    await page.goto("/");
+    const list = page.getByRole("region", { name: "Public journeys" });
+    await expect(list.getByRole("link")).toHaveCount(24);
+    await expect(list.getByRole("link").first()).toContainText(
+      /Basalt 1.*Tell one lava rock from another.*1 topic/,
+    );
+    await expect(
+      page.getByRole("button", { name: "Email me a sign-in link" }),
+    ).toBeInViewport();
+    await page.screenshot({ path: test.info().outputPath("public-list.png") });
+    expect(
+      await page.evaluate(
+        () =>
+          document.querySelector("main")!.scrollWidth -
+          document.querySelector("main")!.clientWidth,
+      ),
+    ).toBeLessThanOrEqual(0);
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    expect(violations.map((v) => v.id)).toEqual([]);
+
+    await list.getByRole("button", { name: "Show more" }).click();
+    await expect(list.getByRole("link")).toHaveCount(30);
+    // The button has gone, and the first of the new ones has the focus.
+    await expect(list.getByRole("button", { name: "Show more" })).toHaveCount(
+      0,
+    );
+    await expect(list.getByRole("link").nth(24)).toBeFocused();
+  });
+
+test("with nothing listed, or no list to be had, signing in goes on without it", async ({
+  page,
+}) => {
+  await signInAs(page, { mode: "links", person: null });
+  await listPublicly(page, 0);
+  const asked = page.waitForResponse("**/api/public/journeys?*");
+  await page.goto("/");
+  await asked;
+  const signIn = page.getByRole("heading", { name: "Sign in to Lapillos" });
+  await expect(signIn).toBeVisible();
+  await expect(page.getByText("Public journeys")).toHaveCount(0);
+
+  await page.route("**/api/public/journeys?*", (route) =>
+    route.fulfill({
+      status: 429,
+      json: { code: "publicLimit", message: "Wait a moment." },
+    }),
+  );
+  const refused = page.waitForResponse("**/api/public/journeys?*");
+  await page.reload();
+  await refused;
+  await expect(signIn).toBeVisible();
+  await expect(page.getByText("Wait a moment.")).toHaveCount(0);
+  // The list's own page says why.
+  await page.goto("/p");
+  await expect(page.getByRole("alert")).toHaveText("Wait a moment.");
 });
 
 test("let in by Access but not invited, the app says who isn't", async ({

@@ -32,6 +32,7 @@ import {
 import { ConfirmHere } from "./ConfirmHere";
 import { Logo } from "./Logo";
 import { PageHead } from "./PageHead";
+import { ListBesideSignIn } from "./PublicList";
 import { AgentTokens } from "./AgentTokens";
 import { addPasskey, PasskeyCancelled, signInWithPasskey } from "./passkeys";
 import { ago } from "./shelf";
@@ -202,9 +203,12 @@ function OfferPasskey({ onClose }: { onClose: () => void }) {
 
 function GatePage({
   title,
+  beside,
   children,
 }: {
   title: string;
+  /** After the card, and beside it where there is room. */
+  beside?: React.ReactNode;
   children: React.ReactNode;
 }) {
   useEffect(() => {
@@ -217,6 +221,7 @@ function GatePage({
         <h1>{title}</h1>
         {children}
       </div>
+      {beside}
     </main>
   );
 }
@@ -231,7 +236,7 @@ function SignedOut({
   onSignedIn: () => Promise<void>;
 }) {
   return (
-    <GatePage title="Sign in to Lapillos">
+    <GatePage title="Sign in to Lapillos" beside={<ListBesideSignIn />}>
       {passkeys && <PasskeySignIn onSignedIn={onSignedIn} />}
       {emailLinks ? (
         <>

@@ -2,12 +2,15 @@ import { CloseButton } from "./CloseButton";
 import { useEffect, useRef, useState } from "react";
 import {
   ConceptError,
+  putOnPublicList,
   shareJourney,
+  takeOffPublicList,
   turnPublicLinkOff,
   turnPublicLinkOn,
   type PublicLink,
   type Sharing,
 } from "./ai";
+import { PUBLIC_LIST } from "./PublicList";
 
 interface Props {
   journeyId: string;
@@ -16,6 +19,11 @@ interface Props {
   onShared: (sharing: Sharing) => void;
   publicLink: PublicLink | null;
   onPublicLink: (link: PublicLink | null) => void;
+  /** It is on the Public list, which only a journey with a public link can be. */
+  listed: boolean;
+  onListed: (listed: boolean) => void;
+  /** Archived, it can't be put on the Public list. */
+  archived: boolean;
   /** The journey has a goal, which its public link shows too. */
   hasGoal?: boolean;
   onClose: () => void;
@@ -54,6 +62,9 @@ export function ShareJourney({
   onShared,
   publicLink,
   onPublicLink,
+  listed,
+  onListed,
+  archived,
   hasGoal = false,
   onClose,
 }: Props) {
@@ -85,6 +96,11 @@ export function ShareJourney({
       onPublicLink(await turnPublicLinkOn(journeyId));
       setCopied(false);
     });
+  const list = (on: boolean) =>
+    act(async () => {
+      await (on ? putOnPublicList : takeOffPublicList)(journeyId);
+      onListed(on);
+    });
   const copy = () =>
     act(async () => {
       await navigator.clipboard.writeText(wholeAddress(publicLink!.link));
@@ -99,6 +115,7 @@ export function ShareJourney({
       if (asking === "linkOff") {
         await turnPublicLinkOff(journeyId);
         onPublicLink(null);
+        onListed(false);
       } else {
         await shareJourney(journeyId, asking);
         onShared(asking);
@@ -130,6 +147,12 @@ export function ShareJourney({
             Its address stops working for good, for anyone who has it. Turning
             the link on again makes a new address.
           </p>
+          {listed && (
+            <p>
+              It also takes the journey off the Public list. Turning the link on
+              again doesn’t put it back.
+            </p>
+          )}
           {error && <p role="alert">{error}</p>}
           <div>
             <button
@@ -191,7 +214,11 @@ export function ShareJourney({
             <CloseButton onClose={onClose} autoFocus />
           </header>
           <p>
-            Who can see it now: <strong>{SAYS[sharing]}</strong>.
+            Who can see it now: <strong>{SAYS[sharing]}</strong>
+            {listed
+              ? ", and any visitor, on the Public list"
+              : publicLink && ", and anyone with the public link"}
+            .
           </p>
           {WIDER[sharing].length === 0 ? (
             <p>It is shared as widely as it can be.</p>
@@ -252,6 +279,54 @@ export function ShareJourney({
               )}
             </div>
           </section>
+          {publicLink && (
+            <section className="public-link" aria-labelledby="listing">
+              <h3 id="listing">Public list</h3>
+              <p>
+                {listed
+                  ? "On it. Anyone who visits this Lapillos sees "
+                  : "Not on it. On the list, anyone who visits this Lapillos sees "}
+                the journey’s name, summary, {hasGoal && "goal, "}dates and how
+                many topics and connections it has, and can open it without
+                signing in.{" "}
+                <a
+                  className="link"
+                  href={PUBLIC_LIST}
+                  target="_blank"
+                  rel="noopener"
+                >
+                  See the list
+                </a>
+              </p>
+              {publicLink.personalText && (
+                <p className="hint">
+                  What the AI wrote from your own Sources is then open to any
+                  visitor, not only to those you send the link to.
+                </p>
+              )}
+              {listed ? (
+                <p className="hint">
+                  Taken off, its address on the list stops working. The public
+                  link above goes on.
+                </p>
+              ) : (
+                archived && (
+                  <p className="hint">
+                    It is archived. Bring it back before listing it.
+                  </p>
+                )
+              )}
+              <div>
+                <button
+                  className="button"
+                  onClick={() => void list(!listed)}
+                  disabled={saving || (archived && !listed)}
+                >
+                  {listed ? "Take it off the list" : "Put it on the list"}
+                </button>
+              </div>
+            </section>
+          )}
           {error && <p role="alert">{error}</p>}
           <div>
             {WIDER[sharing].map((wider) => (

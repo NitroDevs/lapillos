@@ -250,6 +250,8 @@ export interface JourneyView {
   sharing?: Sharing;
   /** The owner's public link, while it is on. Null for anyone else. */
   publicLink?: PublicLink | null;
+  /** It is on the Public list, where anyone who visits can read it. Told to everyone who may read the journey. */
+  listed?: boolean;
   /** Set when the journey is shown through a public link: its Sections come from the public routes. */
   publicToken?: string;
   /** When its owner archived it, for the owner alone. Null while it isn't archived. */
@@ -284,6 +286,25 @@ export interface PublicLink {
   since: string;
   /** The journey cites the owner's own Sources, whose text the link leaves out. */
   personalText: boolean;
+  /** When it was put on the Public list. Null while it isn't on it. */
+  listedAt?: string | null;
+}
+
+/** A journey as the Public list shows it to anyone. */
+export interface ListedJourney {
+  /** Its address on the list, which ends when it is taken off. It isn't the public link its owner has. */
+  link: string;
+  name: string;
+  /** Empty until its first Concept is written. */
+  summary: string;
+  subject: Subject | null;
+  goal: string | null;
+  startedAt: string;
+  updatedAt: string;
+  /** What its public map shows: its Concepts, the lines from a parent to its child, and the lines across. */
+  topics: number;
+  connections: number;
+  crossLinks: number;
 }
 
 /** A journey as anyone with its public link sees it. */
@@ -382,6 +403,8 @@ export interface JourneySummary {
   owner?: Owner | null;
   access?: JourneyAccess;
   sharing?: Sharing;
+  /** It is on the Public list. */
+  listed?: boolean;
   /** When the reader archived it, in their own library only. */
   archivedAt?: string | null;
   goal?: string | null;
@@ -1797,6 +1820,26 @@ export const turnPublicLinkOff = async (id: string) => {
   });
 };
 
+/** Puts a journey with a public link on the Public list, where anyone who visits sees it. */
+export const putOnPublicList = async (id: string) => {
+  await answer(`/api/journeys/${encodeURIComponent(id)}/public/listed`, {
+    method: "PUT",
+  });
+};
+
+/** Takes it off, which ends its address on the list. Its public link stays. */
+export const takeOffPublicList = async (id: string) => {
+  await answer(`/api/journeys/${encodeURIComponent(id)}/public/listed`, {
+    method: "DELETE",
+  });
+};
+
+/** A page of the Public list, the latest changed first. It needs no sign-in. */
+export const fetchPublicList = async (
+  skip: number,
+): Promise<{ total: number; journeys: ListedJourney[] }> =>
+  (await answer(`/api/public/journeys?skip=${skip}&take=24`)).json();
+
 /** A journey through its public link. Refusals, such as a link turned off or too many requests, are in the server's words. */
 export const fetchPublicJourney = async (
   token: string,
@@ -2187,6 +2230,7 @@ export interface JourneyOverview {
     goal: string | null;
     sources: string[];
     startedAt: string;
+    listed?: boolean;
     models: {
       provider: string | null;
       model: string;
@@ -2528,6 +2572,7 @@ export interface PersonOverviewView {
     sources: string[];
     archivedAt: string | null;
     sharing: "private" | "read" | "edit";
+    listed?: boolean;
     explored: number;
     onMap: number;
     lastReadAt: string | null;
@@ -2538,6 +2583,7 @@ export interface PersonOverviewView {
     id: string;
     name: string;
     owner: { id: string; name: string };
+    listed?: boolean;
     lastReadAt: string | null;
     yourCost: CostView;
   }[];

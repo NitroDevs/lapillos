@@ -271,6 +271,114 @@ test("a public link shows the journey to anyone, read only, until it is turned o
   await expect(share.getByLabel("The public link")).not.toHaveValue(address);
 });
 
+test("a journey its owner lists is found, opened and left again by any visitor, until it is off the list", async ({
+  page,
+  browser,
+}) => {
+  const concept = `Tephra ${unique()}`;
+  await startJourney(page, concept);
+  await page.getByRole("button", { name: "Journey", exact: true }).click();
+  await menu(page).getByText("Share…").click();
+  const share = page.getByRole("dialog", { name: `Share “${concept}”` });
+  // Only a journey with a public link can be listed.
+  await expect(share).toContainText("Off.");
+  await expect(share.getByRole("heading", { name: "Public list" })).toHaveCount(
+    0,
+  );
+  await share.getByRole("button", { name: "Turn on the public link" }).click();
+  const address = await share.getByLabel("The public link").inputValue();
+  await expect(share).toContainText("Not on it.");
+  await share.getByRole("button", { name: "Put it on the list" }).click();
+  await expect(share).toContainText("On it. Anyone who visits");
+  await page.screenshot({ path: test.info().outputPath("share-listed.png") });
+
+  const stranger = await browser.newContext({ baseURL: webUrl });
+  const theirs = await stranger.newPage();
+  const listed = theirs.getByRole("link", { name: new RegExp(concept) });
+  await theirs.goto("/p");
+  await expect(listed).toContainText(/\d+ topics?/);
+  await listed.click();
+  await expect(card(theirs).getByRole("heading", { level: 1 })).toHaveText(
+    concept,
+  );
+  // An address of its own, with nothing left in it of where the visitor came from.
+  expect(theirs.url()).toMatch(new RegExp(`^${webUrl}/p/[\\w-]{43}$`));
+  expect(theirs.url()).not.toBe(address);
+  await theirs.reload();
+  await theirs.keyboard.press("Escape");
+  await theirs.getByRole("link", { name: "All public journeys" }).click();
+  await expect(theirs).toHaveURL("/p");
+  await listed.click();
+  await expect(card(theirs).getByRole("heading", { level: 1 })).toHaveText(
+    concept,
+  );
+
+  // Everyone who may open it is told, on the map, in the library and on both overviews.
+  await share.getByRole("button", { name: "Close dialog" }).click();
+  await expect(page.locator(".whose-journey")).toHaveText("On the Public list");
+  const journey = page.url();
+  await page.goto("/journeys");
+  await expect(
+    page.getByRole("link", { name: new RegExp(`^${concept}`) }),
+  ).toContainText("On the Public list");
+  await page.goto(`${journey}/overview`);
+  await expect(page.getByRole("main")).toContainText(
+    "It is on the Public list",
+  );
+  await page.goto("/overview");
+  await expect(
+    page
+      .getByRole("main")
+      .locator("section", {
+        has: page.getByRole("heading", { name: "On the Public list" }),
+      })
+      .getByRole("link", { name: concept }),
+  ).toBeVisible();
+
+  // Off the list, only the list's address ends.
+  await page.goto(journey);
+  await page.getByRole("button", { name: "Journey", exact: true }).click();
+  await menu(page).getByText("Share…").click();
+  await share.getByRole("button", { name: "Take it off the list" }).click();
+  await expect(share).toContainText("Not on it.");
+  await theirs.reload();
+  await expect(
+    theirs.getByRole("heading", { name: "This journey can’t be shown" }),
+  ).toBeVisible();
+  await theirs.getByRole("link", { name: "Public journeys" }).click();
+  await expect(
+    theirs.getByRole("heading", { name: "Public journeys" }),
+  ).toBeVisible();
+  await expect(listed).toHaveCount(0);
+  await theirs.goto(address);
+  await expect(card(theirs).getByRole("heading", { level: 1 })).toHaveText(
+    concept,
+  );
+  await stranger.close();
+
+  // Turning the link off says that the listing goes too, and it does.
+  await share.getByRole("button", { name: "Put it on the list" }).click();
+  await share.getByRole("button", { name: "Turn off…" }).click();
+  const ask = page.getByRole("dialog", { name: "Turn off the public link?" });
+  await expect(ask).toContainText("off the Public list");
+  await ask.getByRole("button", { name: "Turn off", exact: true }).click();
+  await share.getByRole("button", { name: "Turn on the public link" }).click();
+  await expect(share).toContainText("Not on it.");
+
+  // So does archiving, which says so in the menu.
+  await share.getByRole("button", { name: "Put it on the list" }).click();
+  await share.getByRole("button", { name: "Close dialog" }).click();
+  await page.getByRole("button", { name: "Journey", exact: true }).click();
+  await expect(menu(page)).toContainText("Takes it off the Public list too");
+  await menu(page).getByRole("button", { name: "Archive journey" }).click();
+  await expect(page.locator(".whose-journey")).toHaveCount(0);
+  await page.getByRole("button", { name: "Journey", exact: true }).click();
+  await menu(page).getByText("Share…").click();
+  await expect(
+    share.getByRole("button", { name: "Put it on the list" }),
+  ).toBeDisabled();
+});
+
 test("journey Assets on a phone survive unlinking, respect visibility and confirm deletion", async ({
   page,
   browser,

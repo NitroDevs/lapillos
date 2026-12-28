@@ -89,6 +89,7 @@ import { JourneyCosts } from "./Costs";
 import { Shortcuts } from "./Shortcuts";
 import { ModelsDialog, type RanOut } from "./Models";
 import { prefersReducedMotion, useSettling } from "./motion";
+import { PUBLIC_LIST } from "./PublicList";
 import { ReplayBar, useReplay } from "./Replay";
 import { useJourneyFiles } from "./journeyFiles";
 import { filesNamed } from "./shelf";
@@ -239,6 +240,8 @@ interface CanvasProps {
   saved: JourneyView;
   /** The Concept to open at. Otherwise the journey opens where the reader left off. */
   startAt?: string | null;
+  /** On a public link, the reader came from the Public list, which it leads back to. */
+  fromList?: boolean;
   onLeave: () => void;
   /** Called once the journey has been deleted. */
   onDeleted: () => void;
@@ -257,6 +260,7 @@ export function Canvas(props: CanvasProps) {
 function JourneyMap({
   saved,
   startAt,
+  fromList = false,
   onLeave,
   onDeleted,
   onOpenJourney = ignoreJourney,
@@ -271,6 +275,8 @@ function JourneyMap({
   const [showingShare, setShowingShare] = useState(false);
   const [sharing, setSharing] = useState<Sharing>(saved.sharing ?? "private");
   const [publicLink, setPublicLink] = useState(saved.publicLink ?? null);
+  /** On the Public list, where any visitor can read it: said to everyone who may open it. */
+  const [listed, setListed] = useState(!!saved.listed);
   const [archived, setArchived] = useState(!!saved.archivedAt);
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const [goal, setGoal] = useState(saved.goal ?? null);
@@ -352,6 +358,7 @@ function JourneyMap({
       setLooseTopics(view.looseTopics ?? NO_LOOSE_TOPICS);
       setBridges(view.bridges ?? NO_BRIDGES);
       setJourneyLinks(view.journeys ?? NO_JOURNEY_LINKS);
+      setListed(!!view.listed);
       lookForAssets();
     },
   );
@@ -717,6 +724,7 @@ function JourneyMap({
   /** Takes in what the journey has beside its Concepts. */
   const takeIn = useCallback((view: JourneyView) => {
     setLock(view.lock ?? null);
+    setListed(!!view.listed);
     setJourneyLinks(view.journeys ?? NO_JOURNEY_LINKS);
     setLooseTopics(view.looseTopics ?? NO_LOOSE_TOPICS);
     setBridges(view.bridges ?? NO_BRIDGES);
@@ -1070,6 +1078,8 @@ function JourneyMap({
     try {
       await archiveJourney(journey.id, on);
       setArchived(on);
+      // Archiving took it off the list, and bringing it back doesn't put it there again.
+      setListed(false);
     } catch (e) {
       setArchiveError(
         e instanceof ConceptError ? e.message : "Something went wrong.",
@@ -1696,7 +1706,11 @@ function JourneyMap({
               <strong>Lapillos</strong>
             </span>
             <p className="whose-journey">
-              A journey shared by its link, to read
+              {fromList ? (
+                <a href={PUBLIC_LIST}>All public journeys</a>
+              ) : (
+                "A journey shared by its link, to read"
+              )}
             </p>
             {goal && <GoalLine goal={goal} />}
           </div>
@@ -1708,11 +1722,16 @@ function JourneyMap({
               measureExports();
             }}
             note={
-              isOwner
-                ? sharing === "private"
-                  ? null
-                  : `Shared with everyone${sharing === "read" ? " to read" : " to add to"}`
-                : `${ownerName(saved.owner)}’s journey${canEdit ? ", shared to add to" : ", shared to read"}`
+              [
+                // First, as a phone may have room for no more.
+                listed && "On the Public list",
+                isOwner
+                  ? sharing !== "private" &&
+                    `Shared with everyone${sharing === "read" ? " to read" : " to add to"}`
+                  : `${ownerName(saved.owner)}’s journey${canEdit ? ", shared to add to" : ", shared to read"}`,
+              ]
+                .filter(Boolean)
+                .join(". ") || null
             }
             onShortcuts={() => setShowingShortcuts(true)}
             journey={{
@@ -1822,6 +1841,9 @@ function JourneyMap({
                             label: "Archive journey",
                             title:
                               "Take it out of the library's main list. Nothing in it changes.",
+                            note: listed
+                              ? "Takes it off the Public list too. Bringing it back doesn’t list it again."
+                              : undefined,
                             onSelect: () => void archive(true),
                           },
                       {
@@ -1874,6 +1896,9 @@ function JourneyMap({
             onShared={setSharing}
             publicLink={publicLink}
             onPublicLink={setPublicLink}
+            listed={listed}
+            onListed={setListed}
+            archived={archived}
             hasGoal={!!goal}
             onClose={() => setShowingShare(false)}
           />
