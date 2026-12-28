@@ -102,6 +102,12 @@ your code, whatever the server does. Mount only the folders you want read, not y
 as its own user in the container, so on Linux the files need to be readable by every user, as files usually are. The
 indexes it builds are kept in the database's volume, in `/data/git`, never in your folders.
 
+## On a phone
+
+Open the app's address in the phone's browser, and add it to the home screen as in
+[Installing it on a phone](using-the-app.md#installing-it-on-a-phone). At a home address that starts with `http://`,
+Android's Chrome makes only a shortcut, which opens in the browser: it installs an app only from an `https://` address.
+
 ## Getting a newer version
 
 Get the new code, then build and start it:

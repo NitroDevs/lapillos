@@ -4413,6 +4413,8 @@ figure.picture img {
   background: var(--paper);
   color: var(--ink);
   font: inherit;
+  /* Under 16, an iPhone zooms in. */
+  font-size: 16px;
   font-weight: 400;
 }
 .gate-card input:focus-visible {

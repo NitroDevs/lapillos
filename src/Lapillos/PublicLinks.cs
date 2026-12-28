@@ -115,11 +115,13 @@ public static class PublicLinks
 
     /// <summary>
     /// The paths a public link needs, which Cloudflare Access must let through without sign-in, and the server's own check
-    /// of Access skips: the page, its api, and the web app's files, which are built from the public repository.
+    /// of Access skips: the page, its api, and the web app's files, which are built from the public repository. Its icons
+    /// and manifest are among them, as a phone may ask for those without the reader's cookies.
     /// </summary>
     public static bool IsOpenToAll(PathString path) =>
         path.StartsWithSegments(Page) || path.StartsWithSegments(Api) || path.StartsWithSegments("/assets")
-        || path.Equals("/favicon.svg", StringComparison.OrdinalIgnoreCase);
+        || path.StartsWithSegments("/icons") || path.Equals("/favicon.svg", StringComparison.OrdinalIgnoreCase)
+        || path.Equals("/manifest.webmanifest", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A public link's address.</summary>
     public static string Link(SignInSettings settings, string token) => $"{settings.PublicUrl}{Page}/{token}";

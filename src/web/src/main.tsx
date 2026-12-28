@@ -13,12 +13,18 @@ import { Tooltips } from "./Tooltips";
 
 // A public link and the Public list are open to anyone: they ask nothing about sign-in or the database, whose routes need a sign-in.
 const publicToken = publicTokenIn(location);
+const isListPage = isPublicList(location);
+
+// Added to a home screen, a public page keeps its own address: the manifest would open the app, which its visitor may
+// have no way into.
+if (publicToken || isListPage)
+  document.querySelector('link[rel="manifest"]')?.remove();
 
 createRoot(document.getElementById("root")!).render(
   <>
     {publicToken ? (
       <PublicPage token={publicToken} />
-    ) : isPublicList(location) ? (
+    ) : isListPage ? (
       <PublicListPage />
     ) : (
       <DatabaseGate>
