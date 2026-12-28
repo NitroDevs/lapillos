@@ -32,6 +32,7 @@ import { choosePicture, pictureIn, type ChosenPicture } from "./picture";
 import { StillGround } from "./Ground";
 import { GoalField } from "./JourneyGoal";
 import { PlanJourney } from "./PlanJourney";
+import { savedRun, WriteJourney, type JourneyRun } from "./WriteJourney";
 import { TryExample } from "./TryExample";
 import { Library } from "./Library";
 import { Masthead } from "./Masthead";
@@ -407,6 +408,8 @@ function Start({
   const problem = pictureProblem ?? error ?? defaultsError ?? latestError;
   const goalGiven = goal?.trim() || undefined;
   const [planning, setPlanning] = useState(false);
+  const [run, setRun] = useState(savedRun);
+  const [writing, setWriting] = useState(false);
 
   return (
     <main className="start" data-leaving={leaving || undefined} inert={leaving}>
@@ -513,7 +516,16 @@ function Start({
             </small>
           </div>
         )}
-        {!picture && concept.trim() && goalGiven && (
+        {run && (
+          <button
+            type="button"
+            className="button small give-goal"
+            onClick={() => setWriting(true)}
+          >
+            Resume planned journey…
+          </button>
+        )}
+        {!run && !picture && concept.trim() && goalGiven && (
           <button
             type="button"
             className="button small give-goal"
@@ -666,7 +678,24 @@ function Start({
         <PlanJourney
           concept={concept.trim()}
           goal={goalGiven}
+          sources={offered.filter((s) => wanted[s.id])}
+          onCreated={(next: JourneyRun) => {
+            setPlanning(false);
+            setRun(next);
+            setWriting(true);
+          }}
           onClose={() => setPlanning(false)}
+        />
+      )}
+      {run && writing && (
+        <WriteJourney
+          run={run}
+          onChange={setRun}
+          onOpen={onOpen}
+          onClose={(keep) => {
+            setWriting(false);
+            if (!keep) setRun(null);
+          }}
         />
       )}
       {browsing && (

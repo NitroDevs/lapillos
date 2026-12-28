@@ -1042,6 +1042,24 @@ before adjusting the settings. Planning uses the model alone. It can miss items 
 and does not consult the Sources selected for writing. Closing the preview discards it and leaves
 the starting Concept and Goal in place. Explore still starts an ordinary journey.
 
+### Write an approved plan
+
+Once there are no reported gaps or limit conflicts, choose a Section length and review the selected Sources.
+The estimate uses the planning model's prices and approximate token counts, shown under **How this is estimated**.
+An unknown price is shown as unknown. **Create and write journey** saves the whole tree first, then asks the
+current model to write one Concept at a time using the selected Sources. The model can suggest Cross-links
+within the approved count. Writing the plan adds no extra Related Topics.
+
+**Pause at USD** is optional. Before each Concept, the server checks what the Owner has already spent on
+this journey. With a threshold set it also pauses if a previous call has no price. A Concept already underway
+and background citation checks can take the total past the threshold. The separate planning call counts
+toward the Daily cap but is outside the journey total.
+
+**Pause** or close the dialog to stop after the current Concept. The server keeps finished Sections and the
+map. The queue and settings stay in this browser tab across reloads. Choose **Resume planned journey…** on
+the start page in that tab to continue. Completed Concepts are skipped. Closing the tab loses the queue,
+but the journey stays in the Library and can be explored by hand. **Stop and keep map** discards the queue.
+
 ## A journey's goal
 
 ![The start page with a goal: "Plan a trip to see one erupting safely", under Volcanoes](screenshots/start.webp)

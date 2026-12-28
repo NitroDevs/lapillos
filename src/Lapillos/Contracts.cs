@@ -91,6 +91,7 @@ public record ConceptRequest(
     IReadOnlyList<DocumentText>? Documents = null,
     MergeContext? Merge = null)
 {
+    public PlannedWriting? Plan { get; init; }
     /// <summary>Whether what is written draws on PDFs kept with the journey.</summary>
     public bool DrawsOnDocuments => Documents is { Count: > 0 };
 }

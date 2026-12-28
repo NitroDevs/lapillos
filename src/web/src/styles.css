@@ -6302,3 +6302,12 @@ i.key-line.tree-cross {
     gap: 10px;
   }
 }
+.plan-journey progress {
+  width: 100%;
+  accent-color: var(--link);
+}
+.writing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

@@ -438,6 +438,9 @@ public static class JourneyEndpoints
 
         var journeys = app.MapGroup("/api/journeys");
         journeys.MapPost("plan", JourneyPlans.PreviewAsync).LimitWriting();
+        journeys.MapPost("planned", JourneyGeneration.CreateAsync);
+        journeys.MapPost("{id:guid}/concepts/{conceptId}/write-planned", JourneyGeneration.WriteAsync)
+            .RequireJourney(JourneyAccess.Owner, heedLock: true).LimitWriting();
 
         journeys.MapPost("", async (
             StartRequest request, JourneyWriter writer, SourceRegistry sources, SourceAccess access, CurrentPerson me, HttpContext http,

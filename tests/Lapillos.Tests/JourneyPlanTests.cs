@@ -53,6 +53,57 @@ public class JourneyPlanTests
     }
 
     [Fact]
+    public async Task Approval_rechecks_coverage_and_limits_before_saving()
+    {
+        await using var app = await RunningApp.StartAsync();
+        var complete = Map with { Inventory = ["Lithium"] };
+        foreach (var plan in new[] {
+            new ApprovedJourney(Request, Map, []),
+            new ApprovedJourney(Request with { MaxDepth = 1 }, complete, []),
+            new ApprovedJourney(Request, complete with { Gaps = ["Missing alternatives"] }, []),
+            new ApprovedJourney(Request, complete, ["unknown-source"]) })
+        {
+            var result = await app.Client.PostAsJsonAsync("/api/journeys/planned", plan);
+            Assert.Equal(HttpStatusCode.BadRequest, result.StatusCode);
+        }
+        using var scope = app.Services.CreateScope();
+        Assert.False(await scope.ServiceProvider.GetRequiredService<LapillosDb>().Journeys.AnyAsync());
+    }
+
+    [Fact]
+    public async Task Writing_keeps_the_approved_tree_and_stops_between_Concepts_when_spent()
+    {
+        await using var app = await RunningApp.StartAsync("--Scripted:Prices:Input", "100", "--Scripted:Prices:Output", "100");
+        var plan = new ApprovedJourney(Request with { Concept = "elements" }, Map with
+        {
+            Concepts = [new("Alkali metals", "elements", "Which metals?"), Map.Concepts[1]],
+            Inventory = ["Lithium"]
+        }, [WikipediaSource.Id]);
+        var response = await app.Client.PostAsJsonAsync("/api/journeys/planned", plan);
+        response.EnsureSuccessStatusCode();
+        var created = await response.Content.ReadFromJsonAsync<JsonElement>();
+        string url = $"/api/journeys/{created.GetProperty("id").GetString()}";
+        var ids = created.GetProperty("concepts").EnumerateArray().ToDictionary(c => c.GetProperty("name").GetString()!, c => c.GetProperty("id").GetString());
+        Task<HttpResponseMessage> Write(string name, decimal? threshold = null) =>
+            app.Client.PostAsJsonAsync($"{url}/concepts/{ids[name]}/write-planned", new PlannedWriting(0, true, threshold));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Write("Elements", 0.01m)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Write("Elements")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Write("Alkali metals", 0.01m)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Write("Alkali metals")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Write("Lithium")).StatusCode);
+        var result = await app.Client.GetFromJsonAsync<JsonElement>(url);
+        Assert.True(result.GetProperty("useWikipedia").GetBoolean());
+        Assert.Empty(result.GetProperty("crossLinks").EnumerateArray());
+        Assert.Equal(3, result.GetProperty("concepts").GetArrayLength());
+        foreach (var concept in result.GetProperty("concepts").EnumerateArray())
+        {
+            Assert.Equal("Reading", concept.GetProperty("status").GetString());
+            Assert.False(string.IsNullOrWhiteSpace(concept.GetProperty("summary").GetString()));
+        }
+    }
+
+    [Fact]
     public async Task Invalid_scope_does_not_reach_the_model()
     {
         await using var app = await RunningApp.StartAsync();

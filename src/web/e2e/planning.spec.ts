@@ -39,3 +39,46 @@ test("preview a grouping and change its limits without starting a journey", asyn
   await expect(concept).toHaveValue("Glass");
   await expect(goal).toHaveValue("Compare types of glass");
 });
+
+test("write the approved map, pause and resume from saved Concepts", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByLabel("What are you curious about?").fill("glass");
+  await page.getByRole("button", { name: /Give it a goal/ }).click();
+  await page
+    .getByLabel("What do you want this journey to help you understand?")
+    .fill("Compare types of glass");
+  await page.getByRole("button", { name: /Plan a journey/ }).click();
+  await page.getByRole("button", { name: "Preview plan" }).click();
+  await page.getByLabel("Section length").selectOption("long");
+  const created = page.waitForResponse((r) =>
+    r.url().endsWith("/api/journeys/planned"),
+  );
+  await page.getByRole("button", { name: "Create and write journey" }).click();
+  const response = await created;
+  expect(response.ok()).toBeTruthy();
+  const { id } = await response.json();
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect(page.getByText("Writing paused")).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: /Resume planned journey/ }).click();
+  await expect(page.getByText("Journey written")).toBeVisible({
+    timeout: 20000,
+  });
+  await page.getByRole("button", { name: "Open journey" }).click();
+  await expect(page).toHaveURL(new RegExp(id));
+  const saved = await (await page.request.get(`/api/journeys/${id}`)).json();
+  expect(saved.concepts).toHaveLength(4);
+  expect(saved.concepts).toEqual(
+    expect.arrayContaining(
+      ["Glass", "Origins", "Applications", "Examples"].map((name) =>
+        expect.objectContaining({
+          name,
+          status: "Reading",
+          summary: expect.stringContaining(name),
+        }),
+      ),
+    ),
+  );
+});

@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ConceptError, planJourney, type JourneyPlan } from "./ai";
+import {
+  ConceptError,
+  planJourney,
+  createPlannedJourney,
+  type JourneyPlan,
+  type SourceManifest,
+} from "./ai";
+import { rememberRun, type JourneyRun } from "./WriteJourney";
 import { money } from "./spending";
 
 const limits = [
@@ -33,15 +40,23 @@ function PlanLimit({ limit }: { limit: (typeof limits)[number] }) {
 export function PlanJourney({
   concept,
   goal,
+  sources,
+  onCreated,
   onClose,
 }: {
   concept: string;
   goal: string;
+  sources: SourceManifest[];
+  onCreated: (run: JourneyRun) => void;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const pending = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [detailed, setDetailed] = useState(false);
+  const [threshold, setThreshold] = useState("");
+  const [saveError, setSaveError] = useState("");
   const [error, setError] = useState("");
   const [plan, setPlan] = useState<JourneyPlan | null>(null);
   const result = useRef<HTMLElement>(null);
@@ -64,6 +79,7 @@ export function PlanJourney({
     pending.current = request;
     setBusy(true);
     setError("");
+    setSaveError("");
     setPlan(null);
     try {
       setPlan(
@@ -93,16 +109,57 @@ export function PlanJourney({
     }
   }
 
+  async function approve(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!plan || saving) return;
+    setSaving(true);
+    try {
+      const j = await createPlannedJourney(
+        plan,
+        sources.map((s) => s.id),
+      );
+      const byName = new Map(j.concepts.map((c) => [c.name, c.id]));
+      const next = {
+        id: j.id,
+        ids: [j.rootId, ...plan.map.concepts.map((c) => byName.get(c.name)!)],
+        maxCrossLinks: plan.map.crossLinks,
+        detailed,
+        stopAt: threshold ? Number(threshold) : null,
+      };
+      rememberRun(next);
+      onCreated(next);
+    } catch (e) {
+      setSaveError(
+        e instanceof ConceptError ? e.message : "Could not save the plan.",
+      );
+      setSaving(false);
+    }
+  }
+  const inputTokens = sources.length ? 8500 : 2500;
+  const outputTokens = detailed ? 1400 : 1000;
+  const estimate = plan?.price
+    ? ((plan.map.concepts.length + 1) *
+        (plan.price.input * inputTokens + plan.price.output * outputTokens)) /
+      1000000
+    : null;
   return (
     <dialog
       className="dialog plan-journey"
       ref={dialog}
       aria-labelledby="plan-title"
-      onCancel={onClose}
+      onCancel={(event) => {
+        if (saving) event.preventDefault();
+        else onClose();
+      }}
     >
       <header className="dialog-heading">
         <h2 id="plan-title">Plan a journey</h2>
-        <button type="button" className="button small" onClick={onClose}>
+        <button
+          type="button"
+          disabled={saving}
+          className="button small"
+          onClick={onClose}
+        >
           {busy ? "Stop planning" : "Close"}
         </button>
       </header>
@@ -110,7 +167,7 @@ export function PlanJourney({
         <strong>{concept}</strong> · {goal}
       </p>
       <form onSubmit={(e) => void preview(e)} onChange={() => setPlan(null)}>
-        <fieldset disabled={busy}>
+        <fieldset disabled={busy || saving}>
           <label>
             Approach
             <select name="approach">
@@ -140,7 +197,7 @@ export function PlanJourney({
           Each preview asks the model without consulting Sources and may cost
           money. It won’t create a journey.
         </p>
-        <button className="button primary" disabled={busy}>
+        <button className="button primary" disabled={busy || saving}>
           {busy ? "Planning…" : plan ? "Plan again" : "Preview plan"}
         </button>
       </form>
@@ -175,8 +232,65 @@ export function PlanJourney({
             <summary>Proposed coverage ({plan.map.inventory.length})</summary>
             {plan.map.inventory.join(" · ")}
           </details>
-          <strong>{concept}</strong>
-          <Branches parent={concept} concepts={plan.map.concepts} />
+          <strong>{plan.request.concept}</strong>
+          <Branches
+            parent={plan.request.concept}
+            concepts={plan.map.concepts}
+          />
+          {!plan.preview.conflicts.length &&
+            !plan.preview.missing.length &&
+            !plan.map.gaps.length && (
+              <form onSubmit={(e) => void approve(e)}>
+                <h3>Write this journey</h3>
+                <p>
+                  Save the map to your Library and write each Concept with the
+                  current model
+                  {sources.length
+                    ? ` and ${sources.map((s) => s.name).join(", ")}`
+                    : " alone"}
+                  .
+                </p>
+                <fieldset disabled={saving}>
+                  <label>
+                    Section length
+                    <select
+                      value={detailed ? "long" : "normal"}
+                      onChange={(e) => setDetailed(e.target.value === "long")}
+                    >
+                      <option value="normal">180–280 words</option>
+                      <option value="long">320–450 words</option>
+                    </select>
+                  </label>
+                  <label>
+                    Pause at USD (optional)
+                    <input
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      value={threshold}
+                      onChange={(e) => setThreshold(e.target.value)}
+                      placeholder="No threshold"
+                    />
+                  </label>
+                </fieldset>
+                <p>
+                  Estimated writing cost{" "}
+                  {estimate === null ? "unknown" : money(estimate)}. Checked
+                  between Concepts. A Concept in progress can exceed the
+                  threshold.
+                </p>
+                <details>
+                  <summary>How this is estimated</summary>Assumes {inputTokens}{" "}
+                  input and {outputTokens} output tokens per Concept at the
+                  planning model’s prices. Actual usage, model changes, searches
+                  and citation checks can change the total.
+                </details>
+                {saveError && <p role="alert">{saveError}</p>}
+                <button className="button primary" disabled={saving}>
+                  {saving ? "Saving…" : "Create and write journey"}
+                </button>
+              </form>
+            )}
         </section>
       )}
     </dialog>

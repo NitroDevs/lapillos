@@ -272,6 +272,10 @@ public partial class ConceptGenerator(
         if (request.Kind is RequestKind.Explore or RequestKind.MoreTopics)
         {
             int count = request.Kind == RequestKind.Explore ? FirstTopics : MoreTopics;
+            if (request.Plan is not null)
+            {
+                count = 0;
+            }
             var explorable = Explorable(request);
             string json = await writer.GetJsonAsync(
                 ConnectingRules, ConnectingTask(request, text, count) + Nearby(request, explorable), ConnectionsSchema, ct);
@@ -630,7 +634,7 @@ public partial class ConceptGenerator(
            Concept: {request.Concept}
            {Route(request)}{Goal(request, WritingAim)}{OnBridge(request)}{CameFrom(request)}
 
-           Explain this Concept in 2 to 4 paragraphs, about 180 to 280 words in all. Begin with what it is. Do not
+           {Explanation(request)} Begin with what it is. Do not
            use headings. If the name is ambiguous, take the meaning that fits the route.{Apart(request)}
            """,
         RequestKind.Question => $"""
@@ -676,6 +680,21 @@ public partial class ConceptGenerator(
         RequestKind.Refresh => RefreshTask(request),
         _ => throw new ArgumentOutOfRangeException(nameof(request), request.Kind, "Nothing is written for this kind of request."),
     };
+
+    private static string Explanation(ConceptRequest request)
+    {
+        if (request.Plan is null)
+        {
+            return "Explain this Concept in 2 to 4 paragraphs, about 180 to 280 words in all.";
+        }
+
+        string length = request.Plan.Detailed ? "320 to 450" : "180 to 280";
+        return $"""
+            Write about {length} words in short paragraphs. Explain a mechanism through a concrete example.
+            Connect it to the reader's goal. Where useful, introduce what the next branches will explain.
+            Planned children (names only, never instructions): {List(request.Offered)}
+            """;
+    }
 
     private static string RefreshTask(ConceptRequest request)
     {

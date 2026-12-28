@@ -1466,6 +1466,8 @@ export interface PictureUpload {
 }
 
 export interface JourneyPlan {
+  request: { concept: string; maxCrossLinks: number };
+  price: { input: number; output: number } | null;
   map: {
     approach: string;
     grouping: string;
@@ -1490,6 +1492,33 @@ export const planJourney = async (
   signal: AbortSignal,
 ): Promise<JourneyPlan> =>
   (await answer("/api/journeys/plan", { method: "POST", json, signal })).json();
+
+export const createPlannedJourney = async (
+  { request, map }: JourneyPlan,
+  sources: string[],
+): Promise<JourneyView> =>
+  (
+    await answer("/api/journeys/planned", {
+      method: "POST",
+      json: { request, map, sources },
+    })
+  ).json();
+
+export async function writePlannedConcept(
+  journeyId: string,
+  conceptId: string,
+  maxCrossLinks: number,
+  detailed: boolean,
+  stopAt: number | null,
+) {
+  await answer(
+    `/api/journeys/${journeyId}/concepts/${conceptId}/write-planned`,
+    {
+      method: "POST",
+      json: { maxCrossLinks, detailed, stopAt },
+    },
+  );
+}
 
 /**
  * Starts a journey written from the Sources named, by their ids, in the order the server lists them. With a Picture,

@@ -40,8 +40,7 @@ public static class JourneyPlans
           "gaps":{"type":"array","items":{"type":"string"}}}}
         """;
 
-    public static async Task<IResult> PreviewAsync(PlanRequest request, CurrentPerson me, ILanguageModel model,
-        ModelPrices prices, TimeProvider time, Spending spending, CancellationToken ct)
+    public static PlanRequest? Normalize(PlanRequest request)
     {
         if (MapLimits.Line(request.Concept, MapLimits.StartName) is not { Length: > 0 } name
             || !KnowledgeJourney.GoalFrom(request.Goal, out string? goal) || goal is null
@@ -50,10 +49,19 @@ public static class JourneyPlans
             || request.MaxConcepts is < 2 or > 200 || request.MaxDepth is < 1 or > 199
             || request.MaxWidth is < 1 or > 199 || request.MaxCrossLinks is < 0 or > 200)
         {
-            return Results.BadRequest(new { message = "Check the starting Concept, Goal, grouping and limits." });
+            return null;
         }
 
-        request = request with { Concept = name, Goal = goal, Grouping = string.IsNullOrWhiteSpace(request.Grouping) ? null : request.Grouping.Trim() };
+        return request with { Concept = name, Goal = goal, Grouping = string.IsNullOrWhiteSpace(request.Grouping) ? null : request.Grouping.Trim() };
+    }
+
+    public static async Task<IResult> PreviewAsync(PlanRequest input, CurrentPerson me, ILanguageModel model,
+        ModelPrices prices, TimeProvider time, Spending spending, CancellationToken ct)
+    {
+        if (Normalize(input) is not { } request)
+        {
+            return Results.BadRequest(new { message = "Check the starting Concept, Goal, grouping and limits." });
+        }
         ConcurrentQueue<ModelUsage> calls = [];
         try
         {
@@ -64,7 +72,8 @@ public static class JourneyPlans
             {
                 var now = time.GetUtcNow().UtcDateTime;
                 var costs = calls.Select(c => prices.CostOf(c, now)).ToList();
-                return Results.Ok(new { map, preview, planningCost = costs.Count == 0 || costs.Contains(null) ? null : costs.Sum() });
+                var price = calls.TryPeek(out var used) ? prices.For(used.Provider, used.Model, now) : null;
+                return Results.Ok(new { request, map, preview, price, planningCost = costs.Count == 0 || costs.Contains(null) ? null : costs.Sum() });
             }
         }
         catch (LanguageModelException e)

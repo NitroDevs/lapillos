@@ -819,6 +819,16 @@ public partial class KnowledgeJourney
         return names;
     }
 
+    /// <summary>Apply the checked tree in parent order before the journey is saved.</summary>
+    public void AddPlannedConcepts(IEnumerable<PlannedConcept> concepts, DateTime now)
+    {
+        var parents = new Dictionary<string, Concept>(StringComparer.OrdinalIgnoreCase) { [Root.Name] = Root };
+        foreach (var item in concepts)
+        {
+            parents.Add(item.Name, Add(item.Name, item.Why, parents[item.Parent], ConceptOrigin.Suggested, now));
+        }
+    }
+
     private Concept Add(
         string name, string why, Concept? parent, ConceptOrigin origin, DateTime now, string? reader = null, Guid? readerId = null,
         ConceptAnchor? anchor = null, Bridge? bridge = null, string? hopLabel = null, LooseTopic? loose = null)

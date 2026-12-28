@@ -49,9 +49,13 @@ public partial class JourneyWriter(
     /// <param name="began">How it began: from a typed name on the home screen, unless said.</param>
     public async Task<KnowledgeJourney> StartAsync(
         string startingConcept, Guid ownerId, IEnumerable<string>? sources = null, string? reader = null, ConceptAnchor? anchor = null,
-        string? goal = null, JourneyBeginning? began = null)
+        string? goal = null, JourneyBeginning? began = null, IReadOnlyList<PlannedConcept>? planned = null)
     {
         var journey = KnowledgeJourney.Start(startingConcept, ownerId, DateTime.UtcNow, sources, reader, anchor, goal, began);
+        if (planned is not null)
+        {
+            journey.AddPlannedConcepts(planned, DateTime.UtcNow);
+        }
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
         db.Add(journey);
@@ -477,7 +481,7 @@ public partial class JourneyWriter(
         Guid journeyId, Guid personId, int conceptId, RequestKind kind,
         string? question = null, int? section = null, string? highlight = null, int start = 0, string? reader = null,
         SourceGrant? grant = null, CameFrom? from = null, IReadOnlyList<DocumentText>? chosen = null,
-        IReadOnlyList<int>? joined = null)
+        IReadOnlyList<int>? joined = null, PlannedWriting? plan = null)
     {
         ConceptRequest? request = null;
         Concept? existing = null;
@@ -546,7 +550,7 @@ public partial class JourneyWriter(
             }
 
             starting.Mark(concept.Id, kind);
-            request = journey.RequestFor(concept, kind, question, part, highlight, chosen) with { Merge = merge };
+            request = journey.RequestFor(concept, kind, question, part, highlight, chosen) with { Merge = merge, Plan = plan };
             before = BeforeOf(concept, request);
             far = FarOf(journey, concept, request);
         },
@@ -670,7 +674,7 @@ public partial class JourneyWriter(
                             journeyId, personId, conceptId, position, request.Highlight, start, named.Topics.Single(), reader));
                         break;
                     case RelatedTopicsEvent topics:
-                        events.TryWrite(await ConnectAsync(journeyId, personId, conceptId, about, links, topics.Topics));
+                        events.TryWrite(await ConnectAsync(journeyId, personId, conceptId, about, links, topics.Topics, request.Plan));
                         break;
                     default:
                         break;
@@ -1080,13 +1084,18 @@ public partial class JourneyWriter(
 
     private async Task<JourneyEvent> ConnectAsync(
         Guid journeyId, Guid personId, int conceptId, SummaryEvent about,
-        IReadOnlyList<SuggestedCrossLink> links, IReadOnlyList<RelatedTopic> topics)
+        IReadOnlyList<SuggestedCrossLink> links, IReadOnlyList<RelatedTopic> topics, PlannedWriting? plan)
     {
         List<Concept> newConcepts = [];
         List<CrossLink> newLinks = [];
         await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
         {
             var (concepts, crossLinks) = (journey.Concepts.Count, journey.CrossLinks.Count);
+            if (plan is not null)
+            {
+                topics = [];
+                links = [.. links.Take(plan.MaxCrossLinks - crossLinks)];
+            }
             journey.Connect(concept, about.Text, links, topics, DateTime.UtcNow, about.Subject, about.OtherNames);
             newConcepts = [.. journey.Concepts.Skip(concepts)];
             newLinks = [.. journey.CrossLinks.Skip(crossLinks)];
