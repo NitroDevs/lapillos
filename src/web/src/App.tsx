@@ -28,7 +28,12 @@ import {
 import { Canvas } from "./Canvas";
 import { wordsFor } from "./citations";
 import { JourneyOverviewPage } from "./Overview";
-import { choosePicture, pictureIn, type ChosenPicture } from "./picture";
+import {
+  choosePicture,
+  keepPicture,
+  pictureIn,
+  type ChosenPicture,
+} from "./picture";
 import { StillGround } from "./Ground";
 import { GoalField } from "./JourneyGoal";
 import { PlanJourney } from "./PlanJourney";
@@ -151,6 +156,7 @@ export function App() {
         goal,
         anchor,
       );
+      await keepPicture(started, picture);
       // A backup being put back replaces it, and that page has to stay.
       if (isHeld()) return;
       history.pushState(null, "", addressOf(started.id));
@@ -529,12 +535,31 @@ function Start({
               </button>
             )}
           </div>
+          {picture && (
+            <label className="keep-picture">
+              <input
+                type="checkbox"
+                checked={picture.keep}
+                disabled={opening}
+                onChange={(e) =>
+                  setPicture({ ...picture, keep: e.currentTarget.checked })
+                }
+              />
+              <span>
+                Keep this picture with the journey
+                <small>
+                  Save a resized copy as a personal Asset on the starting
+                  Concept.
+                </small>
+              </span>
+            </label>
+          )}
           <div className="start-goal">
             <GoalField value={goal} onChange={setGoal} />
             <small>
               {planning
                 ? picture
-                  ? "The model uses your picture to plan topics. Review identifications before writing. The picture isn’t saved."
+                  ? "The model uses your picture to plan topics. Review identifications before writing."
                   : "Your goal guides the choice of topics and how they connect."
                 : "Optional. Leave blank to follow your curiosity."}
             </small>

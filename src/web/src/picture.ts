@@ -1,10 +1,17 @@
-import { ConceptError, type PictureUpload } from "./ai";
+import {
+  ConceptError,
+  journeyAssets,
+  type JourneyView,
+  type PictureUpload,
+} from "./ai";
 
 /** The longest side a Picture is sent at: enough for the model to tell a flower's species, and far fewer tokens. */
 const LONGEST_SIDE = 1536;
 
 /** A Picture, ready to send, and a preview of it for the page. Revoke the preview once it is no longer shown. */
 export interface ChosenPicture {
+  keep: boolean;
+  image: Blob;
   upload: PictureUpload;
   preview: string;
   name: string;
@@ -66,10 +73,33 @@ export async function assetImage(file: File): Promise<File> {
 export async function choosePicture(file: File): Promise<ChosenPicture> {
   const blob = await resizedImage(file, "image/jpeg");
   return {
+    keep: false,
+    image: blob,
     upload: { mediaType: "image/jpeg", data: await base64Of(blob) },
     preview: URL.createObjectURL(blob),
     name: file.name,
   };
+}
+
+/** Creation already succeeded. Never retry it because the separate Asset upload failed. */
+export async function keepPicture(
+  journey: JourneyView,
+  picture?: ChosenPicture | null,
+) {
+  if (!picture?.keep) return;
+  try {
+    await journeyAssets(journey.id).add(
+      new File([picture.image], "picture.jpg", { type: picture.image.type }),
+      "Starting picture",
+      journey.rootId,
+    );
+  } catch (error) {
+    const reason =
+      error instanceof ConceptError ? error.message : "The upload failed.";
+    window.alert(
+      `Your journey was created, but the picture wasn’t saved. ${reason} You can add it from Assets on the starting Concept.`,
+    );
+  }
 }
 
 async function base64Of(blob: Blob): Promise<string> {

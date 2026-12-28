@@ -500,6 +500,15 @@ function CardFace({
       setAssetsAsked(panel);
   } else if (assetsAsked && !isOpen) setAssetsAsked(null);
   const panelId = useId();
+  const startingImage =
+    concept.parentId === null && isOpen
+      ? actions.assets.find(
+          (a) =>
+            a.kind === "Image" &&
+            !a.fileMissing &&
+            a.concepts.some((c) => c.id === concept.id),
+        )
+      : undefined;
   const sourcesPanel = useRef<HTMLDivElement>(null);
   const counts: Record<CardTab, number> = {
     read: 0,
@@ -711,6 +720,20 @@ function CardFace({
               </span>
             )}
           </div>
+        )}
+        {startingImage && (
+          <button
+            type="button"
+            className="starting-image"
+            onClick={() => showPanel(concept.id, "assets")}
+            aria-label={`View ${startingImage.title} in Assets`}
+          >
+            <img
+              src={startingImage.url}
+              alt={startingImage.title}
+              draggable={false}
+            />
+          </button>
         )}
         {sections[0]?.asset && (
           <Picture key={sections[0].asset.url} asset={sections[0].asset} />

@@ -6492,3 +6492,41 @@ i.key-line.tree-cross {
 .source-picker .make-defaults {
   align-self: start;
 }
+.keep-picture {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  text-align: left;
+  width: min(560px, 100%);
+  margin: 18px auto 0;
+  font-size: 15px;
+  cursor: pointer;
+}
+.keep-picture input {
+  accent-color: var(--link);
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex: none;
+}
+.start .keep-picture small {
+  display: block;
+  margin: 4px 0 0;
+  color: var(--ink-soft);
+}
+.starting-image {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  margin: 0 0 16px;
+}
+.starting-image img {
+  display: block;
+  width: 100%;
+  max-height: 220px;
+  object-fit: contain;
+  border-radius: 12px;
+}

@@ -93,6 +93,48 @@ test("plan from a picture and a goal without retaining the image in the plan", a
   ).toBeDisabled();
 });
 
+for (const planning of [true, false]) {
+  test(`keep a personal starting picture when ${planning ? "planning" : "exploring"}`, async ({
+    page,
+  }) => {
+    await page.goto("/");
+    if (planning)
+      await page.getByRole("button", { name: /Plan a journey/ }).click();
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "scene.png",
+      mimeType: "image/png",
+      buffer: PIXEL,
+    });
+    const keep = page.getByLabel(/Keep this picture/);
+    await expect(keep).not.toBeChecked();
+    await keep.check();
+    const added = page.waitForResponse(
+      (r) => r.request().method() === "POST" && r.url().endsWith("/assets"),
+    );
+    if (planning) {
+      await page
+        .getByLabel("What do you want this journey to help you understand?")
+        .fill("Identify the visible features");
+      await page.getByRole("button", { name: "Preview plan" }).click();
+      await page
+        .getByRole("button", { name: "Create and write journey" })
+        .click();
+    } else {
+      await page.getByRole("button", { name: "Explore", exact: true }).click();
+    }
+    expect(await (await added).json()).toMatchObject({
+      visibility: "personal",
+      kind: "Image",
+      concepts: [{ name: "Pumice" }],
+    });
+    if (planning)
+      await page.getByRole("button", { name: "Open journey" }).click();
+    await expect(
+      page.getByRole("button", { name: "View Starting picture in Assets" }),
+    ).toBeVisible();
+  });
+}
+
 test("a picture, with a question about it, starts a journey at the Concept the AI names", async ({
   page,
 }) => {
@@ -123,6 +165,10 @@ test("a picture, with a question about it, starts a journey at the Concept the A
     "image/jpeg",
   ]);
   await expectReading(page, "Pumice");
+  const assets = await page.request.get(
+    `/api/journeys/${journeyIdIn(page.url())}/assets`,
+  );
+  expect(await assets.json()).toEqual([]);
 });
 
 test("a picture can be taken away again, and the name typed is what starts the journey", async ({

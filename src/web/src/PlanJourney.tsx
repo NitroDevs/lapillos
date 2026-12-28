@@ -1,4 +1,4 @@
-import type { ChosenPicture } from "./picture";
+import { keepPicture, type ChosenPicture } from "./picture";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ConceptError,
@@ -139,6 +139,7 @@ export function PlanJourney({
         stopAt: threshold ? Number(threshold) : null,
       };
       rememberRun(next);
+      await keepPicture(j, picture);
       onCreated(next);
     } catch (e) {
       setSaveError(

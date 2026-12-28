@@ -44,7 +44,11 @@ you had typed that name. Naming it is one more paid call, counted with the start
 [writing limit](costs-and-limits.md).
 
 The browser makes the picture smaller before sending it, with no side over 1,536 pixels, and leaves its metadata
-behind, such as where a photo was taken. It goes to the AI provider, but Lapillos doesn't keep it. A picture the
+behind, such as where a photo was taken. It goes to the AI provider. Select **Keep this picture with the journey**
+to save that copy as a personal Asset on the starting Concept. This is off by default in both modes.
+Previewing a plan saves no picture. The first available image associated with the starting Concept appears
+above its text. Select it to open Assets, where you can link it to other Concepts or change visibility.
+A picture the
 browser can't read, such as an iPhone's HEIC in some browsers, is refused: save it as a JPEG or PNG first.
 
 ## Getting around
@@ -1032,7 +1036,7 @@ In the web app:
 
 ## Preview a journey plan
 
-Add a starting Concept or a picture and enter a Goal. A model with vision can plan from the picture and an optional hint. Check proposed identifications before approving. The picture goes to the planning model and is left out of the saved journey. Expand **Sources for writing** to change what the writer can consult. Choose **Plan a journey** to try a grouping
+Add a starting Concept or a picture and enter a Goal. A model with vision can plan from the picture and an optional hint. Check proposed identifications before approving. Expand **Sources for writing** to change what the writer can consult. Choose **Plan a journey** to try a grouping
 or let the model suggest one. **Preview plan** makes a Model Call subject to the writing limits and
 Daily cap. Each new preview may cost money. The amount shown is for that planning call alone.
 

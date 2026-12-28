@@ -235,7 +235,8 @@ A reference within a Section that displays an existing Asset. An Inline Diagram 
 **Picture**:
 An image the reader gives when starting a Knowledge Journey, alone or with a question about it, such as "What flower
 is this?". The AI names the starting Concept from it, and the journey goes on as if that name had been typed. The
-picture is not kept.
+Picture is transient by default. In either creation mode, the reader may keep a resized copy as a personal
+Asset associated with the starting Concept when the journey is created.
 _Avoid_: Asset (kept with the journey), upload, photo
 
 **Model Call**:
