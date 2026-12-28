@@ -123,6 +123,9 @@ public class ModelChoice : ILanguageModel
     public Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, CancellationToken ct) =>
         ForRequest().GetJsonAsync(instructions, input, picture, jsonSchema, ct);
 
+    public Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, Thinking thinking, CancellationToken ct) =>
+        ForRequest().GetJsonAsync(instructions, input, picture, jsonSchema, thinking, ct);
+
     /// <summary>Checks every provider's key, which costs nothing. Run when the server starts.</summary>
     public Task CheckAllAsync(CancellationToken ct) => Task.WhenAll(Providers.Select(p => CheckAsync(p, credit: false, null, ct)));
 
@@ -303,6 +306,9 @@ public class ModelChoice : ILanguageModel
 
         public Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, CancellationToken ct) =>
             Heard(() => writer.GetJsonAsync(instructions, input, picture, jsonSchema, ct));
+
+        public Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, Thinking thinking, CancellationToken ct) =>
+            Heard(() => writer.GetJsonAsync(instructions, input, picture, jsonSchema, thinking, ct));
 
         private async IAsyncEnumerable<string> Heard(IAsyncEnumerable<string> text, [EnumeratorCancellation] CancellationToken ct)
         {

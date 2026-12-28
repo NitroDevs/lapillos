@@ -12,6 +12,7 @@ test("the start page offers the Plex library, says what it reads, and shows an a
   page,
 }) => {
   await page.goto("/");
+  await page.locator(".source-picker summary").click();
   await expect(page.getByLabel(/^Use my Plex library/)).toBeVisible();
   await expect(
     page.getByText("Titles and summaries only, never what you watched."),
@@ -26,6 +27,7 @@ test("a journey starts from an album in the Plex library, and cites it as a Reco
   page,
 }) => {
   await page.goto("/");
+  await page.locator(".source-picker summary").click();
   await page
     .getByRole("button", { name: "Start from something in your Plex library" })
     .click();

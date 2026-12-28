@@ -86,7 +86,6 @@ test("write the approved map, pause and resume from saved Concepts", async ({
 }) => {
   await page.goto("/");
   await page.getByLabel("What are you curious about?").fill("glass");
-  await page.getByRole("button", { name: /Give it a goal/ }).click();
   await page
     .getByLabel("What do you want this journey to help you understand?")
     .fill("Compare types of glass");

@@ -35,6 +35,7 @@ async function startJourney(
   await page.getByLabel("What are you curious about?").fill(concept);
   await expect(page.getByLabel(/^Use Wikipedia/)).not.toBeChecked();
   await expect(page.getByLabel(/^Use my Zotero library/)).not.toBeChecked();
+  await page.locator(".source-picker summary").click();
   if (useWikipedia) await page.getByLabel(/^Use Wikipedia/).check();
   if (useZotero) await page.getByLabel(/^Use my Zotero library/).check();
   await page.getByRole("button", { name: "Explore", exact: true }).click();
@@ -50,8 +51,10 @@ test("the choice of Wikipedia is kept for the next journey", async ({
   page,
 }) => {
   await page.goto("/");
+  await page.locator(".source-picker summary").click();
   await page.getByLabel(/^Use Wikipedia/).check();
   await page.reload();
+  await page.locator(".source-picker summary").click();
   await expect(page.getByLabel(/^Use Wikipedia/)).toBeChecked();
   await page.getByLabel(/^Use Wikipedia/).uncheck();
   await page.reload();
@@ -63,6 +66,32 @@ const PIXEL = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   "base64",
 );
+
+test("plan from a picture and a goal without retaining the image in the plan", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Plan a journey/ }).click();
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles({ name: "scene.png", mimeType: "image/png", buffer: PIXEL });
+  await page
+    .getByLabel("What do you want this journey to help you understand?")
+    .fill("Identify the visible features");
+  const result = page.waitForResponse((r) =>
+    r.url().endsWith("/api/journeys/plan"),
+  );
+  await page.getByRole("button", { name: "Preview plan" }).click();
+  const plan = await (await result).json();
+  expect(plan.request.picture).toBeFalsy();
+  await expect(page.getByRole("dialog", { name: "Pumice" })).toBeVisible();
+  await page.getByText("Edit settings").click();
+  await page.getByRole("button", { name: "Remove the picture" }).click();
+  await expect(page.getByText("Return to preview")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Preview plan" }),
+  ).toBeDisabled();
+});
 
 test("a picture, with a question about it, starts a journey at the Concept the AI names", async ({
   page,
@@ -259,6 +288,7 @@ test("a journey that uses the Zotero library cites its references by citation ke
 
   // The choice is kept for the next journey, like Wikipedia's.
   await page.goto("/");
+  await page.locator(".source-picker summary").click();
   await expect(page.getByLabel(/^Use my Zotero library/)).toBeChecked();
   await page.getByLabel(/^Use my Zotero library/).uncheck();
 });

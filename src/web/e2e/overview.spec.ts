@@ -11,6 +11,7 @@ test("a journey's overview shows how it began, its shape, and facts, from the Me
   const name = `Maar ${unique()}`;
   await page.goto("/");
   await page.getByLabel("What are you curious about?").fill(name);
+  await page.locator(".source-picker summary").click();
   const wikipedia = page.getByRole("checkbox", { name: /Use Wikipedia/ });
   if (!(await wikipedia.isChecked())) await wikipedia.check();
   await page.getByRole("button", { name: "Explore", exact: true }).click();

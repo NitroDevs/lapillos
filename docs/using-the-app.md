@@ -1032,7 +1032,7 @@ In the web app:
 
 ## Preview a journey plan
 
-Enter a starting Concept and a Goal on the start page. Choose **Plan a journey** to try a grouping
+Add a starting Concept or a picture and enter a Goal. A model with vision can plan from the picture and an optional hint. Check proposed identifications before approving. The picture goes to the planning model and is left out of the saved journey. Expand **Sources for writing** to change what the writer can consult. Choose **Plan a journey** to try a grouping
 or let the model suggest one. **Preview plan** makes a Model Call subject to the writing limits and
 Daily cap. Each new preview may cost money. The amount shown is for that planning call alone.
 
@@ -1087,8 +1087,8 @@ A journey, opened, in the library or on its public link, has `goal`, empty for a
 
 In the web app:
 
-- **Start page:** below what to explore, "Give it a goal (optional)" opens one line: "What do you want this journey to
-  help you understand?" Left empty, or closed again with No goal, the journey explores organically. Near the end it
+- **Start page:** below the starting Concept, fill in the Goal field: "What do you want this journey to
+  help you understand?" Left empty in **Explore as I go**, the journey explores organically. Near the end it
   says how many of the 300 characters are left, and it shows the server's message on `goalInvalid`.
 - **Map, under the masthead:** "Goal: ..." in a quiet line, at most two lines long, for everyone who can open the
   journey and on its public link. Nothing for an organic journey. A phone leaves it out, having no room beside the menus.

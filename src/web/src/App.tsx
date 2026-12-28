@@ -367,8 +367,8 @@ function Start({
       setSavingDefaults(false);
     }
   };
-  /** The journey's goal, once the reader asks to give it one. Left empty, it explores organically. */
-  const [goal, setGoal] = useState<string | null>(null);
+  /** The journey's goal, optional for exploration. Left empty, it explores organically. */
+  const [goal, setGoal] = useState("");
   const [latest, setLatest] = useState<LibraryPage | null>(null);
   const [latestError, setLatestError] = useState<string | null>(null);
   /** The model that writes now, to name it. Left unnamed without an answer. */
@@ -406,7 +406,7 @@ function Start({
     );
   }, []);
   const problem = pictureProblem ?? error ?? defaultsError ?? latestError;
-  const goalGiven = goal?.trim() || undefined;
+  const goalGiven = goal.trim() || undefined;
   const [previewing, setPreviewing] = useState(false);
   const [planning, setPlanning] = useState(false);
   const [run, setRun] = useState(savedRun);
@@ -435,13 +435,13 @@ function Start({
             const file = pictureIn(e.dataTransfer.files);
             if (!file) return;
             e.preventDefault();
-            if (!planning) void take(file);
+            void take(file);
           }}
         >
           <h1>
             <label htmlFor="concept">What are you curious about?</label>
           </h1>
-          {!picture && !run && (
+          {!run && (
             <div
               className="creation-modes"
               role="group"
@@ -492,71 +492,53 @@ function Start({
                 const file = pictureIn(e.clipboardData.files);
                 if (!file) return;
                 e.preventDefault();
-                if (!planning) void take(file);
+                void take(file);
               }}
               placeholder={
-                picture ? "Ask about it, or just Explore" : "Name a concept"
+                picture
+                  ? planning
+                    ? "Add a hint (optional)"
+                    : "Ask about it, or just Explore"
+                  : "Name a concept"
               }
               maxLength={picture ? 200 : 60}
               autoComplete="off"
               autoFocus={!window.matchMedia("(pointer: coarse)").matches}
             />
-            {!planning && (
-              <>
-                <input
-                  ref={pictureInput}
-                  type="file"
-                  accept="image/*"
-                  hidden
-                  onChange={(e) => void take(e.target.files?.[0])}
-                />
-                <button
-                  type="button"
-                  className="add-picture"
-                  onClick={() => pictureInput.current?.click()}
-                  aria-label={
-                    picture ? "Choose another picture" : "Start from a picture"
-                  }
-                  data-tip="Start from a picture: choose one, paste it or drop it here"
-                >
-                  <PictureIcon />
-                </button>
-                <button disabled={(!concept.trim() && !picture) || opening}>
-                  {opening && picture ? "Looking…" : "Explore"}
-                </button>
-              </>
-            )}
-          </div>
-          {planning ? (
-            <div className="start-goal">
-              <GoalField value={goal ?? ""} onChange={setGoal} />
-              <small>
-                Your goal guides the choice of topics and how they connect.
-              </small>
-            </div>
-          ) : goal === null ? (
+            <input
+              ref={pictureInput}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(e) => void take(e.target.files?.[0])}
+            />
             <button
               type="button"
-              className="button small give-goal"
-              onClick={() => setGoal("")}
+              className="add-picture"
+              onClick={() => pictureInput.current?.click()}
+              aria-label={
+                picture ? "Choose another picture" : "Start from a picture"
+              }
+              data-tip="Start from a picture: choose one, paste it or drop it here"
             >
-              Give it a goal (optional)
+              <PictureIcon />
             </button>
-          ) : (
-            <div className="start-goal">
-              <GoalField value={goal} onChange={setGoal} autoFocus />
-              <small>
-                Left empty, the journey explores wherever its topics lead.{" "}
-                <button
-                  type="button"
-                  className="button inline"
-                  onClick={() => setGoal(null)}
-                >
-                  No goal
-                </button>
-              </small>
-            </div>
-          )}
+            {!planning && (
+              <button disabled={(!concept.trim() && !picture) || opening}>
+                {opening && picture ? "Looking…" : "Explore"}
+              </button>
+            )}
+          </div>
+          <div className="start-goal">
+            <GoalField value={goal} onChange={setGoal} />
+            <small>
+              {planning
+                ? picture
+                  ? "The model uses your picture to plan topics. Review identifications before writing. The picture isn’t saved."
+                  : "Your goal guides the choice of topics and how they connect."
+                : "Optional. Leave blank to follow your curiosity."}
+            </small>
+          </div>
           {run && (
             <button
               type="button"
@@ -567,77 +549,91 @@ function Start({
             </button>
           )}
           {offered.length > 0 && (
-            <div className="use-sources">
-              <strong>Sources for writing</strong>
-              <span>
-                {planning
-                  ? "The preview uses the model alone. These choices apply when writing the journey."
-                  : "Choose what the model can consult as you explore."}
-              </span>
-              {offered.map((source) => {
-                const { label, does } = offerOf(source);
-                return (
-                  <div className="use-source" key={source.id}>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={wanted[source.id] ?? false}
-                        onChange={(e) => {
-                          const checked = e.target.checked;
-                          setWanted((w) => ({ ...w, [source.id]: checked }));
-                          setJustSaved(false);
-                          localStorage.setItem(
-                            sourceChoiceKey(source.id),
-                            String(checked),
-                          );
-                        }}
-                      />
-                      <span>
-                        <strong>{label}</strong>: {does}
-                      </span>
-                    </label>
-                    {source.includes && source.includes.length > 0 && (
-                      <Includes names={source.includes} />
-                    )}
-                    {SLOWER.has(source.id) && (
-                      <small className="source-note">
-                        Text starts a few seconds later.
-                      </small>
-                    )}
-                    {NOTES[source.id] && (
-                      <small className="source-note">{NOTES[source.id]}</small>
-                    )}
-                    {!planning && source.roles?.includes("Explorable") && (
-                      <button
-                        type="button"
-                        className="button inline start-from-open"
-                        onClick={() => setBrowsing(source.id)}
-                      >
-                        Start from something in {wordsFor(source.id).name}
-                      </button>
-                    )}
-                    {source.id === "plex" && isAdmin && <PlexStatus />}
-                  </div>
-                );
-              })}
-              {justSaved && areDefaults ? (
-                <p className="defaults-saved" role="status">
-                  Saved as your defaults
-                </p>
-              ) : (
-                !areDefaults &&
-                (defaults !== null || chosen.length > 0) && (
-                  <button
-                    type="button"
-                    className="button small make-defaults"
-                    disabled={savingDefaults}
-                    onClick={() => void saveDefaults()}
-                  >
-                    {savingDefaults ? "Saving…" : "Make these my defaults"}
-                  </button>
-                )
-              )}
-            </div>
+            <details className="source-picker">
+              <summary>
+                Sources for writing{" "}
+                <span>
+                  {chosen.length
+                    ? offered
+                        .filter((s) => wanted[s.id])
+                        .map((s) => s.name)
+                        .join(", ")
+                    : "Model alone"}
+                </span>
+              </summary>
+              <div className="use-sources">
+                <span>
+                  {planning
+                    ? "The preview uses the model alone. These choices apply when writing the journey."
+                    : "Choose what the model can consult as you explore."}
+                </span>
+                {offered.map((source) => {
+                  const { label, does } = offerOf(source);
+                  return (
+                    <div className="use-source" key={source.id}>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={wanted[source.id] ?? false}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setWanted((w) => ({ ...w, [source.id]: checked }));
+                            setJustSaved(false);
+                            localStorage.setItem(
+                              sourceChoiceKey(source.id),
+                              String(checked),
+                            );
+                          }}
+                        />
+                        <span>
+                          <strong>{label}</strong>: {does}
+                        </span>
+                      </label>
+                      {source.includes && source.includes.length > 0 && (
+                        <Includes names={source.includes} />
+                      )}
+                      {SLOWER.has(source.id) && (
+                        <small className="source-note">
+                          Text starts a few seconds later.
+                        </small>
+                      )}
+                      {NOTES[source.id] && (
+                        <small className="source-note">
+                          {NOTES[source.id]}
+                        </small>
+                      )}
+                      {!planning && source.roles?.includes("Explorable") && (
+                        <button
+                          type="button"
+                          className="button inline start-from-open"
+                          onClick={() => setBrowsing(source.id)}
+                        >
+                          Start from something in {wordsFor(source.id).name}
+                        </button>
+                      )}
+                      {source.id === "plex" && isAdmin && <PlexStatus />}
+                    </div>
+                  );
+                })}
+                {justSaved && areDefaults ? (
+                  <p className="defaults-saved" role="status">
+                    Saved as your defaults
+                  </p>
+                ) : (
+                  !areDefaults &&
+                  (defaults !== null || chosen.length > 0) && (
+                    <button
+                      type="button"
+                      className="button small make-defaults"
+                      disabled={savingDefaults}
+                      onClick={() => void saveDefaults()}
+                    >
+                      {savingDefaults ? "Saving…" : "Make these my defaults"}
+                    </button>
+                  )
+                )}
+              </div>
+            </details>
           )}
           {problem && <p role="alert">{problem}</p>}
           {!planning && (
@@ -719,6 +715,7 @@ function Start({
         </form>
         {planning && (
           <PlanJourney
+            picture={picture}
             concept={concept.trim()}
             goal={goalGiven ?? ""}
             busy={previewing}

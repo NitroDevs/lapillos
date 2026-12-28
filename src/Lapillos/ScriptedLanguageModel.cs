@@ -53,7 +53,9 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
 
     private string PictureJson(string instructions, string input, Action<ModelUsage>? used)
     {
-        string json = JsonSerializer.Serialize(new { name = PictureConcept });
+        string json = instructions == JourneyPlans.PictureRules
+            ? JourneyPlans.Scripted(input, PictureConcept)
+            : JsonSerializer.Serialize(new { name = PictureConcept });
         used?.Invoke(Counted(instructions + input, json));
         return json;
     }

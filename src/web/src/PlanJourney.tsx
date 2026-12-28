@@ -1,3 +1,4 @@
+import type { ChosenPicture } from "./picture";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ConceptError,
@@ -38,6 +39,7 @@ function PlanLimit({ limit }: { limit: (typeof limits)[number] }) {
 }
 
 export function PlanJourney({
+  picture,
   concept,
   goal,
   sources,
@@ -45,6 +47,7 @@ export function PlanJourney({
   busy,
   setBusy,
 }: {
+  picture: ChosenPicture | null;
   concept: string;
   goal: string;
   sources: SourceManifest[];
@@ -63,7 +66,7 @@ export function PlanJourney({
   const [plan, setPlan] = useState<JourneyPlan | null>(null);
   const [original, setOriginal] = useState<string>();
   const [settings, setSettings] = useState("");
-  const key = JSON.stringify([concept, goal, settings]);
+  const key = JSON.stringify([concept, goal, picture?.preview, settings]);
   const current = plan && key === original;
   useEffect(() => () => pending.current?.abort(), []);
   useEffect(() => {
@@ -87,6 +90,7 @@ export function PlanJourney({
       const next = await planJourney(
         {
           concept,
+          ...(picture && { picture: picture.upload }),
           goal,
           approach,
           ...(grouping.trim() && { grouping: grouping.trim() }),
@@ -99,7 +103,9 @@ export function PlanJourney({
       if (!request.signal.aborted) {
         const snapshot = JSON.stringify([...data]);
         setSettings(snapshot);
-        setOriginal(JSON.stringify([concept, goal, snapshot]));
+        setOriginal(
+          JSON.stringify([concept, goal, picture?.preview, snapshot]),
+        );
         setPlan(next);
       }
     } catch (e) {
@@ -193,8 +199,10 @@ export function PlanJourney({
             Children are counted per parent.
           </p>
 
-          {!concept || !goal ? (
-            <p>Enter a starting Concept and a goal to preview your map.</p>
+          {(!concept && !picture) || !goal ? (
+            <p>
+              Enter a Concept or add a picture, then give your journey a goal.
+            </p>
           ) : (
             <p>
               Each new preview may cost money. Nothing is saved to your Library
@@ -229,7 +237,7 @@ export function PlanJourney({
               )}
               <button
                 className={current ? "button" : "button primary"}
-                disabled={!concept || !goal}
+                disabled={(!concept && !picture) || !goal}
               >
                 {current ? "Plan again" : "Preview plan"}
               </button>

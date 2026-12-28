@@ -6453,3 +6453,42 @@ i.key-line.tree-cross {
     padding-top: 8px;
   }
 }
+.source-picker {
+  width: min(560px, 100%);
+  margin: 14px auto;
+  text-align: left;
+  font-size: 14px;
+}
+.source-picker summary {
+  cursor: pointer;
+  padding: 12px 0;
+  border-block: 1px solid var(--rule);
+  font-weight: 600;
+}
+.source-picker summary span {
+  margin-left: 8px;
+  font-weight: 400;
+  color: var(--ink-soft);
+}
+.creation .source-picker .use-sources {
+  background: var(--paper);
+  border: 0;
+  border-radius: 16px;
+  margin-top: 6px;
+  padding: 16px;
+  align-items: stretch;
+  gap: 14px;
+}
+.source-picker .use-source {
+  align-items: start;
+}
+.source-picker .use-source label {
+  font-size: 14px;
+}
+.source-picker .use-source input {
+  flex: none;
+  accent-color: var(--link);
+}
+.source-picker .make-defaults {
+  align-self: start;
+}

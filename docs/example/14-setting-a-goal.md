@@ -12,6 +12,6 @@ Without a goal, a journey wanders wherever its topics lead, which is often the p
 
 The AI then gives most room to what helps with it, and suggests topics that lead toward it.
 
-Choose **Give it a goal** on the start page, or **Set goal…** in the Journey menu later. You can change or clear it at any time. A change shapes what is written from then on, and leaves what you have as it is.
+Fill in the Goal field on the start page, or **Set goal…** in the Journey menu later. You can change or clear it at any time. A change shapes what is written from then on, and leaves what you have as it is.
 
 This journey has a goal too. It is shown under the name at the top of the map.

@@ -1488,7 +1488,7 @@ export interface JourneyPlan {
 }
 
 export const planJourney = async (
-  json: Record<string, string | number>,
+  json: Record<string, string | number | PictureUpload>,
   signal: AbortSignal,
 ): Promise<JourneyPlan> =>
   (await answer("/api/journeys/plan", { method: "POST", json, signal })).json();
