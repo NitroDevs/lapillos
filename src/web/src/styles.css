@@ -2490,9 +2490,12 @@ figure.picture img {
   min-width: 0;
   padding: 11px 18px;
 }
-.highlight .for-later {
+.highlight :is(.for-later, .save-place) {
   flex-shrink: 0;
   border-left: 1px solid rgb(241 243 238 / 0.3);
+}
+.highlight .save-place {
+  align-items: center;
 }
 /* A mouse comes with a Ctrl key to do this. */
 @media not (pointer: coarse) {
@@ -2529,6 +2532,10 @@ figure.picture img {
   /* Clear of the handles a phone puts below a selection. */
   .highlight {
     margin-top: 30px;
+  }
+  /* "For later" is there too, so the pin alone has to do. */
+  .highlight .save-place span {
+    display: none;
   }
 }
 [data-small] .highlight {

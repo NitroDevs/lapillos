@@ -902,6 +902,11 @@ function CardFace({
               showing={tab === "assets"}
               savedId={assetsAsked.savedId}
               whole={assetsAsked.whole}
+              place={assetsAsked.place}
+              onBackToText={() => {
+                flushSync(() => showPanel(concept.id, "read"));
+                body.current!.focus({ preventScroll: true });
+              }}
             />
           </div>
         </div>

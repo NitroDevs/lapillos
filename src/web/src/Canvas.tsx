@@ -1312,6 +1312,8 @@ function JourneyMap({
       panel,
       showPanel: (conceptId, tab) =>
         setPanel(tab === "read" ? null : { conceptId, tab }),
+      addPlace: (conceptId, words) =>
+        setPanel({ conceptId, tab: "assets", place: words, opened: opening() }),
       usesSources,
       tall: card.small ? undefined : tall,
       toggleTall: () => {

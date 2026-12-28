@@ -14,6 +14,8 @@ A journey about an eruption, a battle or a building is easier to follow with the
 
 **Adding one.** On the **Assets** tab, choose **Add a place**. Type a name such as "Mount Etna, Sicily", type coordinates, or paste the address of a Google Maps page. Lapillos shows what it read, and **Try it in Google Maps** checks it before you save.
 
+**From the text.** Select a place's name while you read, and choose **Save place**. The words are filled in for you.
+
 **When the wrong place opens.** Many places share a name. Add the town or country.
 
 **Links from a phone.** Google's **Share** gives a short link that doesn't say where it leads, so Lapillos can't read it. Open it in a browser and copy the full address, or type the place.
