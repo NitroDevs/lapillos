@@ -6,6 +6,28 @@ are starting points.
 
 ## Sources
 
+### Retrieve evidence from an external vector index (later)
+
+Wait until [generating complete Knowledge Journeys](#generate-a-complete-knowledge-journey) is finished.
+Keep this as one backlog idea until then. The reader or institution sets up and populates its own index,
+including extraction, chunking, embeddings and refreshes. Lapillos helps retrieve and cite the evidence.
+
+An external Agent can already use its own retrieval tools alongside [Lapillos MCP](mcp-server.md).
+Document how to search, check the original evidence and write Sections with supported Passages and Visibility.
+Identify any gaps in citation support. Later, let the in-app model use the same evidence through an optional
+server integration, including on hosted Lapillos. Start with Qdrant and one hosted query embedding model
+compatible with the collection. An optional Aspire container could support development. Leave local embedding
+providers for later. Ordinary use needs no vector service.
+
+The index helps find evidence. Cite the original Source and keep stable locators such as paper and page,
+media and timestamp, or repository, commit and lines. A saved journey should remain readable with the index
+offline or replaced. Respect Source access before sending evidence to a model. Check proposed relationships
+against the material itself. This leaves [Concept search](adr/0009-search-by-other-names-before-embeddings.md) alone.
+
+Try large paper collections, then retrieval across images, video and text, and across repositories, API contracts,
+documentation and infrastructure. Separately, an Agent or a dedicated Source could use Roslyn to trace .NET
+symbols and calls without embeddings. Living journeys that suggest updates when evidence changes are further off.
+
 ### More from films and TV
 
 Films and TV as a Source is built ([Sources](sources.md#films-and-tv)). Left from the plan:
@@ -83,6 +105,68 @@ A journey exported as Markdown, with `[@citekey]` citations from Zotero's citati
 that use the same `.bib` file.
 
 ## Exploring
+
+### Generate a complete Knowledge Journey
+
+**First priority of these two ideas.** Finish this before starting vector retrieval. From a starting Concept and
+Goal, build a coherent map with written Sections and meaningful Cross-links that the reader can keep exploring.
+Keep organic exploration available.
+
+**First experiment.** Use the [existing MCP tools](mcp-server.md) before building controls in the app.
+Have an Agent propose the inventory, parent for each Concept and intended Cross-links before writing.
+Use `start_journey`, `add_concept` and `add_section`, then `add_cross_link` between explored Concepts.
+Read the map back and inspect it in the app. Compare a Goal alone with a short set of planning rules for
+each example. Record omissions, duplicates, unsupported claims, useful Cross-links, map readability, elapsed
+time and any usage and cost the external Agent reports.
+
+Try three built-in approaches. Let the Agent recommend one from the Goal and let the reader override it.
+Each gives a way to check the result. The reader can also choose how to group the Concepts.
+
+- **Complete collection.** Start with the definition of a chemical element. Check all 118 elements against
+  [IUPAC](https://iupac.org/what-we-do/periodic-table-of-elements/). Generate separate journeys from the same
+  inventory by chemical family and by industrial use or effects on health and the environment. Use meaningful
+  intermediate Concepts to limit width. Where uses overlap, choose one parent and add Cross-links for the rest.
+  Flag elements without a documented use instead of inventing one.
+- **Sequence.** Start with the history of the US presidency. Connect the office directly to presidencies
+  that changed it. Check every succession in order using Connections or labelled Cross-links, distinguishing
+  Cleveland's and Trump's nonconsecutive presidencies. Compare readability with a single chronological branch.
+- **Field overview.** Start at mathematics. Agree on the major areas using [MSC2020](https://msc2020.org/)
+  as a reference. Check coverage against that selection and explain the primary relationships across branches.
+
+**In the app.** First propose an editable plan from the starting Concept and Goal. Recommend grouping, depth,
+width, size and detail with reasons, reserving space for synthesis. Respect any limits the reader already set.
+Show the Cost of planning separately. Preview the proposed map, coverage, estimated Cost and any conflicts before writing.
+Let the reader adjust the plan and optional spending ceiling. Try fuller Sections with a concrete example and
+an explanation of how it bears on the Goal. Keep a short summary for every stone, including the start.
+
+After planning the branches, look for relationships across them. Keep a simple relationship as a Cross-link.
+When the explanation warrants its own Concept, offer it within the agreed limits. A reader could also explore
+an existing Cross-link as a Concept, with one parent and a link to the other endpoint.
+
+**Evidence from Agents.** In the thirteen colonies experiment, 45 paraphrases from 25 external pages kept their
+titles but lost the page URLs. Preserve URL checks. Distinguish paraphrases from excerpts, tell the Agent when
+a locator cannot be retained and verify provenance after export and import across the Sources actually used.
+
+Count depth from zero at the start, width as direct children per Concept, and intermediate groups toward the
+total Concept limit. Bound Cross-links separately. Treat limits as ceilings. If the inventory cannot fit,
+offer revised limits or narrower coverage. Respect the Daily cap and a per-run spending limit.
+
+The reader could keep an Unexplored map or write the entire journey. Show progress, allow cancellation
+and resume without duplicating completed work. Defer Cross-links until both endpoints are explored.
+Count a full run as complete only when the agreed inventory is covered, each planned Concept has a finished
+Section, and the map passes the selected approach's checks. Report gaps and failed work explicitly.
+Review evidence and citations, then verify the journey can be reopened, explored and exported.
+
+### Navigating large maps
+
+For any journey, let readers collapse branches, see how many Concepts are hidden, and reveal a hidden Concept
+when following a link or search result. Keep the underlying map intact.
+
+### Historical Timeline
+
+Investigate separately as a priority for history and events. Show the events or durations a journey describes
+on a proportional time axis with zoom and navigation back to the Concepts. Replay already shows when the reader
+explored them. Try overlapping dates, uncertain dates and very short intervals alongside long ones.
 
 ### A side chat about a Concept
 

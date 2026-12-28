@@ -12,6 +12,7 @@ const card = (page: Page) => page.locator('article.card[aria-hidden="false"]');
 async function startJourney(page: Page, concept: string) {
   await page.goto("/");
   await page.getByLabel("What are you curious about?").fill(concept);
+  await page.locator(".source-picker summary").click();
   await page.getByLabel(/^Use Wikipedia/).check();
   await page.getByRole("button", { name: "Explore", exact: true }).click();
   await expect(card(page).getByRole("status")).toHaveText("Reading");
@@ -108,6 +109,7 @@ test.describe("the built web app", () => {
 
     const root = `Tephra ${unique()}`;
     await page.getByLabel("What are you curious about?").fill(root);
+    await page.locator(".source-picker summary").click();
     await page.getByLabel(/^Use Wikipedia/).check();
     await page.getByRole("button", { name: "Explore", exact: true }).click();
     await expect(card(page)).toContainText(

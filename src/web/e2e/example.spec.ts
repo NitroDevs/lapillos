@@ -17,13 +17,23 @@ test("the example journey opens as a copy to read and explore", async ({
   await card(page)
     .getByRole("tab", { name: /^Assets/ })
     .click();
-  await expect(card(page).locator("img").first()).toBeVisible();
+  await expect(
+    card(page).getByRole("tabpanel").locator("img").first(),
+  ).toBeVisible();
 
   // What it leaves to explore is written from Lapillos's documentation, and cites it.
   const id = /\/journeys\/([\w-]+)/.exec(page.url())![1];
   const { concepts } = await (
     await page.request.get(`/api/journeys/${id}`)
   ).json();
+  for (const [name, text] of [
+    ["Planning a journey", "Check the proposed questions"],
+    ["Installing Lapillos", "Add to Home Screen"],
+  ] as const) {
+    const topic = concepts.find((c: { name: string }) => c.name === name);
+    await page.goto(`/journeys/${id}?concept=${topic.id}`);
+    await expect(card(page)).toContainText(text);
+  }
   const from = concepts.find(
     (c: { name: string }) => c.name === "Running Lapillos",
   );

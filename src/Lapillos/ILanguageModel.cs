@@ -31,6 +31,9 @@ public interface ILanguageModel
     public Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, CancellationToken ct) =>
         throw new LanguageModelException($"{Name} can't look at pictures.");
 
+    public Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, Thinking thinking, CancellationToken ct) =>
+        GetJsonAsync(instructions, input, picture, jsonSchema, ct);
+
     /// <summary>
     /// The model that writes one request from start to end. A choice among several gives the one chosen now, so that a
     /// switch while a request is being written doesn't finish it with another model.

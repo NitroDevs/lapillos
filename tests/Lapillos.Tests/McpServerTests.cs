@@ -501,6 +501,34 @@ public sealed class McpServerTests : IAsyncDisposable
     // Writing.
 
     [Fact]
+    public async Task The_first_public_opening_section_can_fill_the_stone_summary()
+    {
+        var app = await StartAsync();
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "write"));
+        var started = Json(await mcp.CallToolAsync("start_journey", Args(new { name = "Virginia" })));
+        string journeyId = started.GetProperty("id").GetString()!, conceptId = started.GetProperty("rootId").GetString()!;
+        var section = new { text = "Tobacco was exported.", model = "test", visibility = "public" };
+        var bad = await mcp.CallToolAsync("add_section", Args(new { journeyId, conceptId, section, summary = new string('x', 161) }));
+        Assert.Equal((400, "journeyInvalid"), Refusal(bad));
+
+        const string summary = "Tobacco tied Virginia to British merchants.";
+        Json(await mcp.CallToolAsync("add_section", Args(new { journeyId, conceptId, section, summary })));
+        Json(await mcp.CallToolAsync("add_section", Args(new { journeyId, conceptId, section, summary = "Replacement" })));
+        var child = Json(await mcp.CallToolAsync("add_concept", Args(new { journeyId, parentId = conceptId, name = "Notes", why = "Read more" })));
+        Json(await mcp.CallToolAsync("add_section", Args(new
+        {
+            journeyId,
+            conceptId = child.GetProperty("conceptId").GetString(),
+            section = new { text = "Private.", model = "test", visibility = "personal" },
+            summary = "Private detail",
+        })));
+        var map = await GetJsonAsync(app.Client, $"/api/journeys/{journeyId}");
+        var concepts = map.GetProperty("concepts").EnumerateArray().ToDictionary(c => c.GetProperty("name").GetString()!);
+        Assert.Equal(summary, concepts["Virginia"].GetProperty("summary").GetString());
+        Assert.Equal("", concepts["Notes"].GetProperty("summary").GetString());
+    }
+
+    [Fact]
     public async Task An_agent_builds_a_journey_in_pieces_and_the_app_reads_it_as_its_own()
     {
         var app = await StartAsync();

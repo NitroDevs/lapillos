@@ -10,6 +10,7 @@ const sources = (page: Page) =>
 
 async function explore(page: Page, topic: string) {
   await page.goto("/");
+  await page.locator(".source-picker summary").click();
   await page.getByLabel(/^Use films and TV data/).check();
   await page.getByLabel("What are you curious about?").fill(topic);
   await page.getByRole("button", { name: "Explore", exact: true }).click();
@@ -20,6 +21,7 @@ test("a topic draws on films and TV data, and each citation links to its record 
   page,
 }) => {
   await page.goto("/");
+  await page.locator(".source-picker summary").click();
   await expect(
     page.getByText("Facts, not plots: tick Wikipedia too for a film's story."),
   ).toBeVisible();

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ConceptError, fetchPublicList, type ListedJourney } from "./ai";
 import { StillGround } from "./Ground";
 import { Goal, Pebble, SubjectName } from "./JourneyShelf";
@@ -157,20 +157,28 @@ function Journeys({
   more,
 }: ReturnType<typeof usePublicList>) {
   const shown = useRef<HTMLUListElement>(null);
+  const pendingFocus = useRef<number | null>(null);
+  // A response can arrive a frame before React commits the new links.
+  useLayoutEffect(() => {
+    const before = pendingFocus.current;
+    if (before === null || asking) return;
+    pendingFocus.current = null;
+    if (problem) return;
+    const links = shown.current?.querySelectorAll("a");
+    if (!links) return;
+    const to =
+      links[before] ??
+      (document.activeElement === document.body
+        ? links[links.length - 1]
+        : null);
+    to?.focus();
+  }, [list, asking, problem]);
   if (!list) return null;
   const { total, journeys, next } = list;
   const showMore = async () => {
     if (asking) return;
-    const before = journeys.length;
+    pendingFocus.current = journeys.length;
     await more();
-    // The first of the new ones. With none, the button keeps the focus, unless it went with the last page.
-    requestAnimationFrame(() => {
-      const links = [...(shown.current?.querySelectorAll("a") ?? [])];
-      const to =
-        links[before] ??
-        (document.activeElement === document.body ? links.at(-1) : null);
-      to?.focus();
-    });
   };
   return (
     <div className="shelves">

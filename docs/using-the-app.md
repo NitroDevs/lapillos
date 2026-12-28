@@ -44,7 +44,11 @@ you had typed that name. Naming it is one more paid call, counted with the start
 [writing limit](costs-and-limits.md).
 
 The browser makes the picture smaller before sending it, with no side over 1,536 pixels, and leaves its metadata
-behind, such as where a photo was taken. It goes to the AI provider, but Lapillos doesn't keep it. A picture the
+behind, such as where a photo was taken. It goes to the AI provider. Select **Keep this picture with the journey**
+to save that copy as a personal Asset on the starting Concept. This is off by default in both modes.
+Previewing a plan saves no picture. The first available image associated with the starting Concept appears
+above its text. Select it to open Assets, where you can link it to other Concepts or change visibility.
+A picture the
 browser can't read, such as an iPhone's HEIC in some browsers, is refused: save it as a JPEG or PNG first.
 
 ## Getting around
@@ -1156,6 +1160,37 @@ In the web app:
   defaults" until the ticks change again.
 - **The web app still sends `sources`** when it starts a journey, so what is ticked is what the journey gets.
 
+## Preview a journey plan
+
+Add a starting Concept or a picture and enter a Goal. A model with vision can plan from the picture and an optional hint. Check proposed identifications before approving. Expand **Sources for writing** to change what the writer can consult. Choose **Plan a journey** to try a grouping
+or let the model suggest one. **Preview plan** makes a Model Call subject to the writing limits and
+Daily cap. Each new preview may cost money. The amount shown is for that planning call alone.
+
+The start counts as one Concept at depth zero. **Children** limits the number of direct Connections
+from each parent. Cross-links have a separate limit. Review the topic tree and open the explanations for
+grouping, writing suggestions and limitations. Planning uses the model alone and can miss items in
+its own inventory. **Edit settings** returns to the same form. Changing Sources affects writing only.
+**Return to preview** reopens the plan without another call while the planning inputs stay the same.
+Leaving planning mode or reloading discards the preview.
+
+### Write an approved plan
+
+Once there are no missing inventory items or limit conflicts, choose a Section length and review the selected Sources.
+The estimate uses the planning model's prices and approximate token counts, shown under **How this is estimated**.
+An unknown price is shown as unknown. **Create and write journey** saves the whole tree first, then asks the
+current model to write one Concept at a time using the selected Sources. The model can suggest Cross-links
+within the approved count. Writing the plan adds no extra Related Topics.
+
+**Pause at USD** is optional. Before each Concept, the server checks what the Owner has already spent on
+this journey. With a threshold set it also pauses if a previous call has no price. A Concept already underway
+and background citation checks can take the total past the threshold. The separate planning call counts
+toward the Daily cap but is outside the journey total.
+
+**Pause** or close the dialog to stop after the current Concept. The server keeps finished Sections and the
+map. The queue and settings stay in this browser tab across reloads. Choose **Resume planned journey…** on
+the start page in that tab to continue. Completed Concepts are skipped. Closing the tab loses the queue,
+but the journey stays in the Library and can be explored by hand. **Stop and keep map** discards the queue.
+
 ## A journey's goal
 
 ![The start page with a goal: "Plan a trip to see one erupting safely", under Volcanoes](screenshots/start.webp)
@@ -1182,8 +1217,8 @@ A journey, opened, in the library or on its public link, has `goal`, empty for a
 
 In the web app:
 
-- **Start page:** below what to explore, "Give it a goal (optional)" opens one line: "What do you want this journey to
-  help you understand?" Left empty, or closed again with No goal, the journey explores organically. Near the end it
+- **Start page:** below the starting Concept, fill in the Goal field: "What do you want this journey to
+  help you understand?" Left empty in **Explore as I go**, the journey explores organically. Near the end it
   says how many of the 300 characters are left, and it shows the server's message on `goalInvalid`.
 - **Map, under the masthead:** "Goal: ..." in a quiet line, at most two lines long, for everyone who can open the
   journey and on its public link. Nothing for an organic journey. A phone leaves it out, having no room beside the menus.

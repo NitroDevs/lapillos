@@ -14,9 +14,6 @@ async function startJourney(page: Page, concept: string, goal?: string) {
   await page.getByLabel("What are you curious about?").fill(concept);
   if (goal) {
     await page
-      .getByRole("button", { name: "Give it a goal (optional)" })
-      .click();
-    await page
       .getByLabel("What do you want this journey to help you understand?")
       .fill(goal);
   }
@@ -152,6 +149,7 @@ test("an explored Concept shows its other names, and its sound with a credit", a
   const name = `Scoria ${unique()}`;
   await page.goto("/");
   await page.getByLabel("What are you curious about?").fill(name);
+  await page.locator(".source-picker summary").click();
   await page.getByLabel(/Use Wikipedia/).check();
   await page.getByRole("button", { name: "Explore", exact: true }).click();
   await expect(card(page).getByRole("status")).toHaveText("Reading");
@@ -187,6 +185,7 @@ test("the start page ticks the reader's default Sources, and saves the ticks as 
   });
 
   await page.goto("/");
+  await page.locator(".source-picker summary").click();
   const wikipedia = page.getByLabel(/Use Wikipedia/);
   await expect(wikipedia).not.toBeChecked();
   await expect(
@@ -200,6 +199,7 @@ test("the start page ticks the reader's default Sources, and saves the ticks as 
   // A new browser would tick them too.
   await page.evaluate(() => localStorage.clear());
   await page.reload();
+  await page.locator(".source-picker summary").click();
   await expect(page.getByLabel(/Use Wikipedia/)).toBeChecked();
   await expect(
     page.getByRole("button", { name: "Make these my defaults" }),
@@ -240,6 +240,7 @@ test("trusted websites say what they include, and that text starts later", async
   });
 
   await page.goto("/");
+  await page.locator(".source-picker summary").click();
   await expect(page.getByLabel(/Use trusted websites/)).toBeVisible();
   await expect(page.getByText("britannica.com, usgs.gov and")).toBeVisible();
   await expect(

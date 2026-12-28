@@ -707,7 +707,6 @@ async function shoot() {
 
     page = await open(owner, "/");
     await page.getByLabel("What are you curious about?").fill("Volcanoes");
-    await page.getByRole("button", { name: /^Give it a goal/ }).click();
     await page
       .locator(".start-goal")
       .getByRole("textbox")

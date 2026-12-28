@@ -83,6 +83,7 @@ export interface StoneData extends Record<string, unknown> {
   crossLinks: number;
   /** Says how long ago it was explored, in place of its summary. */
   showAge: boolean;
+  goal: string | null;
   /** Dropped back, because another Concept is in focus. */
   dimmed: boolean;
   /** The journey writes from Wikipedia's passages. */
@@ -280,7 +281,7 @@ function aboutTopic(topic: Concept, capped: boolean) {
       : "Couldn't be written. Choose it to try again.";
   if (topic.status === "Unexplored") return topic.why;
   if (topic.status === "Loading") return "Being written…";
-  return topic.opened ? topic.summary : <b>Ready to read</b>;
+  return topic.opened ? topic.summary || topic.why : <b>Ready to read</b>;
 }
 
 function PebbleFace({
@@ -289,6 +290,7 @@ function PebbleFace({
   unexplored,
   crossLinks,
   showAge,
+  goal,
   reader,
   readerId,
 }: StoneData) {
@@ -330,7 +332,7 @@ function PebbleFace({
           ? "Loading…"
           : showAge && concept.exploredAt
             ? `Explored ${ago(concept.exploredAt)}`
-            : concept.summary}
+            : concept.summary || concept.why || goal}
       </span>
       {(isNew ||
         isYours ||
@@ -500,6 +502,15 @@ function CardFace({
       setAssetsAsked(panel);
   } else if (assetsAsked && !isOpen) setAssetsAsked(null);
   const panelId = useId();
+  const startingImage =
+    concept.parentId === null && isOpen
+      ? actions.assets.find(
+          (a) =>
+            a.kind === "Image" &&
+            !a.fileMissing &&
+            a.concepts.some((c) => c.id === concept.id),
+        )
+      : undefined;
   const sourcesPanel = useRef<HTMLDivElement>(null);
   /** What has the keyboard under Sources. A Passage that goes from there takes it along. */
   const inSources = useRef<HTMLElement | null>(null);
@@ -722,6 +733,20 @@ function CardFace({
               </span>
             )}
           </div>
+        )}
+        {startingImage && (
+          <button
+            type="button"
+            className="starting-image"
+            onClick={() => showPanel(concept.id, "assets")}
+            aria-label={`View ${startingImage.title} in Assets`}
+          >
+            <img
+              src={startingImage.url}
+              alt={startingImage.title}
+              draggable={false}
+            />
+          </button>
         )}
         <FoldsAway onGone={illustrationsGone}>
           {sections[0]?.asset && (
