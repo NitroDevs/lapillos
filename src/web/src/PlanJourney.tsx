@@ -9,6 +9,27 @@ const limits = [
   ["maxCrossLinks", "Cross-links", 15, 0, 200],
 ] as const;
 
+function PlanLimit({ limit }: { limit: (typeof limits)[number] }) {
+  const [name, label, initial, min, max] = limit;
+  const [value, setValue] = useState<number>(initial);
+  return (
+    <label>
+      <span className="plan-limit">
+        {label}
+        <strong aria-hidden="true">{value}</strong>
+      </span>
+      <input
+        type="range"
+        name={name}
+        value={value}
+        min={min}
+        max={max}
+        onChange={(e) => setValue(e.currentTarget.valueAsNumber)}
+      />
+    </label>
+  );
+}
+
 export function PlanJourney({
   concept,
   goal,
@@ -107,18 +128,8 @@ export function PlanJourney({
               placeholder="For example, by time period"
             />
           </label>
-          {limits.map(([key, label, value, min, max]) => (
-            <label key={key}>
-              {label}
-              <input
-                type="number"
-                name={key}
-                defaultValue={value}
-                min={min}
-                max={max}
-                required
-              />
-            </label>
+          {limits.map((limit) => (
+            <PlanLimit key={limit[0]} limit={limit} />
           ))}
         </fieldset>
         <p>

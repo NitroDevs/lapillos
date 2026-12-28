@@ -15,7 +15,17 @@ test("preview a grouping and change its limits without starting a journey", asyn
   const dialog = page.getByRole("dialog", { name: "Plan a journey" });
   await dialog.getByRole("button", { name: "Preview plan" }).click();
   await expect(dialog.getByRole("listitem")).toHaveCount(3);
-  await dialog.getByLabel("Children").fill("1");
+  await expect(dialog.getByRole("slider")).toHaveCount(4);
+  const children = dialog.getByRole("slider", { name: "Children" });
+  await expect(children).toHaveValue("6");
+  await children.press("Home");
+  await expect(children).toHaveValue("1");
+  await expect(
+    dialog
+      .locator(".plan-limit")
+      .filter({ hasText: "Children" })
+      .locator("strong"),
+  ).toHaveText("1");
   await expect(dialog.getByRole("listitem")).toHaveCount(0);
   await dialog.getByLabel("Approach").selectOption("Collection");
   await dialog.getByLabel("Group by").fill("By use");
