@@ -1,6 +1,9 @@
 using System.Net;
 using System.Text.Json;
 
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
 namespace Lapillos.Tests;
 
 /// <summary>
@@ -85,7 +88,7 @@ public sealed partial class PublicLinkTests
         Assert.StartsWith("http://127.0.0.1/p/", address);
         string listed = Token(address);
         Assert.NotEqual(link, listed);
-        foreach (string rest in new[] { "", $"/concepts/{root}/sections", "/assets" })
+        foreach (string rest in new[] { "", $"/concepts/{root}/sections" })
         {
             Assert.Equal(await anyone.GetStringAsync($"/api/public/{link}{rest}"), await anyone.GetStringAsync($"/api/public/{listed}{rest}"));
         }
@@ -195,7 +198,36 @@ public sealed partial class PublicLinkTests
         Assert.Equal(3, second.GetProperty("total").GetInt32());
         Assert.Equal(["Ash"], Names(second));
         Assert.Empty(Names(await GetJsonAsync(anyone, $"{PublicList}?skip=3")));
-        Assert.Equal(3, Names(await GetJsonAsync(anyone, $"{PublicList}?skip=-5&take=1000000")).Count());
+        Assert.Equal(["Basalt"], Names(await GetJsonAsync(anyone, $"{PublicList}?skip=-5&take=0")));
+    }
+
+    [Fact]
+    public async Task A_page_holds_at_most_24_whatever_is_asked_for()
+    {
+        var app = await StartWithAdminAsync();
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            var owner = (await db.People.SingleAsync()).Id;
+            var start = DateTime.UtcNow;
+            for (int i = 1; i <= 25; i++)
+            {
+                var journey = KnowledgeJourney.Start($"Lava {i}", owner, start.AddMinutes(i));
+                journey.TurnPublicLinkOn(Tokens.New(), start);
+                journey.PutOnPublicList(Tokens.New(), start);
+                db.Journeys.Add(journey);
+            }
+            await db.SaveChangesAsync();
+        }
+        var anyone = Anyone(app);
+
+        foreach (string query in new[] { "", "?take=1000000" })
+        {
+            var page = await GetJsonAsync(anyone, PublicList + query);
+            Assert.Equal(25, page.GetProperty("total").GetInt32());
+            Assert.Equal(Enumerable.Range(2, 24).Reverse().Select(i => $"Lava {i}"), Names(page));
+        }
+        Assert.Equal(["Lava 1"], Names(await GetJsonAsync(anyone, $"{PublicList}?skip=24")));
     }
 
     [Fact]

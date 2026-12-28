@@ -342,6 +342,19 @@ public sealed class JourneyAssetTests : IAsyncDisposable
         // The app's own address needs a signed-in Person who may read the journey.
         Assert.NotEqual(HttpStatusCode.OK, (await anyone.GetAsync($"/api/journeys/{id}/assets/{shown}/file")).StatusCode);
 
+        // The journey's address on the Public list shows the same Asset and file, at an address of its own that ends with
+        // the listing, while the public link's goes on.
+        await GetJsonAsync(app.Client, $"/api/journeys/{id}/public/listed", method: HttpMethod.Put);
+        string address = Assert.Single((await GetJsonAsync(anyone, "/api/public/journeys")).GetProperty("journeys").EnumerateArray()).GetProperty("link").GetString()!;
+        var onList = Assert.Single((await GetJsonAsync(anyone, $"/api/public/{address[(address.LastIndexOf('/') + 1)..]}/assets")).EnumerateArray());
+        Assert.Equal(shown, onList.GetProperty("id").GetString());
+        string listedFile = onList.GetProperty("url").GetString()!, linkedFile = only.GetProperty("url").GetString()!;
+        Assert.DoesNotContain(token, listedFile);
+        Assert.Equal(await anyone.GetByteArrayAsync(linkedFile), await anyone.GetByteArrayAsync(listedFile));
+        Assert.Equal(HttpStatusCode.NoContent, (await app.Client.DeleteAsync($"/api/journeys/{id}/public/listed")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await anyone.GetAsync(listedFile)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await anyone.GetAsync(linkedFile)).StatusCode);
+
         Assert.Equal(HttpStatusCode.NoContent, (await app.Client.DeleteAsync($"/api/journeys/{id}/public")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await anyone.GetAsync($"/api/public/{token}/assets")).StatusCode);
     }
