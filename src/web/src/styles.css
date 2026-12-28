@@ -1074,43 +1074,43 @@ span.mark.filled {
 }
 
 /* A pebble. The Subject is always written next to it too. */
-.library i {
+:is(.library, .public-list) i {
   --stone: var(--line);
   display: block;
   border-radius: 54% 46% 48% 52% / 58% 50% 50% 42%;
   background: var(--stone);
 }
-.library [data-subject="EarthAndSpace"] {
+:is(.library, .public-list) [data-subject="EarthAndSpace"] {
   --stone: #8a7358;
 }
-.library [data-subject="LivingThings"] {
+:is(.library, .public-list) [data-subject="LivingThings"] {
   --stone: #7d9445;
 }
-.library [data-subject="PhysicsAndChemistry"] {
+:is(.library, .public-list) [data-subject="PhysicsAndChemistry"] {
   --stone: #4f8f96;
 }
-.library [data-subject="MathsAndComputing"] {
+:is(.library, .public-list) [data-subject="MathsAndComputing"] {
   --stone: #5b76a8;
 }
-.library [data-subject="Technology"] {
+:is(.library, .public-list) [data-subject="Technology"] {
   --stone: #5c6a70;
 }
-.library [data-subject="MindAndBody"] {
+:is(.library, .public-list) [data-subject="MindAndBody"] {
   --stone: #c27b78;
 }
-.library [data-subject="History"] {
+:is(.library, .public-list) [data-subject="History"] {
   --stone: #b8763a;
 }
-.library [data-subject="Society"] {
+:is(.library, .public-list) [data-subject="Society"] {
   --stone: #9c5a4a;
 }
-.library [data-subject="Arts"] {
+:is(.library, .public-list) [data-subject="Arts"] {
   --stone: #99699c;
 }
-.library [data-subject="IdeasAndBeliefs"] {
+:is(.library, .public-list) [data-subject="IdeasAndBeliefs"] {
   --stone: #b59a3c;
 }
-.library [data-subject="EverydayLife"] {
+:is(.library, .public-list) [data-subject="EverydayLife"] {
   --stone: #579174;
 }
 
@@ -3717,6 +3717,16 @@ figure.picture img {
     overflow: hidden;
     overflow-wrap: anywhere;
   }
+  /* The way back to the Public list: all of it can be tapped. */
+  .masthead .whose-journey:has(a) {
+    display: block;
+    overflow: visible;
+  }
+  .masthead .whose-journey a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
   .site-menus {
     order: 1;
     flex: none;
@@ -4220,9 +4230,10 @@ figure.picture img {
 
 /* When the server can't use its database: what is wrong, and the ways to get going again. */
 .gate-page {
-  min-height: 100vh;
+  height: 100%;
+  overflow: auto;
   display: grid;
-  place-items: center;
+  place-items: safe center;
   padding: 24px 16px;
   background: var(--ash);
 }
@@ -4412,6 +4423,57 @@ figure.picture img {
 }
 .gate-card form .database-choices {
   margin-top: 4px;
+}
+
+/* The Public list: beside the sign-in, below it where there is less room, and on a page of its own. */
+.gate-page:has(.public-list) {
+  grid-template-columns: minmax(0, 420px) minmax(0, 640px);
+  place-content: start center;
+  place-items: start stretch;
+  gap: var(--space-6) var(--space-7);
+  padding-block: var(--space-7);
+}
+/* It stays in view beside a long list, where all of it fits. */
+@media (min-width: 1000px) and (min-height: 700px) {
+  .gate-page:has(.public-list) .gate-card {
+    position: sticky;
+    top: 0;
+  }
+}
+@media (max-width: 999px) {
+  .gate-page:has(.public-list) {
+    grid-template-columns: minmax(0, 620px);
+    padding-block: var(--space-5);
+  }
+}
+.public-list-page {
+  position: relative;
+  height: 100%;
+  overflow: auto;
+  padding: var(--space-7) 16px;
+}
+.public-list-page .public-list {
+  position: relative;
+  max-width: 640px;
+  margin: 0 auto;
+}
+.public-list > :is(h1, h2) {
+  margin: 0;
+  font: 500 var(--title-m) / 1.2 var(--serif);
+}
+.public-list > p {
+  margin: 6px 0 0;
+  color: var(--ink-soft);
+}
+.public-list .shelves {
+  padding-bottom: var(--space-5);
+}
+.public-list .shelves ul {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* Nothing to do with one stands beside its name here. */
+.public-list .shelves strong {
+  padding-right: 0;
 }
 
 /* ---- Archiving, goals, deleting a Concept, other names, sound and film, default and trusted Sources ---------- */

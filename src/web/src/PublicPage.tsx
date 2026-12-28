@@ -3,6 +3,7 @@ import { ConceptError, fetchPublicJourney, type JourneyView } from "./ai";
 import { Canvas } from "./Canvas";
 import { StillGround } from "./Ground";
 import { Logo } from "./Logo";
+import { cameFromList, PUBLIC_LIST } from "./PublicList";
 
 /** The token in a public link's address, `/p/{token}`, or null on any other page. */
 export const publicTokenIn = (where: { pathname: string }) =>
@@ -15,6 +16,7 @@ export const publicTokenIn = (where: { pathname: string }) =>
 export function PublicPage({ token }: { token: string }) {
   const [journey, setJourney] = useState<JourneyView | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [fromList] = useState(cameFromList);
 
   useEffect(() => {
     fetchPublicJourney(token).then(
@@ -43,7 +45,14 @@ export function PublicPage({ token }: { token: string }) {
   }, [token]);
 
   if (journey)
-    return <Canvas saved={journey} onLeave={none} onDeleted={none} />;
+    return (
+      <Canvas
+        saved={journey}
+        fromList={fromList}
+        onLeave={none}
+        onDeleted={none}
+      />
+    );
   return (
     <main className="start public-problem">
       <StillGround />
@@ -53,6 +62,11 @@ export function PublicPage({ token }: { token: string }) {
           <h1>This journey can’t be shown</h1>
           {/* In the server's words, which say whether the link is unknown or to wait a moment. */}
           <p>{problem}</p>
+          {fromList && (
+            <a className="link" href={PUBLIC_LIST}>
+              Public journeys
+            </a>
+          )}
         </section>
       )}
     </main>

@@ -551,6 +551,8 @@ doesn't stop the reader going to Read.
 | `/models`   | AI models       | Admins                               | `Models.tsx`         |
 | `/backup`   | Database backup | Admins                               | `DatabaseBackup.tsx` |
 
+`/p` is the Public list, open to anyone, with none of the frame below: `PublicList.tsx`.
+
 The server already answers any address without a file extension with the web app (`WebApp.cs`). Don't use `/assets`,
 `/setup`, `/invite`, `/sign-in` or `/p`, which are taken.
 

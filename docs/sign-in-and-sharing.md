@@ -245,6 +245,18 @@ What the routes do, for the web app:
 - It has the headers, `ETag` and limit of the other public routes, and is the same whoever asks, in every mode.
 - While the database is held it is 409 `databaseVersionUnsupported`, as the rest of the api.
 
+The web app's side of the Public list, built:
+
+- The list on the sign-in page, after the sign-in: beside it, or below it on a narrow screen. With nothing listed, or
+  when the list can't be had, the page is as it was. **Show more** asks for the next page.
+- The same list alone at `/p`, for anyone, in every mode. There it says when nothing is listed, or why it can't be had.
+- A journey opened from the list leads back to `/p`. The list adds `#list` to the address, and the page takes it out
+  again and keeps it in the browser's history, so an address copied from there is only the journey's.
+- The switch in Share…, under the public link while that is on, with what listing shows and to whom.
+- "On the Public list" on the journey's card or row in the library, under the masthead on the map, on its overview, and
+  on a Person's own.
+- Turning the public link off, and Archive journey, say that they take a listed journey off the list.
+
 The public page reuses the map with nothing that writes, and loads outside the sign-in and database checks, whose
 routes need a sign-in. The link is shown and copied whole: with no sign-in the server gives only the path, and the web
 app puts its own address before it. Turning the link on isn't asked about, as it can be turned off; turning it off is.

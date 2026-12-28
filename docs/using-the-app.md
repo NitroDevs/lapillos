@@ -167,7 +167,7 @@ On the map, **Journey**, beside Menu, holds what acts on the whole journey:
 
 - **Journey overview** and **Costs of this journey**. See [Costs and limits](costs-and-limits.md#knowing-what-it-costs).
 - **Assets (n)**, while the journey has any, opens them all in the open Concept's card.
-- **Share…**, for the owner, shares it with everyone, and turns its public link on or off. See
+- **Share…**, for the owner, shares it with everyone, turns its public link on or off, and puts it on the Public list. See
   [Sharing journeys](#sharing-journeys).
 - **Set goal…**, or Change goal…, for the owner. See [A journey's goal](#a-journeys-goal).
 - **Archive journey**, or Bring back, for the owner. See [Archiving a journey](#archiving-a-journey).
@@ -1265,6 +1265,15 @@ Share… also has a public link: an address anyone can read the journey at, with
 has no sign-in. It shows the map and each Concept's text, with nothing that writes and nothing of who read it. Text
 cited from your own Sources, such as Zotero, is left out, though the AI's own words may still say what it said. Turn
 off… stops the address working for good; turned on again, the link has a new address.
+
+While the public link is on, Share… can also put the journey on the **Public list**, which anyone who visits this
+Lapillos sees beside the sign-in, or below it on a phone, and on a page of its own at `/p`. It shows the journey's name,
+summary, goal, Subject, dates and how many topics, connections and cross-links it has, never whose it is, and opens it
+at an address of its own. From there **All public journeys** leads back. Nothing is listed until its owner chooses so.
+**Take it off the list** ends that address and leaves the public link working. Turning the link off or archiving the
+journey takes it off too, and undoing either doesn't put it back. While it is listed, everyone who may open the journey
+is told: in the library, under the masthead on the map, and on its overview.
+See [the Public list](sign-in-and-sharing.md#the-public-list).
 
 ![Coffee on its public link: the same card and map, saying "A journey shared by its link, to read", with nothing that writes](screenshots/public.webp)
 

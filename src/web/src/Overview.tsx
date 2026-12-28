@@ -312,7 +312,13 @@ function Began({ overview }: { overview: View }) {
             ? `Started here from ${began.item.name}, in ${wordsFor(began.item.sourceId).name}, on ${on}.`
             : `Started here on ${on}.`;
   }
-  return <>{line}</>;
+  return (
+    <>
+      {line}
+      {overview.setup.listed &&
+        " It is on the Public list, where any visitor can read it."}
+    </>
+  );
 }
 
 /** The goal, the Sources, the models and who has written in it. */
