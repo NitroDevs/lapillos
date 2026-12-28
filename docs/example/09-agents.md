@@ -14,7 +14,7 @@ next: Connecting Claude Code | The settings, the token and a first thing to ask 
 ---
 An agent is a program that works for you, such as Claude Code. Lapillos can let one in through MCP, a common way for agents to use other tools, once whoever runs the server turns that on.
 
-**What it can do.** With a token to read, an agent can list, search and read your journeys. With a token to write, it can also start journeys, add topics and text, join topics, and add images, PDFs and Diagrams.
+**What it can do.** With a token to read, an agent can list, search and read your journeys. With a token to write, it can also start journeys, add topics and text, join topics, and add images, PDFs, Diagrams and places.
 
 **You stay in charge.** An agent acts as you, and can do no more than you can. You make its token on the page called **You**, choose how many days it works, and can revoke it at any time. Unless you say otherwise, it can't read personal text.
 

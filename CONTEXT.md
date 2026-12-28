@@ -229,7 +229,7 @@ describes the rest of supplied and extracted Assets.
 
 **Map Asset**:
 A place, a point or an area on the earth kept as an Asset, which opens in Google Maps. The place itself is kept, never a
-link to it.
+link to it. The app calls it a place.
 _Avoid_: Map alone (the map of Concepts), location
 
 **Diagram**:

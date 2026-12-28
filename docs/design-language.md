@@ -497,16 +497,18 @@ Nothing here opens a dialog. The tab shows one of three things.
 
 **The list.**
 
-- Segments: "This Concept (2)" and "Whole journey (5)". Then a small secondary button, "Add an image or PDF".
-- Tiles, at least 140 wide: the picture, or a tile that says PDF or Diagram; the title; then "Image · Personal".
+- Segments: "This Concept (2)" and "Whole journey (5)". Then two small secondary buttons, "Add an image or PDF" and "Add a
+  place".
+- Tiles, at least 140 wide: the picture, or a tile that says PDF or Diagram, or Place under a pin; the title; then "Image ·
+  Personal".
 - None here, some elsewhere: "Nothing is linked here yet. This journey keeps 5." with a button, "Show the whole
   journey".
-- None at all: "No Assets here yet. Keep an image, a PDF, or a Diagram from the text or the Chat." and the add button.
+- None at all: "No Assets here yet. Keep an image, a PDF, a place, or a Diagram from the text or the Chat." and the add buttons.
 
 **One Asset.**
 
 - "All Assets", a plain button with a back arrow. Then the title as a heading.
-- The picture, Diagram or "Open the PDF", then who saved it and whether it is Personal.
+- The picture, Diagram, "Open the PDF" or "Open in Google Maps", then who saved it and whether it is Personal.
 - Linked Concepts, as rows: the name, a link to it, then Unlink. Below, the choice of another, and Link.
 - At the foot: Make public or Make personal, secondary. Delete…, in red, asks in place and names every Concept that uses
   it.
@@ -515,6 +517,10 @@ Nothing here opens a dialog. The tab shows one of three things.
 **Adding.** The button opens the file picker at once. Choosing a file shows it with a Title, filled with the file's
 name, as an Asset can't be renamed later, and one line: "It starts personal. A PDF isn’t sent to the AI." Then Save, and
 Cancel. Closing the picker changes nothing. This is one step fewer than now.
+
+**Adding a place** takes two steps, as what a link says has to be read first. One field for a place, coordinates or a link,
+then Continue. Then what was read, to change, with "Try it in Google Maps", a Title, Save and Cancel. A Map Asset is a
+"place" to the reader, as "the map" is the one of Concepts.
 
 The focus goes to the heading when one becomes another, and back to the tile on the way back. An Asset being saved
 doesn't stop the reader going to Read.
