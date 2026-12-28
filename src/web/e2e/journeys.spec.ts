@@ -93,6 +93,42 @@ test("plan from a picture and a goal without retaining the image in the plan", a
   ).toBeDisabled();
 });
 
+for (const keep of [true, false]) {
+  test(`picture planning records the starting method with retention ${keep}`, async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: /Plan a journey/ }).click();
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "scene.png",
+      mimeType: "image/png",
+      buffer: PIXEL,
+    });
+    await page.getByLabel(/Keep this picture/).setChecked(keep);
+    await page
+      .getByLabel("What do you want this journey to help you understand?")
+      .fill("Identify the visible features");
+    await page.getByRole("button", { name: "Preview plan" }).click();
+    const created = page.waitForResponse((r) =>
+      r.url().endsWith("/api/journeys/planned"),
+    );
+    await page
+      .getByRole("button", { name: "Create and write journey" })
+      .click();
+    const response = await created;
+    expect(response.request().postDataJSON().request.picture).toBeFalsy();
+    const { id } = await response.json();
+    const overview = await page.request.get(
+      `/api/journeys/${id}/overview?timeZone=UTC`,
+    );
+    expect((await overview.json()).setup.began.from).toBe("picture");
+    await page.getByRole("button", { name: "Open journey" }).click();
+    expect(
+      await (await page.request.get(`/api/journeys/${id}/assets`)).json(),
+    ).toHaveLength(keep ? 1 : 0);
+  });
+}
+
 for (const planning of [true, false]) {
   test(`keep a personal starting picture when ${planning ? "planning" : "exploring"}`, async ({
     page,

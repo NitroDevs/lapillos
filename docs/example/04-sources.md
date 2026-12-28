@@ -3,15 +3,16 @@ name: Sources
 parent: Lapillos
 why: What the text is written from, and how to check it
 summary: Choose what a journey is written from, such as Wikipedia, your own library or sites you trust.
-written: 2026-12-27
-model: claude-opus-5-6
+written: 2026-12-28
+model: gpt-6
+writer: Codex
 also: References
 picture: sources.webp | The Sources tab, with what a topic was written from
 page: docs/sources.md | Sources
 next: Writing a Source of your own | Extending the app: a class that finds passages for the writer | docs/sources.md, docs/adr/0004-sources-compiled-into-the-server.md, docs/adr/0003-fetch-sources-before-writing.md, docs/development.md
 next: Studying from your own papers | A scenario: a journey that cites the articles you collected | docs/sources.md
 ---
-Left alone, the AI writes from what it knows. Tick a **Source** when you start a journey, and Lapillos looks the topic up there first, gives the AI the passages it found, and asks it to cite them.
+Left alone, the AI writes from what it knows. Open **Sources for writing** and tick a **Source**, and Lapillos looks the topic up there first, gives the AI the passages it found, and asks it to cite them.
 
 The start page offers the Sources your server has turned on:
 

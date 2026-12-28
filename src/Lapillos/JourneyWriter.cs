@@ -637,7 +637,12 @@ public partial class JourneyWriter(
             }
 
             starting.Mark(concept.Id, kind);
-            request = journey.RequestFor(concept, kind, question, part, highlight, chosen) with { Merge = merge, Plan = plan };
+            request = journey.RequestFor(concept, kind, question, part, highlight, chosen) with
+            {
+                Merge = merge,
+                Plan = plan,
+                PlannedQuestion = plan is null ? null : concept.Why
+            };
             before = BeforeOf(concept, request);
             far = FarOf(journey, concept, request);
         },

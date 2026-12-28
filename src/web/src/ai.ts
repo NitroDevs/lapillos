@@ -1538,11 +1538,12 @@ export const planJourney = async (
 export const createPlannedJourney = async (
   { request, map }: JourneyPlan,
   sources: string[],
+  fromPicture: boolean,
 ): Promise<JourneyView> =>
   (
     await answer("/api/journeys/planned", {
       method: "POST",
-      json: { request, map, sources },
+      json: { request, map, sources, fromPicture },
     })
   ).json();
 

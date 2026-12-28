@@ -713,10 +713,8 @@ See [ADR 0019](adr/0019-agents-search-the-sources-the-app-holds.md). Still open,
 
 ## Hosting
 
-- **Installing it as an app.** An icon and a manifest with 192 and 512 pixel icons give a full-screen app on phones.
-  Skip the service worker: offline use is of little value when writing needs a provider, and one app's service worker
-  broke its Access sign-in. Access may block the manifest, which then needs loading with credentials. An installed app
-  on an iPhone keeps its storage apart from Safari, so it signs in once more. Test Access's sign-in there first.
+- **A service worker for the [installed app](using-the-app.md#installing-it-on-a-phone).** Left out: offline use is of
+  little value when writing needs a provider, and one app's service worker broke its Access sign-in.
 - **Losing less than a day.** [Litestream](https://litestream.io/) copies changes about every second, at the cost of a
   second process.
 

@@ -77,6 +77,7 @@ async function openCited(
   await page
     .getByLabel("What are you curious about?")
     .fill(`Welded tuff ${unique()}`);
+  await page.locator(".source-picker summary").click();
   await page.getByLabel(/^Use Wikipedia/).check();
   await page.getByRole("button", { name: "Explore", exact: true }).click();
   await expect(card(page).getByRole("status")).toHaveText("Reading");

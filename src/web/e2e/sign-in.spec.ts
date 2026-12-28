@@ -101,6 +101,144 @@ test("signed out, the app says how to get in", async ({ page }) => {
   ).toBeVisible();
 });
 
+const pasting = (page: Page) => page.getByLabel(/^Paste a link/);
+
+test("only the installed app takes a pasted link", async ({ page }) => {
+  await signInAs(page, { mode: "links", person: null, emailLinks: true });
+  await page.goto("/");
+  await expect(
+    page.getByRole("button", { name: "Email me a sign-in link" }),
+  ).toBeVisible();
+  await expect(pasting(page)).toHaveCount(0);
+});
+
+test.describe("installed on an iPhone", () => {
+  test.beforeEach(async ({ page }) => {
+    // As Safari says of a page opened from the home screen.
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, "standalone", { value: true }),
+    );
+  });
+
+  test("a pasted sign-in link signs in, after what is wrong with others is said", async ({
+    page,
+    baseURL,
+  }) => {
+    let person: typeof reader | null = null;
+    const asked: string[] = [];
+    await page.route("**/api/sign-in", (route) =>
+      route.fulfill({
+        json: { mode: "links", emailLinks: true, accessEmail: null, person },
+      }),
+    );
+    await page.route("**/api/sign-in/link", (route) => {
+      const { token } = route.request().postDataJSON();
+      asked.push(token);
+      if (token === "used")
+        return route.fulfill({
+          status: 410,
+          json: { code: "linkUsed", message: "This link was used already." },
+        });
+      person = reader;
+      return route.fulfill({ json: {} });
+    });
+    await page.goto("/");
+    const use = page.getByRole("button", { name: "Use this link" });
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    expect(violations).toEqual([]);
+
+    for (const wrong of [
+      "https://evil.example/sign-in#abc",
+      `${baseURL}/sign-in`,
+      `${baseURL}/journeys#abc`,
+    ]) {
+      await pasting(page).fill(wrong);
+      await use.click();
+      await expect(page.getByRole("alert")).toContainText("whole link");
+    }
+    expect(asked).toEqual([]);
+
+    await pasting(page).fill(`${baseURL}/sign-in#used`);
+    await use.click();
+    await expect(page.getByRole("alert")).toHaveText(
+      "This link was used already.",
+    );
+
+    await pasting(page).fill(` ${baseURL}/sign-in#good `);
+    await use.click();
+    await expect(
+      page.getByRole("heading", { name: "What are you curious about?" }),
+    ).toBeVisible();
+    expect(asked).toEqual(["used", "good"]);
+  });
+
+  test("a pasted invite opens", async ({ page, baseURL }) => {
+    await signInAs(page, { mode: "links", person: null });
+    await page.route("**/api/invites/look", (route) =>
+      route.fulfill({
+        json: {
+          setup: false,
+          role: "reader",
+          invitedBy: "Ada",
+          email: null,
+          expiresAt: null,
+        },
+      }),
+    );
+    await page.goto("/");
+    await pasting(page).fill(`${baseURL}/invite#abc`);
+    await page.getByRole("button", { name: "Use this link" }).click();
+    await expect(
+      page.getByText("Ada invited you to Lapillos as a reader."),
+    ).toBeVisible();
+    // The installed app has no Back of its own.
+    await page.getByRole("button", { name: "Back to sign in" }).click();
+    await expect(pasting(page)).toBeVisible();
+  });
+});
+
+test("a public page isn't the app, so the home screen keeps its own address", async ({
+  page,
+}) => {
+  await page.goto(`/p/${"a".repeat(43)}`);
+  await expect(page.locator("#root > *").first()).toBeAttached();
+  await expect(page.locator('link[rel="manifest"]')).toHaveCount(0);
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveCount(1);
+});
+
+test("the app can be installed: its manifest and icons load", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const cdp = await page.context().newCDPSession(page);
+  const { url, errors, data } = await cdp.send("Page.getAppManifest");
+  expect([new URL(url).pathname, errors]).toEqual([
+    "/manifest.webmanifest",
+    [],
+  ]);
+  const { display, icons } = JSON.parse(data!);
+  expect(display).toBe("standalone");
+  const touch = await page
+    .locator('link[rel="apple-touch-icon"]')
+    .getAttribute("href");
+  const sizes = await page.evaluate(
+    (all) =>
+      Promise.all(
+        all.map(async (src) => {
+          const image = new Image();
+          image.src = src;
+          await image.decode();
+          return `${src} ${image.naturalWidth}x${image.naturalHeight}`;
+        }),
+      ),
+    [touch!, ...icons.map((i: { src: string }) => i.src)],
+  );
+  expect(sizes).toEqual([
+    "/icons/180.png 180x180",
+    ...icons.map((i: { src: string; sizes: string }) => `${i.src} ${i.sizes}`),
+  ]);
+});
+
 const publicJourney = (n: number) => ({
   link: `/p/${String(n).padStart(43, "a")}`,
   name: `Basalt ${n}`,

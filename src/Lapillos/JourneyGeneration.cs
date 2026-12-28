@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Lapillos;
 
-public record ApprovedJourney(PlanRequest Request, ProposedMap Map, string[] Sources);
+public record ApprovedJourney(PlanRequest Request, ProposedMap Map, string[] Sources, bool FromPicture = false);
 public record PlannedWriting(int MaxCrossLinks, bool Detailed = false, decimal? StopAt = null);
 
 /// <summary>Save the approved tree once. Each subsequent request writes one stone under normal writing limits.</summary>
@@ -25,7 +25,7 @@ public static class JourneyGeneration
         }
 
         var journey = await writer.StartAsync(request.Concept, me.Id, allowed, me.ReaderName, goal: request.Goal,
-            began: new JourneyBeginning(StartWay.Home, HomeStart.Name), planned: input.Map.Concepts);
+            began: new JourneyBeginning(StartWay.Home, input.FromPicture ? HomeStart.Picture : HomeStart.Name), planned: input.Map.Concepts);
         return Results.Json(View.Of(journey, me, new OwnerView(me.Id, me.Name)), JourneyEndpoints.Json);
     }
 

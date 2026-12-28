@@ -16,7 +16,7 @@ public static class ExampleJourney
     private const string Repository = "https://github.com/NitroDevs/lapillos";
 
     /// <summary>What the Sections say wrote them: they are written outside the app, by a coding agent.</summary>
-    private const string Writer = "Claude Code";
+    private const string DefaultWriter = "Claude Code";
 
     private static readonly Assembly Here = typeof(ExampleJourney).Assembly;
 
@@ -31,7 +31,7 @@ public static class ExampleJourney
     private sealed record Topic(string File, ILookup<string, string> Said, string Text)
     {
         private static readonly string[] Keys =
-            ["name", "parent", "why", "summary", "also", "written", "model", "link", "picture", "page", "next", "loose", "goal"];
+            ["name", "parent", "why", "summary", "also", "written", "writer", "model", "link", "picture", "page", "next", "loose", "goal"];
 
         public string Name => One("name");
 
@@ -90,9 +90,10 @@ public static class ExampleJourney
             var at = began.AddSeconds(i);
             var (side, tone) = places[topic.Name] = PlaceUnder(parent);
             var written = DateTime.ParseExact(topic.One("written"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
+            string writer = topic.Maybe("writer") ?? DefaultWriter;
             var section = new JourneyExport.SectionPart(
                 0, topic.Text, topic.One("model"), written, SourceUse.Off, null, [], [], null, SourceUse.Off,
-                Sources: [], Agent: new(Writer, null, null), Visibility: Visibility.Public);
+                Sources: [], Agent: new(writer, null, null), Visibility: Visibility.Public);
             concepts.Add(new(
                 ids[topic.Name], topic.Name, topic.Maybe("why") ?? "", parent is null ? null : ids[parent],
                 i == 0 ? ConceptOrigin.Start : ConceptOrigin.Suggested, side, tone, ExplorationStatus.Reading, topic.One("summary"), at, at, null,
@@ -102,7 +103,7 @@ public static class ExampleJourney
                 l[0], $"{topic.Name}, {l[0]}, {l[1]}", now)));
             assets.AddRange(topic.All("picture", 2).Select((p, n) => new JourneyExport.AssetPart(
                 $"a{i}.{n}", AssetKind.Image, AssetOrigin.Upload, p[1], "image/webp", 0, 0, now, [ids[topic.Name]],
-                Convert.ToBase64String(Bytes(Pictures + p[0])), Visibility.Public, Agent: Writer)));
+                Convert.ToBase64String(Bytes(Pictures + p[0])), Visibility.Public, Agent: writer)));
         }
 
         // Then what is left to explore, each with the pages of the documentation it is written from once someone does.

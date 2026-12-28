@@ -129,6 +129,7 @@ export function PlanJourney({
       const j = await createPlannedJourney(
         plan,
         sources.map((s) => s.id),
+        picture !== null,
       );
       const byName = new Map(j.concepts.map((c) => [c.name, c.id]));
       const next = {
