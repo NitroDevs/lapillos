@@ -174,7 +174,7 @@ public static class JourneyGeneration
                 // Another request may have finished looking since the plan was read.
                 if (await writer.FindPlanAsync(id, me.Id) is var (now, latest) && latest.State.LinkedAt is null)
                 {
-                    stopped = await RelateAsync(now, latest.State, me, writer, model, spending, ct);
+                    stopped = await RelateAsync(now, latest.State, me, writer, model, spending, db, ct);
                 }
             }
             finally
@@ -230,7 +230,7 @@ public static class JourneyGeneration
 
     /// <returns>Why the relationships couldn't be looked for, or nothing.</returns>
     private static async Task<string?> RelateAsync(KnowledgeJourney journey, PlanState state, CurrentPerson me, JourneyWriter writer,
-        ILanguageModel model, Spending spending, CancellationToken ct)
+        ILanguageModel model, Spending spending, LapillosDb db, CancellationToken ct)
     {
         ConcurrentQueue<ModelUsage> calls = [];
         try
@@ -239,7 +239,7 @@ public static class JourneyGeneration
             // Nothing to join, or no room for it.
             var found = journey.CrossLinks.Count >= state.MaxCrossLinks || journey.Concepts.Count(c => c.ExploredAt is not null) < 3
                 ? new JourneyRelationships.Found([], [], [])
-                : await JourneyRelationships.FindAsync(model.ForRequest(calls.Enqueue), journey, state, ct);
+                : await JourneyRelationships.FindAsync(model.ForRequest(calls.Enqueue), db, journey, state, ct);
             await writer.ChangePlanAsync(journey.Id, me.Id, (now, plan) =>
                 JourneyRelationships.Apply(now, plan, found, asked, DateTime.UtcNow));
             return null;

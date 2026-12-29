@@ -1197,7 +1197,8 @@ An unknown price is shown as unknown. **Create and write journey** saves the who
 current model to write one Concept at a time using the selected Sources. Writing the plan adds no extra Related Topics.
 
 Once every Concept has been tried, one more Model Call looks at the whole map. It joins the steps of a Sequence, and
-adds Cross-links that say something the map doesn't, the most useful first, within the approved limit. A relationship
+adds Cross-links that say something the map doesn't, the most useful first, within the approved limit. One
+that would only say that two Concepts differ or are alike is left out. A relationship
 that needs explaining is offered as a Concept of its own, for you to add or leave out.
 
 **Progress by Concept** shows what is written, waiting or couldn't be written, and why. One failure doesn't stop the

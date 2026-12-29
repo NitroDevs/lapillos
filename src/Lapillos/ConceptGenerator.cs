@@ -609,7 +609,7 @@ public partial class ConceptGenerator(
     /// </summary>
     internal static string Fenced(string text) => MaterialTag().Replace(text, m => $"({m.Groups[1].Value.ToLowerInvariant()})");
 
-    [GeneratedRegex(@"<\s*/?\s*(passages|earlier|goal|bridge|from|written|links)\b[^>]*>", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"<\s*/?\s*(passages|earlier|goal|bridge|from|written|links|material|outline|topics|chat|message)\b[^>]*>", RegexOptions.IgnoreCase)]
     private static partial Regex MaterialTag();
 
     /// <summary>
