@@ -100,6 +100,17 @@ public sealed class WebAppTests : IAsyncLifetime
         Assert.True(response.Headers.CacheControl?.NoCache);
     }
 
+    [Fact]
+    public async Task The_manifest_says_what_it_is_so_that_a_phone_can_install_the_app()
+    {
+        await File.WriteAllTextAsync(Path.Combine(webRoot, "manifest.webmanifest"), "{}");
+
+        var response = await app.Client.GetAsync("/manifest.webmanifest");
+
+        Assert.Equal("application/manifest+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.True(response.Headers.CacheControl?.NoCache);
+    }
+
     [Theory]
     [InlineData("/assets/missing.js")]
     [InlineData("/missing.png")]

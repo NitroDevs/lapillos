@@ -23,7 +23,11 @@ COPY global.json nuget.config .editorconfig Directory.Build.props Directory.Pack
 COPY src/Lapillos/Lapillos.csproj src/Lapillos/packages.lock.json src/Lapillos/
 RUN dotnet restore src/Lapillos/Lapillos.csproj --locked-mode
 COPY src/Lapillos/ src/Lapillos/
-RUN dotnet publish src/Lapillos/Lapillos.csproj --configuration Release --no-restore --output /app
+# The example journey, which is built into the server, and leads to this release's documentation.
+COPY docs/example/ docs/example/
+COPY docs/screenshots/ docs/screenshots/
+ARG RELEASE=
+RUN RELEASE="$RELEASE" dotnet publish src/Lapillos/Lapillos.csproj --configuration Release --no-restore --output /app
 
 # The tunnel program, at a version chosen on purpose rather than whatever is newest.
 FROM cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4 AS cloudflared

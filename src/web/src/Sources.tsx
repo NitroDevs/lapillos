@@ -120,7 +120,8 @@ export function CitationNote({
     const body = note.current!.closest<HTMLElement>(".text")!;
     const below = within(body, note.current!).bottom + 34 - body.clientHeight;
     if (below > 0) body.scrollBy({ top: below, behavior: behavior() });
-  }, [noted]);
+    // Only as it opens: finding its place again, once the text has changed, leaves the reader where they are.
+  }, [noted.number, noted.citing]);
 
   useEffect(() => {
     const onPress = (e: PointerEvent) => {
@@ -298,7 +299,11 @@ export function SourceList({
               </span>
             )}
             {article.passages.map(({ numbers, passage }) => (
-              <details key={numbers[0]} data-passages={numbers.join(" ")}>
+              // Not by its number, which may go down as an earlier citation goes: one being read stays open.
+              <details
+                key={passage.text || numbers[0]}
+                data-passages={numbers.join(" ")}
+              >
                 <summary>
                   {numbers.map((n) => (
                     <b key={n}>{n}</b>
@@ -441,7 +446,24 @@ export function noteAt(button: HTMLElement, number: number): Noted {
   };
 }
 
-function citingSentence(button: HTMLElement) {
+/**
+ * The button that cites the same Passage for the same sentence, once the text was drawn again: the page may use another
+ * for it, or its own for another number. Undefined when that citation has gone.
+ */
+export function sameCitation(
+  section: HTMLElement,
+  shown: number,
+  was: { citing: string; button: HTMLElement },
+) {
+  // A citation that went from within the sentence left its space.
+  const words = (text: string) => text.replace(/\s+/g, "");
+  const same = [
+    ...section.querySelectorAll<HTMLElement>(`[data-citation="${shown}"]`),
+  ].filter((b) => words(citingSentence(b)) === words(was.citing));
+  return same.find((b) => b === was.button) ?? same[0];
+}
+
+export function citingSentence(button: HTMLElement) {
   const before = document.createRange();
   before.setStart(
     button.closest("p, li, td, th, h3") ?? button.parentElement!,

@@ -106,8 +106,8 @@ nor on the server. Nothing has changed yet.
 
 **Put this backup back** then replaces everything, for everyone. The server starts again by itself, which takes a few
 seconds, or up to half a minute while someone's text is being written, which is lost. Everyone else signs in again, and
-invites not yet used end. People, what they may do, passkeys, agent tokens and public links are as they were in the backup:
-take away again any you had removed since.
+invites not yet used end. People, what they may do, passkeys, agent tokens, public links and the Public list are as they were
+in the backup: take away again any you had removed since.
 
 The database it replaced is kept beside the new one, as `lapillos-v36-20261225-041502Z-before-restore.db`, and listed in
 the same page: **Put it back** undoes a restore, with the same check. The newest three are kept, or as many as

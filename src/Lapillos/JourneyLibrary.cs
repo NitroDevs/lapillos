@@ -18,6 +18,7 @@ public enum JourneyAge { PastWeek, PastMonth, PastYear, Older }
 /// <param name="Goal">What its owner wants it to help them understand. Empty for an organic journey.</param>
 /// <param name="StartedFrom">The journey it was started from, when the Person may read it and links were asked for.</param>
 /// <param name="LedTo">The journeys started from it that the Person may read, oldest first. Empty as above.</param>
+/// <param name="Listed">Whether it is on the Public list, where anyone who visits sees it.</param>
 public record JourneySummary(
     Guid Id, string Name, string Summary, Subject? Subject, DateTime UpdatedAt, int Explored, IReadOnlyList<string> Includes,
     OwnerView? Owner = null,
@@ -25,7 +26,8 @@ public record JourneySummary(
     [property: JsonConverter(typeof(CamelCaseEnum<Sharing>))] Sharing Sharing = Sharing.Private, DateTime? ArchivedAt = null,
     string? Goal = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JourneyName? StartedFrom = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<JourneyName>? LedTo = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<JourneyName>? LedTo = null,
+    bool Listed = false);
 
 /// <param name="Name">Its Start's.</param>
 public record JourneyName(Guid Id, string Name);
@@ -77,6 +79,7 @@ public static class JourneyLibrary
             JourneySort.Name => found.OrderBy(j => j.Concepts.First(c => c.Parent == null).NameKey),
             _ => found.OrderByDescending(j => j.UpdatedAt),
         };
+        var onList = PublicLinks.Listed(db);
         var page = await sorted.ThenBy(j => j.Id)
             .Skip(Math.Max(skip, 0)).Take(Math.Clamp(take, 1, MaxTake))
             .Select(j => new
@@ -95,7 +98,8 @@ public static class JourneyLibrary
                     own ? j.ArchivedAt : null,
                     j.Goal,
                     null,
-                    null),
+                    null,
+                    onList.Any(l => l.Id == j.Id)),
                 j.OwnerId,
                 j.Sharing,
             })

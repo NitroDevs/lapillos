@@ -63,6 +63,9 @@ public class ChatClientLanguageModel(
     public Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, CancellationToken ct) =>
         GetJsonAsync(instructions, Messages(input, picture), jsonSchema, null, ct);
 
+    public Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, Thinking thinking, CancellationToken ct) =>
+        GetJsonAsync(instructions, Messages(input, picture), jsonSchema, null, ct, thinking);
+
     public Task CheckKeyAsync(CancellationToken ct) => CallAsync(async () =>
     {
         await checkKey(ct);
@@ -247,5 +250,8 @@ public class ChatClientLanguageModel(
 
         public Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, CancellationToken ct) =>
             model.GetJsonAsync(instructions, Messages(input, picture), jsonSchema, used, ct);
+
+        public Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, Thinking thinking, CancellationToken ct) =>
+            model.GetJsonAsync(instructions, Messages(input, picture), jsonSchema, used, ct, thinking);
     }
 }

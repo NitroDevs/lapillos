@@ -38,6 +38,7 @@ public sealed class Upgrade33To34Tests : IDisposable
     public async Task A_version_34_database_reads_a_PDF_as_a_Document_Asset()
     {
         TestDatabases.Build(34, path);
+        await DatabaseUpgrades.BuiltIn.RunAsync(path, 34, _ => { }, default);
 
         await using var db = Open();
         var document = await db.Assets.SingleAsync(a => a.Kind == AssetKind.Document);

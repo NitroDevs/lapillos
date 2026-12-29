@@ -247,7 +247,8 @@ A row of small buttons under what they act on: `.section-tray`.
 - Always words. An icon alone can't say whose sight an eye means.
 - At most three. A fourth goes in a menu.
 
-The map's **toolbar** is the other tray: basalt, for the map itself, and only for what moves or draws it.
+The map's **toolbar** is the other tray: basalt, for the map itself, and only for what moves or draws it. On a phone it
+keeps Back and Map, and `MapOptions.tsx` has the rest behind one button.
 
 ### Tooltips
 
@@ -362,12 +363,12 @@ One exception floats over everything: "Your sign-in has run out."
 
 | For                     | Where                               | What                                                                                       |
 | ----------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------ |
-| A word or a sentence    | At the selection, or the number     | Explore it; the citation's note                                                            |
+| A word or a sentence    | At the selection, or the number     | Explore it, Save place; the citation's note                                                |
 | A Section               | The tray under it                   | Explore this as its own topic, Make personal                                               |
 | A Concept, to read on   | The foot of the card, on Read       | Ask a question, Tell me more, More topics, Chat                                            |
 | A Concept, for the rest | The three dots in the card's header | Start a journey from here…, Another way to…, Write afresh, Merge…, Delete…                 |
 | An Asset                | Its own view, in the Assets tab     | Link, Make public, Delete…                                                                 |
-| The map                 | The toolbar                         | Back, Whole map, Replay, Build a bridge, Cross-links, Age                                  |
+| The map                 | The toolbar                         | Back, Whole map, Replay, Chat, Build a bridge, Cross-links, Age, Compact                   |
 | A journey               | **Journey**, beside Menu            | Overview, Assets, Share…, goal, lock, exports, Costs, Archive, Delete…                     |
 | A row on a page         | The row                             | See [Rows](#rows)                                                                          |
 | The whole app           | **Menu**, which leads to its pages  | New journey, You, Overview, Costs, People, AI models, Database backup, shortcuts, Sign out |
@@ -496,16 +497,18 @@ Nothing here opens a dialog. The tab shows one of three things.
 
 **The list.**
 
-- Segments: "This Concept (2)" and "Whole journey (5)". Then a small secondary button, "Add an image or PDF".
-- Tiles, at least 140 wide: the picture, or a tile that says PDF or Diagram; the title; then "Image · Personal".
+- Segments: "This Concept (2)" and "Whole journey (5)". Then two small secondary buttons, "Add an image or PDF" and "Add a
+  place".
+- Tiles, at least 140 wide: the picture, or a tile that says PDF or Diagram, or Place under a pin; the title; then "Image ·
+  Personal".
 - None here, some elsewhere: "Nothing is linked here yet. This journey keeps 5." with a button, "Show the whole
   journey".
-- None at all: "No Assets here yet. Keep an image, a PDF, or a Diagram from the text or the Chat." and the add button.
+- None at all: "No Assets here yet. Keep an image, a PDF, a place, or a Diagram from the text or the Chat." and the add buttons.
 
 **One Asset.**
 
 - "All Assets", a plain button with a back arrow. Then the title as a heading.
-- The picture, Diagram or "Open the PDF", then who saved it and whether it is Personal.
+- The picture, Diagram, "Open the PDF" or "Open in Google Maps", then who saved it and whether it is Personal.
 - Linked Concepts, as rows: the name, a link to it, then Unlink. Below, the choice of another, and Link.
 - At the foot: Make public or Make personal, secondary. Delete…, in red, asks in place and names every Concept that uses
   it.
@@ -514,6 +517,10 @@ Nothing here opens a dialog. The tab shows one of three things.
 **Adding.** The button opens the file picker at once. Choosing a file shows it with a Title, filled with the file's
 name, as an Asset can't be renamed later, and one line: "It starts personal. A PDF isn’t sent to the AI." Then Save, and
 Cancel. Closing the picker changes nothing. This is one step fewer than now.
+
+**Adding a place** takes two steps, as what a link says has to be read first. One field for a place, coordinates or a link,
+then Continue. Then what was read, to change, with "Try it in Google Maps", a Title, Save and Cancel. A Map Asset is a
+"place" to the reader, as "the map" is the one of Concepts.
 
 The focus goes to the heading when one becomes another, and back to the tile on the way back. An Asset being saved
 doesn't stop the reader going to Read.
@@ -543,6 +550,8 @@ doesn't stop the reader going to Read.
 | `/people`   | People          | Admins, with sign-in on              | `People.tsx`         |
 | `/models`   | AI models       | Admins                               | `Models.tsx`         |
 | `/backup`   | Database backup | Admins                               | `DatabaseBackup.tsx` |
+
+`/p` is the Public list, open to anyone, with none of the frame below: `PublicList.tsx`.
 
 The server already answers any address without a file extension with the web app (`WebApp.cs`). Don't use `/assets`,
 `/setup`, `/invite`, `/sign-in` or `/p`, which are taken.

@@ -28,9 +28,17 @@ import {
 import { Canvas } from "./Canvas";
 import { wordsFor } from "./citations";
 import { JourneyOverviewPage } from "./Overview";
-import { choosePicture, pictureIn, type ChosenPicture } from "./picture";
+import {
+  choosePicture,
+  keepPicture,
+  pictureIn,
+  type ChosenPicture,
+} from "./picture";
 import { StillGround } from "./Ground";
 import { GoalField } from "./JourneyGoal";
+import { PlanJourney } from "./PlanJourney";
+import { savedRun, WriteJourney, type JourneyRun } from "./WriteJourney";
+import { TryExample } from "./TryExample";
 import { Library } from "./Library";
 import { Masthead } from "./Masthead";
 import { addressOfLibrary, ago, conceptCount, libraryIn } from "./shelf";
@@ -148,6 +156,7 @@ export function App() {
         goal,
         anchor,
       );
+      await keepPicture(started, picture);
       // A backup being put back replaces it, and that page has to stay.
       if (isHeld()) return;
       history.pushState(null, "", addressOf(started.id));
@@ -364,8 +373,8 @@ function Start({
       setSavingDefaults(false);
     }
   };
-  /** The journey's goal, once the reader asks to give it one. Left empty, it explores organically. */
-  const [goal, setGoal] = useState<string | null>(null);
+  /** The journey's goal, optional for exploration. Left empty, it explores organically. */
+  const [goal, setGoal] = useState("");
   const [latest, setLatest] = useState<LibraryPage | null>(null);
   const [latestError, setLatestError] = useState<string | null>(null);
   /** The model that writes now, to name it. Left unnamed without an answer. */
@@ -403,251 +412,359 @@ function Start({
     );
   }, []);
   const problem = pictureProblem ?? error ?? defaultsError ?? latestError;
-  const goalGiven = goal?.trim() || undefined;
+  const goalGiven = goal.trim() || undefined;
+  const [previewing, setPreviewing] = useState(false);
+  const [planning, setPlanning] = useState(false);
+  const [run, setRun] = useState(savedRun);
+  const [writing, setWriting] = useState(false);
 
   return (
     <main className="start" data-leaving={leaving || undefined} inert={leaving}>
       <StillGround />
       {/* First, as it is at the top. Leaving, the map's own is already in its place. */}
       {!leaving && <Masthead onHome={onLibrary} />}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          onStart(concept, chosen, picture ?? undefined, goalGiven);
-        }}
-        onDragOver={(e) => {
-          if (
-            [...e.dataTransfer.items].some((i) => i.type.startsWith("image/"))
-          )
+      <div className="creation">
+        <form
+          inert={previewing}
+          onSubmit={(e) => {
             e.preventDefault();
-        }}
-        onDrop={(e) => {
-          const file = pictureIn(e.dataTransfer.files);
-          if (!file) return;
-          e.preventDefault();
-          void take(file);
-        }}
-      >
-        <h1>
-          <label htmlFor="concept">What are you curious about?</label>
-        </h1>
-        <div className="seed" data-picture={picture ? true : undefined}>
-          {picture && (
-            <span className="picture">
-              <img
-                src={picture.preview}
-                alt={`Your picture, ${picture.name}`}
-              />
-              <button
-                type="button"
-                className="drop-picture"
-                onClick={dropPicture}
-                aria-label="Remove the picture"
-              >
-                ×
-              </button>
-            </span>
-          )}
-          <input
-            id="concept"
-            value={concept}
-            onChange={(e) => setConcept(e.target.value)}
-            onPaste={(e) => {
-              const file = pictureIn(e.clipboardData.files);
-              if (!file) return;
+            if (planning) return;
+            onStart(concept, chosen, picture ?? undefined, goalGiven);
+          }}
+          onDragOver={(e) => {
+            if (
+              [...e.dataTransfer.items].some((i) => i.type.startsWith("image/"))
+            )
               e.preventDefault();
-              void take(file);
-            }}
-            placeholder={
-              picture ? "Ask about it, or just Explore" : "Name a concept"
-            }
-            maxLength={picture ? 200 : 60}
-            autoComplete="off"
-            autoFocus={!window.matchMedia("(pointer: coarse)").matches}
-          />
-          <input
-            ref={pictureInput}
-            type="file"
-            accept="image/*"
-            hidden
-            onChange={(e) => void take(e.target.files?.[0])}
-          />
-          <button
-            type="button"
-            className="add-picture"
-            onClick={() => pictureInput.current?.click()}
-            aria-label={
-              picture ? "Choose another picture" : "Start from a picture"
-            }
-            data-tip="Start from a picture: choose one, paste it or drop it here"
-          >
-            <PictureIcon />
-          </button>
-          <button disabled={(!concept.trim() && !picture) || opening}>
-            {opening && picture ? "Looking…" : "Explore"}
-          </button>
-        </div>
-        {goal === null ? (
-          <button
-            type="button"
-            className="button small give-goal"
-            onClick={() => setGoal("")}
-          >
-            Give it a goal (optional)
-          </button>
-        ) : (
-          <div className="start-goal">
-            <GoalField value={goal} onChange={setGoal} autoFocus />
-            <small>
-              Left empty, the journey explores wherever its topics lead.{" "}
+          }}
+          onDrop={(e) => {
+            const file = pictureIn(e.dataTransfer.files);
+            if (!file) return;
+            e.preventDefault();
+            void take(file);
+          }}
+        >
+          <h1>
+            <label htmlFor="concept">What are you curious about?</label>
+          </h1>
+          {!run && (
+            <div
+              className="creation-modes"
+              role="group"
+              aria-label="How to explore"
+            >
               <button
                 type="button"
-                className="button inline"
-                onClick={() => setGoal(null)}
+                disabled={opening}
+                aria-pressed={!planning}
+                onClick={() => setPlanning(false)}
               >
-                No goal
+                Explore as I go
+                <span>Start with one Concept and choose what to follow.</span>
               </button>
-            </small>
-          </div>
-        )}
-        {offered.length > 0 && (
-          <div className="use-sources">
-            {offered.map((source) => {
-              const { label, does } = offerOf(source);
-              return (
-                <div className="use-source" key={source.id}>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={wanted[source.id] ?? false}
-                      onChange={(e) => {
-                        const checked = e.target.checked;
-                        setWanted((w) => ({ ...w, [source.id]: checked }));
-                        setJustSaved(false);
-                        localStorage.setItem(
-                          sourceChoiceKey(source.id),
-                          String(checked),
-                        );
-                      }}
-                    />
-                    <span>
-                      <strong>{label}</strong>: {does}
-                    </span>
-                  </label>
-                  {source.includes && source.includes.length > 0 && (
-                    <Includes names={source.includes} />
-                  )}
-                  {SLOWER.has(source.id) && (
-                    <small className="source-note">
-                      Text starts a few seconds later.
-                    </small>
-                  )}
-                  {NOTES[source.id] && (
-                    <small className="source-note">{NOTES[source.id]}</small>
-                  )}
-                  {source.roles?.includes("Explorable") && (
-                    <button
-                      type="button"
-                      className="button inline start-from-open"
-                      onClick={() => setBrowsing(source.id)}
-                    >
-                      Start from something in {wordsFor(source.id).name}
-                    </button>
-                  )}
-                  {source.id === "plex" && isAdmin && <PlexStatus />}
-                </div>
-              );
-            })}
-            {justSaved && areDefaults ? (
-              <p className="defaults-saved" role="status">
-                Saved as your defaults
-              </p>
-            ) : (
-              !areDefaults &&
-              (defaults !== null || chosen.length > 0) && (
+              <button
+                type="button"
+                disabled={opening}
+                aria-pressed={planning}
+                onClick={() => setPlanning(true)}
+              >
+                Plan a journey
+                <span>Review a map, then let AI write each Concept.</span>
+              </button>
+            </div>
+          )}
+          <div className="seed" data-picture={picture ? true : undefined}>
+            {picture && (
+              <span className="picture">
+                <img
+                  src={picture.preview}
+                  alt={`Your picture, ${picture.name}`}
+                />
                 <button
                   type="button"
-                  className="button small make-defaults"
-                  disabled={savingDefaults}
-                  onClick={() => void saveDefaults()}
+                  className="drop-picture"
+                  onClick={dropPicture}
+                  aria-label="Remove the picture"
                 >
-                  {savingDefaults ? "Saving…" : "Make these my defaults"}
+                  ×
                 </button>
-              )
+              </span>
+            )}
+            <input
+              id="concept"
+              value={concept}
+              onChange={(e) => setConcept(e.target.value)}
+              onPaste={(e) => {
+                const file = pictureIn(e.clipboardData.files);
+                if (!file) return;
+                e.preventDefault();
+                void take(file);
+              }}
+              placeholder={
+                picture
+                  ? planning
+                    ? "Add a hint (optional)"
+                    : "Ask about it, or just Explore"
+                  : "Name a concept"
+              }
+              maxLength={picture ? 200 : 60}
+              autoComplete="off"
+              autoFocus={!window.matchMedia("(pointer: coarse)").matches}
+            />
+            <input
+              ref={pictureInput}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(e) => void take(e.target.files?.[0])}
+            />
+            <button
+              type="button"
+              className="add-picture"
+              onClick={() => pictureInput.current?.click()}
+              aria-label={
+                picture ? "Choose another picture" : "Start from a picture"
+              }
+              data-tip="Start from a picture: choose one, paste it or drop it here"
+            >
+              <PictureIcon />
+            </button>
+            {!planning && (
+              <button disabled={(!concept.trim() && !picture) || opening}>
+                {opening && picture ? "Looking…" : "Explore"}
+              </button>
             )}
           </div>
-        )}
-        {problem && <p role="alert">{problem}</p>}
-        {latest && latest.total > 0 ? (
-          <section className="recent" aria-labelledby="recent">
-            <div className="recent-head">
-              <h2 id="recent">Pick up again</h2>
-              <a href="/journeys" onClick={(e) => follow(e, onLibrary)}>
-                {latest.total > latest.journeys.length
-                  ? `All ${latest.total} journeys`
-                  : "All journeys"}
-              </a>
-            </div>
-            <ul>
-              {latest.journeys.map((j) => (
-                <li key={j.id}>
-                  <a
-                    href={addressOf(j.id)}
-                    onClick={(e) => follow(e, () => onOpen(j.id))}
-                  >
-                    <strong>{j.name}</strong>
-                    <span>
-                      {conceptCount(j.explored)}, {ago(j.updatedAt)}
-                    </span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : (
-          <>
-            <p>
-              Read about it, then follow what it touches. Your map grows as you
-              go.
-            </p>
-            <div className="examples">
-              {EXAMPLES.map((name, i) => (
-                <button
-                  type="button"
-                  key={name}
-                  data-tone={i + 1}
-                  data-shape={i}
-                  onClick={() => onStart(name, chosen, undefined, goalGiven)}
-                >
-                  {name}
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-        <small>
-          Written by AI
-          {writer && (
-            <>
-              {" "}
-              with{" "}
-              <span className="writer">
-                {writer.provider} · {writer.model}
+          {picture && (
+            <label className="keep-picture">
+              <input
+                type="checkbox"
+                checked={picture.keep}
+                disabled={opening}
+                onChange={(e) =>
+                  setPicture({ ...picture, keep: e.currentTarget.checked })
+                }
+              />
+              <span>
+                Keep this picture with the journey
+                <small>
+                  Save a resized copy as a personal Asset on the starting
+                  Concept.
+                </small>
               </span>
+            </label>
+          )}
+          <div className="start-goal">
+            <GoalField value={goal} onChange={setGoal} />
+            <small>
+              {planning
+                ? picture
+                  ? "The model uses your picture to plan topics. Review identifications before writing."
+                  : "Your goal guides the choice of topics and how they connect."
+                : "Optional. Leave blank to follow your curiosity."}
+            </small>
+          </div>
+          {run && (
+            <button
+              type="button"
+              className="button small give-goal"
+              onClick={() => setWriting(true)}
+            >
+              Resume planned journey…
+            </button>
+          )}
+          {offered.length > 0 && (
+            <details className="source-picker">
+              <summary>
+                Sources for writing{" "}
+                <span>
+                  {chosen.length
+                    ? offered
+                        .filter((s) => wanted[s.id])
+                        .map((s) => s.name)
+                        .join(", ")
+                    : "Model alone"}
+                </span>
+              </summary>
+              <div className="use-sources">
+                <span>
+                  {planning
+                    ? "The preview uses the model alone. These choices apply when writing the journey."
+                    : "Choose what the model can consult as you explore."}
+                </span>
+                {offered.map((source) => {
+                  const { label, does } = offerOf(source);
+                  return (
+                    <div className="use-source" key={source.id}>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={wanted[source.id] ?? false}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setWanted((w) => ({ ...w, [source.id]: checked }));
+                            setJustSaved(false);
+                            localStorage.setItem(
+                              sourceChoiceKey(source.id),
+                              String(checked),
+                            );
+                          }}
+                        />
+                        <span>
+                          <strong>{label}</strong>: {does}
+                        </span>
+                      </label>
+                      {source.includes && source.includes.length > 0 && (
+                        <Includes names={source.includes} />
+                      )}
+                      {SLOWER.has(source.id) && (
+                        <small className="source-note">
+                          Text starts a few seconds later.
+                        </small>
+                      )}
+                      {NOTES[source.id] && (
+                        <small className="source-note">
+                          {NOTES[source.id]}
+                        </small>
+                      )}
+                      {!planning && source.roles?.includes("Explorable") && (
+                        <button
+                          type="button"
+                          className="button inline start-from-open"
+                          onClick={() => setBrowsing(source.id)}
+                        >
+                          Start from something in {wordsFor(source.id).name}
+                        </button>
+                      )}
+                      {source.id === "plex" && isAdmin && <PlexStatus />}
+                    </div>
+                  );
+                })}
+                {justSaved && areDefaults ? (
+                  <p className="defaults-saved" role="status">
+                    Saved as your defaults
+                  </p>
+                ) : (
+                  !areDefaults &&
+                  (defaults !== null || chosen.length > 0) && (
+                    <button
+                      type="button"
+                      className="button small make-defaults"
+                      disabled={savingDefaults}
+                      onClick={() => void saveDefaults()}
+                    >
+                      {savingDefaults ? "Saving…" : "Make these my defaults"}
+                    </button>
+                  )
+                )}
+              </div>
+            </details>
+          )}
+          {problem && <p role="alert">{problem}</p>}
+          {!planning && (
+            <>
+              {latest && latest.total > 0 ? (
+                <section className="recent" aria-labelledby="recent">
+                  <div className="recent-head">
+                    <h2 id="recent">Pick up again</h2>
+                    <a href="/journeys" onClick={(e) => follow(e, onLibrary)}>
+                      {latest.total > latest.journeys.length
+                        ? `All ${latest.total} journeys`
+                        : "All journeys"}
+                    </a>
+                  </div>
+                  <ul>
+                    {latest.journeys.map((j) => (
+                      <li key={j.id}>
+                        <a
+                          href={addressOf(j.id)}
+                          onClick={(e) => follow(e, () => onOpen(j.id))}
+                        >
+                          <strong>{j.name}</strong>
+                          <span>
+                            {conceptCount(j.explored)}, {ago(j.updatedAt)}
+                          </span>
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ) : (
+                <>
+                  <p>
+                    Read about it, then follow what it touches. Your map grows
+                    as you go.
+                  </p>
+                  <div className="examples">
+                    {EXAMPLES.map((name, i) => (
+                      <button
+                        type="button"
+                        key={name}
+                        data-tone={i + 1}
+                        data-shape={i}
+                        onClick={() =>
+                          onStart(name, chosen, undefined, goalGiven)
+                        }
+                      >
+                        {name}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+              <TryExample onOpen={onOpen} />
             </>
           )}
-          . Check anything you plan to rely on.{" "}
-          {isAdmin && (
-            <a
-              className="link"
-              href="/models"
-              onClick={(e) => follow(e, () => goTo("/models"))}
-            >
-              Change model
-            </a>
-          )}
-        </small>
-      </form>
+          <small>
+            Written by AI
+            {writer && (
+              <>
+                {" "}
+                with{" "}
+                <span className="writer">
+                  {writer.provider} · {writer.model}
+                </span>
+              </>
+            )}
+            . Check anything you plan to rely on.{" "}
+            {isAdmin && (
+              <a
+                className="link"
+                href="/models"
+                onClick={(e) => follow(e, () => goTo("/models"))}
+              >
+                Change model
+              </a>
+            )}
+          </small>
+        </form>
+        {planning && (
+          <PlanJourney
+            picture={picture}
+            concept={concept.trim()}
+            goal={goalGiven ?? ""}
+            busy={previewing}
+            setBusy={setPreviewing}
+            sources={offered.filter((s) => wanted[s.id])}
+            onCreated={(next: JourneyRun) => {
+              setPlanning(false);
+              setRun(next);
+              setWriting(true);
+            }}
+          />
+        )}
+      </div>
+      {run && writing && (
+        <WriteJourney
+          run={run}
+          onChange={setRun}
+          onOpen={onOpen}
+          onClose={(keep) => {
+            setWriting(false);
+            if (!keep) setRun(null);
+          }}
+        />
+      )}
       {browsing && (
         <StartFromItem
           sourceId={browsing}

@@ -1,7 +1,10 @@
 .git/
 .github/
 .claude/
-docs/
+docs/*
+# The example journey, which is built into the server.
+!docs/example/
+!docs/screenshots/
 tests/
 **/bin/
 **/obj/

@@ -1,6 +1,12 @@
 import type { ReactNode } from "react";
 import { addressOf, follow, goTo, overviewAddressOf } from "./address";
-import { ownerName, type JourneySort, type JourneySummary } from "./ai";
+import {
+  ownerName,
+  type JourneySort,
+  type JourneySummary,
+  type Subject,
+} from "./ai";
+import { TryExample } from "./TryExample";
 import {
   ago,
   byPeriod,
@@ -29,15 +35,22 @@ interface ShelvesProps extends Doing {
 /** Journeys in order, as cards or as a list. */
 export function Shelves({ view, layout, journeys, ...rest }: ShelvesProps) {
   if (journeys.length === 0) {
+    const none =
+      !view.subject && !view.age && !view.archived && view.whose === "mine";
+    if (none)
+      return (
+        <>
+          <p>No journeys yet. Start one, and it is kept here.</p>
+          <TryExample onOpen={rest.onOpen} />
+        </>
+      );
     return (
       <p>
         {view.subject || view.age
           ? "No journeys here."
           : view.archived
             ? "No archived journeys."
-            : view.whose === "shared"
-              ? "Nobody has shared a journey yet. Shared ones are listed here."
-              : "No journeys yet. Start one, and it is kept here."}
+            : "Nobody has shared a journey yet. Shared ones are listed here."}
       </p>
     );
   }
@@ -69,7 +82,7 @@ function Cards({
               href={addressOf(j.id)}
               onClick={(e) => follow(e, () => onOpen(j.id))}
             >
-              <Pebble journey={j} />
+              <Pebble subject={j.subject} explored={j.explored} />
               <strong>{j.name}</strong>
               {j.goal && <Goal goal={j.goal} />}
               {j.summary && <p>{j.summary}</p>}
@@ -77,7 +90,7 @@ function Cards({
                 <p className="includes">{includes(j)}</p>
               )}
               <span className="facts">
-                {j.subject && <SubjectName journey={j} />}
+                {j.subject && <SubjectName subject={j.subject} />}
                 <span>
                   {j.explored === 0
                     ? "Not written yet"
@@ -86,6 +99,7 @@ function Cards({
                 <span>{ago(j.updatedAt)}</span>
               </span>
               <SharedPill journey={j} />
+              {j.listed && <ListedPill />}
               <Linked journey={j} />
             </a>
             <Actions journey={j} {...doing} />
@@ -172,7 +186,7 @@ function List({
               {j.subject && (
                 <>
                   <span className="folded-heading">Subject: </span>
-                  <SubjectName journey={j} />
+                  <SubjectName subject={j.subject} />
                 </>
               )}
             </td>
@@ -189,6 +203,7 @@ function List({
             </td>
             <td className="ties">
               <SharedPill journey={j} />
+              {j.listed && <ListedPill />}
               <Linked journey={j} />
             </td>
             <td className="actions">
@@ -207,7 +222,7 @@ const Icon = ({ children }: { children: ReactNode }) => (
   </svg>
 );
 
-function Goal({ goal }: { goal: string }) {
+export function Goal({ goal }: { goal: string }) {
   return (
     <p className="goal">
       <Icon>
@@ -221,11 +236,24 @@ function Goal({ goal }: { goal: string }) {
   );
 }
 
-function SubjectName({ journey }: { journey: JourneySummary }) {
+export function SubjectName({ subject }: { subject: Subject }) {
   return (
     <span className="subject-name">
-      <i data-subject={journey.subject} />
-      {SUBJECTS[journey.subject!]}
+      <i data-subject={subject} />
+      {SUBJECTS[subject]}
+    </span>
+  );
+}
+
+/** Said to everyone who may open it, as what they add to it is then read by any visitor. */
+function ListedPill() {
+  return (
+    <span className="shared-pill">
+      <Icon>
+        <circle cx="8" cy="8" r="5.8" />
+        <path d="M2.2 8h11.6M8 2.2c3.4 3.4 3.4 8.2 0 11.6M8 2.2c-3.4 3.4-3.4 8.2 0 11.6" />
+      </Icon>
+      <span>On the Public list</span>
     </span>
   );
 }
@@ -330,12 +358,18 @@ function Actions({
 }
 
 /** Coloured by Subject, and larger the more has been explored. */
-function Pebble({ journey }: { journey: JourneySummary }) {
-  const size = Math.min(44, 12 + 6 * Math.log2(journey.explored + 1));
+export function Pebble({
+  subject,
+  explored,
+}: {
+  subject: Subject | null;
+  explored: number;
+}) {
+  const size = Math.min(44, 12 + 6 * Math.log2(explored + 1));
   return (
     <span className="pebble" aria-hidden="true">
       <i
-        data-subject={journey.subject ?? undefined}
+        data-subject={subject ?? undefined}
         style={{ width: size, height: size * 0.86 }}
       />
     </span>

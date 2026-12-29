@@ -40,6 +40,6 @@ enough to stop writing once a day's Costs pass an amount.
 
 ## Consequences
 
-- The amounts are estimates, as Costs are: a call stopped part way may not be counted, nor a provider's own fee for a
-  web search. A spend limit at the provider is still the only hard stop.
+- The amounts are estimates, as Costs are: a call stopped part way may not be counted. A spend limit at the provider is
+  still the only hard stop.
 - Agents over MCP write without asking the app's model, so a cap doesn't stop them.

@@ -824,6 +824,15 @@ span.mark.filled {
   justify-content: center;
   gap: 14px;
 }
+/* The journey that comes with Lapillos, offered on the start page and in an empty library. */
+.try-example {
+  margin-top: 32px;
+  font-size: 15px;
+  color: var(--ink-soft);
+}
+.try-example .button {
+  margin: 6px 4px;
+}
 .examples button {
   padding: 17px 26px;
   background: var(--stone);
@@ -1065,43 +1074,43 @@ span.mark.filled {
 }
 
 /* A pebble. The Subject is always written next to it too. */
-.library i {
+:is(.library, .public-list) i {
   --stone: var(--line);
   display: block;
   border-radius: 54% 46% 48% 52% / 58% 50% 50% 42%;
   background: var(--stone);
 }
-.library [data-subject="EarthAndSpace"] {
+:is(.library, .public-list) [data-subject="EarthAndSpace"] {
   --stone: #8a7358;
 }
-.library [data-subject="LivingThings"] {
+:is(.library, .public-list) [data-subject="LivingThings"] {
   --stone: #7d9445;
 }
-.library [data-subject="PhysicsAndChemistry"] {
+:is(.library, .public-list) [data-subject="PhysicsAndChemistry"] {
   --stone: #4f8f96;
 }
-.library [data-subject="MathsAndComputing"] {
+:is(.library, .public-list) [data-subject="MathsAndComputing"] {
   --stone: #5b76a8;
 }
-.library [data-subject="Technology"] {
+:is(.library, .public-list) [data-subject="Technology"] {
   --stone: #5c6a70;
 }
-.library [data-subject="MindAndBody"] {
+:is(.library, .public-list) [data-subject="MindAndBody"] {
   --stone: #c27b78;
 }
-.library [data-subject="History"] {
+:is(.library, .public-list) [data-subject="History"] {
   --stone: #b8763a;
 }
-.library [data-subject="Society"] {
+:is(.library, .public-list) [data-subject="Society"] {
   --stone: #9c5a4a;
 }
-.library [data-subject="Arts"] {
+:is(.library, .public-list) [data-subject="Arts"] {
   --stone: #99699c;
 }
-.library [data-subject="IdeasAndBeliefs"] {
+:is(.library, .public-list) [data-subject="IdeasAndBeliefs"] {
   --stone: #b59a3c;
 }
-.library [data-subject="EverydayLife"] {
+:is(.library, .public-list) [data-subject="EverydayLife"] {
   --stone: #579174;
 }
 
@@ -2263,6 +2272,10 @@ span.mark.filled {
   font-size: 13px;
   color: #626b66;
 }
+/* Only there to hold the picture while it goes: the text still flows round a tall one. */
+.folds-away {
+  display: contents;
+}
 /* Keep the credit wide enough to read even under a very narrow portrait. */
 figure.picture {
   --picture-height: min(28vh, 240px);
@@ -2481,9 +2494,12 @@ figure.picture img {
   min-width: 0;
   padding: 11px 18px;
 }
-.highlight .for-later {
+.highlight :is(.for-later, .save-place) {
   flex-shrink: 0;
   border-left: 1px solid rgb(241 243 238 / 0.3);
+}
+.highlight .save-place {
+  align-items: center;
 }
 /* A mouse comes with a Ctrl key to do this. */
 @media not (pointer: coarse) {
@@ -2520,6 +2536,10 @@ figure.picture img {
   /* Clear of the handles a phone puts below a selection. */
   .highlight {
     margin-top: 30px;
+  }
+  /* "For later" is there too, so the pin alone has to do. */
+  .highlight .save-place span {
+    display: none;
   }
 }
 [data-small] .highlight {
@@ -3413,6 +3433,41 @@ figure.picture img {
   max-width: 230px;
   text-overflow: ellipsis;
 }
+/* A small screen's: a button at the toolbar's end, and the rest above it. */
+.map-options svg {
+  width: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+/* The map is drawn differently, by a choice that is out of sight. */
+.map-options [data-on]::after {
+  content: "";
+  align-self: flex-start;
+  width: 8px;
+  height: 8px;
+  margin: 9px 0 0 -10px;
+  border-radius: 50%;
+  background: #8fb3e3;
+}
+/* Open, it is over the Bridge bar. */
+.toolbar:has(.map-options > [aria-expanded="true"]) {
+  z-index: 7;
+}
+.map-options > div {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  display: grid;
+  overflow-y: auto;
+  /* A phone on its side is lower than all of them. */
+  max-height: calc(100dvh - 76px);
+  min-width: 210px;
+  padding: 7px;
+  border-radius: 24px 27px 25px 28px;
+  background: var(--basalt);
+}
 .toolbar input {
   width: 17px;
   height: 17px;
@@ -3666,6 +3721,16 @@ figure.picture img {
     overflow: hidden;
     overflow-wrap: anywhere;
   }
+  /* The way back to the Public list: all of it can be tapped. */
+  .masthead .whose-journey:has(a) {
+    display: block;
+    overflow: visible;
+  }
+  .masthead .whose-journey a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
   .site-menus {
     order: 1;
     flex: none;
@@ -3686,6 +3751,9 @@ figure.picture img {
     flex: none;
     height: 44px;
     padding: 0 9px;
+  }
+  .toolbar .map-options > button {
+    padding: 0 12px;
   }
   /* Only the previous Concept's name may shorten beside the open card. */
   &[data-reading] .toolbar button:first-child {
@@ -3710,9 +3778,6 @@ figure.picture img {
   }
 }
 [data-small][data-reading] {
-  .toolbar label {
-    display: none;
-  }
   .stone:not([data-open]),
   .stone + .for-later,
   .stone ~ .drop-topic,
@@ -4169,9 +4234,10 @@ figure.picture img {
 
 /* When the server can't use its database: what is wrong, and the ways to get going again. */
 .gate-page {
-  min-height: 100vh;
+  height: 100%;
+  overflow: auto;
   display: grid;
-  place-items: center;
+  place-items: safe center;
   padding: 24px 16px;
   background: var(--ash);
 }
@@ -4347,6 +4413,8 @@ figure.picture img {
   background: var(--paper);
   color: var(--ink);
   font: inherit;
+  /* Under 16, an iPhone zooms in. */
+  font-size: 16px;
   font-weight: 400;
 }
 .gate-card input:focus-visible {
@@ -4361,6 +4429,57 @@ figure.picture img {
 }
 .gate-card form .database-choices {
   margin-top: 4px;
+}
+
+/* The Public list: beside the sign-in, below it where there is less room, and on a page of its own. */
+.gate-page:has(.public-list) {
+  grid-template-columns: minmax(0, 420px) minmax(0, 640px);
+  place-content: start center;
+  place-items: start stretch;
+  gap: var(--space-6) var(--space-7);
+  padding-block: var(--space-7);
+}
+/* It stays in view beside a long list, where all of it fits. */
+@media (min-width: 1000px) and (min-height: 700px) {
+  .gate-page:has(.public-list) .gate-card {
+    position: sticky;
+    top: 0;
+  }
+}
+@media (max-width: 999px) {
+  .gate-page:has(.public-list) {
+    grid-template-columns: minmax(0, 620px);
+    padding-block: var(--space-5);
+  }
+}
+.public-list-page {
+  position: relative;
+  height: 100%;
+  overflow: auto;
+  padding: var(--space-7) 16px;
+}
+.public-list-page .public-list {
+  position: relative;
+  max-width: 640px;
+  margin: 0 auto;
+}
+.public-list > :is(h1, h2) {
+  margin: 0;
+  font: 500 var(--title-m) / 1.2 var(--serif);
+}
+.public-list > p {
+  margin: 6px 0 0;
+  color: var(--ink-soft);
+}
+.public-list .shelves {
+  padding-bottom: var(--space-5);
+}
+.public-list .shelves ul {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* Nothing to do with one stands beside its name here. */
+.public-list .shelves strong {
+  padding-right: 0;
 }
 
 /* ---- Archiving, goals, deleting a Concept, other names, sound and film, default and trusted Sources ---------- */
@@ -4904,6 +5023,10 @@ figure.picture img {
 .chat .close:hover {
   background: #e6e9e2;
 }
+.chat-about {
+  align-self: flex-start;
+  margin: 6px 24px 12px;
+}
 .chat-note {
   margin: 0;
   padding: 0 24px 10px;
@@ -5067,6 +5190,56 @@ figure.picture img {
 .chat-cited ol {
   margin: 4px 0 0;
   padding-left: 1.6em;
+}
+.chat-left-out {
+  margin: 6px 0 0;
+  color: var(--ink-soft);
+  font: 400 13px / 1.45 var(--sans);
+}
+/* A topic's name leads to it on the map. One still waiting has a broken line, as nothing is written there yet. */
+.topic-name {
+  padding: 0;
+  color: var(--link);
+  font: inherit;
+  text-align: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.topic-name.waiting {
+  text-decoration-style: dashed;
+}
+.said.model .chat-suggested {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  font: 400 14px / 1.45 var(--sans);
+}
+.chat-suggested li:not([role="alert"]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.chat-suggested p {
+  margin: 0;
+}
+.chat-suggested p > * {
+  display: block;
+}
+.chat-suggested :is(span, small) {
+  color: var(--ink-soft);
+}
+.chat-suggested button {
+  flex-shrink: 0;
+}
+.chat-suggested [role="alert"] {
+  margin-top: 6px;
+  color: var(--danger);
 }
 .pages-given,
 .linked-pages ul {
@@ -6060,6 +6233,11 @@ i.key-line.tree-cross {
   justify-content: space-between;
   gap: 8px;
 }
+.place-point {
+  display: grid;
+  grid-template-columns: 1fr 1fr minmax(0, 0.6fr);
+  gap: 8px;
+}
 .asset-upload small,
 .asset-credit {
   color: var(--ink-soft);
@@ -6151,7 +6329,9 @@ i.key-line.tree-cross {
 }
 .asset-grid .asset-tile {
   display: grid;
-  place-items: center;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
   aspect-ratio: 4/3;
   margin-bottom: 8px;
   border-radius: var(--round-m);
@@ -6159,6 +6339,10 @@ i.key-line.tree-cross {
   color: var(--ink-soft);
   font: 600 1rem var(--serif);
   transition: background var(--fast);
+}
+.asset-tile .icon {
+  width: 28px;
+  height: 28px;
 }
 .asset-mermaid {
   overflow: auto;
@@ -6181,4 +6365,308 @@ i.key-line.tree-cross {
 .stale-diagram button {
   margin-left: 0.5rem;
   color: var(--link);
+}
+
+/* Plan a journey before anything joins the Library. */
+.dialog.plan-journey {
+  width: min(680px, 94vw);
+  text-align: left;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.plan-journey form {
+  width: 100%;
+  text-align: left;
+}
+.plan-journey fieldset {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 24px;
+}
+.plan-journey label {
+  display: grid;
+  gap: 5px;
+  font-size: 14px;
+}
+.plan-limit {
+  display: flex;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+.plan-journey input[type="range"] {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  margin: 0;
+  accent-color: var(--link);
+  cursor: pointer;
+}
+.plan-journey :is(input:not([type="range"]), select) {
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid var(--edge);
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 8px;
+  font: inherit;
+}
+.plan-journey form p,
+.plan-journey li {
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+.plan-journey section {
+  border-top: 1px solid var(--rule);
+  margin-top: 20px;
+}
+.plan-journey details {
+  margin-bottom: 16px;
+}
+.plan-journey ul {
+  padding-left: 18px;
+  border-left: 1px solid var(--rule);
+  list-style: none;
+}
+.plan-journey li {
+  margin: 8px 0;
+}
+.plan-journey strong {
+  color: var(--ink);
+}
+@media (max-width: 540px) {
+  .plan-journey fieldset {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+}
+.plan-journey progress {
+  width: 100%;
+  accent-color: var(--link);
+}
+.writing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.start {
+  padding-block: 84px 36px;
+}
+.creation {
+  position: relative;
+  width: min(760px, 90vw);
+}
+.creation-modes,
+.plan-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.creation-modes button,
+.setup,
+.plan-stats {
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  color: var(--ink);
+  padding: 16px;
+}
+.creation-modes button {
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.creation-modes button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.creation-modes span,
+.use-sources > span {
+  display: block;
+  font-size: 14px;
+  line-height: 1.45;
+  font-weight: 400;
+  margin-top: 4px;
+}
+.creation .use-sources {
+  border-block: 1px solid var(--rule);
+  padding-block: 16px;
+  margin-bottom: 12px;
+}
+.setup {
+  margin-top: 22px;
+  padding: clamp(16px, 4vw, 32px);
+}
+.setup h2,
+.review h2 {
+  margin: 0;
+  font: 500 30px/1.3 var(--serif);
+}
+.start .setup p {
+  text-align: left;
+  font-size: 15px;
+  margin: 14px 0 20px;
+  line-height: 1.5;
+}
+.dialog.review {
+  width: min(800px, 96vw);
+  padding: 0;
+  overflow: hidden;
+}
+.review form {
+  display: flex;
+  flex-direction: column;
+  max-height: min(90vh, 90dvh);
+}
+.review-body {
+  overflow: auto;
+  padding: clamp(16px, 4vw, 32px);
+}
+.review-body > strong {
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--link);
+}
+.review footer {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 14px 20px;
+  border-top: 1px solid var(--rule);
+  font-size: 14px;
+}
+.review footer [role="alert"] {
+  width: 100%;
+}
+.review summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.plan-stats {
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+  background: var(--ash);
+  text-align: center;
+}
+.plan-stats div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+}
+.plan-stats dt {
+  font-size: 13px;
+}
+.plan-stats dd {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+@media (max-width: 540px) {
+  .review footer {
+    padding: 10px;
+  }
+  .review footer .primary {
+    width: 100%;
+  }
+  .creation-modes button {
+    padding: 10px;
+    font-size: 14px;
+  }
+  .creation-modes span {
+    font-size: 12px;
+  }
+}
+@media (max-width: 440px) {
+  .plan-stats div:last-child {
+    grid-column: 1/-1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border-top: 1px solid var(--edge);
+    padding-top: 8px;
+  }
+}
+.source-picker {
+  width: min(560px, 100%);
+  margin: 14px auto;
+  text-align: left;
+  font-size: 14px;
+}
+.source-picker summary {
+  cursor: pointer;
+  padding: 12px 0;
+  border-block: 1px solid var(--rule);
+  font-weight: 600;
+}
+.source-picker summary span {
+  margin-left: 8px;
+  font-weight: 400;
+  color: var(--ink-soft);
+}
+.creation .source-picker .use-sources {
+  background: var(--paper);
+  border: 0;
+  border-radius: 16px;
+  margin-top: 6px;
+  padding: 16px;
+  align-items: stretch;
+  gap: 14px;
+}
+.source-picker .use-source {
+  align-items: start;
+}
+.source-picker .use-source label {
+  font-size: 14px;
+}
+.source-picker .use-source input {
+  flex: none;
+  accent-color: var(--link);
+}
+.source-picker .make-defaults {
+  align-self: start;
+}
+.keep-picture {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  text-align: left;
+  width: min(560px, 100%);
+  margin: 18px auto 0;
+  font-size: 15px;
+  cursor: pointer;
+}
+.keep-picture input {
+  accent-color: var(--link);
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex: none;
+}
+.start .keep-picture small {
+  display: block;
+  margin: 4px 0 0;
+  color: var(--ink-soft);
+}
+.starting-image {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  margin: 0 0 16px;
+}
+.starting-image img {
+  display: block;
+  width: 100%;
+  max-height: 220px;
+  object-fit: contain;
+  border-radius: 12px;
 }

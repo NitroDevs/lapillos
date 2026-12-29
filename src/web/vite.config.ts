@@ -18,13 +18,18 @@ function release() {
   }
 }
 
+/** Where the server is. The end-to-end tests move it when they run side by side. */
+const server = process.env.LAPILLOS_SERVER ?? "http://localhost:5180";
+
 export default defineConfig({
+  // Dev servers side by side each need their own.
+  cacheDir: process.env.LAPILLOS_VITE_CACHE,
   define: { "import.meta.env.RELEASE": JSON.stringify(release()) },
   plugins: [react()],
   server: {
     // Hot reloading restarts an open journey, which repeats its paid AI call. Reload the page instead.
     hmr: false,
     // /mcp too, so the command an agent token gives works against the dev server.
-    proxy: { "/api": "http://localhost:5180", "/mcp": "http://localhost:5180" },
+    proxy: { "/api": server, "/mcp": server },
   },
 });

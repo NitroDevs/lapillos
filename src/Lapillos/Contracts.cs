@@ -15,7 +15,7 @@ public enum RequestKind
     Refresh,
     /// <summary>Names the starting Concept from the reader's Picture.</summary>
     Picture,
-    /// <summary>Replies to what a Person says in their own Chat at a Concept.</summary>
+    /// <summary>Replies to what a Person says in their own Chat, at a Concept or about the whole journey.</summary>
     Chat,
     /// <summary>
     /// Names what words selected in a Chat's reply stand for: a topic for the map, or the Start of a journey of their own.
@@ -91,6 +91,8 @@ public record ConceptRequest(
     IReadOnlyList<DocumentText>? Documents = null,
     MergeContext? Merge = null)
 {
+    public PlannedWriting? Plan { get; init; }
+    public string? PlannedQuestion { get; init; }
     /// <summary>Whether what is written draws on PDFs kept with the journey.</summary>
     public bool DrawsOnDocuments => Documents is { Count: > 0 };
 }

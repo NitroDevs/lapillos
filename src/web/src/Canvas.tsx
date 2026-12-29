@@ -83,10 +83,13 @@ import {
   type CrossLink,
 } from "./journey";
 import { boundsOf, GHOST, layOut, type Stone } from "./layout";
+import { MapOptions } from "./MapOptions";
+import { longRuns } from "./runs";
 import { JourneyCosts } from "./Costs";
 import { Shortcuts } from "./Shortcuts";
 import { ModelsDialog, type RanOut } from "./Models";
 import { prefersReducedMotion, useSettling } from "./motion";
+import { PUBLIC_LIST } from "./PublicList";
 import { ReplayBar, useReplay } from "./Replay";
 import { useJourneyFiles } from "./journeyFiles";
 import { filesNamed } from "./shelf";
@@ -149,6 +152,22 @@ const wasTall = () => {
 const keepTall = (tall: boolean) => {
   try {
     localStorage.setItem(TALL_KEY, String(tall));
+  } catch {
+    // Storage can be disabled. It then lasts until the page is left.
+  }
+};
+/** The map stacks long runs of stones downward, by the reader’s choice, on every journey. */
+const COMPACT_KEY = "lapillos.compactMap";
+const wasCompact = () => {
+  try {
+    return localStorage.getItem(COMPACT_KEY) === "true";
+  } catch {
+    return false;
+  }
+};
+const keepCompact = (compact: boolean) => {
+  try {
+    localStorage.setItem(COMPACT_KEY, String(compact));
   } catch {
     // Storage can be disabled. It then lasts until the page is left.
   }
@@ -221,6 +240,8 @@ interface CanvasProps {
   saved: JourneyView;
   /** The Concept to open at. Otherwise the journey opens where the reader left off. */
   startAt?: string | null;
+  /** On a public link, the reader came from the Public list, which it leads back to. */
+  fromList?: boolean;
   onLeave: () => void;
   /** Called once the journey has been deleted. */
   onDeleted: () => void;
@@ -239,6 +260,7 @@ export function Canvas(props: CanvasProps) {
 function JourneyMap({
   saved,
   startAt,
+  fromList = false,
   onLeave,
   onDeleted,
   onOpenJourney = ignoreJourney,
@@ -253,6 +275,14 @@ function JourneyMap({
   const [showingShare, setShowingShare] = useState(false);
   const [sharing, setSharing] = useState<Sharing>(saved.sharing ?? "private");
   const [publicLink, setPublicLink] = useState(saved.publicLink ?? null);
+  /** On the Public list, where any visitor can read it: said to everyone who may open it. */
+  const [listed, setListed] = useState(!!saved.listed);
+  /** Takes in who else may see it now, as its owner may have changed that in another tab. */
+  const takeInPublic = useCallback((view: JourneyView) => {
+    setListed(!!view.listed);
+    setPublicLink(view.publicLink ?? null);
+    setArchived(!!view.archivedAt);
+  }, []);
   const [archived, setArchived] = useState(!!saved.archivedAt);
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const [goal, setGoal] = useState(saved.goal ?? null);
@@ -323,6 +353,7 @@ function JourneyMap({
     drop,
     add,
     catchUp,
+    outdate,
     writeBridge,
     takeMerge,
     writeMerged,
@@ -334,6 +365,7 @@ function JourneyMap({
       setLooseTopics(view.looseTopics ?? NO_LOOSE_TOPICS);
       setBridges(view.bridges ?? NO_BRIDGES);
       setJourneyLinks(view.journeys ?? NO_JOURNEY_LINKS);
+      takeInPublic(view);
       lookForAssets();
     },
   );
@@ -393,6 +425,7 @@ function JourneyMap({
     .filter((id, i, all) => id !== all[i - 1]);
   const [showCrossLinks, setShowCrossLinks] = useState(true);
   const [showAge, setShowAge] = useState(false);
+  const [compact, setCompact] = useState(wasCompact);
   const [card, setCard] = useState(cardSize);
   const [tall, setTall] = useState(wasTall);
   const [cameraMove, setCameraMove] = useState({
@@ -403,6 +436,10 @@ function JourneyMap({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   /** The reader's own Chat about the open Concept, beside the map. Never on a public link. */
   const [chatting, setChatting] = useState(false);
+  /** Whether that is their Chat about the whole journey instead. */
+  const [chatWhole, setChatWhole] = useState(false);
+  /** An Unexplored Concept to find on the map, from its name in a Chat. */
+  const [finding, setFinding] = useState<string | null>(null);
   /** Build a bridge is open beside the map, where the Chat would be: one at a time. */
   const [building, setBuilding] = useState(false);
   /** The Loose topic Build a bridge opens on, ready to bridge, when it was kept from a Chat. */
@@ -453,10 +490,17 @@ function JourneyMap({
       unfolded,
       anchorId: activeId,
       previous: previous.current,
+      compact,
     });
     return previous.current;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shape, openId, activeId, focusedParent, card, isReplaying]);
+  }, [shape, openId, activeId, focusedParent, card, isReplaying, compact]);
+  /** Whether Compact would change anything on this map. */
+  const canCompact = useMemo(
+    () => longRuns(Object.values(concepts), journey.rootId).size > 0,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [shape],
+  );
   // The bookmarked stone may disappear later when a branch or Bridge is removed.
   const [initialViewport] = useState(() =>
     viewportOn(stones.get(mapStart ?? startId)!),
@@ -685,12 +729,16 @@ function JourneyMap({
   };
 
   /** Takes in what the journey has beside its Concepts. */
-  const takeIn = useCallback((view: JourneyView) => {
-    setLock(view.lock ?? null);
-    setJourneyLinks(view.journeys ?? NO_JOURNEY_LINKS);
-    setLooseTopics(view.looseTopics ?? NO_LOOSE_TOPICS);
-    setBridges(view.bridges ?? NO_BRIDGES);
-  }, []);
+  const takeIn = useCallback(
+    (view: JourneyView) => {
+      setLock(view.lock ?? null);
+      takeInPublic(view);
+      setJourneyLinks(view.journeys ?? NO_JOURNEY_LINKS);
+      setLooseTopics(view.looseTopics ?? NO_LOOSE_TOPICS);
+      setBridges(view.bridges ?? NO_BRIDGES);
+    },
+    [takeInPublic],
+  );
 
   /** Loads the journey again, for a lock taken or let go elsewhere, and what was written meanwhile. */
   const reload = useCallback(async () => {
@@ -792,6 +840,8 @@ function JourneyMap({
               signal,
               more,
             );
+      // Shown once the request is over, as what it offers next is refused until then.
+      let answer: Bridging | null = null;
       for await (const e of events) {
         if (e.type === "step")
           setBridging((b) =>
@@ -800,16 +850,16 @@ function JourneyMap({
               : b,
           );
         else if (e.type === "noBridge")
-          setBridging({ ask, bridgeId, noBridge: e.reason, from, reach });
+          answer = { ask, bridgeId, noBridge: e.reason, from, reach };
         else if (e.type === "capReached")
-          setBridging({
+          answer = {
             bridgeId,
             ask,
             capReached: { spent: e.spent, more: e.more },
             from,
             reach,
             replacing,
-          });
+          };
         else {
           setBridging(null);
           setBarBridgeId(null);
@@ -837,6 +887,7 @@ function JourneyMap({
           void reload();
         }
       }
+      if (answer) setBridging(answer);
     } catch (e) {
       // Another reader explored it first: catch up, and the bar stays to say why.
       if (e instanceof RefusedError && e.code === "bridgeCemented")
@@ -1036,7 +1087,11 @@ function JourneyMap({
     setArchiveError(null);
     try {
       await archiveJourney(journey.id, on);
+      // An answer on its way from before would undo what follows.
+      outdate();
       setArchived(on);
+      // Archiving took it off the list, and bringing it back doesn't put it there again.
+      setListed(false);
     } catch (e) {
       setArchiveError(
         e instanceof ConceptError ? e.message : "Something went wrong.",
@@ -1063,6 +1118,27 @@ function JourneyMap({
     focusStone(id);
     if (id === openId) moveCamera("card");
     else bringIntoView(stones.get(id)!);
+  };
+
+  // Once the card is closed and the stone unfolded, which its place depends on.
+  const isFound = finding !== null && !isOpen && stones.has(finding);
+  useEffect(() => {
+    if (!isFound) return;
+    point(finding);
+    setFinding(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isFound]);
+
+  /** Follows a topic's name in a Chat. On a phone the Chat covers the map, so it closes. */
+  const follow = (id: string, wayTo: "open" | "find") => {
+    if (isSmall()) setChatting(false);
+    if (wayTo === "open" || concepts[id]?.status !== "Unexplored") {
+      handlers.current.open(id);
+      return;
+    }
+    setIsOpen(false);
+    setCursor(id);
+    setFinding(id);
   };
 
   const neighbour = (dx: number, dy: number): string | undefined => {
@@ -1092,10 +1168,19 @@ function JourneyMap({
         : [];
       return (nearest(onPath)[0] ?? nearest(linked)[0])?.id;
     }
+    // Up and down a stack of a compact map comes before the stones beside it.
+    const stack = all
+      .filter(
+        (c) =>
+          (c.parentId === cursorId && stones.get(c.id)?.below) ||
+          (c.id === concept.parentId && here.below),
+      )
+      .map((c) => c.id);
     const siblings = all
       .filter((c) => c.parentId === concept.parentId && c.side === concept.side)
       .map((c) => c.id);
     return (
+      nearest(stack)[0] ??
       nearest(siblings)[0] ??
       nearest(all.map((c) => c.id)).find((n) => n.aside < 260)
     )?.id;
@@ -1249,6 +1334,8 @@ function JourneyMap({
       panel,
       showPanel: (conceptId, tab) =>
         setPanel(tab === "read" ? null : { conceptId, tab }),
+      addPlace: (conceptId, words) =>
+        setPanel({ conceptId, tab: "assets", place: words, opened: opening() }),
       usesSources,
       tall: card.small ? undefined : tall,
       toggleTall: () => {
@@ -1261,11 +1348,12 @@ function JourneyMap({
       isOwner: isOwner && !isPublic && !lockedByOther,
       lockedBy: lockedByOther ? lock.by.name || "Someone else" : null,
       canChat: !isPublic,
-      chatting,
+      chatting: chatting && !chatWhole,
       toggleChat: () => {
         setBuilding(false);
         setBetweenFrom(null);
-        setChatting((on) => !on);
+        setChatting(!chatting || chatWhole);
+        setChatWhole(false);
       },
       staleDiagram,
       dismissStaleDiagram: () => setStaleDiagram(null),
@@ -1364,6 +1452,7 @@ function JourneyMap({
       canEdit,
       catchUp,
       chatting,
+      chatWhole,
       isPublic,
       isOwner,
       lockedByOther,
@@ -1436,6 +1525,7 @@ function JourneyMap({
                 .length
             : 0,
           showAge: showAge && !isReplaying,
+          goal: concept.parentId === null ? goal : null,
           dimmed: !!foreground && !foreground.concepts.has(id),
           usesWikipedia: saved.useWikipedia,
           usesZotero: !!saved.useZotero,
@@ -1449,6 +1539,85 @@ function JourneyMap({
   const canReplay =
     !isPublic && all.filter((c) => c.status === "Reading").length > 1;
   const previousConcept = isOpen ? concepts[trail.at(-2) ?? ""] : active;
+
+  /** What the toolbar offers beside going back and out: a small screen has them behind one button. */
+  const options = (
+    <>
+      {!isOpen && canReplay && (
+        <button
+          onClick={() => void startReplay()}
+          data-tip="See how this map grew"
+        >
+          Replay
+        </button>
+      )}
+      {!isPublic && (
+        <button
+          aria-label="Chat about the whole journey"
+          aria-pressed={chatting && chatWhole}
+          onClick={() => {
+            setBuilding(false);
+            setBetweenFrom(null);
+            setChatting(!chatting || !chatWhole);
+            setChatWhole(true);
+          }}
+          data-tip="Chat about the whole journey"
+        >
+          Chat
+        </button>
+      )}
+      {canEdit && !isPublic && (
+        <button
+          aria-pressed={building}
+          onClick={() => {
+            setChatting(false);
+            setBuilding((on) => !on);
+          }}
+          data-tip="Find a way from the map to a topic that isn't on it"
+        >
+          Build a bridge
+          {looseTopics.length > 0 && (
+            <span className="count">{looseTopics.length}</span>
+          )}
+        </button>
+      )}
+      <label data-tip="Show or hide Cross-links" data-key="C">
+        <input
+          type="checkbox"
+          aria-keyshortcuts="C"
+          checked={showCrossLinks}
+          onChange={(e) => setShowCrossLinks(e.target.checked)}
+        />
+        Cross-links{crossLinks.length > 0 && ` (${crossLinks.length})`}
+      </label>
+      <label
+        data-tip="Show how long ago each Concept was explored"
+        data-key="A"
+      >
+        <input
+          type="checkbox"
+          aria-keyshortcuts="A"
+          checked={showAge}
+          onChange={(e) => setShowAge(e.target.checked)}
+        />
+        Age
+      </label>
+      {canCompact && (
+        <label data-tip="Stack long runs of Concepts, for a narrower map">
+          <input
+            type="checkbox"
+            checked={compact}
+            onChange={(e) => {
+              setCompact(e.target.checked);
+              keepCompact(e.target.checked);
+              if (!isOpen) moveCamera("map");
+            }}
+          />
+          Compact
+        </label>
+      )}
+    </>
+  );
 
   return (
     <StoneActionsContext value={actions}>
@@ -1550,7 +1719,11 @@ function JourneyMap({
               <strong>Lapillos</strong>
             </span>
             <p className="whose-journey">
-              A journey shared by its link, to read
+              {fromList ? (
+                <a href={PUBLIC_LIST}>All public journeys</a>
+              ) : (
+                "A journey shared by its link, to read"
+              )}
             </p>
             {goal && <GoalLine goal={goal} />}
           </div>
@@ -1562,11 +1735,16 @@ function JourneyMap({
               measureExports();
             }}
             note={
-              isOwner
-                ? sharing === "private"
-                  ? null
-                  : `Shared with everyone${sharing === "read" ? " to read" : " to add to"}`
-                : `${ownerName(saved.owner)}’s journey${canEdit ? ", shared to add to" : ", shared to read"}`
+              [
+                // First, as a phone may have room for no more.
+                listed && "On the Public list",
+                isOwner
+                  ? sharing !== "private" &&
+                    `Shared with everyone${sharing === "read" ? " to read" : " to add to"}`
+                  : `${ownerName(saved.owner)}’s journey${canEdit ? ", shared to add to" : ", shared to read"}`,
+              ]
+                .filter(Boolean)
+                .join(". ") || null
             }
             onShortcuts={() => setShowingShortcuts(true)}
             journey={{
@@ -1676,6 +1854,9 @@ function JourneyMap({
                             label: "Archive journey",
                             title:
                               "Take it out of the library's main list. Nothing in it changes.",
+                            note: listed
+                              ? "Takes it off the Public list too. Bringing it back doesn’t list it again."
+                              : undefined,
                             onSelect: () => void archive(true),
                           },
                       {
@@ -1727,7 +1908,16 @@ function JourneyMap({
             sharing={sharing}
             onShared={setSharing}
             publicLink={publicLink}
-            onPublicLink={setPublicLink}
+            onPublicLink={(link) => {
+              outdate();
+              setPublicLink(link);
+            }}
+            listed={listed}
+            onListed={(on) => {
+              outdate();
+              setListed(on);
+            }}
+            archived={archived}
             hasGoal={!!goal}
             onClose={() => setShowingShare(false)}
           />
@@ -1736,6 +1926,11 @@ function JourneyMap({
           <JourneyGoal
             journeyId={journey.id}
             goal={goal}
+            seenBy={
+              listed
+                ? "Any visitor to the Public list"
+                : publicLink && "Anyone with the public link"
+            }
             onSaved={(next) => {
               setGoal(next);
               setChangingGoal(false);
@@ -1832,6 +2027,10 @@ function JourneyMap({
           <ChatPanel
             journeyId={journey.id}
             concept={active}
+            start={concepts[journey.rootId]}
+            concepts={concepts}
+            whole={chatWhole}
+            onWhole={setChatWhole}
             // Each Concept that goes may have been merged into this one, and its Chat with it.
             changes={Object.keys(journey.heirs).length}
             hasSources={usesSources}
@@ -1852,10 +2051,10 @@ function JourneyMap({
             onAddedPage={async () => {
               await catchUp();
             }}
-            onShowAsset={(savedId) => {
-              if (!isOpen) show(active.id);
+            onShowAsset={(savedId, conceptId) => {
+              if (!isOpen || active.id !== conceptId) show(conceptId);
               setPanel({
-                conceptId: active.id,
+                conceptId,
                 tab: "assets",
                 savedId,
                 opened: opening(),
@@ -1873,7 +2072,8 @@ function JourneyMap({
               setChoosingLoose(id);
               setBuilding(true);
             }}
-            onOpen={(id) => handlers.current.open(id)}
+            onOpen={(id) => follow(id, "open")}
+            onShow={(id) => follow(id, "find")}
             onClose={closeChat}
           />
         )}
@@ -2004,50 +2204,18 @@ function JourneyMap({
               </button>
             )
           )}
-          {!isOpen && canReplay && (
-            <button
-              onClick={() => void startReplay()}
-              data-tip="See how this map grew"
-            >
-              Replay
-            </button>
-          )}
-          {canEdit && !isPublic && (
-            <button
-              aria-pressed={building}
-              onClick={() => {
-                setChatting(false);
-                setBuilding((on) => !on);
-              }}
-              data-tip="Find a way from the map to a topic that isn't on it"
-            >
-              Build a bridge
-              {looseTopics.length > 0 && (
-                <span className="count">{looseTopics.length}</span>
+          {card.small ? (
+            <MapOptions
+              on={[showAge && "Age", compact && canCompact && "Compact"].filter(
+                (o) => o !== false,
               )}
-            </button>
+              onSwitch={() => isOpen && showWholeMap()}
+            >
+              {options}
+            </MapOptions>
+          ) : (
+            options
           )}
-          <label data-tip="Show or hide Cross-links" data-key="C">
-            <input
-              type="checkbox"
-              aria-keyshortcuts="C"
-              checked={showCrossLinks}
-              onChange={(e) => setShowCrossLinks(e.target.checked)}
-            />
-            Cross-links{crossLinks.length > 0 && ` (${crossLinks.length})`}
-          </label>
-          <label
-            data-tip="Show how long ago each Concept was explored"
-            data-key="A"
-          >
-            <input
-              type="checkbox"
-              aria-keyshortcuts="A"
-              checked={showAge}
-              onChange={(e) => setShowAge(e.target.checked)}
-            />
-            Age
-          </label>
           {replay.error && <p role="alert">{replay.error}</p>}
         </nav>
 

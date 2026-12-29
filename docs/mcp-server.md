@@ -128,15 +128,15 @@ Reading, with any token:
 
 | Tool | Arguments | What it gives |
 | --- | --- | --- |
-| `list_journeys` | `whose` (`mine` or `shared`), `subject`, `archived`, `skip`, `take` | The Library, latest first |
+| `list_journeys` | `whose` (`mine` or `shared`), `subject`, `archived`, `skip`, `take` | The Library, latest first. `listed` says whether a journey is on the [Public list](sign-in-and-sharing.md#the-public-list) |
 | `search` | `query`, `subject` | Concepts across the journeys the Person may read. A `query` longer than 500 characters is refused with 400 `queryInvalid` |
-| `get_journey` | `journeyId` | The map: Concepts, Connections, Cross-links, Bridges (with `toId` and `why` for one between two Concepts) and the lock, without text |
+| `get_journey` | `journeyId` | The map: Concepts, Connections, Cross-links, Bridges (with `toId` and `why` for one between two Concepts), the lock, and whether it is `listed`, without text |
 | `read_concept` | `journeyId`, `conceptId`, `version` | A Concept's text, current or an earlier Version, with Section ids, writers and visibility |
 | `reading_now` | `journeyId`, `since` | Where the Person reads: their place and their Visits since a time, the last day by default |
 | `export_journey` | `journeyId`, `forRepository`, `withFiles` | The whole journey as a file, with its Assets as [below](#assets-in-an-agents-export). `withFiles` puts each image's and PDF's bytes inside. `forRepository` gives the file to commit as `name.lapillos.json`. A file larger than an import takes (20 MB) is refused with `413` `exportTooLarge`, never cut short |
 | `get_schema` | | The journey JSON Schema, also at [journey.schema.json](journey.schema.json) |
 | `list_assets` | `journeyId`, `conceptId` | The journey's [Assets](using-the-app.md#assets), each with the Concepts it supports, or only those that support one Concept |
-| `get_asset` | `journeyId`, `assetId` | One Asset as JSON, then its file: an image as an image content block, a PDF as an embedded resource whose blob is the file in base64, `mimeType` `application/pdf`. A Diagram Asset is its Mermaid `text`, in the JSON, with nothing after it |
+| `get_asset` | `journeyId`, `assetId` | One Asset as JSON, then its file: an image as an image content block, a PDF as an embedded resource whose blob is the file in base64, `mimeType` `application/pdf`. A Diagram Asset is its Mermaid `text`, and a [Map Asset](using-the-app.md#map-assets) its `map`, with `mapUrl` to open it, in the JSON, with nothing after it |
 | `search_document` | `journeyId`, `assetId`, `query`, `maxCharacters` | Passages from a [PDF the journey keeps](using-the-app.md#citing-a-pdf): its start and the parts closest to the query, each with its page and a `ref` to cite it by, as for `search_sources` [below](#tools). `pages` and `pagesRead` say how much of it was searched. One with no text, such as a scan, is refused with 422 `documentNoText`, one that can't be read with 422 `documentUnreadable`, and while others are being read with 503 `documentBusy` |
 | `list_diagrams` | `journeyId`, `conceptId`, `skip` | The Inline Diagrams in a Concept's current text: each completed Mermaid fence's `sectionId`, `at`, `supported`, `kind` (when supported) and `text`, and `assetId` once kept |
 
@@ -148,16 +148,24 @@ Writing, with a write token while `Mcp:Write` is on. A read token doesn't list t
 | `import_journey` | `journey` | Makes a new journey from a whole file, as Import does, reading each file named by reference as [below](#assets-in-an-agents-export) |
 | `start_journey` | `name`, `sources`, `goal` | Starts a journey with one unexplored Concept |
 | `add_concept` | `journeyId`, `parentId`, `name`, `why`, `anchor` | Adds a Concept, marked as an agent's. Refused with 409 `alreadyOnMap`, and the existing id, if the name is on the map |
-| `add_section` | `journeyId`, `conceptId`, `section` | Adds a Section, marked as written by the token's agent. The Section and each Passage it cites must give `visibility`. The first Section of a Concept is refused with 409 `alreadyOnMap`, and the other's id, if another Concept of its name is explored. One that cites a PDF must be personal, unless `set_visibility` would let it be made public, and the PDF must be one this journey keeps, or it is refused with 404 `documentNotFound` |
+| `add_section` | `journeyId`, `conceptId`, `section`, `summary` | Adds a Section, marked as written by the token's agent. The Section and each Passage it cites must give `visibility`. The first Section of a Concept is refused with 409 `alreadyOnMap`, and the other's id, if another Concept of its name is explored. One that cites a PDF must be personal, unless `set_visibility` would let it be made public, and the PDF must be one this journey keeps, or it is refused with 404 `documentNotFound` |
 | `add_cross_link` | `journeyId`, `fromId`, `toId`, `label` | Joins two Concepts. Refused with 409 `alreadyJoined` if they are |
 | `revise_section` | `journeyId`, `sectionId`, `section` | Writes one of the agent's own Sections again, as a new Version. Highlights stay with the earlier Version. A personal Section becomes public only as `set_visibility` allows |
 | `revise_concept` | `journeyId`, `conceptId`, `name`, `why`, `summary` | Changes a Concept the agent added |
 | `set_visibility` | `journeyId`, `sectionId`, `visibility`, `passage` | Marks one of the agent's own Sections, or one Passage, public or personal. Making a personal one public needs a token that includes personal text (403 `personalTextNeeded`) of the journey's owner (403 `ownerOnly`) |
 | `add_image` | `journeyId`, `title`, `data`, `conceptIds` | Keeps an image, in base64, as an Asset the agent supplied, linked with the Concepts given. JPEG, PNG, GIF or WebP of at most 5 MB, checked by its bytes. It starts personal; only the owner makes it public, in the app |
 | `add_document` | `journeyId`, `title`, `data`, `conceptIds` | Keeps a PDF, in base64, as a [Document Asset](using-the-app.md#document-assets) the agent supplied, linked with the Concepts given. At most 5 MB, checked by its bytes: one damaged is refused with `documentInvalid`, one encrypted with `documentEncrypted`. Lapillos reads its text only when it is searched or a reader's question is asked of it. It starts personal; only the owner makes it public, in the app |
+| `add_map` | `journeyId`, `title`, `link` or `place`, `latitude`, `longitude`, `zoom` and `googlePlaceId`, `conceptIds` | Keeps a place, a point or an area as a [Map Asset](using-the-app.md#map-assets) the agent supplied, linked with the Concepts given. From a Google Maps link, or a place, coordinates or both. Refused with `mapInvalid`, `mapLinkInvalid`, `mapLinkShortened` or `mapLinkNotSupported` as [there](using-the-app.md#map-assets). Nothing is asked of Google, so the agent checks that the place is the one meant. It starts personal; only the owner makes it public, in the app |
 | `link_asset` | `journeyId`, `assetId`, `conceptId` | Links an Asset with a Concept of the same journey |
 | `unlink_asset` | `journeyId`, `assetId`, `conceptId` | Unlinks it. The Asset stays with the journey |
 | `extract_diagrams` | `journeyId`, `diagrams` or `conceptId` | Keeps Inline Diagrams as Diagram Assets, as [Extracting Diagrams](#extracting-diagrams) describes |
+
+When writing a journey, give `add_section` a `summary` alongside `section` on the first call for each Concept,
+including the start. Write one public sentence for the stone, at most 160 characters without a web address.
+The server fills an empty summary only when the first Section is public. Later Sections and personal Sections
+leave it alone. The argument is optional. Check the summaries with `get_journey` before exporting.
+The shorter `why` invites the reader to explore. Where a summary is missing, the stone can show that invitation
+or, for the start, the Goal. Neither changes the saved summary.
 
 A Section is `{ text, model, visibility, passages, provider }`, and a Passage `{ number, source, title, text,
 visibility, heading, locator, itemKey, byline, handle, presentation, retrievedAt }`, in the shapes of the schema. Its
@@ -176,6 +184,7 @@ app's.
 and imports an Asset](asset-rules.md) has the rules for the app and agents together, with examples.
 
 - **Diagrams** whole: their Mermaid `text` and where each was found, as the app's export carries them.
+- **Maps** whole: their place or coordinates, as `map`. The link is built by the server that shows one, so none is in the file.
 - **Images and PDFs** by reference, not their bytes, which would fill an agent's context: `data` is null, and
   `reference` gives `journeyId`, `assetId`, `size`, `sha256` and `retrieve`, the tool that gives the bytes
   (`get_asset`). A reference works only on this server, while the original is there and unchanged. One whose file is

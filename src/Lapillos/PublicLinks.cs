@@ -48,6 +48,15 @@ public sealed class PublicLinkSettings
     public IEnumerable<string> Problems() => problems;
 }
 
+/// <summary>A journey's public link, as it is kept.</summary>
+/// <param name="ListedAt">When the journey was put on the Public list. Empty while it isn't on it.</param>
+public record PublicLink(string Token, DateTime Since, DateTime? ListedAt)
+{
+    /// <summary>The journey's, or null while it is off.</summary>
+    public static PublicLink? Of(KnowledgeJourney journey) =>
+        journey is { PublicToken: { } token, PublicSince: { } since } ? new(token, since, journey.ListedAt) : null;
+}
+
 /// <summary>A journey's public link, as its owner sees it.</summary>
 /// <param name="Link">
 /// The address to give out: <c>{SignIn:PublicUrl}/p/{token}</c>, or <c>/p/{token}</c> with no <c>PublicUrl</c>, for the web
@@ -61,7 +70,10 @@ public sealed class PublicLinkSettings
 /// <param name="AgentText">
 /// Whether an agent wrote any of its Sections, whose text may draw on code and notes the link doesn't show.
 /// </param>
-public record PublicLinkView(string Link, DateTime Since, bool PersonalText, bool AgentText = false);
+/// <param name="ListedAt">
+/// When the journey was put on the Public list, which anyone who visits sees. Empty while it isn't on it.
+/// </param>
+public record PublicLinkView(string Link, DateTime Since, bool PersonalText, bool AgentText = false, DateTime? ListedAt = null);
 
 /// <summary>
 /// A journey as anyone with its public link sees it: the map of its explored Concepts, with nothing about the People who
@@ -80,6 +92,12 @@ public static class PublicLinkCodes
 {
     /// <summary>429: this client has asked for public links too often this minute.</summary>
     public const string PublicLimit = "publicLimit";
+
+    /// <summary>409: a journey with no public link can't be on the Public list.</summary>
+    public const string PublicLinkOff = "publicLinkOff";
+
+    /// <summary>409: an archived journey can't be put on the Public list.</summary>
+    public const string JourneyArchived = "journeyArchived";
 }
 
 /// <summary>
@@ -97,11 +115,13 @@ public static class PublicLinks
 
     /// <summary>
     /// The paths a public link needs, which Cloudflare Access must let through without sign-in, and the server's own check
-    /// of Access skips: the page, its api, and the web app's files, which are built from the public repository.
+    /// of Access skips: the page, its api, and the web app's files, which are built from the public repository. Its icons
+    /// and manifest are among them, as a phone may ask for those without the reader's cookies.
     /// </summary>
     public static bool IsOpenToAll(PathString path) =>
         path.StartsWithSegments(Page) || path.StartsWithSegments(Api) || path.StartsWithSegments("/assets")
-        || path.Equals("/favicon.svg", StringComparison.OrdinalIgnoreCase);
+        || path.StartsWithSegments("/icons") || path.Equals("/favicon.svg", StringComparison.OrdinalIgnoreCase)
+        || path.Equals("/manifest.webmanifest", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A public link's address.</summary>
     public static string Link(SignInSettings settings, string token) => $"{settings.PublicUrl}{Page}/{token}";
@@ -109,6 +129,7 @@ public static class PublicLinks
     public static IServiceCollection AddPublicLinks(this IServiceCollection services, PublicLinkSettings settings)
     {
         services.AddSingleton(settings);
+        services.AddSingleton<PublicMapCounts>();
         return services.AddSingleton(s => PartitionedRateLimiter.Create<HttpContext, string>(http =>
         {
             bool file = IsFile(http.Request.Path);
@@ -188,7 +209,7 @@ public static class PublicLinks
         journeys.MapPut("{id:guid}/public", async (
             Guid id, JourneyWriter writer, LapillosDb db, CurrentPerson me, SignInSettings settings, CancellationToken ct) =>
             await writer.TurnPublicLinkOnAsync(id, me.Id) is { } on
-                ? Results.Json(await ViewAsync(db, id, on.Token, on.Since, settings, ct), JourneyEndpoints.Json)
+                ? Results.Json(await ViewAsync(db, id, on, settings, ct), JourneyEndpoints.Json)
                 : Results.NotFound())
             .RequireJourney(JourneyAccess.Owner);
 
@@ -249,7 +270,7 @@ public static class PublicLinks
 
     /// <summary>The owner's view of the link, with whether the journey cites their own Sources.</summary>
     public static async Task<PublicLinkView> ViewAsync(
-        LapillosDb db, Guid journeyId, string token, DateTime since, SignInSettings settings, CancellationToken ct)
+        LapillosDb db, Guid journeyId, PublicLink link, SignInSettings settings, CancellationToken ct)
     {
         var cited = await db.Journeys.Where(j => j.Id == journeyId)
             .SelectMany(j => j.Concepts).SelectMany(c => c.Sections).SelectMany(s => s.Passages)
@@ -263,27 +284,38 @@ public static class PublicLinks
         bool agent = await sections.AnyAsync(s => s.AgentName != null, ct);
         bool personal = marked || cited.Any(p => SourceCatalog.IsPersonal(p.SourceId, p.ItemKey))
             || anchors.Any(a => SourceCatalog.IsPersonal(a.SourceId, a.ItemKey));
-        return new(Link(settings, token), since, personal, agent);
+        return new(Link(settings, link.Token), link.Since, personal, agent, link.ListedAt);
     }
 
-    /// <summary>The journey with this public link, while its owner hasn't been removed.</summary>
+    /// <summary>
+    /// The journey with this public link, or at this address on the Public list, while its owner hasn't been removed. Both
+    /// show the same.
+    /// </summary>
     internal static IQueryable<KnowledgeJourney> Find(LapillosDb db, string token) =>
-        db.Journeys.Where(j => j.PublicToken == token && db.People.Any(p => p.Id == j.OwnerId && p.RemovedAt == null));
+        Shown(db).Where(j => j.PublicToken == token || j.ListedToken == token);
+
+    /// <summary>Every journey whose owner hasn't been removed: one removed has no journey shown to anyone.</summary>
+    internal static IQueryable<KnowledgeJourney> Shown(LapillosDb db) =>
+        db.Journeys.Where(j => db.People.Any(p => p.Id == j.OwnerId && p.RemovedAt == null));
+
+    /// <summary>
+    /// The journeys on the Public list: what a visitor is shown, and what tells those who sign in that a journey is on it.
+    /// </summary>
+    internal static IQueryable<KnowledgeJourney> Listed(LapillosDb db) => Shown(db).Where(j => j.ListedToken != null);
 
     /// <summary>
     /// The map of the journey's explored Concepts, and the starting one, each reached from it through explored Concepts
     /// (or a Bridge's stones on the way to one, or on a Bridge between two Concepts once one of its stones is explored),
     /// and the Cross-links between them. The tray of Loose topics is never shown. Readers' names and an anchor on one of the owner's own items are left out.
     /// </summary>
-    internal static async Task<PublicJourneyView?> MapAsync(LapillosDb db, string token, CancellationToken ct)
-    {
-        if (!Tokens.LooksLikeOne(token))
-        {
-            return null;
-        }
+    internal static async Task<PublicJourneyView?> MapAsync(LapillosDb db, string token, CancellationToken ct) =>
+        Tokens.LooksLikeOne(token) ? await MapAsync(db, Find(db, token), ct) : null;
 
+    /// <param name="one">Finds the journey, or none.</param>
+    internal static async Task<PublicJourneyView?> MapAsync(LapillosDb db, IQueryable<KnowledgeJourney> one, CancellationToken ct)
+    {
         // Tracked, so that each Concept's parent, and each Cross-link's ends, are filled in from those loaded.
-        var journey = await Find(db, token)
+        var journey = await one
             .Include(j => j.Concepts.Where(c => c.ExploredAt != null || c.BridgeId != null || EF.Property<int?>(c, "ParentId") == null).OrderBy(c => c.Id))
             .Include(j => j.CrossLinks.OrderBy(l => l.Id))
             .Include(j => j.Bridges)

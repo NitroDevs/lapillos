@@ -185,7 +185,7 @@ test("Write the bridge explores each of its topics in turn, and the bar goes onc
   await bar.getByRole("button", { name: "Write the bridge" }).click();
 
   // Every stone is written, the topic at its end too, and with nothing left to write the bar goes.
-  await expect(bar).toHaveCount(0);
+  await expect(bar).toHaveCount(0, { timeout: 15_000 });
   await expect(page.locator(".stone[data-bridge]")).toHaveCount(0);
   await page.locator(".stone", { hasText: name }).click();
   await expect(card(page).getByRole("status")).toHaveText("Reading");
@@ -267,6 +267,15 @@ test("a Bridge another tab has cemented can't be removed: the bar says why, and 
   await topics(page).getByRole("button", { name: "Bridge it" }).click();
   const bar = page.getByRole("region", { name: "Bridge", exact: true });
   await expect(bar).toBeVisible();
+
+  // This tab asks every few seconds what has changed. Here it hears nothing until it tries to remove the Bridge.
+  let removing = false;
+  page.on("request", (request) => {
+    removing ||= request.method() === "DELETE";
+  });
+  await page.route("**/api/journeys/*", (route) =>
+    removing ? route.continue() : route.abort(),
+  );
 
   // Meanwhile, another tab explores one of its stones.
   const other = await context.newPage();

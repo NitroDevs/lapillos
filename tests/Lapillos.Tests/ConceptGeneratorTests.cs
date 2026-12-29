@@ -10,6 +10,19 @@ public class ConceptGeneratorTests
         RequestKind.Explore, "Chlorophyll", ["Photosynthesis"], ["Photosynthesis", "Photosystem II", "Stomata"], ["Heme"], "");
 
     [Fact]
+    public async Task Planned_writing_distinguishes_the_approved_questions_for_the_same_Concept()
+    {
+        var request = Explore with { Concept = "Chrysler Building", Plan = new(0) };
+        var crown = new FakeModel();
+        var height = new FakeModel();
+        await Run(crown, request with { PlannedQuestion = "What distinguishes its crown?" });
+        await Run(height, request with { PlannedQuestion = "How did it win the height race?" });
+        Assert.Contains("What distinguishes its crown?", crown.TextInput);
+        Assert.Contains("How did it win the height race?", height.TextInput);
+        Assert.DoesNotContain("crown", height.TextInput);
+    }
+
+    [Fact]
     public async Task Exploring_streams_the_text_before_anything_else()
     {
         var model = new FakeModel { Chunks = ["A green ", "pigment."], Json = Connections() };

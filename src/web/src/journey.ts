@@ -344,7 +344,7 @@ export function useJourney(
               },
               crossLinks: withCrossLinks(j.crossLinks, event.crossLinks),
             }));
-          } else {
+          } else if (event.type === "alreadyOnMap") {
             // Another device explored this name first, so this map is out of date.
             if (ref.current.concepts[id].status === "Loading") {
               location.reload();
@@ -394,6 +394,7 @@ export function useJourney(
             });
             return [];
           }
+          // Anything else is from a later server, and says nothing this page needs.
         }
       } catch (error) {
         if (abort.signal.aborted) return [];
@@ -758,6 +759,7 @@ export function useJourney(
     drop,
     add,
     catchUp,
+    outdate,
   };
 }
 

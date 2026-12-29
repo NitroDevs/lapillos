@@ -81,6 +81,10 @@ public record HighlightRequest(string? Highlight, int Section, int Start);
 /// <param name="Access">What the reading Person may do with it: <c>owner</c>, <c>edit</c> or <c>read</c>.</param>
 /// <param name="Sharing">Who else may read it: <c>private</c>, <c>read</c> or <c>edit</c>, with every Person.</param>
 /// <param name="PublicLink">Its public link, for its owner only, while it is on.</param>
+/// <param name="Listed">
+/// Whether it is on the Public list, where anyone who visits sees it. For everyone who may read it, so that those who add
+/// to it know who else will.
+/// </param>
 /// <param name="ArchivedAt">When its owner archived it, shown to the owner alone. Empty while it isn't archived.</param>
 /// <param name="Lock">
 /// Who locked it for editing, and until when. While another Person holds it, the reading Person can't change it, even as
@@ -102,7 +106,8 @@ public record JourneyView(
     [property: JsonConverter(typeof(CamelCaseEnum<Sharing>))] Sharing Sharing = Sharing.Private, PublicLinkView? PublicLink = null,
     DateTime? ArchivedAt = null, string? Goal = null, JourneyLockView? Lock = null, IReadOnlyList<JourneyLinkView>? Journeys = null,
     IReadOnlyList<LooseTopicView>? LooseTopics = null, IReadOnlyList<BridgeView>? Bridges = null, DateTime? UpdatedAt = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? AssetsLeftOut = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? AssetsLeftOut = null,
+    bool Listed = false);
 /// <param name="Writing">True until everything asked for has been written and saved, Related Topics included.</param>
 /// <param name="Reader">The reader who thought of it, when one was named.</param>
 /// <param name="ReaderId">The Person who thought of it. Empty for the AI's, and in a journey imported from a file.</param>
@@ -437,6 +442,10 @@ public static class JourneyEndpoints
             Results.Json(await ConceptSearch.FindAsync(db, me.Id, q, subject, age, ct), Json));
 
         var journeys = app.MapGroup("/api/journeys");
+        journeys.MapPost("plan", JourneyPlans.PreviewAsync).LimitWriting();
+        journeys.MapPost("planned", JourneyGeneration.CreateAsync);
+        journeys.MapPost("{id:guid}/concepts/{conceptId}/write-planned", JourneyGeneration.WriteAsync)
+            .RequireJourney(JourneyAccess.Owner, heedLock: true).LimitWriting();
 
         journeys.MapPost("", async (
             StartRequest request, JourneyWriter writer, SourceRegistry sources, SourceAccess access, CurrentPerson me, HttpContext http,
@@ -514,6 +523,9 @@ public static class JourneyEndpoints
         journeys.MapPost("import", JourneyImport.HandleAsync)
             .WithMetadata(new RequestSizeLimitAttribute(JourneyImport.MaxBytes));
 
+        // A copy of the example journey, to explore as any other. The model isn't asked.
+        journeys.MapPost("example", ExampleJourney.HandleAsync);
+
         // whose=mine (the default) lists the Person's own journeys; whose=shared, other People's shared with everyone.
         // archived=true lists the archived ones instead of the rest.
         journeys.MapGet("", async (
@@ -539,11 +551,12 @@ public static class JourneyEndpoints
             {
                 Lock = await JourneyLocks.ViewAsync(db, JourneyLocks.Of(journey, time.GetUtcNow().UtcDateTime), ct),
                 Journeys = await JourneyLinks.ViewAsync(db, id, me.Id, ct),
+                Listed = await PublicLinks.Listed(db).AnyAsync(j => j.Id == id, ct),
             };
             // Only the owner sees the public link: it is theirs to give out or turn off.
-            if (journey.OwnerId == me.Id && journey is { PublicToken: { } token, PublicSince: { } since })
+            if (journey.OwnerId == me.Id && PublicLink.Of(journey) is { } link)
             {
-                view = view with { PublicLink = await PublicLinks.ViewAsync(db, id, token, since, settings, ct) };
+                view = view with { PublicLink = await PublicLinks.ViewAsync(db, id, link, settings, ct) };
             }
 
             // Tagged, so that a page with the journey open can ask again every few seconds, for an agent's writes, and is

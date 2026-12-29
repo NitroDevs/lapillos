@@ -53,7 +53,9 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
 
     private string PictureJson(string instructions, string input, Action<ModelUsage>? used)
     {
-        string json = JsonSerializer.Serialize(new { name = PictureConcept });
+        string json = instructions == JourneyPlans.PictureRules
+            ? JourneyPlans.Scripted(input, PictureConcept)
+            : JsonSerializer.Serialize(new { name = PictureConcept });
         used?.Invoke(Counted(instructions + input, json));
         return json;
     }
@@ -79,6 +81,8 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
         FailIfOutOfQuota(concept);
         string text = AsksForDiagram(input) is { } diagram
             ? diagram
+            : input.Contains("The journey began at:")
+            ? $"The scripted model chats about the whole journey, from {concept} on, whatever was said."
             : input.Contains("The reader says:")
             ? $"The scripted model chats about {concept} with this reply, whatever was said."
             : input.Contains("is being written afresh")
@@ -108,6 +112,12 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
                     """;
         }
 
+        // Where topics may be suggested, a message that has the word "suggest" gets one the map has and one it lacks.
+        if (instructions.Contains("<suggest>") && SaidIn(input).Contains("suggest", StringComparison.OrdinalIgnoreCase))
+        {
+            text += $"\n\n<suggest>\n{Topics[0]} | It waits on the map | {concept}\nMagma chamber | Where it all begins | {concept}\n</suggest>";
+        }
+
         foreach (string? word in WordsAndSpaces().Matches(text).Select(m => m.Value))
         {
             await Task.Delay(5, ct);
@@ -118,7 +128,10 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
 
     private string Json(string instructions, string input, Action<ModelUsage>? used)
     {
-        string json = instructions == ConceptGenerator.SummaryRules ? SummaryJson(input) : JsonFor(input);
+        string json = instructions == JourneyPlans.Rules ? JourneyPlans.Scripted(input)
+            : instructions == ConceptGenerator.SummaryRules ? SummaryJson(input)
+            : instructions == CitationCheck.Rules ? CitationsJson(input)
+            : JsonFor(input);
         used?.Invoke(Counted(instructions + input, json));
         return json;
     }
@@ -128,6 +141,24 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
         string concept = ConceptIn(input);
         FailIfOutOfQuota(concept);
         return JsonSerializer.Serialize(new { summary = $"A scripted summary of {concept}, written afresh." }, JsonSerializerOptions.Web);
+    }
+
+    /// <summary>
+    /// Finds that every Passage supports its sentence, quoting how it starts. In a text that says "unsupported", as one about
+    /// a Concept of that name does, it finds that none does, so that citations can be seen to go.
+    /// </summary>
+    private static string CitationsJson(string input)
+    {
+        string text = Regex.Match(input, @"<written>\s*(.*?)\s*</written>", RegexOptions.Singleline, TimeSpan.FromSeconds(1)).Groups[1].Value;
+        bool unsupported = text.Contains("unsupported", StringComparison.OrdinalIgnoreCase);
+        return JsonSerializer.Serialize(new
+        {
+            checks = Regex.Matches(input, @"^(\d+): passage \[(\d+)\]\r?$", RegexOptions.Multiline, TimeSpan.FromSeconds(1)).Select(m => new
+            {
+                citation = int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture),
+                quote = unsupported ? "" : Regex.Match(input, $@"^\[{m.Groups[2].Value}\] .*\n(.{{1,60}})(?!\w)", RegexOptions.Multiline, TimeSpan.FromSeconds(1)).Groups[1].Value,
+            }),
+        }, JsonSerializerOptions.Web);
     }
 
     private string JsonFor(string input)
@@ -302,15 +333,21 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
     /// </summary>
     private static string? AsksForDiagram(string input)
     {
-        var asked = Regex.Match(input, @"^\s*The reader (?:says:\s*<message>\s*(.*?)\s*</message>|asks: (.*?)$)",
-            RegexOptions.Multiline | RegexOptions.Singleline, TimeSpan.FromSeconds(1));
-        string said = asked.Groups[1].Value + asked.Groups[2].Value;
+        string said = SaidIn(input);
         string? drawn = said.Contains("timeline", StringComparison.OrdinalIgnoreCase)
             ? "timeline\n79 : Vesuvius\n1883 : Krakatoa"
             : said.Contains("diagram", StringComparison.OrdinalIgnoreCase)
             ? "flowchart LR\nA[Magma rises] --> B[Gas escapes]"
             : null;
         return drawn is null ? null : $"The scripted model draws this whatever was asked.\n\n```mermaid\n{drawn}\n```";
+    }
+
+    /// <summary>What the reader says now in a Chat, or asks.</summary>
+    private static string SaidIn(string input)
+    {
+        var asked = Regex.Match(input, @"^\s*The reader (?:says:\s*<message>\s*(.*?)\s*</message>|asks: (.*?)$)",
+            RegexOptions.Multiline | RegexOptions.Singleline, TimeSpan.FromSeconds(1));
+        return asked.Groups[1].Value + asked.Groups[2].Value;
     }
 
     private static string ConceptIn(string input) => ConceptLine().Match(input) is { Success: true } m
@@ -322,7 +359,7 @@ public partial class ScriptedLanguageModel(string provider = LanguageModels.Scri
             ? m.Groups[1].Value.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
             : [];
 
-    [GeneratedRegex(@"^\s*Concept: (.*)$", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^\s*(?:Concept|The journey began at): (.*)$", RegexOptions.Multiline)]
     private static partial Regex ConceptLine();
 
     [GeneratedRegex(@"\s*\S+")]

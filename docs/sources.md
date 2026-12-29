@@ -58,6 +58,8 @@ Tick **Use Wikipedia** when starting a journey to have its text written from Wik
 each piece of text, the server searches English Wikipedia for the Concept, leaves out disambiguation pages, and gives
 the model the best match's article in short numbered passages, with the next two matches' introductions, about 12,000
 characters at most. The model cites a passage by its number, and the server removes any number it did not hand out.
+It can also check that the passage supports the sentence, if that is turned on:
+[Checking citations](using-the-app.md#checking-citations).
 Select a number to see the part of the passage closest to the sentence. That part is picked by shared words, in the
 browser, so it can miss: the whole passage is under Sources, below the text, with every article cited, its address, and
 a link to it as it was read. The last line says what was really used.
@@ -192,8 +194,9 @@ its text but not those links.
 
 It is slower than the other Sources, since it waits on a search and then the pages: the server waits up to 15 seconds
 for it, and the text is written without it after that, with the last line saying why. The search is a call to the AI,
-so its tokens are counted in Costs with the Section's own and against nothing new. The provider's fee per search, about
-1 cent, is not counted yet. Its text is public, so it always goes into exports and shows on public links.
+so its tokens, and the provider's fee for each search, about 1 cent, are counted in Costs with the Section's own and
+towards a [daily cap](costs-and-limits.md#a-daily-cap). A search given up on after those 15 seconds isn't counted,
+though the provider may still charge for it. Its text is public, so it always goes into exports and shows on public links.
 
 `Sources:Websites:Scripted` set to `true` gives one made-up page on the first site for every Concept, without going
 online or needing a key.

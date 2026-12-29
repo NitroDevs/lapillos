@@ -123,6 +123,9 @@ public class ModelChoice : ILanguageModel
     public Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, CancellationToken ct) =>
         ForRequest().GetJsonAsync(instructions, input, picture, jsonSchema, ct);
 
+    public Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, Thinking thinking, CancellationToken ct) =>
+        ForRequest().GetJsonAsync(instructions, input, picture, jsonSchema, thinking, ct);
+
     /// <summary>Checks every provider's key, which costs nothing. Run when the server starts.</summary>
     public Task CheckAllAsync(CancellationToken ct) => Task.WhenAll(Providers.Select(p => CheckAsync(p, credit: false, null, ct)));
 
@@ -282,6 +285,9 @@ public class ModelChoice : ILanguageModel
         /// <summary>So that what it writes records its provider.</summary>
         public string Provider => provider.Provider;
 
+        /// <summary>The same provider, whoever writes now, telling another what its calls used.</summary>
+        public ILanguageModel ForRequest(Action<ModelUsage>? used = null) => new Watched(choice, provider, provider.ForRequest(used));
+
         public Task CheckKeyAsync(CancellationToken ct) => provider.CheckKeyAsync(ct);
 
         public Task CheckCreditAsync(Action<ModelUsage>? used, CancellationToken ct) => provider.CheckCreditAsync(used, ct);
@@ -300,6 +306,9 @@ public class ModelChoice : ILanguageModel
 
         public Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, CancellationToken ct) =>
             Heard(() => writer.GetJsonAsync(instructions, input, picture, jsonSchema, ct));
+
+        public Task<string> GetJsonAsync(string instructions, string input, Picture picture, string jsonSchema, Thinking thinking, CancellationToken ct) =>
+            Heard(() => writer.GetJsonAsync(instructions, input, picture, jsonSchema, thinking, ct));
 
         private async IAsyncEnumerable<string> Heard(IAsyncEnumerable<string> text, [EnumeratorCancellation] CancellationToken ct)
         {

@@ -26,6 +26,13 @@ internal static class WorkerProcess
         string argument, int heapMegabytes, int mostCharacters, Func<Stream, CancellationToken, Task> give, CancellationToken ct)
     {
         string host = Environment.ProcessPath!;
+        // A native host such as testhost.exe would restart the runner instead of Lapillos.
+        bool dotnet = Path.GetFileNameWithoutExtension(host).Equals("dotnet", StringComparison.OrdinalIgnoreCase);
+        if (!dotnet && System.Reflection.Assembly.GetEntryAssembly() != typeof(WorkerProcess).Assembly)
+        {
+            host = Path.ChangeExtension(typeof(WorkerProcess).Assembly.Location, OperatingSystem.IsWindows() ? ".exe" : null);
+        }
+
         var start = new ProcessStartInfo(host)
         {
             UseShellExecute = false,
@@ -39,7 +46,7 @@ internal static class WorkerProcess
             start.Environment.Remove(name);
         }
 
-        if (Path.GetFileNameWithoutExtension(host).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+        if (dotnet)
         {
             start.ArgumentList.Add(typeof(WorkerProcess).Assembly.Location);
         }

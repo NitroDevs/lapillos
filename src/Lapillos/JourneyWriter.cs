@@ -17,11 +17,15 @@ namespace Lapillos;
 /// <param name="time">The clock that a try at a Bridge, kept for one more, runs out by.</param>
 /// <param name="assets">Where journeys' Assets are kept. Without it, a journey can't be given one.</param>
 /// <param name="documents">Reads the PDFs among them again, for text written afresh. None are read without it.</param>
-/// <param name="dailyCap">What stops Write the bridge between stones once the day's money is spent. No cap without it.</param>
+/// <param name="dailyCap">
+/// What stops Write the bridge between stones, and a check of citations, once the day's money is spent. No cap without it.
+/// </param>
+/// <param name="citationCheck">Whether what is written has its citations checked. They aren't without it.</param>
 public partial class JourneyWriter(
     IServiceScopeFactory scopes, ConceptGenerator generator, ILanguageModel model, ILogger<JourneyWriter> log,
     Spending? spending = null, BridgeSettings? bridges = null, TimeProvider? time = null, AssetStore? assets = null,
-    DocumentTexts? documents = null, DailyCap? dailyCap = null, BackgroundWork? background = null)
+    DocumentTexts? documents = null, DailyCap? dailyCap = null, BackgroundWork? background = null,
+    CitationCheckSettings? citationCheck = null)
 {
     private readonly BackgroundWork work = background ?? new();
     private readonly BridgeSettings bridgeSettings = bridges ?? new();
@@ -45,9 +49,13 @@ public partial class JourneyWriter(
     /// <param name="began">How it began: from a typed name on the home screen, unless said.</param>
     public async Task<KnowledgeJourney> StartAsync(
         string startingConcept, Guid ownerId, IEnumerable<string>? sources = null, string? reader = null, ConceptAnchor? anchor = null,
-        string? goal = null, JourneyBeginning? began = null)
+        string? goal = null, JourneyBeginning? began = null, IReadOnlyList<PlannedConcept>? planned = null)
     {
         var journey = KnowledgeJourney.Start(startingConcept, ownerId, DateTime.UtcNow, sources, reader, anchor, goal, began);
+        if (planned is not null)
+        {
+            journey.AddPlannedConcepts(planned, DateTime.UtcNow);
+        }
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
         db.Add(journey);
@@ -352,8 +360,8 @@ public partial class JourneyWriter(
     }
 
     /// <summary>Turns the journey's public link on, or keeps the one it has.</summary>
-    /// <returns>The link's token and when it was turned on, or null when the Person doesn't own such a journey.</returns>
-    public async Task<(string Token, DateTime Since)?> TurnPublicLinkOnAsync(Guid journeyId, Guid ownerId)
+    /// <returns>The link as it now is, or null when the Person doesn't own such a journey.</returns>
+    public async Task<PublicLink?> TurnPublicLinkOnAsync(Guid journeyId, Guid ownerId)
     {
         await changing.WaitAsync();
         try
@@ -369,7 +377,7 @@ public partial class JourneyWriter(
             {
                 await db.SaveChangesAsync();
             }
-            return (journey.PublicToken!, journey.PublicSince!.Value);
+            return PublicLink.Of(journey);
         }
         finally
         {
@@ -392,6 +400,66 @@ public partial class JourneyWriter(
             }
 
             journey.TurnPublicLinkOff();
+            await db.SaveChangesAsync();
+            return true;
+        }
+        finally
+        {
+            changing.Release();
+        }
+    }
+
+    public enum Listing { NotFound, NoPublicLink, Archived, Done }
+
+    /// <summary>Puts the journey on the Public list, if it has a public link and isn't archived, or keeps it there.</summary>
+    /// <returns>How it went, and the public link with when it was listed, once it is.</returns>
+    public async Task<(Listing Result, PublicLink? Link)> PutOnPublicListAsync(Guid journeyId, Guid ownerId)
+    {
+        await changing.WaitAsync();
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            if (await db.Journeys.Allowing(ownerId, JourneyAccess.Owner).SingleOrDefaultAsync(j => j.Id == journeyId) is not { } journey)
+            {
+                return (Listing.NotFound, null);
+            }
+
+            if (journey.PublicToken is null)
+            {
+                return (Listing.NoPublicLink, null);
+            }
+
+            if (journey.ArchivedAt is not null)
+            {
+                return (Listing.Archived, null);
+            }
+
+            journey.PutOnPublicList(Tokens.New(), DateTime.UtcNow);
+            await db.SaveChangesAsync();
+            return (Listing.Done, PublicLink.Of(journey));
+        }
+        finally
+        {
+            changing.Release();
+        }
+    }
+
+    /// <summary>Takes the journey off the Public list, if it is on it.</summary>
+    /// <returns>False when the Person doesn't own such a journey.</returns>
+    public async Task<bool> TakeOffPublicListAsync(Guid journeyId, Guid ownerId)
+    {
+        await changing.WaitAsync();
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
+            if (await db.Journeys.Allowing(ownerId, JourneyAccess.Owner).SingleOrDefaultAsync(j => j.Id == journeyId) is not { } journey)
+            {
+                return false;
+            }
+
+            journey.TakeOffPublicList();
             await db.SaveChangesAsync();
             return true;
         }
@@ -451,6 +519,33 @@ public partial class JourneyWriter(
         return topic is null ? null : View.Of(topic);
     }
 
+    /// <summary>
+    /// Puts a topic from the Person's Chat about the whole journey on the map, under an explored Concept, or leads to the one
+    /// the map has by that name, waiting ones included, and then changes nothing. Null when that Concept is gone, or not
+    /// explored.
+    /// </summary>
+    /// <param name="reader">Who chatted, named on the topic if it is new.</param>
+    public async Task<ChatTopicView?> AddSuggestedTopicAsync(
+        Guid journeyId, Guid personId, int underId, RelatedTopic named, string? reader)
+    {
+        ChatTopicView? made = null;
+        Concept? topic = null;
+        KnowledgeJourney? map = null;
+        await ChangeAsync(journeyId, personId, underId, (journey, under) =>
+        {
+            if (journey.FindAnyOnMap(named.Name) is { } there)
+            {
+                made = ChatTopicView.Of(there, journey, isNew: false);
+            }
+            else if (under.Status != ExplorationStatus.Unexplored)
+            {
+                (map, topic) = (journey, journey.MakeTopic(under, named, DateTime.UtcNow, reader, personId));
+            }
+        });
+        // A new one has its id only once it is saved.
+        return topic is null ? made : ChatTopicView.Of(topic, map!, isNew: true);
+    }
+
     /// <param name="question">What the reader asks, for <see cref="RequestKind.Question"/>.</param>
     /// <param name="section">
     /// The position of the Section to name, for <see cref="RequestKind.OwnTopic"/>, or that holds the highlight.
@@ -473,7 +568,7 @@ public partial class JourneyWriter(
         Guid journeyId, Guid personId, int conceptId, RequestKind kind,
         string? question = null, int? section = null, string? highlight = null, int start = 0, string? reader = null,
         SourceGrant? grant = null, CameFrom? from = null, IReadOnlyList<DocumentText>? chosen = null,
-        IReadOnlyList<int>? joined = null)
+        IReadOnlyList<int>? joined = null, PlannedWriting? plan = null)
     {
         ConceptRequest? request = null;
         Concept? existing = null;
@@ -542,7 +637,12 @@ public partial class JourneyWriter(
             }
 
             starting.Mark(concept.Id, kind);
-            request = journey.RequestFor(concept, kind, question, part, highlight, chosen) with { Merge = merge };
+            request = journey.RequestFor(concept, kind, question, part, highlight, chosen) with
+            {
+                Merge = merge,
+                Plan = plan,
+                PlannedQuestion = plan is null ? null : concept.Why
+            };
             before = BeforeOf(concept, request);
             far = FarOf(journey, concept, request);
         },
@@ -604,10 +704,12 @@ public partial class JourneyWriter(
         try
         {
             using var limit = work.Within(TimeLimit);
+            // One model writes it all and checks its citations, even if the reader switches to another meanwhile.
+            var writer = model.ForRequest(used.Enqueue);
             var text = new StringBuilder();
             var about = new SummaryEvent("", null);
             IReadOnlyList<SuggestedCrossLink> links = [];
-            await foreach (var e in generator.StreamAsync(request, limit.Token, used: used.Enqueue))
+            await foreach (var e in generator.StreamAsync(request, limit.Token, writer, used.Enqueue))
             {
                 await RecordAsync(personId, journeyId, conceptId, request.Kind, used);
                 switch (e)
@@ -647,6 +749,11 @@ public partial class JourneyWriter(
                             writtenAt, complete.Wikipedia, [.. complete.Cited.Select(View.Of)],
                             complete.Asset is null ? null : View.Of(complete.Asset), complete.Zotero, complete.Model ?? model.Name,
                             complete.Provider, complete.Sources, View.Of(complete.Media), visibility));
+                        if (added is not null && complete.Cited.Count > 0)
+                        {
+                            CheckCitationsLater(journeyId, personId, conceptId, request.Kind, writer, [added.Id]);
+                        }
+
                         break;
                     case SummaryEvent s:
                         about = s;
@@ -659,7 +766,7 @@ public partial class JourneyWriter(
                             journeyId, personId, conceptId, position, request.Highlight, start, named.Topics.Single(), reader));
                         break;
                     case RelatedTopicsEvent topics:
-                        events.TryWrite(await ConnectAsync(journeyId, personId, conceptId, about, links, topics.Topics));
+                        events.TryWrite(await ConnectAsync(journeyId, personId, conceptId, about, links, topics.Topics, request.Plan));
                         break;
                     default:
                         break;
@@ -998,6 +1105,8 @@ public partial class JourneyWriter(
             }))
             {
                 await KeepWrittenDiagramsAsync(journeyId, personId, [.. fresh.Select(s => s.Id)]);
+                CheckCitationsLater(
+                    journeyId, personId, conceptId, RequestKind.Refresh, writer, [.. fresh.Where(s => s.Passages.Count > 0).Select(s => s.Id)]);
             }
             last = version > 0
                 ? new RefreshedEvent(version, refreshedAt, summary)
@@ -1067,13 +1176,18 @@ public partial class JourneyWriter(
 
     private async Task<JourneyEvent> ConnectAsync(
         Guid journeyId, Guid personId, int conceptId, SummaryEvent about,
-        IReadOnlyList<SuggestedCrossLink> links, IReadOnlyList<RelatedTopic> topics)
+        IReadOnlyList<SuggestedCrossLink> links, IReadOnlyList<RelatedTopic> topics, PlannedWriting? plan)
     {
         List<Concept> newConcepts = [];
         List<CrossLink> newLinks = [];
         await ChangeAsync(journeyId, personId, conceptId, (journey, concept) =>
         {
             var (concepts, crossLinks) = (journey.Concepts.Count, journey.CrossLinks.Count);
+            if (plan is not null)
+            {
+                topics = [];
+                links = [.. links.Take(plan.MaxCrossLinks - crossLinks)];
+            }
             journey.Connect(concept, about.Text, links, topics, DateTime.UtcNow, about.Subject, about.OtherNames);
             newConcepts = [.. journey.Concepts.Skip(concepts)];
             newLinks = [.. journey.CrossLinks.Skip(crossLinks)];

@@ -194,6 +194,14 @@ public partial class KnowledgeJourney
     /// <summary>When the public link was turned on. Empty while it is off.</summary>
     public DateTime? PublicSince { get; private set; }
     /// <summary>
+    /// The token of the address the Public list gives out, which shows what the public link shows. It is another than
+    /// <see cref="PublicToken"/>, so that taking the journey off the list ends what the list gave out, and leaves the
+    /// owner's own link to those they sent it. Empty while it isn't listed, as always with no public link.
+    /// </summary>
+    public string? ListedToken { get; private set; }
+    /// <summary>When its owner put it on the Public list. Empty while it isn't listed.</summary>
+    public DateTime? ListedAt { get; private set; }
+    /// <summary>
     /// When its owner archived it, which takes it out of the library's main list and keeps everything in it. Empty while it
     /// isn't archived.
     /// </summary>
@@ -358,20 +366,58 @@ public partial class KnowledgeJourney
         return true;
     }
 
-    /// <summary>Turns the public link off. Its address answers as one never made, and turning it on again makes a new one.</summary>
+    /// <summary>
+    /// Turns the public link off, which takes the journey off the Public list too. Its address answers as one never made,
+    /// and turning it on again makes a new one.
+    /// </summary>
     public void TurnPublicLinkOff()
     {
         PublicToken = null;
         PublicSince = null;
+        TakeOffPublicList();
+    }
+
+    /// <summary>
+    /// Puts it on the Public list, at an address with this token, or keeps the one it has there. Only a journey with a
+    /// public link can be listed, and not while it is archived: ask <see cref="PublicToken"/> and <see cref="ArchivedAt"/>
+    /// first.
+    /// </summary>
+    public void PutOnPublicList(string token, DateTime now)
+    {
+        if (PublicToken is null || ArchivedAt is not null)
+        {
+            throw new InvalidOperationException("Only a journey with a public link that isn't archived can be listed.");
+        }
+
+        if (ListedToken is null)
+        {
+            ListedToken = token;
+            ListedAt = now;
+        }
+    }
+
+    /// <summary>
+    /// Takes it off the Public list. The address the list gave out answers as one never made, and listing it again makes a
+    /// new one. The public link stays as it is.
+    /// </summary>
+    public void TakeOffPublicList()
+    {
+        ListedToken = null;
+        ListedAt = null;
     }
 
     /// <summary>
     /// Takes it out of the library's main list, into the archived ones. Nothing in it changes, it opens as before, and it
-    /// doesn't count as changed. Archiving it again keeps when it was first archived.
+    /// doesn't count as changed. Archiving it again keeps when it was first archived. It goes off the Public list, and its
+    /// public link stays.
     /// </summary>
-    public void Archive(DateTime now) => ArchivedAt ??= now;
+    public void Archive(DateTime now)
+    {
+        ArchivedAt ??= now;
+        TakeOffPublicList();
+    }
 
-    /// <summary>Brings it back to the library's main list, where it was.</summary>
+    /// <summary>Brings it back to the library's main list, where it was, though not to the Public list.</summary>
     public void Unarchive() => ArchivedAt = null;
 
     public IEnumerable<Concept> ChildrenOf(Concept concept) => Concepts.Where(c => c.Parent == concept);
@@ -634,6 +680,16 @@ public partial class KnowledgeJourney
         return true;
     }
 
+    /// <summary>
+    /// Takes out of a Section the citations a check found its Passages don't support: it is given the same text without
+    /// them, and what only they cited goes too, as if the text had never cited it. Needs its Passages loaded.
+    /// </summary>
+    public void RemoveCitations(Section section, string text, DateTime now)
+    {
+        section.LoseCitations(text);
+        UpdatedAt = now;
+    }
+
     /// <summary>Marks personal each of these Passages that one of the Sections holds as personal.</summary>
     internal static void KeepPersonal(IReadOnlyList<Section> sections, IEnumerable<Passage> passages)
     {
@@ -797,6 +853,24 @@ public partial class KnowledgeJourney
             ?? Concepts.Find(c => c.HoldsNames && c.Keys.Contains(key));
     }
 
+    /// <summary>
+    /// The Concept that a topic of this name most likely is, of any status: by <see cref="FindOnMap"/>, then by one waiting
+    /// under it, then by an explored one's name or other name with punctuation and a plural aside. For leading a reader to
+    /// what is there rather than adding it twice.
+    /// </summary>
+    public Concept? FindAnyOnMap(string name)
+    {
+        if ((FindOnMap(name) ?? Named(name)) is { } known)
+        {
+            return known;
+        }
+
+        string key = BridgePlans.SameKey(name);
+        return key.Length == 0 ? null
+            : Concepts.Find(c => BridgePlans.SameKey(c.Name) == key)
+                ?? Concepts.Find(c => c.ExploredAt is not null && c.OtherNames.Exists(n => BridgePlans.SameKey(n) == key));
+    }
+
     /// <summary>Names from the root down to the parent.</summary>
     private static IEnumerable<string> PathTo(Concept concept)
     {
@@ -807,6 +881,16 @@ public partial class KnowledgeJourney
         }
 
         return names;
+    }
+
+    /// <summary>Apply the checked tree in parent order before the journey is saved.</summary>
+    public void AddPlannedConcepts(IEnumerable<PlannedConcept> concepts, DateTime now)
+    {
+        var parents = new Dictionary<string, Concept>(StringComparer.OrdinalIgnoreCase) { [Root.Name] = Root };
+        foreach (var item in concepts)
+        {
+            parents.Add(item.Name, Add(item.Name, item.Why, parents[item.Parent], ConceptOrigin.Suggested, now));
+        }
     }
 
     private Concept Add(
@@ -984,7 +1068,7 @@ public class Section(int position, string text, string model, DateTime writtenAt
     public SourceUse Zotero => Sources.UseOf(ZoteroSource.Id);
     /// <summary>The Passages the text cites, by their numbers in it. Only these are kept.</summary>
     public List<Passage> Passages { get; init; } = [];
-    public Asset? Asset { get; init; }
+    public Asset? Asset { get; set; }
     /// <summary>The most sound, film and documents one Section keeps.</summary>
     public const int MostMedia = 3;
     /// <summary>Sound, film and documents that go with its text, besides its picture, in its Source's order.</summary>
@@ -1019,6 +1103,30 @@ public class Section(int position, string text, string model, DateTime writtenAt
             AgentReader = value?.Reader;
         }
     }
+
+    /// <summary>
+    /// Makes this its text, the same without some of its citations. The Passages it no longer cites go, a Source left with
+    /// none counts as having nothing suitable, and a picture or media of an item it no longer cites goes with it.
+    /// </summary>
+    internal void LoseCitations(string text)
+    {
+        var numbers = CitationFilter.NumbersIn(Text);
+        numbers.ExceptWith(CitationFilter.NumbersIn(text));
+        var lost = Passages.Where(p => numbers.Contains(p.Number)).ToList();
+        Text = text;
+        Passages.RemoveAll(lost.Contains);
+        foreach (var source in Sources.Where(s => s.Use == SourceUse.Cited && lost.Exists(p => p.SourceId == s.SourceId)
+            && !Passages.Exists(p => p.SourceId == s.SourceId)))
+        {
+            source.Use = SourceUse.NothingSuitable;
+        }
+
+        bool Lost(Asset asset) => lost.Exists(p => p.SourceId == asset.SourceId && p.Title == asset.Title)
+            && !Passages.Exists(p => p.SourceId == asset.SourceId && p.Title == asset.Title);
+        Asset = Asset is { } picture && Lost(picture) ? null : Asset;
+        Media.RemoveAll(Lost);
+    }
+
     internal string? AgentName { get; private set; }
     internal Guid? AgentReaderId { get; private set; }
     internal string? AgentReader { get; private set; }
@@ -1039,7 +1147,10 @@ public record RewrittenSection(
 
 /// <summary>What one Source gave one Section.</summary>
 /// <param name="SourceId">The Source's id, as in <see cref="SourceManifest.Id"/>.</param>
-public record SectionSource(string SourceId, SourceUse Use);
+public record SectionSource(string SourceId, SourceUse Use)
+{
+    public SourceUse Use { get; set; } = Use;
+}
 
 public static class SectionSources
 {
@@ -1064,6 +1175,23 @@ public enum AssetKind
     /// preview.
     /// </summary>
     Diagram,
+    /// <summary>
+    /// A place kept with a journey as an Asset, defined by a <see cref="MapDefinition"/>, which the web app opens in Google
+    /// Maps by a link the server builds. Not the journey's own map of Concepts.
+    /// </summary>
+    Map,
+}
+
+/// <summary>Which kinds of <see cref="JourneyAsset"/> have a file on the server's disk.</summary>
+public static class AssetKinds
+{
+    /// <summary>
+    /// Those that are a definition, whole in their row and in every export: no file is kept, backed up, missing or named by a
+    /// reference. For a query, which can't call <see cref="HasFile"/>.
+    /// </summary>
+    public static readonly AssetKind[] Defined = [AssetKind.Diagram, AssetKind.Map];
+
+    public static bool HasFile(this AssetKind kind) => !Defined.Contains(kind);
 }
 
 /// <summary>

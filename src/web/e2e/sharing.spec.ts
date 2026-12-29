@@ -2,6 +2,7 @@ import { readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { openTopicMenu, turnTo } from "./card";
+import { webUrl } from "./ports";
 
 // Sharing, from the page's side. With no sign-in there is one Person, who owns everything, so another Person's journey
 // is made here by changing the server's answer about one: the server's own tests check who may do what.
@@ -230,7 +231,7 @@ test("a public link shows the journey to anyone, read only, until it is turned o
   await expect(share).toContainText("Off.");
   await share.getByRole("button", { name: "Turn on the public link" }).click();
   const address = await share.getByLabel("The public link").inputValue();
-  expect(address).toMatch(/^http:\/\/localhost:5183\/p\/[\w-]{43}$/);
+  expect(address).toMatch(new RegExp(`^${webUrl}/p/[\\w-]{43}$`));
 
   // Someone else, with no cookies of this app's.
   const stranger = await browser.newContext();
@@ -268,6 +269,130 @@ test("a public link shows the journey to anyone, read only, until it is turned o
   // On again, it is a new address.
   await share.getByRole("button", { name: "Turn on the public link" }).click();
   await expect(share.getByLabel("The public link")).not.toHaveValue(address);
+});
+
+test("a journey its owner lists is found, opened and left again by any visitor, until it is off the list", async ({
+  page,
+  browser,
+}) => {
+  const concept = `Tephra ${unique()}`;
+  await startJourney(page, concept);
+  await page.getByRole("button", { name: "Journey", exact: true }).click();
+  await menu(page).getByText("Share…").click();
+  const share = page.getByRole("dialog", { name: `Share “${concept}”` });
+  // Only a journey with a public link can be listed.
+  await expect(share).toContainText("Off.");
+  await expect(share.getByRole("heading", { name: "Public list" })).toHaveCount(
+    0,
+  );
+  await share.getByRole("button", { name: "Turn on the public link" }).click();
+  const address = await share.getByLabel("The public link").inputValue();
+  await expect(share).toContainText("Not on it.");
+  await share.getByRole("button", { name: "Put it on the list" }).click();
+  await expect(share).toContainText("On it. Anyone who visits");
+  await page.screenshot({ path: test.info().outputPath("share-listed.png") });
+
+  const stranger = await browser.newContext({ baseURL: webUrl });
+  const theirs = await stranger.newPage();
+  const listed = theirs.getByRole("link", { name: new RegExp(concept) });
+  await theirs.goto("/p");
+  await expect(listed).toContainText(/\d+ topics?/);
+  await listed.click();
+  await expect(card(theirs).getByRole("heading", { level: 1 })).toHaveText(
+    concept,
+  );
+  // An address of its own, with nothing left in it of where the visitor came from.
+  expect(theirs.url()).toMatch(new RegExp(`^${webUrl}/p/[\\w-]{43}$`));
+  expect(theirs.url()).not.toBe(address);
+  await theirs.setViewportSize({ width: 375, height: 760 });
+  await theirs.reload();
+  await expect(card(theirs).getByRole("heading", { level: 1 })).toHaveText(
+    concept,
+  );
+  const back = theirs.getByRole("link", { name: "All public journeys" });
+  expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await theirs.screenshot({ path: test.info().outputPath("from-list.png") });
+  await back.click();
+  await expect(theirs).toHaveURL("/p");
+  await listed.click();
+  await expect(card(theirs).getByRole("heading", { level: 1 })).toHaveText(
+    concept,
+  );
+
+  // Everyone who may open it is told, on the map, in the library and on both overviews.
+  await share.getByRole("button", { name: "Close dialog" }).click();
+  await expect(page.locator(".whose-journey")).toHaveText("On the Public list");
+  await page.getByRole("button", { name: "Journey", exact: true }).click();
+  await menu(page).getByText("Set goal…").click();
+  const goal = page.getByRole("dialog", { name: "Set goal" });
+  await expect(goal).toContainText("Any visitor to the Public list sees it");
+  await goal.getByRole("button", { name: "Cancel" }).click();
+  const journey = page.url();
+  await page.goto("/journeys");
+  await expect(
+    page.getByRole("link", { name: new RegExp(`^${concept}`) }),
+  ).toContainText("On the Public list");
+  await page.goto(`${journey}/overview`);
+  await expect(page.getByRole("main")).toContainText(
+    "It is on the Public list",
+  );
+  await page.goto("/overview");
+  await expect(
+    page
+      .getByRole("main")
+      .locator("section", {
+        has: page.getByRole("heading", { name: "On the Public list" }),
+      })
+      .getByRole("link", { name: concept }),
+  ).toBeVisible();
+
+  // Off the list, only the list's address ends.
+  await page.goto(journey);
+  await page.getByRole("button", { name: "Journey", exact: true }).click();
+  await menu(page).getByText("Share…").click();
+  const off = share.getByRole("button", { name: "Take it off the list" });
+  await off.focus();
+  await page.keyboard.press("Enter");
+  await expect(share).toContainText("Not on it.");
+  await expect(
+    share.getByRole("button", { name: "Put it on the list" }),
+  ).toBeFocused();
+  await theirs.reload();
+  await expect(
+    theirs.getByRole("heading", { name: "This journey can’t be shown" }),
+  ).toBeVisible();
+  await theirs.getByRole("link", { name: "Public journeys" }).click();
+  await expect(
+    theirs.getByRole("heading", { name: "Public journeys" }),
+  ).toBeVisible();
+  await expect(listed).toHaveCount(0);
+  await theirs.goto(address);
+  await expect(card(theirs).getByRole("heading", { level: 1 })).toHaveText(
+    concept,
+  );
+  await stranger.close();
+
+  // Turning the link off says that the listing goes too, and it does.
+  await share.getByRole("button", { name: "Put it on the list" }).click();
+  await share.getByRole("button", { name: "Turn off…" }).click();
+  const ask = page.getByRole("dialog", { name: "Turn off the public link?" });
+  await expect(ask).toContainText("off the Public list");
+  await ask.getByRole("button", { name: "Turn off", exact: true }).click();
+  await share.getByRole("button", { name: "Turn on the public link" }).click();
+  await expect(share).toContainText("Not on it.");
+
+  // So does archiving, which says so in the menu.
+  await share.getByRole("button", { name: "Put it on the list" }).click();
+  await share.getByRole("button", { name: "Close dialog" }).click();
+  await page.getByRole("button", { name: "Journey", exact: true }).click();
+  await expect(menu(page)).toContainText("Takes it off the Public list too");
+  await menu(page).getByRole("button", { name: "Archive journey" }).click();
+  await expect(page.locator(".whose-journey")).toHaveCount(0);
+  await page.getByRole("button", { name: "Journey", exact: true }).click();
+  await menu(page).getByText("Share…").click();
+  await expect(
+    share.getByRole("button", { name: "Put it on the list" }),
+  ).toBeDisabled();
 });
 
 test("journey Assets on a phone survive unlinking, respect visibility and confirm deletion", async ({
@@ -412,6 +537,209 @@ test("journey Assets on a phone survive unlinking, respect visibility and confir
   await button("Delete…").click();
   await button("Delete Image").click();
   await expect(dialog).toContainText("No Assets here yet.");
+});
+
+test("a place is read before it is kept, opens in Google Maps, and shows on the public link once public", async ({
+  page,
+  browser,
+}) => {
+  await page.setViewportSize({ width: 375, height: 760 });
+  // Nothing here may ask Google anything.
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    if (/google|goo\.gl/.test(new URL(r.url()).host)) asked.push(r.url());
+  });
+  const name = `Etna ${unique()}`;
+  await startJourney(page, name);
+  await page.getByRole("tab", { name: /^Assets/ }).click();
+  const panel = page.locator(".journey-assets");
+  const button = (label: string) =>
+    panel.getByRole("button", { name: label, exact: true });
+  const what = panel.getByLabel("Place, coordinates or Google Maps link");
+  await button("Add a place").click();
+  await expect(what).toBeFocused();
+  await panel.screenshot({ path: test.info().outputPath("asking.png") });
+
+  // As a phone shares one: a name, then a link that doesn't say where it leads.
+  await what.fill("Mount Etna https://maps.app.goo.gl/AbCdEf123");
+  await button("Continue").click();
+  await expect(panel.getByRole("alert")).toContainText("shortened link");
+
+  await what.fill(
+    "https://www.google.com/maps/place/Mount+Etna/@37.75,14.99,12z/data=!4m6!3m5!1s0x0:0x0!8m2!3d37.7510042!4d14.9934349!16s!19sChIJaTe5DMzzFhMRR0XvLkQ0AAA",
+  );
+  await what.press("Enter");
+  const place = panel.getByLabel("Place", { exact: true });
+  const title = panel.getByLabel("Title");
+  await expect(place).toHaveValue("Mount Etna");
+  await expect(
+    panel.getByRole("heading", { name: `Add a place to ${name}` }),
+  ).toBeFocused();
+  await expect(panel.getByLabel("Latitude")).toHaveValue("37.7510042");
+  await expect(panel.getByLabel("Longitude")).toHaveValue("14.9934349");
+  await expect(panel.getByLabel("Zoom")).toHaveValue("12");
+  const check = panel.getByRole("link", { name: "Try it in Google Maps" });
+  await expect(check).toHaveAttribute(
+    "href",
+    /query=Mount%20Etna&query_place_id=ChIJaTe5DMzzFhMRR0XvLkQ0AAA$/,
+  );
+  await panel.screenshot({ path: test.info().outputPath("read.png") });
+
+  // Changed, its link has to be made again, and the id of the place it was goes.
+  await place.fill("Mount Etna, Sicily");
+  await expect(check).toHaveCount(0);
+  await button("Check the changes").click();
+  await expect(check).toHaveAttribute(
+    "href",
+    /query=Mount%20Etna%2C%20Sicily$/,
+  );
+  await expect(check).toBeFocused();
+  await expect(title).toHaveValue("Mount Etna, Sicily");
+  await panel.getByLabel("Zoom").fill("near");
+  await button("Save").click();
+  await expect(panel.getByRole("alert")).toContainText("The zoom is a number");
+  await panel.getByLabel("Zoom").fill("40");
+  await button("Save").click();
+  await expect(panel.getByRole("alert")).toContainText("from 0 to 21");
+  await panel.getByLabel("Zoom").fill("12");
+  // The reader's own title stays, whatever is checked after it.
+  await title.fill("The volcano");
+  await button("Check the changes").click();
+  await expect(check).toBeVisible();
+  await expect(panel.getByRole("alert")).toHaveCount(0);
+  await panel.getByLabel("Zoom").fill("11");
+  await button("Save").click();
+  await expect(panel).toContainText("Saved as an Asset.");
+  await expect(
+    panel.getByRole("heading", { name: "The volcano" }),
+  ).toBeFocused();
+  await expect(panel).toContainText("Mount Etna, Sicily");
+  await expect(panel).toContainText("shows exactly where it is");
+  const open = panel.getByRole("link", { name: "Open in Google Maps" });
+  await expect(open).toHaveAttribute("target", "_blank");
+  await expect(open).toHaveAttribute("rel", "noreferrer");
+  await panel.screenshot({ path: test.info().outputPath("place.png") });
+  await button("Make public").click();
+  await expect(button("Make personal")).toBeVisible();
+  await expect(panel).not.toContainText("shows exactly where it is");
+  await button("All Assets").click();
+  const tile = panel.getByRole("button", { name: /^The volcano/ });
+  await expect(tile).toBeFocused();
+  await expect(tile).toContainText("Place");
+  await panel.screenshot({ path: test.info().outputPath("tile.png") });
+
+  // Coordinates alone, and Cancel keeps nothing.
+  await button("Add a place").click();
+  await what.fill("37.75, 14.99");
+  await button("Continue").click();
+  await expect(place).toHaveValue("");
+  await expect(title).toHaveValue("37.75, 14.99");
+  await button("Cancel").click();
+  // An id with no name is of the place at its coordinates, so it goes with them.
+  await button("Add a place").click();
+  await what.fill(
+    "https://www.google.com/maps/search/?api=1&query=37.75,14.99&query_place_id=ChIJaTe5DMzzFhMRR0XvLkQ0AAA",
+  );
+  await button("Continue").click();
+  await expect(check).toHaveAttribute("href", /query_place_id=/);
+  await panel.getByLabel("Latitude").fill("38.1");
+  await button("Check the changes").click();
+  await expect(check).toHaveAttribute("href", /query=38\.1%2C14\.99$/);
+  await button("Cancel").click();
+  await expect(button("This Concept (1)")).toBeVisible();
+
+  await page.getByRole("button", { name: "Journey", exact: true }).click();
+  await menu(page).getByText("Share…").click();
+  const share = page.getByRole("dialog", { name: `Share “${name}”` });
+  await share.getByRole("button", { name: "Turn on the public link" }).click();
+  const address = await share.getByLabel("The public link").inputValue();
+  const visitor = await browser.newPage();
+  visitor.on("request", (r) => {
+    if (/google|goo\.gl/.test(new URL(r.url()).host)) asked.push(r.url());
+  });
+  await visitor.goto(address);
+  await visitor.getByRole("tab", { name: /^Assets/ }).click();
+  await visitor.getByRole("button", { name: /^The volcano/ }).click();
+  await expect(
+    visitor.getByRole("link", { name: "Open in Google Maps" }),
+  ).toHaveAttribute("href", /query=Mount%20Etna%2C%20Sicily$/);
+  await expect(visitor.getByRole("img", { name: "The volcano" })).toHaveCount(
+    0,
+  );
+  await visitor.close();
+  expect(asked).toEqual([]);
+});
+
+test("a place named in the text is saved from the words selected", async ({
+  page,
+}) => {
+  const name = `Etna ${unique()}`;
+  await startJourney(page, name);
+  const select = (words: string) =>
+    card(page)
+      .locator(".text:visible > section")
+      .first()
+      .evaluate((section, words) => {
+        const walker = document.createTreeWalker(section, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const at = node.textContent!.indexOf(words);
+          if (at < 0) continue;
+          const range = document.createRange();
+          range.setStart(node, at);
+          range.setEnd(node, at + words.length);
+          getSelection()!.removeAllRanges();
+          getSelection()!.addRange(range);
+          return;
+        }
+        throw new Error(`“${words}” isn’t in the text`);
+      }, words);
+  const save = card(page).getByRole("button", {
+    name: "Save “fixed list” as a place",
+  });
+  const what = page.getByLabel("Place, coordinates or Google Maps link");
+  const read = page.getByRole("tab", { name: "Read" });
+
+  await select("fixed list");
+  await expect(save).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("save-place.png") });
+  await save.click();
+  await expect(what).toHaveValue("fixed list");
+  await expect(what).toBeFocused();
+  // Cancelled, it is back to the text, and Assets holds nothing over.
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(read).toHaveAttribute("aria-selected", "true");
+  await expect(card(page).locator(".text:visible")).toBeFocused();
+  await page.getByRole("tab", { name: /^Assets/ }).click();
+  await expect(page.locator(".journey-assets")).toContainText(
+    "No Assets here yet.",
+  );
+  await read.click();
+  // Escape does the same, once out of the field.
+  await select("fixed list");
+  await save.click();
+  await what.press("Enter");
+  await expect(
+    page.getByRole("heading", { name: `Add a place to ${name}` }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(read).toHaveAttribute("aria-selected", "true");
+  await expect(card(page).locator(".text:visible")).toBeFocused();
+
+  await select("fixed list");
+  await save.click();
+  await what.fill("fixed list, Sicily");
+  await what.press("Enter");
+  await expect(page.getByLabel("Title")).toHaveValue("fixed list, Sicily");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator(".journey-assets")).toContainText(
+    "Saved as an Asset.",
+  );
+  await expect(page.getByRole("tab", { name: /^Assets/ })).toHaveText(
+    "Assets1",
+  );
+  // The words made no topic, so nothing is marked.
+  await read.click();
+  await expect(card(page).locator(".text mark")).toHaveCount(0);
 });
 
 for (const format of ["webp", "png"]) {

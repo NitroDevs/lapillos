@@ -408,6 +408,24 @@ public sealed class DailyCapTests : IAsyncDisposable
         Assert.Empty(new DailyCapSettings(null, null).UnpricedProblems(models, prices, default));
     }
 
+    [Fact]
+    public async Task The_fee_for_web_searches_counts_towards_the_cap()
+    {
+        var app = await StartAsync([App, "0.02", "--WebSearchPrices:Scripted", "10", .. Priced]);
+        var spending = app.Services.GetRequiredService<Spending>();
+
+        await spending.RecordAsync([new ModelUsage("Scripted", "scripted", 0, 0, WebSearches: 1)], People.Owner);
+        Assert.Equal(0.01m, await TodayAsync(app));
+        Assert.Equal(JsonValueKind.Null, await ReachedAsync(app));
+
+        await spending.RecordAsync([new ModelUsage("Scripted", "scripted", 0, 0, WebSearches: 1)], People.Owner);
+        Assert.Equal(0.02m, await TodayAsync(app));
+        Assert.Equal(JsonValueKind.String, await ReachedAsync(app));
+
+        static async Task<JsonValueKind> ReachedAsync(RunningApp app) =>
+            (await GetJsonAsync(app.Client, "/api/me/costs")).GetProperty("dailyCap").GetProperty("reached").ValueKind;
+    }
+
     /// <summary>Records a call that cost this much, for a Person.</summary>
     private static Task SpendAsync(RunningApp app, Guid person, decimal dollars) =>
         app.Services.GetRequiredService<Spending>().RecordAsync(

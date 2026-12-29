@@ -48,6 +48,7 @@ The journeys are kept in the Docker volume `lapillos-try`, so they are still the
 | `WritingLimit__PerHour`, `WritingLimit__AtOnce` | The limits on writing for everyone together, if not 300 and 6. `WritingLimit__PerPerson__PerHour` and `WritingLimit__PerPerson__AtOnce` are each Person's, if not 120 and 3. See [Costs and limits](costs-and-limits.md) |
 | `WritingLimit__DollarsPerDay`, `WritingLimit__PerPerson__DollarsPerDay` | Optional. What everyone together, and each Person, may spend on writing in a day, in US dollars, such as `5` and `1`. No cap if not set. See [A daily cap](costs-and-limits.md#a-daily-cap) |
 | `WritingLimit__TimeZone` | Optional. The time zone whose midnight that day starts at, by its IANA name, such as `America/New_York`. UTC if not set |
+| `Citations__Check` | Optional. `true` has the citations in what is written checked, for one more paid call a Section. Off if not set. See [Checking citations](using-the-app.md#checking-citations) |
 | `Zotero__Library`, `Zotero__ApiKey`, `Zotero__FullText` | Optional. The Zotero library to write from, as in [Sources](sources.md#zotero). The key is a secret |
 | `Sources__KenticoDocs__Enabled` | Optional. `true` offers Kentico's documentation, as in [Sources](sources.md#kentico-documentation) |
 | `Sources__Websites__Enabled`, `Sources__Websites__Sites`, `Sources__Websites__SearchWith`, `Sources__Websites__Model` | Optional. Pages from trusted websites, found with OpenAI's or Anthropic's search, as in [Sources](sources.md#trusted-websites) |
@@ -190,7 +191,8 @@ check, and nothing else.
 
 1. Under Access, Applications, add a second self-hosted application for the same hostname, named such as
    "Lapillos public links", with these paths, one per line of the application's destinations:
-   `p/*`, `api/public/*`, `assets/*` and `favicon.svg`.
+   `p/*`, `api/public/*`, `assets/*`, `icons/*`, `manifest.webmanifest` and `favicon.svg`. To show the [Public list](sign-in-and-sharing.md#the-public-list)
+   to visitors, add `p` too, which `p/*` doesn't cover: without a sign-in they never reach the app's root.
 2. Give it one policy: action Bypass, Include, Everyone.
 3. Check it in a private window, signed out of Access: a public link opens the journey, and the address with nothing
    after it, or `/api/journeys`, still goes to Access's login page.
@@ -201,7 +203,9 @@ headers ("Cache Everything", an Edge TTL). A cached answer would keep a link wor
 Browsers still keep each answer and ask again with its `ETag`, so a journey that hasn't changed costs only a 304.
 
 Access matches the more specific application first, so the first application still covers the rest of the hostname.
-Skip this if no one will turn on a public link: without it, public links reach only those who can sign in to Access.
+Skip this if no one will turn on a public link: without it, public links reach only those who can sign in to Access. If
+the app [installed on a phone](using-the-app.md#installing-it-on-a-phone) lacks its icon, the application needs only
+`icons/*` and `manifest.webmanifest`.
 
 ## Agents with Access
 
@@ -219,7 +223,7 @@ From a checkout of the release's tag, run this again, naming the release so that
 fly deploy --ha=false --build-arg RELEASE=$(git describe --tags)
 ```
 
-Without it the Menu links to the list of releases instead.
+Without it the Menu links to the list of releases instead, and the example journey to the documentation on `main`.
 
 A new version that stores journeys differently upgrades the database on the disk
 when it starts, from version 28 on, and keeps the one before beside it, as in

@@ -33,7 +33,7 @@ public sealed class McpServerTests : IAsyncDisposable
 
     private static readonly string[] WriteTools =
         ["import_journey", "start_journey", "add_concept", "add_section", "add_cross_link", "revise_section", "revise_concept", "set_visibility",
-        "add_image", "add_document", "link_asset", "unlink_asset", "extract_diagrams"];
+        "add_image", "add_document", "add_map", "link_asset", "unlink_asset", "extract_diagrams"];
 
     private readonly LogRecorder logs = new();
     private readonly List<RunningApp> apps = [];
@@ -186,6 +186,24 @@ public sealed class McpServerTests : IAsyncDisposable
             .Single(s => s.GetProperty("text").GetString()!.Contains(Secret, StringComparison.Ordinal));
         Assert.Equal("personal", section.GetProperty("visibility").GetString());
         Assert.Equal("Claude Code", section.GetProperty("agent").GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task An_agent_sees_that_a_journey_is_on_the_Public_list_and_not_its_link()
+    {
+        var app = await StartSignedInAsync();
+        string id = (await PostJsonAsync(app.Client, "/api/journeys", new { concept = "Lava" })).GetProperty("id").GetString()!;
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "read"));
+        async Task<(bool Map, bool Library)> ListedAsync() => (
+            Json(await mcp.CallToolAsync("get_journey", Args(new { journeyId = id }))).GetProperty("listed").GetBoolean(),
+            Json(await mcp.CallToolAsync("list_journeys", Args(new { }))).GetProperty("journeys")[0].GetProperty("listed").GetBoolean());
+
+        (await app.Client.PutAsync($"/api/journeys/{id}/public", null)).EnsureSuccessStatusCode();
+        Assert.Equal((false, false), await ListedAsync());
+        (await app.Client.PutAsync($"/api/journeys/{id}/public/listed", null)).EnsureSuccessStatusCode();
+
+        Assert.Equal((true, true), await ListedAsync());
+        Assert.DoesNotContain("/p/", Text(await mcp.CallToolAsync("get_journey", Args(new { journeyId = id }))), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -481,6 +499,34 @@ public sealed class McpServerTests : IAsyncDisposable
     }
 
     // Writing.
+
+    [Fact]
+    public async Task The_first_public_opening_section_can_fill_the_stone_summary()
+    {
+        var app = await StartAsync();
+        var mcp = await ConnectAsync(app, await TokenAsync(app.Client, "write"));
+        var started = Json(await mcp.CallToolAsync("start_journey", Args(new { name = "Virginia" })));
+        string journeyId = started.GetProperty("id").GetString()!, conceptId = started.GetProperty("rootId").GetString()!;
+        var section = new { text = "Tobacco was exported.", model = "test", visibility = "public" };
+        var bad = await mcp.CallToolAsync("add_section", Args(new { journeyId, conceptId, section, summary = new string('x', 161) }));
+        Assert.Equal((400, "journeyInvalid"), Refusal(bad));
+
+        const string summary = "Tobacco tied Virginia to British merchants.";
+        Json(await mcp.CallToolAsync("add_section", Args(new { journeyId, conceptId, section, summary })));
+        Json(await mcp.CallToolAsync("add_section", Args(new { journeyId, conceptId, section, summary = "Replacement" })));
+        var child = Json(await mcp.CallToolAsync("add_concept", Args(new { journeyId, parentId = conceptId, name = "Notes", why = "Read more" })));
+        Json(await mcp.CallToolAsync("add_section", Args(new
+        {
+            journeyId,
+            conceptId = child.GetProperty("conceptId").GetString(),
+            section = new { text = "Private.", model = "test", visibility = "personal" },
+            summary = "Private detail",
+        })));
+        var map = await GetJsonAsync(app.Client, $"/api/journeys/{journeyId}");
+        var concepts = map.GetProperty("concepts").EnumerateArray().ToDictionary(c => c.GetProperty("name").GetString()!);
+        Assert.Equal(summary, concepts["Virginia"].GetProperty("summary").GetString());
+        Assert.Equal("", concepts["Notes"].GetProperty("summary").GetString());
+    }
 
     [Fact]
     public async Task An_agent_builds_a_journey_in_pieces_and_the_app_reads_it_as_its_own()
@@ -1122,6 +1168,58 @@ public sealed class McpServerTests : IAsyncDisposable
         var unread = await owner.CallToolAsync("import_journey", Args(new { journey = JsonSerializer.Deserialize<JsonElement>(file) }));
         Assert.Equal((400, "journeyInvalid"), Refusal(unread));
         Assert.Equal(["$.assets[0]"], JsonSerializer.Deserialize<JsonElement>(Text(unread)).GetProperty("problems").EnumerateArray().Select(p => p.GetProperty("path").GetString()));
+    }
+
+    [Fact]
+    public async Task An_agent_supplies_a_map_and_every_export_carries_it_whole_to_another_server()
+    {
+        var app = await StartAsync();
+        var (id, root) = await StartAndExploreAsync(app.Client, "Lava", useZotero: false);
+        var writer = await ConnectAsync(app, await TokenAsync(app.Client, "write", includesPersonal: true));
+        var plain = await ConnectAsync(app, await TokenAsync(app.Client, "read"));
+
+        var added = Json(await writer.CallToolAsync("add_map", Args(new
+        {
+            journeyId = id,
+            link = "https://www.google.com/maps/place/Mount+Etna/@37.7510042,14.9124349,12z/data=!4m2!8m2!3d37.7510042!4d14.9934349?entry=ttu",
+            conceptIds = new[] { root },
+        })));
+        string assetId = added.GetProperty("id").GetString()!;
+        Assert.Equal(("Map", "Mount Etna", "personal", "Claude Code", "https://www.google.com/maps/search/?api=1&query=Mount%20Etna"), (
+            added.GetProperty("kind").GetString(), added.GetProperty("title").GetString(), added.GetProperty("visibility").GetString(),
+            added.GetProperty("agent").GetString(), added.GetProperty("mapUrl").GetString()));
+        Json(await writer.CallToolAsync("add_map", Args(new { journeyId = id, title = "Around it", latitude = 37.75, longitude = 14.99, zoom = 9 })));
+
+        // What it is, and no file.
+        var read = await writer.CallToolAsync("get_asset", Args(new { journeyId = id, assetId }));
+        Assert.Single(read.Content);
+        const string Etna = """{"place":"Mount Etna","latitude":37.7510042,"longitude":14.9934349,"zoom":12}""";
+        Assert.Equal(Etna, Json(read).GetProperty("map").GetRawText());
+        Assert.Equal((404, "notFound"), Refusal(await plain.CallToolAsync("get_asset", Args(new { journeyId = id, assetId }))));
+        Assert.DoesNotContain("Etna", Text(await plain.CallToolAsync("list_assets", Args(new { journeyId = id }))), StringComparison.Ordinal);
+        Assert.DoesNotContain("Etna", Text(await plain.CallToolAsync("export_journey", Args(new { journeyId = id }))), StringComparison.Ordinal);
+
+        Assert.Equal((403, "writeRefused"), Refusal(await plain.CallToolAsync("add_map", Args(new { journeyId = id, place = "Mount Etna" }))));
+        Assert.Equal((400, "mapLinkShortened"), Refusal(await writer.CallToolAsync("add_map", Args(new { journeyId = id, link = "https://maps.app.goo.gl/AbCdEf123" }))));
+        Assert.Equal((400, "mapInvalid"), Refusal(await writer.CallToolAsync("add_map", Args(new { journeyId = id, title = "Nowhere" }))));
+        Assert.Equal((400, "mapInvalid"), Refusal(await writer.CallToolAsync("add_map", Args(new { journeyId = id, latitude = 91, longitude = 0 }))));
+        Assert.Equal((400, "assetTitleInvalid"), Refusal(await writer.CallToolAsync("add_map", Args(new { journeyId = id, place = "Mount Etna", title = "www.example.com" }))));
+        Assert.Equal((404, "conceptNotFound"), Refusal(await writer.CallToolAsync("add_map", Args(new { journeyId = id, place = "Mount Etna", conceptIds = new[] { "c9999" } }))));
+
+        // The agent's own export, which names images by reference, has the map itself, as the app's file does.
+        var elsewhere = await StartAsync();
+        var there = await ConnectAsync(elsewhere, await TokenAsync(elsewhere.Client, "write", includesPersonal: true));
+        foreach (object how in new object[] { new { journeyId = id }, new { journeyId = id, withFiles = true } })
+        {
+            var file = JsonSerializer.Deserialize<JsonElement>(Text(await writer.CallToolAsync("export_journey", Args(how))));
+            var first = file.GetProperty("assets")[0];
+            Assert.Equal(Etna, JsonSerializer.Serialize(first.GetProperty("map")));
+            Assert.False(first.TryGetProperty("reference", out _));
+            string copy = Json(await there.CallToolAsync("import_journey", Args(new { journey = file }))).GetProperty("id").GetString()!;
+            var copied = (await GetJsonAsync(elsewhere.Client, $"/api/journeys/{copy}/assets")).EnumerateArray().ToList();
+            Assert.Equal(["Mount Etna", "Around it"], copied.Select(a => a.GetProperty("title").GetString()));
+            Assert.Equal(Etna, copied[0].GetProperty("map").GetRawText());
+        }
     }
 
     [Fact]

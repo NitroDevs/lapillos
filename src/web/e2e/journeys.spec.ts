@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { turnTo } from "./card";
+import { serverUrl } from "./ports";
 
 // The server runs with the scripted model (see playwright.config.ts): every Concept gets the same few sentences,
 // which start with its name, and its Related Topics come from a fixed list that starts Obsidian, Pumice, Tephra.
@@ -34,6 +35,7 @@ async function startJourney(
   await page.getByLabel("What are you curious about?").fill(concept);
   await expect(page.getByLabel(/^Use Wikipedia/)).not.toBeChecked();
   await expect(page.getByLabel(/^Use my Zotero library/)).not.toBeChecked();
+  await page.locator(".source-picker summary").click();
   if (useWikipedia) await page.getByLabel(/^Use Wikipedia/).check();
   if (useZotero) await page.getByLabel(/^Use my Zotero library/).check();
   await page.getByRole("button", { name: "Explore", exact: true }).click();
@@ -49,8 +51,10 @@ test("the choice of Wikipedia is kept for the next journey", async ({
   page,
 }) => {
   await page.goto("/");
+  await page.locator(".source-picker summary").click();
   await page.getByLabel(/^Use Wikipedia/).check();
   await page.reload();
+  await page.locator(".source-picker summary").click();
   await expect(page.getByLabel(/^Use Wikipedia/)).toBeChecked();
   await page.getByLabel(/^Use Wikipedia/).uncheck();
   await page.reload();
@@ -62,6 +66,110 @@ const PIXEL = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   "base64",
 );
+
+test("plan from a picture and a goal without retaining the image in the plan", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Plan a journey/ }).click();
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles({ name: "scene.png", mimeType: "image/png", buffer: PIXEL });
+  await page
+    .getByLabel("What do you want this journey to help you understand?")
+    .fill("Identify the visible features");
+  const result = page.waitForResponse((r) =>
+    r.url().endsWith("/api/journeys/plan"),
+  );
+  await page.getByRole("button", { name: "Preview plan" }).click();
+  const plan = await (await result).json();
+  expect(plan.request.picture).toBeFalsy();
+  await expect(page.getByRole("dialog", { name: "Pumice" })).toBeVisible();
+  await page.getByText("Edit settings").click();
+  await page.getByRole("button", { name: "Remove the picture" }).click();
+  await expect(page.getByText("Return to preview")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Preview plan" }),
+  ).toBeDisabled();
+});
+
+for (const keep of [true, false]) {
+  test(`picture planning records the starting method with retention ${keep}`, async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: /Plan a journey/ }).click();
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "scene.png",
+      mimeType: "image/png",
+      buffer: PIXEL,
+    });
+    await page.getByLabel(/Keep this picture/).setChecked(keep);
+    await page
+      .getByLabel("What do you want this journey to help you understand?")
+      .fill("Identify the visible features");
+    await page.getByRole("button", { name: "Preview plan" }).click();
+    const created = page.waitForResponse((r) =>
+      r.url().endsWith("/api/journeys/planned"),
+    );
+    await page
+      .getByRole("button", { name: "Create and write journey" })
+      .click();
+    const response = await created;
+    expect(response.request().postDataJSON().request.picture).toBeFalsy();
+    const { id } = await response.json();
+    const overview = await page.request.get(
+      `/api/journeys/${id}/overview?timeZone=UTC`,
+    );
+    expect((await overview.json()).setup.began.from).toBe("picture");
+    await page.getByRole("button", { name: "Open journey" }).click();
+    expect(
+      await (await page.request.get(`/api/journeys/${id}/assets`)).json(),
+    ).toHaveLength(keep ? 1 : 0);
+  });
+}
+
+for (const planning of [true, false]) {
+  test(`keep a personal starting picture when ${planning ? "planning" : "exploring"}`, async ({
+    page,
+  }) => {
+    await page.goto("/");
+    if (planning)
+      await page.getByRole("button", { name: /Plan a journey/ }).click();
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "scene.png",
+      mimeType: "image/png",
+      buffer: PIXEL,
+    });
+    const keep = page.getByLabel(/Keep this picture/);
+    await expect(keep).not.toBeChecked();
+    await keep.check();
+    const added = page.waitForResponse(
+      (r) => r.request().method() === "POST" && r.url().endsWith("/assets"),
+    );
+    if (planning) {
+      await page
+        .getByLabel("What do you want this journey to help you understand?")
+        .fill("Identify the visible features");
+      await page.getByRole("button", { name: "Preview plan" }).click();
+      await page
+        .getByRole("button", { name: "Create and write journey" })
+        .click();
+    } else {
+      await page.getByRole("button", { name: "Explore", exact: true }).click();
+    }
+    expect(await (await added).json()).toMatchObject({
+      visibility: "personal",
+      kind: "Image",
+      concepts: [{ name: "Pumice" }],
+    });
+    if (planning)
+      await page.getByRole("button", { name: "Open journey" }).click();
+    await expect(
+      page.getByRole("button", { name: "View Starting picture in Assets" }),
+    ).toBeVisible();
+  });
+}
 
 test("a picture, with a question about it, starts a journey at the Concept the AI names", async ({
   page,
@@ -93,6 +201,10 @@ test("a picture, with a question about it, starts a journey at the Concept the A
     "image/jpeg",
   ]);
   await expectReading(page, "Pumice");
+  const assets = await page.request.get(
+    `/api/journeys/${journeyIdIn(page.url())}/assets`,
+  );
+  expect(await assets.json()).toEqual([]);
 });
 
 test("a picture can be taken away again, and the name typed is what starts the journey", async ({
@@ -258,6 +370,7 @@ test("a journey that uses the Zotero library cites its references by citation ke
 
   // The choice is kept for the next journey, like Wikipedia's.
   await page.goto("/");
+  await page.locator(".source-picker summary").click();
   await expect(page.getByLabel(/^Use my Zotero library/)).toBeChecked();
   await page.getByLabel(/^Use my Zotero library/).uncheck();
 });
@@ -628,7 +741,7 @@ test("a journey is exported as one JSON file, with its text and the passages it 
   const file = JSON.parse(await readFile(await download.path(), "utf8"));
   expect(file).toMatchObject({
     format: "lapillos-journey",
-    version: 37,
+    version: 40,
     journey: {
       id: journeyId,
       name: root,
@@ -761,6 +874,52 @@ test.describe("on a tablet", () => {
       page.locator("button.pebble", { hasText: "Ready to read" }),
     ).toHaveCount(2);
     await expectReading(page, root);
+  });
+});
+
+test.describe("on a phone", () => {
+  test.use({
+    viewport: { width: 375, height: 760 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  test("what can be done with selected words fits, and a place is saved by a tap", async ({
+    page,
+  }) => {
+    await startJourney(page, `Caldera ${unique()}`);
+    await card(page)
+      .locator(".text > section p")
+      .first()
+      .evaluate((p) => {
+        const text = p.firstChild!;
+        const range = document.createRange();
+        range.setStart(text, text.textContent!.indexOf("explained"));
+        range.setEnd(text, text.textContent!.indexOf("scripted model") + 14);
+        getSelection()!.removeAllRanges();
+        getSelection()!.addRange(range);
+      });
+    const words = "explained here by the scripted model";
+    const explore = card(page).getByRole("button", {
+      name: `Explore “${words}” as its own topic`,
+    });
+    const save = card(page).getByRole("button", {
+      name: `Save “${words}” as a place`,
+    });
+    for (const button of [
+      explore,
+      card(page).getByRole("button", { name: "For later", exact: true }),
+      save,
+    ])
+      await expect(button).toBeInViewport({ ratio: 1 });
+    // Enough of it to tap, and to see what it is.
+    expect((await explore.boundingBox())!.width).toBeGreaterThan(100);
+    expect((await save.boundingBox())!.width).toBeGreaterThanOrEqual(44);
+    await page.screenshot({ path: test.info().outputPath("phone-words.png") });
+    await save.tap();
+    await expect(
+      page.getByLabel("Place, coordinates or Google Maps link"),
+    ).toHaveValue(words);
   });
 });
 
@@ -1008,6 +1167,11 @@ test.describe("on a phone", () => {
     const pebble = page.locator("button.pebble", { hasText: "Obsidian" });
     await expectOnScreen(pebble);
     await expectOnScreen(page.getByRole("navigation", { name: "Map" }));
+    // One button holds the toolbar's options, and marks a map drawn by one of them.
+    const options = page.getByRole("button", { name: /^Map options/ });
+    const age = page.getByRole("checkbox", { name: "Age" });
+    await expect(age).toBeHidden();
+    await options.tap();
     for (const control of await page
       .locator(".toolbar :is(button, label)")
       .all()) {
@@ -1016,7 +1180,16 @@ test.describe("on a phone", () => {
         await control.evaluate((el) => el.scrollWidth <= el.clientWidth),
       ).toBe(true);
     }
-    await page.getByRole("checkbox", { name: "Age" }).check();
+    await page.screenshot({
+      path: test.info().outputPath("phone-options.png"),
+    });
+    await page.keyboard.press("Escape");
+    await expect(age).toBeHidden();
+    await expect(options).toBeFocused();
+    await options.tap();
+    await age.check();
+    await expect(age).toBeHidden();
+    await expect(options).toHaveAccessibleName("Map options, with Age on");
     await expect(pebble.getByText("Explored just now")).toHaveCSS(
       "opacity",
       "1",
@@ -1024,6 +1197,21 @@ test.describe("on a phone", () => {
     await page.screenshot({ path: test.info().outputPath("phone-map.png") });
     await pebble.tap();
     await expectReading(page, "Obsidian");
+
+    // Chosen beside the text, it shows the map that it changes.
+    await options.tap();
+    await page.screenshot({
+      path: test.info().outputPath("phone-reading-options.png"),
+    });
+    await age.uncheck();
+    await expect(card(page)).toHaveCount(0);
+    await expect(options).toHaveAccessibleName("Map options");
+    await options.tap();
+    await page.getByRole("button", { name: "Build a bridge" }).tap();
+    await expect(age).toBeHidden();
+    await expect(
+      page.getByRole("complementary", { name: "Build a bridge" }),
+    ).toBeVisible();
   });
 });
 
@@ -1144,7 +1332,7 @@ test("a map bookmark survives reading elsewhere and Back resumes that reading", 
 });
 
 test.describe("Source pictures in the built app", () => {
-  test.use({ baseURL: "http://localhost:5180" });
+  test.use({ baseURL: serverUrl });
   test.beforeEach(async ({ request }) => {
     const response = await request.get("/");
     test.skip(

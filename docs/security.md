@@ -33,6 +33,10 @@ client, and another for Assets' files, are never kept by shared caches (browsers
 indexed, and send no `Referer` on. With Access on, the server lets through only those paths and the web app's own files
 without a token. See [Sign-in and sharing](sign-in-and-sharing.md#public-links).
 
+The [Public list](sign-in-and-sharing.md#the-public-list), at `/api/public/journeys`, tells anyone which journeys their
+owners put on it, at an address each that stops when the journey is taken off. It never tells a public link, whose a
+journey is, or anything of its content that the public link keeps back.
+
 The limits per client tell visitors apart through a Cloudflare Tunnel or on the server's own port. Behind Fly's proxy every
 request comes from the proxy's address, so everyone shares each limit, unless `CloudflareProxy:Secret` is set. A rule in
 Cloudflare then adds the same secret to each request, in `X-Lapillos-Proxy-Secret`, and the server believes the visitor's
@@ -66,7 +70,9 @@ none of it can put a link or an image on the page. Links and images in a Concept
 is left out, and a citation opens only when its number is one of the passages the server keeps for that text. The only
 links are the ones the server builds or checks, each on a host its Source names, such as Wikipedia's articles and
 Wikimedia's file pages, or on a site or host the server's settings trust. Passages reach the model
-marked as untrusted, and every prompt says that names and earlier text are material, not instructions. A journey's goal,
+marked as untrusted, and every prompt says that names and earlier text are material, not instructions. When
+[citations are checked](using-the-app.md#checking-citations), a passage written to vouch for itself can at most keep its own
+number or cost another passage its own: the server accepts only words that are in the passage, and only ever takes numbers out. A journey's goal,
 which an imported file can carry, is fenced the same way, and is one line of at most 300 characters with no web address.
 
 What reaches the map is kept short: a topic name is one line of at most 60 characters with no web address in it (200
@@ -90,6 +96,10 @@ can carry them. The server treats each as something a stranger made:
   heap held to 96 MB, for at most 40 seconds. Only text comes back, at most a million characters. It reaches the model
   marked as untrusted, as every Passage does, and only its start and the parts closest to the question. One that couldn't be
   read isn't tried again for 5 minutes.
+- **A map is a place, not a link.** A [Map Asset](using-the-app.md#map-assets) keeps a place or coordinates. A pasted Google
+  Maps link is read for those and dropped, without being opened, so the server never follows an address someone gave. The
+  link a reader opens is built by the server, always on `www.google.com`, with the place escaped in it. The page loads
+  nothing from Google.
 - **Limits.** 5 MB a file, 50 Assets and 12 MB a journey, and `Assets:TotalMegabytes` (200) for the server.
 - **Kept apart.** Files are stored under ids the server makes, in a folder beside the database, or where `Assets:Folder` puts it,
   never under a name someone gave.
@@ -204,7 +214,7 @@ else can set it to dodge the limit. The SMTP password is a secret, kept as the k
 
 An admin can download a copy of the whole database, and the server can send one to your own storage each day, as in
 [Copies of the database](backups.md). A copy holds every Person's name and email address, every journey, private ones
-too, and the addresses of the public links that are on. Agent tokens are in it only as hashes. Anyone who has a copy can
+too, and the addresses of the public links that are on and of the journeys on the Public list. Agent tokens are in it only as hashes. Anyone who has a copy can
 read all of that, so keep it as carefully as the server. The log says which admin downloaded one.
 
 ## Deleting the database

@@ -6,6 +6,28 @@ are starting points.
 
 ## Sources
 
+### Retrieve evidence from an external vector index (later)
+
+Wait until [generating complete Knowledge Journeys](#generate-a-complete-knowledge-journey) is finished.
+Keep this as one backlog idea until then. The reader or institution sets up and populates its own index,
+including extraction, chunking, embeddings and refreshes. Lapillos helps retrieve and cite the evidence.
+
+An external Agent can already use its own retrieval tools alongside [Lapillos MCP](mcp-server.md).
+Document how to search, check the original evidence and write Sections with supported Passages and Visibility.
+Identify any gaps in citation support. Later, let the in-app model use the same evidence through an optional
+server integration, including on hosted Lapillos. Start with Qdrant and one hosted query embedding model
+compatible with the collection. An optional Aspire container could support development. Leave local embedding
+providers for later. Ordinary use needs no vector service.
+
+The index helps find evidence. Cite the original Source and keep stable locators such as paper and page,
+media and timestamp, or repository, commit and lines. A saved journey should remain readable with the index
+offline or replaced. Respect Source access before sending evidence to a model. Check proposed relationships
+against the material itself. This leaves [Concept search](adr/0009-search-by-other-names-before-embeddings.md) alone.
+
+Try large paper collections, then retrieval across images, video and text, and across repositories, API contracts,
+documentation and infrastructure. Separately, an Agent or a dedicated Source could use Roslyn to trace .NET
+symbols and calls without embeddings. Living journeys that suggest updates when evidence changes are further off.
+
 ### More from films and TV
 
 Films and TV as a Source is built ([Sources](sources.md#films-and-tv)). Left from the plan:
@@ -49,7 +71,6 @@ Trusted websites and trusted MCP servers are built (see [Sources](sources.md#tru
 - **An MCP server holding the reader's own text**, such as a personal notes server: its passages would count as the
   reader's, left out of exports on request, and admin-only unless opened to everyone, like Zotero. Needs a per-server
   setting, since `PersonalItem` today is per Source.
-- **The provider's per-search fee** for trusted websites, about 1 cent a search, counted in Costs beside the tokens.
 - **Choosing sites per journey**, from the trusted list, if one switch for all of them turns out too coarse.
 
 ### YouTube
@@ -63,11 +84,15 @@ Trusted websites and trusted MCP servers are built (see [Sources](sources.md#tru
   cited.
 - Openverse is not worth adding: its results repeat Wikimedia Commons, and it doesn't verify licences.
 
-### Checking that a citation supports its sentence
+### More from checking citations
 
-After the text arrives, a separate call returns, for each cited sentence, an exact quote from its Passage that supports
-it, or none. The server checks the quote is in the Passage and removes citations that fail. About 1.5¢ more per
-Concept, and no delay to the text. Still "cited", never "verified": the model judges support.
+Checking that a citation's Passage supports its sentence is built ([Checking citations](using-the-app.md#checking-citations),
+[ADR 0030](adr/0030-check-citations-after-the-text-is-saved.md)). Left:
+
+- **Showing the quote** in a citation's note, in place of the app's guess at the closest part. It needs a data version, and a
+  quote of a personal Passage kept back wherever the Passage's text is.
+- **A Chat's replies**, when it draws on Sources.
+- **A cheaper model to check with**, once it is known how well the one that writes judges.
 
 ### Wikipedia's images through the server
 
@@ -80,6 +105,68 @@ A journey exported as Markdown, with `[@citekey]` citations from Zotero's citati
 that use the same `.bib` file.
 
 ## Exploring
+
+### Generate a complete Knowledge Journey
+
+**First priority of these two ideas.** Finish this before starting vector retrieval. From a starting Concept and
+Goal, build a coherent map with written Sections and meaningful Cross-links that the reader can keep exploring.
+Keep organic exploration available.
+
+**First experiment.** Use the [existing MCP tools](mcp-server.md) before building controls in the app.
+Have an Agent propose the inventory, parent for each Concept and intended Cross-links before writing.
+Use `start_journey`, `add_concept` and `add_section`, then `add_cross_link` between explored Concepts.
+Read the map back and inspect it in the app. Compare a Goal alone with a short set of planning rules for
+each example. Record omissions, duplicates, unsupported claims, useful Cross-links, map readability, elapsed
+time and any usage and cost the external Agent reports.
+
+Try three built-in approaches. Let the Agent recommend one from the Goal and let the reader override it.
+Each gives a way to check the result. The reader can also choose how to group the Concepts.
+
+- **Complete collection.** Start with the definition of a chemical element. Check all 118 elements against
+  [IUPAC](https://iupac.org/what-we-do/periodic-table-of-elements/). Generate separate journeys from the same
+  inventory by chemical family and by industrial use or effects on health and the environment. Use meaningful
+  intermediate Concepts to limit width. Where uses overlap, choose one parent and add Cross-links for the rest.
+  Flag elements without a documented use instead of inventing one.
+- **Sequence.** Start with the history of the US presidency. Connect the office directly to presidencies
+  that changed it. Check every succession in order using Connections or labelled Cross-links, distinguishing
+  Cleveland's and Trump's nonconsecutive presidencies. Compare readability with a single chronological branch.
+- **Field overview.** Start at mathematics. Agree on the major areas using [MSC2020](https://msc2020.org/)
+  as a reference. Check coverage against that selection and explain the primary relationships across branches.
+
+**In the app.** First propose an editable plan from the starting Concept and Goal. Recommend grouping, depth,
+width, size and detail with reasons, reserving space for synthesis. Respect any limits the reader already set.
+Show the Cost of planning separately. Preview the proposed map, coverage, estimated Cost and any conflicts before writing.
+Let the reader adjust the plan and optional spending ceiling. Try fuller Sections with a concrete example and
+an explanation of how it bears on the Goal. Keep a short summary for every stone, including the start.
+
+After planning the branches, look for relationships across them. Keep a simple relationship as a Cross-link.
+When the explanation warrants its own Concept, offer it within the agreed limits. A reader could also explore
+an existing Cross-link as a Concept, with one parent and a link to the other endpoint.
+
+**Evidence from Agents.** In the thirteen colonies experiment, 45 paraphrases from 25 external pages kept their
+titles but lost the page URLs. Preserve URL checks. Distinguish paraphrases from excerpts, tell the Agent when
+a locator cannot be retained and verify provenance after export and import across the Sources actually used.
+
+Count depth from zero at the start, width as direct children per Concept, and intermediate groups toward the
+total Concept limit. Bound Cross-links separately. Treat limits as ceilings. If the inventory cannot fit,
+offer revised limits or narrower coverage. Respect the Daily cap and a per-run spending limit.
+
+The reader could keep an Unexplored map or write the entire journey. Show progress, allow cancellation
+and resume without duplicating completed work. Defer Cross-links until both endpoints are explored.
+Count a full run as complete only when the agreed inventory is covered, each planned Concept has a finished
+Section, and the map passes the selected approach's checks. Report gaps and failed work explicitly.
+Review evidence and citations, then verify the journey can be reopened, explored and exported.
+
+### Navigating large maps
+
+For any journey, let readers collapse branches, see how many Concepts are hidden, and reveal a hidden Concept
+when following a link or search result. Keep the underlying map intact.
+
+### Historical Timeline
+
+Investigate separately as a priority for history and events. Show the events or durations a journey describes
+on a proportional time axis with zoom and navigation back to the Concepts. Replay already shows when the reader
+explored them. Try overlapping dates, uncertain dates and very short intervals alongside long ones.
 
 ### A side chat about a Concept
 
@@ -274,7 +361,7 @@ in how two things connect. It answers the side chat's third step, on hold above.
   - *Wikipedia, at no AI cost:* whether either article links to the other, through the API's
     [`prop=links` with `pltitles`](https://www.mediawiki.org/wiki/API:Links), which exists to check exactly that.
   - *Sources, when drawn on:* `PassagesAsync` with the Hop's sentence as the focus, then one small call per Hop that
-    returns an exact quote supporting it, or none, as in "Checking that a citation supports its sentence". The server
+    returns an exact quote supporting it, or none, as in [Checking citations](using-the-app.md#checking-citations). The server
     keeps the quote only if it is in the Passage. Still "cited", never "verified".
   - A Hop that fails and can't be repaired is marked, not hidden.
 - **Honest risk: invented links.** Models fill gaps with plausible bridges, and the longer the chain, the worse: on
@@ -340,11 +427,10 @@ in how two things connect. It answers the side chat's third step, on hold above.
 3. Checking Hops: Wikipedia's links, then Sources with quotes, and the repair of failed Hops.
 4. "Write the bridge", each stone written knowing its neighbours on the Bridge (*built*: the server in
    [issue 24](https://github.com/NitroDevs/lapillos/issues/24), then the web in
-   [issue 26](https://github.com/NitroDevs/lapillos/issues/26)). Keeping the Chat entry a Loose topic came
-   from, and joining it with the Origin Chat, was left for later: it needs a new data version.
-5. "Keep loose" from a Chat's reply (*built*, as **Keep for a bridge**, on the web alone: the Loose topic doesn't yet
-   record the Chat entry it came from, or join the map with the Origin Chat), then a Chat about the journey, not tied
-   to a Concept (a `Chat` with no Concept).
+   [issue 26](https://github.com/NitroDevs/lapillos/issues/26)).
+5. "Keep loose" from a Chat's reply (*built*, as **Keep for a bridge**: the Loose topic records the Chat entry it came
+   from, but doesn't yet join the map with the Origin Chat), then a Chat about the journey, not tied to a Concept
+   (*built*: see [Chatting about the whole journey](using-the-app.md#chatting-about-the-whole-journey)).
 6. With Duet: higher effort for Bridges, then the model searching Sources itself within a budget it is told.
 
 **Later: two or three Bridges to choose from.** [Six Degrees of Wikipedia](https://github.com/jwngr/sdow) finds and
@@ -466,6 +552,11 @@ for and paid for only when the reader asks.
 - **Searching by meaning**: the first step is built: the model gives a few other names for each Concept, and search
   finds them. See [ADR 0009](adr/0009-search-by-other-names-before-embeddings.md). Embeddings are the next step if
   that isn't enough.
+- **The example journey for everyone**: [the example](using-the-app.md#the-example-journey) as one journey that everyone signed in
+  explores and adds to together, with this repository, at the release's tag, as a Source. The repository Source reads a
+  branch's newest commit, so it needs a way to stay at a tag. Each deployment would replace the journey, with what people
+  added, so that nothing in it is out of date; the app would say so where they add to it, and they can start one of their own to keep
+  (issue 199).
 - **More kinds of Asset**: built for Wikipedia's own recordings, films and PDFs, kept as addresses, never files. See
   [Sound, film and documents](using-the-app.md#sound-film-and-documents). Other Sources can give them too.
 
@@ -487,6 +578,7 @@ commit. Keep #13 open until its children are resolved. Move delivered behaviour 
 | [#91](https://github.com/NitroDevs/lapillos/issues/91) | #85 | Find a kept Diagram from a Section carried into a new Version (built, data version 33) |
 | [#59](https://github.com/NitroDevs/lapillos/issues/59) | #55 | Accept reader and agent supplied PDFs as journey Assets (server built, issue 92, data version 34; app to come) |
 | [#60](https://github.com/NitroDevs/lapillos/issues/60) | #59 | Use a supplied PDF as cited material when requested (built, as in [Citing a PDF](using-the-app.md#citing-a-pdf)) |
+| [#203](https://github.com/NitroDevs/lapillos/issues/203) | #55 | Keep a place with a journey, opened in Google Maps (built, data version 39, as below) |
 
 The [renderer evaluation](../tools/MermaidEvaluation/README.md) and
 [Inline Diagrams](using-the-app.md#inline-diagrams) are built. See
@@ -553,6 +645,16 @@ applies to their writing and their agents'. Chosen there, and kept by Sean on 20
 - **Writing a Concept afresh counts as new writing** for each of its Sections, as the issue lists rewriting. Bringing
   back a Version doesn't.
 
+### Map Assets (#203)
+
+Built at data version 39, as [Map Assets](using-the-app.md#map-assets) describes and [ADR
+0033](adr/0033-a-place-is-kept-and-its-link-is-built.md) decides, with the app's part in #205. Later, from the same stored data:
+
+- **A live map in the app**, through the Maps Embed API, for servers whose admin sets a key: loaded only when the reader
+  asks, saying that Google then sees their address.
+- **Directions and Street View**, which need fields of their own.
+- **Places suggested by the AI** for a Concept, and one map of all a journey's places.
+
 ### Extraction and supplied material
 
 Start with **Save as Asset**, **View Asset** and **Show Assets**. A reader can save a useful Diagram even when
@@ -599,8 +701,8 @@ See [ADR 0019](adr/0019-agents-search-the-sources-the-app-holds.md). Still open,
 
 ## AI providers
 
-- **A cheaper model for Related Topics only**, such as Claude Haiku or Gemini Flash-Lite, could about halve the cost
-  of a Concept.
+- **A cheaper model for Related Topics only** was looked into and left: that call is 30% of what exploring a Concept costs,
+  so a model at half the price would save about 15% ([issue 191](https://github.com/NitroDevs/lapillos/issues/191)).
 - **A provider per journey**, if it is ever asked for. Each Section already records its model.
 - **A key per person, entered in the app**, needs sign-in first, and keys stored encrypted, write-only and never shown
   again.
@@ -611,10 +713,8 @@ See [ADR 0019](adr/0019-agents-search-the-sources-the-app-holds.md). Still open,
 
 ## Hosting
 
-- **Installing it as an app.** An icon and a manifest with 192 and 512 pixel icons give a full-screen app on phones.
-  Skip the service worker: offline use is of little value when writing needs a provider, and one app's service worker
-  broke its Access sign-in. Access may block the manifest, which then needs loading with credentials. An installed app
-  on an iPhone keeps its storage apart from Safari, so it signs in once more. Test Access's sign-in there first.
+- **A service worker for the [installed app](using-the-app.md#installing-it-on-a-phone).** Left out: offline use is of
+  little value when writing needs a provider, and one app's service worker broke its Access sign-in.
 - **Losing less than a day.** [Litestream](https://litestream.io/) copies changes about every second, at the cost of a
   second process.
 

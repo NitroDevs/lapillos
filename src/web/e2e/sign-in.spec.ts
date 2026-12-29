@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 // The server for these tests runs with no sign-in, so the first test uses it as it is. The others answer the sign-in
@@ -98,6 +99,304 @@ test("signed out, the app says how to get in", async ({ page }) => {
   await expect(
     page.getByText("Ask its admin for a sign-in link"),
   ).toBeVisible();
+});
+
+const pasting = (page: Page) => page.getByLabel(/^Paste a link/);
+
+test("only the installed app takes a pasted link", async ({ page }) => {
+  await signInAs(page, { mode: "links", person: null, emailLinks: true });
+  await page.goto("/");
+  await expect(
+    page.getByRole("button", { name: "Email me a sign-in link" }),
+  ).toBeVisible();
+  await expect(pasting(page)).toHaveCount(0);
+});
+
+test.describe("installed on an iPhone", () => {
+  test.beforeEach(async ({ page }) => {
+    // As Safari says of a page opened from the home screen.
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, "standalone", { value: true }),
+    );
+  });
+
+  test("a pasted sign-in link signs in, after what is wrong with others is said", async ({
+    page,
+    baseURL,
+  }) => {
+    let person: typeof reader | null = null;
+    const asked: string[] = [];
+    await page.route("**/api/sign-in", (route) =>
+      route.fulfill({
+        json: { mode: "links", emailLinks: true, accessEmail: null, person },
+      }),
+    );
+    await page.route("**/api/sign-in/link", (route) => {
+      const { token } = route.request().postDataJSON();
+      asked.push(token);
+      if (token === "used")
+        return route.fulfill({
+          status: 410,
+          json: { code: "linkUsed", message: "This link was used already." },
+        });
+      person = reader;
+      return route.fulfill({ json: {} });
+    });
+    await page.goto("/");
+    const use = page.getByRole("button", { name: "Use this link" });
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    expect(violations).toEqual([]);
+
+    for (const wrong of [
+      "https://evil.example/sign-in#abc",
+      `${baseURL}/sign-in`,
+      `${baseURL}/journeys#abc`,
+    ]) {
+      await pasting(page).fill(wrong);
+      await use.click();
+      await expect(page.getByRole("alert")).toContainText("whole link");
+    }
+    expect(asked).toEqual([]);
+
+    await pasting(page).fill(`${baseURL}/sign-in#used`);
+    await use.click();
+    await expect(page.getByRole("alert")).toHaveText(
+      "This link was used already.",
+    );
+
+    await pasting(page).fill(` ${baseURL}/sign-in#good `);
+    await use.click();
+    await expect(
+      page.getByRole("heading", { name: "What are you curious about?" }),
+    ).toBeVisible();
+    expect(asked).toEqual(["used", "good"]);
+  });
+
+  test("a pasted invite opens", async ({ page, baseURL }) => {
+    await signInAs(page, { mode: "links", person: null });
+    await page.route("**/api/invites/look", (route) =>
+      route.fulfill({
+        json: {
+          setup: false,
+          role: "reader",
+          invitedBy: "Ada",
+          email: null,
+          expiresAt: null,
+        },
+      }),
+    );
+    await page.goto("/");
+    await pasting(page).fill(`${baseURL}/invite#abc`);
+    await page.getByRole("button", { name: "Use this link" }).click();
+    await expect(
+      page.getByText("Ada invited you to Lapillos as a reader."),
+    ).toBeVisible();
+    // The installed app has no Back of its own.
+    await page.getByRole("button", { name: "Back to sign in" }).click();
+    await expect(pasting(page)).toBeVisible();
+  });
+});
+
+test("a public page isn't the app, so the home screen keeps its own address", async ({
+  page,
+}) => {
+  await page.goto(`/p/${"a".repeat(43)}`);
+  await expect(page.locator("#root > *").first()).toBeAttached();
+  await expect(page.locator('link[rel="manifest"]')).toHaveCount(0);
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveCount(1);
+});
+
+test("the app can be installed: its manifest and icons load", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const cdp = await page.context().newCDPSession(page);
+  const { url, errors, data } = await cdp.send("Page.getAppManifest");
+  expect([new URL(url).pathname, errors]).toEqual([
+    "/manifest.webmanifest",
+    [],
+  ]);
+  const { display, icons } = JSON.parse(data!);
+  expect(display).toBe("standalone");
+  const touch = await page
+    .locator('link[rel="apple-touch-icon"]')
+    .getAttribute("href");
+  const sizes = await page.evaluate(
+    (all) =>
+      Promise.all(
+        all.map(async (src) => {
+          const image = new Image();
+          image.src = src;
+          await image.decode();
+          return `${src} ${image.naturalWidth}x${image.naturalHeight}`;
+        }),
+      ),
+    [touch!, ...icons.map((i: { src: string }) => i.src)],
+  );
+  expect(sizes).toEqual([
+    "/icons/180.png 180x180",
+    ...icons.map((i: { src: string; sizes: string }) => `${i.src} ${i.sizes}`),
+  ]);
+});
+
+const publicJourney = (n: number) => ({
+  link: `/p/${String(n).padStart(43, "a")}`,
+  name: `Basalt ${n}`,
+  summary: "A dark rock from lava that cooled fast.",
+  subject: n % 2 ? "EarthAndSpace" : null,
+  goal: n === 1 ? "Tell one lava rock from another" : null,
+  startedAt: "2026-12-01T09:00:00Z",
+  updatedAt: "2026-12-20T09:00:00Z",
+  topics: n,
+  connections: n - 1,
+  crossLinks: n === 3 ? 1 : 0,
+});
+
+/** Answers the Public list with this many journeys, a page at a time. */
+const listPublicly = (page: Page, total: number) =>
+  page.route("**/api/public/journeys?*", (route) => {
+    const skip = Number(
+      new URL(route.request().url()).searchParams.get("skip"),
+    );
+    return route.fulfill({
+      json: {
+        total,
+        journeys: Array.from({ length: total }, (_, i) => publicJourney(i + 1))
+          // One was changed since the page before, so the last of that page comes again.
+          .slice(Math.max(skip - 1, 0), skip + 24),
+      },
+    });
+  });
+
+for (const [on, width] of [
+  ["a desktop", 1280],
+  ["a phone", 375],
+] as const)
+  test(`signed out on ${on}, the public journeys come after the sign-in`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 760 });
+    await signInAs(page, { mode: "links", person: null, emailLinks: true });
+    await listPublicly(page, 30);
+    await page.goto("/");
+    const list = page.getByRole("region", { name: "Public journeys" });
+    await expect(list.getByRole("link")).toHaveCount(24);
+    await expect(list.getByRole("link").first()).toContainText(
+      /Basalt 1.*Tell one lava rock from another.*1 topic/,
+    );
+    await expect(
+      page.getByRole("button", { name: "Email me a sign-in link" }),
+    ).toBeInViewport();
+    await page.screenshot({ path: test.info().outputPath("public-list.png") });
+    expect(
+      await page.evaluate(
+        () =>
+          document.querySelector("main")!.scrollWidth -
+          document.querySelector("main")!.clientWidth,
+      ),
+    ).toBeLessThanOrEqual(0);
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    expect(violations.map((v) => v.id)).toEqual([]);
+
+    await list.getByRole("button", { name: "Show more" }).click();
+    await expect(list.getByRole("link")).toHaveCount(30);
+    // The button has gone, and the first of the new ones has the focus.
+    await expect(list.getByRole("button", { name: "Show more" })).toHaveCount(
+      0,
+    );
+    await expect(list.getByRole("link").nth(24)).toBeFocused();
+  });
+
+test("with nothing listed, or no list to be had, signing in goes on without it", async ({
+  page,
+}) => {
+  await signInAs(page, { mode: "links", person: null });
+  await listPublicly(page, 0);
+  const asked = page.waitForResponse("**/api/public/journeys?*");
+  await page.goto("/");
+  await asked;
+  const signIn = page.getByRole("heading", { name: "Sign in to Lapillos" });
+  // It waits for the answer, so by now the list would be there.
+  await expect(signIn).toBeVisible();
+  await expect(page.getByText("Public journeys")).toHaveCount(0);
+
+  await page.route("**/api/public/journeys?*", (route) =>
+    route.fulfill({
+      status: 429,
+      json: { code: "publicLimit", message: "Wait a moment." },
+    }),
+  );
+  const refused = page.waitForResponse("**/api/public/journeys?*");
+  await page.reload();
+  await refused;
+  await expect(signIn).toBeVisible();
+  await expect(page.getByText("Wait a moment.")).toHaveCount(0);
+  // The list's own page says why.
+  await page.goto("/p");
+  await expect(page.getByRole("alert")).toHaveText("Wait a moment.");
+  await listPublicly(page, 1);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("link", { name: /Basalt 1/ })).toBeVisible();
+});
+
+test("a slow list doesn't keep anyone from signing in", async ({ page }) => {
+  await signInAs(page, { mode: "links", person: null });
+  let answer = () => {};
+  const held = new Promise<void>((done) => (answer = done));
+  await page.route("**/api/public/journeys?*", async (route) => {
+    await held;
+    await route.fulfill({ json: { total: 1, journeys: [publicJourney(1)] } });
+  });
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Sign in to Lapillos" }),
+  ).toBeVisible();
+  await expect(page.getByText("Public journeys")).toHaveCount(0);
+  answer();
+  await expect(page.getByRole("link", { name: /Basalt 1/ })).toBeVisible();
+});
+
+test("showing more misses none when one leaves the list, and keeps the focus when refused", async ({
+  page,
+}) => {
+  let journeys = Array.from({ length: 26 }, (_, i) => publicJourney(i + 1));
+  let refuse = false;
+  await page.route("**/api/public/journeys?*", (route) => {
+    const skip = Number(
+      new URL(route.request().url()).searchParams.get("skip"),
+    );
+    return refuse
+      ? route.fulfill({
+          status: 429,
+          json: { code: "publicLimit", message: "Wait a moment." },
+        })
+      : route.fulfill({
+          json: {
+            total: journeys.length,
+            journeys: journeys.slice(skip, skip + 24),
+          },
+        });
+  });
+  await page.goto("/p");
+  const more = page.getByRole("button", { name: "Show more" });
+  await expect(more).toBeVisible();
+
+  refuse = true;
+  await more.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("alert")).toHaveText("Wait a moment.");
+  await expect(more).toBeFocused();
+
+  // The first is taken off, so the 25th is where the 24th was.
+  refuse = false;
+  journeys = journeys.slice(1);
+  await page.keyboard.press("Enter");
+  const next = page.getByRole("link", { name: /Basalt 25/ });
+  await expect(next).toBeFocused();
+  await expect(page.getByRole("link", { name: /Basalt 26/ })).toBeVisible();
+  await expect(more).toHaveCount(0);
 });
 
 test("let in by Access but not invited, the app says who isn't", async ({

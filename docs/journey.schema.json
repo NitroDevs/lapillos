@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/NitroDevs/lapillos/main/docs/journey.schema.json",
-  "title": "Lapillos journey, version 37",
-  "description": "A Knowledge Journey exported from Lapillos, or written for it. Files of version 5 to 37 are read.",
+  "title": "Lapillos journey, version 40",
+  "description": "A Knowledge Journey exported from Lapillos, or written for it. Files of version 5 to 40 are read.",
   "type": "object",
   "properties": {
     "format": {
@@ -427,7 +427,8 @@
                         "Audio",
                         "Video",
                         "Document",
-                        "Diagram"
+                        "Diagram",
+                        "Map"
                       ],
                       "default": "Image"
                     },
@@ -545,7 +546,8 @@
                           "Audio",
                           "Video",
                           "Document",
-                          "Diagram"
+                          "Diagram",
+                          "Map"
                         ],
                         "default": "Image"
                       },
@@ -918,7 +920,8 @@
               "Audio",
               "Video",
               "Document",
-              "Diagram"
+              "Diagram",
+              "Map"
             ]
           },
           "origin": {
@@ -1100,6 +1103,56 @@
               "size",
               "sha256"
             ],
+            "default": null
+          },
+          "map": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "place": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": null
+              },
+              "latitude": {
+                "type": [
+                  "string",
+                  "number",
+                  "null"
+                ],
+                "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+                "default": null
+              },
+              "longitude": {
+                "type": [
+                  "string",
+                  "number",
+                  "null"
+                ],
+                "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+                "default": null
+              },
+              "zoom": {
+                "type": [
+                  "string",
+                  "integer",
+                  "null"
+                ],
+                "pattern": "^-?(?:0|[1-9]\\d*)$",
+                "default": null
+              },
+              "googlePlaceId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": null
+              }
+            },
             "default": null
           }
         },

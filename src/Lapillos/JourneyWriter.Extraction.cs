@@ -199,7 +199,8 @@ public partial class JourneyWriter
     }
 
     /// <summary>
-    /// Keeps a Diagram from a reply in the Person's own Chat at a Concept as a Diagram Asset linked with that Concept, so
+    /// Keeps a Diagram from a reply in the Person's own Chat at a Concept as a Diagram Asset linked with that Concept, or
+    /// one from their Chat about the whole journey, where no Concept is given, as one linked with its Start, so
     /// that what led to it stays in the Chat. The reply is read here, not taken from the request, and nothing else of the
     /// Chat is kept with it. Keeping the same one again finds the Asset it became, and links it with the Concept again if it
     /// was unlinked. The caller checks that the Person may change the journey.
@@ -208,7 +209,7 @@ public partial class JourneyWriter
     /// <param name="at">Where the Diagram's opening fence starts in the reply.</param>
     /// <param name="text">The Diagram's text as the reader saw it.</param>
     public async Task<ExtractionResult> KeepChatDiagramAsync(
-        Guid journeyId, Guid personId, string? reader, int conceptId, int entryId, int at, string text, string? title,
+        Guid journeyId, Guid personId, string? reader, int? chatAt, int entryId, int at, string text, string? title,
         CancellationToken ct = default)
     {
         await changing.WaitAsync(ct);
@@ -217,15 +218,16 @@ public partial class JourneyWriter
             await using var scope = scopes.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<LapillosDb>();
             var reply = await db.Chats.AsNoTracking()
-                .Where(c => c.JourneyId == journeyId && c.PersonId == personId && c.ConceptId == conceptId)
+                .Where(c => c.JourneyId == journeyId && c.PersonId == personId && c.ConceptId == chatAt)
                 .SelectMany(c => c.Messages).SingleOrDefaultAsync(m => m.Id == entryId && m.Speaker == ChatSpeaker.Model, ct);
             var concept = await db.Set<Concept>()
-                .SingleOrDefaultAsync(c => c.Id == conceptId && EF.Property<Guid>(c, "JourneyId") == journeyId, ct);
+                .SingleOrDefaultAsync(c => (chatAt == null ? c.Parent == null : c.Id == chatAt) && EF.Property<Guid>(c, "JourneyId") == journeyId, ct);
             if (reply is null || concept is null)
             {
                 return new(ExtractionChange.SectionNotFound);
             }
 
+            int conceptId = concept.Id;
             if (!MermaidFences.Find(reply.Text, ct).Any(f => f.At == at && string.Equals(f.Text, text, StringComparison.Ordinal)))
             {
                 return new(ExtractionChange.Stale);

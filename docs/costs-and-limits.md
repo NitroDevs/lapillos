@@ -1,6 +1,7 @@
 # Costs and limits
 
-Each explored Concept makes two paid API calls to the AI provider.
+Each explored Concept makes two paid API calls to the AI provider, and a third when [citations are
+checked](#checking-citations).
 
 ## The writing limit
 
@@ -66,6 +67,21 @@ Price a model by its name, in `Prices`, where you can: `{Provider}:Prices` price
 a cheaper model's price there would count the dearer ones for too little.
 [ADR 0028](adr/0028-a-daily-cap-on-what-writing-costs.md) gives the reasons.
 
+## Checking citations
+
+With `Citations:Check` set to `true`, each Section that cites anything is followed by one more call, which [checks its
+citations](using-the-app.md#checking-citations). It is off unless you set it. In an environment variable it is
+`Citations__Check=true`.
+
+Measured with `gpt-6.2-sol` and Wikipedia in December 2026, it added 1.1 cents to exploring a Concept, which cost 1.3
+without it, and 0.5 cents to Tell me more: about 2,100 tokens in, with the rules, the text and the cited passages, and 700
+out, with the quotes. Passages at their longest, about 24,000 characters, would make it about 3 cents, by estimate.
+[ADR 0030](adr/0030-check-citations-after-the-text-is-saved.md#tried-with-a-real-model) has what it found.
+
+The call is counted in Costs with the kind of writing it checks, such as `explore`, and against a [daily cap](#a-daily-cap):
+once a cap is reached, nothing more is checked, and what was written keeps its citations. It takes nothing from the writing
+limit, and at most three checks run at once.
+
 ## Long Chat replies
 
 A reply in a Chat can be the most expensive call the app makes. It is given the Concept, what is near it, the Chat so far, up to
@@ -100,7 +116,7 @@ When a provider stops because the account is out of credit, the app says so and 
 
 ## Knowing what it costs
 
-![What the AI has cost, for the Coffee journey: about 10 cents so far, its most expensive topics, by model, and what you asked for this month](screenshots/costs.png)
+![What the AI has cost, for the Coffee journey: about 12 cents so far, its most expensive topics, by kind of request, and by model](screenshots/costs.webp)
 
 **Costs**, in the Menu on every page (`/costs`), shows what the AI has cost: what you asked for, and for an admin every
 journey, today, this month and in all, model by model. On a map, **Costs of this journey** in the Journey menu shows its
@@ -126,6 +142,19 @@ model one provider writes with, such as in an environment variable, use `{Provid
 `Gemini__Prices__Input` and `Gemini__Prices__Output`; it comes before `Prices`. The defaults are the providers' list
 prices on 12 December 2026; check them against the provider's pricing page before relying on them. A model with no
 price set is still counted, as `unpriced`, with a cost of nothing.
+
+[Trusted websites](sources.md#trusted-websites) are found with OpenAI's or Anthropic's web search, which charges a fee
+for each search beside the tokens. `WebSearchPrices` gives each provider's fee, in US dollars for a thousand searches:
+
+```json
+"WebSearchPrices": { "OpenAI": 10, "Anthropic": 10 }
+```
+
+The defaults are the list prices on 27 December 2026. The fee is part of what the search's call cost, in Costs and towards
+a daily cap, and isn't shown apart. Anthropic says how many searches it charged for. OpenAI doesn't, so each search in its
+answer is counted, one that failed included, and the estimate may err high. With no fee set, or set to 0, only the tokens
+are counted, and with no price for the model, the fee isn't counted either. In an environment variable it is
+`WebSearchPrices__OpenAI`.
 
 Each call is also recorded with the Person who asked for it, so each Person can see what their own requests have cost,
 and an admin can see each Person's share. A removed Person's calls stay theirs.
