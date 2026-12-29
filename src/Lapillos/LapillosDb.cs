@@ -80,6 +80,8 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             .ThenInclude(s => s.Highlights.OrderBy(h => h.Id))
             .Include(j => j.Concepts)
             .ThenInclude(c => c.Pages.OrderBy(p => p.Id))
+            .Include(j => j.Concepts)
+            .ThenInclude(c => c.Events)
             .Include(j => j.Visits.Where(v => v.PersonId == personId).OrderByDescending(v => v.Id).Take(1))
             .Include(j => j.Readings.Where(r => r.PersonId == personId))
             .Include(j => j.CrossLinks.OrderBy(l => l.Id))
@@ -128,6 +130,7 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             journey.HasMany(j => j.Readings).WithOne().HasForeignKey("JourneyId").IsRequired();
             journey.HasMany(j => j.LooseTopics).WithOne().HasForeignKey("JourneyId").IsRequired();
             journey.HasMany(j => j.Bridges).WithOne().HasForeignKey("JourneyId").IsRequired();
+            journey.HasMany(j => j.Eras).WithOne().HasForeignKey("JourneyId").IsRequired();
             journey.Ignore(j => j.Tray);
             journey.Property(j => j.Subject).HasConversion<string>();
             journey.Property(j => j.Sharing).HasConversion<string>().HasMaxLength(10);
@@ -158,6 +161,7 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             concept.HasMany(c => c.Sections).WithOne().HasForeignKey("ConceptId").OnDelete(DeleteBehavior.Cascade);
             concept.HasMany(c => c.EarlierSections).WithOne().HasForeignKey("EarlierConceptId").OnDelete(DeleteBehavior.Cascade);
             concept.HasMany(c => c.Pages).WithOne().HasForeignKey("ConceptId").IsRequired().OnDelete(DeleteBehavior.Cascade);
+            concept.HasMany(c => c.Events).WithOne().HasForeignKey("ConceptId").IsRequired().OnDelete(DeleteBehavior.Cascade);
             concept.Property(c => c.Origin).HasConversion<string>();
             concept.Property(c => c.Reader).HasMaxLength(Readers.MaxName);
             concept.HasOne<Person>().WithMany().HasForeignKey(c => c.ReaderId).OnDelete(DeleteBehavior.Restrict);
@@ -190,6 +194,27 @@ public class LapillosDb(DbContextOptions<LapillosDb> options) : DbContext(option
             page.HasIndex("ConceptId", nameof(LinkedPage.Url)).IsUnique();
             // People are never deleted, only removed, so what they added stays theirs.
             page.HasOne<Person>().WithMany().HasForeignKey(p => p.PersonId).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<DatedEvent>(dated =>
+        {
+            dated.ToTable("DatedEvents");
+            dated.Property(e => e.Name).HasMaxLength(MapLimits.Name);
+            dated.Property(e => e.Date).HasMaxLength(EventDate.MaxLength);
+            dated.Property(e => e.Quote).HasMaxLength(DatedEvent.MaxQuote);
+            dated.Property(e => e.Visibility).HasConversion<string>().HasMaxLength(10);
+            // The agent that gave it, if one did. Its Person isn't a key, as a Section's isn't.
+            dated.Property(e => e.AgentName).HasMaxLength(AgentTokenLimits.MaxName);
+            dated.Property(e => e.AgentReader).HasMaxLength(Readers.MaxName);
+        });
+        model.Entity<Era>(era =>
+        {
+            era.ToTable("Eras");
+            era.Property(e => e.Name).HasMaxLength(MapLimits.Name);
+            era.Property(e => e.Date).HasMaxLength(EventDate.MaxLength);
+            era.Property(e => e.AgentName).HasMaxLength(AgentTokenLimits.MaxName);
+            era.Property(e => e.AgentReader).HasMaxLength(Readers.MaxName);
+            // It outlives the Concept it is about.
+            era.HasOne(e => e.Concept).WithMany().HasForeignKey("ConceptId").OnDelete(DeleteBehavior.SetNull);
         });
         model.Entity<LooseTopic>(loose =>
         {

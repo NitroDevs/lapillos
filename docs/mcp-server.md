@@ -139,6 +139,7 @@ Reading, with any token:
 | `get_asset` | `journeyId`, `assetId` | One Asset as JSON, then its file: an image as an image content block, a PDF as an embedded resource whose blob is the file in base64, `mimeType` `application/pdf`. A Diagram Asset is its Mermaid `text`, and a [Map Asset](using-the-app.md#map-assets) its `map`, with `mapUrl` to open it, in the JSON, with nothing after it |
 | `search_document` | `journeyId`, `assetId`, `query`, `maxCharacters` | Passages from a [PDF the journey keeps](using-the-app.md#citing-a-pdf): its start and the parts closest to the query, each with its page and a `ref` to cite it by, as for `search_sources` [below](#tools). `pages` and `pagesRead` say how much of it was searched. One with no text, such as a scan, is refused with 422 `documentNoText`, one that can't be read with 422 `documentUnreadable`, and while others are being read with 503 `documentBusy` |
 | `list_diagrams` | `journeyId`, `conceptId`, `skip` | The Inline Diagrams in a Concept's current text: each completed Mermaid fence's `sectionId`, `at`, `supported`, `kind` (when supported) and `text`, and `assetId` once kept |
+| `get_timeline` | `journeyId` | What the journey [dates](#dating-a-journey): its Concepts' Events in the order of time, each with where its quote is cited, and its Eras |
 
 Writing, with a write token while `Mcp:Write` is on. A read token doesn't list these, and calling one is refused with
 403 `writeRefused`:
@@ -159,6 +160,7 @@ Writing, with a write token while `Mcp:Write` is on. A read token doesn't list t
 | `link_asset` | `journeyId`, `assetId`, `conceptId` | Links an Asset with a Concept of the same journey |
 | `unlink_asset` | `journeyId`, `assetId`, `conceptId` | Unlinks it. The Asset stays with the journey |
 | `extract_diagrams` | `journeyId`, `diagrams` or `conceptId` | Keeps Inline Diagrams as Diagram Assets, as [Extracting Diagrams](#extracting-diagrams) describes |
+| `set_timeline` | `journeyId`, `model`, `concepts`, `eras` | Gives Concepts their Events, and the journey its Eras, as [Dating a journey](#dating-a-journey) describes |
 
 When writing a journey, give `add_section` a `summary` alongside `section` on the first call for each Concept,
 including the start. Write one public sentence for the stone, at most 160 characters without a web address.
@@ -177,6 +179,54 @@ agent's.
 An Asset is personal until the journey's owner makes it public, so `list_assets`, `get_asset` and `search_document` show
 it, and `link_asset` and `unlink_asset` change it, only through a token that includes personal text. Deleting an Asset is the
 app's.
+
+### Dating a journey
+
+A Concept can have Dated Events, and a journey Eras ([ADR 0037](adr/0037-dates-are-kept-as-written-and-their-evidence-looked-for.md)).
+The app has no view of them yet. `GET /api/journeys/{id}/timeline` gives what `get_timeline` does, for anyone who may read
+the journey.
+
+```json
+{
+  "journeyId": "0193f6c2-…",
+  "model": "claude-opus",
+  "concepts": [
+    {
+      "conceptId": "c14",
+      "events": [
+        { "name": "First assembly meets", "date": "1619-07-30", "visibility": "public", "quote": "On July 30, 1619, burgesses met" },
+        { "name": "The Starving Time", "date": "1609/1610", "visibility": "public" }
+      ]
+    }
+  ],
+  "eras": [{ "name": "First settlements", "date": "1607/1660" }, { "name": "Royal colonies", "date": "1660/1763", "conceptId": "c3" }]
+}
+```
+
+- **Dates** are given as the Source has them, in its calendar:
+
+  | Date | Means |
+  | --- | --- |
+  | `1841-03-04`, `1841-03`, `1841` | A day, a month, a year |
+  | `163X`, `17XX` | The 1630s, the 1700s |
+  | `1617~`, `1617?` | About 1617, and 1617 but disputed. Either can follow any of those above |
+  | `1789/1801`, `1789/..` | From one to the other, and still going on |
+  | `-0043`, `0000` | 44 BCE and 1 BCE |
+
+- **Lists are whole.** A Concept's `events` replace every Event agents gave it for this Person that the token can see, and
+  `eras` all of the journey's. An empty list takes them away. What is left out of the call stays, so a long journey can be
+  dated a few Concepts at a time, and the same call made twice changes nothing the second time.
+- **All of a call is saved, or none.** It is refused with 400 `journeyInvalid` and every problem's path.
+- **A quote** is copied from one Passage the Concept's text cites now, at least 8 letters and at most 300 characters. Case,
+  spaces and punctuation needn't match. One that isn't there, or that the token may not read, is refused: correct it, or leave
+  it out, and the Event shows as the agent's claim. When the text is written again without those words, `citation` is null.
+- **Each Event gives `visibility`.** Making public a personal Event, or one whose quote is in personal text, needs a token that
+  includes personal text (403 `personalTextNeeded`) of the journey's owner (403 `ownerOnly`). A public link and a token without
+  personal text leave out personal Events, and those whose quote is only in personal text. Eras are always public.
+- **On a shared journey** an agent leaves other People's Events as they are, and only the owner's replaces Eras that another
+  Person's agent gave (403 `ownerOnly`). What came in an imported file is the owner's to replace.
+- **Limits:** 20 Events a Concept in one call, 500 a journey, and 8 Eras, which may not overlap. One may end on the date the
+  next starts on.
 
 ### Citing pages on the web
 

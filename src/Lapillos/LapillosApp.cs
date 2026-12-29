@@ -131,6 +131,7 @@ public static class LapillosApp
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(32_768));
         app.MapChats();
         app.MapLinkedPages();
+        app.MapTimelines();
         app.MapTopicJourneys();
         app.MapBridges();
         app.MapAssets();

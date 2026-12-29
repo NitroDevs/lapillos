@@ -113,6 +113,18 @@ from when it was made, each in its final place, and changes nothing.
 **Moment**:
 One step of a Replay: a Concept came to the map, the reader made a Visit, or both at once.
 
+**Timeline**:
+A journey seen by when things happened: its Dated Events in the order of time, divided into Eras. A Mermaid one in a
+Concept's text is a timeline Diagram.
+
+**Dated Event**:
+Something in time that a Concept's text describes, such as a battle, with its date as the Source gives it. An "Event" in
+the app. It is cited while the words given for it are in a Passage the Concept cites, and otherwise its writer's claim.
+_Avoid_: Verified
+
+**Era**:
+A named stretch of a journey's time. Eras don't overlap, and aren't the map's branches.
+
 **Owner**:
 The Person a Knowledge Journey belongs to. With no sign-in, the one admin made with the database.
 

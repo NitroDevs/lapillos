@@ -118,7 +118,8 @@ A reader could also explore an existing Cross-link as a Concept, with one parent
 
 ### Historical Timeline
 
-**Planned** (29 December 2026), not yet approved. A second view of a journey: a winding ribbon of time with its dated
+**Planned** (29 December 2026). The first of its steps, all but the view, is built:
+[Dating a journey](mcp-server.md#dating-a-journey). A second view of a journey: a winding ribbon of time with its dated
 Events around it. The prototype, with what it showed, is on the branch `worktree-timeline-prototype` in
 `src/web/src/prototype-timeline`. Of three shapes, the switchback (long rows joined by round bends) won.
 
@@ -137,8 +138,9 @@ Events around it. The prototype, with what it showed, is on the branch `worktree
 | Era         | A journey  | Name (60), start and end, a Concept it is about (optional), who wrote it, when | 8, as only 8 colours tell apart |
 
 - **Dates are kept as text**, in a small part of EDTF: `1841-03-04`, `1841-03`, `1841`, `163X`, `17XX`, `1617~` for about,
-  `a/b`, and `a/..` for still going on. Years before the common era are negative, with 0 for 1 BCE. The server refuses a day
-  that doesn't exist and an end before its start. Dates stay in the calendar their Source uses.
+  `1617?` for disputed, `a/b`, and `a/..` for still going on. Years before the common era
+  are negative, with 0 for 1 BCE. The server refuses a day that doesn't exist and an end before its start. Dates stay in
+  the calendar their Source uses.
 - **Evidence is a quote, looked for each time it is shown** in the Passages the Concept's text cites now, with
   `CitationCheck.IsIn`. No row points at a Passage, so writing afresh, bringing a Version back and merging can't break one.
   An Event whose quote is no longer cited stays, and shows as the writer's claim. A quote found means "cited", never
@@ -182,8 +184,13 @@ Events around it. The prototype, with what it showed, is on the branch `worktree
    of the Colonies' has a match or a reason, and both journeys come through export and import the same.
 2. **The view**, in a second one. Done when a journey of 500 Events opens and stretches without a visible wait, and
    keyboard, screen reader, phone and public link are tried.
-3. **Later**: a **Find dates** button with its Cost shown, editing Events in the app, dates in journey plans, and lighting up
-   an Era's Concepts on the map.
+3. **Later**, none of which changes what is stored:
+   - a **Find dates** button with its Cost shown, editing Events in the app, and dates in journey plans;
+   - lighting up an Era's Concepts on the map, and a chosen Concept's Cross-links across time;
+   - **a ribbon that branches**: the Thirteen Colonies on parallel paths that meet at independence, or mathematics in several
+     civilizations. An Event's Concept already has its place on the map to draw the paths from, but the paths need more
+     width than the switchback leaves, so it wants a prototype of its own.
+
 ### Explore and verify a Concept
 
 Let a reader ask for deeper research on one Concept. Start with an external Agent using search and MCP.

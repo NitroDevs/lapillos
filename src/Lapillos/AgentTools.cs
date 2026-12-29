@@ -554,13 +554,13 @@ public static class AgentTools
     internal static CallToolResult NotFound() =>
         Refused(StatusCodes.Status404NotFound, "notFound", "There is no such journey, Concept or Section that this token may use.");
 
-    private static CallToolResult PersonalText() => Refused(StatusCodes.Status403Forbidden, AgentAssetTools.PersonalTextNeeded,
+    internal static CallToolResult PersonalText() => Refused(StatusCodes.Status403Forbidden, AgentAssetTools.PersonalTextNeeded,
         "This is personal. Making it public needs a token that includes personal text.");
 
-    private static CallToolResult OwnerOnly() => Refused(StatusCodes.Status403Forbidden, JourneyAccessCodes.OwnerOnly,
+    internal static CallToolResult OwnerOnly() => Refused(StatusCodes.Status403Forbidden, JourneyAccessCodes.OwnerOnly,
         "This is personal. Only the journey's owner may make it public.");
 
-    private static CallToolResult Invalid(ImportException e) =>
+    internal static CallToolResult Invalid(ImportException e) =>
         Refused(StatusCodes.Status400BadRequest, "journeyInvalid", e.Message, e.Problems);
 
     internal static CallToolResult Answer<T>(T value, JsonSerializerOptions options) =>
